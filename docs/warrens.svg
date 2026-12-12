@@ -1,0 +1,316 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1960 1132" width="1960" height="1132" role="img" aria-labelledby="name desc">
+<title id="name">The Warrens · floor plans</title>
+<desc id="desc">Ground routes from the plaza, metro and Nexus lead to two pairs of shophouses. Four stairs connect the two courts with their galleries and apartments. Bridges span both the main street and the service lane at two different elevations.</desc>
+<defs>
+<pattern id="grid" width="45" height="45" patternUnits="userSpaceOnUse"><path d="M0 45V0H45" fill="none" stroke="#284051" stroke-width="1"/></pattern>
+<pattern id="treads" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="#ffb565"/><path stroke="#996035" stroke-width="1.2" d="M0 0V5"/></pattern>
+<pattern id="back" width="9" height="9" patternUnits="userSpaceOnUse"><rect width="9" height="9" fill="#324550"/><path stroke="#415664" d="M0 9L9 0"/></pattern>
+<style>text{font-family:'Segoe UI',Arial,sans-serif} .mono{font-family:Consolas,monospace;letter-spacing:2px}</style>
+</defs>
+<rect width="1960" height="1132" fill="#0d1720"/>
+<text x="54" y="48" fill="#79e1ca" font-size="19" font-weight="600" text-anchor="start" class="mono">NEON QUIVER  /  REBIRTH</text>
+<text x="51" y="126" fill="#f1f0e6" font-size="69" font-weight="700" text-anchor="start">The Warrens</text>
+<text x="1906" y="55" fill="#a8bdc4" font-size="21" font-weight="500" text-anchor="end" class="mono">SECTOR 7    /    WEST</text>
+<text x="1906" y="111" fill="#f1f0e6" font-size="29" font-weight="500" text-anchor="end">Residential courts and service lanes</text>
+<path d="M54 160H1906" fill="none" stroke="#284051" stroke-width="2"/>
+<text x="54" y="208" fill="#f1f0e6" font-size="24" font-weight="700" text-anchor="start" class="mono">01   /   STREET</text>
+<text x="648" y="208" fill="#79e1ca" font-size="24" font-weight="600" text-anchor="end">±0.0 m</text>
+<g transform="translate(54 236)">
+<rect x="0" y="0" width="594" height="594" fill="#13222e" stroke="none" stroke-width="1"/>
+<rect x="0" y="0" width="594" height="594" fill="url(#grid)" stroke="none" stroke-width="1"/>
+<rect x="9" y="9" width="576" height="576" fill="#c5d0ca" stroke="none" stroke-width="1"/>
+<rect x="9" y="9" width="576" height="576" fill="url(#grid)" stroke="none" stroke-width="0"/>
+<rect x="10.8" y="275.94" width="574.2" height="42.12" fill="#d2dcd4" stroke="none" stroke-width="1"/>
+<rect x="410.22" y="9" width="43.56" height="576" fill="#d2dcd4" stroke="none" stroke-width="1"/>
+<rect x="0" y="0" width="369" height="9" fill="url(#back)" stroke="#576a71" stroke-width="1.3"/>
+<rect x="495" y="0" width="90" height="9" fill="url(#back)" stroke="#576a71" stroke-width="1.3"/>
+<rect x="585" y="0" width="9" height="243" fill="url(#back)" stroke="#576a71" stroke-width="1.3"/>
+<rect x="369" y="0" width="126" height="9" fill="#79e1ca" stroke="none" stroke-width="1"/>
+<circle cx="561.6" cy="56.16" r="3" fill="#324550"/>
+<circle cx="561.6" cy="100.08" r="3" fill="#324550"/>
+<circle cx="561.6" cy="144" r="3" fill="#324550"/>
+<circle cx="561.6" cy="187.92" r="3" fill="#324550"/>
+<circle cx="561.6" cy="231.84" r="3" fill="#324550"/>
+<rect x="0" y="585" width="369" height="9" fill="url(#back)" stroke="#576a71" stroke-width="1.3"/>
+<rect x="495" y="585" width="90" height="9" fill="url(#back)" stroke="#576a71" stroke-width="1.3"/>
+<rect x="585" y="351" width="9" height="243" fill="url(#back)" stroke="#576a71" stroke-width="1.3"/>
+<rect x="369" y="585" width="126" height="9" fill="#79e1ca" stroke="none" stroke-width="1"/>
+<circle cx="561.6" cy="362.16" r="3" fill="#324550"/>
+<circle cx="561.6" cy="406.08" r="3" fill="#324550"/>
+<circle cx="561.6" cy="450" r="3" fill="#324550"/>
+<circle cx="561.6" cy="493.92" r="3" fill="#324550"/>
+<circle cx="561.6" cy="537.84" r="3" fill="#324550"/>
+<rect x="0" y="9" width="9" height="576" fill="url(#back)" stroke="#576a71" stroke-width="1.3"/>
+<rect x="585" y="243" width="9" height="108" fill="#79e1ca" stroke="none" stroke-width="1"/>
+<rect x="261" y="54" width="144" height="85.5" fill="url(#back)" stroke="#576a71" stroke-width="1.3"/>
+<text x="333" y="101.7" fill="#f1f0e6" font-size="18" font-weight="700" text-anchor="middle">07 A</text>
+<rect x="347.4" y="139.5" width="57.6" height="64.8" fill="#324550" stroke="none" stroke-width="1"/>
+<rect x="261" y="139.5" width="86.4" height="14.04" fill="#324550" stroke="none" stroke-width="1"/>
+<rect x="261" y="190.26" width="50.4" height="25.83" fill="#324550" stroke="none" stroke-width="1"/>
+<circle cx="403.47" cy="238.77" r="2.5" fill="#324550"/>
+<circle cx="349.47" cy="238.77" r="2.5" fill="#324550"/>
+<circle cx="309.42" cy="238.77" r="2.5" fill="#324550"/>
+<circle cx="262.89" cy="238.77" r="2.5" fill="#324550"/>
+<circle cx="376.11" cy="171.18" r="13" fill="#0d1720"/>
+<text x="376.11" y="176.18" fill="#f1f0e6" font-size="15" font-weight="700" text-anchor="middle">P</text>
+<g transform="translate(405 255.24) rotate(180)">
+<rect x="0" y="-11.52" width="51.84" height="23.04" fill="url(#treads)" stroke="#182729" stroke-width="1"/>
+<path d="M6 0H45.84m-6 -5l6 5 -6 5" fill="none" stroke="#182729" stroke-width="1.9"/>
+</g>
+<rect x="261" y="454.5" width="144" height="85.5" fill="url(#back)" stroke="#576a71" stroke-width="1.3"/>
+<text x="333" y="504.9" fill="#f1f0e6" font-size="18" font-weight="700" text-anchor="middle">07 B</text>
+<rect x="347.4" y="389.7" width="57.6" height="64.8" fill="#324550" stroke="none" stroke-width="1"/>
+<rect x="261" y="440.46" width="86.4" height="14.04" fill="#324550" stroke="none" stroke-width="1"/>
+<rect x="261" y="377.91" width="50.4" height="25.83" fill="#324550" stroke="none" stroke-width="1"/>
+<circle cx="403.47" cy="355.23" r="2.5" fill="#324550"/>
+<circle cx="349.47" cy="355.23" r="2.5" fill="#324550"/>
+<circle cx="309.42" cy="355.23" r="2.5" fill="#324550"/>
+<circle cx="262.89" cy="355.23" r="2.5" fill="#324550"/>
+<circle cx="376.11" cy="422.82" r="13" fill="#0d1720"/>
+<text x="376.11" y="427.82" fill="#f1f0e6" font-size="15" font-weight="700" text-anchor="middle">L</text>
+<g transform="translate(417.06 309.6) rotate(90)">
+<rect x="0" y="-11.88" width="51.84" height="23.76" fill="url(#treads)" stroke="#182729" stroke-width="1"/>
+<path d="M6 0H45.84m-6 -5l6 5 -6 5" fill="none" stroke="#182729" stroke-width="1.9"/>
+</g>
+<rect x="63" y="54" width="144" height="85.5" fill="url(#back)" stroke="#576a71" stroke-width="1.3"/>
+<text x="135" y="101.7" fill="#f1f0e6" font-size="18" font-weight="700" text-anchor="middle">18 C</text>
+<rect x="63" y="139.5" width="57.6" height="64.8" fill="#324550" stroke="none" stroke-width="1"/>
+<rect x="120.6" y="139.5" width="86.4" height="14.04" fill="#324550" stroke="none" stroke-width="1"/>
+<rect x="156.6" y="190.26" width="50.4" height="25.83" fill="#324550" stroke="none" stroke-width="1"/>
+<circle cx="64.53" cy="238.77" r="2.5" fill="#324550"/>
+<circle cx="118.53" cy="238.77" r="2.5" fill="#324550"/>
+<circle cx="158.58" cy="238.77" r="2.5" fill="#324550"/>
+<circle cx="205.11" cy="238.77" r="2.5" fill="#324550"/>
+<circle cx="91.89" cy="171.18" r="13" fill="#0d1720"/>
+<text x="91.89" y="176.18" fill="#f1f0e6" font-size="15" font-weight="700" text-anchor="middle">L</text>
+<g transform="translate(50.94 284.4) rotate(-90)">
+<rect x="0" y="-11.88" width="51.84" height="23.76" fill="url(#treads)" stroke="#182729" stroke-width="1"/>
+<path d="M6 0H45.84m-6 -5l6 5 -6 5" fill="none" stroke="#182729" stroke-width="1.9"/>
+</g>
+<rect x="63" y="454.5" width="144" height="85.5" fill="url(#back)" stroke="#576a71" stroke-width="1.3"/>
+<text x="135" y="504.9" fill="#f1f0e6" font-size="18" font-weight="700" text-anchor="middle">18 D</text>
+<rect x="63" y="389.7" width="57.6" height="64.8" fill="#324550" stroke="none" stroke-width="1"/>
+<rect x="120.6" y="440.46" width="86.4" height="14.04" fill="#324550" stroke="none" stroke-width="1"/>
+<rect x="156.6" y="377.91" width="50.4" height="25.83" fill="#324550" stroke="none" stroke-width="1"/>
+<circle cx="64.53" cy="355.23" r="2.5" fill="#324550"/>
+<circle cx="118.53" cy="355.23" r="2.5" fill="#324550"/>
+<circle cx="158.58" cy="355.23" r="2.5" fill="#324550"/>
+<circle cx="205.11" cy="355.23" r="2.5" fill="#324550"/>
+<circle cx="91.89" cy="422.82" r="13" fill="#0d1720"/>
+<text x="91.89" y="427.82" fill="#f1f0e6" font-size="15" font-weight="700" text-anchor="middle">T</text>
+<g transform="translate(63 338.76) rotate(0)">
+<rect x="0" y="-11.52" width="51.84" height="23.04" fill="url(#treads)" stroke="#182729" stroke-width="1"/>
+<path d="M6 0H45.84m-6 -5l6 5 -6 5" fill="none" stroke="#182729" stroke-width="1.9"/>
+</g>
+<text x="432" y="37.2" fill="#19353a" font-size="15" font-weight="700" text-anchor="middle">↑  METRO</text>
+<text x="432" y="568.65" fill="#19353a" font-size="15" font-weight="700" text-anchor="middle">NEXUS  ↓</text>
+<text x="513" y="302.6" fill="#19353a" font-size="16" font-weight="700" text-anchor="middle">PLAZA  →</text>
+<circle cx="234" cy="561.6" r="13" fill="#0d1720"/>
+<text x="234" y="566.6" fill="#f1f0e6" font-size="15" font-weight="700" text-anchor="middle">+</text>
+<circle cx="36" cy="36" r="13" fill="#0d1720"/>
+<text x="36" y="41" fill="#f1f0e6" font-size="15" font-weight="700" text-anchor="middle">+</text>
+<circle cx="540" cy="531" r="13" fill="#0d1720"/>
+<text x="540" y="536" fill="#f1f0e6" font-size="15" font-weight="700" text-anchor="middle">A</text>
+<rect x="0.5" y="0.5" width="593" height="593" fill="none" stroke="#284051" stroke-width="2"/>
+</g>
+<text x="54" y="875" fill="#a8bdc4" font-size="21" font-weight="500" text-anchor="start">P  Post office　 ·　 L  Laundry　 ·　 T  Tailor</text>
+<text x="54" y="905" fill="#a8bdc4" font-size="21" font-weight="500" text-anchor="start">A  Armory　 ·　 +  Supply cache</text>
+<text x="683" y="208" fill="#f1f0e6" font-size="24" font-weight="700" text-anchor="start" class="mono">02   /   GALLERIES</text>
+<text x="1277" y="208" fill="#79e1ca" font-size="24" font-weight="600" text-anchor="end">+3.3 m</text>
+<g transform="translate(683 236)">
+<rect x="0" y="0" width="594" height="594" fill="#13222e" stroke="none" stroke-width="1"/>
+<rect x="0" y="0" width="594" height="594" fill="url(#grid)" stroke="none" stroke-width="1"/>
+<rect x="63" y="54" width="144" height="486" fill="none" stroke="#284051" stroke-width="1"/>
+<rect x="261" y="54" width="144" height="486" fill="none" stroke="#284051" stroke-width="1"/>
+<rect x="261" y="54" width="144" height="85.5" fill="url(#back)" stroke="#576a71" stroke-width="1.3"/>
+<text x="333" y="101.7" fill="#f1f0e6" font-size="18" font-weight="700" text-anchor="middle">07 A</text>
+<rect x="261" y="139.5" width="144" height="103.95" fill="#c5d0ca" stroke="none" stroke-width="1"/>
+<rect x="261" y="139.5" width="144" height="77.94" fill="#a4b7b0" stroke="none" stroke-width="1"/>
+<rect x="328.32" y="243.45" width="24.84" height="23.31" fill="#c5d0ca" stroke="none" stroke-width="1"/>
+<rect x="402.57" y="139.5" width="2.34" height="77.94" fill="#182729" stroke="none" stroke-width="1"/>
+<rect x="261" y="189.54" width="3.15" height="27.9" fill="#182729" stroke="none" stroke-width="1"/>
+<rect x="261" y="139.5" width="3.15" height="22.77" fill="#182729" stroke="none" stroke-width="1"/>
+<rect x="366.66" y="214.56" width="38.34" height="2.88" fill="#182729" stroke="none" stroke-width="1"/>
+<rect x="261" y="214.56" width="75.42" height="2.88" fill="#182729" stroke="none" stroke-width="1"/>
+<rect x="371.97" y="179.64" width="33.03" height="3.06" fill="#182729" stroke="none" stroke-width="1"/>
+<rect x="261" y="217.53" width="37.62" height="24.84" fill="#182729" stroke="none" stroke-width="1"/>
+<rect x="369.36" y="205.74" width="33.3" height="9" fill="#6b8586" stroke="none" stroke-width="1"/>
+<rect x="379.26" y="141.48" width="22.59" height="27.72" fill="#6b8586" stroke="none" stroke-width="1"/>
+<rect x="299.97" y="139.95" width="35.01" height="11.25" fill="#6b8586" stroke="none" stroke-width="1"/>
+<rect x="279.81" y="204.48" width="30.33" height="8.64" fill="#6b8586" stroke="none" stroke-width="1"/>
+<text x="333" y="185.72" fill="#19353a" font-size="13" font-weight="700" text-anchor="middle">FLAT</text>
+<g transform="translate(405 255.24) rotate(180)">
+<rect x="0" y="-11.52" width="51.84" height="23.04" fill="url(#treads)" stroke="#182729" stroke-width="1"/>
+<path d="M6 0H45.84m-6 -5l6 5 -6 5" fill="none" stroke="#182729" stroke-width="1.9"/>
+</g>
+<g transform="translate(333.9 230.94) rotate(180)">
+<rect x="0" y="-11.7" width="51.84" height="23.4" fill="url(#treads)" stroke="#182729" stroke-width="1"/>
+<path d="M6 0H45.84m-6 -5l6 5 -6 5" fill="none" stroke="#182729" stroke-width="1.9"/>
+</g>
+<rect x="261" y="454.5" width="144" height="85.5" fill="url(#back)" stroke="#576a71" stroke-width="1.3"/>
+<text x="333" y="504.9" fill="#f1f0e6" font-size="18" font-weight="700" text-anchor="middle">07 B</text>
+<rect x="261" y="350.55" width="144" height="103.95" fill="#c5d0ca" stroke="none" stroke-width="1"/>
+<rect x="261" y="376.56" width="144" height="77.94" fill="#a4b7b0" stroke="none" stroke-width="1"/>
+<rect x="405" y="361.44" width="23.94" height="26.64" fill="#c5d0ca" stroke="none" stroke-width="1"/>
+<rect x="402.57" y="376.56" width="2.34" height="77.94" fill="#182729" stroke="none" stroke-width="1"/>
+<rect x="261" y="376.56" width="3.15" height="27.9" fill="#182729" stroke="none" stroke-width="1"/>
+<rect x="261" y="431.73" width="3.15" height="22.77" fill="#182729" stroke="none" stroke-width="1"/>
+<rect x="366.66" y="376.56" width="38.34" height="2.88" fill="#182729" stroke="none" stroke-width="1"/>
+<rect x="261" y="376.56" width="75.42" height="2.88" fill="#182729" stroke="none" stroke-width="1"/>
+<rect x="371.97" y="411.3" width="33.03" height="3.06" fill="#182729" stroke="none" stroke-width="1"/>
+<rect x="261" y="351.63" width="37.62" height="24.84" fill="#182729" stroke="none" stroke-width="1"/>
+<rect x="369.36" y="379.26" width="33.3" height="9" fill="#6b8586" stroke="none" stroke-width="1"/>
+<rect x="379.26" y="424.8" width="22.59" height="27.72" fill="#6b8586" stroke="none" stroke-width="1"/>
+<rect x="299.97" y="442.8" width="35.01" height="11.25" fill="#6b8586" stroke="none" stroke-width="1"/>
+<rect x="279.81" y="380.88" width="30.33" height="8.64" fill="#6b8586" stroke="none" stroke-width="1"/>
+<text x="333" y="417.38" fill="#19353a" font-size="13" font-weight="700" text-anchor="middle">FLAT</text>
+<g transform="translate(417.06 309.6) rotate(90)">
+<rect x="0" y="-11.88" width="51.84" height="23.76" fill="url(#treads)" stroke="#182729" stroke-width="1"/>
+<path d="M6 0H45.84m-6 -5l6 5 -6 5" fill="none" stroke="#182729" stroke-width="1.9"/>
+</g>
+<g transform="translate(333.9 363.06) rotate(180)">
+<rect x="0" y="-11.7" width="51.84" height="23.4" fill="url(#treads)" stroke="#182729" stroke-width="1"/>
+<path d="M6 0H45.84m-6 -5l6 5 -6 5" fill="none" stroke="#182729" stroke-width="1.9"/>
+</g>
+<rect x="63" y="54" width="144" height="85.5" fill="url(#back)" stroke="#576a71" stroke-width="1.3"/>
+<text x="135" y="101.7" fill="#f1f0e6" font-size="18" font-weight="700" text-anchor="middle">18 C</text>
+<rect x="63" y="139.5" width="144" height="103.95" fill="#c5d0ca" stroke="none" stroke-width="1"/>
+<rect x="63" y="139.5" width="144" height="77.94" fill="#a4b7b0" stroke="none" stroke-width="1"/>
+<rect x="39.06" y="205.92" width="23.94" height="26.64" fill="#c5d0ca" stroke="none" stroke-width="1"/>
+<rect x="63.09" y="139.5" width="2.34" height="77.94" fill="#182729" stroke="none" stroke-width="1"/>
+<rect x="203.85" y="189.54" width="3.15" height="27.9" fill="#182729" stroke="none" stroke-width="1"/>
+<rect x="203.85" y="139.5" width="3.15" height="22.77" fill="#182729" stroke="none" stroke-width="1"/>
+<rect x="63" y="214.56" width="38.34" height="2.88" fill="#182729" stroke="none" stroke-width="1"/>
+<rect x="131.58" y="214.56" width="75.42" height="2.88" fill="#182729" stroke="none" stroke-width="1"/>
+<rect x="63" y="179.64" width="33.03" height="3.06" fill="#182729" stroke="none" stroke-width="1"/>
+<rect x="169.38" y="217.53" width="37.62" height="24.84" fill="#182729" stroke="none" stroke-width="1"/>
+<rect x="65.34" y="205.74" width="33.3" height="9" fill="#6b8586" stroke="none" stroke-width="1"/>
+<rect x="66.15" y="141.48" width="22.59" height="27.72" fill="#6b8586" stroke="none" stroke-width="1"/>
+<rect x="133.02" y="139.95" width="35.01" height="11.25" fill="#6b8586" stroke="none" stroke-width="1"/>
+<rect x="157.86" y="204.48" width="30.33" height="8.64" fill="#6b8586" stroke="none" stroke-width="1"/>
+<text x="135" y="185.72" fill="#19353a" font-size="13" font-weight="700" text-anchor="middle">FLAT</text>
+<g transform="translate(50.94 284.4) rotate(-90)">
+<rect x="0" y="-11.88" width="51.84" height="23.76" fill="url(#treads)" stroke="#182729" stroke-width="1"/>
+<path d="M6 0H45.84m-6 -5l6 5 -6 5" fill="none" stroke="#182729" stroke-width="1.9"/>
+</g>
+<g transform="translate(134.1 230.94) rotate(0)">
+<rect x="0" y="-11.7" width="51.84" height="23.4" fill="url(#treads)" stroke="#182729" stroke-width="1"/>
+<path d="M6 0H45.84m-6 -5l6 5 -6 5" fill="none" stroke="#182729" stroke-width="1.9"/>
+</g>
+<rect x="63" y="454.5" width="144" height="85.5" fill="url(#back)" stroke="#576a71" stroke-width="1.3"/>
+<text x="135" y="504.9" fill="#f1f0e6" font-size="18" font-weight="700" text-anchor="middle">18 D</text>
+<rect x="63" y="350.55" width="144" height="103.95" fill="#c5d0ca" stroke="none" stroke-width="1"/>
+<rect x="63" y="376.56" width="144" height="77.94" fill="#a4b7b0" stroke="none" stroke-width="1"/>
+<rect x="114.84" y="327.24" width="24.84" height="23.31" fill="#c5d0ca" stroke="none" stroke-width="1"/>
+<rect x="63.09" y="376.56" width="2.34" height="77.94" fill="#182729" stroke="none" stroke-width="1"/>
+<rect x="203.85" y="376.56" width="3.15" height="27.9" fill="#182729" stroke="none" stroke-width="1"/>
+<rect x="203.85" y="431.73" width="3.15" height="22.77" fill="#182729" stroke="none" stroke-width="1"/>
+<rect x="63" y="376.56" width="38.34" height="2.88" fill="#182729" stroke="none" stroke-width="1"/>
+<rect x="131.58" y="376.56" width="75.42" height="2.88" fill="#182729" stroke="none" stroke-width="1"/>
+<rect x="63" y="411.3" width="33.03" height="3.06" fill="#182729" stroke="none" stroke-width="1"/>
+<rect x="169.38" y="351.63" width="37.62" height="24.84" fill="#182729" stroke="none" stroke-width="1"/>
+<rect x="65.34" y="379.26" width="33.3" height="9" fill="#6b8586" stroke="none" stroke-width="1"/>
+<rect x="66.15" y="424.8" width="22.59" height="27.72" fill="#6b8586" stroke="none" stroke-width="1"/>
+<rect x="133.02" y="442.8" width="35.01" height="11.25" fill="#6b8586" stroke="none" stroke-width="1"/>
+<rect x="157.86" y="380.88" width="30.33" height="8.64" fill="#6b8586" stroke="none" stroke-width="1"/>
+<text x="135" y="417.38" fill="#19353a" font-size="13" font-weight="700" text-anchor="middle">FLAT</text>
+<g transform="translate(63 338.76) rotate(0)">
+<rect x="0" y="-11.52" width="51.84" height="23.04" fill="url(#treads)" stroke="#182729" stroke-width="1"/>
+<path d="M6 0H45.84m-6 -5l6 5 -6 5" fill="none" stroke="#182729" stroke-width="1.9"/>
+</g>
+<g transform="translate(134.1 363.06) rotate(0)">
+<rect x="0" y="-11.7" width="51.84" height="23.4" fill="url(#treads)" stroke="#182729" stroke-width="1"/>
+<path d="M6 0H45.84m-6 -5l6 5 -6 5" fill="none" stroke="#182729" stroke-width="1.9"/>
+</g>
+<rect x="207" y="162.72" width="54" height="26.46" fill="#79e1ca" stroke="none" stroke-width="1"/>
+<rect x="207" y="404.82" width="54" height="26.46" fill="#79e1ca" stroke="none" stroke-width="1"/>
+<rect x="115.38" y="243.45" width="20.7" height="83.79" fill="#79e1ca" stroke="none" stroke-width="1"/>
+<text x="234" y="34.05" fill="#a8bdc4" font-size="15" font-weight="700" text-anchor="middle">NORTH COURT</text>
+<text x="234" y="570.45" fill="#a8bdc4" font-size="15" font-weight="700" text-anchor="middle">SOUTH COURT</text>
+<text x="234" y="301.9" fill="#79e1ca" font-size="14" font-weight="700" text-anchor="middle">LOW LINK</text>
+<rect x="0.5" y="0.5" width="593" height="593" fill="none" stroke="#284051" stroke-width="2"/>
+</g>
+<text x="683" y="875" fill="#a8bdc4" font-size="21" font-weight="500" text-anchor="start">Two doors in each flat lead to the veranda</text>
+<text x="683" y="905" fill="#a8bdc4" font-size="21" font-weight="500" text-anchor="start">and the bridge over the service lane.</text>
+<text x="1312" y="208" fill="#f1f0e6" font-size="24" font-weight="700" text-anchor="start" class="mono">03   /   ROOFS</text>
+<text x="1906" y="208" fill="#79e1ca" font-size="24" font-weight="600" text-anchor="end">+6.6 m</text>
+<g transform="translate(1312 236)">
+<rect x="0" y="0" width="594" height="594" fill="#13222e" stroke="none" stroke-width="1"/>
+<rect x="0" y="0" width="594" height="594" fill="url(#grid)" stroke="none" stroke-width="1"/>
+<rect x="63" y="54" width="144" height="486" fill="none" stroke="#284051" stroke-width="1"/>
+<rect x="261" y="54" width="144" height="486" fill="none" stroke="#284051" stroke-width="1"/>
+<rect x="261" y="54" width="144" height="85.5" fill="url(#back)" stroke="#576a71" stroke-width="1.3"/>
+<text x="333" y="101.7" fill="#f1f0e6" font-size="18" font-weight="700" text-anchor="middle">07 A</text>
+<rect x="261" y="139.5" width="144" height="77.94" fill="#c5d0ca" stroke="none" stroke-width="1"/>
+<rect x="261" y="217.44" width="21.06" height="25.2" fill="#c5d0ca" stroke="none" stroke-width="1"/>
+<rect x="364.95" y="139.5" width="40.05" height="77.94" fill="url(#back)" stroke="#576a71" stroke-width="1.3"/>
+<rect x="276.93" y="140.58" width="41.58" height="5.58" fill="#6b8586" stroke="none" stroke-width="1"/>
+<circle cx="350.73" cy="195.57" r="10" fill="#19353a"/>
+<circle cx="350.73" cy="195.57" r="6" fill="#6b8586"/>
+<g transform="translate(333.9 230.94) rotate(180)">
+<rect x="0" y="-11.7" width="51.84" height="23.4" fill="url(#treads)" stroke="#182729" stroke-width="1"/>
+<path d="M6 0H45.84m-6 -5l6 5 -6 5" fill="none" stroke="#182729" stroke-width="1.9"/>
+</g>
+<rect x="261" y="454.5" width="144" height="85.5" fill="url(#back)" stroke="#576a71" stroke-width="1.3"/>
+<text x="333" y="504.9" fill="#f1f0e6" font-size="18" font-weight="700" text-anchor="middle">07 B</text>
+<rect x="261" y="376.56" width="144" height="77.94" fill="#c5d0ca" stroke="none" stroke-width="1"/>
+<rect x="261" y="351.36" width="21.06" height="25.2" fill="#c5d0ca" stroke="none" stroke-width="1"/>
+<rect x="354.78" y="376.56" width="50.22" height="77.94" fill="url(#back)" stroke="#576a71" stroke-width="1.3"/>
+<rect x="276.93" y="447.84" width="41.58" height="5.58" fill="#6b8586" stroke="none" stroke-width="1"/>
+<circle cx="340.56" cy="430.83" r="10" fill="#19353a"/>
+<circle cx="340.56" cy="430.83" r="6" fill="#6b8586"/>
+<g transform="translate(333.9 363.06) rotate(180)">
+<rect x="0" y="-11.7" width="51.84" height="23.4" fill="url(#treads)" stroke="#182729" stroke-width="1"/>
+<path d="M6 0H45.84m-6 -5l6 5 -6 5" fill="none" stroke="#182729" stroke-width="1.9"/>
+</g>
+<rect x="63" y="54" width="144" height="85.5" fill="url(#back)" stroke="#576a71" stroke-width="1.3"/>
+<text x="135" y="101.7" fill="#f1f0e6" font-size="18" font-weight="700" text-anchor="middle">18 C</text>
+<rect x="63" y="139.5" width="144" height="77.94" fill="#c5d0ca" stroke="none" stroke-width="1"/>
+<rect x="185.94" y="217.44" width="21.06" height="25.2" fill="#c5d0ca" stroke="none" stroke-width="1"/>
+<rect x="63" y="139.5" width="32.13" height="77.94" fill="url(#back)" stroke="#576a71" stroke-width="1.3"/>
+<rect x="149.49" y="140.58" width="41.58" height="5.58" fill="#6b8586" stroke="none" stroke-width="1"/>
+<circle cx="109.35" cy="195.57" r="10" fill="#19353a"/>
+<circle cx="109.35" cy="195.57" r="6" fill="#6b8586"/>
+<g transform="translate(134.1 230.94) rotate(0)">
+<rect x="0" y="-11.7" width="51.84" height="23.4" fill="url(#treads)" stroke="#182729" stroke-width="1"/>
+<path d="M6 0H45.84m-6 -5l6 5 -6 5" fill="none" stroke="#182729" stroke-width="1.9"/>
+</g>
+<rect x="63" y="454.5" width="144" height="85.5" fill="url(#back)" stroke="#576a71" stroke-width="1.3"/>
+<text x="135" y="504.9" fill="#f1f0e6" font-size="18" font-weight="700" text-anchor="middle">18 D</text>
+<rect x="63" y="376.56" width="144" height="77.94" fill="#c5d0ca" stroke="none" stroke-width="1"/>
+<rect x="185.94" y="351.36" width="21.06" height="25.2" fill="#c5d0ca" stroke="none" stroke-width="1"/>
+<rect x="63" y="376.56" width="45.27" height="77.94" fill="url(#back)" stroke="#576a71" stroke-width="1.3"/>
+<rect x="149.49" y="447.84" width="41.58" height="5.58" fill="#6b8586" stroke="none" stroke-width="1"/>
+<circle cx="122.49" cy="430.83" r="10" fill="#19353a"/>
+<circle cx="122.49" cy="430.83" r="6" fill="#6b8586"/>
+<g transform="translate(134.1 363.06) rotate(0)">
+<rect x="0" y="-11.7" width="51.84" height="23.4" fill="url(#treads)" stroke="#182729" stroke-width="1"/>
+<path d="M6 0H45.84m-6 -5l6 5 -6 5" fill="none" stroke="#182729" stroke-width="1.9"/>
+</g>
+<rect x="207" y="162.72" width="54" height="26.46" fill="#79e1ca" stroke="none" stroke-width="1"/>
+<rect x="207" y="404.82" width="54" height="26.46" fill="#79e1ca" stroke="none" stroke-width="1"/>
+<rect x="261" y="242.64" width="21.06" height="108.72" fill="#79e1ca" stroke="none" stroke-width="1"/>
+<text x="234" y="34.05" fill="#a8bdc4" font-size="15" font-weight="700" text-anchor="middle">NORTH COURT</text>
+<text x="234" y="570.45" fill="#a8bdc4" font-size="15" font-weight="700" text-anchor="middle">SOUTH COURT</text>
+<text x="373.5" y="301.9" fill="#79e1ca" font-size="14" font-weight="700" text-anchor="middle">COVERED LINK</text>
+<rect x="0.5" y="0.5" width="593" height="593" fill="none" stroke="#284051" stroke-width="2"/>
+</g>
+<text x="1312" y="875" fill="#a8bdc4" font-size="21" font-weight="500" text-anchor="start">Cross the street on the covered bridge.</text>
+<text x="1312" y="905" fill="#a8bdc4" font-size="21" font-weight="500" text-anchor="start">Tank platforms flank the roof gardens.</text>
+<path d="M54 950H1906" fill="none" stroke="#284051" stroke-width="2"/>
+<rect x="54" y="998" width="34" height="22" fill="#c5d0ca" stroke="none" stroke-width="1"/>
+<text x="102" y="1016" fill="#f1f0e6" font-size="20" font-weight="500" text-anchor="start">Open route</text>
+<rect x="281" y="998" width="34" height="22" fill="url(#treads)" stroke="none" stroke-width="1"/>
+<text x="329" y="1016" fill="#f1f0e6" font-size="20" font-weight="500" text-anchor="start">Stairs up</text>
+<rect x="496" y="998" width="34" height="22" fill="#79e1ca" stroke="none" stroke-width="1"/>
+<text x="544" y="1016" fill="#f1f0e6" font-size="20" font-weight="500" text-anchor="start">Bridge or exit</text>
+<rect x="771" y="998" width="34" height="22" fill="url(#back)" stroke="none" stroke-width="1"/>
+<text x="819" y="1016" fill="#f1f0e6" font-size="20" font-weight="500" text-anchor="start">Tower block</text>
+<text x="54" y="1080" fill="#a8bdc4" font-size="20" font-weight="500" text-anchor="start">All three plans use the same scale. North points toward the Flooded Metro.</text>
+<path d="M1610 1034h180M1610 1024v20M1700 1024v20M1790 1024v20" fill="none" stroke="#f1f0e6" stroke-width="2"/>
+<text x="1610" y="1009" fill="#f1f0e6" font-size="17" font-weight="500" text-anchor="middle">0</text>
+<text x="1700" y="1009" fill="#f1f0e6" font-size="17" font-weight="500" text-anchor="middle">10</text>
+<text x="1790" y="1009" fill="#f1f0e6" font-size="17" font-weight="500" text-anchor="middle">20 m</text>
+<path d="M1880 1051v-48m-10 15l10-15 10 15" fill="none" stroke="#79e1ca" stroke-width="3"/>
+<text x="1880" y="989" fill="#79e1ca" font-size="18" font-weight="700" text-anchor="middle">N</text>
+</svg>
