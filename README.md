@@ -1,6 +1,6 @@
 # Neon Quiver
 
-[Motion lab, character animation and benchmark notes](LOCOMOTION.md) · Run `python tools/animlab.py` for a local preview.
+[Animation review and pipeline](ANIMATION.md) · [Motion credits](MOTION-CREDITS.md) · [Earlier locomotion notes](LOCOMOTION.md) · Run `python tools/animlab.py` for a local preview.
 
 A first-person archery survival game that runs in the browser. Sector 7 is under quarantine: a rain-soaked cyberpunk city at night, with the plaza at its heart and districts all around it. Hold the bow, draw, release, and survive endless zombie waves that find you wherever you go.
 

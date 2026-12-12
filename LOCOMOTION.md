@@ -1,5 +1,7 @@
 # Neon Quiver motion review
 
+For the subsequent capture-based animation changes, testing and known limitations, see the [animation review](ANIMATION.md).
+
 The local branch `locomotion-overhaul` starts from `4427e91`. The historical reference is `74aa89a`. The comparison player calls these three versions Overhaul, Main and Original. The data files use review, current and old respectively. The branch includes a rebuilt game. There are no changes to the city, graphics settings, wave progression, director or roster.
 
 ## Try the lab
