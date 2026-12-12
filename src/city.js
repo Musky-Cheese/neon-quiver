@@ -540,16 +540,27 @@ function buildCity() {
   // ---------- plaza props ----------
   // holo fountain
   g.cyl(M4.trs(M, 0, 0.45, 0, 0, 0, 0, 8.4, 0.9, 8.4), [0.1, 0.1, 0.13], 0, 4, 32);
-  g.cyl(M4.trs(M, 0, 0.92, 0, 0, 0, 0, 7.4, 0.04, 7.4), NEON.cyan, 0.5, 0, 32);
-  g.ring(M4.trs(M, 0, 0.92, 0, 0, 0, 0, 4.2, 1, 4.2), NEON.cyan, 3, 0, 1, 0.05, 48, 4);
-  g.cyl(M4.trs(M, 0, 1.4, 0, 0, 0, 0, 1.4, 1.2, 1.4), [0.08, 0.08, 0.1], 0, 4, 16);
+  g.cyl(M4.trs(M, 0, 0.92, 0, 0, 0, 0, 7.4, 0.04, 7.4), [0.024, 0.16, 0.22], 0.36, 0, 32);
+  g.ring(M4.trs(M, 0, 0.92, 0, 0, 0, 0, 4.2, 1, 4.2), [0.05, 0.62, 0.86], 1.4, 0, 1, 0.05, 48, 4);
+  // Recessed lens in a stepped alloy housing. All rings share the static plaza batch.
+  const bezel = [0.31, 0.36, 0.4], rubber = [0.025, 0.03, 0.045];
+  g.lathe(M4.trs(M, 0, 0, 0, 0, 0, 0, 1, 1, 1), [
+    [0.79, 0.9], [0.79, 1.05], [0.73, 1.12, bezel], [0.68, 1.14],
+    [0.63, 1.17, rubber], [0.57, 1.69, rubber], [0.68, 1.72, bezel],
+    [0.7, 1.77], [0.7, 1.92], [0.64, 1.98, bezel], [0.49, 1.98], [0.47, 1.93, rubber]
+  ], steel, 0, 4, 32);
+  g.cyl(M4.trs(M, 0, 1.96, 0, 0, 0, 0, 0.92, 0.06, 0.92), NEON.cyan, 1.65, 0, 32);
+  for (const [radius, height, tube, power] of [[0.69, 1.83, 0.027, 1.5], [1.15, 0.945, 0.024, 0.82], [3.37, 0.945, 0.022, 0.68]]) {
+    g.ring(M4.trs(M, 0, height, 0, 0, 0, 0, radius, 1, radius), NEON.cyan, power, 0, 1, tube / radius, 64, 6);
+  }
   WORLD.circles.push({ x: 0, z: 0, r: 4.3, h: 1.0 }, { x: 0, z: 0, r: 0.8, h: 2.1 });
   WORLD.lights.push({ p: [0, 3.5, 0], r: 18, c: [0.4, 1.6, 2.2], kind: 'fountain' });
   // Projector cooling fins, ceramic insulators and in-ground path markers.
   for (let i=0;i<48;i++) {
     const a=i*Math.PI/24, x=Math.sin(a), z=Math.cos(a);
+    if (i % 2 === 0) B(x*0.63,1.43,z*0.63,0.094,0.53,0.102,steel,0,4,a);
     B(x*4.19,0.48,z*4.19,0.41,0.72,0.16,steel,0,4,a);
-    B(x*4.29,0.69,z*4.29,0.33,0.092,0.054,NEON.cyan,2.8,0,a);
+    B(x*4.29,0.69,z*4.29,0.33,0.092,0.054,NEON.cyan,1.05,0,a);
     if (i%3===0) B(x*16,0.032,z*16,1.25,0.019,0.17,amber,3.7,0,a);
   }
   // Receipts, municipal notices and discarded tickets collect at drains.
@@ -611,13 +622,15 @@ function buildCity() {
 }
 
 function drawCityDynamic(time) {
-  // fountain hologram: rotating rings + beam
+  // The projection and its spill lose power together in Blackout.
+  if (Math.max(...THEME.fountain) === 0) return;
   if (PLAYER.x * PLAYER.x + PLAYER.z * PLAYER.z > 190 * 190) return;
   for (let i = 0; i < 3; i++) {
     const m = M4.trs(poolM(), 0, 4.5 + i * 0.3, 0, 0.5 + i * 0.4 + Math.sin(time * 0.5 + i) * 0.2, time * (0.4 + i * 0.25), 0.3 * i, 2.2 + i * 0.7, 2.2 + i * 0.7, 2.2 + i * 0.7);
-    drawItem(MESH.ring, m, [0.2, 0.9, 1.0], [0.3, 1.6, 2.2]);
+    const k = 1 - i * 0.17;
+    drawItem(MESH.holoRing, m, [0.025, 0.19, 0.26], [0.056 * k, 1.17 * k, 1.86 * k]);
   }
-  drawItem(MESH.cyl, M4.trs(poolM(), 0, 8, 0, 0, 0, 0, 0.12, 12, 0.12), [0.4, 1, 1], [0.6, 2.2, 2.6]);
+  drawItem(MESH.cyl, M4.trs(poolM(), 0, 8, 0, 0, 0, 0, 0.075, 12, 0.075), [0.024, 0.15, 0.21], [0.065, 0.68, 1.1]);
   const pulse = 0.5 + 0.5 * Math.sin(time * 2);
-  drawItem(MESH.sphere, M4.trs(poolM(), 0, 4.8 + Math.sin(time) * 0.2, 0, time, time * 0.7, 0, 0.9, 0.9, 0.9), [0.3, 0.9, 1], [0.6 + pulse, 2 + pulse, 2.6 + pulse]);
+  drawItem(MESH.holoCore, M4.trs(poolM(), 0, 4.8 + Math.sin(time) * 0.2, 0, time, time * 0.7, 0, 0.9, 0.9, 0.9), [0.035, 0.21, 0.3], [0.52 + pulse * 0.26, 2.1 + pulse * 0.62, 2.8 + pulse * 0.78]);
 }

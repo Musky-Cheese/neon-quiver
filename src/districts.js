@@ -37,11 +37,19 @@ function supplyProp(g, sp) {
   if (sp.kind === 'terminal') {
     const ry = sp.ry || 0, fx = Math.sin(ry), fz = Math.cos(ry);
     box(sp.x, 1.2, sp.z, 1.3, 2.4, 0.8, [0.12, 0.12, 0.15], 0, 4, ry);
-    box(sp.x + fx * 0.41, 1.5, sp.z + fz * 0.41, 1.0, 0.9, 0.04, [0.1, 0.6, 0.7], 1.6, 0, ry);
+    // Smoked glass with an inset status display. The fixture below supplies
+    // the spill, so each strip stays below the 0.8 automatic light cutoff.
+    box(sp.x + fx * 0.41, 1.5, sp.z + fz * 0.41, 1.0, 0.9, 0.04, [0.015, 0.07, 0.095], 0.35, 0, ry);
+    const strip = (x, y, w, h, c) => box(sp.x + fx * 0.435 + fz * x, y, sp.z + fz * 0.435 - fx * x, w, h, 0.008, c, 0.72, 0, ry);
+    strip(0, 1.83, 0.86, 0.046, NEON.cyan);
+    for (let i = 0; i < 3; i++) {
+      strip(-0.35, 1.63 - i * 0.17, 0.1, 0.1, i ? NEON.cyan : NEON.amber);
+      strip(0.05 - i * 0.04, 1.63 - i * 0.17, 0.54 - i * 0.08, 0.045, NEON.cyan);
+    }
     box(sp.x + fx * 0.5, 0.85, sp.z + fz * 0.5, 1.1, 0.12, 0.35, [0.1, 0.1, 0.12], 0, 4, ry);
-    box(sp.x, 2.45, sp.z, 1.4, 0.1, 0.9, NEON.cyan, 2.2, 0, ry);
+    box(sp.x, 2.45, sp.z, 1.4, 0.1, 0.9, NEON.cyan, 0.75, 0, ry);
     WORLD.boxes.push({ x0: sp.x - 0.75, x1: sp.x + 0.75, y0: 0, y1: 2.4, z0: sp.z - 0.75, z1: sp.z + 0.75 });
-    WORLD.lights.push({ p: [sp.x + fx * 1.5, 2.2, sp.z + fz * 1.5], r: 7, c: [0.3, 1.2, 1.5], shop: true });
+    WORLD.lights.push({ p: [sp.x + fx * 1.5, 2.2, sp.z + fz * 1.5], r: 5.5, c: [0.12, 0.68, 0.98], shop: true });
   } else {
     box(sp.x, 0.45, sp.z, 1.5, 0.9, 1.0, [0.16, 0.15, 0.13], 0, 8);
     box(sp.x, 0.62, sp.z, 1.54, 0.1, 1.04, NEON.amber, 1.8);

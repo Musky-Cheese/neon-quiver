@@ -2,6 +2,7 @@ const fs = require('fs'),
   path = require('path'),
   { chromium } = require('playwright');
 // From the game root, run node test/compare.cjs capture webgpu 2.
+// Set LOOK=neon to profile Full Neon. The default follows the game's initial Look.
 // MOTION=1 records the three animated paths. QUICK=1 limits the static sweep.
 const [tag, api = 'webgpu', q = '2'] = process.argv.slice(2),
   out = path.resolve('..', tag || 'capture');
@@ -45,13 +46,13 @@ const spots = [
         f = path.resolve(process.env.ORIGINAL, '.' + u.pathname);
       return r.fulfill({ path: f });
     });
-    await p.addInitScript((q) => {
+    await p.addInitScript(({ q, look }) => {
       window.__NQ_CAPTURE = 1;
       window.__NQ_CAPTURE_DPR = 1;
-      localStorage.nq_settings = JSON.stringify({ v: 2, quality: +q, res: 100 });
+      localStorage.nq_settings = JSON.stringify({ v: 2, quality: +q, res: 100, look });
       let s = 155;
       Math.random = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
-    }, q);
+    }, { q, look: process.env.LOOK || undefined });
     await p.goto('http://localhost/index.html?gpu=' + api + (api === 'webgl' ? '' : '&prof=1'));
     await p.waitForFunction(() => window.NQ_READY, {}, { timeout: 600000 });
     const info = await p.evaluate((q) => {
@@ -100,9 +101,11 @@ const spots = [
       info,
       hash,
       geometryHash,
+      look: await p.evaluate(() => NQ.SETTINGS.look),
       ads: layout.slots.filter((s) => s[1]).length,
       browser: b.version(),
     };
+    if (process.env.LOOK && meta.look !== process.env.LOOK) throw Error('Unexpected Look');
     await p.waitForFunction(() => NQ.ULTRA.state === 'ready' && window.NQ_MZ_READY, {}, { timeout: 90000 });
     if (process.env.MOTION) {
       for (const key of ['plaza', 'market', 'metro']) {

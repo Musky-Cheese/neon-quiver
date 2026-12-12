@@ -495,6 +495,16 @@ function nqSurface(material, builder) {
     base.mulAssign(ag.add(0.78).mul(pit.mul(-0.35).add(1)).mul(streak.mul(0.2).mul(top.oneMinus()).oneMinus()).mul(mix(1, 0.7, wetK.mul(top))));
     bumpH.assign(pit.mul(-0.004).add(ag.mul(0.004))); rough.assign(mix(0.92, 0.4, wetK.mul(top).mul(0.8))); rimK.assign(0.3);
     nqTL.assign(7); nqTS.assign(0.85);
+    // Garden flagstones (16.25). Water catches in the worn depressions, leaving
+    // the high grain matte. Sample the existing rain reflection only on wet tops.
+    If(mat.greaterThan(16.1), () => {
+      const film = smoothstep(0.155, 0.33, ag).oneMinus().mul(wet1).mul(top);
+      base.mulAssign(film.mul(-0.18).add(1.15));
+      rough.assign(mix(0.58, 0.36, film));
+      wetRefl.assign(film.mul(0.69).add(wet1.mul(top).mul(0.22)));
+      bumpH.mulAssign(film.mul(-0.58).add(1));
+      nqTS.assign(film.mul(-0.6).add(0.78));
+    });
   }).ElseIf(M(16.5, 17.5), () => {    // moss lawn strewn with fallen blossom
     const n1 = vn(W.xz.mul(0.9)), n2 = vn(W.xz.mul(7.3)), n3 = vn(W.xz.mul(31));
     base.mulAssign(n1.mul(0.5).add(0.6).add(n2.mul(0.25)).sub(n3.mul(0.15)));
@@ -605,8 +615,46 @@ function nqSurface(material, builder) {
   }).ElseIf(M(26.5, 27.5), () => {    // Meshy stone lantern (nqm.x: its paper fire box): weathered granite, darker in the rain, the paper lit from inside
     const glow = mx, fl = sin(T.mul(7.3).add(W.x.mul(3.1))).mul(0.035).add(sin(T.mul(12.7).add(W.z.mul(2.3))).mul(0.025)).add(0.94);
     base.mulAssign(wet1.mul(-0.3).add(1).mul(glow.mul(-0.4).add(1)));
-    emis.assign(vec3(2.6, 1.55, 0.72).mul(glow).mul(fl).mul(NQN.uNeon));
+    emis.assign(vec3(1.78, 0.85, 0.29).mul(glow).mul(fl).mul(NQN.uNeon.mul(0.55).add(0.48)));
     rough.assign(mix(mix(0.9, 0.48, wet1), 0.75, glow)); rimK.assign(0.2);
+  }).ElseIf(kind === 'inst' ? M(30.5, 31.5) : float(0).greaterThan(1), () => {
+    if (kind !== 'inst') return;
+    // Projected light. Fade the scan lines before they get thinner than a pixel.
+    const facing = clampT(abs(dot(N0, normalize(cameraPosition.sub(W)))), 0, 1);
+    const scan = W.y.mul(11).sub(T.mul(0.7)), detail = smoothstep(0.16, 0.54, fwidth(scan)).oneMinus();
+    const lines = cos(scan.mul(6.283185)).mul(detail).mul(0.16).add(0.98);
+    const edge = facing.oneMinus().pow(2);
+    emis.mulAssign(facing.mul(facing).mul(0.84).add(0.26).mul(lines));
+    emis.addAssign(iemit.b.mul(dynK).mul(edge).mul(vec3(0.08, 0.38, 0.8)));
+    base.mulAssign(0.15); envK.assign(0);
+  }).ElseIf(facadeOn ? M(29.5, 30.5) : float(0).greaterThan(1), () => {   // garden paper lanterns
+    if (!facadeOn) return;
+    // The bulb is behind a diffusely transmitting skin. More layers overlap at
+    // grazing angles and the top and bottom hoops block some of the light.
+    const h = mx.sub(0.5).mul(2).toVar(), facing = abs(dot(N0, normalize(cameraPosition.sub(W)))).toVar();
+    const bulb = exp(h.add(0.065).mul(h.add(0.065)).mul(-2.8)).mul(facing.mul(0.8).add(0.2)).toVar();
+    const trim = smoothstep(0.82, 1, abs(h)).mul(-0.82).add(1);
+    const paper = W.xz.add(W.y.mul(vec2(0.7, -1.3)));
+    const pulp = vn(paper.mul(16)).mul(0.18).add(vn(paper.mul(vec2(95, 43))).mul(0.15)).add(0.835);
+    // Fade fine rib shadows to their average coverage before they alias down the path.
+    const rib = mx.mul(19), fw = fwidth(rib).toVar(), dist = abs(fract(rib.add(0.5)).sub(0.5));
+    const bamboo = smoothstep(0.018, fw.mul(0.65).add(0.082), dist).oneMinus();
+    const ribs = mix(bamboo, 0.14, smoothstep(0.18, 0.57, fw)).mul(-0.62).add(1);
+    const seam = smoothstep(0.008, 0.05, abs(N0.z)).mul(0.29).add(0.71);
+    const transmission = trim.mul(pulp).mul(ribs).mul(seam).toVar();
+    const rose = base.b.greaterThan(0.1);
+    // Five-petal ink crest on the two broad faces of each rose shade.
+    const p = vec2(N0.x, h.mul(1.18)), r = length(p), aa = max(0.006, fwidth(r).mul(0.6));
+    const petal = cos(atan(p.x, p.y.add(1e-5)).mul(5)).mul(0.5).add(0.5);
+    const edge = sqrt(max(petal, 0)).mul(0.265).add(0.069).sub(smoothstep(0.96, 1, petal).mul(0.05));
+    const flower = smoothstep(aa.negate(), aa, edge.sub(r)).mul(smoothstep(0.025, aa.add(0.046), r));
+    const ring = smoothstep(0.009, aa.add(0.018), abs(r.sub(0.397))).oneMinus();
+    const ink = max(ring, flower).mul(smoothstep(0.035, 0.12, aa).oneMinus()).mul(select(rose, float(0.82), float(0)));
+    transmission.mulAssign(ink.oneMinus());
+    const hot = select(rose, vec3(1, 0.255, 0.17), vec3(1, 0.55, 0.16));
+    const power = NQN.uNeon.mul(0.29).add(0.96);
+    emis.assign(mix(base, hot, bulb).mul(bulb.mul(1.7).add(0.22)).mul(power).mul(transmission));
+    base.mulAssign(transmission.mul(0.16)); rough.assign(0.93); envK.assign(0.05);
   }).ElseIf(facadeOn ? M(27.5, 28.5) : float(0).greaterThan(1), () => {    // kawara roof tiles: round cover tiles over concave pans in overlapping courses, smoke-fired silver grey
     if (!facadeOn) return;   // static city geometry only: kept out of the zombie, viewmodel, instanced and textured variants
     // u runs along the eave (across the tile rows), v up the slope in courses; on near-vertical faces (the ridge's stacked
@@ -905,11 +953,11 @@ function snowGPU(rainGeo, n) {
 // halos round bulbs: camera-facing quads pushed toward the eye, faded with distance and fog
 function haloMaterialGPU(VU) {
   const m = basicGPU({ transparent: true, depthWrite: false, ...ADD });
-  const hp = attribute('hp', 'vec4'), hc = attribute('hc', 'vec3'), c = cameraViewMatrix.mul(vec4(hp.xyz, 1)), vD = varying(c.z.negate());
-  m.vertexNode = cameraProjectionMatrix.mul(vec4(c.xy.add(attribute('position', 'vec3').xy.mul(hp.w)), c.z.add(hp.w.mul(0.4)), c.w));
+  const hp = attribute('hp', 'vec4'), hc = attribute('hc', 'vec4'), c = cameraViewMatrix.mul(vec4(hp.xyz, 1)), vD = varying(c.z.negate());
+  m.vertexNode = cameraProjectionMatrix.mul(vec4(c.xy.add(attribute('position', 'vec3').xy.mul(hp.w)), c.z.add(hp.w.mul(hc.w)), c.w));
   m.outputNode = Fn(() => {
     const r = length(uv().sub(0.5)).mul(2), a = exp(r.mul(r).mul(-5)).mul(r.oneMinus()).mul(smoothstep(0.3, 2.5, vD));
-    const col = varying(hc.x.lessThan(0).select(reference('value', 'color', VU.uLamp).mul(0.35), hc));
+    const col = varying(hc.x.lessThan(0).select(reference('value', 'color', VU.uLamp).mul(0.35), hc.rgb));
     return vec4(col.mul(max(a, 0)).mul(0.35).mul(reference('value', 'float', VU.uVolK)).mul(exp(fogD(vD).mul(-0.4))), 0);
   })();
   return m;
@@ -935,7 +983,7 @@ function glassMaterialGPU() {
    The bow is its own pass over a transparent clear; its alpha lays it over the world (the sky writes alpha 1 there). */
 const GRADE_U = { uTime: uniform(0), uDmg: uniform(0), uLow: uniform(0), uExpo: uniform(1), uAberr: uniform(0), uSharp: uniform(0.3), uSat: uniform(1), uGrade: uniform(new THREE.Vector3(1, 1, 1)),
   uLift: uniform(new THREE.Vector3()), uRes: uniform(new THREE.Vector2(1, 1)), uFocus: uniform(0),
-  uStreak: uniform(0.45), uStreakThr: uniform(1.8), uHal: uniform(5), uWhite: uniform(0.5) };   // the lens and film: anamorphic streaks, halation, highlights burning to white
+  uStreak: uniform(0), uStreakThr: uniform(1.8), uHal: uniform(0), uWhite: uniform(0) };   // the lens and film: anamorphic streaks, halation, highlights burning to white
 // weather on the lens (r3.js updateLens): beads of water, drops running down, a damp film, frost creeping in from the edges
 Object.assign(GRADE_U, { uLensDrop: uniform(0), uLensRun: uniform(0), uLensFog: uniform(0), uLensFrost: uniform(0) });
 const GPOST = { pipe: null, key: '', world: null, vm: null, bloom: null, ao: null, pre: null, comb: null, streak: null, taa: null, san: null };
@@ -1004,13 +1052,14 @@ function buildPostGPU(q) {
   const peak = max(vm.r,max(vm.g,vm.b));
   const gear = vm.rgb.div(max(peak.sub(.12),0).mul(.85).add(1));
   col = mix(col, gear, clampT(vm.a, 0, 1));
-  // drop any NaN / Inf pixel: bloom would smear a single one across the whole frame. Then cap the hottest pixels, hue kept:
-  // a sun-sharp lamp glint on wet glass or asphalt reaches the thousands, and the streaks and bloom turned that one pixel
-  // into a flare brighter than any neon sign. Everything above the cap is pure white on screen anyway.
+  // Reject invalid samples before filtering. Roll high peaks smoothly toward 6 in
+  // linear light, with one gain for all channels so a glint keeps its hue.
   const comb = convertToTexture(Fn(() => {
     const c = col.toVar(), ok = c.r.greaterThanEqual(0).and(c.r.lessThan(6e4)).and(c.g.greaterThanEqual(0)).and(c.g.lessThan(6e4)).and(c.b.greaterThanEqual(0)).and(c.b.lessThan(6e4));
     const v = select(ok, c, vec3(0)), m = max(max(v.r, v.g), v.b);
-    return vec4(v.mul(min(float(1), float(24).div(max(m, 1e-4)))), 1);
+    const excess = max(m.sub(1.25), 0);
+    const level = min(m, 1.25).add(excess.mul(4.75).div(excess.add(4.75)));
+    return vec4(v.mul(level.div(max(m, 1e-5))), 1);
   })());
   comb.name = 'composite';
   const bl = bloom(comb, 0.6, 0.55, 1.0);
@@ -1036,17 +1085,17 @@ function buildPostGPU(q) {
       const drop = (d, r, m) => {   // keep the nearest drop's refraction, rim and glint
         If(m.greaterThan(lM), () => {
           const n = d.div(max(r, 1e-4)), ln = length(n);
-          lOff.assign(d.mul(-4)); lM.assign(m);
+          lOff.assign(d.mul(-2.55)); lM.assign(m);
           lSh.assign(smoothstep(0.6, 1, ln).mul(-0.22).add(smoothstep(0.3, 0, length(n.sub(vec2(-0.3, -0.4)))).mul(0.5)).mul(m));
         });
       };
-      const ctr = smoothstep(0.01, 0.16, r2).mul(0.65).add(0.35);   // the middle of the frame stays clearer: you still have to aim
+      const ctr = smoothstep(0.014, 0.17, r2).mul(0.81).add(0.19);   // the middle of the frame stays clearer: you still have to aim
       for (const [sc, k] of [[9, 1], [21, 1.1]]) {   // beads: two sizes, one per cell, each with its own life
         const q = p.mul(sc).add(sc * 0.37), id = floor(q), f = fract(q).sub(0.5);
         const h1 = h21(id), h2 = h21(id.add(3.7)), h3 = h21(id.add(7.3)), h4 = h21(id.add(11.1));
         const ph = fract(T.mul(mix(0.03, 0.09, h4)).add(h2.mul(7.1)));
         const pres = smoothstep(h3, h3.add(0.12), U.uLensDrop.mul(0.42 * k).mul(ctr));
-        const r = mix(0.14, 0.33, h4).mul(smoothstep(0, 0.04, ph)).mul(smoothstep(1, 0.72, ph)).mul(pres);
+        const r = mix(0.105, 0.235, h4).mul(smoothstep(0, 0.04, ph)).mul(smoothstep(1, 0.72, ph)).mul(pres);
         const d = f.sub(vec2(h1, h2).sub(0.5).mul(float(0.85).sub(r.mul(2)))).mul(vec2(1, 1.12));
         const aa = fwidth(q.x).mul(1.5);
         drop(d.div(sc), r.div(sc), smoothstep(r.add(aa), r.mul(0.7), length(d)).mul(stepT(0.02, r)));
@@ -1055,7 +1104,7 @@ function buildPostGPU(q) {
         const cs = 7, lane = floor(p.x.mul(cs)), hc = h21(vec2(lane, 3.1)), on = stepT(hc, U.uLensRun.mul(0.45));
         const ph = fract(T.mul(mix(0.07, 0.16, h21(vec2(lane, 8.3)))).add(hc.mul(9.7)));
         const y0 = ph.mul(1.5).sub(0.25), wob = (y) => sin(y.mul(23).add(hc.mul(9))).mul(0.006).add(sin(y.mul(7).add(hc.mul(3))).mul(0.014));
-        const dx = p.x.sub(lane.add(0.5).div(cs)).sub(wob(p.y)), r = mix(0.016, 0.026, hc).mul(on);
+        const dx = p.x.sub(lane.add(0.5).div(cs)).sub(wob(p.y)), r = mix(0.01, 0.018, hc).mul(on);
         const d = vec2(dx, p.y.sub(y0).mul(0.8));
         drop(d, r, smoothstep(r.add(0.002), r.mul(0.8), length(d)).mul(stepT(0.001, r)));
         const tt = y0.sub(p.y).div(0.32), inT = stepT(0, tt).mul(stepT(tt, 1)).mul(on);   // the trail it leaves above it
@@ -1075,7 +1124,7 @@ function buildPostGPU(q) {
       lOff.assign(vec2(lOff.x.div(asp), lOff.y));
     });
     const u = u0.add(lOff).toVar();
-    const ab = U.uDmg.mul(0.006).add(0.0015).add(U.uAberr).mul(r2).mul(4);
+    const ab = U.uDmg.mul(0.006).add(0.00055).add(U.uAberr).mul(r2).mul(4);
     const c = vec3(S(u.add(cc.mul(ab))).r, S(u).g, S(u.sub(cc.mul(ab))).b).toVar();
     {   // contrast-adaptive sharpen: pulls back the softness of MSAA + upscaling, eased off on already-contrasty edges
       const px = vec2(1).div(U.uRes), n = S(u.add(vec2(0, px.y))), s = S(u.sub(vec2(0, px.y))), e = S(u.add(vec2(px.x, 0))), w = S(u.sub(vec2(px.x, 0)));
@@ -1116,7 +1165,7 @@ function buildPostGPU(q) {
     {   // the lens: streaks (a long faint tail over a short bright core, cooled the way anamorphic coatings tint them) and film
       // halation, the red-orange fringe light scatters into round bright things off the film base
       // a short bright core and a tail that fades out well before the frame edge: every lamp head used to draw a line across the whole screen
-      const sk = st1T.sample(u).rgb.mul(1.5).add(st2T.sample(u).rgb.mul(2)).add(stT.sample(u).rgb.mul(2)), sl = dot(sk, vec3(0.3, 0.59, 0.11));
+      const sk = st1T.sample(u).rgb.mul(1.5).add(st2T.sample(u).rgb).add(stT.sample(u).rgb.mul(0.45)), sl = dot(sk, vec3(0.3, 0.59, 0.11));
       c.addAssign(mix(sk, vec3(sl).mul(vec3(0.55, 0.8, 1.3)), 0.45).mul(U.uStreak));
       c.addAssign(blT.sample(u).rgb.mul(vec3(1.0, 0.38, 0.16)).mul(U.uHal));
     }

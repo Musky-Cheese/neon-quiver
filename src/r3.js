@@ -26,7 +26,7 @@ function growBatch(b, need) {
   g.setAttribute('iTint', mk(4)); g.setAttribute('iEmit', mk(3)); g.setAttribute('iSkin', mk(3));
   const im = new THREE.InstancedMesh(g, b.vm ? MAT.vm : MAT.inst, cap);
   im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  im.frustumCulled = false; im.castShadow = !b.vm; im.receiveShadow = !b.vm; im.matrixAutoUpdate = false;   // identity, never moves
+  im.frustumCulled = false; im.castShadow = !b.vm && b.geo !== MESH.holoRing && b.geo !== MESH.holoCore; im.receiveShadow = !b.vm; im.matrixAutoUpdate = false;   // identity, never moves
   if (b.vm) im.layers.set(LAYER_VM);
   if (b.im) { scene.remove(b.im); b.im.dispose(); }
   scene.add(im); b.im = im; b.cap = cap;
@@ -1034,9 +1034,11 @@ function buildVolumes() {
   const quad = new THREE.PlaneGeometry(1, 1);
   for (const H of WORLD.halos.length ? [WORLD.halos] : []) {
     const n = H.length, geo = new THREE.InstancedBufferGeometry(); geo.index = quad.index; geo.setAttribute('position', quad.attributes.position); geo.setAttribute('uv', quad.attributes.uv);
-    const pos = new Float32Array(n * 4), col = new Float32Array(n * 3); let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-    H.forEach((h, i) => { pos.set([h.p[0], h.p[1], h.p[2], h.s], i * 4); col.set(h.c, i * 3); x0 = Math.min(x0, h.p[0] - h.s); x1 = Math.max(x1, h.p[0] + h.s); y0 = Math.min(y0, h.p[1] - h.s); y1 = Math.max(y1, h.p[1] + h.s); z0 = Math.min(z0, h.p[2] - h.s); z1 = Math.max(z1, h.p[2] + h.s); });
-    geo.setAttribute('hp', new THREE.InstancedBufferAttribute(pos, 4)); geo.setAttribute('hc', new THREE.InstancedBufferAttribute(col, 3)); geo.instanceCount = n;
+    // hc.w is the forward offset, in billboard widths. A halo inside a large
+    // translucent shade stays centred and is occluded by its own hardware.
+    const pos = new Float32Array(n * 4), col = new Float32Array(n * 4); let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    H.forEach((h, i) => { pos.set([h.p[0], h.p[1], h.p[2], h.s], i * 4); col.set(h.c, i * 4); col[i * 4 + 3] = h.bias ?? 0.4; x0 = Math.min(x0, h.p[0] - h.s); x1 = Math.max(x1, h.p[0] + h.s); y0 = Math.min(y0, h.p[1] - h.s); y1 = Math.max(y1, h.p[1] + h.s); z0 = Math.min(z0, h.p[2] - h.s); z1 = Math.max(z1, h.p[2] + h.s); });
+    geo.setAttribute('hp', new THREE.InstancedBufferAttribute(pos, 4)); geo.setAttribute('hc', new THREE.InstancedBufferAttribute(col, 4)); geo.instanceCount = n;
     const center = new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); geo.boundingSphere = new THREE.Sphere(center, Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2);
     const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = true; mesh.renderOrder = 9; mesh.matrixAutoUpdate = false; scene.add(mesh);
   }
@@ -1209,7 +1211,7 @@ function warmMeshyZombies() {
 const streetAir = {
   hub: [0.61, 1.14, 1.35, 0.97], yard: [1.48, 1.07, 0.68, 1.25],
   market: [1.58, 0.88, 0.77, 1.22], warrens: [0.94, 0.81, 1.54, 1.28],
-  suburbs: [0.76, 1.19, 1.06, 1.13], garden: [1.52, 1.01, 1.33, 1.27],
+  suburbs: [0.76, 1.19, 1.06, 1.13], garden: [0.78, 1.02, 1.44, 1.04],
   docks: [0.48, 1.12, 1.65, 1.45], freight: [1.18, 1.04, 0.85, 1.36],
   metro: [0.47, 1.49, 1.34, 1.48], refinery: [1.96, 0.89, 0.47, 1.41]
 };
@@ -1277,7 +1279,7 @@ function updateLens(T, time) {
   LENS.run = ease(LENS.run, open * clamp((rk - 0.35) * 1.6, 0, 1), 6, 2.5);
   LENS.frost = ease(LENS.frost, open * sk, 30, LENS.cover ? 7 : 18);
   const U = GRADE_U;
-  U.uLensDrop.value = LENS.wet; U.uLensRun.value = LENS.run * Math.min(1, LENS.wet * 1.5); U.uLensFog.value = LENS.wet * 0.22; U.uLensFrost.value = LENS.frost;
+  U.uLensDrop.value = LENS.wet; U.uLensRun.value = LENS.run * Math.min(1, LENS.wet * 1.5); U.uLensFog.value = LENS.wet * 0.14; U.uLensFrost.value = LENS.frost;
 }
 /* ---- the frame: wet-street mirror, then the RenderPipeline (gpu.js buildPostGPU) ---- */
 const _clr = new THREE.Color();
@@ -1288,6 +1290,8 @@ function renderGPU(T, W, H, time) {
   const U = GRADE_U;
   U.uTime.value = time; U.uDmg.value = PLAYER.dmgFlash; U.uLow.value = GAME.state === 'playing' || GAME.state === 'over' ? clamp(1 - PLAYER.hp / PLAYER.maxHp / 0.35, 0, 1) : 0;
   U.uExpo.value = T.expo * (1 + WX.flash * 0.9); U.uSat.value = T.sat; U.uGrade.value.set(...T.grade); U.uLift.value.set(...T.lift); U.uAberr.value = BOW.state === 'drawing' ? BOW.draw * 0.002 : 0; U.uFocus.value = GAME.state === 'playing' && BOW.state === 'drawing' ? easeOut(BOW.draw) : 0; U.uRes.value.set(W, H); U.uSharp.value = 0.45;
+  U.uStreak.value = T.streak; U.uStreakThr.value = T.streakThr;
+  U.uHal.value = T.halation; U.uWhite.value = T.white;
   updateLens(T, time);
   const B = GPOST.bloom; B.strength.value = T.bloom * (T.bloomK || 0.32) * 1.2; B.threshold.value = T.thr; B.radius.value = T.bloomR || 0.3;
   vmCamera.layers.set((VM_ITEMS.n > 0 && !DBG.noVM) || R3.warming ? LAYER_VM : 30);

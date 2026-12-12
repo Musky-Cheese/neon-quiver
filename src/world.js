@@ -209,8 +209,8 @@ function drawSupplies(time) {
       if (on) drawItem(MESH.cyl, M4.trs(poolM(), s.x, 6, s.z, 0, 0, 0, 0.06, 12, 0.06), [1, 0.7, 0.3], [1.2 * k, 0.7 * k, 0.15 * k]);
     } else {
       const on = GAME.intermission, k = on ? 0.7 + 0.3 * Math.sin(time * 5) : 0.2;
-      drawItem(MESH.ring, M4.trs(poolM(), s.x, 3.1 + Math.sin(time * 2) * 0.1, s.z, 0, time, 0, 0.7, 1, 0.7), [0.2, 0.9, 1], [0.4 * k, 2 * k, 2.6 * k]);
-      if (on) drawItem(MESH.cyl, M4.trs(poolM(), s.x, 14, s.z, 0, 0, 0, 0.12, 24, 0.12), [0.3, 0.9, 1], [0.3, 1.6, 2.2]);
+      drawItem(MESH.ring, M4.trs(poolM(), s.x, 3.1 + Math.sin(time * 2) * 0.1, s.z, 0, time, 0, 0.7, 1, 0.7), [0.06, 0.34, 0.48], [0.18 * k, 1.35 * k, 1.92 * k]);
+      if (on) drawItem(MESH.cyl, M4.trs(poolM(), s.x, 14, s.z, 0, 0, 0, 0.085, 24, 0.085), [0.06, 0.31, 0.4], [0.1, 1.03, 1.48]);
     }
   }
 }

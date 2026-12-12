@@ -167,7 +167,7 @@ function propManor(g, x, z, solid) {
     const P = (a, y, sa, sy, so, c, e = 0, mat = 13) => B(alongX ? px + a : px, y, alongX ? pz : pz + a, alongX ? sa : so, sy, alongX ? so : sa, c, e, mat);
     if (open) return;
     P(0, 1.39, w, 0.46, 0.09, tone(wood, 0.7));                                              // koshi-ita
-    P(0, 2.585, w - 0.06, 1.93, 0.035, tone(shoji, 0.92 + R() * 0.1), 0.9, 0);               // paper, lit from inside
+    P(0, 2.585, w - 0.06, 1.93, 0.035, tone(shoji, 0.92 + R() * 0.1), 0.68, 0);              // paper transmits light without a point source in each screen
     for (const s of [-1, 1]) P(s * (w / 2 - 0.05), 2.585, 0.07, 1.95, 0.09, dark);          // stiles
     for (const y of [1.65, 3.52]) P(0, y, w, 0.07, 0.09, dark);                             // rails
     for (let k = 1; k < 4; k++) P(-w / 2 + w * k / 4, 2.585, 0.025, 1.9, 0.07, dark);     // kumiko
@@ -205,13 +205,11 @@ function propManor(g, x, z, solid) {
   // ---- the roof: irimoya, eaves 2 m past the posts, corners swept up ----
   jRoof(g, { cx: x, cz: z, hx: 10.6, hz: 7.2, ye: 4.75, H: 4.2, a: 0.4, Ds: 3.6, og: 0.7, L: 0.6, E: 5, th: 0.24, ridge: 0.62, oniH: 1.15 });
   // hanging lanterns from the keta, warm light spilling onto the veranda
-  for (const lx of [-6, -2, 2, 6]) {
-    B(lx, 4.62, -5.6, 0.02, 0.5, 0.02, [0.03, 0.03, 0.03], 0, 4);
-    g.lathe(pT(PM.a, x + lx, 3.6, z - 5.6), [[0.1, 0], [0.3, 0.14], [0.32, 0.4], [0.3, 0.66], [0.1, 0.78]], [1, 0.32, 0.16], 2.6, 15, 12, true, true);
-    for (const y of [3.6, 4.38]) g.cyl(M4.trs(PM.a, x + lx, y, z - 5.6, 0, 0, 0, 0.24, 0.05, 0.24), [0.05, 0.03, 0.02], 0, 13, 10);
-    WORLD.halos.push({ p: [x + lx, 4.0, z - 5.6], s: 1.8, c: [0.6, 0.14, 0.06] });
+  for (const lx of [-6, -2, 2, 6]) propChochin(g, x + lx, 4, z - 5.6, 5.36);
+  for (const s of [-1, 1]) {
+    WORLD.lights.push({ p: [x + s * 2, 4, z - 5.6], r: 6.8, c: [1.45, 0.68, 0.22], shop: true });
+    WORLD.lights.push({ p: [x + s * 7, 3, z], r: 9, c: [1.4, 0.9, 0.45], shop: true });
   }
-  WORLD.lights.push({ p: [x, 3.2, z - 7], r: 14, c: [1.9, 1.2, 0.6], shop: true }, { p: [x - 7, 3, z], r: 9, c: [1.4, 0.9, 0.45], shop: true }, { p: [x + 7, 3, z], r: 9, c: [1.4, 0.9, 0.45], shop: true });
 }
 
 // tsuiji-bei: a plastered compound wall on a cut-stone footing, dark posts through it, under its own little tiled roof

@@ -398,6 +398,9 @@ const MESH = {};
   g = new Geo(); g.cyl(null, W, 0, 0, 4, 0.0, 0.5, true); MESH.cone = g.build();
   g = new Geo(); g.box(null, W, 0, 4); MESH.metal = g.build();
   g = new Geo(); g.ring(null, W, 0, 0, 1, 0.04, 40, 5); MESH.ring = g.build();
+  // Extra segments for the plaza projection, seen almost edge-on at street level.
+  g = new Geo(); g.ring(null, W, 0, 31, 1, 0.032, 96, 10); MESH.holoRing = g.build();
+  g = new Geo(); g.sphere(null, W, 0, 31, 32, 20); MESH.holoCore = g.build();
 })();
 
 /* ---------------- Canvas textures ---------------- */
@@ -931,6 +934,16 @@ function nqSurface(material, builder) {
     base.mulAssign(ag.add(0.78).mul(pit.mul(-0.35).add(1)).mul(streak.mul(0.2).mul(top.oneMinus()).oneMinus()).mul(mix(1, 0.7, wetK.mul(top))));
     bumpH.assign(pit.mul(-0.004).add(ag.mul(0.004))); rough.assign(mix(0.92, 0.4, wetK.mul(top).mul(0.8))); rimK.assign(0.3);
     nqTL.assign(7); nqTS.assign(0.85);
+    // Garden flagstones (16.25). Water catches in the worn depressions, leaving
+    // the high grain matte. Sample the existing rain reflection only on wet tops.
+    If(mat.greaterThan(16.1), () => {
+      const film = smoothstep(0.155, 0.33, ag).oneMinus().mul(wet1).mul(top);
+      base.mulAssign(film.mul(-0.18).add(1.15));
+      rough.assign(mix(0.58, 0.36, film));
+      wetRefl.assign(film.mul(0.69).add(wet1.mul(top).mul(0.22)));
+      bumpH.mulAssign(film.mul(-0.58).add(1));
+      nqTS.assign(film.mul(-0.6).add(0.78));
+    });
   }).ElseIf(M(16.5, 17.5), () => {    // moss lawn strewn with fallen blossom
     const n1 = vn(W.xz.mul(0.9)), n2 = vn(W.xz.mul(7.3)), n3 = vn(W.xz.mul(31));
     base.mulAssign(n1.mul(0.5).add(0.6).add(n2.mul(0.25)).sub(n3.mul(0.15)));
@@ -1041,8 +1054,46 @@ function nqSurface(material, builder) {
   }).ElseIf(M(26.5, 27.5), () => {    // Meshy stone lantern (nqm.x: its paper fire box): weathered granite, darker in the rain, the paper lit from inside
     const glow = mx, fl = sin(T.mul(7.3).add(W.x.mul(3.1))).mul(0.035).add(sin(T.mul(12.7).add(W.z.mul(2.3))).mul(0.025)).add(0.94);
     base.mulAssign(wet1.mul(-0.3).add(1).mul(glow.mul(-0.4).add(1)));
-    emis.assign(vec3(2.6, 1.55, 0.72).mul(glow).mul(fl).mul(NQN.uNeon));
+    emis.assign(vec3(1.78, 0.85, 0.29).mul(glow).mul(fl).mul(NQN.uNeon.mul(0.55).add(0.48)));
     rough.assign(mix(mix(0.9, 0.48, wet1), 0.75, glow)); rimK.assign(0.2);
+  }).ElseIf(kind === 'inst' ? M(30.5, 31.5) : float(0).greaterThan(1), () => {
+    if (kind !== 'inst') return;
+    // Projected light. Fade the scan lines before they get thinner than a pixel.
+    const facing = clampT(abs(dot(N0, normalize(cameraPosition.sub(W)))), 0, 1);
+    const scan = W.y.mul(11).sub(T.mul(0.7)), detail = smoothstep(0.16, 0.54, fwidth(scan)).oneMinus();
+    const lines = cos(scan.mul(6.283185)).mul(detail).mul(0.16).add(0.98);
+    const edge = facing.oneMinus().pow(2);
+    emis.mulAssign(facing.mul(facing).mul(0.84).add(0.26).mul(lines));
+    emis.addAssign(iemit.b.mul(dynK).mul(edge).mul(vec3(0.08, 0.38, 0.8)));
+    base.mulAssign(0.15); envK.assign(0);
+  }).ElseIf(facadeOn ? M(29.5, 30.5) : float(0).greaterThan(1), () => {   // garden paper lanterns
+    if (!facadeOn) return;
+    // The bulb is behind a diffusely transmitting skin. More layers overlap at
+    // grazing angles and the top and bottom hoops block some of the light.
+    const h = mx.sub(0.5).mul(2).toVar(), facing = abs(dot(N0, normalize(cameraPosition.sub(W)))).toVar();
+    const bulb = exp(h.add(0.065).mul(h.add(0.065)).mul(-2.8)).mul(facing.mul(0.8).add(0.2)).toVar();
+    const trim = smoothstep(0.82, 1, abs(h)).mul(-0.82).add(1);
+    const paper = W.xz.add(W.y.mul(vec2(0.7, -1.3)));
+    const pulp = vn(paper.mul(16)).mul(0.18).add(vn(paper.mul(vec2(95, 43))).mul(0.15)).add(0.835);
+    // Fade fine rib shadows to their average coverage before they alias down the path.
+    const rib = mx.mul(19), fw = fwidth(rib).toVar(), dist = abs(fract(rib.add(0.5)).sub(0.5));
+    const bamboo = smoothstep(0.018, fw.mul(0.65).add(0.082), dist).oneMinus();
+    const ribs = mix(bamboo, 0.14, smoothstep(0.18, 0.57, fw)).mul(-0.62).add(1);
+    const seam = smoothstep(0.008, 0.05, abs(N0.z)).mul(0.29).add(0.71);
+    const transmission = trim.mul(pulp).mul(ribs).mul(seam).toVar();
+    const rose = base.b.greaterThan(0.1);
+    // Five-petal ink crest on the two broad faces of each rose shade.
+    const p = vec2(N0.x, h.mul(1.18)), r = length(p), aa = max(0.006, fwidth(r).mul(0.6));
+    const petal = cos(atan(p.x, p.y.add(1e-5)).mul(5)).mul(0.5).add(0.5);
+    const edge = sqrt(max(petal, 0)).mul(0.265).add(0.069).sub(smoothstep(0.96, 1, petal).mul(0.05));
+    const flower = smoothstep(aa.negate(), aa, edge.sub(r)).mul(smoothstep(0.025, aa.add(0.046), r));
+    const ring = smoothstep(0.009, aa.add(0.018), abs(r.sub(0.397))).oneMinus();
+    const ink = max(ring, flower).mul(smoothstep(0.035, 0.12, aa).oneMinus()).mul(select(rose, float(0.82), float(0)));
+    transmission.mulAssign(ink.oneMinus());
+    const hot = select(rose, vec3(1, 0.255, 0.17), vec3(1, 0.55, 0.16));
+    const power = NQN.uNeon.mul(0.29).add(0.96);
+    emis.assign(mix(base, hot, bulb).mul(bulb.mul(1.7).add(0.22)).mul(power).mul(transmission));
+    base.mulAssign(transmission.mul(0.16)); rough.assign(0.93); envK.assign(0.05);
   }).ElseIf(facadeOn ? M(27.5, 28.5) : float(0).greaterThan(1), () => {    // kawara roof tiles: round cover tiles over concave pans in overlapping courses, smoke-fired silver grey
     if (!facadeOn) return;   // static city geometry only: kept out of the zombie, viewmodel, instanced and textured variants
     // u runs along the eave (across the tile rows), v up the slope in courses; on near-vertical faces (the ridge's stacked
@@ -1341,11 +1392,11 @@ function snowGPU(rainGeo, n) {
 // halos round bulbs: camera-facing quads pushed toward the eye, faded with distance and fog
 function haloMaterialGPU(VU) {
   const m = basicGPU({ transparent: true, depthWrite: false, ...ADD });
-  const hp = attribute('hp', 'vec4'), hc = attribute('hc', 'vec3'), c = cameraViewMatrix.mul(vec4(hp.xyz, 1)), vD = varying(c.z.negate());
-  m.vertexNode = cameraProjectionMatrix.mul(vec4(c.xy.add(attribute('position', 'vec3').xy.mul(hp.w)), c.z.add(hp.w.mul(0.4)), c.w));
+  const hp = attribute('hp', 'vec4'), hc = attribute('hc', 'vec4'), c = cameraViewMatrix.mul(vec4(hp.xyz, 1)), vD = varying(c.z.negate());
+  m.vertexNode = cameraProjectionMatrix.mul(vec4(c.xy.add(attribute('position', 'vec3').xy.mul(hp.w)), c.z.add(hp.w.mul(hc.w)), c.w));
   m.outputNode = Fn(() => {
     const r = length(uv().sub(0.5)).mul(2), a = exp(r.mul(r).mul(-5)).mul(r.oneMinus()).mul(smoothstep(0.3, 2.5, vD));
-    const col = varying(hc.x.lessThan(0).select(reference('value', 'color', VU.uLamp).mul(0.35), hc));
+    const col = varying(hc.x.lessThan(0).select(reference('value', 'color', VU.uLamp).mul(0.35), hc.rgb));
     return vec4(col.mul(max(a, 0)).mul(0.35).mul(reference('value', 'float', VU.uVolK)).mul(exp(fogD(vD).mul(-0.4))), 0);
   })();
   return m;
@@ -1371,7 +1422,7 @@ function glassMaterialGPU() {
    The bow is its own pass over a transparent clear; its alpha lays it over the world (the sky writes alpha 1 there). */
 const GRADE_U = { uTime: uniform(0), uDmg: uniform(0), uLow: uniform(0), uExpo: uniform(1), uAberr: uniform(0), uSharp: uniform(0.3), uSat: uniform(1), uGrade: uniform(new THREE.Vector3(1, 1, 1)),
   uLift: uniform(new THREE.Vector3()), uRes: uniform(new THREE.Vector2(1, 1)), uFocus: uniform(0),
-  uStreak: uniform(0.45), uStreakThr: uniform(1.8), uHal: uniform(5), uWhite: uniform(0.5) };   // the lens and film: anamorphic streaks, halation, highlights burning to white
+  uStreak: uniform(0), uStreakThr: uniform(1.8), uHal: uniform(0), uWhite: uniform(0) };   // the lens and film: anamorphic streaks, halation, highlights burning to white
 // weather on the lens (r3.js updateLens): beads of water, drops running down, a damp film, frost creeping in from the edges
 Object.assign(GRADE_U, { uLensDrop: uniform(0), uLensRun: uniform(0), uLensFog: uniform(0), uLensFrost: uniform(0) });
 const GPOST = { pipe: null, key: '', world: null, vm: null, bloom: null, ao: null, pre: null, comb: null, streak: null, taa: null, san: null };
@@ -1440,13 +1491,14 @@ function buildPostGPU(q) {
   const peak = max(vm.r,max(vm.g,vm.b));
   const gear = vm.rgb.div(max(peak.sub(.12),0).mul(.85).add(1));
   col = mix(col, gear, clampT(vm.a, 0, 1));
-  // drop any NaN / Inf pixel: bloom would smear a single one across the whole frame. Then cap the hottest pixels, hue kept:
-  // a sun-sharp lamp glint on wet glass or asphalt reaches the thousands, and the streaks and bloom turned that one pixel
-  // into a flare brighter than any neon sign. Everything above the cap is pure white on screen anyway.
+  // Reject invalid samples before filtering. Roll high peaks smoothly toward 6 in
+  // linear light, with one gain for all channels so a glint keeps its hue.
   const comb = convertToTexture(Fn(() => {
     const c = col.toVar(), ok = c.r.greaterThanEqual(0).and(c.r.lessThan(6e4)).and(c.g.greaterThanEqual(0)).and(c.g.lessThan(6e4)).and(c.b.greaterThanEqual(0)).and(c.b.lessThan(6e4));
     const v = select(ok, c, vec3(0)), m = max(max(v.r, v.g), v.b);
-    return vec4(v.mul(min(float(1), float(24).div(max(m, 1e-4)))), 1);
+    const excess = max(m.sub(1.25), 0);
+    const level = min(m, 1.25).add(excess.mul(4.75).div(excess.add(4.75)));
+    return vec4(v.mul(level.div(max(m, 1e-5))), 1);
   })());
   comb.name = 'composite';
   const bl = bloom(comb, 0.6, 0.55, 1.0);
@@ -1472,17 +1524,17 @@ function buildPostGPU(q) {
       const drop = (d, r, m) => {   // keep the nearest drop's refraction, rim and glint
         If(m.greaterThan(lM), () => {
           const n = d.div(max(r, 1e-4)), ln = length(n);
-          lOff.assign(d.mul(-4)); lM.assign(m);
+          lOff.assign(d.mul(-2.55)); lM.assign(m);
           lSh.assign(smoothstep(0.6, 1, ln).mul(-0.22).add(smoothstep(0.3, 0, length(n.sub(vec2(-0.3, -0.4)))).mul(0.5)).mul(m));
         });
       };
-      const ctr = smoothstep(0.01, 0.16, r2).mul(0.65).add(0.35);   // the middle of the frame stays clearer: you still have to aim
+      const ctr = smoothstep(0.014, 0.17, r2).mul(0.81).add(0.19);   // the middle of the frame stays clearer: you still have to aim
       for (const [sc, k] of [[9, 1], [21, 1.1]]) {   // beads: two sizes, one per cell, each with its own life
         const q = p.mul(sc).add(sc * 0.37), id = floor(q), f = fract(q).sub(0.5);
         const h1 = h21(id), h2 = h21(id.add(3.7)), h3 = h21(id.add(7.3)), h4 = h21(id.add(11.1));
         const ph = fract(T.mul(mix(0.03, 0.09, h4)).add(h2.mul(7.1)));
         const pres = smoothstep(h3, h3.add(0.12), U.uLensDrop.mul(0.42 * k).mul(ctr));
-        const r = mix(0.14, 0.33, h4).mul(smoothstep(0, 0.04, ph)).mul(smoothstep(1, 0.72, ph)).mul(pres);
+        const r = mix(0.105, 0.235, h4).mul(smoothstep(0, 0.04, ph)).mul(smoothstep(1, 0.72, ph)).mul(pres);
         const d = f.sub(vec2(h1, h2).sub(0.5).mul(float(0.85).sub(r.mul(2)))).mul(vec2(1, 1.12));
         const aa = fwidth(q.x).mul(1.5);
         drop(d.div(sc), r.div(sc), smoothstep(r.add(aa), r.mul(0.7), length(d)).mul(stepT(0.02, r)));
@@ -1491,7 +1543,7 @@ function buildPostGPU(q) {
         const cs = 7, lane = floor(p.x.mul(cs)), hc = h21(vec2(lane, 3.1)), on = stepT(hc, U.uLensRun.mul(0.45));
         const ph = fract(T.mul(mix(0.07, 0.16, h21(vec2(lane, 8.3)))).add(hc.mul(9.7)));
         const y0 = ph.mul(1.5).sub(0.25), wob = (y) => sin(y.mul(23).add(hc.mul(9))).mul(0.006).add(sin(y.mul(7).add(hc.mul(3))).mul(0.014));
-        const dx = p.x.sub(lane.add(0.5).div(cs)).sub(wob(p.y)), r = mix(0.016, 0.026, hc).mul(on);
+        const dx = p.x.sub(lane.add(0.5).div(cs)).sub(wob(p.y)), r = mix(0.01, 0.018, hc).mul(on);
         const d = vec2(dx, p.y.sub(y0).mul(0.8));
         drop(d, r, smoothstep(r.add(0.002), r.mul(0.8), length(d)).mul(stepT(0.001, r)));
         const tt = y0.sub(p.y).div(0.32), inT = stepT(0, tt).mul(stepT(tt, 1)).mul(on);   // the trail it leaves above it
@@ -1511,7 +1563,7 @@ function buildPostGPU(q) {
       lOff.assign(vec2(lOff.x.div(asp), lOff.y));
     });
     const u = u0.add(lOff).toVar();
-    const ab = U.uDmg.mul(0.006).add(0.0015).add(U.uAberr).mul(r2).mul(4);
+    const ab = U.uDmg.mul(0.006).add(0.00055).add(U.uAberr).mul(r2).mul(4);
     const c = vec3(S(u.add(cc.mul(ab))).r, S(u).g, S(u.sub(cc.mul(ab))).b).toVar();
     {   // contrast-adaptive sharpen: pulls back the softness of MSAA + upscaling, eased off on already-contrasty edges
       const px = vec2(1).div(U.uRes), n = S(u.add(vec2(0, px.y))), s = S(u.sub(vec2(0, px.y))), e = S(u.add(vec2(px.x, 0))), w = S(u.sub(vec2(px.x, 0)));
@@ -1552,7 +1604,7 @@ function buildPostGPU(q) {
     {   // the lens: streaks (a long faint tail over a short bright core, cooled the way anamorphic coatings tint them) and film
       // halation, the red-orange fringe light scatters into round bright things off the film base
       // a short bright core and a tail that fades out well before the frame edge: every lamp head used to draw a line across the whole screen
-      const sk = st1T.sample(u).rgb.mul(1.5).add(st2T.sample(u).rgb.mul(2)).add(stT.sample(u).rgb.mul(2)), sl = dot(sk, vec3(0.3, 0.59, 0.11));
+      const sk = st1T.sample(u).rgb.mul(1.5).add(st2T.sample(u).rgb).add(stT.sample(u).rgb.mul(0.45)), sl = dot(sk, vec3(0.3, 0.59, 0.11));
       c.addAssign(mix(sk, vec3(sl).mul(vec3(0.55, 0.8, 1.3)), 0.45).mul(U.uStreak));
       c.addAssign(blT.sample(u).rgb.mul(vec3(1.0, 0.38, 0.16)).mul(U.uHal));
     }
@@ -2088,7 +2140,47 @@ function propToro(g, x, z, lit = true, kind = 'kasuga', ry = 0) {
   propSpot(kind, x, z, ry, T.h * (0.97 + pHash(x, z, 5) * 0.06), 0, 1);
   WORLD.circles.push({ x, z, r: T.r, h: T.h * 0.9 });
   const ly = T.h * T.lamp;
-  if (lit) { WORLD.lights.push({ p: [x, ly, z], r: 7.5, c: [1.55, 0.95, 0.48], shop: true }); WORLD.halos.push({ p: [x, ly, z], s: 1.2, c: [0.5, 0.31, 0.14] }); }
+  if (lit) {
+    WORLD.lights.push({ p: [x, ly, z], r: 5.9, c: [1.21, 0.63, 0.27], shop: true });
+    WORLD.halos.push({ p: [x, ly, z], s: 1.45, bias: 0, c: [0.32, 0.14, 0.043] });
+  }
+}
+// Votive paper lamps along the garden approach, under the shrine and manor eaves.
+const lanternCord = [0.017, 0.012, 0.009];
+const lampLacquer = [0.052, 0.015, 0.009], tasselSilk = [0.48, 0.032, 0.012];
+const amberPaper = [1, 0.218, 0.037], rosePaper = [1, 0.065, 0.128];
+// Rolled shoulders and straight sides. Material 30 reads the fourth profile value
+// (nqm.x) as height on the shade, so the bamboo ribs always meet the collars.
+const lanternShade = [
+  [0.126, -0.34], [0.17, -0.326], [0.216, -0.296], [0.25, -0.253],
+  [0.269, -0.198], [0.282, -0.123], [0.288, 0], [0.282, 0.123],
+  [0.269, 0.198], [0.25, 0.253], [0.216, 0.296], [0.17, 0.326], [0.126, 0.34],
+].map(([r, h]) => [r, h, null, h / 0.68 + 0.5]);
+const lampBrass = [0.5, 0.22, 0.065];
+const lanternCollar = [
+  [0.113, -0.041], [0.144, -0.029], [0.144, -0.017, lampBrass, 0.66],
+  [0.137, -0.013], [0.137, 0.012], [0.153, 0.018, lampBrass, 0.72], [0.154, 0.03],
+];
+function propChochin(g, x, y, z, top, plum = false) {
+  const m = PM.a;
+  g.lathe(pT(m, x, y, z), lanternShade, plum ? rosePaper : amberPaper, 0, 30, 24, false);
+  for (const end of [-1, 1])
+    g.lathe(pT(m, x, y + end * 0.36, z, 0, end > 0 ? Math.PI : 0),
+      lanternCollar, lampLacquer, 0, 4, 18, true, true);
+  // A bail over the top cap, with its short tie fastened to the cable.
+  const apex = y + 0.487;
+  g.tube([[x - 0.096, y + 0.39, z], [x - 0.08, y + 0.45, z], [x, apex, z],
+    [x + 0.08, y + 0.45, z], [x + 0.096, y + 0.39, z]], [0.008, 0.008, 0.008, 0.008, 0.008], lampBrass, 0.28, 4);
+  g.tube([[x, top, z], [x, apex, z]], [0.011, 0.009], lanternCord);
+  // Knotted tassel with a gilt binding and separate, uneven ends.
+  g.lathe(pT(m, x, y, z),
+    [[0.024, -0.516], [0.022, -0.49, lampBrass, 0.8], [0.034, -0.465],
+      [0.021, -0.44], [0.009, -0.433], [0.009, -0.398]], tasselSilk, 0.48, 0, 10, false);
+  for (let j = -2; j <= 2; j++) {
+    const tail = [x + j * 0.018 + 0.012, y - 0.652 - pHash(x, z, j + 2) * 0.036, z + j * 0.008];
+    g.tube([[x + j * 0.007, y - 0.503, z], tail], [0.011, 0.006], tasselSilk, 0.3 + pHash(x, z, j + 7) * 0.38, 0, 4, false);
+  }
+  WORLD.halos.push({ p: [x, y, z], s: 2.18, bias: 0, c: plum ? [0.27, 0.035, 0.04] : [0.28, 0.099, 0.023] });
 }
 // torii gate across the avenue: two red pillars, black-capped curved top beam, tie beam, name plaque
 function propTorii(g, x, z, span = 8.4) {
@@ -2116,12 +2208,8 @@ function propShrine(g, x, z, solid) {
   g.rbox(pT(PM.a, x, 3.9, z), 8.6, 0.2, 6.6, 0.05, red, 0, 11, 1);
   g.extrude(pT(PM.a, x, 4.0, z, Math.PI / 2), [[-4.3, 0], [4.3, 0], [4.6, 0.25], [2.5, 1.1], [0.35, 1.9], [-0.35, 1.9], [-2.5, 1.1], [-4.6, 0.25]], 10.2, roof, 0, 8);
   g.rbox(pT(PM.a, x, 5.95, z), 10.6, 0.22, 0.5, 0.06, roof, 0, 8, 1);                                          // ridge
-  for (const sx of [-2.8, -0.9, 0.9, 2.8]) {
-    g.tube([[x + sx, 3.8, z - 3.2], [x + sx, 3.3, z - 3.2]], [0.01, 0.01], [0.03, 0.03, 0.03], 0, 0, 3, false);
-    g.lathe(pT(PM.a, x + sx, 2.75, z - 3.2), [[0.08, 0], [0.24, 0.12], [0.26, 0.3], [0.24, 0.48], [0.08, 0.58]], [1, 0.3, 0.18], 2.6, 15, 12, true, true);
-    WORLD.halos.push({ p: [x + sx, 3.05, z - 3.2], s: 1.5, c: [0.6, 0.12, 0.06] });
-  }
-  WORLD.lights.push({ p: [x, 2.8, z - 4], r: 10, c: [1.8, 0.6, 0.35], shop: true });
+  for (const sx of [-2.8, -0.9, 0.9, 2.8]) propChochin(g, x + sx, 3.05, z - 3.2, 3.8, true);
+  for (const sx of [-0.9, 0.9]) WORLD.lights.push({ p: [x + sx, 3.05, z - 3.2], r: 6, c: [1.15, 0.32, 0.19], shop: true });
 }
 // irregular pond at water level with a muddy rim and bank stones. Returns the rim points.
 function propPond(g, R, cx, cz, rx, rz) {
@@ -2148,7 +2236,9 @@ function propPath(g, R, pts, w, y = 0.018) {
     for (let k = 0; k < n; k++) {
       const t = (k + 0.5) / n, px = ax + (bx - ax) * t, pz = az + (bz - az) * t, ry = Math.atan2(bx - ax, bz - az);
       const sh = 0.85 + R() * 0.2, c = 0.19 + R() * 0.05;
-      g.rbox(pT(PM.a, px + (R() - 0.5) * 0.08, y, pz + (R() - 0.5) * 0.08, ry + (R() - 0.5) * 0.12), w * sh, 0.04, L / n * 0.9, 0.012, [c, c, c * 0.95], 0, 16, 1);
+      // Leave the buried underside open for the reflected camera below the ground.
+      g.box(M4.trs(PM.a, px + (R() - 0.5) * 0.08, y, pz + (R() - 0.5) * 0.08, 0,
+        ry + (R() - 0.5) * 0.12, 0, w * sh, 0.04, L / n * 0.9), [c, c, c * 0.95], 0, 16.25, true);
     }
   }
 }
@@ -2475,7 +2565,7 @@ function propManor(g, x, z, solid) {
     const P = (a, y, sa, sy, so, c, e = 0, mat = 13) => B(alongX ? px + a : px, y, alongX ? pz : pz + a, alongX ? sa : so, sy, alongX ? so : sa, c, e, mat);
     if (open) return;
     P(0, 1.39, w, 0.46, 0.09, tone(wood, 0.7));                                              // koshi-ita
-    P(0, 2.585, w - 0.06, 1.93, 0.035, tone(shoji, 0.92 + R() * 0.1), 0.9, 0);               // paper, lit from inside
+    P(0, 2.585, w - 0.06, 1.93, 0.035, tone(shoji, 0.92 + R() * 0.1), 0.68, 0);              // paper transmits light without a point source in each screen
     for (const s of [-1, 1]) P(s * (w / 2 - 0.05), 2.585, 0.07, 1.95, 0.09, dark);          // stiles
     for (const y of [1.65, 3.52]) P(0, y, w, 0.07, 0.09, dark);                             // rails
     for (let k = 1; k < 4; k++) P(-w / 2 + w * k / 4, 2.585, 0.025, 1.9, 0.07, dark);     // kumiko
@@ -2513,13 +2603,11 @@ function propManor(g, x, z, solid) {
   // ---- the roof: irimoya, eaves 2 m past the posts, corners swept up ----
   jRoof(g, { cx: x, cz: z, hx: 10.6, hz: 7.2, ye: 4.75, H: 4.2, a: 0.4, Ds: 3.6, og: 0.7, L: 0.6, E: 5, th: 0.24, ridge: 0.62, oniH: 1.15 });
   // hanging lanterns from the keta, warm light spilling onto the veranda
-  for (const lx of [-6, -2, 2, 6]) {
-    B(lx, 4.62, -5.6, 0.02, 0.5, 0.02, [0.03, 0.03, 0.03], 0, 4);
-    g.lathe(pT(PM.a, x + lx, 3.6, z - 5.6), [[0.1, 0], [0.3, 0.14], [0.32, 0.4], [0.3, 0.66], [0.1, 0.78]], [1, 0.32, 0.16], 2.6, 15, 12, true, true);
-    for (const y of [3.6, 4.38]) g.cyl(M4.trs(PM.a, x + lx, y, z - 5.6, 0, 0, 0, 0.24, 0.05, 0.24), [0.05, 0.03, 0.02], 0, 13, 10);
-    WORLD.halos.push({ p: [x + lx, 4.0, z - 5.6], s: 1.8, c: [0.6, 0.14, 0.06] });
+  for (const lx of [-6, -2, 2, 6]) propChochin(g, x + lx, 4, z - 5.6, 5.36);
+  for (const s of [-1, 1]) {
+    WORLD.lights.push({ p: [x + s * 2, 4, z - 5.6], r: 6.8, c: [1.45, 0.68, 0.22], shop: true });
+    WORLD.lights.push({ p: [x + s * 7, 3, z], r: 9, c: [1.4, 0.9, 0.45], shop: true });
   }
-  WORLD.lights.push({ p: [x, 3.2, z - 7], r: 14, c: [1.9, 1.2, 0.6], shop: true }, { p: [x - 7, 3, z], r: 9, c: [1.4, 0.9, 0.45], shop: true }, { p: [x + 7, 3, z], r: 9, c: [1.4, 0.9, 0.45], shop: true });
 }
 
 // tsuiji-bei: a plastered compound wall on a cut-stone footing, dark posts through it, under its own little tiled roof
@@ -3047,6 +3135,8 @@ function g_ring(K, a, dd, y) { K.cyl(a, dd, y, 0.14, 0.03, [0.08, 0.08, 0.09], 0
 
 /* ============================================================
    Looks: switchable art directions for the whole city
+   thr and streakThr are linear HDR thresholds before exposure. airK
+   controls local light scattering in rain, independently of distance fog.
    ============================================================ */
 const THEMES = {
   noir: {
@@ -3055,52 +3145,58 @@ const THEMES = {
     zen: [0.008, 0.009, 0.013], mid: [0.03, 0.034, 0.044], glow: [0.14, 0.1, 0.06], cloud: [0.06, 0.062, 0.072], stars: 0.2, disc: [0.25, 0.28, 0.32], discDir: [-0.55, 0.42, -0.72],
     ambLo: [0.02, 0.021, 0.026], ambHi: [0.05, 0.056, 0.072], sun: [0.05, 0.06, 0.08], sunDir: [-0.35, 0.75, 0.25], rim: [0.12, 0.13, 0.16],
     neon: 0.22, win: 0.5, winWarm: 0.85, grid: 0.05, dyn: 0.35, sign: 0.45, wet: 1.25,
-    bloom: 0.45, thr: 1.0, expo: 1.15, sat: 0.72, grade: [1.0, 0.98, 0.95], lift: [0.01, 0.012, 0.016],
-    rain: 0.7, rainCol: [0.5, 0.55, 0.65], lamp: [2.0, 1.2, 0.5], fountain: [0.35, 0.6, 0.7], shop: 0.45,
+    streak: 0.17, streakThr: 1.65, halation: 1.2, white: 0.23, airK: 0.87,
+    bloom: 0.42, thr: 0.79, expo: 1.15, sat: 0.75, grade: [1.0, 0.98, 0.95], lift: [0.01, 0.012, 0.016],
+    rain: 0.7, rainCol: [0.5, 0.55, 0.65], lamp: [2.0, 1.2, 0.5], fountain: [0.21, 0.5, 0.6], shop: 0.45,
   },
   neon: {
     name: 'Full Neon',
-    fog: [0.10, 0.035, 0.12], fogDen: 0.0085,
+    fog: [0.078, 0.042, 0.108], fogDen: 0.0085,
     zen: [0.012, 0.008, 0.03], mid: [0.09, 0.025, 0.12], glow: [0.35, 0.08, 0.25], cloud: [0.16, 0.05, 0.2], stars: 1, disc: [0.75, 0.9, 1.0], discDir: [-0.55, 0.42, -0.72],
     ambLo: [0.03, 0.02, 0.05], ambHi: [0.06, 0.07, 0.14], sun: [0.1, 0.12, 0.22], sunDir: [-0.35, 0.75, 0.25], rim: [0.3, 0.16, 0.42],
-    neon: 1, win: 0.8, winWarm: 0, grid: 0.22, dyn: 1, sign: 1, wet: 1,
-    bloom: 0.55, thr: 1.0, expo: 1.05, sat: 1, grade: [1, 1, 1], lift: [0, 0, 0],   // softer glare: less bloom, higher threshold, a touch less exposure; grade untouched
-    rain: 0.55, rainCol: [0.45, 0.55, 0.9], lamp: [1.2, 1.5, 2.0], fountain: [0.4, 1.6, 2.2], shop: 1,
+    neon: 0.68, win: 0.6, winWarm: 0.15, grid: 0.13, dyn: 0.75, sign: 0.71, wet: 0.86, zRim: 0.32,
+    streak: 0.24, streakThr: 1.3, halation: 1.09, white: 0.14, airK: 0.73,
+    bloom: 0.46, thr: 0.68, expo: 0.96, sat: 0.93, grade: [0.99, 1.02, 1], lift: [0.006, 0.009, 0.014],
+    rain: 0.55, rainCol: [0.45, 0.55, 0.9], lamp: [0.92, 1.15, 1.48], fountain: [0.1, 0.64, 0.81], shop: 0.65,
   },
   smog: {
     name: 'Brutalist Smog',
-    fog: [0.15, 0.16, 0.145], fogDen: 0.02,
+    fog: [0.125, 0.14, 0.127], fogDen: 0.016,
     zen: [0.08, 0.09, 0.085], mid: [0.13, 0.14, 0.125], glow: [0.05, 0.05, 0.03], cloud: [0.17, 0.18, 0.165], stars: 0, disc: [0, 0, 0], discDir: [-0.55, 0.42, -0.72],
-    ambLo: [0.06, 0.065, 0.06], ambHi: [0.14, 0.15, 0.14], sun: [0.07, 0.07, 0.065], sunDir: [-0.35, 0.75, 0.25], rim: [0.08, 0.09, 0.08],
+    ambLo: [0.05, 0.057, 0.058], ambHi: [0.12, 0.14, 0.144], sun: [0.16, 0.14, 0.103], sunDir: [-0.35, 0.75, 0.25], rim: [0.08, 0.09, 0.08],
     neon: 0.08, win: 0.22, winWarm: 1, grid: 0.015, dyn: 0.2, sign: 0.22, wet: 0.6,
-    bloom: 0.3, thr: 1.1, expo: 1.0, sat: 0.45, grade: [0.98, 1.02, 0.97], lift: [0.02, 0.022, 0.02],
-    rain: 0.25, rainCol: [0.5, 0.52, 0.5], lamp: [1.3, 1.3, 1.1], fountain: [0.3, 0.45, 0.45], shop: 0.3,
+    streak: 0.075, streakThr: 1.95, halation: 0.85, white: 0.26, airK: 0.9,
+    bloom: 0.31, thr: 0.94, expo: 1, sat: 0.58, grade: [1, 1.01, 0.975], lift: [0.012, 0.015, 0.014],
+    rain: 0.25, rainCol: [0.5, 0.52, 0.5], lamp: [1.45, 1.12, 0.7], fountain: [0.3, 0.45, 0.45], shop: 0.3,
   },
   amber: {
     name: 'Amber Haze',
-    fog: [0.30, 0.12, 0.035], fogDen: 0.014,
+    fog: [0.266, 0.103, 0.045], fogDen: 0.012,
     zen: [0.08, 0.035, 0.012], mid: [0.24, 0.09, 0.025], glow: [0.4, 0.15, 0.03], cloud: [0.34, 0.14, 0.04], stars: 0, disc: [1.2, 0.7, 0.3], discDir: [0.5, 0.12, -0.85],
-    ambLo: [0.06, 0.03, 0.015], ambHi: [0.17, 0.085, 0.03], sun: [0.4, 0.18, 0.05], sunDir: [0.5, 0.25, -0.83], rim: [0.3, 0.14, 0.04],
+    ambLo: [0.052, 0.04, 0.042], ambHi: [0.135, 0.096, 0.077], sun: [0.4, 0.18, 0.05], sunDir: [0.5, 0.25, -0.83], rim: [0.3, 0.14, 0.04],
     neon: 0.14, win: 0.28, winWarm: 1, grid: 0.02, dyn: 0.25, sign: 0.35, wet: 0.25,
-    bloom: 0.5, thr: 0.95, expo: 1.05, sat: 0.8, grade: [1.05, 0.95, 0.85], lift: [0.02, 0.01, 0.0],
+    streak: 0.13, streakThr: 1.75, halation: 1.5, white: 0.2, airK: 0.78,
+    bloom: 0.36, thr: 0.96, expo: 1.0, sat: 0.81, grade: [1.045, 0.958, 0.935], lift: [0.012, 0.009, 0.01],
     rain: 0.12, rainCol: [0.7, 0.45, 0.2], lamp: [1.6, 0.9, 0.4], fountain: [0.6, 0.45, 0.25], shop: 0.35,
   },
   dawn: {
     name: 'Cold Dawn',
-    fog: [0.42, 0.46, 0.52], fogDen: 0.006,
-    zen: [0.22, 0.3, 0.42], mid: [0.42, 0.46, 0.53], glow: [0.2, 0.15, 0.16], cloud: [0.58, 0.6, 0.65], stars: 0, disc: [1.0, 0.85, 0.75], discDir: [0.6, 0.16, -0.78],
-    ambLo: [0.12, 0.12, 0.13], ambHi: [0.34, 0.37, 0.44], sun: [0.55, 0.5, 0.45], sunDir: [0.55, 0.45, -0.7], rim: [0.1, 0.1, 0.12],
+    fog: [0.34, 0.392, 0.48], fogDen: 0.005,
+    zen: [0.22, 0.3, 0.42], mid: [0.42, 0.46, 0.53], glow: [0.32, 0.155, 0.13], cloud: [0.58, 0.6, 0.65], stars: 0, disc: [1.0, 0.85, 0.75], discDir: [0.6, 0.16, -0.78],
+    ambLo: [0.093, 0.1, 0.124], ambHi: [0.28, 0.32, 0.415], sun: [0.66, 0.47, 0.336], sunDir: [0.55, 0.45, -0.7], rim: [0.1, 0.1, 0.12],
     neon: 0.05, win: 0.04, winWarm: 1, grid: 0.015, dyn: 0.15, sign: 0.3, wet: 0.5,
-    bloom: 0.22, thr: 1.3, expo: 1.0, sat: 0.72, grade: [1, 1, 1.02], lift: [0, 0, 0],
-    rain: 0.25, rainCol: [0.6, 0.62, 0.68], lamp: [0.15, 0.15, 0.15], fountain: [0.15, 0.3, 0.4], shop: 0.12,
+    streak: 0.055, streakThr: 2.15, halation: 0.62, white: 0.22, airK: 0.7,
+    bloom: 0.24, thr: 1.12, expo: 0.96, sat: 0.79, grade: [1, 1, 1.02], lift: [0, 0, 0],
+    rain: 0.25, rainCol: [0.6, 0.62, 0.68], lamp: [0.22, 0.16, 0.12], fountain: [0.15, 0.3, 0.4], shop: 0.12,
   },
   blackout: {
     name: 'Blackout',
-    fog: [0.012, 0.013, 0.022], fogDen: 0.012,
+    fog: [0.016, 0.021, 0.034], fogDen: 0.012,
     zen: [0.004, 0.005, 0.01], mid: [0.012, 0.014, 0.024], glow: [0.08, 0.012, 0.01], cloud: [0.02, 0.022, 0.035], stars: 1.3, disc: [0.9, 0.95, 1.05], discDir: [-0.55, 0.42, -0.72],
-    ambLo: [0.012, 0.013, 0.02], ambHi: [0.03, 0.036, 0.065], sun: [0.08, 0.095, 0.14], sunDir: [-0.45, 0.6, -0.6], rim: [0.08, 0.1, 0.18],
+    ambLo: [0.016, 0.02, 0.032], ambHi: [0.042, 0.055, 0.086], sun: [0.11, 0.135, 0.205], sunDir: [-0.45, 0.6, -0.6], rim: [0.08, 0.1, 0.18],
     neon: 0.03, win: 0.07, winWarm: 1, grid: 0.0, dyn: 0.4, sign: 0.05, wet: 1.1,
-    bloom: 0.6, thr: 0.8, expo: 1.35, sat: 0.8, grade: [1.0, 0.95, 0.95], lift: [0.004, 0.005, 0.01],
+    streak: 0.16, streakThr: 1.64, halation: 0.82, white: 0.13, airK: 0.84, zFill: 0.165, zRim: 0.27,
+    bloom: 0.42, thr: 0.84, expo: 1.27, sat: 0.83, grade: [1.0, 0.975, 0.98], lift: [0.008, 0.009, 0.014],
     rain: 0.45, rainCol: [0.45, 0.5, 0.6], lamp: [2.4, 0.12, 0.08], fountain: [0, 0, 0], shop: 0.04,
   },
 };
@@ -4362,16 +4458,27 @@ function buildCity() {
   // ---------- plaza props ----------
   // holo fountain
   g.cyl(M4.trs(M, 0, 0.45, 0, 0, 0, 0, 8.4, 0.9, 8.4), [0.1, 0.1, 0.13], 0, 4, 32);
-  g.cyl(M4.trs(M, 0, 0.92, 0, 0, 0, 0, 7.4, 0.04, 7.4), NEON.cyan, 0.5, 0, 32);
-  g.ring(M4.trs(M, 0, 0.92, 0, 0, 0, 0, 4.2, 1, 4.2), NEON.cyan, 3, 0, 1, 0.05, 48, 4);
-  g.cyl(M4.trs(M, 0, 1.4, 0, 0, 0, 0, 1.4, 1.2, 1.4), [0.08, 0.08, 0.1], 0, 4, 16);
+  g.cyl(M4.trs(M, 0, 0.92, 0, 0, 0, 0, 7.4, 0.04, 7.4), [0.024, 0.16, 0.22], 0.36, 0, 32);
+  g.ring(M4.trs(M, 0, 0.92, 0, 0, 0, 0, 4.2, 1, 4.2), [0.05, 0.62, 0.86], 1.4, 0, 1, 0.05, 48, 4);
+  // Recessed lens in a stepped alloy housing. All rings share the static plaza batch.
+  const bezel = [0.31, 0.36, 0.4], rubber = [0.025, 0.03, 0.045];
+  g.lathe(M4.trs(M, 0, 0, 0, 0, 0, 0, 1, 1, 1), [
+    [0.79, 0.9], [0.79, 1.05], [0.73, 1.12, bezel], [0.68, 1.14],
+    [0.63, 1.17, rubber], [0.57, 1.69, rubber], [0.68, 1.72, bezel],
+    [0.7, 1.77], [0.7, 1.92], [0.64, 1.98, bezel], [0.49, 1.98], [0.47, 1.93, rubber]
+  ], steel, 0, 4, 32);
+  g.cyl(M4.trs(M, 0, 1.96, 0, 0, 0, 0, 0.92, 0.06, 0.92), NEON.cyan, 1.65, 0, 32);
+  for (const [radius, height, tube, power] of [[0.69, 1.83, 0.027, 1.5], [1.15, 0.945, 0.024, 0.82], [3.37, 0.945, 0.022, 0.68]]) {
+    g.ring(M4.trs(M, 0, height, 0, 0, 0, 0, radius, 1, radius), NEON.cyan, power, 0, 1, tube / radius, 64, 6);
+  }
   WORLD.circles.push({ x: 0, z: 0, r: 4.3, h: 1.0 }, { x: 0, z: 0, r: 0.8, h: 2.1 });
   WORLD.lights.push({ p: [0, 3.5, 0], r: 18, c: [0.4, 1.6, 2.2], kind: 'fountain' });
   // Projector cooling fins, ceramic insulators and in-ground path markers.
   for (let i=0;i<48;i++) {
     const a=i*Math.PI/24, x=Math.sin(a), z=Math.cos(a);
+    if (i % 2 === 0) B(x*0.63,1.43,z*0.63,0.094,0.53,0.102,steel,0,4,a);
     B(x*4.19,0.48,z*4.19,0.41,0.72,0.16,steel,0,4,a);
-    B(x*4.29,0.69,z*4.29,0.33,0.092,0.054,NEON.cyan,2.8,0,a);
+    B(x*4.29,0.69,z*4.29,0.33,0.092,0.054,NEON.cyan,1.05,0,a);
     if (i%3===0) B(x*16,0.032,z*16,1.25,0.019,0.17,amber,3.7,0,a);
   }
   // Receipts, municipal notices and discarded tickets collect at drains.
@@ -4433,15 +4540,17 @@ function buildCity() {
 }
 
 function drawCityDynamic(time) {
-  // fountain hologram: rotating rings + beam
+  // The projection and its spill lose power together in Blackout.
+  if (Math.max(...THEME.fountain) === 0) return;
   if (PLAYER.x * PLAYER.x + PLAYER.z * PLAYER.z > 190 * 190) return;
   for (let i = 0; i < 3; i++) {
     const m = M4.trs(poolM(), 0, 4.5 + i * 0.3, 0, 0.5 + i * 0.4 + Math.sin(time * 0.5 + i) * 0.2, time * (0.4 + i * 0.25), 0.3 * i, 2.2 + i * 0.7, 2.2 + i * 0.7, 2.2 + i * 0.7);
-    drawItem(MESH.ring, m, [0.2, 0.9, 1.0], [0.3, 1.6, 2.2]);
+    const k = 1 - i * 0.17;
+    drawItem(MESH.holoRing, m, [0.025, 0.19, 0.26], [0.056 * k, 1.17 * k, 1.86 * k]);
   }
-  drawItem(MESH.cyl, M4.trs(poolM(), 0, 8, 0, 0, 0, 0, 0.12, 12, 0.12), [0.4, 1, 1], [0.6, 2.2, 2.6]);
+  drawItem(MESH.cyl, M4.trs(poolM(), 0, 8, 0, 0, 0, 0, 0.075, 12, 0.075), [0.024, 0.15, 0.21], [0.065, 0.68, 1.1]);
   const pulse = 0.5 + 0.5 * Math.sin(time * 2);
-  drawItem(MESH.sphere, M4.trs(poolM(), 0, 4.8 + Math.sin(time) * 0.2, 0, time, time * 0.7, 0, 0.9, 0.9, 0.9), [0.3, 0.9, 1], [0.6 + pulse, 2 + pulse, 2.6 + pulse]);
+  drawItem(MESH.holoCore, M4.trs(poolM(), 0, 4.8 + Math.sin(time) * 0.2, 0, time, time * 0.7, 0, 0.9, 0.9, 0.9), [0.035, 0.21, 0.3], [0.52 + pulse * 0.26, 2.1 + pulse * 0.62, 2.8 + pulse * 0.78]);
 }
 
 // Street dressing shares the existing spatial batches, sign arrays and lamp pool.
@@ -4455,8 +4564,7 @@ function dressStreets(g, B) {
     ivory = [0.73, 0.69, 0.54];
   const ice = [0.35, 0.86, 1],
     fire = [1, 0.32, 0.055],
-    red = [1, 0.068, 0.032],
-    pink = [1, 0.21, 0.42];
+    red = [1, 0.068, 0.032];
   const bar = (a, b, r = 0.055, c = iron, e = 0) => g.box(M4.align(m, ...a, ...b, r, r), c, e, 4);
   const wire = (a, b, drop, r = 0.038, c = tar, e = 0) => {
     let prev = a;
@@ -4583,7 +4691,7 @@ function dressStreets(g, B) {
     B(x, 2.73, z + s * 0.995, 2.85, 0.055, 0.16, broken ? fire : ice, shelterRear);
     B(x, 2.81, z - s * 0.89, 2.8, 0.074, 0.075, ivory, shelterFront);
     if (x > 0) board(x, 2.27, z + s * 0.36, 0, 2.36, '07', 'SHELTER', 'EVACUATED', '#ff9156', 0.95);
-    pool(x, 2.42, z + s * 0.8, broken ? [1.3, 0.4, 0.13] : [0.22, 0.68, 1.0], 4.5);
+    pool(x, 2.42, z + s * 0.8, broken ? [1.3, 0.4, 0.13] : [0.17, 0.47, 0.68], 4.2);
   }
   // Traction cables and insulators. Restore the vertical scale over the plaza.
   for (const s of [-1, 1]) {
@@ -4754,22 +4862,24 @@ function dressStreets(g, B) {
     }
   }
 
-  // A procession of votive paper lanterns leading back to the torii.
+  // A pair of chōchin strings. The cable and every hanging loop share the same sag.
   for (const s of [-1, 1]) {
-    bar([s * 4.6, 5.6, 194], [s < 0 ? -9.5 : 11, 4.2, s < 0 ? 202 : 199.5], 0.078);
-    wire([s * 3.5, 5, 167], [s * 4.6, 5.6, 194], 1.42, 0.063);
-    for (let i = 0; i < 13; i++) {
-      const t = (i + 0.5) / 13,
-        x = s * (3.5 + t * 1.1),
-        z = 167 + t * 27,
-        y = 5 + t * 0.6 - 1.42 * t * (1 - t) * 4;
-      const c = i % 3 === 0 ? pink : fire;
-      g.sphere(M4.trs(m, x, y - 0.57, z, 0, 0, 0, 0.58, 0.78, 0.58), c, 2.3, 0, 10, 7);
-      B(x, y - 0.14, z, 0.06, 0.29, 0.06, tar);
-      B(x, y - 1, z, 0.26, 0.09, 0.26, tar);
-      B(x, y - 1.23, z, 0.045, 0.39, 0.045, brass);
-      if (i % 4 === 0) pool(x, y - 0.9, z, [2.9, 0.66, 0.31], 7);
+    const line = [];
+    for (let i = 0; i <= 26; i++) {
+      const t = i / 26, p = [s * (3.5 + t * 1.1), 5 + t * 0.6 - 5.68 * t * (1 - t), 167 + t * 27];
+      line.push(p);
+      if (i % 2 === 0) continue;
+      const [x, top, z] = p, lamp = (i - 1) / 2, plum = lamp % 3 === 0;
+      const y = top - 0.57 + (random() - 0.5) * 0.06;
+      propChochin(g, x, y, z, top, plum);
+      // Keep the eight original light slots for the whole procession.
+      if (lamp % 4 === 0) pool(x, y, z, plum ? [1.35, 0.27, 0.15] : [1.38, 0.54, 0.16], 6.4);
     }
+    g.tube(line, line.map(() => 0.016), lanternCord, 0, 0, 6);
+    // The far end is tied to a slim timber standard by the pond.
+    g.lathe(pT(m, s * 4.6, 0, 194), [[0.09, 0], [0.09, 0.31], [0.063, 0.35, brass],
+      [0.046, 5.54], [0.072, 5.55, brass], [0.072, 5.66, brass], [0.047, 5.68],
+      [0.047, 5.82], [0.08, 5.84, brass], [0.012, 5.92]], [0.12, 0.036, 0.016], 0, 13, 10);
   }
 }
 
@@ -4812,11 +4922,19 @@ function supplyProp(g, sp) {
   if (sp.kind === 'terminal') {
     const ry = sp.ry || 0, fx = Math.sin(ry), fz = Math.cos(ry);
     box(sp.x, 1.2, sp.z, 1.3, 2.4, 0.8, [0.12, 0.12, 0.15], 0, 4, ry);
-    box(sp.x + fx * 0.41, 1.5, sp.z + fz * 0.41, 1.0, 0.9, 0.04, [0.1, 0.6, 0.7], 1.6, 0, ry);
+    // Smoked glass with an inset status display. The fixture below supplies
+    // the spill, so each strip stays below the 0.8 automatic light cutoff.
+    box(sp.x + fx * 0.41, 1.5, sp.z + fz * 0.41, 1.0, 0.9, 0.04, [0.015, 0.07, 0.095], 0.35, 0, ry);
+    const strip = (x, y, w, h, c) => box(sp.x + fx * 0.435 + fz * x, y, sp.z + fz * 0.435 - fx * x, w, h, 0.008, c, 0.72, 0, ry);
+    strip(0, 1.83, 0.86, 0.046, NEON.cyan);
+    for (let i = 0; i < 3; i++) {
+      strip(-0.35, 1.63 - i * 0.17, 0.1, 0.1, i ? NEON.cyan : NEON.amber);
+      strip(0.05 - i * 0.04, 1.63 - i * 0.17, 0.54 - i * 0.08, 0.045, NEON.cyan);
+    }
     box(sp.x + fx * 0.5, 0.85, sp.z + fz * 0.5, 1.1, 0.12, 0.35, [0.1, 0.1, 0.12], 0, 4, ry);
-    box(sp.x, 2.45, sp.z, 1.4, 0.1, 0.9, NEON.cyan, 2.2, 0, ry);
+    box(sp.x, 2.45, sp.z, 1.4, 0.1, 0.9, NEON.cyan, 0.75, 0, ry);
     WORLD.boxes.push({ x0: sp.x - 0.75, x1: sp.x + 0.75, y0: 0, y1: 2.4, z0: sp.z - 0.75, z1: sp.z + 0.75 });
-    WORLD.lights.push({ p: [sp.x + fx * 1.5, 2.2, sp.z + fz * 1.5], r: 7, c: [0.3, 1.2, 1.5], shop: true });
+    WORLD.lights.push({ p: [sp.x + fx * 1.5, 2.2, sp.z + fz * 1.5], r: 5.5, c: [0.12, 0.68, 0.98], shop: true });
   } else {
     box(sp.x, 0.45, sp.z, 1.5, 0.9, 1.0, [0.16, 0.15, 0.13], 0, 8);
     box(sp.x, 0.62, sp.z, 1.54, 0.1, 1.04, NEON.amber, 1.8);
@@ -5763,8 +5881,8 @@ function drawSupplies(time) {
       if (on) drawItem(MESH.cyl, M4.trs(poolM(), s.x, 6, s.z, 0, 0, 0, 0.06, 12, 0.06), [1, 0.7, 0.3], [1.2 * k, 0.7 * k, 0.15 * k]);
     } else {
       const on = GAME.intermission, k = on ? 0.7 + 0.3 * Math.sin(time * 5) : 0.2;
-      drawItem(MESH.ring, M4.trs(poolM(), s.x, 3.1 + Math.sin(time * 2) * 0.1, s.z, 0, time, 0, 0.7, 1, 0.7), [0.2, 0.9, 1], [0.4 * k, 2 * k, 2.6 * k]);
-      if (on) drawItem(MESH.cyl, M4.trs(poolM(), s.x, 14, s.z, 0, 0, 0, 0.12, 24, 0.12), [0.3, 0.9, 1], [0.3, 1.6, 2.2]);
+      drawItem(MESH.ring, M4.trs(poolM(), s.x, 3.1 + Math.sin(time * 2) * 0.1, s.z, 0, time, 0, 0.7, 1, 0.7), [0.06, 0.34, 0.48], [0.18 * k, 1.35 * k, 1.92 * k]);
+      if (on) drawItem(MESH.cyl, M4.trs(poolM(), s.x, 14, s.z, 0, 0, 0, 0.085, 24, 0.085), [0.06, 0.31, 0.4], [0.1, 1.03, 1.48]);
     }
   }
 }
@@ -9925,7 +10043,7 @@ function growBatch(b, need) {
   g.setAttribute('iTint', mk(4)); g.setAttribute('iEmit', mk(3)); g.setAttribute('iSkin', mk(3));
   const im = new THREE.InstancedMesh(g, b.vm ? MAT.vm : MAT.inst, cap);
   im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  im.frustumCulled = false; im.castShadow = !b.vm; im.receiveShadow = !b.vm; im.matrixAutoUpdate = false;   // identity, never moves
+  im.frustumCulled = false; im.castShadow = !b.vm && b.geo !== MESH.holoRing && b.geo !== MESH.holoCore; im.receiveShadow = !b.vm; im.matrixAutoUpdate = false;   // identity, never moves
   if (b.vm) im.layers.set(LAYER_VM);
   if (b.im) { scene.remove(b.im); b.im.dispose(); }
   scene.add(im); b.im = im; b.cap = cap;
@@ -10933,9 +11051,11 @@ function buildVolumes() {
   const quad = new THREE.PlaneGeometry(1, 1);
   for (const H of WORLD.halos.length ? [WORLD.halos] : []) {
     const n = H.length, geo = new THREE.InstancedBufferGeometry(); geo.index = quad.index; geo.setAttribute('position', quad.attributes.position); geo.setAttribute('uv', quad.attributes.uv);
-    const pos = new Float32Array(n * 4), col = new Float32Array(n * 3); let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-    H.forEach((h, i) => { pos.set([h.p[0], h.p[1], h.p[2], h.s], i * 4); col.set(h.c, i * 3); x0 = Math.min(x0, h.p[0] - h.s); x1 = Math.max(x1, h.p[0] + h.s); y0 = Math.min(y0, h.p[1] - h.s); y1 = Math.max(y1, h.p[1] + h.s); z0 = Math.min(z0, h.p[2] - h.s); z1 = Math.max(z1, h.p[2] + h.s); });
-    geo.setAttribute('hp', new THREE.InstancedBufferAttribute(pos, 4)); geo.setAttribute('hc', new THREE.InstancedBufferAttribute(col, 3)); geo.instanceCount = n;
+    // hc.w is the forward offset, in billboard widths. A halo inside a large
+    // translucent shade stays centred and is occluded by its own hardware.
+    const pos = new Float32Array(n * 4), col = new Float32Array(n * 4); let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    H.forEach((h, i) => { pos.set([h.p[0], h.p[1], h.p[2], h.s], i * 4); col.set(h.c, i * 4); col[i * 4 + 3] = h.bias ?? 0.4; x0 = Math.min(x0, h.p[0] - h.s); x1 = Math.max(x1, h.p[0] + h.s); y0 = Math.min(y0, h.p[1] - h.s); y1 = Math.max(y1, h.p[1] + h.s); z0 = Math.min(z0, h.p[2] - h.s); z1 = Math.max(z1, h.p[2] + h.s); });
+    geo.setAttribute('hp', new THREE.InstancedBufferAttribute(pos, 4)); geo.setAttribute('hc', new THREE.InstancedBufferAttribute(col, 4)); geo.instanceCount = n;
     const center = new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); geo.boundingSphere = new THREE.Sphere(center, Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2);
     const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = true; mesh.renderOrder = 9; mesh.matrixAutoUpdate = false; scene.add(mesh);
   }
@@ -11108,7 +11228,7 @@ function warmMeshyZombies() {
 const streetAir = {
   hub: [0.61, 1.14, 1.35, 0.97], yard: [1.48, 1.07, 0.68, 1.25],
   market: [1.58, 0.88, 0.77, 1.22], warrens: [0.94, 0.81, 1.54, 1.28],
-  suburbs: [0.76, 1.19, 1.06, 1.13], garden: [1.52, 1.01, 1.33, 1.27],
+  suburbs: [0.76, 1.19, 1.06, 1.13], garden: [0.78, 1.02, 1.44, 1.04],
   docks: [0.48, 1.12, 1.65, 1.45], freight: [1.18, 1.04, 0.85, 1.36],
   metro: [0.47, 1.49, 1.34, 1.48], refinery: [1.96, 0.89, 0.47, 1.41]
 };
@@ -11176,7 +11296,7 @@ function updateLens(T, time) {
   LENS.run = ease(LENS.run, open * clamp((rk - 0.35) * 1.6, 0, 1), 6, 2.5);
   LENS.frost = ease(LENS.frost, open * sk, 30, LENS.cover ? 7 : 18);
   const U = GRADE_U;
-  U.uLensDrop.value = LENS.wet; U.uLensRun.value = LENS.run * Math.min(1, LENS.wet * 1.5); U.uLensFog.value = LENS.wet * 0.22; U.uLensFrost.value = LENS.frost;
+  U.uLensDrop.value = LENS.wet; U.uLensRun.value = LENS.run * Math.min(1, LENS.wet * 1.5); U.uLensFog.value = LENS.wet * 0.14; U.uLensFrost.value = LENS.frost;
 }
 /* ---- the frame: wet-street mirror, then the RenderPipeline (gpu.js buildPostGPU) ---- */
 const _clr = new THREE.Color();
@@ -11187,6 +11307,8 @@ function renderGPU(T, W, H, time) {
   const U = GRADE_U;
   U.uTime.value = time; U.uDmg.value = PLAYER.dmgFlash; U.uLow.value = GAME.state === 'playing' || GAME.state === 'over' ? clamp(1 - PLAYER.hp / PLAYER.maxHp / 0.35, 0, 1) : 0;
   U.uExpo.value = T.expo * (1 + WX.flash * 0.9); U.uSat.value = T.sat; U.uGrade.value.set(...T.grade); U.uLift.value.set(...T.lift); U.uAberr.value = BOW.state === 'drawing' ? BOW.draw * 0.002 : 0; U.uFocus.value = GAME.state === 'playing' && BOW.state === 'drawing' ? easeOut(BOW.draw) : 0; U.uRes.value.set(W, H); U.uSharp.value = 0.45;
+  U.uStreak.value = T.streak; U.uStreakThr.value = T.streakThr;
+  U.uHal.value = T.halation; U.uWhite.value = T.white;
   updateLens(T, time);
   const B = GPOST.bloom; B.strength.value = T.bloom * (T.bloomK || 0.32) * 1.2; B.threshold.value = T.thr; B.radius.value = T.bloomR || 0.3;
   vmCamera.layers.set((VM_ITEMS.n > 0 && !DBG.noVM) || R3.warming ? LAYER_VM : 30);
@@ -11626,9 +11748,12 @@ if (SAVED_SETTINGS.v !== 2) {   // from the Fast/Laptop/Balanced/Sharp/Ultra + A
 }
 if (![1, 2, 3].includes(SETTINGS.quality)) SETTINGS.quality = 2;
 if (SETTINGS.res !== 'auto' && !RES_STEPS.includes(SETTINGS.res)) SETTINGS.res = 'auto';
-if (!THEMES[SETTINGS.look]) SETTINGS.look = 'noir';
+if (!THEME_ORDER.includes(SETTINGS.look)) SETTINGS.look = 'noir';
 if (!(+SETTINGS.sens > 0 && +SETTINGS.sens < 100)) SETTINGS.sens = 1;
-setTheme(SETTINGS.look);
+// A Look preview link must not change the player's preference on the next settings save.
+const previewLook = new URLSearchParams(location.search).get('look');
+const initialLook = THEME_ORDER.includes(previewLook) ? previewLook : SETTINGS.look;
+setTheme(initialLook);
 const VOLS = [['volMaster', 'master'], ['volSfx', 'sfx'], ['volMusic', 'music'], ['volAmb', 'amb']];
 for (const [k, b] of VOLS) AUD.vol[b] = clamp(+SETTINGS[k] || 0, 0, 1);
 
@@ -12558,7 +12683,7 @@ function wireUI() {
     s.addEventListener('input', () => { AUD.init(); SETTINGS[k] = +s.value; $(k).value = $(k + '2').value = s.value; AUD.setVolume(b, s.value); saveLS('nq_settings', SETTINGS); });
     if (b === 'sfx' || b === 'master') s.addEventListener('change', () => AUD.thunk()); }   // a sample hit to judge the level by
   for (const id of ['sens', 'sens2']) { const s = $(id); s.value = SETTINGS.sens; s.addEventListener('input', () => { SETTINGS.sens = +s.value; $('sens').value = $('sens2').value = s.value; saveLS('nq_settings', SETTINGS); }); }
-  for (const id of ['look', 'look2']) { const s = $(id); s.innerHTML = THEME_ORDER.map(k => `<option value="${k}">${THEMES[k].name}</option>`).join(''); s.value = SETTINGS.look; s.addEventListener('change', () => { SETTINGS.look = s.value; setTheme(s.value); $('look').value = $('look2').value = s.value; saveLS('nq_settings', SETTINGS); }); }
+  for (const id of ['look', 'look2']) { const s = $(id); s.innerHTML = THEME_ORDER.map(k => `<option value="${k}">${THEMES[k].name}</option>`).join(''); s.value = initialLook; s.addEventListener('change', () => { SETTINGS.look = s.value; setTheme(s.value); $('look').value = $('look2').value = s.value; saveLS('nq_settings', SETTINGS); }); }
   for (const id of ['quality', 'quality2']) { const s = $(id); s.addEventListener('change', () => { SETTINGS.quality = [1, 2, 3].includes(+s.value) ? +s.value : 2; saveLS('nq_settings', SETTINGS); syncQualityUI(); }); }
   for (const id of ['res', 'res2']) { const s = $(id); s.addEventListener('change', () => { SETTINGS.res = s.value === 'auto' ? 'auto' : +s.value; PERF.scale = 1; PERF.acc = 0; PERF.n = 0; saveLS('nq_settings', SETTINGS); syncQualityUI(); }); }
   syncQualityUI();

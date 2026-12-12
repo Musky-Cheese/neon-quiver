@@ -1,4 +1,45 @@
-# Neon Quiver • Street pass V2
+# Neon Quiver • Lighting and streets
+
+## Lighting review
+
+Open the game with `?look=neon` to preview Full Neon. A preview leaves the saved Look alone. Selecting a Look from the menu still saves it. The other keys are `noir`, `smog`, `amber`, `dawn` and `blackout`.
+
+The city and the camera both contributed to glare. The screen and cap on each terminal were spawning extra lights on top of their designed fixture. Smaller, individually lit details now sit below the automatic light cutoff. The plaza projector has a separate shaded surface and the projection disappears when the fountain loses power. Sakura Gardens uses the lantern and wet stone work from commit 5f1b5ca.
+
+Each Look now sets its own local scattering, streak threshold, streak intensity, warm bloom fringe and highlight whitening. A continuous curve before bloom preserves the ratios between RGB channels and limits extreme peaks. Ultra keeps its existing safety limit on temporal history. The new curve runs once on the composite on every quality level.
+
+### Matched rainy plaza
+
+Measurements use the display RGB values in the game canvas at 1440 × 688 on WebGPU High. A bright pixel has weighted luma above 230 on a 0–255 scale. A near-white pixel has all three channels above 230. These are image comparisons, not measurements of a monitor. The HUD is separate.
+
+| Look | Bright pixels before | Bright pixels after | Median luma before | Median luma after |
+|---|---:|---:|---:|---:|
+| Full Neon | 5.125% | 0.425% | 103.5 | 55.7 |
+| Rain Noir | 0.159% | 0.049% | 59.8 | 53.9 |
+| Brutalist Smog | 0.001% | <0.001% | 93.1 | 78.8 |
+| Amber Haze | 0.238% | 0.123% | 78.2 | 63.7 |
+| Cold Dawn | 0.277% | 0.186% | 111.9 | 89.9 |
+| Blackout | 0.041% | 0.028% | 34.0 | 35.5 |
+
+Full Neon's near-white area fell from 2.916% to 0.089%. The capture set includes nine views or weather conditions for each Look. Performance, Ultra and WebGL2 High also ran the plaza and crossing checks. The fixed capture resolution disables adaptive scaling and Ultra supersampling. The WebGL2 fallback has fewer local lights and its plaza is a little darker. Lighting fades and particles can vary between runs.
+
+A separate WebGPU High profile compared 93d4642 with this build at 1280 × 720 on an AMD RDNA 3 adapter in Chrome. With Full Neon, the median across 13 stationary views changed from 5.04 to 4.98 ms per frame. The moving test with eight infected changed from 5.33 to 5.43 ms. These are short, synchronized render batches. Collision boxes, circles and 14 registered ad placements shared the same geometry hash.
+
+### Reproduction
+
+Run the following from the game root with Python, Pillow, NumPy, Node, Playwright and Chrome installed. For a paired comparison, first set the ORIGINAL environment variable to a directory containing a baseline index.html and game.js, capture to test/out/before, then unset ORIGINAL and capture the current build. The metric script accepts a single capture directory or both directories in order.
+
+```
+python build.py
+node test/looks.cjs test/out/after webgpu 2 full
+python test/look_metrics.py test/out/after --csv test/out/lighting.csv
+node test/looks.cjs test/out/fallback webgl 2 quick
+python test/look_metrics.py test/out/fallback
+```
+
+Use quality 1 for Performance or 3 for Ultra. The harness exercises both Look menus, checks the saved preference and active uniforms, and records browser errors. The metrics check sets upper bounds for plaza glare and lower bounds for the median and 95th percentile so a blank or overly dark frame fails. To repeat the performance profile, set the LOOK environment variable to neon and run `node test/compare.cjs capture webgpu 2`.
+
+## Earlier street pass V2
 
 The new work is easiest to see on the walk toward the fountain. The bench shelters pass on either side of the player, the failed canopy catches warm light, and the puddles reflect the transit signs. In the market, the first fabric layout hid the entrance sign. I cut back the cloth and raised its edge after reviewing the player-height captures.
 

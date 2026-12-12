@@ -9,8 +9,7 @@ function dressStreets(g, B) {
     ivory = [0.73, 0.69, 0.54];
   const ice = [0.35, 0.86, 1],
     fire = [1, 0.32, 0.055],
-    red = [1, 0.068, 0.032],
-    pink = [1, 0.21, 0.42];
+    red = [1, 0.068, 0.032];
   const bar = (a, b, r = 0.055, c = iron, e = 0) => g.box(M4.align(m, ...a, ...b, r, r), c, e, 4);
   const wire = (a, b, drop, r = 0.038, c = tar, e = 0) => {
     let prev = a;
@@ -137,7 +136,7 @@ function dressStreets(g, B) {
     B(x, 2.73, z + s * 0.995, 2.85, 0.055, 0.16, broken ? fire : ice, shelterRear);
     B(x, 2.81, z - s * 0.89, 2.8, 0.074, 0.075, ivory, shelterFront);
     if (x > 0) board(x, 2.27, z + s * 0.36, 0, 2.36, '07', 'SHELTER', 'EVACUATED', '#ff9156', 0.95);
-    pool(x, 2.42, z + s * 0.8, broken ? [1.3, 0.4, 0.13] : [0.22, 0.68, 1.0], 4.5);
+    pool(x, 2.42, z + s * 0.8, broken ? [1.3, 0.4, 0.13] : [0.17, 0.47, 0.68], 4.2);
   }
   // Traction cables and insulators. Restore the vertical scale over the plaza.
   for (const s of [-1, 1]) {
@@ -308,21 +307,23 @@ function dressStreets(g, B) {
     }
   }
 
-  // A procession of votive paper lanterns leading back to the torii.
+  // A pair of chōchin strings. The cable and every hanging loop share the same sag.
   for (const s of [-1, 1]) {
-    bar([s * 4.6, 5.6, 194], [s < 0 ? -9.5 : 11, 4.2, s < 0 ? 202 : 199.5], 0.078);
-    wire([s * 3.5, 5, 167], [s * 4.6, 5.6, 194], 1.42, 0.063);
-    for (let i = 0; i < 13; i++) {
-      const t = (i + 0.5) / 13,
-        x = s * (3.5 + t * 1.1),
-        z = 167 + t * 27,
-        y = 5 + t * 0.6 - 1.42 * t * (1 - t) * 4;
-      const c = i % 3 === 0 ? pink : fire;
-      g.sphere(M4.trs(m, x, y - 0.57, z, 0, 0, 0, 0.58, 0.78, 0.58), c, 2.3, 0, 10, 7);
-      B(x, y - 0.14, z, 0.06, 0.29, 0.06, tar);
-      B(x, y - 1, z, 0.26, 0.09, 0.26, tar);
-      B(x, y - 1.23, z, 0.045, 0.39, 0.045, brass);
-      if (i % 4 === 0) pool(x, y - 0.9, z, [2.9, 0.66, 0.31], 7);
+    const line = [];
+    for (let i = 0; i <= 26; i++) {
+      const t = i / 26, p = [s * (3.5 + t * 1.1), 5 + t * 0.6 - 5.68 * t * (1 - t), 167 + t * 27];
+      line.push(p);
+      if (i % 2 === 0) continue;
+      const [x, top, z] = p, lamp = (i - 1) / 2, plum = lamp % 3 === 0;
+      const y = top - 0.57 + (random() - 0.5) * 0.06;
+      propChochin(g, x, y, z, top, plum);
+      // Keep the eight original light slots for the whole procession.
+      if (lamp % 4 === 0) pool(x, y, z, plum ? [1.35, 0.27, 0.15] : [1.38, 0.54, 0.16], 6.4);
     }
+    g.tube(line, line.map(() => 0.016), lanternCord, 0, 0, 6);
+    // The far end is tied to a slim timber standard by the pond.
+    g.lathe(pT(m, s * 4.6, 0, 194), [[0.09, 0], [0.09, 0.31], [0.063, 0.35, brass],
+      [0.046, 5.54], [0.072, 5.55, brass], [0.072, 5.66, brass], [0.047, 5.68],
+      [0.047, 5.82], [0.08, 5.84, brass], [0.012, 5.92]], [0.12, 0.036, 0.016], 0, 13, 10);
   }
 }

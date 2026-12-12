@@ -319,7 +319,47 @@ function propToro(g, x, z, lit = true, kind = 'kasuga', ry = 0) {
   propSpot(kind, x, z, ry, T.h * (0.97 + pHash(x, z, 5) * 0.06), 0, 1);
   WORLD.circles.push({ x, z, r: T.r, h: T.h * 0.9 });
   const ly = T.h * T.lamp;
-  if (lit) { WORLD.lights.push({ p: [x, ly, z], r: 7.5, c: [1.55, 0.95, 0.48], shop: true }); WORLD.halos.push({ p: [x, ly, z], s: 1.2, c: [0.5, 0.31, 0.14] }); }
+  if (lit) {
+    WORLD.lights.push({ p: [x, ly, z], r: 5.9, c: [1.21, 0.63, 0.27], shop: true });
+    WORLD.halos.push({ p: [x, ly, z], s: 1.45, bias: 0, c: [0.32, 0.14, 0.043] });
+  }
+}
+// Votive paper lamps along the garden approach, under the shrine and manor eaves.
+const lanternCord = [0.017, 0.012, 0.009];
+const lampLacquer = [0.052, 0.015, 0.009], tasselSilk = [0.48, 0.032, 0.012];
+const amberPaper = [1, 0.218, 0.037], rosePaper = [1, 0.065, 0.128];
+// Rolled shoulders and straight sides. Material 30 reads the fourth profile value
+// (nqm.x) as height on the shade, so the bamboo ribs always meet the collars.
+const lanternShade = [
+  [0.126, -0.34], [0.17, -0.326], [0.216, -0.296], [0.25, -0.253],
+  [0.269, -0.198], [0.282, -0.123], [0.288, 0], [0.282, 0.123],
+  [0.269, 0.198], [0.25, 0.253], [0.216, 0.296], [0.17, 0.326], [0.126, 0.34],
+].map(([r, h]) => [r, h, null, h / 0.68 + 0.5]);
+const lampBrass = [0.5, 0.22, 0.065];
+const lanternCollar = [
+  [0.113, -0.041], [0.144, -0.029], [0.144, -0.017, lampBrass, 0.66],
+  [0.137, -0.013], [0.137, 0.012], [0.153, 0.018, lampBrass, 0.72], [0.154, 0.03],
+];
+function propChochin(g, x, y, z, top, plum = false) {
+  const m = PM.a;
+  g.lathe(pT(m, x, y, z), lanternShade, plum ? rosePaper : amberPaper, 0, 30, 24, false);
+  for (const end of [-1, 1])
+    g.lathe(pT(m, x, y + end * 0.36, z, 0, end > 0 ? Math.PI : 0),
+      lanternCollar, lampLacquer, 0, 4, 18, true, true);
+  // A bail over the top cap, with its short tie fastened to the cable.
+  const apex = y + 0.487;
+  g.tube([[x - 0.096, y + 0.39, z], [x - 0.08, y + 0.45, z], [x, apex, z],
+    [x + 0.08, y + 0.45, z], [x + 0.096, y + 0.39, z]], [0.008, 0.008, 0.008, 0.008, 0.008], lampBrass, 0.28, 4);
+  g.tube([[x, top, z], [x, apex, z]], [0.011, 0.009], lanternCord);
+  // Knotted tassel with a gilt binding and separate, uneven ends.
+  g.lathe(pT(m, x, y, z),
+    [[0.024, -0.516], [0.022, -0.49, lampBrass, 0.8], [0.034, -0.465],
+      [0.021, -0.44], [0.009, -0.433], [0.009, -0.398]], tasselSilk, 0.48, 0, 10, false);
+  for (let j = -2; j <= 2; j++) {
+    const tail = [x + j * 0.018 + 0.012, y - 0.652 - pHash(x, z, j + 2) * 0.036, z + j * 0.008];
+    g.tube([[x + j * 0.007, y - 0.503, z], tail], [0.011, 0.006], tasselSilk, 0.3 + pHash(x, z, j + 7) * 0.38, 0, 4, false);
+  }
+  WORLD.halos.push({ p: [x, y, z], s: 2.18, bias: 0, c: plum ? [0.27, 0.035, 0.04] : [0.28, 0.099, 0.023] });
 }
 // torii gate across the avenue: two red pillars, black-capped curved top beam, tie beam, name plaque
 function propTorii(g, x, z, span = 8.4) {
@@ -347,12 +387,8 @@ function propShrine(g, x, z, solid) {
   g.rbox(pT(PM.a, x, 3.9, z), 8.6, 0.2, 6.6, 0.05, red, 0, 11, 1);
   g.extrude(pT(PM.a, x, 4.0, z, Math.PI / 2), [[-4.3, 0], [4.3, 0], [4.6, 0.25], [2.5, 1.1], [0.35, 1.9], [-0.35, 1.9], [-2.5, 1.1], [-4.6, 0.25]], 10.2, roof, 0, 8);
   g.rbox(pT(PM.a, x, 5.95, z), 10.6, 0.22, 0.5, 0.06, roof, 0, 8, 1);                                          // ridge
-  for (const sx of [-2.8, -0.9, 0.9, 2.8]) {
-    g.tube([[x + sx, 3.8, z - 3.2], [x + sx, 3.3, z - 3.2]], [0.01, 0.01], [0.03, 0.03, 0.03], 0, 0, 3, false);
-    g.lathe(pT(PM.a, x + sx, 2.75, z - 3.2), [[0.08, 0], [0.24, 0.12], [0.26, 0.3], [0.24, 0.48], [0.08, 0.58]], [1, 0.3, 0.18], 2.6, 15, 12, true, true);
-    WORLD.halos.push({ p: [x + sx, 3.05, z - 3.2], s: 1.5, c: [0.6, 0.12, 0.06] });
-  }
-  WORLD.lights.push({ p: [x, 2.8, z - 4], r: 10, c: [1.8, 0.6, 0.35], shop: true });
+  for (const sx of [-2.8, -0.9, 0.9, 2.8]) propChochin(g, x + sx, 3.05, z - 3.2, 3.8, true);
+  for (const sx of [-0.9, 0.9]) WORLD.lights.push({ p: [x + sx, 3.05, z - 3.2], r: 6, c: [1.15, 0.32, 0.19], shop: true });
 }
 // irregular pond at water level with a muddy rim and bank stones. Returns the rim points.
 function propPond(g, R, cx, cz, rx, rz) {
@@ -379,7 +415,9 @@ function propPath(g, R, pts, w, y = 0.018) {
     for (let k = 0; k < n; k++) {
       const t = (k + 0.5) / n, px = ax + (bx - ax) * t, pz = az + (bz - az) * t, ry = Math.atan2(bx - ax, bz - az);
       const sh = 0.85 + R() * 0.2, c = 0.19 + R() * 0.05;
-      g.rbox(pT(PM.a, px + (R() - 0.5) * 0.08, y, pz + (R() - 0.5) * 0.08, ry + (R() - 0.5) * 0.12), w * sh, 0.04, L / n * 0.9, 0.012, [c, c, c * 0.95], 0, 16, 1);
+      // Leave the buried underside open for the reflected camera below the ground.
+      g.box(M4.trs(PM.a, px + (R() - 0.5) * 0.08, y, pz + (R() - 0.5) * 0.08, 0,
+        ry + (R() - 0.5) * 0.12, 0, w * sh, 0.04, L / n * 0.9), [c, c, c * 0.95], 0, 16.25, true);
     }
   }
 }
