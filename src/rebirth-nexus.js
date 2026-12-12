@@ -84,19 +84,110 @@ function buildNexus(C) {
     if(!placeRebirth(name,x,z,a,y))return false;
     solid(x-u,x+u,y,y+h,z-v,z+v);return true;
   }
-  function desk(x,y,z,w,monitor=true){
+  // Local display artwork. Each panel is one flat texture inset in the
+  // physical bezel. The names and bookings are invented scenery.
+  const displays=new Map();
+  function terminalScreen(kind){
+    if(displays.has(kind))return displays.get(kind);
+    const cv=document.createElement('canvas');cv.width=768;cv.height=432;
+    const c=cv.getContext('2d'),mint='#4cebc9',white='#f1fbff',navy='#081c2d',muted='#a7c5d4';
+    const rect=(x,y,w,h,col,r=0)=>{
+      c.fillStyle=col;c.beginPath();c.roundRect(x,y,w,h,r);c.fill();
+    };
+    const text=(str,x,y,size,col=white,align='left',weight=600)=>{
+      c.font=weight+' '+size+'px "Segoe UI", Arial, sans-serif';
+      c.fillStyle=col;c.textAlign=align;c.textBaseline='middle';c.fillText(str,x,y);
+    };
+    const line=(points,col,width=4)=>{
+      c.strokeStyle=col;c.lineWidth=width;c.lineCap='round';c.lineJoin='round';
+      c.beginPath();points.forEach(([u,v],i)=>i?c.lineTo(u,v):c.moveTo(u,v));c.stroke();
+    };
+    const bg=c.createLinearGradient(0,0,750,410);
+    bg.addColorStop(0,'#143949');bg.addColorStop(.68,navy);bg.addColorStop(1,'#062739');
+    rect(0,0,768,432,bg);
+    // Hospital cross, wordmark and session indicator.
+    rect(32,29,36,12,mint,3);rect(44,17,12,36,mint,3);
+    text('NEXUS',82,34,29,white,'left',750);
+    rect(196,21,2,29,'#416477');
+    text(kind===2?'Staff portal':'Patient services',217,35,24,muted);
+    c.strokeStyle=mint;c.lineWidth=4;c.beginPath();c.arc(555,29,7,Math.PI,0);c.stroke();
+    rect(543,31,24,17,mint,4);rect(553,36,4,7,navy,2);
+    text('Secure session',735,35,22,muted,'right');
+    rect(0,68,768,2,'#2b4c5b');
+    if(kind===2){
+      // The upstairs workstations are on the staff side of the hospital.
+      rect(311,105,146,96,mint,13);rect(311,125,146,15,navy);
+      rect(328,159,33,25,navy,4);rect(376,161,60,6,navy);rect(376,175,35,6,navy);
+      text('Staff access',384,259,51,white,'center',700);
+      text('Scan your badge to sign in',384,317,32,muted,'center');
+      rect(270,374,228,4,mint,2);
+    }else{
+      const [patient,time,service,room]=kind===0?
+        ['Mira Chen','10:30 AM','Radiology','Room 012']:
+        ['Eli Park','11:15 AM','Cardiology','Room 015'];
+      text('Appointment check-in',30,114,48,white,'left',700);
+      // Printed visit slip with a calendar tab, visit details and room.
+      rect(30,161,708,142,'#bddae0',15);
+      rect(53,182,100,100,'#e0f5f4',11);rect(53,182,100,37,'#075850',[11,11,0,0]);
+      text('JUN',103,200,24,white,'center',700);text('14',103,248,47,navy,'center',700);
+      text(patient,178,207,44,navy,'left',750);text(service,179,258,33,'#123a47','left',700);
+      rect(486,185,3,94,'#77a5b1');
+      text(time,712,207,40,navy,'right',750);text(room,712,258,32,'#123a47','right',700);
+      rect(30,330,181,74,'#3b6475',12);rect(33,333,175,68,'#102a3b',10);
+      text('Not you?',120,366,27,white,'center');
+      rect(233,330,505,74,mint,12);
+      text('Confirm check-in',461,365,34,'#052329','center',700);
+      line([[663,367],[698,367],[685,354]],navy,5);line([[698,367],[685,380]],navy,5);
+    }
+    const tex=canvasTex(cv);tex.colorSpace=THREE.SRGBColorSpace;
+    displays.set(kind,tex);return tex;
+  }
+  function workstation(x,y,z,kind){
+    const g=getG(),shell=[.033,.047,.063],keys=[.103,.134,.159];
+    const part=(u,h,v,w,t,d,c,m=4,e=0)=>B(x+u,y+h,z+v,w,t,d,c,e,m);
+    // Low-profile foot, neck and hinge. The display faces the north aisle.
+    part(0,.964,.053,.335,.025,.232,shell);
+    part(0,.979,.053,.302,.008,.196,slate);
+    part(0,1.166,.067,.084,.384,.058,slate);
+    part(0,1.368,.046,.197,.137,.075,ink);
+    g.rbox(pT(M,x,y+1.414,z),.811,.486,.063,.018,shell,0,4,2);
+    part(0,1.418,-.032,.789,.451,.006,rubber);
+    WORLD.signs.push({tex:terminalScreen(kind),
+      m:M4.trs(M4.create(),x,y+1.418,z-.0365,0,pi,0,.776,.4365,1),
+      col:[1.24,1.24,1.24],mode:0,seed:.5,add:false});
+    part(-.36,1.184,-.032,.024,.004,.003,sea,0,.86);
+    part(0,1.185,-.032,.053,.006,.003,alum);
+    for(let i=0;i<12;i++)part(-.286+i*.052,1.57,.033,.031,.006,.005,rubber);
+    g.tube([[x+.052,y+1.286,z+.043],[x+.08,y+1.117,z+.111],
+      [x+.114,y+.981,z+.195],[x+.21,y+.953,z+.253]],[.006,.006,.006,.006],rubber,0,4,6);
+    // Separate key rows and a space bar, with a little wear across the keys.
+    part(.022,.964,-.265,.455,.023,.158,ink);
+    const caps=Array.from({length:8},()=>keys.map(v=>v*(.69+R()*.52)));
+    // Key widths are in units of the 29 mm pitch. Each row spans 15 units.
+    const rows=[
+      [...Array(13).fill(1),2],[1.5,...Array(12).fill(1),1.5],
+      [1.75,...Array(11).fill(1),2.25],[2.25,...Array(10).fill(1),2.75],
+      [1.25,1.25,1.25,6.25,1.25,1.25,1.25,1.25]
+    ];
+    for(const [r,row] of rows.entries()){
+      let edge=.022+.029*7.5;
+      for(const [i,width] of row.entries()){
+        const pitch=width*.029,enter=r===2&&i===row.length-1;
+        part(edge-pitch/2,.979,-.209-r*.028,pitch-.004,.012,.023,enter?jade:caps[(i+3*r)%8]);
+        edge-=pitch;
+      }
+    }
+    part(-.316,.954,-.266,.157,.006,.208,rubber);
+    g.rbox(pT(M,x-.316,y+.977,z-.264),.07,.041,.116,.019,slate,0,4,2);
+    part(-.316,.997,-.241,.009,.009,.026,ink);
+  }
+  function desk(x,y,z,w){
     wall(x,y+.44,z,w,.88,.86,slate,4);B(x,y+.915,z,w+.08,.07,.96,bone,0,4);
     for(let i=0;i<Math.floor(w/.72);i++){
       const a=x-w/2+.37+i*.72;
       B(a,y+.45,z-.44,.68,.73,.036,alum,0,4);B(a,y+.68,z-.475,.33,.042,.045,enamel,0,4);
     }
-    if(monitor){
-      B(x,y+1.12,z,.08,.34,.08,ink,0,4);
-      B(x,y+1.39,z,.76,.46,.086,ink);
-      panel(x,y+1.39,z-.046,.7,.4,[.025,.13,.16]);
-      for(let i=0;i<8;i++)panel(x-.27,y+1.51-i*.033,z-.074,.12+R()*.36,.012,i%5?sea:rose,.6);
-      B(x,y+.963,z-.26,.51,.037,.18,ink);
-    }
+    workstation(x,y,z,y>0?2:x<-104?0:1);
     for(let i=0;i<5;i++)B(x+w*.33,y+.96+.007*i,z-.08,.22,.009,.31,enamel,0,0,R()*.45);
   }
   function vital(x,y,z,on){
@@ -315,7 +406,7 @@ function buildNexus(C) {
   for(const x of [-107,-101])desk(x,0,104,5.95);
   B(-104,.45,103.51,11.8,.78,.11,jade,0,4);
   B(-104,.78,103.44,11.8,.043,.068,sea,.74);
-  board(-104,1.66,103.22,3.5,.8,pi,'ADMISSIONS','DESK CLOSED',true);
+  board(-104,1.66,103.22,3.5,.8,pi,'ADMISSIONS','←   SELF CHECK-IN   →');
   for(const x of [-117,-91])for(const z of [95.3,97])seats(x,z,5);
   for(const [x,z,yaw] of [[-108.5,99,-.59],[-99.4,110,2.39],[-88,98,1.1],[-128,116,-1.3]])
     asset('chair',x,.03,z,yaw,.69,1.05,1.08);
