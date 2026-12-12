@@ -109,4 +109,3 @@ if __name__ == "__main__":
                 perf.append(dict(build=folder.name, **performance(json.loads(line))))
     write("Locomotion-QA.csv", motion)
     write("Locomotion-Performance.csv", perf)
-

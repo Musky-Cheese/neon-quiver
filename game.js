@@ -6299,7 +6299,7 @@ function spawnZombie(type, x, z, wave) {
   const dmgK = type === 'boss' ? 1 + Math.max(0, GAME.bossCount - 1) * 0.15 : 1 + Math.min(0.9, Math.max(0, wave - 1) * 0.035);
   const zz = {
     type, T, x, y: 0, z, yaw: Math.atan2(-x, -z), hp, maxHp: hp, speed: rand(T.speed[0], T.speed[1]) * (1 + Math.min(0.5, wave * 0.022)), dmgK, elite: false, eyes: null, scale: T.scale * rand(0.95, 1.06),
-    vaultCd: 0, bendL: 0, bendR: 0, lame: 0, sweep: V0(), moveName: null, down: 0, fury: 0, phase: Math.random() * TAU, state: 'walk', atkT: 0, atkCd: 0.5, flinch: 0, flash: 0, burn: 0, dieT: 0, dead: false,
+    vaultCd: 0, lame: 0, sweep: V0(), moveName: null, down: 0, fury: 0, phase: Math.random() * TAU, state: 'walk', atkT: 0, atkCd: 0.5, flinch: 0, flash: 0, burn: 0, dieT: 0, dead: false,
     skin: pick(SKINS), ...(() => { const o = pick(OUTFITS[type]); return { cloth: o[0], pants: o[1] }; })(), hair: pick(HAIRS), seed: Math.random() * 100, side: Math.random() < 0.5 ? -1 : 1,
     bare: false, sleeve: Math.random() < 0.55, headVar: pick(['a', 'a', 'b', 'b', 'c', 'd']), top: 'shirt', gait: 'walk', idleClip: Math.random() < 0.5 ? 'idle' : 'idle_b',
     look: 0, lookP: 0, twT: rand(2, 8), breath: rand(0.8, 1.3),
@@ -6700,7 +6700,7 @@ function zSpacing(z, out) {
 // move toward (tx, tz) at up to spd. The body turns at its own rate (slower at a run) and walks where it faces; forward
 // speed builds and bleeds off; sideways momentum skids out by grip, so a runner overshoots a dodge and a brute takes a
 // while to get going. face: a point to keep looking at while moving slower than strafeMax (side-steps and backs off
-// facing it). Then the steps' lurch, the hard overlap push, the world, and the stuck check.
+// facing it). Then the hard overlap push, the world, and the stuck check.
 function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
   const L = z.crawl ? LOCO_K.crawl : LOCO_K[z.type];
   let dx = tx - z.x, dz = tz - z.z; const dl = Math.hypot(dx, dz);
@@ -6717,28 +6717,34 @@ function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
   const facing = !!face && spd < strafeMax;
   const turn = L.turn * (1 - (1 - L.turnRun) * Math.min(1, z.sp / Math.max(1, z.speed))) * (zSlowK(z) > 0 ? 1 : 0);
   const wantYaw = facing ? Math.atan2(face.x - z.x, face.z - z.z) : spd > 0 ? Math.atan2(dx, dz) : face ? Math.atan2(face.x - z.x, face.z - z.z) : z.yaw;
-  if (!z.moveName) z.yaw += clamp(wrapA(wantYaw - z.yaw), -turn * dt, turn * dt);
+  // Brake into a reversal and allow the planted leg to carry the pivot.
+  const yawError = wrapA(wantYaw-z.yaw);
+  const turnAcc = L.turn*6;
+  const yawRate = Math.sign(yawError)*Math.min(turn, Math.sqrt(2*turnAcc*Math.abs(yawError)),Math.abs(yawError)*10);
+  z.yawV = z.moveName||!turn ? 0 : (z.yawV||0)+clamp(yawRate-(z.yawV||0),-dt*turnAcc,dt*turnAcc);
+  z.yaw += z.yawV*dt;
   // ease off to turn hard (walkers more than runners, who keep their speed and skid)
   let tgt = spd;
-  if (!facing && spd > 0) { const off = Math.abs(wrapA(Math.atan2(dx, dz) - z.yaw)); tgt *= off > 1.9 ? 0.2 : Math.max(0.2, 1 - off * (L.grip < 5 ? 0.12 : 0.32)); }
+  if (!facing && spd > 0) { const off = Math.abs(wrapA(Math.atan2(dx, dz) - z.yaw)); tgt *= 1 - .98*zEase(off,.35,1.88); }
   if (rem < 40) tgt = Math.min(tgt, Math.sqrt(2 * L.brk * 0.8 * Math.max(0, rem)) + 0.1);
   z.sp = Math.max(0, z.sp + clamp(tgt - z.sp, -L.brk * dt, L.acc * dt));
-  const hx = facing ? dx : Math.sin(z.yaw), hz = facing ? dz : Math.cos(z.yaw), g = 1 - Math.exp(-L.grip * dt);
+  const hx = facing ? dx : Math.sin(z.yaw), hz = facing ? dz : Math.cos(z.yaw), g = 1 - Math.exp(-Math.max(L.grip, tgt < z.sp ? 9 : 5.8) * dt);
   z.mvx += (hx * z.sp - z.mvx) * g; z.mvz += (hz * z.sp - z.mvz) * g;
-  // the lurch: the stride surges and drags twice a cycle, phase-locked to the walk clip (whose playback follows mv,
-  // so the planted foot stays planted)
-  const u = z.gaitU !== undefined ? z.gaitU : z.phase / TAU, lk = 1 + L.lurch * Math.sin(u * 2 * TAU) + (.07*z.side-.48*z.lame*z.legDmg/z.maxHp)*Math.sin(u*TAU);
+
   const spdNow = Math.hypot(z.mvx, z.mvz);
-  z.mv = spdNow * lk;
-  z.back = facing && spdNow > 0.1 && (z.mvx * Math.sin(z.yaw) + z.mvz * Math.cos(z.yaw)) < -0.3 * spdNow;   // backing off: the rig plays the walk in reverse
+
+  z.back = facing && spdNow > 0.1 && (z.mvx * Math.sin(z.yaw) + z.mvz * Math.cos(z.yaw)) < -0.3 * spdNow;   // legacy clip direction
   if (z.moveName) zDrive(z,dt);
-  z.x += (z.mvx * lk + z.vx) * dt; z.z += (z.mvz * lk + z.vz) * dt; z.vx *= Math.max(0, 1 - 6 * dt); z.vz *= Math.max(0, 1 - 6 * dt);
+  z.x += (z.mvx + z.vx) * dt; z.z += (z.mvz + z.vz) * dt; z.vx *= Math.max(0, 1 - 6 * dt); z.vz *= Math.max(0, 1 - 6 * dt);
   for (const o of zombieCandidates(z.x - 2.2, z.x + 2.2, z.z - 2.2, z.z + 2.2)) { if (o === z || o.dead || o.state === 'drop') continue; const sx = z.x - o.x, sz = z.z - o.z, d2 = sx * sx + sz * sz, R = 0.55 * (z.scale + o.scale); if (d2 < R * R && d2 > 1e-6) { const d = Math.sqrt(d2), k = (R - d) / d * (z.tok === o.tok ? 0.5 : z.tok ? 0.2 : 0.8); z.x += sx * k; z.z += sz * k; } }
   // and none walks into the player's body: momentum stops at the skin
   if (GAME.state !== 'title') { const P = PLAYER, ax = z.x - P.x, az = z.z - P.z, d = Math.hypot(ax, az), R = 0.4 + 0.3 * z.scale;
     if (d < R && d > 1e-4 && Math.abs((P.y || 0) - z.y) < 1.4) { const nx = ax / d, nz = az / d, vn = z.mvx * nx + z.mvz * nz; z.x = P.x + nx * R; z.z = P.z + nz * R; if (vn < 0) { z.mvx -= vn * nx; z.mvz -= vn * nz; } } }
   pushOutCircle(z, 0.32 * z.scale);
-  const moved = Math.hypot(z.x - z.lastX, z.z - z.lastZ); z.lastX = z.x; z.lastZ = z.z;
+  const moved = Math.hypot(z.x - z.lastX, z.z - z.lastZ);
+  z.mv = dt ? moved/dt : 0;
+  z.odometer = (z.odometer||0)+moved;
+  z.lastX = z.x; z.lastZ = z.z;
   // a wall soaks up the momentum pressed into it
   if (dt > 0 && moved < spdNow * dt * 0.5) { z.mvx *= 0.85; z.mvz *= 0.85; }
   if (spd > 0.5 && moved < spd * dt * 0.3) z.stuckT += dt; else z.stuckT = Math.max(0, z.stuckT - dt * 0.5);
@@ -6979,7 +6985,7 @@ function updateClimber(z, dt, P) {
     const turn=dt*8*zAtkK(z);
     z.yaw+=clamp(wrapA(Math.atan2(ax,az)-z.yaw),-turn,turn);
     if(k>.36&&gap>.7){z.climbState='ground';z.climbCd=3;return}
-    z.y = lerp(z.climbFrom, z.climbTo, easeOut(clamp((k-.28)/.72,0,1))); z.state = 'walk';
+    z.y = lerp(z.climbFrom, z.climbTo, zEase(k,.28,1)); z.state = 'walk';
     if (k >= 1) { z.climbState = 'perch'; z.perchT = 0; }
   } else if (z.climbState === 'perch') {
     const ck = zAtkK(z); z.perchT += dt * ck;
@@ -7008,7 +7014,17 @@ function updateClimber(z, dt, P) {
         z.pounceHit=true;P.hurt(z.T.dmg*z.dmgK*1.3,z.x,z.z);
       }
     }
+    // Shed forward velocity at the same body boundary used by ground motion.
+    // Otherwise overlapping the player would eject the climber in a single frame.
+    if(z.y-P.y<1.1&&z.dvy<0){
+      const dx=z.x-P.x,dz=z.z-P.z,d=Math.hypot(dx,dz),skin=.4+.3*z.scale;
+      if(d<skin&&d>.001){
+        z.x=P.x+dx*skin/d;z.z=P.z+dz*skin/d;
+        z.dvx=z.dvz=0;
+      }
+    }
     if (z.y <= floor+.02 && z.pounceT > 0.15) {
+      if(z.motion)z.motion.landing=.24;
       z.y = floor; z.climbState = 'ground'; z.mvx = z.dvx * 0.4; z.mvz = z.dvz * 0.4; z.sp = Math.hypot(z.mvx, z.mvz); z.lastX = z.x; z.lastZ = z.z; z.climbCd = rand(5, 9); shakeNear(z, 0.15);
       burst(z.x, 0.2, z.z, 20, [0.35, 0.3, 0.15], 5, 0.35, 0.08, 6, 1.4);
       z.atkCd=.8;
@@ -7263,6 +7279,11 @@ function zStrike(z, dt, p, reach) {
             ? 'snare'
             : 'rake';
     z.handSide = (z.atkN++ % 2 ? 1 : -1) * z.side;
+    // Sample the endpoint once, before commitment. Collision can shorten
+    // the step, but a dodge can never move the endpoint afterwards.
+    const cap=STRIKES[z.moveName].step;
+    const base=z.moveName==='drive'?1.15:1.01;
+    z.stepDistance=clamp(d-base*z.scale,0,cap*(charge?1.28:1.14));
     z.state = 'attack';
     z.atkT = 0;
     z.hitDone = false;
@@ -7283,7 +7304,8 @@ function zStrike(z, dt, p, reach) {
 function zDrive(z, dt) {
   const t = z.atkT,
     u = t + (dt * zAtkK(z)) / z.duration;
-  const step = STRIKES[z.moveName].step * (zEase(u, 0.29, 0.61) - zEase(t, 0.29, 0.61));
+  const launch=z.moveName==='drive'?.225:.29;
+  const step=z.stepDistance*(zEase(u,launch,.61)-zEase(t,launch,.61));
   z.x += Math.sin(z.yaw) * step;
   z.z += Math.cos(z.yaw) * step;
 }
@@ -7371,6 +7393,8 @@ function zStrikePose(z, B) {
   if (!low) {
     blendRot(B.spine, w, lerp(drive ? 0.47 : -0.18, heavy ? 0.88 : 0.56, snap), twist, -twist * 0.32);
     blendRot(B.neck, w, lerp(0.12, -0.4, snap), -0.45 * twist, 0);
+    B.pelvis.position.z-=.084*w*(1-snap);
+    B.pelvis.position.x-=s*.055*w*(1-snap);
     B.pelvis.position.y -= w * (drive ? 0.14 : heavy ? 0.09 : 0.05) * (1 - 0.6 * snap);
   }
   for (const side of [-1, 1]) {
@@ -7439,7 +7463,9 @@ function zMantle(z, p, dt, d) {
       rayWorld(x, top + 0.05, y, 0, 1, 0, 1.95) === null &&
       rayWorld(z.x, z.y + 1.4, z.z, 0, 1, 0, top - z.y + 0.45) === null
     ) {
-      z.vault = { t: 0, dx, dz, from: z.y, top };
+      const lip = rayWorld(z.x, top - 0.04, z.z, dx, 0, dz, 1.2);
+      if (lip === null || lip > 0.7 * z.scale) return false;
+      z.vault = { t: 0, dx, dz, from: z.y, top, x: z.x + dx * (lip + 0.06), z: z.z + dz * (lip + 0.06) };
       z.sp = z.mvx = z.mvz = 0;
     }
   }
@@ -7452,12 +7478,15 @@ function zMantle(z, p, dt, d) {
   }
   const old = v.t;
   v.t += (dt * zSlowK(z)) / (z.type === 'runner' ? 0.68 : 1.04);
-  z.y = lerp(v.from, v.top, zEase(v.t, 0.12, 0.55));
-  const move = (zEase(v.t, 0.55, 0.92) - zEase(old, 0.55, 0.92)) * 0.99;
+  z.y = lerp(v.from, v.top, zEase(v.t, 0.24, 0.69));
+  const move = (zEase(v.t, 0.48, 0.96) - zEase(old, 0.48, 0.96)) * 0.99;
   z.yaw += clamp(wrapA(Math.atan2(v.dx, v.dz) - z.yaw), -dt * 5, dt * 5);
   z.x += v.dx * move;
   z.z += v.dz * move;
   pushOutCircle(z, 0.32 * z.scale);
+  z.mv = Math.hypot(z.x - z.lastX, z.z - z.lastZ) / Math.max(0.001, dt);
+  z.lastX = z.x;
+  z.lastZ = z.z;
   if (v.t >= 1) {
     z.vault = null;
     z.stuckT = 0;
@@ -7509,56 +7538,9 @@ function zStride(z, B, dt, time) {
     }
     return;
   }
-  if (z.vault) {
-    const t = z.vault.t,
-      w = zEase(t, 0, 0.23) * (1 - zEase(t, 0.66, 1));
-    blendRot(B.spine, w, 0.81, 0, 0.14);
-    blendRot(B.shoulderR, w, -1.28, 0, 0.17);
-    blendRot(B.shoulderL, w, -1.65, 0, -0.2);
-    blendRot(B.hipL, w, -1.62, 0, 0);
-    blendRot(B.kneeL, w, 1.41, 0, 0);
-    blendRot(B.kneeR, w, 0.93, 0, 0);
-    return;
-  }
-  if (z.down > 0 && !z.crawl) {
-    const w = zEase(1.45 - z.down, 0, 0.34) * zEase(z.down, 0, 0.72);
-    B.pelvis.position.y = lerp(B.pelvis.position.y, 0.28, w);
-    blendRot(B.spine, w, 1.06, 0, 0.18 * z.side);
-    blendRot(B.neck, w, -0.33, 0, -0.23 * z.side);
-    for (const side of [-1, 1]) {
-      blendRot(side < 0 ? B.hipL : B.hipR, w, -0.86 + 0.22 * side, 0, side * 0.24);
-      blendRot(side < 0 ? B.kneeL : B.kneeR, w, 2.36, 0, 0);
-      blendRot(side < 0 ? B.shoulderL : B.shoulderR, w, -1.26 + 0.26 * side, 0, side * 0.28);
-    }
-    return;
-  }
   if (z.crawl) {
     addRot(B.spine, 0, tilt * 0.15 * z.side * moving, 0.1 * beat * moving);
     return;
-  }
-  if (moving < 0.03) return;
-  const drift = clamp((z.mvx * Math.cos(z.yaw) - z.mvz * Math.sin(z.yaw)) / z.speed, -1, 1);
-  const limp = clamp((z.legDmg / z.maxHp) * 2.5, 0, 1);
-  const buckle = Math.max(0, z.lame * beat) * limp;
-  B.pelvis.position.x += moving * beat * 0.042;
-  B.pelvis.position.y -= moving * buckle * 0.115;
-  addRot(B.pelvis, 0, drift * 0.32 * moving, (0.06 * beat - 0.14 * buckle * z.lame) * moving);
-  addRot(B.spine, 0.24 * buckle * moving, -0.19 * drift * moving, (-0.1 * tilt - 0.19 * drift) * moving);
-  addRot(B.neck, -0.14 * buckle * moving, 0, 0.05 * tilt * moving);
-  const near = (PLAYER.x - z.x) ** 2 + (PLAYER.z - z.z) ** 2 < 144;
-  for (const side of [-1, 1]) {
-    const l = side < 0,
-      foot = l ? z.ftL : z.ftR;
-    // Capped two-link bend using previous planted foot's terrain sample.
-    let bend = side === z.lame ? buckle * 0.75 : 0;
-    if (near && foot[1] < z.y + 0.32 && Math.abs(foot[0] - z.x) < 1.5 && Math.abs(foot[2] - z.z) < 1.5) {
-      const rise = clamp(groundAt(foot[0], foot[2], z.y + 0.13, 0.06) - z.y, 0, 0.28);
-      bend += Math.acos(clamp(1 - rise / (0.86 * z.scale), 0, 1)) * 1.45;
-    }
-    const key = l ? 'bendL' : 'bendR';
-    z[key] = lerp(z[key], bend, 1 - Math.exp(-dt * 16));
-    addRot(l ? B.hipL : B.hipR, -0.52 * z[key] * moving, 0, side * 0.18 * drift * beat * moving);
-    addRot(l ? B.kneeL : B.kneeR, z[key] * moving, 0, 0);
   }
 }
 
@@ -8198,6 +8180,787 @@ Object.assign(AUD, {
   },
 });
 
+// Contact-space gait library. A cycle starts on left heel strike. Distances
+// are metres on a unit actor, duty is the supporting fraction of one cycle.
+// Each swing key is [progress, lift in m, shoe pitch in radians].
+const FOOT_CYCLES = {
+  drag: {
+    distance: 1.06,
+    duty: 0.63,
+    keys: [
+      [0, 0, 0],
+      [0.23, 0.036, 0.22],
+      [0.5, 0.056, 0.18],
+      [0.8, 0.037, -0.065],
+      [1, 0, 0],
+    ],
+  },
+  walk: {
+    distance: 1.36,
+    duty: 0.57,
+    keys: [
+      [0, 0, 0],
+      [0.22, 0.04, 0.36],
+      [0.45, 0.066, 0.17],
+      [0.7, 0.048, -0.04],
+      [0.86, 0.035, -0.1],
+      [1, 0, 0],
+    ],
+  },
+  sprint: {
+    distance: 2.48,
+    duty: 0.27,
+    keys: [
+      [0, 0, 0],
+      [0.18, 0.115, 0.84],
+      [0.38, 0.276, 0.91],
+      [0.57, 0.214, 0.36],
+      [0.76, 0.145, -0.02],
+      [0.91, 0.07, -0.11],
+      [1, 0, 0],
+    ],
+  },
+};
+const LEG_SIDES = ['L', 'R'];
+const shoeCache = new WeakMap();
+// All stock rigs use identity local bind axes. Split the end of each shin
+// once per geometry, preserving the bind transform and the original indices.
+function addAnkles(geo, bones, inverses, B) {
+  let shoes = shoeCache.get(geo);
+  if (!shoes) {
+    const { skinIndex: id, skinWeight: weight, position: p } = geo.attributes;
+    shoes = {};
+    for (const k of LEG_SIDES) {
+      const joint = bones.indexOf(B['knee' + k]),
+        ankle = bones.length + (k === 'L' ? 0 : 1);
+      const bind = inverses[joint].clone().invert().elements;
+      let bottom = Infinity,
+        toe = 0,
+        heel = 0;
+      for (let i = 0; i < p.count; i++) {
+        if (id.getX(i) !== joint || weight.getX(i) < 0.75) continue;
+        bottom = Math.min(bottom, p.getY(i));
+        if (p.getY(i) < 0.055) {
+          toe = Math.max(toe, p.getZ(i) - bind[14]);
+          heel = Math.max(heel, bind[14] - p.getZ(i));
+        }
+      }
+      // Some sculpts store the knee in a later weight slot.
+      if (!Number.isFinite(bottom)) bottom = 0;
+      const depth = 0.097,
+        pivot = bottom + depth;
+      for (let i = 0; i < p.count; i++) {
+        if (p.getY(i) > pivot + 0.075) continue;
+        let w = 0;
+        for (let j = 0; j < 4; j++) if (id.getComponent(i, j) === joint) w += weight.getComponent(i, j);
+        if (w < 0.85) continue;
+        const a = 1 - zEase(p.getY(i), pivot - 0.044, pivot + 0.073);
+        id.setXYZW(i, joint, ankle, 0, 0);
+        weight.setXYZW(i, 1 - a, a, 0, 0);
+      }
+      shoes[k] = { depth, shin: bind[13] - pivot, toe: clamp(toe, 0.13, 0.29), heel: clamp(heel, 0.045, 0.135) };
+    }
+    id.needsUpdate = weight.needsUpdate = true;
+    shoeCache.set(geo, shoes);
+  }
+  for (const k of LEG_SIDES) {
+    const knee = B['knee' + k],
+      a = new THREE.Bone(),
+      h = shoes[k].shin;
+    a.name = 'ankle' + k;
+    a.position.y = -h;
+    knee.add(a);
+    B[a.name] = a;
+    inverses.push(new THREE.Matrix4().makeTranslation(0, h, 0).multiply(inverses[bones.indexOf(knee)]));
+    bones.push(a);
+  }
+  return shoes;
+}
+function newStep() {
+  return {
+    anchor: new THREE.Vector3(),
+    target: new THREE.Vector3(),
+    hip: new THREE.Vector3(),
+    locked: false,
+    ready: false,
+    yaw: 0,
+    pitch: 0,
+    roll: 0,
+    floor: 0,
+    progress: 0,
+  };
+}
+function gaitState(z) {
+  return {
+    L: newStep(),
+    R: newStep(),
+    x: z.x,
+    z: z.z,
+    yaw: z.yaw,
+    angle: z.yaw,
+    turn: 0,
+    speed: 0,
+    phase: (z.phase / TAU) % 1,
+    distance: 0,
+    stride: 1.22,
+    duty: 0.58,
+    run: 0,
+    energy: 0,
+    pelvis: 0,
+    lean: 0,
+    bank: 0,
+    offset: 0,
+    travel: 0,
+  };
+}
+function footCurve(track, u, j) {
+  // Nonuniform cubic Hermite interpolation. Flat tangents on contact.
+  const a = track.keys;
+  let i = 1;
+  while (i < a.length - 1 && a[i][0] < u) i++;
+  const l = a[i - 1],
+    r = a[i],
+    b = a[i - 2],
+    e = a[i + 1],
+    span = r[0] - l[0],
+    t = clamp((u - l[0]) / span, 0, 1);
+  return (
+    lerp(l[j], r[j], t * t * (3 - 2 * t)) +
+    span *
+      t *
+      (1 - t) *
+      ((1 - t) * (b ? (r[j] - b[j]) / (r[0] - b[0]) : 0) - t * (e ? (e[j] - l[j]) / (e[0] - l[0]) : 0))
+  );
+}
+function gatherStride(z, m, dt) {
+  const dx = z.x - m.x,
+    dz = z.z - m.z,
+    ds = Math.hypot(dx, dz),
+    s = z.scale;
+  const dyaw = wrapA(z.yaw - m.yaw);
+  const odo = z.odometer || 0;
+  const d = Math.max(ds, odo - (m.odo ?? odo)) / s;
+  m.odo = odo;
+  const teleported = d > Math.max(1, dt * 13);
+  const v = dt && !teleported ? d / dt : 0,
+    omega = dt ? dyaw / dt : 0;
+  const k = 1 - Math.exp(-dt * 12);
+  const prev = m.speed;
+  m.speed += k * (v - prev);
+  m.lean += k * (clamp((v - prev) * 0.13, -0.11, 0.12) - m.lean);
+  m.bank += k * (clamp(-omega * m.speed * 0.021, -0.18, 0.18) - m.bank);
+  const limp = clamp((z.legDmg / z.maxHp) * 2.5, 0, 1);
+  const drag = Math.max(limp, z.gait === 'walk_b' ? 0.36 : 0);
+  m.injury = drag;
+  const run = zEase(m.speed, 1.95, 3.65);
+  m.run += k * (run - m.run);
+  const rate = 1 + 0.061 * Math.sin(z.seed * 4.53);
+  const length = lerp(
+    lerp(FOOT_CYCLES.walk.distance, FOOT_CYCLES.drag.distance, drag),
+    FOOT_CYCLES.sprint.distance,
+    m.run,
+  );
+  // Clamp reach independently from cadence. A shorter stride takes over
+  // while braking, on damaged legs and in a pivot.
+  const scale = clamp(0.54 + (0.46 * m.speed) / lerp(1.48, 4.7, m.run), 0.47, 1.19);
+  const near = (z.x - PLAYER.x) ** 2 + (z.z - PLAYER.z) ** 2 < 324 || GAME.state === 'lab';
+  if (near && m.speed > 0.15) {
+    const ahead = surfaceAt(z, z.x + Math.sin(z.yaw) * 0.64, z.z + Math.cos(z.yaw) * 0.64);
+    m.hills = lerp(m.hills || 0, zEase(Math.abs(ahead - z.y), 0.035, 0.13), k);
+  } else m.hills = 0;
+  const corner = clamp(Math.abs(omega) * 0.075, 0, 0.31);
+  m.stride += (length * scale * rate * (1 - 0.23 * m.hills) * (1 - corner) - m.stride) * k;
+  m.duty = lerp(0.57 + 0.055 * drag, 0.27, m.run);
+  m.duty = Math.min(m.duty, lerp(0.754, 0.658, m.run) / m.stride);
+  const pivot = Math.abs(dyaw) * 0.34;
+  m.energy += k * (zEase(Math.max(m.speed, Math.abs(omega) * 0.22), 0.02, 0.56) - m.energy);
+  const step = teleported ? 0 : Math.min(0.31, Math.hypot(d, pivot) / m.stride);
+  m.phase = (m.phase + step) % 1;
+  m.distance += d;
+  m.travel = step;
+  m.stepDistance = d;
+  if (teleported) m.L.ready = m.R.ready = false;
+  const heading = ds > 0.0001 ? Math.atan2(dx, dz) : z.yaw;
+  const rel = wrapA(heading - z.yaw);
+  m.back = Math.abs(rel) > 2.12;
+  const orient = wrapA(rel + (m.back ? Math.PI : 0));
+  m.offset += k * (clamp(orient, -0.74, 0.74) - m.offset);
+  m.angle = z.yaw + rel;
+  m.turn = omega;
+  m.x = z.x;
+  m.z = z.z;
+  m.yaw = z.yaw;
+  z.gaitU = m.phase;
+}
+// Start, stop, load transfer and contralateral upper-body keying share the
+// very same support clock. No extra time oscillator for locomotion.
+function gaitBody(z, r, m, dt, time) {
+  const B = r.B,
+    u = m.phase * TAU,
+    run = m.run,
+    w = m.energy;
+  const left = Math.cos(u - 0.12),
+    swing = Math.cos(u - 0.22);
+  const push = Math.sin(u + 0.08),
+    limp = m.injury,
+    weak = z.lame || z.side;
+  const load = Math.max(0, -push * weak) * limp * w;
+  const breath = Math.sin(time * 2.1 * z.breath + z.seed);
+  const slow = z.type === 'brute' || z.type === 'boss';
+  const bend = slow ? 0.22 : 0.325 + 0.052 * Math.sin(z.seed * 2.7);
+  const shoulder = lerp(0.29, 0.88, run) * w;
+  const yaw = lerp(0.101, 0.205, run) * swing * w;
+  const lean = bend + 0.135 * run + 0.09 * load + m.lean + 0.016 * breath;
+  const look =
+    z.los && !z.moveName ? clamp(wrapA(Math.atan2(PLAYER.x - z.x, PLAYER.z - z.z) - z.yaw), -0.74, 0.74) : 0;
+  z.look += (look - z.look) * (1 - Math.exp(-dt * 5));
+  const roll = m.bank + 0.05 * Math.cos(z.seed * 3.5) + 0.1 * weak * load;
+  const weight = lerp(0.032, 0.019, run) * push * w;
+  const hipTwist = left * w * 0.098 + m.offset * 0.52;
+  B.pelvis.position.set(-weight, r.restY, 0);
+  B.pelvis.quaternion.copy(qEuler(0, hipTwist, 0.038 * left * w));
+  B.spine.quaternion.copy(qEuler(lean, -yaw - hipTwist * 0.84 + z.look * 0.22, roll - 0.022 * left * w));
+  B.neck.quaternion.copy(
+    qEuler(
+      -lean * 0.55 + 0.117 - 0.095 * run + 0.029 * Math.sin(2 * u - 0.6) * w,
+      z.look * 0.56 + yaw * 0.64,
+      -roll * 0.6 + 0.087 * Math.sin(z.seed),
+    ),
+  );
+  B.jaw.quaternion.copy(qEuler(0.18 + z.jaw * 0.32 + 0.045 * breath, 0, 0));
+  for (const k of LEG_SIDES) {
+    const side = k === 'L' ? -1 : 1;
+    const hang = 0.107 * Math.sin(z.seed * 0.72 + side * 1.42);
+    const drive = -side * swing * shoulder * (side === z.side ? 1 : 0.78 + 0.22 * run);
+    const reach = z.gait === 'walk_c' && side === z.side ? 0.49 * (1 - run) : 0;
+    B['shoulder' + k].quaternion.copy(
+      qEuler(
+        -lean + drive + hang - reach - 0.1 + run * 0.32,
+        side * 0.13,
+        side * (0.17 + 0.07 * run + 0.035 * Math.cos(u) * w),
+      ),
+    );
+    B['elbow' + k].quaternion.copy(
+      qEuler(-0.19 - 0.93 * run - 0.13 * Math.max(0, -drive) + hang, side * 0.64, -side * 0.085),
+    );
+  }
+  // Compression after contact, rising through toe-off. Airborne run apex
+  // occurs between supports, not when the foot is loaded.
+  const compression = 0.5 + 0.5 * Math.cos(2 * u - lerp(0.33, 1.47, run));
+  const drop = 0.027 + w * (0.003 + 0.056 * compression + run * (0.021 + 0.013 * compression)) + 0.066 * load;
+  B.pelvis.position.y -= drop + 0.114 * Math.sin((Math.PI * m.landing) / 0.24);
+}
+
+// Animation-space planning with world-space support anchors. All the points
+// passed to the solver below are in the root's unscaled local frame.
+const ikDown = new THREE.Vector3(0, -1, 0),
+  ikAxis = new THREE.Vector3(),
+  ikPole = new THREE.Vector3(),
+  ikUpper = new THREE.Vector3(),
+  ikLower = new THREE.Vector3(),
+  ikQ1 = new THREE.Quaternion(),
+  ikQ2 = new THREE.Quaternion();
+function twoLink(upper, lower, parentQ, origin, goal, reach, bend) {
+  const a = lower.position.length(),
+    b = reach;
+  ikAxis.subVectors(goal, origin);
+  const length = ikAxis.length();
+  if (length < 0.00001) return;
+  ikAxis.multiplyScalar(1 / length);
+  const d = clamp(length, Math.abs(a - b) + 0.015, a + b - 0.0016);
+  // Keep the bend plane stable even when close to full extension.
+  ikPole.copy(bend).addScaledVector(ikAxis, -bend.dot(ikAxis)).normalize();
+  const x = (a * a + d * d - b * b) / (2 * d),
+    y = Math.sqrt(Math.max(0, a * a - x * x));
+  ikUpper.copy(ikAxis).multiplyScalar(x).addScaledVector(ikPole, y).normalize();
+  ikLower
+    .copy(ikAxis)
+    .multiplyScalar(d - x)
+    .addScaledVector(ikPole, -y)
+    .normalize();
+  ikQ1.setFromUnitVectors(ikDown, ikUpper);
+  ikQ2.setFromUnitVectors(ikDown, ikLower);
+  upper.quaternion.copy(parentQ).invert().multiply(ikQ1);
+  lower.quaternion.copy(ikQ1).invert().multiply(ikQ2);
+  // ikQ2 remains the lower segment orientation in root space.
+}
+function surfaceAt(z, x, zz) {
+  const h = groundAt(x, zz, z.y + 0.15, 0);
+  return h < z.y - 0.35 ? z.y - 0.12 : h;
+}
+function stepTarget(z, m, r, k, dt, detail) {
+  const foot = m[k],
+    side = k === 'L' ? -1 : 1,
+    shoe = r.shoes[k],
+    s = z.scale,
+    u = (m.phase + (side > 0 ? 0.5 : 0)) % 1;
+  const reach = m.duty * m.stride * 0.5;
+  const moving = m.travel > 1e-5 && (m.stepDistance > 0.0008 || Math.abs(m.turn) > 0.25);
+  const lastX = foot.target.x,
+    lastY = foot.target.y,
+    lastZ = foot.target.z;
+  const lateral = (r.B['hip' + k].position.x + side * (0.015 + 0.012 * m.run)) * s;
+  const width = Math.cos(z.yaw),
+    across = -Math.sin(z.yaw);
+  const forward = Math.sin(m.angle),
+    along = Math.cos(m.angle);
+  const speedWeight = clamp(m.speed / 1.05, 0, 1);
+  const lead = reach * speedWeight * (1 - 0.06 * m.injury - 0.03 * m.run);
+  const centerX = z.x + lateral * width,
+    centerZ = z.z + lateral * across;
+  const duty = m.duty;
+  let contact = u < duty;
+  const first = !foot.ready;
+  if (first) {
+    foot.yaw = z.yaw;
+    foot.ready = true;
+    foot.anchor.set(centerX, 0, centerZ);
+    foot.anchor.y = detail ? surfaceAt(z, centerX, centerZ) : z.y;
+    foot.pitch = foot.roll = foot.progress = 0;
+    foot.locked = true;
+  }
+  // At rest, finish the unloaded foot only. A pinned character does not
+  // advance through the next cycle while trying to walk through a wall.
+  if (!moving) {
+    contact = foot.locked || foot.progress >= 0.999;
+    if (!contact) foot.progress = Math.min(1, foot.progress + dt * 5);
+  } else if (!contact) foot.progress = Math.max(foot.progress, (u - duty) / (1 - duty));
+  else if (!foot.locked && u > 0.32 && foot.progress > 0) {
+    // The duty envelope can overtake a swing on hard braking.
+    contact = foot.progress >= 0.999;
+    foot.progress = Math.min(1, foot.progress + dt * 5);
+  }
+
+  if (contact && !foot.locked) {
+    // Select the final heel position exactly once. A crossing can occur
+    // between two pose samples, so compensate for the fractional overrun.
+    const offset = moving ? (lead - u * m.stride) * s : 0;
+    foot.anchor.set(centerX + forward * offset, 0, centerZ + along * offset);
+    foot.anchor.y = detail ? surfaceAt(z, foot.anchor.x, foot.anchor.z) : z.y;
+    foot.yaw = z.yaw + m.offset * 0.5;
+    foot.locked = true;
+    foot.progress = 0;
+  }
+  if (contact && foot.locked) {
+    foot.target.copy(foot.anchor);
+    foot.pitch = 0;
+    // A trailing heel rotates around the toe instead of the whole sole
+    // sliding forward. The ankle takes over the roll through toe-off.
+    const roll = zEase(u, duty - 0.092, duty) * m.energy * (1 - m.run) * 0.32;
+    foot.pitch = roll;
+    if (roll > 0.01) {
+      const shift = (shoe.toe * (1 - Math.cos(roll)) + shoe.depth * Math.sin(roll)) * s;
+      foot.target.x += Math.sin(foot.yaw) * shift;
+      foot.target.z += Math.cos(foot.yaw) * shift;
+    }
+  } else {
+    foot.locked = false;
+    const p = clamp(foot.progress, 0, 1);
+    const ease = lerp(p * p * (3 - 2 * p), p * p * p * (10 + p * (-15 + 6 * p)), lerp(0.9, 0.21, m.run));
+    const leadDist = moving ? ((1 - u) * m.stride + lead) * s : 0;
+    const tx = centerX + forward * leadDist,
+      tz = centerZ + along * leadDist;
+    const h = detail ? surfaceAt(z, tx, tz) : foot.anchor.y;
+    // Lower the hips as the free leg reaches across a descending step.
+    // The collider can still be on the higher tread at heel strike.
+    foot.descent = Math.min(0, (h - z.y) / s) * zEase(p, 0.52, 0.96);
+    const drag = (z.lame || z.side) === side ? m.injury : 0;
+    const curve = drag > 0.42 ? FOOT_CYCLES.drag : FOOT_CYCLES.walk;
+    const lift = lerp(footCurve(curve, p, 1), footCurve(FOOT_CYCLES.sprint, p, 1), m.run);
+    const pitch = lerp(footCurve(curve, p, 2), footCurve(FOOT_CYCLES.sprint, p, 2), m.run);
+    const amount = Math.min(1, m.energy + 0.14);
+    foot.target.set(lerp(foot.anchor.x, tx, ease), lerp(foot.anchor.y, h, ease), lerp(foot.anchor.z, tz, ease));
+    const floor = detail ? surfaceAt(z, foot.target.x, foot.target.z) : foot.anchor.y;
+    foot.target.y = Math.max(
+      floor,
+      foot.target.y + lift * s * amount + Math.abs(h - foot.anchor.y) * Math.sin(p * Math.PI) * 0.24,
+    );
+    foot.pitch = pitch * amount + 0.32 * (1 - m.run) * (1 - zEase(p, 0, 0.22)) * m.energy;
+    const rollDistance = 0.04 * (1 - zEase(p, 0, 0.2)) * (1 - m.run) * m.energy * s;
+    foot.target.x += Math.sin(foot.yaw) * rollDistance;
+    foot.target.z += Math.cos(foot.yaw) * rollDistance;
+    foot.yaw += wrapA(z.yaw + m.offset * 0.5 - foot.yaw) * Math.min(1, dt * 16);
+  }
+  // Full quality uses heel and forefoot support, with step discontinuities
+  // treated as ledges rather than extremely steep slopes.
+  const t = foot.target;
+  // Clip the forward swing to an obstacle before the actor runs into it.
+  if (detail && !contact) {
+    const ahead = (t.x - centerX) * Math.sin(z.yaw) + (t.z - centerZ) * width;
+    if (ahead > 0) {
+      const reach = ahead + shoe.toe * s;
+      const wall = rayWorld(centerX, z.y + 0.48 * s, centerZ, Math.sin(z.yaw), 0, width, reach);
+      if (wall !== null) {
+        const shift = Math.min(ahead, reach - wall);
+        t.x -= Math.sin(z.yaw) * shift;
+        t.z -= width * shift;
+      }
+    }
+  }
+  const swingAngle = foot.pitch;
+  if (detail) {
+    const sx = Math.sin(foot.yaw),
+      sz = Math.cos(foot.yaw);
+    const toe = surfaceAt(z, t.x + sx * shoe.toe * s, t.z + sz * shoe.toe * s);
+    const heel = surfaceAt(z, t.x - sx * shoe.heel * s, t.z - sz * shoe.heel * s);
+    const grade = (heel - toe) / (s * (shoe.toe + shoe.heel));
+    const smooth = WORLD.labGround || Math.abs(grade) < 0.4;
+    if (smooth) {
+      const slope = Math.atan(clamp(grade, -0.53, 0.53));
+      foot.pitch += slope * (foot.locked ? 1 : 1 - zEase(t.y - z.y, 0.04, 0.16));
+      t.y = Math.max(t.y, lerp(heel, toe, shoe.heel / (shoe.toe + shoe.heel)));
+    } else if (Math.max(toe, heel) - t.y < 0.26) t.y = Math.max(t.y, toe, heel);
+    if (foot.locked && Math.abs(grade) > 0.06) {
+      const mid = surfaceAt(z, t.x + sx * 0.08 * s, t.z + sz * 0.08 * s);
+      t.y = Math.max(t.y, mid + (smooth ? 0.08 * s * grade : 0));
+    }
+  }
+  const a = swingAngle;
+  t.y += s * (shoe.depth * Math.cos(a) + Math.max(0, Math.sin(a) * (a > 0 ? shoe.toe : -shoe.heel)));
+  // Soft workspace guard for impacts, teleports, and severe pivots.
+  const dx = t.x - centerX,
+    dz = t.z - centerZ,
+    limit = s * (foot.locked ? 0.49 : 0.67),
+    len = Math.hypot(dx, dz);
+  if (len > limit) {
+    t.x = centerX + (dx * limit) / len;
+    t.z = centerZ + (dz * limit) / len;
+    if (foot.locked) {
+      foot.anchor.x = t.x;
+      foot.anchor.z = t.z;
+    }
+  }
+  if (!detail) t.y += z.y - foot.anchor.y;
+  // Retarget from the last visible position if a wall, interruption or
+  // change in direction invalidates the old prediction in one sample.
+  if (!first) {
+    const d = Math.hypot(t.x - lastX, t.y - lastY, t.z - lastZ);
+    const maxStep = dt * s * (6.25 + 9 * m.run);
+    if (d > maxStep) {
+      const a = maxStep / d;
+      t.set(lerp(lastX, t.x, a), lerp(lastY, t.y, a), lerp(lastZ, t.z, a));
+    }
+  }
+}
+const ikGoal = new THREE.Vector3(),
+  ikHint = new THREE.Vector3();
+function dropLegs(r) {
+  const B = r.B;
+  for (const k of LEG_SIDES) {
+    const lead = k === 'L',
+      angle = lead ? -0.57 : -0.16;
+    B['hip' + k].quaternion.copy(qEuler(angle, 0, lead ? -0.08 : 0.08));
+    B['knee' + k].quaternion.copy(qEuler(lead ? 0.62 : 0.81, 0, 0));
+    B['ankle' + k].quaternion.copy(qEuler(lead ? -0.06 : -0.3, 0, 0));
+  }
+}
+function solveSupport(z, r, m, dt) {
+  const B = r.B,
+    p = B.pelvis,
+    cy = Math.cos(z.yaw),
+    sy = Math.sin(z.yaw),
+    s = z.scale;
+  const distance = (PLAYER.x - z.x) ** 2 + (PLAYER.z - z.z) ** 2;
+  const detail = distance < 18 ** 2 || GAME.state === 'lab';
+  let limit = 0.21,
+    standing = -Infinity;
+  for (const k of LEG_SIDES) {
+    stepTarget(z, m, r, k, dt, detail);
+    const f = m[k],
+      t = f.target;
+    const hip = f.hip
+      .copy(B['hip' + k].position)
+      .applyQuaternion(p.quaternion)
+      .add(p.position);
+    const x = ((t.x - z.x) * cy - (t.z - z.z) * sy) / s;
+    const zz = ((t.x - z.x) * sy + (t.z - z.z) * cy) / s;
+    const y = (t.y - z.y) / s;
+    const reach = B['knee' + k].position.length() + r.shoes[k].shin - 0.003;
+    const drop = Math.sqrt(Math.max(0.04, reach * reach - (x - hip.x) ** 2 - (zz - hip.z) ** 2));
+    if (f.locked) limit = Math.min(limit, y + drop - hip.y);
+    else if (f.descent < 0) limit = Math.min(limit, f.descent * 0.84);
+    if (f.locked) standing = Math.max(standing, y - r.shoes[k].depth);
+  }
+  // Don't follow the swing foot up. The loaded side caps pelvis height.
+  const desired = clamp(Math.min(limit, Number.isFinite(standing) ? standing : 0), -0.32, 0.22);
+  m.pelvis += ((m.lastHeight ?? z.y) - z.y) / s;
+  m.lastHeight = z.y;
+  const before = m.pelvis;
+  m.pelvis = lerp(m.pelvis, desired, 1 - Math.exp(-dt * 14));
+  // Prioritize a continuous COM over snapping down to a changed sample.
+  // The IK solver holds the limb length while the root catches up.
+  m.pelvis = Math.max(-0.32, before - dt * 2.05, Math.min(limit, m.pelvis));
+  p.position.y += m.pelvis;
+  for (const k of LEG_SIDES) {
+    const leg = m[k],
+      t = leg.target;
+    leg.hip.y += m.pelvis;
+    ikGoal.set(
+      ((t.x - z.x) * cy - (t.z - z.z) * sy) / s,
+      (t.y - z.y) / s,
+      ((t.x - z.x) * sy + (t.z - z.z) * cy) / s,
+    );
+    const ang = m.offset * 0.66 + (k === 'L' ? -0.08 : 0.08);
+    ikHint.set(Math.sin(ang), 0, Math.cos(ang));
+    twoLink(B['hip' + k], B['knee' + k], p.quaternion, leg.hip, ikGoal, r.shoes[k].shin, ikHint);
+    B['ankle' + k].quaternion
+      .copy(ikQ2)
+      .invert()
+      .multiply(qEuler(leg.pitch, wrapA(leg.yaw - z.yaw), leg.roll));
+  }
+}
+
+// Only sample two poses at a boundary. Decay the local angular offset,
+// and carry the outgoing pelvis velocity through the first part of the blend.
+const transitionQ = new THREE.Quaternion(),
+  neutralQ = new THREE.Quaternion();
+function beginTransition(z, r, driven, dt) {
+  const key = z.labClip
+    ? 'raw'
+    : z.dead
+      ? 'dead'
+      : z.vault
+        ? 'vault'
+        : z.down > 0
+          ? 'fall'
+          : z.climbState !== 'ground'
+            ? z.climbState
+            : z.crawl
+              ? 'crawl'
+              : driven && z.motion.air
+                ? 'air'
+                : driven
+                  ? 'gait'
+                  : z.state;
+  const b = r.B.pelvis;
+  if (key !== 'gait') {
+    z.motion.L.locked = z.motion.R.locked = z.motion.L.ready = z.motion.R.ready = false;
+  }
+  if (r.mode && r.mode !== key && key !== 'raw' && key !== 'dead') {
+    const bones = r.mesh.skeleton.bones;
+    const fade =
+      r.fade ||
+      (r.fade = {
+        q: bones.map(() => new THREE.Quaternion()),
+        start: new THREE.Vector3(),
+        velocity: new THREE.Vector3(),
+      });
+    for (let i = 0; i < bones.length; i++) fade.q[i].copy(bones[i].quaternion);
+    fade.start.copy(b.position);
+    fade.velocity
+      .subVectors(b.position, r.lastPelvis)
+      .multiplyScalar(1 / Math.max(0.008, r.lastDt))
+      .clampLength(0, 1.15);
+    fade.duration =
+      key === 'crawl'
+        ? 0.42
+        : key === 'air'
+          ? 0.09
+          : key === 'fall'
+            ? 0.1
+            : key === 'vault'
+              ? 0.14
+              : key === 'gait'
+                ? 0.18
+                : 0.13;
+    fade.t = 0;
+    fade.first = true;
+  }
+  r.mode = key;
+  r.lastDt = dt;
+  r.lastPelvis.copy(b.position);
+}
+function decayTransition(r, dt) {
+  const f = r.fade;
+  if (!f || f.t >= f.duration || r.mode === 'dead') return;
+  const bones = r.mesh.skeleton.bones;
+  if (f.first) {
+    f.first = false;
+    for (let i = 0; i < bones.length; i++) f.q[i].premultiply(transitionQ.copy(bones[i].quaternion).invert());
+    f.start.sub(r.B.pelvis.position);
+  }
+  f.t += dt;
+  const t = Math.min(1, f.t / f.duration),
+    weight = 1 - t * t * (3 - 2 * t);
+  for (let i = 0; i < bones.length; i++)
+    bones[i].quaternion.multiply(transitionQ.copy(neutralQ).slerp(f.q[i], weight));
+  r.B.pelvis.position.addScaledVector(f.start, weight).addScaledVector(f.velocity, f.t * (1 - t) ** 2);
+}
+// Fix a palm near the edge in world coordinates, with an outward elbow pole.
+const handBase = new THREE.Vector3(),
+  handGoal = new THREE.Vector3(),
+  handHint = new THREE.Vector3(),
+  shoulderQ = new THREE.Quaternion(),
+  handRot = new THREE.Quaternion(),
+  foreRot = new THREE.Quaternion();
+function braceHand(z, B, k, x, y, zz, w) {
+  if (w <= 0) return;
+  const side = k === 'L' ? -1 : 1,
+    arm = B['shoulder' + k],
+    el = B['elbow' + k],
+    p = B.pelvis;
+  const c = Math.cos(z.yaw),
+    s = Math.sin(z.yaw);
+  shoulderQ.copy(p.quaternion).multiply(B.spine.quaternion);
+  handBase
+    .copy(arm.position)
+    .applyQuaternion(B.spine.quaternion)
+    .add(B.spine.position)
+    .applyQuaternion(p.quaternion)
+    .add(p.position);
+  handGoal.set(
+    (c * (x - z.x) - s * (zz - z.z)) / z.scale + side * 0.235,
+    (y - z.y) / z.scale,
+    (s * (x - z.x) + c * (zz - z.z)) / z.scale,
+  );
+  handHint.set(0.84 * side, -0.38, -0.66);
+  handRot.copy(arm.quaternion);
+  foreRot.copy(el.quaternion);
+  twoLink(arm, el, shoulderQ, handBase, handGoal, 0.342, handHint);
+  arm.quaternion.slerp(handRot, 1 - w);
+  el.quaternion.slerp(foreRot, 1 - w);
+}
+function climbContacts(z, r) {
+  const B = r.B;
+  if (z.climbState === 'climb') {
+    // Alternate reaches at fixed heights. Only the unweighted hand advances.
+    const distance = (z.y - z.climbFrom) / z.scale;
+    for (const k of LEG_SIDES) {
+      const shift = k === 'L' ? 0 : 0.5,
+        u = distance / 0.84 + shift,
+        n = Math.floor(u),
+        a = u - n;
+      const h = z.climbFrom + (1.78 + 0.84 * (n - shift + zEase(a, 0.53, 0.97))) * z.scale;
+      braceHand(z, B, k, z.lipX, h, z.lipZ, zEase(z.climbT, 0.1, 0.34));
+    }
+    return;
+  }
+  const v = z.vault;
+  if (!v) return;
+  const t = v.t,
+    p = B.pelvis,
+    plant = zEase(t, 0.04, 0.21),
+    release = zEase(t, 0.52, 0.83);
+  const tuck = plant * (1 - zEase(t, 0.58, 0.98));
+  const lift = zEase(t, 0.26, 0.64);
+  const high = zEase((v.top - v.from) / z.scale, 1.01, 1.33);
+  p.position.set(
+    0.055 * tuck,
+    r.restY - 0.042 - (0.175 + 0.16 * lift - 0.12 * high * (1 - lift)) * tuck,
+    0.067 * tuck,
+  );
+  p.quaternion.copy(qEuler(0, -0.14 * tuck, 0));
+  B.spine.quaternion.copy(qEuler(0.34 + (0.61 - 0.31 * high * (1 - lift)) * tuck, 0.12 * tuck, 0.11 * tuck));
+  B.neck.quaternion.copy(qEuler(-0.11 - 0.35 * tuck, 0, 0));
+  for (const k of LEG_SIDES) {
+    const side = k === 'L' ? -1 : 1;
+    B['shoulder' + k].quaternion.copy(qEuler(-0.62 - 0.55 * tuck, 0, side * 0.24));
+    B['elbow' + k].quaternion.copy(qEuler(-0.32, 0, 0));
+    braceHand(
+      z,
+      B,
+      k,
+      v.x + v.dx * 0.16 * high,
+      v.top + 0.026,
+      v.z + v.dz * 0.16 * high,
+      plant * (1 - zEase(t, k === 'L' ? 0.35 : 0.42, k === 'L' ? 0.53 : 0.62)),
+    );
+    const hip = B['hip' + k],
+      knee = B['knee' + k],
+      lead = k === 'L';
+    ikUpper.copy(hip.position).applyQuaternion(p.quaternion).add(p.position);
+    const rise = lead ? zEase(t, 0.23, 0.73) : zEase(t, 0.47, 0.83);
+    // Tuck until the toe clears the top, then let the torso pass over a
+    // fixed point on the deck instead of pulling the shoe through the lip.
+    const deck = ((v.x - z.x) * v.dx + (v.z - z.z) * v.dz) / z.scale + 0.265;
+    const plantW = zEase(t, 0.558, 0.71) * (1 - zEase(t, 0.88, 1));
+    const footForward = lead ? lerp(0.26 * zEase(t, 0.51, 0.665) * (1 - release), deck, plantW) : -0.22 * tuck;
+    const height = lead
+      ? Math.min(ikUpper.y - r.shoes[k].depth - 0.14, 0.353 * Math.sin(Math.PI * rise))
+      : 0.094 * tuck + 0.16 * Math.sin(Math.PI * rise);
+    ikGoal.set(0.14 * side, r.shoes[k].depth + height, footForward);
+    ikHint.set(side * (0.13 + 0.6 * tuck), 0, 1);
+    handBase.copy(ikUpper);
+    twoLink(hip, knee, p.quaternion, handBase, ikGoal, r.shoes[k].shin, ikHint);
+    B['ankle' + k].quaternion
+      .copy(ikQ2)
+      .invert()
+      .multiply(qEuler(lead ? 0 : 0.66 * tuck, 0, 0));
+  }
+}
+// Bring the feet under the descending body before impact. Reel in from
+// the airborne pose while there is still room above the landing surface.
+function prepareLanding(z, r) {
+  const h = Math.max(0, z.y - groundAt(z.x, z.z, z.y - 0.3, 0.22));
+  const tau = (z.dvy + Math.sqrt(z.dvy * z.dvy + 32 * h)) / 16;
+  const w = 1 - zEase(tau, 0.015, 0.195);
+  if (w <= 0) return;
+  const B = r.B,
+    p = B.pelvis;
+  p.position.lerp(handBase.set(0, r.restY - 0.027, 0), w);
+  p.quaternion.slerp(neutralQ, w);
+  for (const k of LEG_SIDES) {
+    const sign = k === 'L' ? -1 : 1,
+      hip = B['hip' + k],
+      knee = B['knee' + k],
+      shoe = r.shoes[k];
+    handBase.copy(hip.position).applyQuaternion(p.quaternion).add(p.position);
+    ikGoal.set(hip.position.x + sign * 0.015, shoe.depth, 0);
+    ikHint.set(sign * 0.08, 0, 1);
+    handRot.copy(hip.quaternion);
+    foreRot.copy(knee.quaternion);
+    twoLink(hip, knee, p.quaternion, handBase, ikGoal, shoe.shin, ikHint);
+    hip.quaternion.slerp(handRot, 1 - w);
+    knee.quaternion.slerp(foreRot, 1 - w);
+    B['ankle' + k].quaternion.slerp(ikQ2.invert(), w);
+  }
+}
+function collapsedPose(z, r) {
+  const p = r.B.pelvis,
+    B = r.B,
+    t = 1.45 - z.down;
+  const drop = zEase(t, 0, 0.38),
+    rise = zEase(t, 0.62, 1.43),
+    w = drop * (1 - rise);
+  const support = zEase(t, 0.32, 0.53) * (1 - zEase(t, 0.9, 1.23));
+  p.position.set(0.064 * w * z.side, r.restY - 0.045 - 0.465 * w, 0.09 * w);
+  p.quaternion.copy(qEuler(0.08 * w, 0.22 * w * z.side, 0));
+  B.spine.quaternion.copy(qEuler(0.33 + 0.73 * w + 0.22 * support, -0.19 * z.side * w, 0.19 * z.side * w));
+  B.neck.quaternion.copy(qEuler(-0.19 + 0.28 * w - 0.42 * support, 0, -0.14 * w));
+  for (const k of LEG_SIDES) {
+    const side = k === 'L' ? -1 : 1,
+      behind = side === z.side;
+    const kneel = zEase(t, behind ? 0.04 : 0.11, 0.39) * (1 - zEase(t, behind ? 0.93 : 0.78, 1.39));
+    const roll = behind ? 1.12 * kneel : 0;
+    const shoe = r.shoes[k];
+    const h = shoe.depth * Math.cos(roll) + shoe.toe * Math.sin(roll);
+    const slide = (behind ? -0.33 : 0.34) * kneel;
+    handBase
+      .copy(B['hip' + k].position)
+      .applyQuaternion(p.quaternion)
+      .add(p.position);
+    ikGoal.set(side * 0.145, h, slide);
+    ikHint.set(side * (0.13 + 0.29 * kneel), 0, 1);
+    twoLink(B['hip' + k], B['knee' + k], p.quaternion, handBase, ikGoal, shoe.shin, ikHint);
+    B['ankle' + k].quaternion
+      .copy(ikQ2)
+      .invert()
+      .multiply(qEuler(roll, 0, 0));
+    B['shoulder' + k].quaternion.copy(qEuler(-0.55 - (behind ? 0.65 : 1.22) * w, 0, 0.25 * side));
+    B['elbow' + k].quaternion.copy(qEuler(-0.29 - 0.22 * support, 0, 0));
+    if (behind)
+      braceHand(
+        z,
+        B,
+        k,
+        z.x + Math.sin(z.yaw) * 0.67 * z.scale,
+        z.y + 0.035,
+        z.z + Math.cos(z.yaw) * 0.67 * z.scale,
+        support,
+      );
+  }
+}
+
 /* ============================================================
    Rigged infected: one skinned mesh per zombie, built from the Blender
    armature + clips (tools/make_rig.py -> models/zombie.glb).
@@ -8334,20 +9097,23 @@ function makeRig(z) {
     const byName = {}; root.traverse(o => { if (o.isBone) byName[o.name] = o; });
     const bones = T.boneNames.map(n => byName[n]);
     mesh.add(root);
-    mesh.bind(new THREE.Skeleton(bones, T.inverses), T.bindMatrix);
+
     const B = {}; for (const b of bones) B[T.logicalOf[b.name]] = b;
+    const inverses=T.inverses.slice();
+    const shoes=addAnkles(mesh.geometry,bones,inverses,B);
+    mesh.bind(new THREE.Skeleton(bones,inverses),T.bindMatrix);
     const mixer = new THREE.AnimationMixer(mesh);
     // the rig's local matrices are composed by poseZombieRig only (once per pose), not again on every scene render
     const nodes = []; mesh.traverse(o => { o.matrixAutoUpdate = false; nodes.push(o); });
     // three recomputes a bone's Euler .rotation (a matrix, an asin and two atan2) on every quaternion write, and the mixer
     // and the procedural layers write each bone's quaternion many times per pose; nothing ever reads a bone's .rotation
     for (const b of bones) b.quaternion._onChange(noop);
-    r = { key, mesh, mat, u: mat.userData.u, B, mixer, actions: {}, cur: null, nodes, poseN: 0, skelN: -1, mz, clips: mz ? mz.clips : ZRIG.clips };
+    r = { lastPelvis:new THREE.Vector3(), shoes,restY:B.pelvis.position.y, key, mesh, mat, u: mat.userData.u, B, mixer, actions: {}, cur: null, nodes, poseN: 0, skelN: -1, mz, clips: mz ? mz.clips : ZRIG.clips };
     // three refreshes a skeleton (and re-uploads its bone texture) once per render call - reflection, world, bow pass...
     // The bones only move in poseZombieRig, so recompute them only when a new pose has been made since the last time.
     const rr = r; mesh.skeleton.update = function () { if (rr.skelN === rr.poseN) return; rr.skelN = rr.poseN; THREE.Skeleton.prototype.update.call(this); };
   }
-  r.mixer.stopAllAction(); r.cur = null; r.procW = 0;
+  r.mixer.stopAllAction(); r.sampleValid=false;r.mode=null;if(r.fade)r.fade.t=r.fade.duration;r.driven=false; r.cur = null; r.procW = 0;
   scene.add(r.mesh);
   z.rig = r; ZRIG.live.add(z);
   return r;
@@ -8372,6 +9138,7 @@ function zAction(r, name) {
 const LOCO = { walker: 'walk', runner: 'run', brute: 'heavy', boss: 'boss_walk', spitter: 'walk', screamer: 'walk', climber: 'run' };
 const PHASE_RATE = { walker: 5.2, runner: 11, brute: 4.2, boss: 3.2, spitter: 5, screamer: 5, climber: 9 };
 function zWantClip(z) {
+  if (z.labClip) return z.labClip;
   if (z.crawl) return z.state === 'attack' ? 'crawl_attack' : 'crawl';
   if (z.state === 'attack') return 'attack';
   if (z.state === 'slam') return 'slam';
@@ -8400,82 +9167,250 @@ function poseZombieRig(z, dt, time) {
   const r = z.rig || makeRig(z);
   z._ps = STEPN.n;
   // the procedural pose only matters once dying (it drives the root tilt and the death blend); the living layers don't read it
-  const P = z.state === 'dying' ? zPose(z, time) : _ZP_ALIVE, B = r.B;
-  // ---------- clip selection + playback ----------
-  const want = zWantClip(z);
-  if (want !== r.cur && z.state !== 'dying') {
-    const next = zAction(r, want); const prev = r.cur ? zAction(r, r.cur) : null;
-    next.reset(); next.enabled = true; next.setEffectiveWeight(1); next.setEffectiveTimeScale(1); next.play();
-    if (next.getClip().userData.loop) next.time=(z.phase/TAU%1)*next.getClip().duration;
-    if (prev) next.crossFadeFrom(prev, want === 'crawl' ? 0.6 : want === 'attack' || want === 'crawl_attack' ? 0.12 : 0.25, false);
-    r.cur = want;
+  const P = z.state === 'dying' ? zPose(z, time) : _ZP_ALIVE,
+    B = r.B;
+  const driven =
+    !z.labClip &&
+    !z.dead &&
+    !z.crawl &&
+    !z.vault &&
+    !(z.sleep > 0) &&
+    !(z.wakeBlend > 0) &&
+    !(z.down > 0) &&
+    z.climbState === 'ground' &&
+    (z.state === 'walk' || !!z.moveName);
+  const motion = z.motion || (z.motion = gaitState(z));
+  // Never drag a foot down the side of a tall ledge or hold the old floor on landing.
+  const airborne = driven && z.y - z.floor > (motion.air ? 0.015 : 0.27);
+  if (motion.air && !airborne) motion.landing = 0.24;
+  motion.air = airborne;
+  motion.landing = Math.max(0, (motion.landing || 0) - dt);
+  // A pounce has its own trajectory. Discard its speed before the first
+  // grounded step so that a stationary landing cannot produce a sprint.
+  if (r.mode === 'pounce' && driven) {
+    motion.speed = motion.run = motion.energy = motion.lean = 0;
+    motion.x = z.x;
+    motion.z = z.z;
+    motion.phase = 0.03;
+    motion.offset = motion.bank = 0;
   }
-  const act = r.cur ? zAction(r, r.cur) : null, dur = act ? act.getClip().duration : 1;
-  if (act) {
-    const c = r.cur, timed = c === 'attack' || c === 'crawl_attack' || c === 'slam' ? z.atkT : c === 'roar' ? (z.type === 'boss' ? clamp(z.roarT / 1.4, 0, 1) : null) : undefined;
-    if (timed !== undefined && timed !== null && z.state !== 'dying') { act.timeScale = 0; act.time = clamp(timed, 0, 0.999) * dur; }
-    else if (z.state === 'dying') act.timeScale = 0;
-    else if (r.cur === 'idle') act.timeScale = 1;
-    else { const rate = z.crawl ? 3.2 : PHASE_RATE[z.type] * (r.cur === 'walk_b' ? 0.85 : 1) * (0.92 + 0.16 * ((z.seed * 7.31) % 1)); act.timeScale = rate / (TAU / dur) * (z.crawl ? 1 : clamp((z.mv || 0) / Math.max(0.5, z.speed), 0.6, 1.25)) * (z.back ? -1 : 1); }
+  beginTransition(z, r, driven, dt);
+  gatherStride(z, motion, dt);
+  if (driven) {
+    if (!r.driven || motion.air) {
+      if (!r.driven) {
+        r.mixer.stopAllAction();
+        r.sampleValid = false;
+      }
+      motion.L.ready = motion.R.ready = false;
+      motion.pelvis = 0;
+      motion.lastHeight = z.y;
+    }
+    r.cur =
+      z.moveName ||
+      (motion.energy < 0.08 ? 'idle' : motion.run > 0.55 ? 'run' : motion.injury > 0.4 ? 'limp' : 'walk');
+    gaitBody(z, r, motion, dt, time);
+  } else {
+    if (r.driven) r.cur = null;
+    B.ankleL.quaternion.identity();
+    B.ankleR.quaternion.identity();
+    // ---------- clip selection + playback ----------
+    const want = zWantClip(z);
+    if (want !== r.cur && z.state !== 'dying') {
+      const next = zAction(r, want);
+      const prev = r.cur ? zAction(r, r.cur) : null;
+      next.reset();
+      next.enabled = true;
+      next.setEffectiveWeight(1);
+      next.setEffectiveTimeScale(1);
+      next.play();
+      if (next.getClip().userData.loop) next.time = ((z.phase / TAU) % 1) * next.getClip().duration;
+      if (prev)
+        next.crossFadeFrom(
+          prev,
+          want === 'crawl' ? 0.6 : want === 'attack' || want === 'crawl_attack' ? 0.12 : 0.25,
+          false,
+        );
+      r.cur = want;
+    }
+    const act = r.cur ? zAction(r, r.cur) : null,
+      dur = act ? act.getClip().duration : 1;
+    if (act) {
+      const c = r.cur,
+        timed =
+          c === 'attack' || c === 'crawl_attack' || c === 'slam'
+            ? z.atkT
+            : c === 'roar'
+              ? z.type === 'boss'
+                ? clamp(z.roarT / 1.4, 0, 1)
+                : null
+              : undefined;
+      if (z.labClip) {
+        act.timeScale = 0;
+        act.time = time % dur;
+      } else if (timed !== undefined && timed !== null && z.state !== 'dying') {
+        act.timeScale = 0;
+        act.time = clamp(timed, 0, 0.999) * dur;
+      } else if (z.state === 'dying') act.timeScale = 0;
+      else if (r.cur === 'idle') act.timeScale = 1;
+      else {
+        const rate = z.crawl
+          ? 3.2
+          : PHASE_RATE[z.type] * (r.cur === 'walk_b' ? 0.85 : 1) * (0.92 + 0.16 * ((z.seed * 7.31) % 1));
+        act.timeScale =
+          (rate / (TAU / dur)) *
+          (z.crawl ? 1 : clamp((z.mv || 0) / Math.max(0.5, z.speed), 0.6, 1.25)) *
+          (z.back ? -1 : 1);
+      }
+    }
+    // PropertyMixer may skip writing a constant track. Always restore the
+    // unlayered pose before a legacy sample to avoid accumulating offsets.
+    const bones = r.mesh.skeleton.bones;
+    if (z.state !== 'dying') {
+      if (r.sampleValid) {
+        for (let i = 0; i < bones.length; i++) bones[i].quaternion.copy(r.sampleQ[i]);
+        B.pelvis.position.copy(r.sampleP);
+      }
+      r.mixer.update(dt);
+      if (!r.sampleQ) {
+        r.sampleQ = bones.map(() => new THREE.Quaternion());
+        r.sampleP = new THREE.Vector3();
+      }
+      for (let i = 0; i < bones.length; i++) r.sampleQ[i].copy(bones[i].quaternion);
+      r.sampleP.copy(B.pelvis.position);
+      r.sampleValid = true;
+    }
+    if (act) z.gaitU = act.time / dur; // expose legacy clip phase for diagnostics
   }
-  r.mixer.update(dt);
-  if (act) z.gaitU = act.time / dur;   // where in the stride it is: zLocomote's lurch follows it
+  r.driven = driven;
   // ---------- procedural layers ----------
   const R = z.R;
   // body shape per breed (the mixer rewrites scale every update)
-  B.pelvis.scale.setScalar(1); B.spine.scale.setScalar(1); B.neck.scale.setScalar(1); B.shoulderL.scale.setScalar(1); B.shoulderR.scale.setScalar(1); B.elbowL.scale.setScalar(1); B.elbowR.scale.setScalar(1);
-  if (r.mz) { }
-  else if (z.type === 'brute') { B.pelvis.scale.set(1.28, 1, 1.28); B.spine.scale.set(1.18, 1, 1.18); B.neck.scale.set(0.78, 0.92, 0.78); B.shoulderL.scale.set(1.12, 1, 1.12); B.shoulderR.scale.set(1.12, 1, 1.12); }
-  else if (z.type === 'boss') { B.pelvis.scale.set(0.96, 1, 0.96); B.spine.scale.set(1.42, 1, 1.28); B.neck.scale.set(0.68, 0.82, 0.68); B.shoulderL.scale.set(1.32, 1.04, 1.25); B.shoulderR.scale.set(1.45, 1.08, 1.36); B.elbowR.scale.set(1.55, 1.18, 1.55); }
-  else if (z.type === 'runner') { B.pelvis.scale.set(0.82, 1.04, 0.82); B.spine.scale.set(0.78, 1.12, 0.84); B.neck.scale.set(1.05, 0.94, 1.05); B.shoulderL.scale.set(0.82, 1.14, 0.82); B.shoulderR.scale.set(0.82, 1.14, 0.82); B.elbowL.scale.set(0.78, 1.14, 0.78); B.elbowR.scale.set(0.78, 1.14, 0.78); }
+  B.pelvis.scale.setScalar(1);
+  B.spine.scale.setScalar(1);
+  B.neck.scale.setScalar(1);
+  B.shoulderL.scale.setScalar(1);
+  B.shoulderR.scale.setScalar(1);
+  B.elbowL.scale.setScalar(1);
+  B.elbowR.scale.setScalar(1);
+  if (r.mz) {
+  } else if (z.type === 'brute') {
+    B.pelvis.scale.set(1.28, 1, 1.28);
+    B.spine.scale.set(1.18, 1, 1.18);
+    B.neck.scale.set(0.78, 0.92, 0.78);
+    B.shoulderL.scale.set(1.12, 1, 1.12);
+    B.shoulderR.scale.set(1.12, 1, 1.12);
+  } else if (z.type === 'boss') {
+    B.pelvis.scale.set(0.96, 1, 0.96);
+    B.spine.scale.set(1.42, 1, 1.28);
+    B.neck.scale.set(0.68, 0.82, 0.68);
+    B.shoulderL.scale.set(1.32, 1.04, 1.25);
+    B.shoulderR.scale.set(1.45, 1.08, 1.36);
+    B.elbowR.scale.set(1.55, 1.18, 1.55);
+  } else if (z.type === 'runner') {
+    B.pelvis.scale.set(0.82, 1.04, 0.82);
+    B.spine.scale.set(0.78, 1.12, 0.84);
+    B.neck.scale.set(1.05, 0.94, 1.05);
+    B.shoulderL.scale.set(0.82, 1.14, 0.82);
+    B.shoulderR.scale.set(0.82, 1.14, 0.82);
+    B.elbowL.scale.set(0.78, 1.14, 0.78);
+    B.elbowR.scale.set(0.78, 1.14, 0.78);
+  }
   const dying = z.state === 'dying';
   r.procW = dying ? Math.min(1, r.procW + dt / 0.22) : Math.max(0, r.procW - dt / 0.3);
   if (dt === 0 && dying) r.procW = Math.max(r.procW, 0.001);
   const w = r.procW;
-  if (w < 1) {
+  if (w < 1 && !z.labClip) {
     // additive hit reactions over the clip
     const legs = R.l;
     addRot(B.neck, R.h, 0, 0);
     addRot(B.spine, R.t - z.flinch * 0.2 + 0.3 * legs, R.y, 0);
     addRot(B.jaw, z.jaw * 0.45, 0, 0);
-    if (legs > 0) { addRot(B.kneeL, 0.9 * legs, 0, 0); addRot(B.kneeR, 0.7 * legs, 0, 0); addRot(B.hipL, -0.5 * legs, 0, 0); addRot(B.hipR, -0.4 * legs, 0, 0); B.pelvis.position.y -= 0.12 * legs; }
-    if (z.type === 'runner') { addRot(B.spine, 0.3, 0, 0); addRot(B.neck, -0.22, 0, 0); }   // hunched, head up to keep the gaze level
-    if (z.type === 'walker' && !z.crawl) addRot(B.neck, 0, 0, Math.sin(time * 2.1 + z.seed) * 0.08);
-    if (z.type === 'brute') { addRot(B.shoulderL, 0, 0, 0.16); addRot(B.shoulderR, 0, 0, -0.16); }   // arms in closer to the body under the gear
-    zLife(z, r, dt, time);
-    zStride(z,B,dt,time);
-    if (z.moveName && !dying) zStrikePose(z,B);
+    if (driven) {
+      B.pelvis.position.y -= 0.08 * legs;
+    } else {
+      if (legs > 0) {
+        addRot(B.kneeL, 0.9 * legs, 0, 0);
+        addRot(B.kneeR, 0.7 * legs, 0, 0);
+        addRot(B.hipL, -0.5 * legs, 0, 0);
+        addRot(B.hipR, -0.4 * legs, 0, 0);
+        B.pelvis.position.y -= 0.12 * legs;
+      }
+      if (z.type === 'runner') {
+        addRot(B.spine, 0.3, 0, 0);
+        addRot(B.neck, -0.22, 0, 0);
+      } // hunched, head up to keep the gaze level
+      if (z.type === 'walker' && !z.crawl) addRot(B.neck, 0, 0, Math.sin(time * 2.1 + z.seed) * 0.08);
+      if (z.type === 'brute') {
+        addRot(B.shoulderL, 0, 0, 0.16);
+        addRot(B.shoulderR, 0, 0, -0.16);
+      } // arms in closer to the body under the gear
+      zLife(z, r, dt, time);
+    }
+    if (!z.labClip) zStride(z, B, dt, time);
+    if (z.moveName && !dying) zStrikePose(z, B);
+    if (motion.air) dropLegs(r);
+    else if (driven) solveSupport(z, r, motion, dt);
+    else if (z.climbState==='pounce'&&z.dvy<0) prepareLanding(z,r);
+    else if (z.vault || z.climbState === 'climb') climbContacts(z, r);
+    else if (z.down > 0 && !z.crawl) collapsedPose(z, r);
   }
   if (w > 0) {
     // physics-driven death pose (pins, crumples, falls) takes over from the clip
-    blendRot(B.pelvis, w, P.pelRx, P.twist, 0); B.pelvis.position.x *= 1 - w; B.pelvis.position.z *= 1 - w; B.pelvis.position.y = lerp(B.pelvis.position.y, P.hipY + (r.mz ? r.mz.hipD * clamp(P.hipY / 0.95, 0, 1) : 0), w);
+    blendRot(B.pelvis, w, P.pelRx, P.twist, 0);
+    B.pelvis.position.x *= 1 - w;
+    B.pelvis.position.z *= 1 - w;
+    B.pelvis.position.y = lerp(
+      B.pelvis.position.y,
+      P.hipY + (r.mz ? r.mz.hipD * clamp(P.hipY / 0.95, 0, 1) : 0),
+      w,
+    );
     blendRot(B.spine, w, P.lean, -P.twist * 1.5 + P.torYaw, P.spRz);
-    blendRot(B.neck, w, P.headRx, 0, P.roll); blendRot(B.jaw, w, P.jaw, 0, 0);
-    blendRot(B.shoulderL, w, P.shL, 0, -P.spread); blendRot(B.shoulderR, w, P.shR, 0, P.spread);
-    blendRot(B.elbowL, w, P.elL, 0, 0); blendRot(B.elbowR, w, P.elR, 0, 0);
-    blendRot(B.hipL, w, P.hipLa, 0, 0.03); blendRot(B.hipR, w, P.hipRa, 0, -0.03);
-    blendRot(B.kneeL, w, P.knLa, 0, 0); blendRot(B.kneeR, w, P.knRa, 0, 0);
+    blendRot(B.neck, w, P.headRx, 0, P.roll);
+    blendRot(B.jaw, w, P.jaw, 0, 0);
+    blendRot(B.shoulderL, w, P.shL, 0, -P.spread);
+    blendRot(B.shoulderR, w, P.shR, 0, P.spread);
+    blendRot(B.elbowL, w, P.elL, 0, 0);
+    blendRot(B.elbowR, w, P.elR, 0, 0);
+    blendRot(B.hipL, w, P.hipLa, 0, 0.03);
+    blendRot(B.hipR, w, P.hipRa, 0, -0.03);
+    blendRot(B.kneeL, w, P.knLa, 0, 0);
+    blendRot(B.kneeR, w, P.knRa, 0, 0);
   }
+  decayTransition(r, dt);
   // ---------- root transform ----------
   const m = r.mesh;
-  m.position.set(z.x, z.y - (z.sink || 0), z.z); m.rotation.set(P.rootRx, z.yaw, P.rootRz, 'YXZ'); m.scale.setScalar(z.scale);
-  for (const o of r.nodes) o.updateMatrix();   // same result as the renderer's auto-update, done once here
-  m.updateMatrixWorld(true); r.poseN++;
+  m.position.set(z.x, z.y - (z.sink || 0), z.z);
+  m.rotation.set(P.rootRx, z.yaw, P.rootRz, 'YXZ');
+  m.scale.setScalar(z.scale);
+  for (const o of r.nodes) o.updateMatrix(); // same result as the renderer's auto-update, done once here
+  m.updateMatrixWorld(true);
+  r.poseN++;
   // ---------- hit volumes from the skeleton ----------
   const hs = z.type === 'boss' ? 0.85 : 1;
   const nq = r.mz && r.mz.nq.head ? r.mz.nq : null;
   if (nq) {
     M4.pt(B.neck.matrixWorld.elements, nq.head[0], nq.head[1], nq.head[2], z.head);
-    M4.pt(B.pelvis.matrixWorld.elements, 0, 0, 0, z.a); M4.pt(B.spine.matrixWorld.elements, nq.chest[0], nq.chest[1], nq.chest[2], z.b);
+    M4.pt(B.pelvis.matrixWorld.elements, 0, 0, 0, z.a);
+    M4.pt(B.spine.matrixWorld.elements, nq.chest[0], nq.chest[1], nq.chest[2], z.b);
     M4.pt(B.spine.matrixWorld.elements, nq.core[0], nq.core[1], nq.core[2], z.core);
   } else {
-  M4.pt(B.neck.matrixWorld.elements, 0, 0.155 * (z.type === 'boss' ? 1 : hs), 0.01, z.head);
-  M4.pt(B.pelvis.matrixWorld.elements, 0, 0, 0, z.a); M4.pt(B.spine.matrixWorld.elements, 0, 0.5, 0, z.b);
-  M4.pt(B.spine.matrixWorld.elements, 0, 0.32, 0.14, z.core);
+    M4.pt(B.neck.matrixWorld.elements, 0, 0.155 * (z.type === 'boss' ? 1 : hs), 0.01, z.head);
+    M4.pt(B.pelvis.matrixWorld.elements, 0, 0, 0, z.a);
+    M4.pt(B.spine.matrixWorld.elements, 0, 0.5, 0, z.b);
+    M4.pt(B.spine.matrixWorld.elements, 0, 0.32, 0.14, z.core);
   }
   const fy = nq ? nq.foot[1] : -0.42;
-  M4.pt(B.hipL.matrixWorld.elements, 0, 0, 0, z.hipL); M4.pt(B.kneeL.matrixWorld.elements, 0, 0, 0, z.knL); M4.pt(B.kneeL.matrixWorld.elements, 0, fy, 0, z.ftL);
-  M4.pt(B.hipR.matrixWorld.elements, 0, 0, 0, z.hipR); M4.pt(B.kneeR.matrixWorld.elements, 0, 0, 0, z.knR); M4.pt(B.kneeR.matrixWorld.elements, 0, fy, 0, z.ftR);
+  M4.pt(B.hipL.matrixWorld.elements, 0, 0, 0, z.hipL);
+  M4.pt(B.kneeL.matrixWorld.elements, 0, 0, 0, z.knL);
+  M4.pt(B.kneeL.matrixWorld.elements, 0, fy, 0, z.ftL);
+  M4.pt(B.hipR.matrixWorld.elements, 0, 0, 0, z.hipR);
+  M4.pt(B.kneeR.matrixWorld.elements, 0, 0, 0, z.knR);
+  M4.pt(B.kneeR.matrixWorld.elements, 0, fy, 0, z.ftR);
+  if (driven) {
+    M4.pt(B.ankleL.matrixWorld.elements, 0, -r.shoes.L.depth, 0, z.ftL);
+    M4.pt(B.ankleR.matrixWorld.elements, 0, -r.shoes.R.depth, 0, z.ftR);
+  }
   return r;
 }
 
@@ -10268,6 +11203,42 @@ function adsTick(dt) {
   }
 }
 
+// The laboratory never starts a game loop or loads a city.
+async function launchAnimLab() {
+  await loadZombieRig();
+  await loadMeshyZombies();
+  const { startLab } = await import('./src/animlab.js');
+  await startLab({
+    THREE,
+    GLTFLoader,
+    canvas,
+    renderer,
+    scene,
+    carParts,
+    WORLD,
+    GAME,
+    PLAYER,
+    ZOMBIES,
+    ZRIG,
+    MZ,
+    mulberry,
+    STEPN,
+    makeRig,
+    syncRigs,
+    spawnZombie,
+    rebuildZombieGrid,
+    buildWorldSpatialIndex,
+    zLocomote,
+    updateReact,
+    poseZombieRig,
+    groundAt,
+    mantle: typeof zMantle === 'function' ? zMantle : null,
+    strike: typeof zStrike === 'function' ? zStrike : null,
+    updateClimber,
+  });
+  window.NQ_READY = true;
+}
+
 /* ============================================================
    Game: player, arrows, waves, shop, HUD, render loop
    ============================================================ */
@@ -10601,6 +11572,7 @@ function updateProjectiles(dt) {
 /* height of the highest walkable top under a footprint of radius rad. Only tops you are already level
    with (or just below, so a jump that clips an edge still lands) count; taller things stay walls. */
 function groundAt(x, z, y, rad) {
+  if (WORLD.labGround) return WORLD.labGround(x,z,y);
   let h = 0; const lim = y + 0.32;
   const [boxes, circles] = worldCandidates(x - rad, x + rad, z - rad, z + rad);
   for (const b of boxes) {
@@ -11325,4 +12297,5 @@ window.NQ = {
   clear() { ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; },
   shootAt(x, y, z, type = 0, power = 1) { const d = [x - PLAYER.x, y - (PLAYER.y + PLAYER.eyeH), z - PLAYER.z]; const L = Math.hypot(...d); const spd = (40 + 64 * power) * ARROWS[type].speed; PROJ.push({ x: PLAYER.x + d[0] / L * 2, y: PLAYER.y + 1.5 + d[1] / L * 2, z: PLAYER.z + d[2] / L * 2, vx: d[0] / L * spd, vy: d[1] / L * spd, vz: d[2] / L * spd, type, power, pierce: 5, hits: [], age: 0, stuck: false, stuckT: 0, dir: [d[0] / L, d[1] / L, d[2] / L] }); },
 };
-boot();
+if (new URLSearchParams(location.search).get('animlab')==='1') launchAnimLab().catch(e=>{console.error(e);window.NQ_FATAL?.(e)});
+else boot();
