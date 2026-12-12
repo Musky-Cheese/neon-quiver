@@ -1,7 +1,7 @@
 /* Textured street props. Keep registration separate from collision and navigation.
    The city builder uses its original visuals when an optional file is missing. */
 const STREET_ASSETS = new Map();
-const STREET_MODELS = ['police', 'vending', 'cart'];
+const STREET_MODELS = ['police', 'vending', 'cart', 'forklift', 'ambulance', 'chair', 'scanner', 'gurney', 'scooter'];
 
 async function loadStreetAssets() {
   const loader = new GLTFLoader();
@@ -29,7 +29,8 @@ async function loadStreetAssets() {
           } else if (kind === 'vending') {
             if (y > 1.91) power = 0.56;
             else if (z > 0.31 && y > 0.58 && y < 1.88) power = 0.28;
-          } else if (y > 1.78 && y < 2.5 && Math.abs(x) > 0.76) power = 1.48;
+          } else if (kind === 'cart' && y > 1.78 && y < 2.5 && Math.abs(x) > 0.76) power = 1.48;
+          else if (kind === 'ambulance' && y>2.65 && z>.62) power=.62;
           meta[k * 2] = power; meta[k * 2 + 1] = 32;
         }
         g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));
@@ -61,10 +62,13 @@ function isCheckpoint(s) {
   return (s.x === 15 && s.z === -17) || (s.x === -2.8 && s.z === -58);
 }
 
-function placeStreetAsset(kind, x, z, yaw) {
+function placeRebirth(kind,x,z,yaw=0,y=0) {
+  return placeStreetAsset(kind,x,z,yaw,y);
+}
+function placeStreetAsset(kind, x, z, yaw, y=0) {
   const model = STREET_ASSETS.get(kind);
   if (!model) return false;
-  model.spots.push({ x, z, yaw, level: 2 });
+  model.spots.push({ x, z, yaw, y, level: 2 });
   return true;
 }
 
@@ -79,7 +83,7 @@ function buildStreetAssets() {
     model.ids = geos.map(g => batch.addGeometry(g));
     for (const spot of spots) {
       const id = batch.addInstance(model.ids[spot.level]);
-      batch.setMatrixAt(id, new THREE.Matrix4().makeRotationY(spot.yaw).setPosition(spot.x, 0, spot.z));
+      batch.setMatrixAt(id, new THREE.Matrix4().makeRotationY(spot.yaw).setPosition(spot.x, spot.y, spot.z));
       spot.id = id;
     }
     batch.name = 'street-asset-' + kind;
@@ -99,7 +103,10 @@ function updateStreetLODs(cam) {
     if (!model.batch) continue;
     const size = factor * (kind === 'police' ? 1.45 : 1);
     for (const s of model.spots) {
-      const d = Math.hypot(s.x - cam[0], s.z - cam[2], cam[1] - 1) / size;
+      const d = Math.hypot(s.x - cam[0], s.z - cam[2], cam[1] - s.y - 1) / size;
+      const visible = d < (kind==='ambulance' || kind==='forklift' ? 115 : 78);
+      if (visible !== s.visible) { model.batch.setVisibleAt(s.id,visible); s.visible=visible; }
+      if (!visible) continue;
       const next = d < (s.level === 0 ? 12 : 10) ? 0 : d < (s.level === 2 ? 29 : 34) ? 1 : 2;
       if (s.level !== next) {
         s.level = next;
