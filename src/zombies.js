@@ -379,6 +379,7 @@ function meleeAssign(dt, P) {
 // target, some cutting in from a flank, walkers drifting. Close in: a ring slot (token) or the waiting ring (none).
 const _rt = [0, 0, 0, 0];   // target x, z; holding at the ring; distance left to stop in (arrival braking)
 function zRoute(z, dt, P, dist, reach, melee) {
+  z.pathMetres = null;
   _rt[0] = P.x; _rt[1] = P.z; _rt[2] = 0; _rt[3] = Infinity;
   z.losT -= dt;
   if (z.losT <= 0) {   // a staggered knee-high ray, a few times a second
@@ -393,13 +394,14 @@ function zRoute(z, dt, P, dist, reach, melee) {
   const fast = z.type === 'runner' || z.type === 'climber';
   const there = dist < reach * 0.8 && !z.tok;   // in reach without a slot to walk to: stand and swing
   if (!z.los) {
+    if (FLOOR_NAV.active?.steer(z,_rt)) return 1;
     if (NAV.ready && navTarget(z.x, z.z, _nc)) {
       // a sideways offset (0.6 m at most) off the shared route, so a pack spreads across the street instead of queueing
       const fx = _nc[0] - z.x, fz = _nc[1] - z.z, fl = Math.hypot(fx, fz) || 1, o = z.lane * 0.6;
       const lx = _nc[0] + fz / fl * o, lz = _nc[1] - fx / fl * o;
       if (navOpen(lx, lz)) { _rt[0] = lx; _rt[1] = lz; } else { _rt[0] = _nc[0]; _rt[1] = _nc[1]; }
     }
-    return there ? 0 : 1;
+    return there && Math.abs(z.y-P.y)<1.4 ? 0 : 1;
   }
   const ux = (P.x - z.x) / dist, uz = (P.z - z.z) / dist;
   if (melee && !z.crawl && z.type !== 'boss' && dist < 7.5 && (z.tok || MELEE_TYPES[z.type])) {
@@ -438,7 +440,7 @@ const _sep = [0, 0];
 function zSpacing(z, out) {
   let sx = 0, sz = 0;
   for (const o of zombieCandidates(z.x - 2, z.x + 2, z.z - 2, z.z + 2)) {
-    if (o === z || o.dead || o.state === 'drop') continue;
+    if (o === z || o.dead || o.state === 'drop' || Math.abs(z.y-o.y)>1.8) continue;
     const ax = z.x - o.x, az = z.z - o.z, d2 = ax * ax + az * az, R = 0.75 * (z.scale + o.scale) + 0.2;
     if (d2 < R * R && d2 > 1e-6) { const d = Math.sqrt(d2), w = 1 - d / R, g = 2.4 * (z.tok === o.tok ? 1 : z.tok ? 0.35 : 1.8); sx += ax / d * w * w * g; sz += az / d * w * w * g; }
   }
@@ -472,7 +474,8 @@ function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
     if(z.steerX===undefined || (z.x-PLAYER.x)**2+(z.z-PLAYER.z)**2<576 || (STEPN.n+(z.seed*7|0))%3===0){
       zSpacing(z,_sep);z.steerX=_sep[0];z.steerZ=_sep[1];
     }
-    dx+=z.steerX;dz+=z.steerZ;
+    const steerGain = z.pathMetres != null ? .38 : 1;
+    dx+=z.steerX*steerGain;dz+=z.steerZ*steerGain;
     if (z.stuckT > 0.5) { const px = dz * z.side * 0.9, pz = -dx * z.side * 0.9; dx += px; dz += pz; }
     const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
   }
@@ -499,7 +502,7 @@ function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
   z.back = facing && spdNow > 0.1 && (z.mvx * Math.sin(z.yaw) + z.mvz * Math.cos(z.yaw)) < -0.3 * spdNow;   // legacy clip direction
   if (z.moveName) zDrive(z,dt);
   z.x += (z.mvx + z.vx) * dt; z.z += (z.mvz + z.vz) * dt; z.vx *= Math.max(0, 1 - 6 * dt); z.vz *= Math.max(0, 1 - 6 * dt);
-  for (const o of zombieCandidates(z.x - 2.2, z.x + 2.2, z.z - 2.2, z.z + 2.2)) { if (o === z || o.dead || o.state === 'drop') continue; const sx = z.x - o.x, sz = z.z - o.z, d2 = sx * sx + sz * sz, R = 0.55 * (z.scale + o.scale); if (d2 < R * R && d2 > 1e-6) { const d = Math.sqrt(d2), k = (R - d) / d * (z.tok === o.tok ? 0.5 : z.tok ? 0.2 : 0.8); z.x += sx * k; z.z += sz * k; } }
+  for (const o of zombieCandidates(z.x - 2.2, z.x + 2.2, z.z - 2.2, z.z + 2.2)) { if (o === z || o.dead || o.state === 'drop' || Math.abs(z.y-o.y)>1.8) continue; const sx = z.x - o.x, sz = z.z - o.z, d2 = sx * sx + sz * sz, R = 0.55 * (z.scale + o.scale); if (d2 < R * R && d2 > 1e-6) { const d = Math.sqrt(d2), k = (R - d) / d * (z.tok === o.tok ? 0.5 : z.tok ? 0.2 : 0.8); z.x += sx * k; z.z += sz * k; } }
   // and none walks into the player's body: momentum stops at the skin
   if (GAME.state !== 'title') { const P = PLAYER, ax = z.x - P.x, az = z.z - P.z, d = Math.hypot(ax, az), R = 0.4 + 0.3 * z.scale;
     if (d < R && d > 1e-4 && Math.abs((P.y || 0) - z.y) < 1.4) { const nx = ax / d, nz = az / d, vn = z.mvx * nx + z.mvz * nz; z.x = P.x + nx * R; z.z = P.z + nz * R; if (vn < 0) { z.mvx -= vn * nx; z.mvz -= vn * nz; } } }
@@ -518,10 +521,11 @@ function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
 // at a fresh spawn point, so a wave can always end
 function zStallCheck(z, dt, dist, engaged) {
   if (GAME.state !== 'playing') return;
-  const pd = NAV.ready ? Math.min(navDistAt(z.x, z.z), 1e6) : dist;
+  const pd = z.pathMetres ?? (NAV.ready ? Math.min(navDistAt(z.x, z.z), 1e6) : dist);
   if (engaged || pd < (z.bestD ?? 1e9) - 1) { z.bestD = pd; z.progT = 0; } else z.progT = (z.progT || 0) + dt;
   if ((z.progT > (z.crawl ? 30 : 12) && dist > 5) || !isFinite(z.x + z.z)) {
     const s = navSpawnPoint();
+    z.floor = z.y = groundAt(s[0],s[1],.15,.2);
     z.x = s[0]; z.z = s[1]; z.lastX = z.x; z.lastZ = z.z; z.bestD = 1e9; z.progT = 0; z.stuckT = 0; z.vx = z.vz = 0; z.sp = z.mvx = z.mvz = 0; z.tok = false;
     if (z.type === 'climber') { z.climbState = 'ground'; z.y = 0; z.climbCd = rand(2, 4); }
   }

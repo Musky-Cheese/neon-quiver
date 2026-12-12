@@ -23,7 +23,7 @@ const ADS = {
     { id: 'title-3', kind: 'world', at: [-42.1, 29.4, 15], note: 'plaza, west facade (title orbit)' },
     { id: 'title-4', kind: 'world', at: [42.1, 26.5, 33.4], note: 'plaza, east facade by the south corner (title orbit)' },
     { id: 'spawn', kind: 'world', at: [14.8, 24.6, -42.1], note: 'straight ahead of the player when wave 1 starts' },
-    ...['hub', 'yard', 'market', 'docks', 'warrens', 'suburbs', 'garden', 'metro', 'refinery'].map(d => ({ id: 'terminal-' + d, kind: 'terminal', d, note: 'flyer beside the ' + d + ' Armory terminal' })),
+    ...['hub', 'yard', 'market', 'docks', 'warrens', 'suburbs', 'garden', 'metro', 'refinery', 'station', 'nexus'].map(d => ({ id: 'terminal-' + d, kind: 'terminal', d, note: 'flyer beside the ' + d + ' Armory terminal' })),
     { id: 'armory', kind: 'ui', note: 'SPONSORED card in the Armory menu' },
   ],
   stats: {},        // seconds each slot has been on screen (in view, in range, facing the camera); in memory only

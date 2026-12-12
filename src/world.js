@@ -86,6 +86,7 @@ function buildNav() {
   NAV.free = new Int32Array(N); for (let k = 0; k < N; k++) NAV.free[k] = B[k] ? navNearestFreeScan(k) : k;
   NAV.walk = []; for (let k = 0; k < N; k++) if (!B[k]) NAV.walk.push(k);
   NAV.ready = true;
+  buildFloorNav();
   buildMinimap();
 }
 // shortest-path distances (in cells, 8-connected without corner cutting, octile costs 10 / 14) from the player.
@@ -93,6 +94,7 @@ function buildNav() {
 // and gave the same field. Cells at or past maxCost are never expanded, so the field is identical either way.
 const NB_DI = new Int32Array([1, -1, 0, 0, 1, 1, -1, -1]), NB_DJ = new Int32Array([0, 0, 1, -1, 1, -1, 1, -1]), NB_C = new Int32Array([10, 10, 10, 10, 14, 14, 14, 14]);
 function navUpdate(px, pz) {
+  updateFloorNav(px,pz);
   const D = NAV.dist, B = NAV.block, W = NAV.w, H = NAV.h, touched = NAV.touched;
   let s = navIdx(px, pz); if (s >= 0 && B[s]) s = NAV.free[s];
   if (s === NAV.lastS && s >= 0) return;   // same start cell as the last flood over a static grid: the field is unchanged
@@ -163,7 +165,13 @@ function navSpawnPoint(minD = 26, maxD = 62) {
     if (score > bestScore) { bestScore = score; best = p; }
     if (bestScore >= 2 && t > 8) break;
   }
-  return best || navCenter(NAV.walk[Math.floor(Math.random() * NAV.walk.length)], [0, 0]);
+  if (best) return best;
+  // Choose from this flood rather than anywhere in the entire expanded city.
+  for (let i=NAV.touched.length-1; i>=0; i--) {
+    const k=NAV.touched[i], d=NAV.dist[k]*NAV.cell/10;
+    if (d>=minD && d<=maxD*1.6) return navCenter(k,[0,0]);
+  }
+  return navCenter(NAV.touched.at(-1) ?? NAV.walk[0], [0,0]);
 }
 
 /* ---------------- supplies ---------------- */
@@ -177,7 +185,7 @@ function updateSupplies(dt) {
   for (const s of WORLD.supplies) {
     s.cd = Math.max(0, (s.cd || 0) - dt);
     if (GAME.state !== 'playing' || PLAYER.dead) continue;
-    const d = Math.hypot(s.x - PLAYER.x, s.z - PLAYER.z);
+    const d = Math.hypot(s.x - PLAYER.x, s.z - PLAYER.z, PLAYER.y);
     if (s.kind === 'cache' && s.cd <= 0 && d < 1.9) {
       supplyRefill(); s.cd = 70; AUD.pickup();
       GAME.toast('SUPPLY CACHE  +ARROWS  +15 HP', '#ffb52e');
@@ -185,7 +193,7 @@ function updateSupplies(dt) {
     }
   }
   const t = nearestSupply('terminal', PLAYER.x, PLAYER.z);
-  GAME.nearTerminal = GAME.intermission && GAME.wave > 0 && t && t.d < 2.6 ? t.s : null;   // not before wave 1: nothing to spend yet
+  GAME.nearTerminal = GAME.intermission && GAME.wave > 0 && PLAYER.y < 2.2 && t && t.d < 2.6 ? t.s : null;
 }
 // burn barrels: a bright core and flickering tongues of flame above the rim (particles do the rest)
 function drawFires(time) {
@@ -284,6 +292,7 @@ function drawMinimap(hx, W, H, time) {
     const sx = Math.max(0, Math.floor(mx - half)), sz = Math.max(0, Math.floor(mz - half)), sw = Math.min(cv.width, Math.ceil(mx + half)) - sx, sh = Math.min(cv.height, Math.ceil(mz + half)) - sz;
     if (sw > 0 && sh > 0) hx.drawImage(cv, sx, sz, sw, sh, (NAV.x0 - PLAYER.x) * ms + sx, (NAV.z0 - PLAYER.z) * ms + sz, sw, sh);
   }
+  drawUpperMap(hx,MINI.scale);
   hx.setTransform(1, 0, 0, 1, 0, 0); const dpr = Math.min(2, devicePixelRatio || 1); hx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const cy_ = Math.cos(PLAYER.yaw), sy_ = Math.sin(PLAYER.yaw);
   const map = (x, z) => { const dx = (x - PLAYER.x) * s, dz = (z - PLAYER.z) * s; return [cx + dx * cy_ - dz * sy_, cy + dx * sy_ + dz * cy_]; };

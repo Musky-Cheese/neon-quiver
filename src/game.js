@@ -338,7 +338,7 @@ function groundAt(x, z, y, rad) {
   let h = 0; const lim = y + 0.32;
   const [boxes, circles] = worldCandidates(x - rad, x + rad, z - rad, z + rad);
   for (const b of boxes) {
-    if (b.y1 > lim || b.y1 > 2.5 || b.y1 <= h) continue;
+    if (b.y1 > lim || (!b.walkable && b.y1 > 2.5) || b.y1 <= h) continue;
     if (x + rad < b.x0 || x - rad > b.x1 || z + rad < b.z0 || z - rad > b.z1) continue;
     h = b.y1;
   }
@@ -767,6 +767,7 @@ function updatePlayer(dt) {
   const spd = 5.4 * P.speedMult * (sprint ? 1.55 : 1) * (drawing ? 0.55 : 1) * (1 - 0.5 * P.crouch) * (water === 1 ? 0.62 : water === 2 ? 0.7 : 1);
   const cy = Math.cos(P.yaw), sy = Math.sin(P.yaw);
   const wx = (fx * cy + fz * sy) * spd, wz = (-fx * sy + fz * cy) * spd;
+  const prevY = P.y;
   const hooked = updateHook(dt);   // while reeling in, the grapple owns the movement
   if (!hooked) {
     const acc = P.grounded ? 12 : P.fling ? 0.8 : 3;   // flung off the hook: keep the momentum
@@ -775,6 +776,17 @@ function updatePlayer(dt) {
     P.x += P.vx * dt; P.z += P.vz * dt;
     if (K.Space && P.grounded && P.crouch < 0.3) { P.vy = 6.6; P.grounded = false; }
     P.vy -= 20 * dt; P.y += P.vy * dt;
+  }
+  // Resolve vertical contact first. A jump beneath a mezzanine must not
+  // resolve as penetration of the slab's nearest horizontal edge.
+  if (P.y > prevY) {
+    const [boxes] = worldCandidates(P.x-.42,P.x+.42,P.z-.42,P.z+.42);
+    for(const b of boxes) {
+      if(b.y0<=prevY+2.2 || b.y0>P.y+2.2 || P.x+.42<=b.x0 || P.x-.42>=b.x1 ||
+         P.z+.42<=b.z0 || P.z-.42>=b.z1) continue;
+      P.y = Math.max(prevY,b.y0-2.201); P.vy = 0;
+      if (hooked) hookRelease();
+    }
   }
   if (!P.grounded) P.peakY = Math.max(P.peakY ?? P.y, P.y);
   // land on whatever is under your feet: benches, planters, barriers, the fountain rim
@@ -786,7 +798,10 @@ function updatePlayer(dt) {
   else if (P.y > gy + 0.03) P.grounded = false;
   pushOutCircle(P, 0.42);
   P.x = clamp(P.x, WORLD_BOUNDS.x0, WORLD_BOUNDS.x1); P.z = clamp(P.z, WORLD_BOUNDS.z0, WORLD_BOUNDS.z1);
+  if (P.x > 226.5 && (P.z < -43 || P.z > 29)) P.x = 226.5;
+  if (P.z < -140) P.x = clamp(P.x, -59.5, 59.5);
   if (P.z > 165.5) P.x = clamp(P.x, -31, 31);   // the grove's treeline
+  else if (P.x < -58 && P.z <= 151) P.x = Math.max(P.x, -139.5);
   else if (P.z > 75.5 && !(P.x > 50 && P.z > 110.3 && P.z < 121.7)) {   // the suburbs' woods; east of them, the refinery road and the plant inside its fence
     if (P.x > 104) { P.x = Math.max(P.x, 108.4); P.z = Math.min(P.z, 143.6); } else P.x = clamp(P.x, -59, 59);
   }
@@ -1039,6 +1054,7 @@ async function boot() {
 }
 /* ---------------- capture / debug API (used to render ad assets) ---------------- */
 window.NQ = {
+  FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT,
   DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },
   fire(t, power = 1) { BOW.type = t; fireArrow(power); },

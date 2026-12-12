@@ -126,6 +126,7 @@ function updateHazards(dt) {
   }
   const id = GAME.state === 'title' ? '' : districtAt(px, pz).id;
   AUD.hazAmb(id === 'metro' ? 1 : 0, id === 'refinery' ? 1 : 0, dt);
+  if (id && GAME.state==='playing') AUD.districtSound(id,dt);
 }
 
 const TANK_COL = [0.6, 0.59, 0.55], TANK_BAND = [0.55, 0.07, 0.05], TANK_STRIPE = [0.8, 0.6, 0.08];
@@ -172,6 +173,36 @@ function drawHazards(time) {
 
 /* ---------------- sound ---------------- */
 Object.assign(AUD, {
+  // Staggered one-shots on the existing ambience bus. The ward monitor and
+  // ferry are fixed emitters. Other sounds follow the nearest street frontage.
+  districtSound(id,dt){
+    if(!this.ctx||!this.amb)return;
+    if(id!==this.area){this.area=id;this.areaT=.6}
+    this.areaT-=dt;
+    if(this.areaT>0)return;
+    const t=this.now(), l=this.lis, n=(this.pulse=(this.pulse||0)+1);
+    const pan=this.ctx.createStereoPanner();
+    const source=(x,z)=>pan.pan.value=clamp(((x-l.x)*Math.cos(l.yaw)-(z-l.z)*Math.sin(l.yaw))/(.1+Math.hypot(x-l.x,z-l.z)),-.8,.8);
+    source(l.x+Math.sin(n*2.73)*8,l.z+Math.cos(n*1.2)*7);pan.connect(this.amb);
+    const note=(hz,dur,v,delay=0,end=hz)=>this.tone('sine',hz,end,dur,v,pan,t+delay,.016);
+    const air=(hz,end,q,dur,v)=>this.burst('bandpass',hz,end,q,dur,v,pan,t);
+    this.areaT=4.1+2.1*Math.sin(n*1.42);
+    if(id==='nexus'){
+      const x=l.x<-104?-118:-92;source(x,111);
+      const gain=.047/(1+Math.hypot(l.x-x,l.z-111)/8);
+      if(l.y<8){note(976,.128,gain);this.areaT=n%6?1.46:3.1}
+      else {air(298,130,6,2.2,.025);note(228,1.2,.012,.4,212)}
+    }else if(id==='station'||id==='yard'||id==='freight'){
+      if(id==='station'&&n%2===0){note(659,.82,.043);note(494,1.36,.032,.32)}
+      else{air(405,78,2,2.4,.057);for(const s of [0,.21,1.09,1.29])note(187,.32,.032,s,132)}
+    }else if(id==='docks'){
+      source(243,-15);air(550,180,.64,3.44,.084);
+      if(n%3===0){note(102,2.83,.074,0,99);note(151,2.69,.029,.1,147)}
+    }else if(id==='market'){air(3410,1940,.9,1.41,.023);note(2150,.27,.014,.14);note(1660,.35,.019,.29)}
+    else if(id==='warrens'||id==='suburbs'){air(120,94,7,3.6,.067);if(n%2)note(341,.76,.016,.13,203)}
+    else if(id==='garden'){for(const f of [1174,1568,2349])note(f,2.6,.011,(f%5)*.12)}
+    setTimeout(()=>pan.disconnect(),5500);
+  },
   wade(k = 1) { if (!this.ctx) return; this.burst('bandpass', 750, 280, 1.1, 0.24, 0.09 * k); this.burst('highpass', 2600, 1500, 0.8, 0.14, 0.035 * k); },
   tankHiss(pan, k = 1) {
     if (!this.ctx) return; const o = this.out(pan), t = this.now();
