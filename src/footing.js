@@ -85,6 +85,13 @@ function stepTarget(z, m, r, k, dt, detail) {
   // At rest, finish the unloaded foot only. A pinned character does not
   // advance through the next cycle while trying to walk through a wall.
   if (!moving) {
+    if (!foot.locked && !foot.stopping) {
+      // Once the committed step ends, land under the projected foot.
+      // Recomputing from the idle hip would rewind the last half stride.
+      foot.restX = lastX;
+      foot.restZ = lastZ;
+      foot.stopping = true;
+    }
     contact = foot.locked || foot.progress >= 0.999;
     if (!contact) foot.progress = Math.min(1, foot.progress + dt * 5);
   } else if (!contact) foot.progress = Math.max(foot.progress, (u - duty) / (1 - duty));
@@ -94,11 +101,13 @@ function stepTarget(z, m, r, k, dt, detail) {
     foot.progress = Math.min(1, foot.progress + dt * 5);
   }
 
+  if (moving) foot.stopping = false;
   if (contact && !foot.locked) {
     // Select the final heel position exactly once. A crossing can occur
     // between two pose samples, so compensate for the fractional overrun.
     const offset = moving ? (lead - u * m.stride) * s : 0;
-    foot.anchor.set(centerX + forward * offset, 0, centerZ + along * offset);
+    foot.anchor.set(foot.stopping ? foot.restX : centerX + forward * offset, 0,
+      foot.stopping ? foot.restZ : centerZ + along * offset);
     foot.anchor.y = detail ? surfaceAt(z, foot.anchor.x, foot.anchor.z) : z.y;
     foot.early = 0;
     foot.yaw = z.yaw + m.offset * 0.5;
@@ -123,8 +132,8 @@ function stepTarget(z, m, r, k, dt, detail) {
     const ease = lerp(smooth, p * p * p * (10 + p * (-15 + 6 * p)),
       (0.22 + zEase(p, 0.58, 0.94) * 0.68) * (1 - m.run)) + arc * arc * advance * 0.075;
     const leadDist = moving ? ((1 - u) * m.stride + lead) * s : 0;
-    const tx = centerX + forward * leadDist,
-      tz = centerZ + along * leadDist;
+    const tx = foot.stopping ? foot.restX : centerX + forward * leadDist,
+      tz = foot.stopping ? foot.restZ : centerZ + along * leadDist;
     const h = detail ? surfaceAt(z, tx, tz) : foot.anchor.y;
     // Lower the hips as the free leg reaches across a descending step.
     // The collider can still be on the higher tread at heel strike.
@@ -136,6 +145,10 @@ function stepTarget(z, m, r, k, dt, detail) {
     const pitch = lerp(footCurve(curve, p, 2), footCurve(FOOT_CYCLES.sprint, p, 2), m.run);
     const amount = Math.min(1, m.energy + 0.14);
     foot.target.set(lerp(foot.anchor.x, tx, ease), lerp(foot.anchor.y, h, ease), lerp(foot.anchor.z, tz, ease));
+    if (foot.stopping) {
+      foot.target.x = tx;
+      foot.target.z = tz;
+    }
     const floor = detail ? surfaceAt(z, foot.target.x, foot.target.z) : foot.anchor.y;
     foot.target.y = Math.max(
       floor,

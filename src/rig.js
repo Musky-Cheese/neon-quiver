@@ -225,13 +225,15 @@ function poseZombieRig(z, dt, time) {
   motion.landing = Math.max(0, (motion.landing || 0) - dt);
   // A pounce has its own trajectory. Discard its speed before the first
   // grounded step so that a stationary landing cannot produce a sprint.
-  if (r.mode === 'pounce' && driven) {
+  if ((r.mode === 'pounce' || r.mode === 'vault') && driven) {
     motion.speed = motion.run = motion.energy = motion.lean = 0;
     motion.x = z.x;
     motion.z = z.z;
+    motion.odo = z.odometer;
     motion.phase = 0.03;
     motion.offset = motion.bank = 0;
   }
+  if (GAME.state === 'lab') motion.L.gripW = motion.R.gripW = 0;
   beginTransition(z, r, driven, dt);
   gatherStride(z, motion, dt);
   if (driven) {
@@ -249,8 +251,15 @@ function poseZombieRig(z, dt, time) {
       (motion.energy < 0.08 ? 'idle' : motion.run > 0.55 ? 'run' : motion.injury > 0.4 ? 'limp' : 'walk');
     gaitBody(z, r, motion, dt, time);
     breedPose(z, B, motion);
+  } else if (z.crawl && !z.labClip && !z.dead && !z.vault) {
+    // All local joints are solved by crawlPose. Avoid a redundant mixer pass.
+    if (r.cur !== 'prone') {
+      r.mixer.stopAllAction();
+      r.sampleValid = false;
+    }
+    r.cur = 'prone';
   } else {
-    if (r.driven) r.cur = null;
+    if (r.driven || r.cur === 'prone') r.cur = null;
     B.ankleL.quaternion.identity();
     B.ankleR.quaternion.identity();
     // ---------- clip selection + playback ----------
@@ -392,7 +401,7 @@ function poseZombieRig(z, dt, time) {
     if (motion.air) dropLegs(r);
     else if (driven) solveSupport(z, r, motion, dt);
     else if (z.climbState==='pounce'&&z.dvy<0) prepareLanding(z,r);
-    else if (z.vault || z.climbState === 'climb') climbContacts(z, r);
+    else if (z.vault || z.climbState === 'climb' || z.climbState === 'perch') climbContacts(z, r);
     else if (z.down > 0 && !z.crawl) collapsedPose(z, r);
   }
   if (w > 0) {
@@ -420,8 +429,11 @@ function poseZombieRig(z, dt, time) {
   decayTransition(r, dt);
   // ---------- root transform ----------
   const m = r.mesh;
-  m.position.set(z.x, z.y - (z.sink || 0), z.z);
-  m.rotation.set(P.rootRx, z.yaw, P.rootRz, 'YXZ');
+  const cushion = dying ? collapseFollow(z, r, P, dt, w) : 0;
+  m.position.set(z.x, z.y - (z.sink || 0) + cushion, z.z);
+  const facing = z.climbState === 'perch' && !dying
+    ? z.wallFacing + wrapA(z.yaw - z.wallFacing) * zEase(z.perchT, 0.48, 0.72) : z.yaw;
+  m.rotation.set(P.rootRx, facing, P.rootRz, 'YXZ');
   m.scale.setScalar(z.scale);
   for (const o of r.nodes) o.updateMatrix(); // same result as the renderer's auto-update, done once here
   m.updateMatrixWorld(true);

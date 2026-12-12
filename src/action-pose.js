@@ -112,8 +112,8 @@ function braceHand(z, B, k, x, y, zz, w, width = 0.235, reach = 0.342, load = 0)
     arm = B['shoulder' + k],
     el = B['elbow' + k],
     p = B.pelvis;
-  const c = Math.cos(z.yaw),
-    s = Math.sin(z.yaw);
+  const yaw = z.climbState === 'perch' ? z.wallFacing : z.yaw;
+  const c = Math.cos(yaw), s = Math.sin(yaw);
   shoulderQ.copy(p.quaternion).multiply(B.spine.quaternion);
   handBase
     .copy(arm.position)
@@ -126,6 +126,11 @@ function braceHand(z, B, k, x, y, zz, w, width = 0.235, reach = 0.342, load = 0)
     (y - z.y) / z.scale,
     (s * (x - z.x) + c * (zz - z.z)) / z.scale,
   );
+  if (GAME.state === 'lab' && (z.vault || z.climbState === 'climb' || z.climbState === 'perch')) {
+    const record = z.motion[k];
+    (record.grip || (record.grip = new THREE.Vector3())).set(x + c * side * width * z.scale, y, zz - s * side * width * z.scale);
+    record.gripW = w;
+  }
   handHint.set(0.84 * side, -0.38 - 1.6 * load, -0.66);
   handRot.copy(arm.quaternion);
   foreRot.copy(el.quaternion);
@@ -134,71 +139,81 @@ function braceHand(z, B, k, x, y, zz, w, width = 0.235, reach = 0.342, load = 0)
   el.quaternion.slerp(foreRot, 1 - w);
 }
 function climbContacts(z, r) {
-  const B = r.B;
-  if (z.climbState === 'climb') {
-    // Alternate reaches at fixed heights. Only the unweighted hand advances.
-    const distance = (z.y - z.climbFrom) / z.scale;
+  const B = r.B, p = B.pelvis, s = z.scale;
+  if (!z.vault) {
+    // Establish a contact while the root is still, then pull past each
+    // grip. At the summit crouch against the wall until the pounce coils.
+    const dist = (z.y - z.climbFrom) / s, cap = (z.wallHeight - z.y) / s;
+    const perch = z.climbState === 'perch';
+    const reach = zEase(z.climbT, 0.14, 0.31);
+    const finish = 1 - zEase(cap, 0.38, 1.83);
+    const launch = perch ? zEase(z.perchT, 0.47, 0.70) : 0;
+    const beat = Math.sin(TAU * dist / 0.83);
+    const gap = Math.hypot(z.lipX - z.x, z.lipZ - z.z) / s;
+    p.position.set(-0.035 * beat, r.restY - 0.075 - 0.55 * finish + 0.22 * launch, -0.12 * reach);
+    p.quaternion.copy(qEuler(0, 0.11 * beat, 0));
+    B.spine.quaternion.copy(qEuler(0.22 + 0.32 * finish, -0.2 * beat, 0.076 * beat));
+    B.neck.quaternion.copy(qEuler(-0.46, perch ? 0.73 * z.side : 0, 0));
     for (const k of LEG_SIDES) {
-      const shift = k === 'L' ? 0 : 0.5,
-        u = distance / 0.84 + shift,
-        n = Math.floor(u),
-        a = u - n;
-      const h = z.climbFrom + (1.78 + 0.84 * (n - shift + zEase(a, 0.53, 0.97))) * z.scale;
-      braceHand(z, B, k, z.lipX, h, z.lipZ, zEase(z.climbT, 0.1, 0.34));
+      const side = k === 'L' ? -1 : 1, shift = side < 0 ? 0 : 0.5;
+      const u = dist / 0.83 + shift, n = Math.floor(u), a = u - n;
+      const high = z.climbFrom + (1.695 + 0.83 * (n - shift + zEase(a, 0.52, 1))) * s;
+      const handY = Math.min(z.wallHeight + 0.028, high);
+      const release = Math.sin(Math.PI * zEase(a, 0.52, 1)) * (1 - finish);
+      const yaw = perch ? z.wallFacing : z.yaw;
+      braceHand(z, B, k, z.lipX - Math.sin(yaw) * (0.035 + 0.11 * release),
+        handY, z.lipZ - Math.cos(yaw) * (0.035 + 0.11 * release), reach * (1 - launch));
+      if (GAME.state === 'lab' && release > 0.01) z.motion[k].gripW = 0;
+      const hip = B['hip' + k], knee = B['knee' + k], ankle = B['ankle' + k];
+      handBase.copy(hip.position).applyQuaternion(p.quaternion).add(p.position);
+      const footU = dist / 0.83 + 1 - shift;
+      const footY = 0.295 + 0.56 * (Math.floor(footU) - footU + zEase(footU % 1, 0.29, 1));
+      const press = reach * (1 - launch), pitch = 0.95 * press;
+      const shoe = r.shoes[k];
+      const floor = shoe.depth * Math.cos(pitch) + shoe.toe * Math.sin(pitch) - dist;
+      ikGoal.set(side * (0.17 + 0.12 * finish), Math.max(floor, press * (footY - 0.31 * finish) + 0.1 * (1 - press)),
+        press * Math.min(0.22, gap - 0.17));
+      ikHint.set(side * (0.53 + 0.66 * press), 0, 1 - 0.69 * press);
+      twoLink(hip, knee, p.quaternion, handBase, ikGoal, shoe.shin, ikHint);
+      ankle.quaternion.copy(ikQ2).invert().multiply(qEuler(pitch, 0, 0));
     }
     return;
   }
-  const v = z.vault;
-  if (!v) return;
-  const t = v.t,
-    p = B.pelvis,
-    plant = zEase(t, 0.04, 0.21),
-    release = zEase(t, 0.52, 0.83);
-  const tuck = plant * (1 - zEase(t, 0.58, 0.98));
-  const lift = zEase(t, 0.26, 0.64);
-  const high = zEase((v.top - v.from) / z.scale, 1.01, 1.33);
-  p.position.set(
-    0.055 * tuck,
-    r.restY - 0.042 - (0.175 + 0.16 * lift - 0.12 * high * (1 - lift)) * tuck,
-    0.067 * tuck,
-  );
-  p.quaternion.copy(qEuler(0, -0.14 * tuck, 0));
-  B.spine.quaternion.copy(qEuler(0.34 + (0.61 - 0.31 * high * (1 - lift)) * tuck, 0.12 * tuck, 0.11 * tuck));
-  B.neck.quaternion.copy(qEuler(-0.11 - 0.35 * tuck, 0, 0));
+  const v = z.vault, t = v.t;
+  const plant = zEase(t, 0.035, 0.19), tuck = plant * (1 - zEase(t, 0.64, 0.98));
+  const pull = zEase(t, 0.23, 0.57);
+  const high = zEase((v.top - v.from) / s, 1.02, 1.35);
+  const progress = (z.x - v.startX) * v.dx + (z.z - v.startZ) * v.dz;
+  const deck = (v.landing - progress) / s;
+  p.position.set(-0.052 * tuck, r.restY - 0.045 - (0.153 + 0.246 * pull - 0.085 * high * (1 - pull)) * tuck,
+    (0.015 + 0.088 * pull) * tuck);
+  p.quaternion.copy(qEuler(0, 0.17 * tuck, 0.044 * tuck));
+  B.spine.quaternion.copy(qEuler(0.28 + (0.56 + 0.47 * pull - 0.33 * high * (1 - pull)) * tuck, -0.19 * tuck, 0.05 * tuck));
+  B.neck.quaternion.copy(qEuler(-0.14 - (0.36 + 0.32 * pull) * tuck, 0, 0));
   for (const k of LEG_SIDES) {
-    const side = k === 'L' ? -1 : 1;
-    B['shoulder' + k].quaternion.copy(qEuler(-0.62 - 0.55 * tuck, 0, side * 0.24));
-    B['elbow' + k].quaternion.copy(qEuler(-0.32, 0, 0));
-    braceHand(
-      z,
-      B,
-      k,
-      v.x + v.dx * 0.16 * high,
-      v.top + 0.026,
-      v.z + v.dz * 0.16 * high,
-      plant * (1 - zEase(t, k === 'L' ? 0.35 : 0.42, k === 'L' ? 0.53 : 0.62)),
-    );
-    const hip = B['hip' + k],
-      knee = B['knee' + k],
-      lead = k === 'L';
-    ikUpper.copy(hip.position).applyQuaternion(p.quaternion).add(p.position);
-    const rise = lead ? zEase(t, 0.23, 0.73) : zEase(t, 0.47, 0.83);
-    // Tuck until the toe clears the top, then let the torso pass over a
-    // fixed point on the deck instead of pulling the shoe through the lip.
-    const deck = ((v.x - z.x) * v.dx + (v.z - z.z) * v.dz) / z.scale + 0.265;
-    const plantW = zEase(t, 0.558, 0.71) * (1 - zEase(t, 0.88, 1));
-    const footForward = lead ? lerp(0.26 * zEase(t, 0.51, 0.665) * (1 - release), deck, plantW) : -0.22 * tuck;
-    const height = lead
-      ? Math.min(ikUpper.y - r.shoes[k].depth - 0.14, 0.353 * Math.sin(Math.PI * rise))
-      : 0.094 * tuck + 0.16 * Math.sin(Math.PI * rise);
-    ikGoal.set(0.14 * side, r.shoes[k].depth + height, footForward);
-    ikHint.set(side * (0.13 + 0.6 * tuck), 0, 1);
-    handBase.copy(ikUpper);
-    twoLink(hip, knee, p.quaternion, handBase, ikGoal, r.shoes[k].shin, ikHint);
-    B['ankle' + k].quaternion
-      .copy(ikQ2)
-      .invert()
-      .multiply(qEuler(lead ? 0 : 0.66 * tuck, 0, 0));
+    const lead = k === 'L', side = lead ? -1 : 1;
+    const release = zEase(t, lead ? 0.413 : 0.457, lead ? 0.55 : 0.597);
+    B['shoulder' + k].quaternion.copy(qEuler(-0.46 - 0.88 * tuck, 0, side * 0.32));
+    B['elbow' + k].quaternion.copy(qEuler(-0.36, 0, 0));
+    braceHand(z, B, k, v.x, v.gripY + 0.025, v.z, plant * (1 - release));
+    const hip = B['hip' + k], knee = B['knee' + k], shoe = r.shoes[k];
+    handBase.copy(hip.position).applyQuaternion(p.quaternion).add(p.position);
+    const gather = lead ? zEase(t, 0.21, 0.57) : zEase(t, 0.4, 0.76);
+    const plantW = lead ? zEase(t, 0.55, 0.74) : zEase(t, 0.696, 0.926);
+    const clearing = 1 - zEase(t, lead ? 0.59 : 0.74, lead ? 0.72 : 0.93);
+    const roll = lead ? 0 : 0.82 * tuck * (1 - plantW);
+    const toe = shoe.depth * Math.cos(roll) + shoe.toe * Math.sin(roll);
+    const surface = (v.top - z.y) / s;
+    const h = lead ? Math.min(0.35, surface + 0.115) * gather :
+      Math.max(-0.25, (v.from - z.y) / s) * (1 - gather) + 0.13 * gather;
+    const forward = lerp(lead ? 0.047 : -0.36 * tuck, deck - (lead ? 0 : 0.12), plantW);
+    // Don't fold the ankle onto the hip. That singularity flips the
+    // knee pole as the body crosses the lip.
+    const maxHeight = handBase.y - 0.158;
+    ikGoal.set(0.145 * side, Math.min(maxHeight, toe + h * clearing), forward);
+    ikHint.set(side * (0.13 + 0.85 * tuck), 0, 1);
+    twoLink(hip, knee, p.quaternion, handBase, ikGoal, shoe.shin, ikHint);
+    B['ankle' + k].quaternion.copy(ikQ2).invert().multiply(qEuler(roll, 0, 0));
   }
 }
 // Bring the feet under the descending body before impact. Reel in from
@@ -232,22 +247,27 @@ function collapsedPose(z, r) {
   const p = r.B.pelvis,
     B = r.B,
     t = 1.45 - z.down;
+  const dir = z.downSide || z.side, back = z.downBack;
   const drop = zEase(t, 0, 0.38),
     rise = zEase(t, 0.62, 1.43),
     w = drop * (1 - rise);
   const support = zEase(t, 0.32, 0.53) * (1 - zEase(t, 0.9, 1.23));
-  p.position.set(0.064 * w * z.side, r.restY - 0.045 - 0.465 * w, 0.09 * w);
-  p.quaternion.copy(qEuler(0.08 * w, 0.22 * w * z.side, 0));
-  B.spine.quaternion.copy(qEuler(0.33 + 0.73 * w + 0.22 * support, -0.19 * z.side * w, 0.19 * z.side * w));
-  B.neck.quaternion.copy(qEuler(-0.19 + 0.28 * w - 0.42 * support, 0, -0.14 * w));
+  const catchW = zEase(t, 0.19, 0.35) * (1 - zEase(t, 0.36, 0.61));
+  const lift = zEase(t, 0.59, 0.89) * (1 - zEase(t, 0.92, 1.29));
+  const dip = (back ? 0.694 : 0.492) * w + 0.044 * catchW;
+  p.position.set(0.067 * w * dir, r.restY - 0.045 - dip, (back ? -0.197 : 0.088) * w + 0.086 * lift);
+  p.quaternion.copy(qEuler((back ? -0.15 : 0.08) * w, 0.19 * w * dir, 0));
+  B.spine.quaternion.copy(qEuler(0.33 + (back ? -0.76 : 0.73) * w + (back ? 0.79 * lift : 0.22 * support),
+    -0.19 * dir * w, 0.15 * dir * w));
+  B.neck.quaternion.copy(qEuler(-0.19 + (back ? 0.51 : 0.28) * w - 0.38 * support, 0, -0.14 * w));
   for (const k of LEG_SIDES) {
     const side = k === 'L' ? -1 : 1,
-      behind = side === z.side;
+      behind = side === dir;
     const kneel = zEase(t, behind ? 0.04 : 0.11, 0.39) * (1 - zEase(t, behind ? 0.93 : 0.78, 1.39));
-    const roll = behind ? 1.12 * kneel : 0;
+    const roll = behind && !back ? 1.12 * kneel : 0;
     const shoe = r.shoes[k];
     const h = shoe.depth * Math.cos(roll) + shoe.toe * Math.sin(roll);
-    const slide = (behind ? -0.33 : 0.34) * kneel;
+    const slide = (back ? (behind ? 0.26 : 0.46) : behind ? -0.33 : 0.34) * kneel;
     handBase
       .copy(B['hip' + k].position)
       .applyQuaternion(p.quaternion)
@@ -261,14 +281,16 @@ function collapsedPose(z, r) {
       .multiply(qEuler(roll, 0, 0));
     B['shoulder' + k].quaternion.copy(qEuler(-0.55 - (behind ? 0.65 : 1.22) * w, 0, 0.25 * side));
     B['elbow' + k].quaternion.copy(qEuler(-0.29 - 0.22 * support, 0, 0));
+    if (back) addRot(B['shoulder' + k], 1.7 * w - 0.67 * lift, 0, side * 0.24 * w);
+    const brace = back ? -0.46 : 0.67;
     if (behind)
       braceHand(
         z,
         B,
         k,
-        z.x + Math.sin(z.yaw) * 0.67 * z.scale,
+        z.x + Math.sin(z.yaw) * brace * z.scale,
         z.y + 0.035,
-        z.z + Math.cos(z.yaw) * 0.67 * z.scale,
+        z.z + Math.cos(z.yaw) * brace * z.scale,
         support,
       );
   }

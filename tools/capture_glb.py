@@ -57,4 +57,3 @@ def export(baked,out):
     header+=b' '*(-len(header)%4)
     out.write_bytes(struct.pack('<4sIII4s',b'glTF',2,28+len(header)+len(buffer),len(header),b'JSON')
                     +header+struct.pack('<I4s',len(buffer),b'BIN\0')+buffer)
-

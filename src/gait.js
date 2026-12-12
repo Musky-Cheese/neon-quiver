@@ -259,5 +259,8 @@ function gaitBody(z, r, m, dt, time) {
     B['elbow' + k].quaternion.copy(qEuler(
       -lerp(0.29, flex, w), -side * (0.17 + 0.11 * run), -0.053 * side + c[j + 3] * 0.24 * w,
     ));
+    // Roll about the forearm's own long axis, after flexion. Applying
+    // pronation in shoulder space would sweep the hand across the chest.
+    if (run > 0.001) addRot(B['elbow' + k], 0, -side * (0.77 + 0.46 * zEase(flex, 0.59, 1.34)) * run, 0);
   }
 }

@@ -15,22 +15,37 @@ function mixCycle(out, clip, phase, weight, mirror = false) {
   const n = CAPTURE_DATA.frames, width = out.length;
   const f = ((phase + (mirror ? 0.5 : 0)) % 1) * n;
   const lo = Math.floor(f), a = lo * width, b = ((lo + 1) % n) * width, t = f - lo;
+  if (!mirror) {
+    if (weight === 1) {
+      for (let i = 0; i < width; ++i) out[i] = lerp(clip[a + i], clip[b + i], t);
+    } else {
+      for (let i = 0; i < width; ++i) out[i] += weight * (lerp(clip[a + i], clip[b + i], t) - out[i]);
+    }
+    return;
+  }
   for (let i = 0; i < width; ++i) {
-    const j = mirror && i >= 9 ? i + (i < 19 ? 10 : -10) : i;
-    const v = lerp(clip[a + j], clip[b + j], t) * (mirror ? mirrorSigns[i] : 1);
+    const j = i >= 9 ? i + (i < 19 ? 10 : -10) : i;
+    const v = lerp(clip[a + j], clip[b + j], t) * mirrorSigns[i];
     out[i] += weight * (v - out[i]);
   }
 }
 function sampleStride(z, m) {
   const clips = MOTION_BANK, u = m.phase, p = m.pose;
-  const fast = zEase(m.speed, 1.35, 2.2);
-  mixCycle(p, clips.walk, u, 1);
-  mixCycle(p, clips.pursue, u, 0.18 + 0.44 * fast);
-  const slow = 1 - zEase(m.speed, 0.65, 1.36);
-  mixCycle(p, clips.infected, u, 0.32 * (1 - slow));
-  mixCycle(p, clips.shamble, u, 0.36 * slow);
-  mixCycle(p, clips.jog, u, zEase(m.speed, 1.85, 3.06));
-  mixCycle(p, clips.run, u, zEase(m.speed, 2.82, 4.07));
+  if (z.labTake) {
+    mixCycle(p, clips[z.labTake], u, 1);
+    return p;
+  }
+  // Once a layer has full weight there is no need to evaluate its inputs.
+  const jog = zEase(m.speed, 1.85, 3.06), run = zEase(m.speed, 2.82, 4.07);
+  if (jog < 1) {
+    const fast = zEase(m.speed, 1.35, 2.2), slow = 1 - zEase(m.speed, 0.65, 1.36);
+    mixCycle(p, clips.walk, u, 1);
+    mixCycle(p, clips.pursue, u, 0.18 + 0.44 * fast);
+    mixCycle(p, clips.infected, u, 0.32 * (1 - slow));
+    mixCycle(p, clips.shamble, u, 0.36 * slow);
+  }
+  if (run < 1) mixCycle(p, clips.jog, u, jog);
+  mixCycle(p, clips.run, u, run);
   mixCycle(p, clips.sprint, u, 0.64 * zEase(m.speed, 3.25, 4.72));
   if (z.type === 'brute') mixCycle(p, clips.heavy, (u + 0.965) % 1, 0.66);
   else if (z.type === 'spitter') mixCycle(p, clips.guard, u, 0.58);

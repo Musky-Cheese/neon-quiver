@@ -1,6 +1,6 @@
 """Build the compact gait bank. Run from the repository root with Python and NumPy."""
 from pathlib import Path
-import argparse, base64, hashlib, json, struct
+import argparse, base64, hashlib, json
 import numpy as np
 
 
@@ -121,7 +121,7 @@ def survey(p,hz):
         score=diff+.055*drift+.03*np.std(vel @ axis)+.16*abs(alt-.5)
         yield (round(score,4),int(i),int(j),round(v,2),round(duty,2),round(alt,2))
 
-# Channel order is also used by src/performance.js. Angles are in radians.
+# Channel order is also used by src/captured.js. Angles are in radians.
 FIELDS = 'sway rise surge pelvisYaw pelvisRoll lean chestYaw chestRoll headPitch'.split()
 LIMB = 'arm spread flex inward thigh knee pitch lift advance contact'.split()
 FIELDS += [k+s for s in 'LR' for k in LIMB]
@@ -203,13 +203,16 @@ def build(manifest,folder,outfile,review):
         if s.get('sha256',checksum)!=checksum:
             raise ValueError('Checksum mismatch for '+str(f))
         p,hz=source(f,s.get('mapping'))
-        x,info=extract(p,hz,*s['frames'],s.get('loop',True))
+        i,j=s['frames']
+        if not 0 <= i < j < len(p['center']):
+            raise ValueError(f'Invalid frame range for {name}')
+        x,info=extract(p,hz,i,j,s.get('loop',True))
         bits=np.rint(x*Q).astype('<i2')
         bank[name]={**info,'samples':base64.b64encode(bits.tobytes()).decode()}
         baked[name]=(x,info)
         print(name,info['duration'],info['distance'],'contact',x[:,[18,28]].mean(0))
     outfile.write_text(json.dumps(dict(frames=FRAMES,fields=FIELDS,quant=Q,clips=bank),
-                                  separators=(',',':'))+'\n',encoding='utf8')
+                                  separators=(',',':'))+'\n',encoding='utf8',newline='\n')
     if review:
         from capture_glb import export
         export(baked,review)
@@ -235,4 +238,3 @@ if __name__ == '__main__':
                 print(f.name,*(float(q) for q in row))
     else:
         build(args.manifest,args.folder,args.out,args.glb)
-

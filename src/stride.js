@@ -18,6 +18,8 @@ function zImpulse(z, part, hit, dir, power, blast) {
   ) {
     zBreak(z);
     z.down = 1.45;
+    z.downBack = along < -0.25;
+    z.downSide = Math.abs(lateral) > 0.24 ? Math.sign(lateral) : side || z.side;
     z.sp = z.mvx = z.mvz = 0;
   }
 }
@@ -51,7 +53,28 @@ function zMantle(z, p, dt, d) {
     ) {
       const lip = rayWorld(z.x, top - 0.04, z.z, dx, 0, dz, 1.2);
       if (lip === null || lip > 0.7 * z.scale) return false;
-      z.vault = { t: 0, dx, dz, from: z.y, top, x: z.x + dx * (lip + 0.06), z: z.z + dz * (lip + 0.06) };
+      // Require a continuous, two-hand-wide support surface. Rounded
+      // wreck proxies and unmarked high obstacles have no reliable grip.
+      const gx = z.x + dx * (lip + 0.025), gz = z.z + dz * (lip + 0.025);
+      const [boxes] = worldCandidates(gx, gx, gz, gz);
+      const box = boxes.find(b => b.y1 === top && gx >= b.x0 && gx <= b.x1 && gz >= b.z0 && gz <= b.z1);
+      if (!box || (!box.mantle && top - z.y > Math.max(1.1, 1.1 * z.scale))) return false;
+      const data = box.mantle;
+      if (data && (Math.abs(dx) > 0.12 || Math.abs(gx - (box.x0 + box.x1) / 2) > data.halfWidth)) return false;
+      const grip = lip + (data?.inset ?? 0.09), landing = lip + (data?.landing ?? 0.275);
+      for (const side of [-0.25, 0.25]) {
+        for (const l of [grip, landing]) {
+          const sx = z.x + dx * l + dz * side * z.scale;
+          const sz = z.z + dz * l - dx * side * z.scale;
+          if (sx < box.x0 || sx > box.x1 || sz < box.z0 || sz > box.z1 ||
+              rayWorld(sx, top + 0.04, sz, 0, 1, 0, 1.95) !== null) return false;
+        }
+      }
+      z.vault = {
+        t: 0, dx, dz, from: z.y, top, gripY: top - (data?.drop ?? 0),
+        x: z.x + dx * grip, z: z.z + dz * grip, startX: z.x, startZ: z.z,
+        landing, lip, travel: landing + (data ? 0.17 : 0.055),
+      };
       z.sp = z.mvx = z.mvz = 0;
     }
   }
@@ -64,8 +87,8 @@ function zMantle(z, p, dt, d) {
   }
   const old = v.t;
   v.t += (dt * zSlowK(z)) / (z.type === 'runner' ? 0.68 : 1.04);
-  z.y = lerp(v.from, v.top, zEase(v.t, 0.24, 0.69));
-  const move = (zEase(v.t, 0.48, 0.96) - zEase(old, 0.48, 0.96)) * 0.99;
+  z.y = lerp(v.from, v.top, zEase(v.t, 0.22, 0.695));
+  const move = (zEase(v.t, 0.535, 0.975) - zEase(old, 0.535, 0.975)) * v.travel;
   z.yaw += clamp(wrapA(Math.atan2(v.dx, v.dz) - z.yaw), -dt * 5, dt * 5);
   z.x += v.dx * move;
   z.z += v.dz * move;
@@ -74,6 +97,7 @@ function zMantle(z, p, dt, d) {
   z.lastX = z.x;
   z.lastZ = z.z;
   if (v.t >= 1) {
+    z.floor = groundAt(z.x, z.z, z.y, 0.17 * z.scale);
     z.vault = null;
     z.stuckT = 0;
     z.vaultCd = 1.4;

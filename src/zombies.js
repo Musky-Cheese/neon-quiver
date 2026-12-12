@@ -735,7 +735,7 @@ function updateClimber(z, dt, P) {
       const wall = findClimbWall(z);
       if (wall && zSlowK(z)>0) {
         z.lipX=clamp(z.x,wall.x0,wall.x1); z.lipZ=clamp(z.z,wall.z0,wall.z1);
-        z.climbState = 'climb'; z.climbT = 0; z.sp = z.mvx = z.mvz = 0; z.climbFrom = z.y; z.climbTo = Math.min(wall.y1 - 0.4, 6); AUD.groan(PLAYER.at(z.x, z.z), 0.12, 1.3); }
+        z.wallHeight = wall.y1; z.climbState = 'climb'; z.climbT = 0; z.sp = z.mvx = z.mvz = 0; z.climbFrom = z.y; z.climbTo = Math.min(wall.y1 - 0.4, 6); AUD.groan(PLAYER.at(z.x, z.z), 0.12, 1.3); }
       else z.climbCd = rand(2, 4);
     }
     zStrike(z, dt, P, reach);
@@ -749,7 +749,7 @@ function updateClimber(z, dt, P) {
     z.yaw+=clamp(wrapA(Math.atan2(ax,az)-z.yaw),-turn,turn);
     if(k>.36&&gap>.7){z.climbState='ground';z.climbCd=3;return}
     z.y = lerp(z.climbFrom, z.climbTo, zEase(k,.28,1)); z.state = 'walk';
-    if (k >= 1) { z.climbState = 'perch'; z.perchT = 0; }
+    if (k >= 1) { z.wallFacing = z.yaw; z.climbState = 'perch'; z.perchT = 0; }
   } else if (z.climbState === 'perch') {
     const ck = zAtkK(z); z.perchT += dt * ck;
     const want = Math.atan2(P.x - z.x, P.z - z.z); let dyaw = ((want - z.yaw + Math.PI) % TAU + TAU) % TAU - Math.PI; z.yaw += clamp(dyaw, -4 * dt * ck, 4 * dt * ck);

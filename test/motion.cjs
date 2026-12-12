@@ -36,6 +36,12 @@ const scenes = {
   block: { demo: 'Blocked', floor: 'Wall' },
   vault: { demo: 'Traverse', floor: 'Barrier' },
   climb: { demo: 'Climb', floor: 'Wall', breed: 'climber', dir: 180, radius: 8 },
+  back: { demo: 'Fall back' },
+  forwardDeath: { demo: 'Forward death', radius: 4.5 },
+  backwardDeath: { demo: 'Backward death', radius: 4.5 },
+  stagger: { demo: 'Stagger' },
+  tackle: { demo: 'Attack', breed: 'runner', speed: 4.8 },
+  maul: { demo: 'Attack', breed: 'brute', radius: 5.6 },
   recover: { demo: 'Recovery' },
   attack: { demo: 'Attack' },
   car: { demo: 'Traverse', floor: 'Vehicle' },
@@ -165,7 +171,10 @@ const scenes = {
           hands: ['L','R'].map(k => {
             const palm = z.motion?.prone?.[k], el = B['elbow' + k];
             const point = new V(0, -(palm?.reach || 0.342), 0).applyMatrix4(el.matrixWorld);
-            return [...point.toArray(), palm?.support ? 1 : 0, palm ? point.distanceTo(palm.goal) : null];
+            const grip = z.motion?.[k];
+            const hold = grip?.gripW > 0.99 && !palm;
+            return [...point.toArray(), palm?.support || hold ? 1 : 0,
+              palm ? point.distanceTo(palm.goal) : hold ? point.distanceTo(grip.grip) : null];
           }),
           support: ['L','R'].map(k => z.motion?.[k]?.locked ? 1 : 0),
           gap,
@@ -207,6 +216,17 @@ const scenes = {
         await p.click('#step');
         await p.evaluate(() => lab.draw());
       }
+      if (await p.evaluate(() => NQ.ZOMBIES.length) !== 200) throw Error('Crowd preview failed');
+      for (const id of await p.locator('#take option').evaluateAll(items => items.slice(1).map(o => o.value))) {
+        await p.selectOption('#take', id);
+        const ok = await p.evaluate(id => {
+          for (let i = 0; i < 64; i++) lab.tick();
+          const z = lab.getActor();
+          return z.labTake === id && z.motion.pose.every(Number.isFinite);
+        }, id);
+        if (!ok) throw Error('Invalid capture ' + id);
+      }
+      await p.selectOption('#take', 'Blended');
       console.log('UI', await p.evaluate(() => NQ.ZOMBIES.length));
       const audit = await p.evaluate(() => {
         const items = (id) => Array.from(document.querySelector(id).options, (o) => o.value);

@@ -33,7 +33,8 @@ body{margin:0;display:block;background:#0b121e}
 <label>Exercise<select id="demo"></select></label>
 <label>Ground<select id="floor"></select></label>
 <label>Actor<select id="actor"></select></label>
-<label>Raw clip<select id="clip"></select></label>
+<label>Legacy clip<select id="clip"></select></label>
+<label>Gait source<select id="take"></select></label>
 <label>Speed <output id="vel"></output><input type="range" min="0" max="8" step=".05" id="speed"></label>
 <label>Heading <output id="deg"></output><input type="range" min="-180" max="180" value="0" id="dir"></label>
 <fieldset><div class="line"><button id="play">Pause</button><button id="step">+1 frame</button><button id="reset">Reset</button></div>
@@ -59,6 +60,10 @@ body{margin:0;display:block;background:#0b121e}
     'Turn 180',
     'Injured',
     'Recovery',
+    'Fall back',
+    'Forward death',
+    'Backward death',
+    'Stagger',
     'Attack',
     'Crawl',
     'Ground attack',
@@ -73,6 +78,7 @@ body{margin:0;display:block;background:#0b121e}
     'Crowd 200',
   ]);
   menu('floor', ['Grid', 'Slope', 'Stairs', 'Curb', 'Uneven', 'Barrier', 'Vehicle', 'Wall']);
+  menu('take', ['Blended', ...Object.keys(api.takes || {})]);
   menu('clip', ['Controller', ...Object.keys(ZRIG.clips)]);
   renderer.autoClear = true;
   renderer.outputColorSpace = T.SRGBColorSpace;
@@ -151,7 +157,10 @@ body{margin:0;display:block;background:#0b121e}
         if (o.isMesh) o.castShadow = o.receiveShadow = true;
       });
       ground.add(car);
-      WORLD.boxes.push({ x0: -2.2, x1: 2.2, z0: 2.075, z1: 3.925, y0: 0, y1: 1.36 });
+      // The door is wider than the roof. Measurements in metres on the
+      // normalized sedan. The outer collision box remains unchanged.
+      WORLD.boxes.push({ x0: -2.2, x1: 2.2, z0: 2.075, z1: 3.925, y0: 0, y1: 1.36,
+        mantle: { inset: 0.305, drop: 0.137, landing: 0.565, halfWidth: 0.46 } });
     }
     if (kind === 'Slope' || kind === 'Uneven') {
       const height = (x, z) =>
@@ -252,6 +261,7 @@ body{margin:0;display:block;background:#0b121e}
           z.lame = -1;
           z.gait = 'walk_b';
         }
+        if ($('take').value !== 'Blended') z.labTake = $('take').value;
         if ($('clip').value !== 'Controller') z.labClip = $('clip').value;
         const r = api.makeRig(z);
         if (!r.labMat) {
@@ -314,7 +324,28 @@ body{margin:0;display:block;background:#0b121e}
         if (cycle > 0.72 && cycle < 1.28 || cycle > 3 && cycle < 3.65) v = 0;
       }
       if (z.crawl) v *= 0.31;
-      if (scenario === 'Recovery' && A.count % 240 === 55) {
+      if (scenario.endsWith('death') && A.count === 55) {
+        z.dead = true;
+        z.state = 'dying';
+        z.fallBack = scenario === 'Backward death';
+        z.pitchSign = z.fallBack ? -1 : 1;
+        z.pitchV = 1.94 * z.pitchSign;
+        z.rollV = 0.38;
+        z.dv = [0, 0.2, 2.8 * z.pitchSign];
+      }
+      if (z.dead) {
+        api.updateDying(z, dt);
+        continue;
+      }
+      if (scenario === 'Stagger' && A.count % 240 === 69) {
+        z.R.tv = -6;
+        z.R.yv = 3.8;
+        z.R.lv = 1.8;
+        z.stumble = 0.45;
+      }
+      if (scenario === 'Stagger' && z.stumble > 0) v *= 0.35;
+      if ((scenario === 'Recovery' || scenario === 'Fall back') && A.count % 240 === 55) {
+        z.downBack = scenario === 'Fall back';
         z.down = 1.45;
         z.stumble = 0.7;
         z.R.lv = 5;
@@ -404,6 +435,15 @@ body{margin:0;display:block;background:#0b121e}
         ctx.arc(...project(f), 5, 0, 7);
         ctx.fill();
       }
+      const palm = z.motion?.prone?.[side];
+      const hand = palm?.goal || (leg?.gripW > 0 ? leg.grip : null);
+      if ($('targets').checked && hand) {
+        const pt = new V(0, -(palm?.reach || 0.342), 0).applyMatrix4(z.rig.B['elbow' + side].matrixWorld);
+        line([pt.toArray(), hand.toArray()], '#e5a0f1');
+        const [u,v] = project(hand.toArray());
+        ctx.strokeStyle = palm?.support || leg.gripW > 0.99 ? '#5af6ae' : '#ffba73';
+        ctx.strokeRect(u - 7, v - 7, 14, 14);
+      }
       if ($('targets').checked && leg?.ready && leg?.target) {
         const [u, v] = project(leg.target.toArray());
         ctx.strokeStyle = '#ff60ad';
@@ -411,10 +451,17 @@ body{margin:0;display:block;background:#0b121e}
       }
     }
     const n = z.motion;
+    const support = (k) => {
+      const palm = n?.prone?.[k];
+      if (palm) return palm.support ? 'palm ' : 'reach';
+      if (n?.[k].gripW > 0.99) return 'grip ';
+      return n?.[k].locked ? 'plant' : 'free ';
+    };
     $('readout').textContent = [
       (z.rig.mz?.name || z.type) + '  /  ' + z.rig.cur + '    ' + A.count + ' f',
       'speed ' + (z.mv || 0).toFixed(2) + ' m/s     phase ' + (z.gaitU || 0).toFixed(2),
-      'L ' + (n?.L.locked ? 'plant' : 'free ') + '    R ' + (n?.R.locked ? 'plant' : 'free '),
+      'L ' + support('L') + '    R ' + support('R') + '    ' + z.rig.mode,
+      'hip   ' + ((z.a[1] - z.y) * 100).toFixed(1) + ' cm    ' + (z.rig.driven ? (z.labTake || 'blended') : z.rig.mode),
       'pose  ' + A.pose.toFixed(2) + ' ms    move ' + A.physics.toFixed(2) + ' ms',
     ].join('\n');
   }
@@ -434,7 +481,22 @@ body{margin:0;display:block;background:#0b121e}
     $('floor').value = d === 'Climb' || d === 'Blocked' ? 'Wall' : d === 'Traverse' ? 'Barrier' : 'Grid';
     reset();
   };
-  for (const field of ['floor', 'clip']) $(field).onchange = restart;
+  $('floor').onchange = restart;
+  $('clip').onchange = () => {
+    $('take').value = 'Blended';
+    reset();
+  };
+  $('take').onchange = () => {
+    const take = api.takes[$('take').value];
+    if (take) {
+      $('speed').value = take.distance / take.duration;
+      $('clip').value = 'Controller';
+      $('demo').value = 'Travel';
+      $('floor').value = 'Grid';
+      $('dir').value = 0;
+    }
+    reset();
+  };
   $('actor').onchange = () => {
     focus = Z[+$('actor').value - 1];
     A.history = [];

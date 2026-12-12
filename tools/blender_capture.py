@@ -34,4 +34,3 @@ for f in map(Path,args[1:]):
         path=dest/f'{f.stem}_{idx}.npz'
         np.savez_compressed(path,fps=sc.render.fps/sc.render.fps_base,**samples)
         print('Exported',path,a.name,len(samples),first,last)
-

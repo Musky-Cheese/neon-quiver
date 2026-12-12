@@ -174,6 +174,16 @@ function zStrikePose(z, B) {
     low = name === 'hook',
     drive = name === 'drive';
   const twist = name === 'rake' ? s * (0.53 - 1.02 * across) : 0;
+  // Unload the driving side before the step. Return the other shoulder
+  // only after commitment. The contact clock and sweep stay unchanged.
+  const load = zEase(t, 0, 0.24) * (1 - zEase(t, 0.26, 0.45));
+  const settle = zEase(t, 0.69, 0.79) * (1 - zEase(t, 0.8, 1));
+  if (!low) {
+    addRot(B.pelvis, 0, s * (0.147 * load - 0.094 * settle), 0.053 * load * s);
+    B.pelvis.position.y -= (heavy ? 0.043 : 0.024) * load + 0.038 * settle;
+    B.pelvis.position.z += 0.042 * settle;
+    addRot(B.neck, -0.14 * load + 0.12 * settle, -s * 0.15 * load, 0);
+  }
   if (!low) {
     blendRot(B.spine, w, lerp(drive ? 0.47 : -0.18, heavy ? 0.88 : 0.56, snap), twist, -twist * 0.32);
     blendRot(B.neck, w, lerp(0.12, -0.4, snap), -0.45 * twist, 0);
@@ -193,5 +203,9 @@ function zStrikePose(z, B) {
     const yaw = side * (name === 'rake' ? 1.08 - 1.98 * across : lerp(0.44, -0.27, snap));
     blendRot(arm, w, lerp(cock, end, snap), yaw, side * 0.09);
     blendRot(el, w, lerp(-1.02, -0.1, snap), 0, 0);
+    if (!low) {
+      addRot(arm, (side === s ? 0.24 : -0.11) * load, 0, side * 0.12 * settle);
+      addRot(el, -0.39 * settle, 0, 0);
+    }
   }
 }

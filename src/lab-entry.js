@@ -5,6 +5,7 @@ async function launchAnimLab() {
   const { startLab } = await import('./src/animlab.js');
   await startLab({
     THREE,
+    takes: CAPTURE_DATA.clips,
     GLTFLoader,
     canvas,
     renderer,
@@ -25,6 +26,7 @@ async function launchAnimLab() {
     buildWorldSpatialIndex,
     zLocomote,
     updateReact,
+    updateDying,
     poseZombieRig,
     groundAt,
     mantle: typeof zMantle === 'function' ? zMantle : null,

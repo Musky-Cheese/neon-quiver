@@ -17,4 +17,3 @@ for item in json.loads(Path(__file__).with_name("captures.json").read_text()).va
         raise ValueError("Unexpected download for "+item["file"])
     target.write_bytes(data)
     print(target)
-
