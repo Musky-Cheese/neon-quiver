@@ -1,5 +1,13 @@
 # Rebirth gameplay regression
 
+## Petrochem follow-up
+
+The [updated WebGPU run](petrochem-tests.json) passed the seven gameplay groups and all 35 input routes. Eight new routes cover two control room approaches, the haul road, tank farm, pier, delivery bays and both spiral stairs. Both climbs ended at 11.63 m. Pursuit tests reached the player inside each door and on both storage roofs with no measured jumps over two metres between steps. A visibility test hid all ten day tanks, verified that the renderer removed all twenty plates, and restored the models and collision heights on reset.
+
+The WebGL2 check covered ten snow views of the same art before the final control room floor tag and navigation field split. It did not rerun the entire gameplay suite on that backend. The results below describe the earlier build.
+
+## Initial Rebirth review
+
 **All seven automated test groups passed on both WebGPU and WebGL2** in Chrome 158.0.8127.108 on AMD RDNA 3 at 1280 × 720, High, Full Neon. The test used the review build with 3,173 collision boxes and 24,228 walkable navigation cells. The browser reported no page or console errors.
 
 [WebGPU details](publish-gpu.json) · [WebGL2 details](publish-gl.json) · [Performance methodology](benchmarks.md)

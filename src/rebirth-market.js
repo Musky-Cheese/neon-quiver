@@ -16,7 +16,9 @@ function commerceInstance(key, x, y, z, yaw, draw, range = 40, distant = null) {
       COMMERCE.recipes.set(key, recipe);
     } finally { GEO_EMIT = saved; }
   }
-  COMMERCE.placements.push({ x, y, z, yaw, range, recipe, lod: 0 });
+  const placement = { x, y, z, yaw, range, recipe, lod: 0 };
+  COMMERCE.placements.push(placement);
+  return placement;
 }
 function buildCommerceBatches() {
   const { recipes, placements } = COMMERCE;

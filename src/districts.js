@@ -266,13 +266,32 @@ function buildDistricts(C) {
   // the edges: dark woods you can't enter
   for (let fz = 78; fz < 168; fz += 8) for (const sgn of [-1, 1]) for (let k = 0; k < 4; k++) {
     const x = sgn * (66 + k * 8 + (R() - 0.5) * 4), z = fz + (R() - 0.5) * 5, s = 1 + R() * 0.4;
-    if (sgn > 0 ? z <= 105 || z >= 127 : z > 154) propTreeSpot(x, z, s);
+    // Stop the two generators from planting on top of one another. Carry the
+    // grove across the creek with an independent seed for each bank tree.
+    if (z > 142) {
+      if (z < 161) {
+        let k = 0;
+        propSakura(C.getForest(), () => pHash(x,z,++k), x,z,s,false,null,Math.abs(x) < 72 ? 2 : 1,false);
+      }
+    } else if (sgn > 0 && (z <= 105 || z >= 127)) propTreeSpot(x, z, s);
   }
   propHighway(SG, R, 80, solid);                                                     // the freeway: city behind, suburbs ahead
   propGasStation(SG, 16, 95, solid);
   quad(-62, 62, 155.8, 161.2, 0.014, [0.03, 0.03, 0.025], 16);                         // the stream and its muddy banks
   quad(-62, 62, 156.6, 160.4, 0.024, [0.02, 0.04, 0.045], 18);
   for (let i = 0; i < 40; i++) { const x = -60 + i * 3 + (R() - 0.5) * 2; if (Math.abs(x) < 3) continue; const s = 0.25 + R() * 0.4; SG.blob(pT(PM.a, x, 0.05, (R() < 0.5 ? 156.3 : 160.7) + (R() - 0.5) * 0.5, R() * 6), s * 1.2, s * 0.5, s, 0.3, R() * 99, [0.2, 0.2, 0.19], 0, 16, 9, 6); }
+  // Close the abrupt ends of the water plane with a rock garden. Use
+  // position hashes here so these details never reseed the city.
+  for (const side of [-1,1]) {
+    propToro(SG,side*60.7,156.23,true,'yukimi',-side*1.21);
+    propToro(SG,side*62.5,161.8,true,'kasuga',-side*1.34);
+    for (let i=0;i<18;i++){
+      const x=side*(61.81+pHash(side,i)*1.2),z=155.2+i*.388;
+      const size=.4+pHash(x,z)*.61;
+      SG.blob(pT(PM.a,x,.112,z,i),size,size*.733,size,.32,i+23,[.225,.208,.212],0,16,9,6);
+      if (i%3===1) propBush(x+side, z,1.24,i+71,.82);
+    }
+  }
   propFootBridge(SG, 0, 158.5, solid);
   WORLD.navBlocks.push({ x0: -150, x1: -61, z0: 151, z1: 166 }, { x0: 61, x1: 108, z0: 76, z1: 110.4 }, { x0: 61, x1: 108, z0: 121.6, z1: 166 });
   WORLD.supplies.push({ kind: 'terminal', x: 8.5, z: 108, ry: -1.2, d: 'suburbs' }, { kind: 'cache', x: -40, z: 118, d: 'suburbs' }, { kind: 'cache', x: 44, z: 145, d: 'suburbs' });
@@ -558,17 +577,9 @@ function buildDistricts(C) {
     sodium(112, 124); sodium(162, 123); sodium(199.5, 123); sodium(199.5, 70); sodium(213, 109); sodium(140, 69); sodium(222, 141);
     // tank farm: two big storage tanks in a bund
     for (const [x0, x1, z0, z1] of [[114, 166, 71.85, 72.15], [114, 138, 96.85, 97.15], [142, 166, 96.85, 97.15], [113.85, 114.15, 72, 97], [165.85, 166.15, 72, 97]]) { B((x0 + x1) / 2, 0.15, (z0 + z1) / 2, x1 - x0, 0.3, z1 - z0, CONCR, 0, 16); solid(x0, x1, 0, 0.3, z0, z1); }
-    for (const [x, z, id] of [[126, 84, 'T-101'], [153, 84, 'T-102']]) {
-      const g = C.getG();
-      g.cyl(M4.trs(M, x, 5.5, z, 0, 0, 0, 14, 11, 14), [0.52, 0.51, 0.47], 0, 8, 32, 0.5, 0.5, false);
-      g.lathe(pT(PM.a, x, 11, z), [[7.05, 0], [5.2, 0.7], [0.5, 1.3], [0.01, 1.35]], [0.4, 0.4, 0.38], 0, 8, 32, true, false);
-      g.ring(M4.trs(M, x, 9.8, z, 0, 0, 0, 1, 1, 1), [0.3, 0.3, 0.29], 0, 4, 7.15, 0.12, 40, 4);
-      g.ring(M4.trs(M, x, 0.35, z, 0, 0, 0, 1, 1, 1), [0.12, 0.1, 0.08], 0, 8, 7.05, 0.3, 40, 4);   // rusted foot
-      for (let i = 0; i < 18; i++) { const a = 0.6 + i / 18 * Math.PI * 0.95, y = 0.35 + i * 0.6; rot(x + Math.cos(a) * 7.55, y, z + Math.sin(a) * 7.55, 1.0, 0.08, 0.9, [0.3, 0.22, 0.04], 0, 4, 0, -a, 0); if (i % 3 === 0) B(x + Math.cos(a) * 8.05, y + 0.55, z + Math.sin(a) * 8.05, 0.06, 1.1, 0.06, [0.3, 0.22, 0.04], 0, 4); }
-      addSign(signTexture(id, '#ffb52e', 'panel'), x, 6.5, z + 7.1, 0, 4.4, 1.1, [1.1, 1.1, 1.1], 0, false);
-      B(x, 12.55, z, 0.35, 0.35, 0.35, NEON.red, 4); WORLD.halos.push({ p: [x, 12.6, z], s: 1.3, c: [0.8, 0.05, 0.05] });
-      WORLD.circles.push({ x, z, r: 7.1, h: 11 });
-    }
+    const plant = petroPlant(C);
+    petroStorage(C, plant, 126, 84, 7, 11, 101);
+    petroStorage(C, plant, 153, 84, 7, 11, 102);
     // the process unit: distillation columns in a steel frame, exchangers on saddles, lights up the columns
     for (const [x, z, rad, h] of [[176, 80, 2.0, 34], [186, 76.5, 1.4, 26], [193, 89, 1.7, 30]]) {
       const g = C.getG();
@@ -607,7 +618,6 @@ function buildDistricts(C) {
     solid(127, 161, 6.4, 6.8, 124.5, 141.5); WORLD.indoor.push({ x0: 128, x1: 160, z0: 125, z1: 141, y1: 6.4 });
     for (const lx of [134, 144, 154]) for (const lz of [128, 138]) { B(lx, 6.36, lz, 2.2, 0.06, 0.2, [0.95, 0.95, 1], 3); }
     for (const [lx, lz] of [[137, 128], [151, 128], [137, 138], [151, 138]]) WORLD.lights.push({ p: [lx, 5.8, lz], r: 11, c: [1.2, 1.25, 1.35] });
-    addSign(signTexture('LOADING  BAY 1-2', '#ffb52e', 'seg'), 144, 5.7, 124.4, Math.PI, 8, 1.4, [1.3, 1.3, 1.3], 0, true);
     B(144, 0.12, 133, 24, 0.24, 1.4, CONCR, 0, 16); solid(132, 156, 0, 0.24, 132.3, 133.7);
     for (const mx of [137, 144, 151]) { B(mx, 1.1, 133, 0.7, 1.8, 0.6, [0.2, 0.22, 0.25], 0, 8); B(mx, 1.5, 133.31, 0.4, 0.3, 0.02, NEON.lime, 1.4); WORLD.circles.push({ x: mx, z: 133, r: 0.35, h: 1.9 }); rot(mx, 4.2, 131.6, 0.18, 3.2, 0.18, SOOT, 0, 4, 0.5, 0, 0); }
     const tanker = (x, z, dir) => {
@@ -620,13 +630,7 @@ function buildDistricts(C) {
       solid(x - 7.6, x + 7.6, 0, 3.5, z - 1.3, z + 1.3);
     };
     tanker(143, 128, 1); tanker(145, 138, -1);
-    // control room: squat, blast-proof, a few screens still on
-    { const cx = 220.5, cz = 134; B(cx, 3, cz, 11, 6, 16, [0.2, 0.2, 0.21], 0, 16); B(cx, 6.2, cz, 11.4, 0.4, 16.4, SOOT, 0, 4); solid(cx - 5.5, cx + 5.5, 0, 6, cz - 8, cz + 8);
-      for (let i = 0; i < 5; i++) B(cx - 5.52, 3.4, cz - 6 + i * 3, 0.04, 1.0, 2.2, i === 2 ? [0.2, 0.5, 0.45] : [0.05, 0.07, 0.08], i === 2 ? 1.4 : 0.1);
-      B(cx - 5.52, 1.3, cz + 7, 0.05, 2.5, 1.4, [0.03, 0.03, 0.035], 0, 4);
-      addSign(signTexture('CONTROL', '#29e7ff', 'seg'), cx - 5.55, 5.1, cz, -Math.PI / 2, 5, 1.25, [1.3, 1.3, 1.3], 0, true);
-      B(cx + 2, 9.5, cz - 4, 0.15, 7, 0.15, SOOT, 0, 4); B(cx + 2, 13.1, cz - 4, 0.3, 0.3, 0.3, NEON.red, 4); WORLD.halos.push({ p: [cx + 2, 13.1, cz - 4], s: 1.3, c: [0.8, 0.05, 0.05] });
-      WORLD.lights.push({ p: [cx - 7, 3, cz], r: 10, c: [0.4, 1.1, 1.0], shop: true }); }
+    petroControl(C, plant);
     // the jetty: loading arms over the water, a manifold, bollards, and a tanker that will never sail
     for (const az of [88, 100]) {
       B(224.6, 1.8, az, 1.1, 3.6, 1.1, [0.3, 0.2, 0.03], 0, 4); WORLD.circles.push({ x: 224.6, z: az, r: 0.6, h: 3.6 });
@@ -642,20 +646,13 @@ function buildDistricts(C) {
       B(237, 20, 131, 2.6, 5, 2.6, [0.1, 0.1, 0.12], 0, 4); B(237, 22.7, 131, 2.8, 0.5, 2.8, [0.8, 0.15, 0.1], 0.2, 4);
       for (const o of [-2.5, 0, 2.5]) C.getG().cyl(M4.trs(M, 237 + o, 7.6, 104, Math.PI / 2, 0, 0, 0.7, 40, 0.7), [0.35, 0.36, 0.33], 0, 4, 8);
       B(237, 14, 96, 0.3, 14, 0.3, SOOT, 0, 4); B(237, 21.2, 96, 0.4, 0.4, 0.4, NEON.red, 4); WORLD.halos.push({ p: [237, 21.2, 96], s: 1.6, c: [0.8, 0.05, 0.05] });
-      B(230.45, 5, 108, 0.1, 1.2, 12, [0.9, 0.9, 0.85], 0.1, 0);
+
       solid(230.5, 243.5, -3, 20, 80, 136); }
-    // the fuel tanks that still bite (hazards.js blows them up and brings them back)
-    const fuelTank = (x, z) => {
-      const g = C.getG();
-      g.cyl(M4.trs(M, x, 0.15, z, 0, 0, 0, 3.9, 0.3, 3.9), CONCR, 0, 16, 18);
-      g.cyl(M4.trs(M, x, 0.95, z, 0, 0, 0, 2.9, 1.3, 2.9), [0.04, 0.035, 0.03], 0, 8, 14);   // the shell that's left when one goes: hidden inside the tank until then
-      for (let i = 0; i < 4; i++) { const a = i / 4 * TAU + 0.4; B(x + Math.cos(a) * 1.72, 0.5, z + Math.sin(a) * 1.72, 0.22, 0.4, 0.22, YEL, 0.3, 4); }
-      const c = { x, z, r: 1.6, h: 4.5 }; WORLD.circles.push(c); WORLD.tanks.push({ x, z, r: 1.6, h: 4.5, circle: c, alive: true, fuse: 0, cook: null, burnT: 0, deadWave: -99 });
-    };
-    for (const [x, z] of [[118, 104], [124.5, 106], [131, 104], [166, 127.5], [166, 135.5], [175, 105], [181.5, 105.5], [218, 78], [216, 104], [190, 139]]) fuelTank(x, z);
+    petroYard(C, plant);
     // odds and ends
     burnBarrel(198, 73); burnBarrel(126, 142.5);
-    container(186, 128, true, 2); container(186, 134.5, true, 1); crates(170, 140.5); crates(212.5, 70); dumpster(116, 70, 0);
+    container(186, 128, true, 2); container(186, 134.5, true, 1); for (let i = 0; i < 12; i++) R();   // preserve the old crate draws
+    dumpster(116, 70, 0);
     for (const [x, z] of [[186, 99.5], [150, 104], [196, 131]]) WORLD.steam.push([x, 0.1, z]);
     // the Docks gate
     for (const gx of [199.6, 212.4]) { B(gx, 4.5, 40.6, 0.5, 9, 0.5, [0.3, 0.2, 0.03], 0, 4); WORLD.circles.push({ x: gx, z: 40.6, r: 0.35, h: 9 }); }
@@ -671,11 +668,9 @@ function buildDistricts(C) {
       for (let i = 0; i < 12; i++) B(fx, 3 + i * 3.6, fz - 0.7, 0.9, 0.1, 0.1, [0.9, 0.1, 0.08], 0.2, 0);
       for (const a of [0.5, 2.6, 4.7]) C.getG().box(M4.align(M, fx, 40, fz, fx + Math.cos(a) * 26, 0, fz + Math.sin(a) * 26, 0.05, 0.05), SOOT, 0, 4);
       WORLD.flares.push([fx, 46.9, fz]); WORLD.halos.push({ p: [fx, 48.5, fz], s: 9, c: [1.1, 0.5, 0.12] }); WORLD.lights.push({ p: [fx, 44, fz], r: 40, c: [2.2, 1.0, 0.3] }); }
-    for (const [x, z, rad, h] of [[122, 168, 9, 12], [150, 172, 11, 15], [196, 166, 8, 11], [218, 176, 10, 13]]) {
-      C.getG().cyl(M4.trs(M, x, h / 2, z, 0, 0, 0, rad * 2, h, rad * 2), [0.3, 0.3, 0.28], 0, 8, 24);
-      C.getG().lathe(pT(PM.a, x, h, z), [[rad, 0], [rad * 0.6, rad * 0.12], [0.01, rad * 0.18]], [0.24, 0.24, 0.22], 0, 8, 24, true, false);
-      B(x, h + rad * 0.18 + 0.4, z, 0.5, 0.5, 0.5, NEON.red, 4); WORLD.halos.push({ p: [x, h + rad * 0.18 + 0.4, z], s: 2.4, c: [0.8, 0.05, 0.05] });
-    }
+    for (const row of [[122, 168, 9, 12, 103], [150, 172, 11, 15, 104], [196, 166, 8, 11, 105], [218, 176, 10, 13, 106]])
+      petroStorage(C, plant, ...row, true);
+    petroSkyline(C);
     for (const [x, z] of [[128, 212], [204, 206]]) {
       C.getG().lathe(pT(PM.a, x, 0, z), [[18, 0], [15.5, 9], [12.6, 24], [11.8, 33], [12.4, 41], [13.2, 46]], [0.3, 0.3, 0.29], 0, 16, 36, false, false);
       C.getG().lathe(pT(PM.a, x, 0, z), [[12.9, 46], [12.1, 41], [11.5, 33], [12.3, 24], [15.2, 9], [17.7, 0]], [0.06, 0.06, 0.065], 0, 16, 36, false, false);   // the inside wall

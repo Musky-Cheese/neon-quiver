@@ -637,8 +637,13 @@ function nqSurface(material, builder) {
     rough.assign(n2.mul(-0.08).add(0.85)); rimK.assign(0.15); bumpH.assign(n2.mul(0.0006).add(n3.mul(0.0003)));
     nqTL.assign(6); nqTS.assign(0.7);
   }).ElseIf(M(25.5, 26.5), () => {    // textured Meshy tree (nqm.x: 1 on the leaves, 0 on the bark): the scan's own colour, matte, clumps a shade apart
-    const leaf = mx; emis.assign(vec3(0));
-    base.mulAssign(mix(1, vn(W.xz.mul(1.7).add(W.y.mul(1.3))).mul(0.5).add(0.75), leaf));   // so a canopy isn't one flat green
+    const leaf = mx, clump = vn(W.xz.mul(1.7).add(W.y.mul(1.3))).toVar();
+    // Blue ambient light all but extinguishes the dark green scan. Give only
+    // the masked leaves a soft jade bounce, retaining shadows in the texture.
+    const veins = smoothstep(.006,.19,base.g).mul(.76).add(.24);
+    const jade = mix(vec3(.026,.105,.081),vec3(.15,.32,.092),clump);
+    base.addAssign(jade.mul(veins).mul(leaf));
+    emis.assign(jade.mul(veins).mul(leaf).mul(NQN.uNeon.mul(.16).add(.13)));
     const wetBark = wet1.mul(leaf.oneMinus());
     base.mulAssign(wetBark.mul(-0.25).add(1)); rough.assign(mix(mix(0.82, 0.55, wetBark), 0.92, leaf)); rimK.assign(mix(0.3, 0.55, leaf));
   }).ElseIf(M(26.5, 27.5), () => {    // Meshy stone lantern (nqm.x: its paper fire box): weathered granite, darker in the rain, the paper lit from inside

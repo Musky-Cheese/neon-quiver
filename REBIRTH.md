@@ -14,6 +14,14 @@ Run `python tools/review.py` from the root of the checked-out branch, then open 
 | Refinery | Take the east access road from the suburbs or cross the south gate from the port. |
 | Nexus Biomedical Complex | Travel south from the Warrens or west from the suburbs. Walk through admissions, follow either stairwell through surgery and quarantine and climb the rear flight for the helipad. |
 
+### Petrochem 7 and the creek
+
+On the local preview, open [Petrochem 7](http://127.0.0.1:59827/?look=neon&visit=petrochem) or [the creek](http://127.0.0.1:59827/?look=neon&visit=grove) and press Play. The preview links change the starting position on loopback only. A normal game still starts in the plaza.
+
+At the refinery, enter Control 07 from the west beside the terminal or through the north entrance. The level displays, shift readouts and dock schedule use fictional data. The consoles are scenery. Look north of the pipe bridge for T-101 and T-102. Each has a continuous stair from the back of the tank to its roof. The four vessels past the south fence are scenery. The ten smaller day tanks keep their existing gameplay. The [refinery check](test/rebirth-petrochem.cjs) exercises pursuit and the linked visibility of their hulls and labels.
+
+At the east end of the creek, two forest generators previously planted different species in the same area. The bank now continues the cherry grove. The remaining woodland has a leaf-only lighting adjustment for night scenes.
+
 ### Maps, evidence and open issues
 
 [Original city](docs/city-before.svg) · [Rebirth city](docs/city-rebirth.svg) · [Central](docs/central-station.svg) · [Warrens](docs/warrens.svg) · [Nexus](docs/nexus.svg)
@@ -26,7 +34,7 @@ The rail footprint grew from 1,391 connected ground cells in the old yard to 4,5
 
 1. Archived the baseline separately, audited district views, established module boundaries and prepared the plans below. The baseline is the repository revision. No additional user screenshots accompanied this brief.
 2. Assigned rail, tenements and commerce geometry to separate authors. The integration lead owned the campus, shared rendering, asset pipeline, collision, audio and production bundle. Work used separate files in a shared integration checkout, so intermediate commits depend on the later registration and build.
-3. Added six static props, compacted the city geometry, introduced a tower kit and varied window lighting. Replaced placeholder businesses and opened cross-platform and ship routes. The old transit routes keep their original relationships to the plaza.
+3. Added seven static props, compacted the city geometry, introduced a tower kit and varied window lighting. Replaced placeholder businesses and opened cross-platform and ship routes. The old transit routes keep their original relationships to the plaza.
 4. Added local 0.5 m navigation fields at the Warrens, Central and Nexus. They support multiple heights in a cell and link reachable neighbors. The global field continues to govern the rest of the city. The minimap draws upper-level overlays. Height checks prevent interaction through stacked floors. Upper decks, bridges and roofs have simplified solid proxies.
 5. Added localized synthesized station chimes, pipe resonance, shop sounds, ferry and medical cues on the existing ambience bus. Retained original weather, water drag, destructible refinery hazards, combat, objectives, rigs, advertising inventory and upgrade paths. Reworked the vacant campaign art, light spill, fabric and wet metal.
 6. Tested isolated geometry, continuous walking, elevated pursuit, graphics and wave progression. The independent reviewer returned three critiques. The last one led to illuminated rail inserts, ship ramp markings and structural stops on the crane runways. The elevated railway already ends inside the customs block. The Metro return test exposed a missing step at the second door. A live startup test exposed a bin obstructing the spawn lane and a shadow resource issue during rapid preset changes.
@@ -34,7 +42,7 @@ The rail footprint grew from 1,391 connected ground cells in the old yard to 4,5
 
 ### Scope of review
 
-The district gate remains open. Central, the Warrens, Night Market, Port Seven and Nexus received the largest rebuilds. Other districts received targeted changes. Skyline windows simulate interior depth. Many buildings, ship bridge floors, maintenance ladders and crane cabs are scenery. The hospital's research gallery occupies the third floor because the simulation still uses y = 0 as its base. There is no subterranean research level. Upper floors use some shared equipment and room modules. Only selected cottages and rail cars are enterable. Traffic is stationary. The static boarding ramps bridge the gap between deck and pier. The game does not simulate operating commercial machinery.
+The district gate remains open. Central, the Warrens, Night Market, Port Seven, Petrochem and Nexus received the largest rebuilds. Other districts received targeted changes. Skyline windows simulate interior depth. Many buildings, ship bridge floors, maintenance ladders and crane cabs are scenery. The hospital's research gallery occupies the third floor because the simulation still uses y = 0 as its base. There is no subterranean research level. Upper floors use some shared equipment and room modules. Only selected cottages and rail cars are enterable. Traffic is stationary. The static boarding ramps bridge the gap between deck and pier. The game does not simulate operating commercial machinery.
 
 The independent critic still found repetitive suburban facades, sparse outer clinical galleries and long freight walls. Unattended tests cannot establish every collision, enemy path, ambient mix, progression balance or subjective visual target. The shots and uninterrupted walks use normal game camera geometry with scripted inputs. They are not recordings of a human playthrough. The gallery separates matched comparisons from new spaces and shows an earlier low-preset Rain Noir pass. The early walks predate the last trim and lighting touches. Use the local preview for final lighting, HUD, audio and interactive behavior.
 
@@ -64,7 +72,7 @@ Preserve production at `1bb4ff1`. Build in `neon-quiver-rebirth`. One metre per 
 | Tenements | Residential lead, facade shader, skyline, Warrens and southern exit | Reach a flat, cross an elevated bridge and return, test pursuit |
 | Commerce | Market and Port lead, canopy shader, local batching, docks and ship | Inspect actual stock without signs, check both gangways |
 | Campus and integration | Director, health campus, city links, game bounds, ground support, navigation and audio | Walk both entrances, test multi-level paths and surface heights |
-| Art | Director, six original fal concepts, Blender, compressed static PBR GLBs | Check orientation and scale, validate LODs, no fal runtime |
+| Art | Director, seven original fal concepts, Blender, compressed static PBR GLBs | Check orientation and scale, validate LODs, no fal runtime |
 | Verification | Director and independent reviewer | Compare matched builds, walk and profile both renderers, record reservations and limitations |
 
 ## First-person baseline audit
@@ -93,4 +101,4 @@ P1 affects the most visible routes or impedes a core traversal goal. P2 is suppo
 
 ## Shared standards
 
-Thin visible parts can share a conservative collision hull. Tag supporting floors and steps with `walkable: true`. Keep horizontal passages comfortably wider than the player capsule, clear the 2.2 m overhead test, use risers below 0.3 m. Batch distant detail into the existing tile renderer, instance repeated goods and share material maps between LODs. Store source prompts and processing settings in `tools/fal_assets`. The only paid work is six 1024-square concepts and six static PBR reconstructions. At the live unit prices the estimate is $4.38, reservation $6.96, ledger ceiling $9.00. Do not resubmit uncertain jobs. Use local geometry for sectional structures and anything that must be entered.
+Thin visible parts can share a conservative collision hull. Tag supporting floors and steps with `walkable: true`. Keep horizontal passages comfortably wider than the player capsule, clear the 2.2 m overhead test, use risers below 0.3 m. Batch distant detail into the existing tile renderer, instance repeated goods and share material maps between LODs. Store source prompts and processing settings in `tools/fal_assets`. The paid work includes seven 1024-square concepts and seven static PBR reconstructions. The usage estimate is $5.11, reservation $8.12, ledger ceiling $9.00. Do not resubmit uncertain jobs. Use local geometry for sectional structures and anything that must be entered.

@@ -1,5 +1,11 @@
 # Performance and validation
 
+## Petrochem follow-up
+
+The [updated WebGPU run](petrochem-tests.json) measured 59.88 animation callbacks per second in the refinery with a 16.80 ms 95th percentile interval over 120 warmed frames. The run used High at 1280 × 720 in Full Neon. The control room and tank stairs were checked separately with scripted walking routes. The ten day tanks now share batched near and far meshes, replacing the separate fittings in the original profile.
+
+Cold startup took 15.8 seconds in the WebGPU suite. The WebGL2 visual run before the last navigation change took 166.9 seconds to reach ready, including 74.3 seconds in shader warm-up. These timings depend on the browser and machine. The original measurements follow for comparison.
+
 ## Test machine and method
 
 AMD Ryzen 7 7800X3D, 31.2 GiB of reported system memory, Radeon RX 7900 GRE. The GPU was identified by ANGLE D3D11 and the host inventory. WebGPU reported AMD RDNA 3. The user’s Ryzen 5 5600X with RTX 3060 and ordinary laptops were not measured.

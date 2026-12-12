@@ -191,34 +191,6 @@ function dressStreets(g, B) {
     for (const s of [-1, 1]) B(x, 7.174, s * 1.795, 0.061, 0.97, 0.061, iron, 0, 4);
     board(x, 6.316, 0, Math.PI / 2, 4.5, code, name, 'PORT AUTHORITY', '#9adaff');
   }
-  // Boiler feed pipes suspended from a common spine running to the process unit.
-  for (const z of [105, 127]) {
-    B(167, 9.21, z, 57, 0.49, 0.48, iron, 0, 4);
-    for (const x of [139, 157, 176, 194]) B(x, 8.11, z, 0.13, 2.13, 0.14, iron, 0, 4);
-  }
-  for (const x of [171, 197]) bar([x, 10, 98], [x - 2, 9.2, 127], 0.44);
-  for (const x of [139, 157, 176, 194]) {
-    for(const side of [-1,1]) {
-      const z=116+side*10.6;
-      B(x,4.54,z,.39,9.08,.36,iron,0,4);
-      B(x,.31,z,.94,.62,.92,[.23,.2,.19],0,16);
-      WORLD.boxes.push({x0:x-.47,x1:x+.47,z0:z-.46,z1:z+.46,y0:0,y1:9});
-      for(const h of [.78,1.33,1.88]) B(x,h,z,.42,.19,.39,brass,.19,4);
-      bar([x,4.7,z],[x,6.88,z-2.9*side],.23,iron);
-      B(x,6.74,z,1,.31,4.9,brass,0,4);
-      B(x,1.5,z-side*.51,1.4,1.34,.5,iron,0,4);
-      for(let j=-1;j<=1;j++){
-        B(x+.4*j,1.7,z-side*.78,.26,.23,.06,j===0?fire:brass,.49,4);
-        B(x+.4*j,1.28,z-side*.82,.12,.31,.14,brass,0,4);
-      }
-    }
-    for (let i = 0; i < 4; i++) B(x, 7 + i * 0.53, 116, 0.47, 0.43, 26, i === 2 ? brass : iron, 0, 4);
-    for (const z of [108, 114, 120, 126]) {
-      B(x, 7.8, z, 0.62, 2.31, 0.12, iron, 0, 4);
-      B(x, 6.56, z, 0.4, 0.12, 0.67, fire, 3.2);
-    }
-    if (x === 157) board(x, 5.73, 116, Math.PI / 2, 4.05, 'P7', 'VENTING', 'CLEAR THE AREA', '#ff633c');
-  }
   // Suburban transformer lines follow the four existing lamp posts.
   for (const [x, z] of [
     [-10, 104],

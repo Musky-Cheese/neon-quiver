@@ -1,7 +1,7 @@
 /* Textured street props. Keep registration separate from collision and navigation.
    The city builder uses its original visuals when an optional file is missing. */
 const STREET_ASSETS = new Map();
-const STREET_MODELS = ['police', 'vending', 'cart', 'forklift', 'ambulance', 'chair', 'scanner', 'gurney', 'scooter'];
+const STREET_MODELS = ['police', 'vending', 'cart', 'forklift', 'ambulance', 'chair', 'scanner', 'gurney', 'scooter', 'pump'];
 
 async function loadStreetAssets() {
   const loader = new GLTFLoader();

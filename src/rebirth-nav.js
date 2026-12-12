@@ -90,7 +90,8 @@ class FloorField {
 const FLOOR_NAV={fields:[], active:null};
 function buildFloorNav(){
   FLOOR_NAV.fields=[new FloorField(-140,-35,-68,37), new FloorField(-140,56,-55,152),
-    new FloorField(-60,-215,60,-109)];
+    new FloorField(-60,-215,60,-109), new FloorField(108,66,169,105),
+    new FloorField(201,119,227,144)];
 }
 function updateFloorNav(x,z){
   const f=FLOOR_NAV.active=FLOOR_NAV.fields.find(q=>q.contains(x,z));

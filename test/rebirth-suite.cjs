@@ -5,6 +5,7 @@ module.exports=async(page,save)=>{
   await page.evaluate(()=>NQ.play());
   await require('./rebirth-routes.cjs')(page,save);
   await require('./rebirth-play.cjs')(page,save);
+  if(!process.env.ORIGINAL)await require('./rebirth-petrochem.cjs')(page,save);
   if(process.env.VIEWS){
     const fs=require('node:fs'),path=require('node:path'),shots=require('./rebirth-cameras.json');
     Object.assign(shots,{docks:[208,0,-1.27,.13],housing:[-67,0,1.57,.09],warrens:[-88,1,1.57,.15]});

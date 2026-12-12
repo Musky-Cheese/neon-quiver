@@ -52,19 +52,20 @@ const tours={
  if(!await p.evaluate(()=>window.NQ_READY))throw Error(await p.locator('#sysErr:visible,#nogl:visible').first().innerText());
  const ready=Date.now()-t0;
  await p.waitForFunction(()=>NQ.ULTRA.state==='ready'&&window.NQ_MZ_READY,null,{timeout:240000});
- const meta=await p.evaluate(()=>{
+ const meta=await p.evaluate(snow=>{
   const N=NQ, {device,gl}=N.renderer.backend;
   N.noLoop(true);N.play();
   window.resetScene=([x,z,yaw,pitch=0,y=0])=>{
    N.clear();Object.assign(N.GAME,{toSpawn:0,intermission:true,interT:1e6,time:7});
-   Object.assign(N.WX,{state:'rain',forced:'rain',precip:.6,snow:0,wet:1,cover:0,flash:0});
+   Object.assign(N.WX,snow ? {state:'snow',forced:'snow',precip:.55,snow:1,wet:.35,cover:.8,flash:0}
+     : {state:'rain',forced:'rain',precip:.6,snow:0,wet:1,cover:0,flash:0});
    window.home={x,z,yaw,pitch,y,roll:0,vmIn:1,vx:0,vy:0,vz:0,grounded:true};
    N.pose(home);N.run(10);N.pose(home);
   };
   window.snap=()=>document.querySelector('#gl').toDataURL('image/jpeg',.94).split(',')[1];
   return {api:N.backend(),device:device?[device.adapterInfo.vendor,device.adapterInfo.architecture]:gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL),
    warm:N.R3.warm, quality:N.SETTINGS.quality,look:N.SETTINGS.look,boxes:N.WORLD.boxes.length,walk:N.NAV.walk.length,ads:N.ADS.slots.length};
- });
+ },process.env.SNOW==='1');
  Object.assign(meta,{browser:b.version(),width,height,ready,bytes,errors});
  console.log(meta);
  if(meta.api!==(api==='webgl'?'webgl2':'webgpu')) throw Error('Backend mismatch');
