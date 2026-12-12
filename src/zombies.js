@@ -95,6 +95,7 @@ function spawnZombie(type, x, z, wave) {
   zz.bare = zz.top === 'bare' || zz.top === 'lean';
   if (zz.headVar === 'c') zz.hair = pick([HAIRS[0], HAIRS[1], HAIRS[3], HAIRS[4]]);   // long hair reads as hair, not a grey cap
   if (type === 'boss') { zz.y = 40; zz.state = 'drop'; zz.bare = true; zz.top = 'bare'; zz.headVar = 'a'; }
+  zOrigin(zz);
   ZOMBIES.push(zz);
   return zz;
 }
@@ -292,7 +293,7 @@ function updateZombies(dt, time) {
     }
     if (z.crawl) z.crawlT += dt;
     // --- steering
-    const reach = z.crawl ? 1.25 : z.T.reach * (z.type === 'boss' ? 1 : z.type === 'brute' ? z.scale*.8 : z.scale) + 0.35;
+    const reach = z.crawl ? 1.25 : z.T.reach * (z.type === 'boss' ? 1 : z.type === 'brute' ? z.scale*.72 : z.scale) + 0.35;
     const slow = z.state === 'attack' || z.state === 'slam' || z.state === 'roar' ? 0 : 1;
     let spd = z.speed * slow * zSlowK(z) * z.wade * (z.burn > 0 ? 1.08 : 1) * (1 - z.flinch * 0.6) * (z.stumble > 0 ? 0.35 : 1) * (z.buffT > 0 ? 1.22 : 1);
     if (z.crawl) spd *= z.crawlT < 0.8 ? 0 : (0.6 + 0.4 * Math.max(0, Math.sin(z.phase)));  // lurching pulls
@@ -347,7 +348,7 @@ function meleeAssign(dt, P) {
     if (z.dead || z.state === 'drop' || !MELEE_TYPES[z.type] || z.crawl) { z.tok = false; continue; }
     const d = Math.hypot(P.x - z.x, P.z - z.z);
     // frozen or stunned bodies give their place up; so does one cut off from the player (no line, not touching)
-    const ok = d < 7.5 && !z.down && !z.vault && zSlowK(z) > 0 && (z.los || d < 2.6) && Math.abs((P.y || 0) - z.y) < 1.4;
+    const ok = d < 7.5 && !(z.sleep>0) && !z.down && !z.vault && zSlowK(z) > 0 && (z.los || d < 2.6) && Math.abs((P.y || 0) - z.y) < 1.4;
     if (!ok) { z.tok = false; continue; }
     if (z.tok) held.push(z); else { z._md = d; if (!z.tokCd) list.push(z); waiting++; }
   }
@@ -381,9 +382,13 @@ function zRoute(z, dt, P, dist, reach, melee) {
   _rt[0] = P.x; _rt[1] = P.z; _rt[2] = 0; _rt[3] = Infinity;
   z.losT -= dt;
   if (z.losT <= 0) {   // a staggered knee-high ray, a few times a second
-    z.losT = rand(0.18, 0.3);
+    z.losT = dist>36 ? .64+.3*z.holdR : dist<6 ? .11 : rand(.18,.3);
     const oy = z.y + 0.9, dx = P.x - z.x, dy = (P.y || 0) + 0.9 - oy, dz = P.z - z.z, L = Math.hypot(dx, dy, dz) || 1e-3;
     z.los = dist < 34 && Math.abs(dy) < 1.4 && (() => { const t = rayWorld(z.x, oy, z.z, dx, dy, dz, L); return t === null || t > L - 0.4; })();
+  }
+  if(z.type!=='boss'){
+    const k=zSense(z,P,dt,dist);
+    if(k!==null)return k;
   }
   const fast = z.type === 'runner' || z.type === 'climber';
   const there = dist < reach * 0.8 && !z.tok;   // in reach without a slot to walk to: stand and swing
@@ -448,6 +453,10 @@ function zSpacing(z, out) {
     const ax = z.x - c.x, az = z.z - c.z, d = Math.hypot(ax, az), R = c.r + W;
     if (d < R && d > c.r * 0.5) { const w = 1 - (d - c.r) / W; sx += ax / d * w * w * 1.6; sz += az / d * w * w * 1.6; }
   }
+  for(const f of FIRES){
+    const dx=z.x-f.x,dz=z.z-f.z,d2=dx*dx+dz*dz;
+    if(d2<8 && d2>.001){const k=(1-d2/8)/Math.sqrt(d2);sx+=(dx+dz*z.side*.6)*k;sz+=(dz-dx*z.side*.6)*k}
+  }
   const l = Math.hypot(sx, sz); if (l > 0.9) { sx *= 0.9 / l; sz *= 0.9 / l; }
   out[0] = sx; out[1] = sz;
 }
@@ -460,7 +469,10 @@ function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
   let dx = tx - z.x, dz = tz - z.z; const dl = Math.hypot(dx, dz);
   if (dl > 1e-3) { dx /= dl; dz /= dl; } else { dx = Math.sin(z.yaw); dz = Math.cos(z.yaw); }
   if (spd > 0) {
-    zSpacing(z, _sep); dx += _sep[0]; dz += _sep[1];
+    if(z.steerX===undefined || (z.x-PLAYER.x)**2+(z.z-PLAYER.z)**2<576 || (STEPN.n+(z.seed*7|0))%3===0){
+      zSpacing(z,_sep);z.steerX=_sep[0];z.steerZ=_sep[1];
+    }
+    dx+=z.steerX;dz+=z.steerZ;
     if (z.stuckT > 0.5) { const px = dz * z.side * 0.9, pz = -dx * z.side * 0.9; dx += px; dz += pz; }
     const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
   }
@@ -614,7 +626,7 @@ function updateBoss(z, dt, dist) {
    -------- screamer: keeps its distance and buffs the pack --------
    -------- climber: fast on the ground, scales a wall and pounces -------- */
 function hasLineOfSight(z, P) {
-  const ox = z.x, oy = 1.3 * z.scale, oz = z.z, dx = P.x - ox, dy = (P.y || 0) + 1.2 - oy, dz = P.z - oz, L = Math.hypot(dx, dy, dz) || 1e-3;
+  const ox = z.x, oy = z.y + 1.3 * z.scale, oz = z.z, dx = P.x - ox, dy = (P.y || 0) + 1.2 - oy, dz = P.z - oz, L = Math.hypot(dx, dy, dz) || 1e-3;
   const t = rayWorld(ox, oy, oz, dx, dy, dz, L);
   return t === null || t > L - 0.5;
 }

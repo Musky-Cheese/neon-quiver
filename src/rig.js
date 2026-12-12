@@ -116,7 +116,7 @@ async function loadMeshyZombies(pick) {   // pick(name) -> bool: load a subset (
 }
 // each body keeps its model for life: chosen from its seed, so a crowd mixes every outfit the breed has
 // a bounty's Alpha wears its own scan (models/mz_alpha.glb) once that has streamed in; until then, its breed's
-function mzFor(z) { const l = (z.mzAlpha && MZ_BY.alpha) || MZ_BY[z.type]; if (!l) return null; return MZ[l[Math.floor(((z.seed * 9.173) % 1 + 1) % 1 * l.length) % l.length]]; }
+function mzFor(z) { if (!z.mzAlpha && z.outfit && MZ[z.outfit]) return MZ[z.outfit]; const l = (z.mzAlpha && MZ_BY.alpha) || MZ_BY[z.type]; if (!l) return null; return MZ[l[Math.floor(((z.seed * 9.173) % 1 + 1) % 1 * l.length) % l.length]]; }
 
 function makeRig(z) {
   const mz = mzFor(z);
@@ -285,8 +285,8 @@ function zLife(z, r, dt, time) {
   const dx = PLAYER.x - z.x, dz = PLAYER.z - z.z, dist = Math.hypot(dx, dz) || 1;
   // head tracks the player: yaw relative to the body, pitch toward the player's eyes
   let rel = Math.atan2(dx, dz) - z.yaw; rel = Math.atan2(Math.sin(rel), Math.cos(rel));
-  const want = alive && dist < 14 && Math.abs(rel) < 1.9 ? clamp(rel, -0.75, 0.75) : 0;
-  const wantP = alive && dist < 14 ? clamp(-Math.atan2((PLAYER.y || 0) + 1.6 - (z.y + 1.7 * z.scale), dist), -0.4, 0.4) : 0;
+  const want = alive && z.los && !z.moveName && dist < 14 && Math.abs(rel) < 1.9 ? clamp(rel, -0.75, 0.75) : 0;
+  const wantP = alive && z.los && !z.moveName && dist < 14 ? clamp(-Math.atan2((PLAYER.y || 0) + 1.6 - (z.y + 1.7 * z.scale), dist), -0.4, 0.4) : 0;
   const k = 1 - Math.exp(-dt * 4);
   z.look += (want - z.look) * k; z.lookP += (wantP - z.lookP) * k;
   // the arm layers below hand over to the attack clip smoothly instead of snapping off when a strike starts (and back on after)

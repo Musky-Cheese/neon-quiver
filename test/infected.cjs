@@ -1,8 +1,7 @@
 const fs = require('fs'),
   path = require('path'),
   { chromium } = require('playwright');
-// From the game root, run node test/compare.cjs capture webgpu 2.
-// MOTION=1 records the three animated paths. QUICK=1 limits the static sweep.
+// node test/infected.cjs <output> webgpu 2 [all|check|bench|clips|quick]
 const [tag, api = 'webgpu', q = '2'] = process.argv.slice(2),
   out = path.resolve(tag || 'capture');
 fs.mkdirSync(out, { recursive: true });
@@ -12,21 +11,6 @@ const note = (e) => {
   errors.push(String(e).slice(0, 800));
   console.error(errors.at(-1));
 };
-const spots = [
-  ['plaza', 0, 26, 0, -0.055],
-  ['cars', -16, 15, 2.05, -0.09],
-  ['crossing', 7, 21, 0.55, -0.15],
-  ['market', 96, 6, 1.57, -0.02],
-  ['yard', 4, -83, 0.35, 0.04],
-  ['garden', 0, 196, 0, -0.02],
-  ['warrens', -107, 3, -1.22, 0.025],
-  ['suburbs', 0, 110, 1.57, -0.02],
-  ['docks', 196, -4, 1, 0],
-  ['freight', 118, -100, 1.57, 0],
-  ['metro', -113, -96, 0, 0],
-  ['refinery', 168, 116, 1.57, 0],
-  ['infected', 0, 30, 0, -0.06],
-];
 (async () => {
   const b = await chromium.launch({ channel: 'chrome', args: ['--enable-gpu', '--ignore-gpu-blocklist'] });
   try {
@@ -43,6 +27,8 @@ const spots = [
         return r.fulfill({ status: 404 });
       if (process.env.ORIGINAL && ['/index.html', '/game.js'].includes(u.pathname))
         f = path.resolve(process.env.ORIGINAL, '.' + u.pathname);
+      if(u.pathname==='/game.js'&&process.argv[5]==='check')
+        return r.fulfill({contentType:'text/javascript',body:fs.readFileSync(f,'utf8')+'\nwindow.probe={buildWorldSpatialIndex,navDistAt,zNoise,zPace};'});
       return r.fulfill({ path: f });
     });
     await p.addInitScript((q) => {
@@ -125,14 +111,14 @@ const spots = [
             const z=N.spawnZombie(type,x,30-d,5);z.yaw=0;
           }
         }else if(key){
-          const z=N.spawnZombie(key==='crawl'?'walker':key,0,30-({runner:11,brute:4.6,crawl:1.92,walker:5}[key]),5);
+          const z=N.spawnZombie(key==='crawl'?'walker':key==='fall'||key==='evade'?'runner':key,0,30-({fall:10,evade:10,runner:11,brute:4.6,crawl:1.92,walker:5}[key]),5);
           z.yaw=0;
           if(key==='crawl') N.dmgTest(z,50,'legs',[0,.4,28.08],[0,0,-1]);
         }
       };
       window.flush=async()=>{const {device,gl}=NQ.renderer.backend;if(device)await device.queue.onSubmittedWorkDone();else gl.finish()};
     });
-    if(mode!=='bench' && mode!=='check') for(const key of (mode==='quick'?['rush']:['rush','walker','runner','brute','crawl'])){
+    if(mode!=='bench' && mode!=='check') for(const key of (mode==='quick'?['rush']:['rush','walker','runner','brute','crawl','fall','evade'])){
       const dir=path.join(out,key);fs.mkdirSync(dir,{recursive:true});
       await p.evaluate(k=>resetScene(0,k),key);
       const trace=[];
@@ -141,8 +127,9 @@ const spots = [
           const N=NQ, P=N.PLAYER;
           if(key==='rush'&&i===20)N.shootAt(...N.ZOMBIES[0].b,7,.65);
           if(key==='rush'&&i===69)N.shootAt(...N.ZOMBIES[2].b,3,1);
+          if(key==='fall'&&i===24){const z=N.ZOMBIES[0];N.dmgTest(z,9,'legs',z.knL,[0,0,-1])}
           const pitch=key==='crawl'?-.69:key==='brute'?.08:-.15;
-          N.pose({pitch,x:key==='rush'?Math.min(1.65,Math.max(0,(i-34)*.14)):0});
+          N.pose({pitch,x:key==='evade'?Math.min(1.9,Math.max(0,(i-41)*.18)):key==='rush'?Math.min(1.65,Math.max(0,(i-34)*.14)):0});
           N.run(2,1/48);N.renderOnce();
           return [document.getElementById('gl').toDataURL('image/jpeg',.93),[i,P.hp,...N.ZOMBIES.map(z=>[z.type,z.state,z.moveName,z.atkT,z.x,z.z,z.hitDone])]];
         },[key,i]);
@@ -154,18 +141,95 @@ const spots = [
       await p.evaluate(async n=>{resetScene(n);for(let i=0;i<30;i++){NQ.step(1/60);NQ.renderOnce()}await flush()},n);
       let start=await cpu(),wall=performance.now();
       let data=await p.evaluate(async()=>{
-        let times=[],sim=[];
+        let times=[],sim=[];NQ.GPU_PROF.acc={};
         for(let i=0;i<150;i++){
           let t=performance.now();NQ.step(1/60);sim.push(performance.now()-t);NQ.renderOnce();await flush();times.push(performance.now()-t);
         }
         const mean=a=>a.reduce((s,v)=>s+v,0)/a.length;
-        return {mean:mean(times),p95:[...times].sort((a,b)=>a-b)[142],over33:times.filter(v=>v>1000/30).length,sim:mean(sim),heapMB:performance.memory.usedJSHeapSize/1048576,times};
+        return {mean:mean(times),p95:[...times].sort((a,b)=>a-b)[142],over33:times.filter(v=>v>1000/30).length,sim:mean(sim),passes:NQ.GPU_PROF.acc,heapMB:performance.memory.usedJSHeapSize/1048576,times};
       });
       const cpuPct=(await cpu()-start)*1e5/(performance.now()-wall);
-      const {times,...metrics}=data;console.log(n,metrics,cpuPct);
+      const {times,passes,...metrics}=data;console.log(n,metrics,cpuPct);
       fs.appendFileSync(path.join(out,'metrics.jsonl'),JSON.stringify({meta,n,cpuPct,...data})+'\n');
     }
-    if(mode==='check') console.log(await p.evaluate(()=>Object.keys(NQ)));
+    if(mode==='check'){
+      const report=await p.evaluate(()=>{
+        const N=NQ,G=N.GAME,P=N.PLAYER,X=window.probe,results={};
+        const check=(k,v)=>results[k]=!!v;
+        const spawn=(type,d)=>{const z=N.spawnZombie(type,0,30-d,8);z.yaw=0;return z};
+        const box=(x0,x1,z0,z1,y1)=>({x0,x1,z0,z1,y0:0,y1});
+        const fixtures=(boxes,fn)=>{
+          N.WORLD.boxes.push(...boxes);X.buildWorldSpatialIndex();
+          try{fn()}finally{N.WORLD.boxes.splice(-boxes.length);X.buildWorldSpatialIndex()}
+        };
+        resetScene(0);N.run(3);
+        check('ads',N.ADS.slots.filter(s=>s.sign?.m).length===14);
+        // Full connected component. The live pursuit field stops at 135 metres.
+        const {w,h,block,free,x0,z0,cell}=N.NAV;
+        const at=(x,z)=>free[Math.floor((z-z0)/cell)*w+Math.floor((x-x0)/cell)];
+        const seen=new Set([at(P.x,P.z)]);
+        for(const i of seen)for(const j of [i-w,i+w,i-1,i+1]){
+          if(j>=0&&j<w*h&&!block[j]&&Math.abs(j%w-i%w)<=1)seen.add(j);
+        }
+        for(const d of N.DISTRICTS)check(d.id,seen.has(at(d.env[0],d.env[2])));
+        for(const action of ['stand','dodge','interrupt','wall','jump']){
+          resetScene(0);
+          const z=spawn('runner',7);let start;
+          for(let i=0;i<160;i++){
+            N.step(1/60);
+            if(z.moveName){start=z.yaw;break}
+          }
+          if(action==='dodge')P.x=2.3;
+          if(action==='interrupt')N.dmgTest(z,8,'head',z.head,[0,0,-1]);
+          if(action==='jump'){P.y=3;P.vy=5;P.grounded=false}
+          const run=()=>{N.run(40);check(action,start!==undefined&&(action==='stand'?P.hp<100:P.hp===100))};
+          if(action==='wall')fixtures([box(-3,3,29.26,29.38,3)],run);else run();
+          if(action==='dodge')check('locked yaw',Math.abs(z.yaw-start)<.001);
+        }
+        resetScene(0);
+        fixtures([box(-4,4,28,28.35,1.1)],()=>{
+          const z=spawn('runner',2.4);z.stuckT=.4;
+          let height=0;
+          for(let i=0;i<120;i++){N.step(1/60);height=Math.max(height,z.y)}
+          check('mantle',height>=1.09&&z.z>28.4);
+        });
+        resetScene(0);
+        fixtures([box(-3,-1,19,29,3),box(1,3,19,29,3)],()=>{
+          for(let i=0;i<6;i++)spawn('walker',3+i*1.15);
+          N.run(160);check('alley',N.ZOMBIES.every(z=>Number.isFinite(z.x)&&Math.abs(z.x)<1)&&P.hp<100);
+        });
+        resetScene(0);
+        let victim=spawn('runner',11);N.run(45);
+        N.dmgTest(victim,8,'legs',victim.knL,[0,0,-1]);check('fall',victim.down>0);N.run(105);check('rise',victim.down===0&&victim.mv>0);
+        resetScene(0);victim=spawn('walker',10);N.run(20);
+        fixtures([box(-3,3,26,27,3)],()=>{
+          N.run(18);check('memory',victim.mode==='lastSeen');
+          victim.focus=0;victim.mode='trail';X.zNoise(1,22,9);check('noise',victim.mode==='investigate');
+          victim.mx=victim.x;victim.mz=victim.z;N.run(2);check('search',victim.mode==='search');
+        });
+        for(const a of [0,2,3,4,6,7,8]){
+          resetScene(0);
+          const z=spawn('brute',8);z.speed=0;
+          const other=spawn(a===2?'walker':'brute',a===2?8:11);other.speed=0;if(a===2)other.x=1.32;
+          N.run(4);P.ammo[a]=5;P.pitch=0;N.fire(a,1);
+          let maxBolts=0,arc=false;
+          for(let i=0;i<22;i++){N.step(1/120);maxBolts=Math.max(maxBolts,N.PROJ.length);arc||=N.ARCS.length>0}
+          check('arrow '+a,z.hp<z.maxHp&&(a===4?z.chill>0:a===7?arc:a===8?z.markT>0:a===6?maxBolts>1:a===3||a===2?other.hp<other.maxHp:true));
+        }
+        resetScene(0);P.hp=16;P.lastHurt=G.playT;P.ammo.fill(0);
+        check('rest',X.zPace(G,P)>1.5);
+        resetScene(0);G.wave=0;G.startWave();check('first wave',G.wave===1&&G.toSpawn===15);
+        G.toSpawn=0;N.run(200);check('intermission',G.intermission||G.state==='shop');
+        G.state='playing';G.wave=4;G.startWave();N.run(385);N.renderOnce();
+        check('warden',G.boss?.type==='boss'&&G.boss.state!=='drop');
+        if(G.boss){N.dmgTest(G.boss,1e6,'core',G.boss.core,[0,0,-1]);check('warden kill',!G.boss)}
+        return results;
+      });
+      console.log(report);
+      fs.writeFileSync(path.join(out,'checks.json'),JSON.stringify(report,null,2));
+      if(Object.values(report).includes(false))process.exitCode=1;
+    }
+
     if(errors.length)throw Error(errors[0]);
   }finally{await b.close()}
 })();

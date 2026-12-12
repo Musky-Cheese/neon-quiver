@@ -165,6 +165,7 @@ function fireArrow(power) {
   if (type === 0) a.tok = recToken(a);   // standard arrows can be picked up again
   PROJ.push(a);
   AUD.release(power, type); shake(0.04 + power * 0.05);
+  zNoise(PLAYER.x,PLAYER.z,11);
   GAME.shots++;
   if (PLAYER.ammo[type] <= 0) { const nx = firstLoaded(); if (nx !== type && PLAYER.ammo[nx] > 0) BOW.nextType = nx; }
   updateQuiverHUD();
@@ -317,6 +318,7 @@ function updateProjectiles(dt) {
       if (a.type === AT.SHOCK) shockAt(hx, hy + 0.2, hz, null, arrowDamage(a, A));
       if (a.type === AT.TRACER) tracerAt(hx, hz, null);
       if (a.type === AT.SCATTER) { PROJ.splice(i, 1); continue; }   // shards shatter on walls
+      zNoise(hx,hz,14);
       AUD.thunk(PLAYER.at(hx, hz, hy));
       let nst = 0; for (const p of PROJ) if (p.stuck) nst++;
       if (nst > 60) {   // too many in the walls: drop the oldest one that can't be picked up again, else the oldest
@@ -372,6 +374,7 @@ function updateFires(dt) {
 // R: damage radius (Blast Arrow 2–4 m by level; tanks, the nest and the Warden's death use the full 6 m). knock: hard shove for survivors
 function explode(x, y, z, R = 6, knock = true) {
   const q = clamp(R / 6, 0.35, 1);   // smaller blasts spend fewer particles
+  zNoise(x,z,28);
   objBlast(x, y, z, R, 160 * PLAYER.dmgMult);
   AUD.explode(PLAYER.at(x, z, y), q); shake(clamp(1.2 - Math.hypot(x - PLAYER.x, z - PLAYER.z) / 30, 0.15, 0.9) * (0.5 + 0.5 * q));
   flashLight(x, y + 1, z, [6, 1.2, 5.5], 26 * (0.4 + 0.6 * q), 0.55);
@@ -460,6 +463,7 @@ const GAME = {
     refillForWave();
     const boss = this.wave % 5 === 0, M = mutRoll(this.wave);   // a sector alert bends this wave (objectives.js)
     const n = Math.round((10 + this.wave * 5) * (boss ? (this.wave >= 10 ? 0.75 : 0.55) : 1) * (M ? M.count : 1));
+    Object.assign(PACE,{rest:0,lastPeak:-99,stamp:this.playT,shots:this.shots,heat:0});
     this.toSpawn = n; this.spawnT = 1.2; this.clearT = 0;
     this.showBanner(`WAVE ${this.wave}`, boss ? 'THE WARDEN IS COMING' : M ? `SECTOR ALERT · ${M.name} · ${M.sub}` : this.wave === 1 ? 'SURVIVE THE NIGHT' : `${n} INFECTED INBOUND`, boss ? '#ff3df0' : M ? M.col : '#ff2e88');
     AUD.waveHorn(boss); AUD.intensity = boss ? 1 : Math.min(0.9, 0.55 + this.wave * 0.05);
@@ -482,7 +486,7 @@ const GAME = {
     else if (r < pBrute + pSpit + pScream + pClimb) type = 'climber';
     else if (r < pBrute + pSpit + pScream + pClimb + pRun) type = 'runner';
     else type = 'walker';
-    type = mutType(type);
+    type = mutType(zMix(type,w));
     // pick a spawn out of sight but not far off (18-44 m of walking), so a wave is on top of the player quickly
     const s = navSpawnPoint(18, 44);
     const z = spawnZombie(type, s[0] + rand(-0.4, 0.4), s[1] + rand(-0.4, 0.4), w);
@@ -491,7 +495,8 @@ const GAME = {
     // from wave 6, runners sometimes come as a pack from the same spot
     if (type === 'runner' && w >= 6 && this.toSpawn > 2 && Math.random() < Math.min(0.35, 0.1 + (w - 6) * 0.03)) {
       const extra = Math.min(this.toSpawn - 1, w >= 14 ? 3 : 2);
-      for (let k = 0; k < extra; k++) { mutSpawned(spawnZombie('runner', s[0] + rand(-1.2, 1.2), s[1] + rand(-1.2, 1.2), w)); this.toSpawn--; }
+      for (let k = 0; k < extra; k++) { const pack=spawnZombie('runner', s[0] + rand(-1.2, 1.2), s[1] + rand(-1.2, 1.2), w);
+        pack.flank=k%2?z.side:-z.side; pack.lane=pack.flank*.9; mutSpawned(pack); this.toSpawn--; }
     }
   },
   spawnExtra(type, x, z) { spawnZombie(type, x, z, this.wave); },
@@ -500,7 +505,7 @@ const GAME = {
   update(dt) {
     if (this.state === 'playing') {
       const maxAlive = this.maxAlive();
-      if (this.toSpawn > 0) { this.spawnT -= dt; if (this.spawnT <= 0 && this.aliveCount() < maxAlive) { this.spawnOne(); this.toSpawn--; this.spawnT = Math.max(0.3, 1.4 - this.wave * 0.09) * rand(0.6, 1.3) * ((mutDef() || {}).spawnK || 1); } }
+      if (this.toSpawn > 0) { this.spawnT -= dt; if (this.spawnT <= 0 && this.aliveCount() < maxAlive) { this.spawnOne(); this.toSpawn--; this.spawnT = zPace(this,PLAYER)*Math.max(0.3, 1.4 - this.wave * 0.09) * rand(0.6, 1.3) * ((mutDef() || {}).spawnK || 1); } }
       if (this.bossPending > 0) { this.bossPending -= dt; if (this.bossPending <= 0) this.spawnBoss(); }
       if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0) { this.combo = 0; hudScore(); } }
       if (this.wave > 0 && this.toSpawn === 0 && this.bossPending <= 0 && this.aliveCount() === 0 && !objNestAlive()) {
@@ -833,6 +838,8 @@ function step(dt) {
       z._pdt = (z._pdt || 0) + dt;
       const zd2 = (z.x - PLAYER.x) ** 2 + (z.z - PLAYER.z) ** 2, phase = STEPN.n + (z.seed * 10 | 0);
       if (z.rig && z.state === 'dying' && z.dieT > 4 && z.dieT < CORPSE_SETTLE && phase % 12) continue;
+      if(z.rig && zd2>144 && phase%2 && z.state==='walk' &&
+        (z.x-PLAYER.x)*Math.sin(PLAYER.yaw)+(z.z-PLAYER.z)*Math.cos(PLAYER.yaw)>3) continue;
       if (z.rig && z.state !== 'dying' && ((zd2 > 8100 && phase % 4) || (zd2 > 2025 && phase % 2))) continue;   // half rate past 45 m, quarter past 90 m
       poseZombieRig(z, z.chill > 0 && z.chillK <= 0 && !z.dead ? 0 : z._pdt, t); z._pdt = 0; } }
     for (const z of ZOMBIES) if (z.moveName) zContact(z,PLAYER);

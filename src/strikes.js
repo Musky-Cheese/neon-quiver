@@ -4,7 +4,7 @@ const STRIKES = {
   rake:  { length: .91, step: .38, power: 1 },
   snare: { length: 1.17, step: .42, power: .65 },
   drive: { length: .94, step: 1.75, power: 1.2 },
-  maul:  { length: 1.46, step: .62, power: 1 },
+  maul:  { length: 1.46, step: .78, power: 1 },
   hook:  { length: .96, step: .23, power: .7 }
 };
 function zEase(t,a,b) {
