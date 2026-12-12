@@ -150,7 +150,7 @@ function makeRig(z) {
     // The bones only move in poseZombieRig, so recompute them only when a new pose has been made since the last time.
     const rr = r; mesh.skeleton.update = function () { if (rr.skelN === rr.poseN) return; rr.skelN = rr.poseN; THREE.Skeleton.prototype.update.call(this); };
   }
-  r.mixer.stopAllAction(); r.mode=null;if(r.fade)r.fade.t=r.fade.duration;r.driven=false; r.cur = null; r.procW = 0;
+  r.mixer.stopAllAction(); r.sampleValid=false;r.mode=null;if(r.fade)r.fade.t=r.fade.duration;r.driven=false; r.cur = null; r.procW = 0;
   scene.add(r.mesh);
   z.rig = r; ZRIG.live.add(z);
   return r;
@@ -204,53 +204,154 @@ function poseZombieRig(z, dt, time) {
   const r = z.rig || makeRig(z);
   z._ps = STEPN.n;
   // the procedural pose only matters once dying (it drives the root tilt and the death blend); the living layers don't read it
-  const P = z.state === 'dying' ? zPose(z, time) : _ZP_ALIVE, B = r.B;
-  const driven=!z.labClip&&!z.dead&&!z.crawl&&!z.vault&&!(z.sleep>0)&&!(z.wakeBlend>0)&&!(z.down>0)&&
-    z.climbState==='ground'&&(z.state==='walk'||!!z.moveName);
-  const motion=z.motion||(z.motion=gaitState(z));
+  const P = z.state === 'dying' ? zPose(z, time) : _ZP_ALIVE,
+    B = r.B;
+  const driven =
+    !z.labClip &&
+    !z.dead &&
+    !z.crawl &&
+    !z.vault &&
+    !(z.sleep > 0) &&
+    !(z.wakeBlend > 0) &&
+    !(z.down > 0) &&
+    z.climbState === 'ground' &&
+    (z.state === 'walk' || !!z.moveName);
+  const motion = z.motion || (z.motion = gaitState(z));
   // Never drag a foot down the side of a tall ledge or hold the old floor on landing.
-  const airborne=driven&&(z.y-z.floor>(motion.air?.015:.27));
-  if(motion.air&&!airborne)motion.landing=.24;
-  motion.air=airborne;
-  motion.landing=Math.max(0,(motion.landing||0)-dt);
-  beginTransition(z,r,driven,dt);
-  gatherStride(z,motion,dt);
-  if(driven){
-    if(!r.driven||motion.air){ if(!r.driven)r.mixer.stopAllAction(); motion.L.ready=motion.R.ready=false; motion.pelvis=0; motion.lastHeight=z.y; }
-    r.cur=z.moveName|| (motion.energy<.08?'idle':motion.run>.55?'run':motion.injury>.4?'limp':'walk');
-    gaitBody(z,r,motion,dt,time);
-  }else{
-  if(r.driven)r.cur=null;
-  B.ankleL.quaternion.identity();B.ankleR.quaternion.identity();
-  // ---------- clip selection + playback ----------
-  const want = zWantClip(z);
-  if (want !== r.cur && z.state !== 'dying') {
-    const next = zAction(r, want); const prev = r.cur ? zAction(r, r.cur) : null;
-    next.reset(); next.enabled = true; next.setEffectiveWeight(1); next.setEffectiveTimeScale(1); next.play();
-    if (next.getClip().userData.loop) next.time=(z.phase/TAU%1)*next.getClip().duration;
-    if (prev) next.crossFadeFrom(prev, want === 'crawl' ? 0.6 : want === 'attack' || want === 'crawl_attack' ? 0.12 : 0.25, false);
-    r.cur = want;
+  const airborne = driven && z.y - z.floor > (motion.air ? 0.015 : 0.27);
+  if (motion.air && !airborne) motion.landing = 0.24;
+  motion.air = airborne;
+  motion.landing = Math.max(0, (motion.landing || 0) - dt);
+  // A pounce has its own trajectory. Discard its speed before the first
+  // grounded step so that a stationary landing cannot produce a sprint.
+  if (r.mode === 'pounce' && driven) {
+    motion.speed = motion.run = motion.energy = motion.lean = 0;
+    motion.x = z.x;
+    motion.z = z.z;
+    motion.phase = 0.03;
   }
-  const act = r.cur ? zAction(r, r.cur) : null, dur = act ? act.getClip().duration : 1;
-  if (act) {
-    const c = r.cur, timed = c === 'attack' || c === 'crawl_attack' || c === 'slam' ? z.atkT : c === 'roar' ? (z.type === 'boss' ? clamp(z.roarT / 1.4, 0, 1) : null) : undefined;
-    if (timed !== undefined && timed !== null && z.state !== 'dying') { act.timeScale = 0; act.time = clamp(timed, 0, 0.999) * dur; }
-    else if (z.state === 'dying') act.timeScale = 0;
-    else if (r.cur === 'idle') act.timeScale = 1;
-    else { const rate = z.crawl ? 3.2 : PHASE_RATE[z.type] * (r.cur === 'walk_b' ? 0.85 : 1) * (0.92 + 0.16 * ((z.seed * 7.31) % 1)); act.timeScale = rate / (TAU / dur) * (z.crawl ? 1 : clamp((z.mv || 0) / Math.max(0.5, z.speed), 0.6, 1.25)) * (z.back ? -1 : 1); }
+  beginTransition(z, r, driven, dt);
+  gatherStride(z, motion, dt);
+  if (driven) {
+    if (!r.driven || motion.air) {
+      if (!r.driven) {
+        r.mixer.stopAllAction();
+        r.sampleValid = false;
+      }
+      motion.L.ready = motion.R.ready = false;
+      motion.pelvis = 0;
+      motion.lastHeight = z.y;
+    }
+    r.cur =
+      z.moveName ||
+      (motion.energy < 0.08 ? 'idle' : motion.run > 0.55 ? 'run' : motion.injury > 0.4 ? 'limp' : 'walk');
+    gaitBody(z, r, motion, dt, time);
+  } else {
+    if (r.driven) r.cur = null;
+    B.ankleL.quaternion.identity();
+    B.ankleR.quaternion.identity();
+    // ---------- clip selection + playback ----------
+    const want = zWantClip(z);
+    if (want !== r.cur && z.state !== 'dying') {
+      const next = zAction(r, want);
+      const prev = r.cur ? zAction(r, r.cur) : null;
+      next.reset();
+      next.enabled = true;
+      next.setEffectiveWeight(1);
+      next.setEffectiveTimeScale(1);
+      next.play();
+      if (next.getClip().userData.loop) next.time = ((z.phase / TAU) % 1) * next.getClip().duration;
+      if (prev)
+        next.crossFadeFrom(
+          prev,
+          want === 'crawl' ? 0.6 : want === 'attack' || want === 'crawl_attack' ? 0.12 : 0.25,
+          false,
+        );
+      r.cur = want;
+    }
+    const act = r.cur ? zAction(r, r.cur) : null,
+      dur = act ? act.getClip().duration : 1;
+    if (act) {
+      const c = r.cur,
+        timed =
+          c === 'attack' || c === 'crawl_attack' || c === 'slam'
+            ? z.atkT
+            : c === 'roar'
+              ? z.type === 'boss'
+                ? clamp(z.roarT / 1.4, 0, 1)
+                : null
+              : undefined;
+      if (z.labClip) {
+        act.timeScale = 0;
+        act.time = time % dur;
+      } else if (timed !== undefined && timed !== null && z.state !== 'dying') {
+        act.timeScale = 0;
+        act.time = clamp(timed, 0, 0.999) * dur;
+      } else if (z.state === 'dying') act.timeScale = 0;
+      else if (r.cur === 'idle') act.timeScale = 1;
+      else {
+        const rate = z.crawl
+          ? 3.2
+          : PHASE_RATE[z.type] * (r.cur === 'walk_b' ? 0.85 : 1) * (0.92 + 0.16 * ((z.seed * 7.31) % 1));
+        act.timeScale =
+          (rate / (TAU / dur)) *
+          (z.crawl ? 1 : clamp((z.mv || 0) / Math.max(0.5, z.speed), 0.6, 1.25)) *
+          (z.back ? -1 : 1);
+      }
+    }
+    // PropertyMixer may skip writing a constant track. Always restore the
+    // unlayered pose before a legacy sample to avoid accumulating offsets.
+    const bones = r.mesh.skeleton.bones;
+    if (z.state !== 'dying') {
+      if (r.sampleValid) {
+        for (let i = 0; i < bones.length; i++) bones[i].quaternion.copy(r.sampleQ[i]);
+        B.pelvis.position.copy(r.sampleP);
+      }
+      r.mixer.update(dt);
+      if (!r.sampleQ) {
+        r.sampleQ = bones.map(() => new THREE.Quaternion());
+        r.sampleP = new THREE.Vector3();
+      }
+      for (let i = 0; i < bones.length; i++) r.sampleQ[i].copy(bones[i].quaternion);
+      r.sampleP.copy(B.pelvis.position);
+      r.sampleValid = true;
+    }
+    if (act) z.gaitU = act.time / dur; // expose legacy clip phase for diagnostics
   }
-  r.mixer.update(dt);
-  if (act) z.gaitU = act.time / dur;   // expose legacy clip phase for diagnostics
-  }
-  r.driven=driven;
+  r.driven = driven;
   // ---------- procedural layers ----------
   const R = z.R;
   // body shape per breed (the mixer rewrites scale every update)
-  B.pelvis.scale.setScalar(1); B.spine.scale.setScalar(1); B.neck.scale.setScalar(1); B.shoulderL.scale.setScalar(1); B.shoulderR.scale.setScalar(1); B.elbowL.scale.setScalar(1); B.elbowR.scale.setScalar(1);
-  if (r.mz) { }
-  else if (z.type === 'brute') { B.pelvis.scale.set(1.28, 1, 1.28); B.spine.scale.set(1.18, 1, 1.18); B.neck.scale.set(0.78, 0.92, 0.78); B.shoulderL.scale.set(1.12, 1, 1.12); B.shoulderR.scale.set(1.12, 1, 1.12); }
-  else if (z.type === 'boss') { B.pelvis.scale.set(0.96, 1, 0.96); B.spine.scale.set(1.42, 1, 1.28); B.neck.scale.set(0.68, 0.82, 0.68); B.shoulderL.scale.set(1.32, 1.04, 1.25); B.shoulderR.scale.set(1.45, 1.08, 1.36); B.elbowR.scale.set(1.55, 1.18, 1.55); }
-  else if (z.type === 'runner') { B.pelvis.scale.set(0.82, 1.04, 0.82); B.spine.scale.set(0.78, 1.12, 0.84); B.neck.scale.set(1.05, 0.94, 1.05); B.shoulderL.scale.set(0.82, 1.14, 0.82); B.shoulderR.scale.set(0.82, 1.14, 0.82); B.elbowL.scale.set(0.78, 1.14, 0.78); B.elbowR.scale.set(0.78, 1.14, 0.78); }
+  B.pelvis.scale.setScalar(1);
+  B.spine.scale.setScalar(1);
+  B.neck.scale.setScalar(1);
+  B.shoulderL.scale.setScalar(1);
+  B.shoulderR.scale.setScalar(1);
+  B.elbowL.scale.setScalar(1);
+  B.elbowR.scale.setScalar(1);
+  if (r.mz) {
+  } else if (z.type === 'brute') {
+    B.pelvis.scale.set(1.28, 1, 1.28);
+    B.spine.scale.set(1.18, 1, 1.18);
+    B.neck.scale.set(0.78, 0.92, 0.78);
+    B.shoulderL.scale.set(1.12, 1, 1.12);
+    B.shoulderR.scale.set(1.12, 1, 1.12);
+  } else if (z.type === 'boss') {
+    B.pelvis.scale.set(0.96, 1, 0.96);
+    B.spine.scale.set(1.42, 1, 1.28);
+    B.neck.scale.set(0.68, 0.82, 0.68);
+    B.shoulderL.scale.set(1.32, 1.04, 1.25);
+    B.shoulderR.scale.set(1.45, 1.08, 1.36);
+    B.elbowR.scale.set(1.55, 1.18, 1.55);
+  } else if (z.type === 'runner') {
+    B.pelvis.scale.set(0.82, 1.04, 0.82);
+    B.spine.scale.set(0.78, 1.12, 0.84);
+    B.neck.scale.set(1.05, 0.94, 1.05);
+    B.shoulderL.scale.set(0.82, 1.14, 0.82);
+    B.shoulderR.scale.set(0.82, 1.14, 0.82);
+    B.elbowL.scale.set(0.78, 1.14, 0.78);
+    B.elbowR.scale.set(0.78, 1.14, 0.78);
+  }
   const dying = z.state === 'dying';
   r.procW = dying ? Math.min(1, r.procW + dt / 0.22) : Math.max(0, r.procW - dt / 0.3);
   if (dt === 0 && dying) r.procW = Math.max(r.procW, 0.001);
@@ -262,55 +363,88 @@ function poseZombieRig(z, dt, time) {
     addRot(B.spine, R.t - z.flinch * 0.2 + 0.3 * legs, R.y, 0);
     addRot(B.jaw, z.jaw * 0.45, 0, 0);
     if (driven) {
-      B.pelvis.position.y-=.08*legs;
+      B.pelvis.position.y -= 0.08 * legs;
     } else {
-    if (legs > 0) { addRot(B.kneeL, 0.9 * legs, 0, 0); addRot(B.kneeR, 0.7 * legs, 0, 0); addRot(B.hipL, -0.5 * legs, 0, 0); addRot(B.hipR, -0.4 * legs, 0, 0); B.pelvis.position.y -= 0.12 * legs; }
-    if (z.type === 'runner') { addRot(B.spine, 0.3, 0, 0); addRot(B.neck, -0.22, 0, 0); }   // hunched, head up to keep the gaze level
-    if (z.type === 'walker' && !z.crawl) addRot(B.neck, 0, 0, Math.sin(time * 2.1 + z.seed) * 0.08);
-    if (z.type === 'brute') { addRot(B.shoulderL, 0, 0, 0.16); addRot(B.shoulderR, 0, 0, -0.16); }   // arms in closer to the body under the gear
-    zLife(z, r, dt, time);
+      if (legs > 0) {
+        addRot(B.kneeL, 0.9 * legs, 0, 0);
+        addRot(B.kneeR, 0.7 * legs, 0, 0);
+        addRot(B.hipL, -0.5 * legs, 0, 0);
+        addRot(B.hipR, -0.4 * legs, 0, 0);
+        B.pelvis.position.y -= 0.12 * legs;
+      }
+      if (z.type === 'runner') {
+        addRot(B.spine, 0.3, 0, 0);
+        addRot(B.neck, -0.22, 0, 0);
+      } // hunched, head up to keep the gaze level
+      if (z.type === 'walker' && !z.crawl) addRot(B.neck, 0, 0, Math.sin(time * 2.1 + z.seed) * 0.08);
+      if (z.type === 'brute') {
+        addRot(B.shoulderL, 0, 0, 0.16);
+        addRot(B.shoulderR, 0, 0, -0.16);
+      } // arms in closer to the body under the gear
+      zLife(z, r, dt, time);
     }
-    if(!z.labClip)zStride(z,B,dt,time);
-    if (z.moveName && !dying) zStrikePose(z,B);
-    if(motion.air) dropLegs(z,r,motion);
-    else if(driven)solveSupport(z,r,motion,dt);
-    else if(z.vault||z.climbState==='climb')climbContacts(z,r);
-    else if(z.down>0&&!z.crawl)collapsedPose(z,r);
+    if (!z.labClip) zStride(z, B, dt, time);
+    if (z.moveName && !dying) zStrikePose(z, B);
+    if (motion.air) dropLegs(r);
+    else if (driven) solveSupport(z, r, motion, dt);
+    else if (z.vault || z.climbState === 'climb') climbContacts(z, r);
+    else if (z.down > 0 && !z.crawl) collapsedPose(z, r);
   }
   if (w > 0) {
     // physics-driven death pose (pins, crumples, falls) takes over from the clip
-    blendRot(B.pelvis, w, P.pelRx, P.twist, 0); B.pelvis.position.x *= 1 - w; B.pelvis.position.z *= 1 - w; B.pelvis.position.y = lerp(B.pelvis.position.y, P.hipY + (r.mz ? r.mz.hipD * clamp(P.hipY / 0.95, 0, 1) : 0), w);
+    blendRot(B.pelvis, w, P.pelRx, P.twist, 0);
+    B.pelvis.position.x *= 1 - w;
+    B.pelvis.position.z *= 1 - w;
+    B.pelvis.position.y = lerp(
+      B.pelvis.position.y,
+      P.hipY + (r.mz ? r.mz.hipD * clamp(P.hipY / 0.95, 0, 1) : 0),
+      w,
+    );
     blendRot(B.spine, w, P.lean, -P.twist * 1.5 + P.torYaw, P.spRz);
-    blendRot(B.neck, w, P.headRx, 0, P.roll); blendRot(B.jaw, w, P.jaw, 0, 0);
-    blendRot(B.shoulderL, w, P.shL, 0, -P.spread); blendRot(B.shoulderR, w, P.shR, 0, P.spread);
-    blendRot(B.elbowL, w, P.elL, 0, 0); blendRot(B.elbowR, w, P.elR, 0, 0);
-    blendRot(B.hipL, w, P.hipLa, 0, 0.03); blendRot(B.hipR, w, P.hipRa, 0, -0.03);
-    blendRot(B.kneeL, w, P.knLa, 0, 0); blendRot(B.kneeR, w, P.knRa, 0, 0);
+    blendRot(B.neck, w, P.headRx, 0, P.roll);
+    blendRot(B.jaw, w, P.jaw, 0, 0);
+    blendRot(B.shoulderL, w, P.shL, 0, -P.spread);
+    blendRot(B.shoulderR, w, P.shR, 0, P.spread);
+    blendRot(B.elbowL, w, P.elL, 0, 0);
+    blendRot(B.elbowR, w, P.elR, 0, 0);
+    blendRot(B.hipL, w, P.hipLa, 0, 0.03);
+    blendRot(B.hipR, w, P.hipRa, 0, -0.03);
+    blendRot(B.kneeL, w, P.knLa, 0, 0);
+    blendRot(B.kneeR, w, P.knRa, 0, 0);
   }
-  decayTransition(r,dt);
+  decayTransition(r, dt);
   // ---------- root transform ----------
   const m = r.mesh;
-  m.position.set(z.x, z.y - (z.sink || 0), z.z); m.rotation.set(P.rootRx, z.yaw, P.rootRz, 'YXZ'); m.scale.setScalar(z.scale);
-  for (const o of r.nodes) o.updateMatrix();   // same result as the renderer's auto-update, done once here
-  m.updateMatrixWorld(true); r.poseN++;
+  m.position.set(z.x, z.y - (z.sink || 0), z.z);
+  m.rotation.set(P.rootRx, z.yaw, P.rootRz, 'YXZ');
+  m.scale.setScalar(z.scale);
+  for (const o of r.nodes) o.updateMatrix(); // same result as the renderer's auto-update, done once here
+  m.updateMatrixWorld(true);
+  r.poseN++;
   // ---------- hit volumes from the skeleton ----------
   const hs = z.type === 'boss' ? 0.85 : 1;
   const nq = r.mz && r.mz.nq.head ? r.mz.nq : null;
   if (nq) {
     M4.pt(B.neck.matrixWorld.elements, nq.head[0], nq.head[1], nq.head[2], z.head);
-    M4.pt(B.pelvis.matrixWorld.elements, 0, 0, 0, z.a); M4.pt(B.spine.matrixWorld.elements, nq.chest[0], nq.chest[1], nq.chest[2], z.b);
+    M4.pt(B.pelvis.matrixWorld.elements, 0, 0, 0, z.a);
+    M4.pt(B.spine.matrixWorld.elements, nq.chest[0], nq.chest[1], nq.chest[2], z.b);
     M4.pt(B.spine.matrixWorld.elements, nq.core[0], nq.core[1], nq.core[2], z.core);
   } else {
-  M4.pt(B.neck.matrixWorld.elements, 0, 0.155 * (z.type === 'boss' ? 1 : hs), 0.01, z.head);
-  M4.pt(B.pelvis.matrixWorld.elements, 0, 0, 0, z.a); M4.pt(B.spine.matrixWorld.elements, 0, 0.5, 0, z.b);
-  M4.pt(B.spine.matrixWorld.elements, 0, 0.32, 0.14, z.core);
+    M4.pt(B.neck.matrixWorld.elements, 0, 0.155 * (z.type === 'boss' ? 1 : hs), 0.01, z.head);
+    M4.pt(B.pelvis.matrixWorld.elements, 0, 0, 0, z.a);
+    M4.pt(B.spine.matrixWorld.elements, 0, 0.5, 0, z.b);
+    M4.pt(B.spine.matrixWorld.elements, 0, 0.32, 0.14, z.core);
   }
   const fy = nq ? nq.foot[1] : -0.42;
-  M4.pt(B.hipL.matrixWorld.elements, 0, 0, 0, z.hipL); M4.pt(B.kneeL.matrixWorld.elements, 0, 0, 0, z.knL); M4.pt(B.kneeL.matrixWorld.elements, 0, fy, 0, z.ftL);
-  M4.pt(B.hipR.matrixWorld.elements, 0, 0, 0, z.hipR); M4.pt(B.kneeR.matrixWorld.elements, 0, 0, 0, z.knR); M4.pt(B.kneeR.matrixWorld.elements, 0, fy, 0, z.ftR);
-  if(driven){
-    M4.pt(B.ankleL.matrixWorld.elements,0,-r.shoes.L.depth,0,z.ftL);
-    M4.pt(B.ankleR.matrixWorld.elements,0,-r.shoes.R.depth,0,z.ftR);
+  M4.pt(B.hipL.matrixWorld.elements, 0, 0, 0, z.hipL);
+  M4.pt(B.kneeL.matrixWorld.elements, 0, 0, 0, z.knL);
+  M4.pt(B.kneeL.matrixWorld.elements, 0, fy, 0, z.ftL);
+  M4.pt(B.hipR.matrixWorld.elements, 0, 0, 0, z.hipR);
+  M4.pt(B.kneeR.matrixWorld.elements, 0, 0, 0, z.knR);
+  M4.pt(B.kneeR.matrixWorld.elements, 0, fy, 0, z.ftR);
+  if (driven) {
+    M4.pt(B.ankleL.matrixWorld.elements, 0, -r.shoes.L.depth, 0, z.ftL);
+    M4.pt(B.ankleR.matrixWorld.elements, 0, -r.shoes.R.depth, 0, z.ftR);
   }
   return r;
 }

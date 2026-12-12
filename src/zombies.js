@@ -62,7 +62,7 @@ function spawnZombie(type, x, z, wave) {
   const dmgK = type === 'boss' ? 1 + Math.max(0, GAME.bossCount - 1) * 0.15 : 1 + Math.min(0.9, Math.max(0, wave - 1) * 0.035);
   const zz = {
     type, T, x, y: 0, z, yaw: Math.atan2(-x, -z), hp, maxHp: hp, speed: rand(T.speed[0], T.speed[1]) * (1 + Math.min(0.5, wave * 0.022)), dmgK, elite: false, eyes: null, scale: T.scale * rand(0.95, 1.06),
-    vaultCd: 0, bendL: 0, bendR: 0, lame: 0, sweep: V0(), moveName: null, down: 0, fury: 0, phase: Math.random() * TAU, state: 'walk', atkT: 0, atkCd: 0.5, flinch: 0, flash: 0, burn: 0, dieT: 0, dead: false,
+    vaultCd: 0, lame: 0, sweep: V0(), moveName: null, down: 0, fury: 0, phase: Math.random() * TAU, state: 'walk', atkT: 0, atkCd: 0.5, flinch: 0, flash: 0, burn: 0, dieT: 0, dead: false,
     skin: pick(SKINS), ...(() => { const o = pick(OUTFITS[type]); return { cloth: o[0], pants: o[1] }; })(), hair: pick(HAIRS), seed: Math.random() * 100, side: Math.random() < 0.5 ? -1 : 1,
     bare: false, sleeve: Math.random() < 0.55, headVar: pick(['a', 'a', 'b', 'b', 'c', 'd']), top: 'shirt', gait: 'walk', idleClip: Math.random() < 0.5 ? 'idle' : 'idle_b',
     look: 0, lookP: 0, twT: rand(2, 8), breath: rand(0.8, 1.3),
@@ -496,7 +496,7 @@ function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
 
   const spdNow = Math.hypot(z.mvx, z.mvz);
 
-  z.back = facing && spdNow > 0.1 && (z.mvx * Math.sin(z.yaw) + z.mvz * Math.cos(z.yaw)) < -0.3 * spdNow;   // backing off: the rig plays the walk in reverse
+  z.back = facing && spdNow > 0.1 && (z.mvx * Math.sin(z.yaw) + z.mvz * Math.cos(z.yaw)) < -0.3 * spdNow;   // legacy clip direction
   if (z.moveName) zDrive(z,dt);
   z.x += (z.mvx + z.vx) * dt; z.z += (z.mvz + z.vz) * dt; z.vx *= Math.max(0, 1 - 6 * dt); z.vz *= Math.max(0, 1 - 6 * dt);
   for (const o of zombieCandidates(z.x - 2.2, z.x + 2.2, z.z - 2.2, z.z + 2.2)) { if (o === z || o.dead || o.state === 'drop') continue; const sx = z.x - o.x, sz = z.z - o.z, d2 = sx * sx + sz * sz, R = 0.55 * (z.scale + o.scale); if (d2 < R * R && d2 > 1e-6) { const d = Math.sqrt(d2), k = (R - d) / d * (z.tok === o.tok ? 0.5 : z.tok ? 0.2 : 0.8); z.x += sx * k; z.z += sz * k; } }
@@ -777,7 +777,17 @@ function updateClimber(z, dt, P) {
         z.pounceHit=true;P.hurt(z.T.dmg*z.dmgK*1.3,z.x,z.z);
       }
     }
+    // Shed forward velocity at the same body boundary used by ground motion.
+    // Otherwise overlapping the player would eject the climber in a single frame.
+    if(z.y-P.y<1.1&&z.dvy<0){
+      const dx=z.x-P.x,dz=z.z-P.z,d=Math.hypot(dx,dz),skin=.4+.3*z.scale;
+      if(d<skin&&d>.001){
+        z.x=P.x+dx*skin/d;z.z=P.z+dz*skin/d;
+        z.dvx=z.dvz=0;
+      }
+    }
     if (z.y <= floor+.02 && z.pounceT > 0.15) {
+      if(z.motion)z.motion.landing=.24;
       z.y = floor; z.climbState = 'ground'; z.mvx = z.dvx * 0.4; z.mvz = z.dvz * 0.4; z.sp = Math.hypot(z.mvx, z.mvz); z.lastX = z.x; z.lastZ = z.z; z.climbCd = rand(5, 9); shakeNear(z, 0.15);
       burst(z.x, 0.2, z.z, 20, [0.35, 0.3, 0.15], 5, 0.35, 0.08, 6, 1.4);
       z.atkCd=.8;

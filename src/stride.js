@@ -49,9 +49,9 @@ function zMantle(z, p, dt, d) {
       rayWorld(x, top + 0.05, y, 0, 1, 0, 1.95) === null &&
       rayWorld(z.x, z.y + 1.4, z.z, 0, 1, 0, top - z.y + 0.45) === null
     ) {
-      const lip=rayWorld(z.x,top-.04,z.z,dx,0,dz,1.2);
-      if(lip===null||lip>.7*z.scale)return false;
-      z.vault = { t: 0, dx, dz, from: z.y, top, x:z.x+dx*(lip+.06),z:z.z+dz*(lip+.06) };
+      const lip = rayWorld(z.x, top - 0.04, z.z, dx, 0, dz, 1.2);
+      if (lip === null || lip > 0.7 * z.scale) return false;
+      z.vault = { t: 0, dx, dz, from: z.y, top, x: z.x + dx * (lip + 0.06), z: z.z + dz * (lip + 0.06) };
       z.sp = z.mvx = z.mvz = 0;
     }
   }
@@ -70,8 +70,9 @@ function zMantle(z, p, dt, d) {
   z.x += v.dx * move;
   z.z += v.dz * move;
   pushOutCircle(z, 0.32 * z.scale);
-  z.mv=Math.hypot(z.x-z.lastX,z.z-z.lastZ)/Math.max(.001,dt);
-  z.lastX=z.x;z.lastZ=z.z;
+  z.mv = Math.hypot(z.x - z.lastX, z.z - z.lastZ) / Math.max(0.001, dt);
+  z.lastX = z.x;
+  z.lastZ = z.z;
   if (v.t >= 1) {
     z.vault = null;
     z.stuckT = 0;
@@ -127,5 +128,4 @@ function zStride(z, B, dt, time) {
     addRot(B.spine, 0, tilt * 0.15 * z.side * moving, 0.1 * beat * moving);
     return;
   }
-
 }

@@ -1,101 +1,267 @@
 // Run from the game root. OLD_BUILD points to an earlier game.js and index.html.
 // Earlier builds get the same lab entry, forced-clip selector and terrain callback.
-const fs=require('fs'),path=require('path'),{chromium}=require('playwright');
-const [dir,mode='metrics',...names]=process.argv.slice(2);
-const scenes={
- walk:{},run:{breed:'runner',speed:4.8},front:{view:'front'},rear:{view:'rear'},start:{demo:'Start / stop'},turn:{demo:'Turn 180',view:'side'},turn90:{demo:'Turn 90',view:'top'},
- stairs:{floor:'Stairs'},slope:{floor:'Slope'},rough:{floor:'Uneven'},injured:{demo:'Injured'},crowd:{demo:'Pack 8',view:'front',radius:6.8},block:{demo:'Blocked',floor:'Wall'},vault:{demo:'Traverse',floor:'Barrier'},climb:{demo:'Climb',floor:'Wall',breed:'climber',dir:180,radius:8},recover:{demo:'Recovery'},attack:{demo:'Attack'},car:{demo:'Traverse',floor:'Vehicle'},blend:{demo:'Walk / run'},crawl:{demo:'Crawl'}
+const fs = require('fs'),
+  path = require('path'),
+  { chromium } = require('playwright');
+const [dir, mode = 'metrics', ...names] = process.argv.slice(2);
+const scenes = {
+  idle: { speed: 0 },
+  turn45: { demo: 'Turn 45' },
+  curb: { floor: 'Curb' },
+  walk: {},
+  run: { breed: 'runner', speed: 4.8 },
+  front: { view: 'front' },
+  rear: { view: 'rear' },
+  start: { demo: 'Start / stop' },
+  turn: { demo: 'Turn 180', view: 'side' },
+  turn90: { demo: 'Turn 90', view: 'top' },
+  stairs: { floor: 'Stairs' },
+  slope: { floor: 'Slope' },
+  rough: { floor: 'Uneven' },
+  injured: { demo: 'Injured' },
+  crowd: { demo: 'Pack 8', view: 'front', radius: 6.8 },
+  block: { demo: 'Blocked', floor: 'Wall' },
+  vault: { demo: 'Traverse', floor: 'Barrier' },
+  climb: { demo: 'Climb', floor: 'Wall', breed: 'climber', dir: 180, radius: 8 },
+  recover: { demo: 'Recovery' },
+  attack: { demo: 'Attack' },
+  car: { demo: 'Traverse', floor: 'Vehicle' },
+  blend: { demo: 'Walk / run' },
+  crawl: { demo: 'Crawl' },
 };
-(async()=>{
-const b=await chromium.launch({channel:'chrome',args:['--enable-gpu','--ignore-gpu-blocklist']});
-try{
- const p=await b.newPage({viewport:{width:960,height:540}});
- const errors=[];p.on('pageerror',e=>{errors.push(e);console.log(String(e.stack).slice(0,800))});
- p.on('console',m=>{if(['warning','error'].includes(m.type()))console.log(m.text().slice(0,140))});
- await p.route('**/*',r=>{
-  const u=new URL(r.request().url());let file=path.resolve('.'+u.pathname);
-  if(u.hostname!=='localhost'||!file.startsWith(process.cwd()+path.sep)||!fs.existsSync(file))return r.fulfill({status:404});
-  if(process.env.OLD_BUILD&&['/index.html','/game.js'].includes(u.pathname)){
-    file=path.resolve(process.env.OLD_BUILD,'.'+u.pathname);
-    if(u.pathname==='/game.js'){
-      const body=fs.readFileSync(file,'utf8')
-       .replace('function groundAt(x, z, y, rad) {','$& if(WORLD.labGround)return WORLD.labGround(x,z,y);')
-       .replace('function zWantClip(z) {','$& if(z.labClip)return z.labClip;')
-       .replace(/\nboot\(\);\s*$/, '\n'+fs.readFileSync('src/lab-entry.js','utf8')+'\nawait launchAnimLab();');
-      return r.fulfill({body,contentType:'text/javascript'});
+(async () => {
+  const b = await chromium.launch({ channel: 'chrome', args: ['--enable-gpu', '--ignore-gpu-blocklist'] });
+  try {
+    const p = await b.newPage({ viewport: { width: 960, height: 540 } });
+    const errors = [];
+    p.on('pageerror', (e) => {
+      errors.push(e);
+      console.log(String(e.stack).slice(0, 800));
+    });
+    p.on('console', (m) => {
+      if (['warning', 'error'].includes(m.type())) console.log(m.text().slice(0, 140));
+    });
+    await p.route('**/*', (r) => {
+      const u = new URL(r.request().url());
+      let file = path.resolve('.' + u.pathname);
+      if (u.hostname !== 'localhost' || !file.startsWith(process.cwd() + path.sep) || !fs.existsSync(file))
+        return r.fulfill({ status: 404 });
+      if (process.env.OLD_BUILD && ['/index.html', '/game.js'].includes(u.pathname)) {
+        file = path.resolve(process.env.OLD_BUILD, '.' + u.pathname);
+        if (u.pathname === '/game.js') {
+          const body = fs
+            .readFileSync(file, 'utf8')
+            .replace('function groundAt(x, z, y, rad) {', '$& if(WORLD.labGround)return WORLD.labGround(x,z,y);')
+            .replace('function zWantClip(z) {', '$& if(z.labClip)return z.labClip;')
+            .replace(
+              /\nboot\(\);\s*$/,
+              '\n' + fs.readFileSync('src/lab-entry.js', 'utf8') + '\nawait launchAnimLab();',
+            );
+          return r.fulfill({ body, contentType: 'text/javascript' });
+        }
+      }
+      return r.fulfill({ path: file });
+    });
+    if (mode !== 'live')
+      await p.addInitScript(() => {
+        window.__NQ_CAPTURE = 1;
+        window.__NQ_CAPTURE_DPR = 1;
+      });
+    await p.goto('http://localhost/index.html?animlab=1&gpu=' + (process.env.API || 'webgpu'));
+    await p.waitForFunction(() => window.lab?.getActor !== undefined, null, { timeout: 35000 });
+    fs.mkdirSync(dir, { recursive: true });
+    console.log(await p.evaluate(() => [NQ.backend(), lab.getActor().rig.key]));
+    await p.evaluate(() => {
+      const V = NQ.THREE.Vector3,
+        pt = new V();
+      window.sampleMotion = () => {
+        const z = lab.getActor(),
+          r = z.rig,
+          B = r.B,
+          m = r.mesh,
+          g = m.geometry,
+          attr = g.attributes.position;
+        if (!r.probes) {
+          r.probes = ['L', 'R'].map((k, i) => {
+            const indices = [];
+            for (let j = 0; j < attr.count; j++)
+              if (attr.getX(j) > 0 === !!i && attr.getY(j) < 0.03) indices.push(j);
+            if (!indices.length) throw Error('missing shoe samples');
+            return indices;
+          });
+        }
+        let feet = r.probes.map((indices, i) => {
+          let x = 0,
+            y = Infinity,
+            a = 0,
+            surface = Infinity;
+          for (const j of indices) {
+            pt.fromBufferAttribute(attr, j);
+            m.applyBoneTransform(j, pt);
+            pt.applyMatrix4(m.matrixWorld);
+            x += pt.x;
+            a += pt.z;
+            y = Math.min(y, pt.y);
+            surface = Math.min(surface, pt.y - window.motionFloor(pt.x, pt.z, z.y));
+          }
+          x /= indices.length;
+          a /= indices.length;
+          const side = i ? 'R' : 'L',
+            leg = z.motion?.[side],
+            knee = B['knee' + side],
+            hip = B['hip' + side];
+          const pos = (b) => new V().setFromMatrixPosition(b.matrixWorld);
+          const ankle = B['ankle' + side],
+            len = ankle ? pos(knee).distanceTo(pos(ankle)) / ankle.position.length() : z.scale;
+          const stretch = Math.max(len, pos(knee).distanceTo(pos(hip)) / knee.position.length());
+          return [
+            x,
+            y,
+            a,
+            y - window.motionFloor(x, a, z.y),
+            +!!leg?.locked,
+            stretch / z.scale,
+            ...pos(knee).toArray(),
+            surface,
+          ];
+        });
+        let gap = 100;
+        for (const a of NQ.ZOMBIES)
+          for (const b of NQ.ZOMBIES)
+            if (a !== b) gap = Math.min(gap, Math.hypot(a.x - b.x, a.z - b.z) - 0.32 * (a.scale + b.scale));
+        return {
+          t: lab.time,
+          x: z.x,
+          y: z.y,
+          z: z.z,
+          v: z.mv,
+          want: z.request,
+          yaw: z.yaw,
+          u: z.gaitU,
+          step: z.motion?.stride * z.scale || null,
+          mode: r.mode,
+          feet,
+          gap,
+          hip: z.a.slice(),
+          head: z.head.slice(),
+          state: z.climbState,
+          vault: z.vault?.t,
+          clip: r.cur,
+        };
+      };
+      window.motionFloor = lab.floorAt;
+    });
+    if (mode === 'live') {
+      await p.setViewportSize({ width: 1440, height: 900 });
+      await p.selectOption('#breed', 'runner');
+      await p.selectOption('#demo', 'Turn 90');
+      await p.check('#targets');
+      await p.check('#trail');
+      await p.selectOption('#rate', '0.5');
+      await p.click('#reset');
+      await p.waitForFunction(() => lab.count >= 78);
+      await p.click('#play');
+      const f = await p.evaluate(() => lab.count);
+      await p.click('#step');
+      const next = await p.evaluate(() => lab.count);
+      if (next !== f + 1) throw Error('Frame step failed');
+      await p.waitForFunction(() => lab.paused);
+      await p.screenshot({ path: path.join(dir, 'live.png') });
+      await p.click('#play');
+      await p.waitForFunction((n) => lab.count > n, next);
+      console.log('Live loop, pause, step and resume passed');
+      if (errors.length) throw errors[0];
+      return;
     }
+    if (mode === 'ui') {
+      await p.screenshot({ path: path.join(dir, 'lab.png') });
+      for (const s of ['Turn 90', 'Walk / run', 'Traverse', 'Climb', 'Pack 8', 'Crowd 200']) {
+        await p.selectOption('#demo', s);
+        await p.click('#step');
+        await p.evaluate(() => lab.draw());
+      }
+      console.log('UI', await p.evaluate(() => NQ.ZOMBIES.length));
+      const audit = await p.evaluate(() => {
+        const items = (id) => Array.from(document.querySelector(id).options, (o) => o.value);
+        const breeds = items('#breed'),
+          clips = items('#clip');
+        for (const breed of breeds)
+          for (const clip of clips) {
+            lab.reset({ breed, clip, demo: 'Travel', floor: 'Grid', speed: 2, dir: 0 });
+            for (let i = 0; i < 32; i++) lab.tick();
+            const z = lab.getActor();
+            if (z.rig.mesh.skeleton.bones.some((b) => !b.matrixWorld.elements.every(Number.isFinite)))
+              throw Error('Invalid pose ' + breed + ' ' + clip);
+          }
+        return { breeds, clips };
+      });
+      console.log(audit);
+      fs.writeFileSync(path.join(dir, 'matrix.json'), JSON.stringify(audit));
+      await p.setViewportSize({ width: 1440, height: 900 });
+      await p.evaluate(() => {
+        lab.reset({ demo: 'Turn 90', clip: 'Controller', breed: 'runner', speed: 4.8, view: 'side', radius: 3.6 });
+        for (let i = 0; i < 97; i++) lab.tick();
+        document.getElementById('targets').checked = true;
+        document.getElementById('trail').checked = true;
+        lab.draw();
+      });
+      await p.evaluate(
+        () =>
+          new Promise((done) =>
+            requestAnimationFrame(() => {
+              lab.draw();
+              requestAnimationFrame(() => done(true));
+            }),
+          ),
+      );
+      await p.screenshot({ path: path.join(dir, 'review.png') });
+    }
+    for (const name of names.length ? names : mode === 'ui' ? [] : Object.keys(scenes)) {
+      const opt = {
+        breed: 'walker',
+        demo: 'Travel',
+        view: 'side',
+        floor: 'Grid',
+        speed: 1.5,
+        dir: 0,
+        ...scenes[name],
+      };
+      const folder = path.join(dir, name);
+      fs.mkdirSync(folder, { recursive: true });
+      const samples = await p.evaluate((o) => {
+        lab.reset(o);
+        const out = [];
+        for (let i = 0; i < 300; i++) {
+          lab.tick();
+          out.push(sampleMotion());
+        }
+        return out;
+      }, opt);
+      fs.writeFileSync(
+        path.join(folder, 'trace.json'),
+        JSON.stringify(samples, (k, v) => (typeof v === 'number' ? +v.toFixed(6) : v)),
+      );
+      if (['movie', 'sheet'].includes(mode)) {
+        await p.evaluate((o) => lab.reset(o), opt);
+        const inc = mode === 'sheet' ? 10 : 2;
+        for (let t = 0; t < 240; t += inc) {
+          const data = await p.evaluate(
+            ([inc, name]) => {
+              for (let i = 0; i < inc; i++) lab.tick();
+              if (name === 'climb') lab.pan.y = 1.15;
+              if (name === 'crowd') lab.pan.y = 0.4;
+              lab.draw();
+              return document.getElementById('gl').toDataURL('image/jpeg', 0.955).split(',')[1];
+            },
+            [inc, name],
+          );
+          fs.writeFileSync(path.join(folder, t / inc + '.jpg'), Buffer.from(data, 'base64'));
+        }
+      }
+      console.log(name, samples.at(-1).z, samples.at(-1).feet[0].slice(0, 4));
+    }
+    if (errors.length) throw errors[0];
+  } finally {
+    await b.close();
   }
-  return r.fulfill({path:file});
- });
- await p.addInitScript(()=>{window.__NQ_CAPTURE=1;window.__NQ_CAPTURE_DPR=1});
- await p.goto('http://localhost/index.html?animlab=1&gpu='+(process.env.API||'webgpu'));
- await p.waitForFunction(()=>window.lab?.getActor!==undefined,null,{timeout:35000});
- fs.mkdirSync(dir,{recursive:true});
- console.log(await p.evaluate(()=>[NQ.backend(),lab.getActor().rig.key]));
- await p.evaluate(()=>{
-   const V=NQ.THREE.Vector3,pt=new V();
-   window.sampleMotion=()=>{
-     const z=lab.getActor(),r=z.rig,B=r.B,m=r.mesh,g=m.geometry,attr=g.attributes.position;
-     if(!r.probes){
-       r.probes=['L','R'].map((k,i)=>{
-         const indices=[];
-         for(let j=0;j<attr.count;j++)if((attr.getX(j)>0)===!!i&&attr.getY(j)<.03)indices.push(j);
-         if(!indices.length)throw Error('missing shoe samples');
-         return indices;
-       })
-     }
-     let feet=r.probes.map((indices,i)=>{
-       let x=0,y=Infinity,a=0;
-       for(const j of indices){
-        pt.fromBufferAttribute(attr,j);m.applyBoneTransform(j,pt);pt.applyMatrix4(m.matrixWorld);
-        x+=pt.x;a+=pt.z;y=Math.min(y,pt.y);
-       }
-       x/=indices.length;a/=indices.length;
-       const side=i?'R':'L',leg=z.motion?.[side],knee=B['knee'+side],hip=B['hip'+side];
-       const pos=b=>new V().setFromMatrixPosition(b.matrixWorld);
-       const ankle=B['ankle'+side],len=ankle?pos(knee).distanceTo(pos(ankle))/ankle.position.length():z.scale;
-       const stretch=Math.max(len,pos(knee).distanceTo(pos(hip))/knee.position.length());
-       return [x,y,a,y-window.motionFloor(x,a,z.y),+!!leg?.locked,stretch/z.scale,...pos(knee).toArray()];
-     });
-     let gap=100;
-     for(const a of NQ.ZOMBIES)for(const b of NQ.ZOMBIES)if(a!==b)gap=Math.min(gap,Math.hypot(a.x-b.x,a.z-b.z)-.32*(a.scale+b.scale));
-     return {t:lab.time,x:z.x,y:z.y,z:z.z,v:z.mv,want:z.request,yaw:z.yaw,u:z.gaitU,feet,gap,hip:z.a.slice(),head:z.head.slice(),state:z.climbState,vault:z.vault?.t,clip:r.cur};
-   };
-   window.motionFloor=lab.floorAt;
- });
- if(mode==='ui'){
-   await p.screenshot({path:path.join(dir,'lab.png')});
-   for(const s of ['Turn 90','Walk / run','Traverse','Climb','Pack 8','Crowd 200']){
-     await p.selectOption('#demo',s);await p.click('#step');await p.evaluate(()=>lab.draw());
-   }
-   console.log('UI',await p.evaluate(()=>NQ.ZOMBIES.length));
- }
- for(const name of names.length?names:mode==='ui'?[]:Object.keys(scenes)){
-   const opt={breed:'walker',demo:'Travel',view:'side',floor:'Grid',speed:1.5,dir:0,...scenes[name]};
-   const folder=path.join(dir,name);fs.mkdirSync(folder,{recursive:true});
-   const samples=await p.evaluate(o=>{
-     lab.reset(o);
-     const out=[];
-     for(let i=0;i<300;i++){lab.tick();out.push(sampleMotion())}
-     return out;
-   },opt);
-   fs.writeFileSync(path.join(folder,'trace.json'),JSON.stringify(samples,(k,v)=>typeof v==='number'?+v.toFixed(6):v));
-   if(['movie','sheet'].includes(mode)){
-     await p.evaluate(o=>lab.reset(o),opt);
-     const inc=mode==='sheet'?10:2;
-     for(let t=0;t<240;t+=inc){
-       const data=await p.evaluate(([inc,name])=>{
-         for(let i=0;i<inc;i++)lab.tick();
-         if(name==='climb') lab.pan.y=1.15;
-         if(name==='crowd') lab.pan.y=.4;
-         lab.draw();
-         return document.getElementById('gl').toDataURL('image/jpeg',.955).split(',')[1];
-       },[inc,name]);
-       fs.writeFileSync(path.join(folder,t/inc+'.jpg'),Buffer.from(data,'base64'));
-     }
-   }
-   console.log(name,samples.at(-1).z,samples.at(-1).feet[0].slice(0,4));
- }
- if(errors.length)throw errors[0];
-}finally{await b.close()}
 })();
