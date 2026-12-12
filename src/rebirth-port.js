@@ -287,7 +287,12 @@ function portCrane(C, cz, parked) {
       if (!(i % 3)) box(x, 28.092, cz, 0.277, 0.31, 5.419, metal, 4);
     }
     box(264.87, 29.813, bz, 0.268, 0.532, 0.268, NEON.red, 24, 1.934);
+    box(264.636, 28.27, bz, .412, 2.26, .74, accent, 8);
+    box(263.76, 26.81, bz, 1.283, .216, .308, PORT_ORANGE, 4, .91);
   }
+  // End ties on the trolley runway and two visible buffer stops.
+  for(const h of [27.207,29.313])box(264.612,h,cz,.516,.477,5.84,accent,8);
+  for(const d of [-1,1])box(264.107,27.48,cz+d*2.52,.54,.664,.648,black,4);
   box(222.2, 40.58, cz, 1.239, 0.884, 6.134, accent, 8);
   cylinder(222.2, 41.24, cz, 0.414, 0.511, NEON.red, 24, 2.543);
   box(206.285, 29.981, cz, 7.031, 4.933, 6.827, white, 8);
@@ -375,6 +380,10 @@ function portVessel(C) {
     for (const s of [-1, 1]) {
       const a = [226.967, 0.059, z + s * 2.85], b = [233.3, deck, z + s * 2.85];
       portRail(g, a, b, 1.403); bar(a, b, 0.233, yellow);
+      for(let i=0;i<3;i++){
+        const t=(i+.5)/3;
+        box(a[0]+6.333*t,1.487+.301*t,a[2],1.936,.068,.082,[1,.534,.104],4,1.15,0,0,.0475);
+      }
       C.solid(226.961, 233.31, 0, 1.93, a[2] - 0.107, a[2] + 0.107);
       for (let i = 0; i < 4; i++) {
         const x = a[0] + i * 2.108, y = 1.5 + 0.108 * i;

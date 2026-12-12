@@ -79,6 +79,9 @@ function buildWarrens(C) {
       const P = (a,h) => [lerp(x0,x1,a)+(runX?0:off),y+3.3*a+h,lerp(z0,z1,a)+(runX?off:0)];
       bar(P(0,-.03),P(1,-.03),.205,iron);
       bar(P(0,1.13),P(1,1.13),.068,paint);
+      // Low, continuous amber handrail inserts stay readable in Rain Noir.
+      for(let j=0;j<5;j++)
+        C.getG().box(M4.align(m,...P(j/5+.012,1.156),...P((j+1)/5-.012,1.156),.064,.052),warm,.84,4);
       bar(P(0,.69),P(1,.69),.045,zinc);
       for (let i=0;i<6;i++) bar(P(i/5,0),P(i/5,1.13),.058);
       for (let j=0;j<6;j++) {
