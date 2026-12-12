@@ -1,7 +1,7 @@
 /* ============================================================
    Sponsor ad slots: a fixed registry of placements in the city and the Armory.
    Who fills a slot comes from ads/sponsors.json ({ "<slot id>": { name, image, url } }), fetched after boot without
-   blocking it. An unsold slot reads PUT YOUR COMPANY AD HERE in the city's neon style; ?ads=demo adds each slot's
+   blocking it. Unsold world slots carry local bulletins. The ?ads=demo sales preview shows each slot's
    id and art size, for sales-sheet shots. Every slot takes the same art: one AD_SIZE (2:1) image from a sponsor
    fits all of them. World slots are ordinary WORLD.signs entries in the holo billboards' own 512×256 additive batch,
    so they light, bloom, fog and reflect like the rest of the neon and compile nothing new (every sign batch is its
@@ -45,7 +45,16 @@ function adsDrawPitch(cv, slot, i) {
   x.strokeStyle = c; x.lineWidth = 6 * k; x.shadowColor = c; x.shadowBlur = 16 * k; x.strokeRect(10 * k, 10 * k, W - 20 * k, H - 20 * k); x.shadowBlur = 0;
   x.textAlign = 'center'; x.textBaseline = 'middle';
   const tag = ADS.demo ? `${slot.id} · ${AD_SIZE[0]}×${AD_SIZE[1]}` : '';
-  if (small) glowText('YOUR AD HERE', W / 2, tag ? H * 0.42 : H / 2, 96);
+  if (!tag) {
+    // A vacant placement carries public information until sponsor art loads.
+    const programs=[['LAST SERVICE','22:17   /   CENTRAL'],['ORBIT','NIGHT EXPRESS'],['NEXUS','EMERGENCY   •   24H'],['MISTRAL','PORT SEVEN'],['CITY ALERT','CURFEW   /   23:00']];
+    const [a,b]=programs[i%programs.length];
+    x.fillStyle=c;x.globalAlpha=.21;
+    for(let j=0;j<8;j++)x.fillRect((23+j*12)*k,H*.19,6*k,H*(.12+(j%3)*.09));
+    x.globalAlpha=1;
+    glowText(small?'SECTOR  07':a,W/2,H*.41,small?83:76);
+    glowText(small?'CIVIL   SUPPLY':b,W/2,H*.71,36);
+  } else if (small) glowText('YOUR AD HERE', W / 2, tag ? H * 0.42 : H / 2, 96);
   else { glowText('PUT YOUR COMPANY', W / 2, tag ? H * 0.3 : H * 0.36, 70); glowText('AD HERE', W / 2, tag ? H * 0.58 : H * 0.68, 84); }
   if (tag) { x.font = `400 ${26 * k}px "Quiver Cn", "TeX Gyre Heros Cn", "Arial Narrow", sans-serif`; x.fillStyle = '#eef6ff'; x.shadowColor = c; x.shadowBlur = 10 * k; x.fillText(tag, W / 2, H * 0.84); x.shadowBlur = 0; }
 }

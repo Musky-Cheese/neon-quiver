@@ -417,7 +417,8 @@ function spatialChunks(geo, size = WORLD_CHUNK_SIZE) {
     const a = src[i], b = src[i + 1], c = src[i + 2];
     const cx = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3;
     const cz = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
-    const key = Math.floor(cx / size) + ',' + Math.floor(cz / size);
+    // Signed 16-bit grid coordinates. Avoid a string allocation per triangle.
+    const key = (Math.floor(cx / size) << 16) | (Math.floor(cz / size) & 65535);
     let out = buckets.get(key); if (!out) { out = []; buckets.set(key, out); }
     out.push(a, b, c);
   }
@@ -461,7 +462,7 @@ function spatialChunks(geo, size = WORLD_CHUNK_SIZE) {
     g.boundingBox = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
     g.boundingSphere = new THREE.Sphere(center, Math.sqrt(r2));
     g.userData.cullBox = g.boundingBox;
-    const [gx, gz] = key.split(',').map(Number); g.userData.chunkX = gx; g.userData.chunkZ = gz;
+    g.userData.chunkX = key >> 16; g.userData.chunkZ = (key << 16) >> 16;
     chunks.push(g);
   }
   return chunks;
@@ -504,8 +505,11 @@ const _cullBoxW = new THREE.Box3();
 }
 
 function addWorldChunks(geo, castShadow, receiveShadow, name) {
-  const streamRadius = name === 'far' ? 900 : name === 'near' ? 420 : 300;
-  const chunks = spatialChunks(geo, WORLD_CHUNK_SIZE);
+  // Keep tower shells against the horizon. Dense ground details disappear
+  // beyond the rain haze, with a whole chunk radius of overlap for streaming.
+  const streamRadius = name === 'far' ? 900 : name === 'near' ? 420 :
+    name === 'forest' ? 240 : name === 'garden' ? 175 : 150;
+  const chunks = spatialChunks(geo, name === 'props' ? 36 : WORLD_CHUNK_SIZE);
   // the chunks own compact copies of everything now: keep only the source's index (triangle counts for tests)
   for (const k of Object.keys(geo.attributes)) geo.deleteAttribute(k);
   for (let i = 0; i < chunks.length; i++) {
@@ -830,6 +834,7 @@ function buildWorld3() {
   addWorldChunks(WORLD.meshGarden, true, true, 'garden');
   addWorldChunks(WORLD.meshForest, false, true, 'forest');
   addWorldChunks(WORLD.meshSub, true, true, 'suburbs');
+  buildCommerceBatches();
   buildBlossoms();
   if (window.DBG_OCC) console.log('world chunks ms', (performance.now() - t0).toFixed(0));
   buildSigns(); buildDecalPool(); buildLights(); buildNeonLights(); buildVolumes(); buildOcclusion(); buildGlass();
@@ -843,7 +848,7 @@ function buildGlass() {
   const mat = glassMaterialGPU();
   const chunks = spatialChunks(gg.build());
   for (let i = 0; i < chunks.length; i++) {
-    const m = new THREE.Mesh(chunks[i], mat); m.name = 'glass-' + i; m.matrixAutoUpdate = false; m.renderOrder = 3; m.frustumCulled = true; m.userData.streamRadius = 280;
+    const m = new THREE.Mesh(chunks[i], mat); m.name = 'glass-' + i; m.matrixAutoUpdate = false; m.renderOrder = 3; m.frustumCulled = true; m.userData.streamRadius = 185;
     scene.add(m); WORLD_MESHES.push(m);
   }
 }
@@ -904,7 +909,10 @@ function buildOcclusion() {
   for (const q of WORLD.indoor) {
     const i0 = Math.max(0, Math.ceil((q.x0 - X0) / C - 0.5)), i1 = Math.min(W - 1, Math.floor((q.x1 - X0) / C - 0.5));
     const j0 = Math.max(0, Math.ceil((q.z0 - Z0) / C - 0.5)), j1 = Math.min(H - 1, Math.floor((q.z1 - Z0) / C - 0.5));
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) inn[j * W + i] = 255;
+    // Store roof elevation at 10 cm precision. Overlapping canopies take
+    // the higher roof and leave exposed decks at the top in the rain.
+    const roof=Math.min(255, Math.ceil(q.y1*10));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) inn[j * W + i] = Math.max(inn[j * W + i],roof);
   }
   const tin = new THREE.DataTexture(inn, W, H, THREE.RedFormat, THREE.UnsignedByteType); tin.magFilter = tin.minFilter = THREE.NearestFilter; tin.needsUpdate = true;
   NQU.uIndoor.value = tin;
@@ -1214,6 +1222,7 @@ function warmMeshyZombies() {
 // RGB scattering coefficients and extinction relative to the selected Look.
 // Blend near the edge of each neighbourhood so connected streets share a horizon.
 const streetAir = {
+  station: [0.71, 1.19, 1.31, 1.18], nexus: [0.51, 1.32, 1.19, 1.14],
   hub: [0.61, 1.14, 1.35, 0.97], yard: [1.48, 1.07, 0.68, 1.25],
   market: [1.58, 0.88, 0.77, 1.22], warrens: [0.94, 0.81, 1.54, 1.28],
   suburbs: [0.76, 1.19, 1.06, 1.13], garden: [0.78, 1.02, 1.44, 1.04],
@@ -1233,7 +1242,7 @@ function render3(time, W, H, fov, cam) {
   // cameras
   camera.matrixWorld.fromArray(camM); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
   camera.fov = fov; camera.aspect = W / H; camera.updateProjectionMatrix();
-  updateWorldStreaming(cam); updateStreetLODs(cam);
+  updateWorldStreaming(cam); updateStreetLODs(cam); updateCommerceLODs(cam);
   vmCamera.matrixWorld.copy(camera.matrixWorld); vmCamera.matrixWorldInverse.copy(camera.matrixWorldInverse);
   vmCamera.fov = VM_FOV; vmCamera.aspect = W / H; vmCamera.updateProjectionMatrix();
   M4.mul(_vp, camera.projectionMatrix.elements, camera.matrixWorldInverse.elements);

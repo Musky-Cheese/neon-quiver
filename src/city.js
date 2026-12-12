@@ -100,7 +100,7 @@ function buildCity() {
   const addSign = (tex, x, y, z, ry, w, h, col, mode = 0, add = true) => WORLD.signs.push({ tex, m: M4.trs(M4.create(), x, y, z, 0, ry, 0, w, h, 1), col, mode, seed: R() * 100, add });
 
   // ---------- ground ----------
-  gFar.quad(null, [-900, -0.04, 900], [900, -0.04, 900], [900, -0.04, -900], [-900, -0.04, -900], [0, 1, 0], [0.045, 0.045, 0.06], 0, 3);
+  gFar.quad(null, [-900, -0.04, 900], [228.5, -0.04, 900], [228.5, -0.04, -900], [-900, -0.04, -900], [0, 1, 0], [0.045, 0.045, 0.06], 0, 3);
   g.quad(null, [-PLAZA, 0.02, PLAZA], [PLAZA, 0.02, PLAZA], [PLAZA, 0.02, -PLAZA], [-PLAZA, 0.02, -PLAZA], [0, 1, 0], [0.085, 0.085, 0.115], 0, 2);
   // curbs / sidewalks around plaza (visual only)
   const curbC = [0.12, 0.12, 0.15];
@@ -157,6 +157,8 @@ function buildCity() {
     const alongX = face === '-z' || face === '+z', a0 = alongX ? x0 : z0, a1 = alongX ? x1 : z1;
     const plane = face === '-z' ? z0 : face === '+z' ? z1 : face === '-x' ? x0 : x1, out = face[0] === '-' ? -1 : 1;
     const stone = [col[0] * 1.25 + 0.035, col[1] * 1.25 + 0.035, col[2] * 1.25 + 0.035];
+    const mid = (a0+a1)/2, fx = alongX ? mid : plane, fz = alongX ? plane : mid;
+    cityReveals(g,fx,fz,face,a1-a0,h,sty,groundTop-.1,stone);
     const bx = (along, y, oOut, sA, sy, sO, c = stone, mat = 16) => { const cc = plane + out * oOut; if (alongX) B(along, y, cc, sA, sy, sO, c, 0, mat); else B(cc, y, along, sO, sy, sA, c, 0, mat); };
     const [wx0, wx1, wy0, wy1] = FSTYLE[sty], half = sty === 3, ww = (wx1 - wx0) * (half ? 1.2 : 2.4);
     const floors = Math.floor(h / 3.3), kMin = Math.max(0, Math.ceil((groundTop + 0.4) / 3.3 - wy0)), kMax = Math.min(floors - 1, kMin + 4);
@@ -277,12 +279,26 @@ function buildCity() {
     const RB = mulberry(Math.round(x0 * 131 + z0 * 977 + 7)), fm = opt.mat || 1;
     const sty = opt.industrial || (fm !== 1 && fm !== 9) ? 0 : fm === 9 ? [0, 0, 0, 3, 3, 4][Math.floor(RB() * 6)] : opt.tenement ? [0, 2, 3, 3][Math.floor(RB() * 4)] : [0, 0, 1, 1, 2, 3, 4][Math.floor(RB() * 7)];
     const smat = fm + sty * 0.1;
-    if (opt.shop) shopBody(x0, x1, z0, z1, h, face, col, opt.shop, smat);
+    if (Math.abs(cz)<RING && Math.abs(cx)<RING && !opt.tenement && !opt.industrial) {
+      if (x0===6 || x1===-6) cityAvenue(g,Math.sign(cx)*6,cz,cx>0?'-x':'+x',d,h,sty);
+      if (z0===6 || z1===-6) cityAvenue(g,cx,Math.sign(cz)*6,cz>0?'-z':'+z',w,h,sty);
+    }
+    // Two traction bays open into the Freight Line from the south wall.
+    const railBay = opt.railWall && face === '-z' && [79,136].some(x => x0 <= x && x1 > x);
+    if (railBay) {
+      B(cx,(h+6)/2,cz,w,h-6,d,col,0,smat);
+      solid(x0,x1,6,h,z0,z1);
+      B(cx,3,z1-5,w,6,10,col,0,16);
+      solid(x0,x1,0,6,z1-10,z1);
+      WORLD.indoor.push({x0,x1,z0,z1:z1-10,y1:6});
+    }
+    else if (opt.shop) shopBody(x0, x1, z0, z1, h, face, col, opt.shop, smat);
     else { B(cx, h / 2, cz, w, h, d, col, 0, smat); solid(x0, x1, 0, h, z0, z1); }
     // setback tier (the lower roof gets a parapet: the tier used to stand on it bare)
     let tw = w, td = d;
     const tall = h > 40 && !opt.tenement && !opt.industrial, RS = mulberry(Math.round(x0 * 131 + z0 * 977 + 19));
     if (tall) towerShaft(RS, cx, cz, w, d, 0, h, col, false, 28);
+    if (!opt.tenement && !opt.industrial) cityStructure(g,cx,cz,w,d,h,sty,face);
     if (R() < 0.6) { const h2 = r(10, 40), s = r(0.55, 0.8); B(cx, h + h2 / 2, cz, w * s, h2, d * s, col, 0, smat); if (R() < 0.5) B(cx, h + h2 + 0.3, cz, w * s + 0.3, 0.3, d * s + 0.3, neonPick(), 1.2);
       if (tall) towerShaft(RS, cx, cz, w * s, d * s, h, h + h2, col, true, 0);
       roofRim(cx, cz, w, d, h); h += h2; tw = w * s; td = d * s; }
@@ -300,6 +316,12 @@ function buildCity() {
     const nx = face === '-x' ? -1 : face === '+x' ? 1 : 0, nz = face === '-z' ? -1 : face === '+z' ? 1 : 0;
     const P = (along, y, out) => [fx + tx * along + nx * out, y, fz + tz * along + nz * out];
     if (!opt.industrial) facadeDetail(x0, x1, z0, z1, h0, face, col, opt.tenement ? 3 : 6.7, !opt.tenement, sty);
+    if (opt.railWall) {
+      // Preserve the warehouse sign rolls for neighbouring district layouts.
+      if (R()<.5) { R(); R(); R(); }
+      CENTRAL.railWall(g,fx,fz,ry,span,railBay);
+      return;
+    }
     if (opt.industrial) {   // warehouse: roll-up shutters, a hazard strip and a caged work light, no shop signs
       const n = Math.max(1, Math.floor(span / 9));
       for (let i = 0; i < n; i++) { const a = (i - (n - 1) / 2) * (span / n); const p = P(a, 2.6, 0.06); B(p[0], 2.6, p[2], tx ? 4.2 : 0.12, 5.2, tz ? 4.2 : 0.12, [0.2, 0.19, 0.17], 0, 8);
@@ -338,11 +360,24 @@ function buildCity() {
       if (R() < 0.45) { const [txt, st] = signWords[sw++ % signWords.length]; const sp = P(dp[0] * tx + dp[2] * tz - (fx * tx + fz * tz), 3.6, 0.15); addSign(signTexture(txt, rgbHex(dc), st), sp[0], sp[1], sp[2], ry, 5, 1.25, [1.5, 1.5, 1.5], 0, st !== 'panel'); }
       return;
     }
-    // corner neon strips
-    const nc = neonPick();
-    for (const s of [-1, 1]) { const p = P(s * (span / 2 - 0.15), h / 2, 0.1); B(p[0], p[1], p[2], nx ? 0.2 : 0.25, h, nz ? 0.2 : 0.25, nc, 2.2); }
-    // horizontal band
-    if (R() < 0.6) { const y = r(12, Math.min(h - 4, 40)); const p = P(0, y, 0.12); B(p[0], y, p[2], tx ? span : 0.25, 0.35, tz ? span : 0.25, neonPick(), 2.2); }
+    // Inset strips interrupt the cladding at the service floors. The
+    // chamfer reads as structure even in blackout and at grazing angles.
+    const nc = neonPick(), elevation = cityElevation(g,fx,fz,face);
+    for (const s of [-1,1]) {
+      const u = s*(span/2-.24);
+      elevation.box(u,h0/2,.26,.46,h0,.56,[.081,.1,.127],16);
+      elevation.box(u,h0/2,.58,.31,h0,.082,[.021,.023,.031]);
+      for (let y = 3.75; y<h0-2; y+=16.5) {
+        const length = Math.min(h0-y, s===1 ? 13.2 : 6.6);
+        elevation.box(u,y+length/2,.635,.085,length,.038,nc,0,sty === 1 ? 1.08 : 1.55);
+      }
+      for (const y of [1.08,3.31,6.6]) elevation.box(u,y,.33,.52,.11,.68,[.23,.23,.23]);
+    }
+    if (R() < 0.6) {
+      const y = Math.max(3.3,Math.min(h0-.42,3.3*Math.round(r(12, Math.min(h - 4, 40))/3.3)));
+      elevation.box(0,y,.31,span,.42,.71,[.071,.094,.114]);
+      elevation.box(0,y-.19,.66,span*.92,.076,.09,neonPick(),0,1.08);
+    }
     // storefront: glowing window + awning
     const sc = neonPick();
     const pw = P(0, 1.8, 0.05); if (!opt.shop) B(pw[0], 1.8, pw[2], tx ? span * 0.8 : 0.1, 2.6, tz ? span * 0.8 : 0.1, [sc[0] * 0.3 + 0.1, sc[1] * 0.3 + 0.1, sc[2] * 0.3 + 0.1], 0.9);
@@ -391,10 +426,8 @@ function buildCity() {
       const dp = P((RC() < 0.5 ? -1 : 1) * (span / 2 - 0.35), h / 2, 0.12); B(dp[0], h / 2, dp[2], 0.14, h, 0.14, [0.06, 0.06, 0.065], 0, 4);
       for (let y = 7.4 + rc(0, 3); y < Math.min(h, 60) - 2; y += rc(9, 15)) { const q = P(0, y, 0.18); B(q[0], y, q[2], tx ? span : 0.36, 0.28, tz ? span : 0.36, dcol, 0, 16); }
       for (let i = 0; i < Math.floor(span / 3.2); i++) if (RC() < 0.5) {
-        const y = 3.3 * Math.floor(rc(2, Math.min(h / 3.3 - 1, 9))) + 0.75, a = rc(-span / 2 + 1, span / 2 - 1), q = P(a, y, 0.34);
-        B(q[0], y, q[2], tx ? 0.85 : 0.6, 0.55, tz ? 0.85 : 0.6, [0.42, 0.42, 0.44], 0, 4);
-        const f = P(a, y, 0.65); B(f[0], y, f[2], tx ? 0.5 : 0.02, 0.4, tz ? 0.5 : 0.02, [0.08, 0.08, 0.09], 0, 4);
-        const k = P(a, y - 0.32, 0.4); B(k[0], y - 0.32, k[2], tx ? 0.9 : 0.5, 0.04, tz ? 0.9 : 0.5, [0.2, 0.2, 0.21], 0, 4);   // bracket
+        const y = 3.3 * Math.floor(rc(2, Math.min(h0 / 3.3 - 1, 9))) + 0.45, a = rc(-span / 2 + 1, span / 2 - 1);
+        if (y>5 && y<h0-.42 && sty!==1) cityCondenser(elevation,a,y,i%2===0,y<15);
       }
       if (RC() < 0.7) { const [tex, sc2] = SMALL[Math.floor(RC() * SMALL.length)], a = rc(-span / 2 + 1.5, span / 2 - 1.5), y = rc(6, 9), q = P(a, y, 0.9), bry = Math.atan2(tx, tz);
         B(q[0], y, q[2], tx ? 0.12 : 1.5, 0.7, tz ? 0.12 : 1.5, [0.03, 0.03, 0.04]);
@@ -417,7 +450,9 @@ function buildCity() {
     }
     // holo billboard on some tall facades
     if (h > 45 && R() < 0.7) {
-      const by = r(20, Math.min(h - 10, 34)), bw = Math.min(span * 0.8, 18); const bp = P(0, by, 0.4);
+      const by = r(20, Math.min(h - 10, 34)), bw = Math.min(span * 0.8, 18); const bp = P(0, by, 1.58);
+      elevation.box(0,by,1.45,bw+.23,bw/2+.24,.2,[.032,.046,.057]);
+      for (const side of [-1,1]) elevation.box(side*bw*.39,by,.69,.21,bw*.42,1.4,[.11,.135,.14]);
       const kind = bb++ % 5; addSign(billboardTexture(kind), bp[0], by, bp[2], ry, bw, bw / 2, kind === 4 ? [1, 1, 1] : [1.3, 1.3, 1.3], 1, true);
     }
   }
@@ -467,6 +502,7 @@ function buildCity() {
     towerShaft(mulberry(sx * 7 + sz * 3 + 50), (x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, 0, h, cc, true, 24);
   }
   g = gFar;
+  citySkybridges(g);
   // ---------- outer skyline ----------
   for (let gx = -420; gx <= 420; gx += 34) for (let gz = -420; gz <= 420; gz += 34) {
     const x = gx + r(-6, 6), z = gz + r(-6, 6); const dist = Math.hypot(x, z);
@@ -486,6 +522,10 @@ function buildCity() {
     B(x, h / 2, z, w, h, d, col, 0, smat);
     const RS = mulberry(Math.round(x * 131 + z * 977 + 19)), piers = RS() < 0.6;
     towerShaft(RS, x, z, w, d, 0, h, col, piers, 20);
+    if (h > 80 && (mx < 240 || h > 196)) {
+      const face = ax>az ? x>0 ? '-x' : '+x' : z>0 ? '-z' : '+z';
+      cityStructure(g,x,z,w,d,h,Math.round((smat-1)*10),face,true);
+    }
     if (h > 60 && RS() < 0.3) {   // a tall sign flat on the face turned toward the plaza
       const ax2 = Math.abs(x) > Math.abs(z), sh = 18 + RS() * 16, sy = h * (0.35 + RS() * 0.3), off = (RS() - 0.5) * 0.5;
       const fx2 = ax2 ? x - Math.sign(x) * (w / 2 + 0.4) : x + off * w, fz2 = ax2 ? z + off * d : z - Math.sign(z) * (d / 2 + 0.4);
@@ -507,28 +547,16 @@ function buildCity() {
   for (let i = 0; i < 6; i++) B(0, 60 + i * 70, -520, 46, 1.2, 46, NEON.mag, 2.2);
   B(0, 500, -520, 2, 40, 2, NEON.white, 4);
   // monorail track crossing over the plaza
-  B(0, 24, -24, 1000, 0.9, 2.2, [0.08, 0.08, 0.1], 0, 4);
-  B(0, 23.5, -24, 1000, 0.1, 0.3, NEON.cyan, 2.5);
-  for (let x = -420; x <= 420; x += 60) if (Math.abs(x) > 70) { B(x, 12, -24, 1.4, 24, 1.4, [0.07, 0.07, 0.08], 0, 4); if (Math.abs(x) < 250) WORLD.circles.push({ x, z: -24, r: 0.9, h: 24 }); }
+  // Terminate inside the Port Seven exchange, clear of the approach to the quay.
+  B(-173, 24, -24, 654, 0.9, 2.2, [0.08, 0.08, 0.1], 0, 4);
+  B(-173, 23.5, -24, 654, 0.1, 0.3, NEON.cyan, 2.5);
+  for (let x = -420; x <= 120; x += 60) if (Math.abs(x) > 70) { B(x, 12, -24, 1.4, 24, 1.4, [0.07, 0.07, 0.08], 0, 4); if (Math.abs(x) < 250) WORLD.circles.push({ x, z: -24, r: 0.9, h: 24 }); }
 
   g = gProps;
   // The train is permanently stalled. Bake the carriages and service truss
   // into the spatial prop batches instead of submitting the train every frame.
-  const steel = [0.105,0.13,0.16], enamel = [0.46,0.47,0.42], amber = [1,0.39,0.085];
-  for (let i=0;i<5;i++) {
-    const x = 34-i*13.5;
-    B(x,26.1,-24,13,3,2.8,enamel,0,4);
-    B(x,27.88,-24,7,0.56,2,steel,0,4);
-    B(x,24.56,-24,12,0.36,2.36,steel,0,4);
-    for (const s of [-1,1]) {
-      B(x,25.33,-24+s*1.413,13,0.3,0.04,[0.55,0.11,0.045],0,4);
-      for (let j=-4;j<=4;j++) {
-        const door = Math.abs(j)===3, live = (i===2 || i===4 || j===1) && !door;
-        B(x+j*1.37,door?25.97:26.33,-24+s*1.44,1.13,door?2.4:1.07,0.09,live?amber:steel,live?1.4:0,4);
-        if (door) B(x+j*1.37,26.3,-24+s*1.5,0.72,0.9,0.04,[0.02,0.03,0.04]);
-      }
-    }
-  }
+  const steel = [0.105,0.13,0.16], amber = [1,0.39,0.085];
+  CENTRAL.train(g, 7, 25.125, -24, 0, 4);
   for (const side of [-1,1]) {
     const z = -24+side*1.18;
     B(0,21.52,z,84,0.25,0.31,steel,0,4);
@@ -605,7 +633,11 @@ function buildCity() {
   const ghost = (fn) => {
     const pg = g, pe = GEO_EMIT, keep = {}; g = new Geo(); GEO_EMIT = null;
     for (const k of ['boxes', 'circles', 'signs', 'lights', 'halos', 'fires', 'steam', 'supplies', 'indoor', 'glass', 'petals', 'blossoms', 'carSpots', 'treeSpots', 'propSpots', 'ponds', 'navBlocks']) { keep[k] = WORLD[k]; WORLD[k] = []; }
-    try { fn(g); } finally { g = pg; GEO_EMIT = pe; Object.assign(WORLD, keep); }
+    const counts = Array.from(STREET_ASSETS.values(), model => [model.spots, model.spots.length]);
+    try { fn(g); } finally {
+      g = pg; GEO_EMIT = pe; Object.assign(WORLD, keep);
+      for (const [spots, count] of counts) spots.length = count;
+    }
   };
   buildDistricts({ B, solid, building, lamp, barrier, vend, addSign, r, R, neonPick, facadeCols, ghost, setG: (k) => { g = k === 'props' ? gProps : k === 'far' ? gFar : k === 'garden' ? gGarden : k === 'sub' ? gSub : gNear; }, getG: () => g, getForest: () => gForest });
   g = gProps;
