@@ -16,7 +16,7 @@ const shots={
  nexus:[-91,65,Math.PI+.47,.17], emergency:[-78,90,1.65,.04], reception:[-104,93,Math.PI,.06],
  atrium:[-101,102,2.75,.13],ward:[-112,111,1.57,-.1],theatre:[-117,112,Math.PI,0,4.2],
  research:[-104,118,Math.PI,0,8.4], transfer:[-53,116,1.57,0],
- ...JSON.parse(process.env.SHOTS||'{}')
+ ...require('./rebirth-cameras.json'),...JSON.parse(process.env.SHOTS||'{}')
 };
 const tours={
  approach:[1,-53,0,0,6],market:[79,1,-Math.PI/2,0,6],alley:[-67,0,Math.PI/2,0,7],port:[148,0,-Math.PI/2,0,7],
@@ -28,6 +28,7 @@ const tours={
  try{
  const errors=[],height=+(process.env.H||720),width=Math.round(height*16/9);
  const p=await b.newPage({viewport:{width,height}});
+ if(process.env.DIAG)p.on('console',m=>console.log(m.type(),m.text().slice(0,180)));
  p.on('pageerror',e=>{errors.push(e.message);console.log(e.stack?.slice(0,500))});
  p.on('console',m=>{if(m.type()==='error'||/Using original street/.test(m.text())){errors.push(m.text().slice(0,300));console.error(errors.at(-1))}});
  let bytes=0;
@@ -39,14 +40,18 @@ const tours={
  });
  await p.addInitScript(({look,q})=>{
    window.__NQ_CAPTURE=window.__NQ_CAPTURE_DPR=1;
+   const observe=()=>{const hint=document.getElementById('loading'); const info=JSON.stringify([window.NQ_BOOT,hint?.innerText]);
+     if(!window.NQ_READY && window.lastInfo!==info){window.lastInfo=info;console.debug('Start',info)}};
+   const poll=setInterval(()=>window.NQ_READY?clearInterval(poll):observe(),1000);
    localStorage.nq_settings=JSON.stringify({v:2,quality:q,res:100,look});
    let s=155;Math.random=()=> (s=(Math.imul(s,1664525)+1013904223)>>>0)/4294967296;
  },{look:process.env.LOOK||'neon',q:+(process.env.Q||2)});
  const t0=Date.now();
- await p.goto('http://localhost/index.html?gpu='+api);
- await p.waitForFunction(()=>window.NQ_READY||window.NQ_BOOT_ERROR,null,{timeout:120000});
+ await p.goto('http://localhost/index.html?gpu='+api+(process.env.PROFILE?'&prof=1':''));
+ await p.waitForFunction(()=>window.NQ_READY||document.querySelector('#sysErr:not([hidden]),#nogl:not([hidden])'),null,{timeout:480000});
+ if(!await p.evaluate(()=>window.NQ_READY))throw Error(await p.locator('#sysErr:visible,#nogl:visible').first().innerText());
  const ready=Date.now()-t0;
- await p.waitForFunction(()=>NQ.ULTRA.state==='ready'&&window.NQ_MZ_READY,null,{timeout:90000});
+ await p.waitForFunction(()=>NQ.ULTRA.state==='ready'&&window.NQ_MZ_READY,null,{timeout:240000});
  const meta=await p.evaluate(()=>{
   const N=NQ, {device,gl}=N.renderer.backend;
   N.noLoop(true);N.play();
@@ -58,7 +63,7 @@ const tours={
   };
   window.snap=()=>document.querySelector('#gl').toDataURL('image/jpeg',.94).split(',')[1];
   return {api:N.backend(),device:device?[device.adapterInfo.vendor,device.adapterInfo.architecture]:gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL),
-   quality:N.SETTINGS.quality,look:N.SETTINGS.look,boxes:N.WORLD.boxes.length,walk:N.NAV.walk.length,ads:N.ADS.slots.length};
+   warm:N.R3.warm, quality:N.SETTINGS.quality,look:N.SETTINGS.look,boxes:N.WORLD.boxes.length,walk:N.NAV.walk.length,ads:N.ADS.slots.length};
  });
  Object.assign(meta,{browser:b.version(),width,height,ready,bytes,errors});
  console.log(meta);
