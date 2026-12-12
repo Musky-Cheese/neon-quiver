@@ -925,12 +925,44 @@ function buildOcclusion() {
   };
   blur(pet, 2, 3); blur(leaf, 1, 1);
   let pmax = 0; for (let k = 0; k < W * H; k++) if (pet[k] > pmax) pmax = pet[k];
-  const lpx = new Uint8Array(W * H * 2);
-  for (let k = 0; k < W * H; k++) {
-    lpx[k * 2] = Math.round(Math.min(1, pmax > 0 ? pet[k] / (0.3 * pmax) : 0) * 255);
-    lpx[k * 2 + 1] = Math.round(Math.min(1, leaf[k] * 1.1) * 255);
+  // Static indirect light. Splat a broad, low-frequency footprint for each local
+  // fixture. Store warm/cool irradiance in the unused channels of the litter map.
+  // Contact masks are computed from objects touching the ground only.
+  const warm = new Float32Array(W*H), cool = new Float32Array(W*H);
+  const contact = new Float32Array(W*H);
+  function stamp(x,z,hx,hz,angle,feather,shade,r,b) {
+    const c=Math.cos(angle), s=Math.sin(angle), extent=Math.hypot(hx,hz)+feather;
+    const ix=Math.max(0,Math.floor((x-X0-extent)/C)), iz=Math.max(0,Math.floor((z-Z0-extent)/C));
+    const ex=Math.min(W,Math.ceil((x-X0+extent)/C)), ez=Math.min(H,Math.ceil((z-Z0+extent)/C));
+    for(let j=iz;j<ez;j++)for(let i=ix;i<ex;i++){
+      const dx=X0+(i+.5)*C-x, dz=Z0+(j+.5)*C-z;
+      const u=Math.max(0,Math.abs(c*dx-s*dz)-hx), v=Math.max(0,Math.abs(s*dx+c*dz)-hz);
+      const w=Math.max(0,1-(u*u+v*v)/(feather*feather))**3,k=j*W+i;
+      if(shade)contact[k]=Math.max(contact[k],w*shade);
+      else { warm[k]+=w*r; cool[k]+=w*b; }
+    }
   }
-  const tl = new THREE.DataTexture(lpx, W, H, THREE.RGFormat, THREE.UnsignedByteType); tl.magFilter = tl.minFilter = THREE.LinearFilter; tl.needsUpdate = true;
+  for(const l of WORLD.lights){
+    if(!l.c || l.p[1]>15)continue;
+    const k = (l.shop ? .33 : .55) / (1 + l.p[1] * .12);
+    stamp(l.p[0],l.p[2],0,0,0,Math.min(14,l.r*.87),0,k*l.c[0],k*l.c[2]);
+  }
+  for(const b of WORLD.boxes){
+    const dx=b.x1-b.x0,dz=b.z1-b.z0;
+    if(b.y0>.35 || b.y1<.6 || dx*dz>130)continue;
+    stamp((b.x0+b.x1)/2,(b.z0+b.z1)/2,dx*.45,dz*.45,0,1.05,.74,0,0);
+  }
+  for(const t of WORLD.carSpots)stamp(t.x,t.z,.94,t.kind==='van'?2.26:1.94,t.ry,1.12,.95,0,0);
+  for(const o of WORLD.circles)if(o.h>.6&&o.r<2)stamp(o.x,o.z,0,0,0,o.r+1,.88,0,0);
+  const lpx = new Uint8Array(W * H * 4);
+  for (let k = 0; k < W * H; k++) {
+    lpx[k * 4] = Math.round(Math.min(1, pmax > 0 ? pet[k] / (0.3 * pmax) : 0) * 255);
+    lpx[k * 4 + 2] = Math.round(255 * Math.min(1,warm[k]));
+    lpx[k * 4 + 3] = Math.round(255 * Math.min(1,cool[k]));
+    px[k] = Math.round(px[k] * (1 - contact[k]));
+    lpx[k * 4 + 1] = Math.round(Math.min(1, leaf[k] * 1.1) * 255);
+  }
+  const tl = new THREE.DataTexture(lpx, W, H, THREE.RGBAFormat, THREE.UnsignedByteType); tl.magFilter = tl.minFilter = THREE.LinearFilter; tl.needsUpdate = true;
   NQU.uLitter.value = tl;
 }
 
@@ -1010,7 +1042,7 @@ function buildVolumes() {
   }
 }
 
-/* ---------------- wet-street reflections: the scene mirrored in y, at full or half resolution ---------------- */
+/* ---------------- wet-street reflections: the scene mirrored in y, scaled per preset ---------------- */
 const reflRT = new THREE.RenderTarget(4, 4, { type: THREE.HalfFloatType });
 const reflCam = new THREE.PerspectiveCamera(); reflCam.matrixAutoUpdate = false; reflCam.matrixWorldAutoUpdate = false;
 reflCam.coordinateSystem = renderer.coordinateSystem;   // the projection is copied from the main camera: never rebuilt from reflCam's own fov
@@ -1018,7 +1050,7 @@ const _S = new THREE.Matrix4().makeScale(1, -1, 1);
 const REFL_CACHE = { valid: false, frame: 0, matrix: new THREE.Matrix4(), quality: -1 };
 const MIRROR_NEAR = 70, MIRROR_SMALL = /^(props|garden|forest|suburbs|glass|blossoms)/, _mirrorOff = [];
 function renderReflection(r) {
-  const scale = SETTINGS.quality === 1 ? 0.5 : 1;
+  const scale = SETTINGS.quality === 1 ? 0.5 : SETTINGS.quality === 2 ? 0.8125 : 1;
   const W = Math.max(4, Math.round(R3.W * scale)), H = Math.max(4, Math.round(R3.H * scale));
   const resized = reflRT.width !== W || reflRT.height !== H;
   if (resized) { reflRT.setSize(W, H); REFL_CACHE.valid = false; }

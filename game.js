@@ -651,7 +651,7 @@ function nqSurface(material, builder) {
   const rough = NQP.rough, metal = NQP.metal, rimK = NQP.rimK, envK = NQP.envK, bumpH = NQP.bump, wetRefl = NQP.wetRefl, nqOcc = NQP.occ;
   rough.assign(0.72); metal.assign(0); rimK.assign(0); envK.assign(NQN.uEnvK); bumpH.assign(0); wetRefl.assign(0); nqOcc.assign(1);
   const nqTL = float(-1).toVar(), nqTS = float(0).toVar(), nqIn = float(0).toVar();
-  const lit = vec2(0).toVar();   // fallen litter density here: x cherry petals, y leaves (r3.js buildOcclusion bakes it)
+  const lit = vec4(0).toVar();   // fallen litter density here: x cherry petals, y leaves (r3.js buildOcclusion bakes it)
   if (city) {   // baked occlusion: how much open sky this spot sees; inside a walk-in room it is dry and evenly lit
     const B = NQN.uOccB;
     If(B.z.greaterThan(0), () => {
@@ -660,7 +660,7 @@ function nqSurface(material, builder) {
       nqOcc.assign(mix(a, 1, stepT(0.5, N0.y).mul(stepT(1.2, W.y))));
       nqIn.assign(stepT(0.5, TEXN.indoor.sample(W.xz.add(N0.xz.mul(0.3)).sub(B.xy).mul(B.zw)).r).mul(stepT(W.y, 4.5)));
       nqOcc.assign(mix(nqOcc, 0.82, nqIn));
-      lit.assign(TEXN.litter.sample(W.xz.sub(B.xy).mul(B.zw)).rg);
+      lit.assign(TEXN.litter.sample(W.xz.sub(B.xy).mul(B.zw)));
     });
   }
   const wetK = NQN.uWet.mul(nqIn.oneMinus()).toVar(), wet1 = clampT(wetK, 0, 1);
@@ -845,6 +845,13 @@ function nqSurface(material, builder) {
     const crack = smoothstep(0.02, 0, abs(vn(W.xz.mul(0.9)).sub(0.5))).mul(0.6);
     base.mulAssign(pud.mul(-0.6).add(1).mul(grain.mul(0.3).add(0.78).add(fine.mul(0.1))).mul(crack.mul(-0.5).add(1)));
     // south of the suburbs the road breaks up: cracked, then patched with gravel and dirt toward the gardens
+    // Crosswalk enamel breaks up with the same aggregate and water as the road.
+    const crossing = abs(min(abs(W.z.sub(116)),abs(W.z.sub(142))).sub(4.22));
+    const patch = smoothstep(.51,.56,crossing).oneMinus().mul(smoothstep(4.9,5,abs(W.x)).oneMinus())
+      .mul(smoothstep(.24,.3,abs(fract(W.x.div(1.13).add(.5)).sub(.5))).oneMinus());
+    const enamel = patch.mul(smoothstep(.27,.7,grain.mul(.45).add(fine.mul(.55))));
+    base.assign(mix(base,vec3(.57,.53,.42),enamel.mul(pud.mul(-.52).add(.9))));
+    emis.addAssign(vec3(.017,.014,.009).mul(enamel));
     const wild = smoothstep(128, 162, W.z).mul(stepT(abs(W.x), 40));
     const grav = wild.mul(smoothstep(0.35, 0.6, vn(W.xz.mul(0.35)).mul(wild.mul(-0.4).add(1)).add(wild.mul(0.55))));
     base.assign(mix(base.mul(crack.mul(wild).oneMinus()), vec3(0.12, 0.105, 0.085).mul(fine.mul(0.7).add(0.55)).mul(grain.mul(0.5).add(0.7)), grav));
@@ -903,6 +910,19 @@ function nqSurface(material, builder) {
     bumpH.assign(dome.mul(0.012).sub(edgeL.oneMinus().mul(0.006)));
   }).ElseIf(M(14.5, 15.5), () => {    // moulded plastic / rubber
     base.mulAssign(vn(W.xz.mul(4).add(W.y.mul(3))).mul(0.22).add(0.88)); rough.assign(0.55); metal.assign(0); rimK.assign(0.7);
+  }).ElseIf(M(28.5, 29.5), () => {    // flooded station platform, damp even in the covered section
+    const p = W.xz.mul(vec2(1.25, 1.67)), cell = floor(p);
+    const joint = abs(fract(p).sub(.5));
+    const seam = smoothstep(.46,.495,max(joint.x,joint.y));
+    const grain = vn(W.xz.mul(15)), dirt = vn(W.xz.mul(1.3));
+    const edge = smoothstep(4,8,abs(W.x.add(113)));
+    const water = smoothstep(.45,.62,vn(W.xz.mul(.49)).mul(.67).add(dirt.mul(.26)).add(edge.mul(.21)));
+    const stain = grain.mul(.21).add(dirt.mul(.23)).add(h21(cell).mul(.26)).add(.57);
+    base.mulAssign(stain.mul(seam.mul(-.58).add(1)).mul(water.mul(-.53).add(1)));
+    rough.assign(mix(.69,.36,water));
+    wetRefl.assign(water.mul(.59));
+    bumpH.assign(seam.mul(-.004).add(grain.mul(.002)).mul(water.mul(-.8).add(1)));
+    nqTL.assign(7); nqTS.assign(water.mul(-.48).add(.76));
   }).ElseIf(M(15.5, 16.5), () => {    // cast concrete: aggregate, pits, wet tops
     const ag = vn(W.xz.mul(1.7).add(W.y.mul(1.3))).mul(0.25).add(vn(W.xz.mul(9).add(W.y.mul(7))).mul(0.12));
     const pit = smoothstep(0.78, 0.9, vn(W.xz.mul(31).add(W.y.mul(29)))), top = stepT(0.5, N0.y);
@@ -1090,6 +1110,12 @@ function nqSurface(material, builder) {
       base.assign(mix(base, vec3(0.56, 0.58, 0.64).mul(vn(W.xz.mul(9)).mul(0.08).add(0.92)), snowM));
       rough.assign(mix(rough, 0.72, snowM)); wetRefl.mulAssign(snowM.oneMinus()); emis.mulAssign(snowM.mul(-0.85).add(1)); texK.mulAssign(snowM.oneMinus()); bumpH.mulAssign(snowM.oneMinus());
     });
+  }
+  if (city) {
+    // Preserve the colour of concrete, cloth and metal under the bounced light.
+    const spill = vec3(.98,.41,.135).mul(lit.b).add(vec3(.14,.66,1).mul(lit.a));
+    const gain = smoothstep(0,5,W.y).oneMinus().mul(nqOcc).mul(nqIn.mul(-.6).add(1));
+    emis.addAssign(spill.mul(base.add(.035)).mul(gain).mul(.55));
   }
   // alpha: the blossom cards cut their flowers out of the atlas (alpha test, or alpha-to-coverage under MSAA)
   let a = hasMap ? mapS.a : float(1);
@@ -1408,7 +1434,10 @@ function buildPostGPU(q) {
     col = taaN.getTextureNode().rgb;
   }
   const vm = vmP.getTextureNode('output');
-  col = mix(col, vm.rgb, clampT(vm.a, 0, 1));
+  // Shoulder rolloff for the close-up composite. Retain the hue of the LEDs.
+  const peak = max(vm.r,max(vm.g,vm.b));
+  const gear = vm.rgb.div(max(peak.sub(.12),0).mul(.85).add(1));
+  col = mix(col, gear, clampT(vm.a, 0, 1));
   // drop any NaN / Inf pixel: bloom would smear a single one across the whole frame. Then cap the hottest pixels, hue kept:
   // a sun-sharp lamp glint on wet glass or asphalt reaches the thousands, and the streaks and bloom turned that one pixel
   // into a flare brighter than any neon sign. Everything above the cap is pure white on screen anyway.
@@ -4143,6 +4172,22 @@ function buildCity() {
     // nothing drawn there, so on the wet street its reflection was a bright spot floating in front of the shop
     const pl = P(0, 3.42, 1.2); B(pl[0], 3.42, pl[2], tx ? 0.7 : 0.3, 0.1, tz ? 0.7 : 0.3, sc, 2.4);
     WORLD.lights.push({ p: P(0, 3.25, 1.2), r: 12, c: [sc[0] * 1.6, sc[1] * 1.6, sc[2] * 1.6], shop: true });
+    // Rolled-down security shutters on sealed shops. Open shops retain their full entrances.
+    if (!opt.shop && span > 7) {
+      const width = span * .81, side = Math.sin(fx * 4.9 + fz) < 0 ? -1 : 1;
+      const shutter = (u, y, off, w, h, d, c, mat = 4) => {
+        const p = P(u, y, off);
+        B(p[0], y, p[2], tx ? w : d, h, tz ? w : d, c, 0, mat);
+      };
+      for (const s of [-1, 1]) {
+        const drop = s === side ? 2.94 : 1.06, u = width * .25 * s;
+        shutter(u, 3.17 - drop/2, .16, width*.49, drop, .08, [.16,.17,.19], 8);
+        for (let j = .09; j < drop; j += .23)
+          shutter(u, 3.17-j, .21, width*.49, .043, .056, [.07,.08,.09]);
+        shutter(u, 3.17-drop, .23, width*.49, .096, .1, [.42,.17,.045]);
+      }
+      for (const u of [-width/2,0,width/2]) shutter(u,1.65,.23,.16,3.3,.24,[.05,.055,.064]);
+    }
     // horizontal sign above storefront
     const [txt, st] = opt.shop ? [SHOP_DEFS[opt.shop].sign, SHOP_DEFS[opt.shop].st] : signWords[sw++ % signWords.length];
     const signW = Math.min(span * 0.7, 11), sp = P(r(-span * 0.1, span * 0.1), 5.2, 0.15);
@@ -4378,6 +4423,7 @@ function buildCity() {
   for (const sp of WORLD.supplies) supplyProp(g, sp);
   adsBuildWorld(g);   // sponsor slots (ads.js): claim their billboards, hang a flyer by each terminal
 
+  dressStreets(gProps, B);
   WORLD.mesh = gNear.build(); WORLD.meshFar = gFar.build(); WORLD.meshProps = gProps.build(); WORLD.meshGarden = gGarden.build(); WORLD.meshForest = gForest.build(); WORLD.meshSub = gSub.build();
 
   WORLD.train = { x: 34, wait: 0 };   // stalled over the plaza since the outbreak
@@ -4394,6 +4440,331 @@ function drawCityDynamic(time) {
   drawItem(MESH.cyl, M4.trs(poolM(), 0, 8, 0, 0, 0, 0, 0.12, 12, 0.12), [0.4, 1, 1], [0.6, 2.2, 2.6]);
   const pulse = 0.5 + 0.5 * Math.sin(time * 2);
   drawItem(MESH.sphere, M4.trs(poolM(), 0, 4.8 + Math.sin(time) * 0.2, 0, time, time * 0.7, 0, 0.9, 0.9, 0.9), [0.3, 0.9, 1], [0.6 + pulse, 2 + pulse, 2.6 + pulse]);
+}
+
+// Street dressing shares the existing spatial batches, sign arrays and lamp pool.
+// Build after sponsor placement. No changes to the city's layout RNG or nav geometry.
+function dressStreets(g, B) {
+  const m = M4.create(),
+    random = mulberry(6047);
+  const iron = [0.09, 0.12, 0.146],
+    tar = [0.023, 0.031, 0.04],
+    brass = [0.5, 0.22, 0.065],
+    ivory = [0.73, 0.69, 0.54];
+  const ice = [0.35, 0.86, 1],
+    fire = [1, 0.32, 0.055],
+    red = [1, 0.068, 0.032],
+    pink = [1, 0.21, 0.42];
+  const bar = (a, b, r = 0.055, c = iron, e = 0) => g.box(M4.align(m, ...a, ...b, r, r), c, e, 4);
+  const wire = (a, b, drop, r = 0.038, c = tar, e = 0) => {
+    let prev = a;
+    for (let j = 1; j <= 12; j++) {
+      const t = j / 12,
+        p = a.map((v, k) => lerp(v, b[k], t));
+      p[1] -= 4 * t * (1 - t) * drop;
+      bar(prev, p, r, c, e);
+      prev = p;
+    }
+  };
+  const pool = (x, y, z, c, r = 8) => WORLD.lights.push({ p: [x, y, z], r, c });
+  // Two-colour enamel transit plates. Cache repeated faces as one texture layer.
+  const panels = new Map();
+  function board(x, y, z, ry, w, code, title, sub, ink = '#ffad55') {
+    const key = code + title + sub;
+    if (!panels.has(key)) {
+      const cv = document.createElement('canvas');
+      cv.width = 512;
+      cv.height = 128;
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#08131b';
+      ctx.fillRect(0, 0, 512, 128);
+      ctx.fillStyle = ink;
+      ctx.fillRect(0, 0, 112, 128);
+      ctx.fillRect(112, 0, 400, 5);
+      ctx.fillStyle = '#09151c';
+      ctx.font = '700 76px "Quiver Cn",sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(code, 56, 91, 94);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#efffff';
+      ctx.font = '700 55px "Quiver Cn",sans-serif';
+      ctx.fillText(title, 129, 65, 361);
+      ctx.fillStyle = ink;
+      ctx.font = '700 26px "Quiver Cn",sans-serif';
+      ctx.fillText(sub, 131, 105, 350);
+      for (let i = 0; i < 7; i++) ctx.fillRect(505 - i * 6, 92, 3, 21);
+      // Condensation trails, worn corners, slotted fasteners and a cracked cover.
+      const wear = mulberry(576 + title.charCodeAt(0) * 29 + code.charCodeAt(1));
+      ctx.fillStyle = '#060e13';
+      for (let i = 0; i < 380; i++) {
+        ctx.globalAlpha = wear() * 0.19;
+        ctx.fillRect(wear() * 512, wear() * 16, 1 + wear() * 3, wear() ** 3 * 105);
+      }
+      ctx.globalAlpha = 0.7;
+      for (const u of [8, 504])
+        for (const v of [10, 118]) {
+          ctx.beginPath();
+          ctx.arc(u, v, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      if (code === '07' || code === 'M7') {
+        ctx.strokeStyle = '#adc1c4';
+        ctx.lineWidth = 1.4;
+        for (let i = 0; i < 7; i++) {
+          const dx = wear() * 90 - 45,
+            dz = wear() * 100 - 50;
+          ctx.beginPath();
+          ctx.moveTo(449, 19);
+          ctx.lineTo(449 + dx * 0.4 + 5, 19 + dz * 0.4);
+          ctx.lineTo(449 + dx, 19 + dz);
+          ctx.stroke();
+        }
+      }
+      panels.set(key, canvasTex(cv));
+    }
+    B(x, y, z, w + 0.1, w * 0.25 + 0.1, 0.13, tar, 0, 4, ry);
+    for (const s of [-1, 1])
+      WORLD.signs.push({
+        tex: panels.get(key),
+        m: M4.trs(
+          M4.create(),
+          x + s * 0.072 * Math.sin(ry),
+          y,
+          z + s * 0.072 * Math.cos(ry),
+          0,
+          ry + (s < 0 ? Math.PI : 0),
+          0,
+          w,
+          w / 4,
+          1,
+        ),
+        col: [1.9, 1.9, 1.9],
+        mode: 0,
+        seed: 60.5,
+        add: false,
+      });
+  }
+  // The shelters use the existing bench footprints. Cantilevered ribs carry
+  // laminated roof panels. One southern canopy lost three panels during evacuation.
+  for (const [x, z] of [
+    [-3.4, 12.5],
+    [3.4, 12.5],
+    [-3.4, -12.5],
+    [3.4, -12.5],
+  ]) {
+    const s = Math.sign(z),
+      broken = x < 0 && z > 0;
+    // A torn-off route board and two travel cases tucked into the bench footprint.
+    if (broken) {
+      bar([x + 0.82, 2.65, z + 0.26], [x + 0.39, 1.87, z + 0.26], 0.042, brass);
+      for (const dx of [-0.52, 0.16]) {
+        const px = x + dx,
+          color = dx < 0 ? brass : iron;
+        g.rbox(M4.trs(m, px, 0.245, z, 0, 0.12, 0, 1, 1, 1), 0.57, 0.38, 0.42, 0.045, color, 0, 4, 2);
+        for (const u of [-0.17, 0.17]) B(px + u, 0.25, z, 0.042, 0.398, 0.461, tar, 0, 4, 0.12);
+        B(px, 0.26, z + 0.246, 0.14, 0.07, 0.03, ivory, 0.1);
+      }
+    }
+    for (const a of [-0.82, 0.82]) {
+      B(x + a, 1.47, z + s * 0.27, 0.105, 2.9, 0.13, iron, 0, 4);
+      bar([x + a, 2.14, z + s * 0.27], [x + a, 2.86, z - s * 0.68], 0.08);
+      B(x + a, 2.87, z, 0.11, 0.16, 2.05, iron, 0, 4);
+      B(x + a, 1.76, z + s * 0.35, 0.045, 1.14, 0.042, broken ? fire : ice, 2.4);
+    }
+    for (let j = -4; j <= 4; j++)
+      if (!broken || j < -2 || j > 0) B(x + j * 0.34, 2.98, z, 0.326, 0.082, 2.04, j % 3 === 0 ? iron : tar, 0, 4);
+    B(x, 2.86, z + s * 0.99, 3.16, 0.24, 0.14, iron, 0, 4);
+    B(x, 2.73, z + s * 0.995, 2.85, 0.055, 0.16, broken ? fire : ice, 3.3);
+    B(x, 2.81, z - s * 0.89, 2.8, 0.074, 0.075, ivory, 3);
+    if (x > 0) board(x, 2.27, z + s * 0.36, 0, 2.36, '07', 'SHELTER', 'EVACUATED', '#ff9156');
+    pool(x, 2.42, z + s * 0.8, broken ? [3, 0.85, 0.24] : [0.45, 1.45, 2.15], 6);
+  }
+  // Traction cables and insulators. Restore the vertical scale over the plaza.
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 3; i++) wire([-42, 15 + i * 0.43, s * 18], [42, 13 + i * 0.8, s * 16], 3.6 + i * 0.67, 0.052);
+    for (let i = -3; i <= 3; i++) {
+      const t = (i + 4) / 8,
+        y = 15 - 2 * t - 14.4 * t * (1 - t),
+        z = s * (18 - 2 * t);
+      bar([i * 10.5, y, z], [i * 10.5, y - 0.81, z], 0.04);
+      B(i * 10.5, y - 0.84, z, 0.68, 0.14, 0.25, iron, 0, 4);
+      B(i * 10.5, y - 0.93, z, 0.55, 0.046, 0.18, ivory, i === 2 ? 0 : 3.1);
+    }
+  }
+  // Suspended service decks over the two rail corridors.
+  function bridge(x, z, w, y, signal) {
+    for (const dz of [-0.86, 0.86]) {
+      B(x, y, z + dz, w, 0.25, 0.24, iron, 0, 4);
+      B(x, y + 1.45, z + dz, w, 0.16, 0.16, brass, 0, 4);
+      const n = Math.ceil(w / 2);
+      for (let i = 0; i < n; i++) {
+        const a = x - w * 0.5 + (w * i) / n;
+        bar([a, y + (i % 2) * 1.45, z + dz], [a + w / n, y + ((i + 1) % 2) * 1.45, z + dz], 0.106, iron);
+      }
+    }
+    for (let i = -1; i <= 1; i++) B(x, y + 0.44, z + i * 0.43, w, 0.48, 0.38, i === 0 ? brass : iron, 0, 4);
+    B(x, y - 0.22, z, w, 0.16, 1.93, tar, 0, 4);
+    for (const s of [-1, 1]) {
+      B(x + s * 3, y - 0.34, z, 2.3, 0.12, 0.33, ivory, 3.2);
+      B(x + s * 2, y - 0.88, z, 0.48, 1.5, 0.32, tar, 0, 4);
+      for (let j = -1; j <= 1; j++)
+        B(x + s * 2, y - 0.88 + j * 0.4, z + 0.19, 0.25, 0.25, 0.09, j === 1 ? red : iron, j === 1 ? 4 : 0);
+    }
+    if (signal) board(x, y - 0.99, z, 0, 3.12, '06', 'LINE CLOSED', 'FREIGHT CONTROL');
+  }
+  for (const z of [-96, -124]) bridge(0, z, 64, 9.8, true);
+  for (const x of [-26, -10, 7, 24]) {
+    wire([x, 8.9, -96], [x, 9.2, -124], 1);
+    B(x, 8.93, -96, 0.09, 1.82, 0.09, iron, 0, 4);
+  }
+  for (const x of [68, 95, 111, 137, 163, 187]) {
+    for (let j = 0; j < 3; j++) B(x, 7.15 + j * 0.38, -100, 0.24, 0.29, 16.3, j === 1 ? brass : iron, 0, 4);
+    B(x, 6.87, -100, 0.4, 0.14, 2.9, ivory, 2.4);
+    if (x % 2) board(x, 6.14, -100, Math.PI / 2, 3.4, 'F4', 'CARGO', 'AUTOMATED LINE');
+  }
+  for (const dz of [-0.58, 0.58])
+    for (let x = 68; x < 187; ) {
+      const end = [95, 111, 137, 163, 187].find((n) => n > x);
+      wire([x, 7, -100 + dz], [end, 7, -100 + dz], 0.53);
+      x = end;
+    }
+  // Night market. Suspended, scalloped shade cloth and lamp tassels.
+  for (let j = 0; j < 9; j++) {
+    const x = 82 + j * 6.5;
+    for (let i = 0; i < 10; i++) {
+      if ((j < 2 && i >= 2 && i < 9) || (j === 2 && i > 6) || (j === 5 && i < 3)) continue;
+      const point = (t, side) => [
+        x + 1.5 * t + side * (1.22 + 0.22 * Math.sin(6 * t + j)),
+        7.06 - 1.18 * Math.sin(t * Math.PI) + side * 0.18,
+        24.8 * t - 12.4,
+      ];
+      const a = point(i / 10, -1),
+        b = point(i / 10, 1),
+        c = point((i + 1) / 10, 1),
+        d = point((i + 1) / 10, -1);
+      const dye = (i + j) % 4 === 0 ? ivory : j % 2 ? [0.58, 0.055, 0.028] : [0.05, 0.22, 0.23];
+      g.quad(null, a, b, c, d, [0, -1, 0], dye, 0.34);
+      g.quad(null, d, c, b, a, [0, 1, 0], dye, 0.05);
+    }
+    for (const s of [-1, 1]) {
+      const sx = x + (s > 0 ? 1.5 : 0);
+      B(sx, 4.88, 12.55 * s, 0.086, 4.75, 0.09, iron, 0, 4);
+      bar([sx, 6.66, 12.55 * s], [sx, 2.77, 14.4 * s], 0.061);
+    }
+    if (j % 2 === 0) pool(x + 0.75, 3.74, 0, [3.7, 1.07, 0.29], 9);
+  }
+  for (let i = 0; i < 13; i++)
+    if (i % 4 !== 3)
+      for (const s of [-1, 1]) {
+        const x = 80 + i * 4.3;
+        const dishes = ['RAMEN', 'SKEWERS', 'DUMPLINGS', 'TEA HOUSE'];
+        board(
+          x,
+          1.88,
+          12.52 * s,
+          0,
+          2.54,
+          String(i + 1).padStart(2, '0'),
+          dishes[(i + (s > 0 ? 1 : 0)) % 4],
+          'NIGHT MARKET',
+          '#ff8253',
+        );
+        for (const dx of [-1.3, 1.3]) B(x + dx, 1.92, 12.52 * s, 0.045, 0.94, 0.04, brass, 0, 4);
+      }
+  // Metro. Platform numbers, tile bands, conduit runs, emergency floor lighting.
+  for (const z of [-101, -93, -85]) {
+    for (const x of [-117, -109]) {
+      for (const y of [0.58, 1.52, 2.83, 4.56]) B(x, y, z, 0.565, 0.14, 0.565, brass, 0, 4);
+      B(x, 2.2, z, 0.538, 0.94, 0.54, [0.035, 0.28, 0.29], 0.5, 4);
+      B(x, 1.51, z, 0.575, 0.055, 0.575, ice, 2.6);
+      B(x, 4.63, z, 3.8, 0.32, 0.4, iron, 0, 4);
+      B(x, 4.44, z, 3.21, 0.06, 0.24, ivory, 3);
+    }
+    B(-113, 4.79, z, 8, 0.25, 0.3, iron, 0, 4);
+    for (const x of [-114.9, -111.1]) B(x, 4.38, z, 0.054, 1.1, 0.054, iron, 0, 4);
+    board(-113, 3.86, z, 0, 4.6, 'M7', 'WESTBOUND', 'ALL TRAINS SUSPENDED', '#6cfff1');
+  }
+  for (const x of [-119, -118.5, -108, -107.5]) B(x, 4.72, -93, 0.22, 0.27, 22.9, brass, 0, 4);
+  for (const x of [-119.9, -106.1]) for (let z = -125; z < -69; z += 2) B(x, 0.461, z, 0.22, 0.026, 1.48, fire, 1.8);
+  // Dock customs rig, hung between the apron warehouses.
+  for (const x of [182, 202]) {
+    for (const z of [-8, 8]) {
+      if (x === 182) B(190, 10, z, 0.42, 0.48, 64, iron, 0, 4, Math.PI / 2);
+      B(x, 8.6, z, 0.12, 3, 0.14, brass, 0, 4);
+    }
+    B(x, 7.45, 0, 0.74, 0.58, 16.5, brass, 0, 4);
+    B(x, 7.11, 0, 0.51, 0.11, 13, ice, 2.4);
+    board(x, 6.24, 0, Math.PI / 2, 4.5, 'D9', 'CUSTOMS', 'PORT AUTHORITY', '#9adaff');
+  }
+  // Cross ties bear on the warehouse walls and crane gantry.
+  for (const x of [181, 213]) B(x, 10, -4, 0.48, 0.56, 89, iron, 0, 4);
+  // Boiler feed pipes suspended from a common spine running to the process unit.
+  for (const z of [105, 127]) {
+    B(167, 9.21, z, 57, 0.49, 0.48, iron, 0, 4);
+    for (const x of [139, 157, 176, 194]) B(x, 8.11, z, 0.13, 2.13, 0.14, iron, 0, 4);
+  }
+  for (const x of [171, 197]) bar([x, 10, 98], [x - 2, 9.2, 127], 0.44);
+  for (const x of [139, 157, 176, 194]) {
+    for (let i = 0; i < 4; i++) B(x, 7 + i * 0.53, 116, 0.47, 0.43, 26, i === 2 ? brass : iron, 0, 4);
+    for (const z of [108, 114, 120, 126]) {
+      B(x, 7.8, z, 0.62, 2.31, 0.12, iron, 0, 4);
+      B(x, 6.56, z, 0.4, 0.12, 0.67, fire, 3.2);
+    }
+    if (x === 157) board(x, 5.73, 116, Math.PI / 2, 4.05, 'P7', 'VENTING', 'CLEAR THE AREA', '#ff633c');
+  }
+  // Household wash lines across the tenement alley.
+  for (const x of [-128, -120, -106, -98]) {
+    for (let j = 0; j < 8; j++) {
+      const t = (j + 1) / 10,
+        y = 9 + t - 1.4 * Math.sin(t * Math.PI);
+      if (random() < 0.24) continue;
+      const h = 0.62 + random() * 0.83;
+      B(
+        x + 2 * t,
+        y - h / 2,
+        -6 + 12 * t,
+        0.027,
+        h,
+        0.66 + random() * 0.44,
+        [ivory, brass, iron, [0.29, 0.09, 0.08]][j % 4],
+        0.16,
+        0,
+        0.16,
+      );
+    }
+  }
+  // Suburban transformer lines follow the four existing lamp posts.
+  for (const [x, z] of [
+    [-10, 104],
+    [10, 104],
+    [10, 128],
+    [-10, 148],
+  ]) {
+    B(x, 6.42, z, 2.67, 0.11, 0.15, brass, 0, 4);
+    B(x, 5.61, z + 0.31, 0.64, 0.94, 0.52, iron, 0, 4);
+    for (const dx of [-1, 0, 1]) {
+      B(x + dx, 6.59, z, 0.14, 0.29, 0.14, ivory, 0, 4);
+      if (z === 104) wire([x + dx, 6.7, z], [x + dx, 6.7, x < 0 ? 148 : 128], 1.26 + 0.12 * dx);
+    }
+  }
+
+  // A procession of votive paper lanterns leading back to the torii.
+  for (const s of [-1, 1]) {
+    bar([s * 4.6, 5.6, 194], [s < 0 ? -9.5 : 11, 4.2, s < 0 ? 202 : 199.5], 0.078);
+    wire([s * 3.5, 5, 167], [s * 4.6, 5.6, 194], 1.42, 0.063);
+    for (let i = 0; i < 13; i++) {
+      const t = (i + 0.5) / 13,
+        x = s * (3.5 + t * 1.1),
+        z = 167 + t * 27,
+        y = 5 + t * 0.6 - 1.42 * t * (1 - t) * 4;
+      const c = i % 3 === 0 ? pink : fire;
+      g.sphere(M4.trs(m, x, y - 0.57, z, 0, 0, 0, 0.58, 0.78, 0.58), c, 2.3, 0, 10, 7);
+      B(x, y - 0.14, z, 0.06, 0.29, 0.06, tar);
+      B(x, y - 1, z, 0.26, 0.09, 0.26, tar);
+      B(x, y - 1.23, z, 0.045, 0.39, 0.045, brass);
+      if (i % 4 === 0) pool(x, y - 0.9, z, [2.9, 0.66, 0.31], 7);
+    }
+  }
 }
 
 /* ============================================================
@@ -4893,7 +5264,7 @@ function buildDistricts(C) {
       addSign(signTexture('LINE 3', '#ff3d7a', 'seg'), tx, 7.0, -135.3, 0, 4.4, 1.1, [1.3, 1.3, 1.3], 0, true);
     }
     // the island platform: dry ground, with steps up out of the water
-    B(-113, 0.22, -98, 16, 0.44, 60, [0.15, 0.15, 0.15], 0, 16); solid(-121, -105, 0, 0.44, -128, -68);
+    B(-113, 0.22, -98, 16, 0.44, 60, [0.15, 0.15, 0.15], 0, 29); solid(-121, -105, 0, 0.44, -128, -68);
     for (const ex of [-120.7, -105.3]) { B(ex, 0.447, -98, 0.36, 0.01, 60, [0.8, 0.62, 0.08], 0.35, 0); B(ex + (ex < -113 ? 0.9 : -0.9), 0.447, -98, 0.5, 0.01, 60, [0.3, 0.28, 0.22], 0, 16); }
     const step = (x0, x1, z0, z1) => { B((x0 + x1) / 2, 0.11, (z0 + z1) / 2, x1 - x0, 0.22, z1 - z0, [0.13, 0.13, 0.13], 0, 16); solid(x0, x1, 0, 0.22, z0, z1); };
     step(-121, -105, -68, -67.2); step(-121, -105, -128.8, -128);
@@ -8635,12 +9006,44 @@ function buildOcclusion() {
   };
   blur(pet, 2, 3); blur(leaf, 1, 1);
   let pmax = 0; for (let k = 0; k < W * H; k++) if (pet[k] > pmax) pmax = pet[k];
-  const lpx = new Uint8Array(W * H * 2);
-  for (let k = 0; k < W * H; k++) {
-    lpx[k * 2] = Math.round(Math.min(1, pmax > 0 ? pet[k] / (0.3 * pmax) : 0) * 255);
-    lpx[k * 2 + 1] = Math.round(Math.min(1, leaf[k] * 1.1) * 255);
+  // Static indirect light. Splat a broad, low-frequency footprint for each local
+  // fixture. Store warm/cool irradiance in the unused channels of the litter map.
+  // Contact masks are computed from objects touching the ground only.
+  const warm = new Float32Array(W*H), cool = new Float32Array(W*H);
+  const contact = new Float32Array(W*H);
+  function stamp(x,z,hx,hz,angle,feather,shade,r,b) {
+    const c=Math.cos(angle), s=Math.sin(angle), extent=Math.hypot(hx,hz)+feather;
+    const ix=Math.max(0,Math.floor((x-X0-extent)/C)), iz=Math.max(0,Math.floor((z-Z0-extent)/C));
+    const ex=Math.min(W,Math.ceil((x-X0+extent)/C)), ez=Math.min(H,Math.ceil((z-Z0+extent)/C));
+    for(let j=iz;j<ez;j++)for(let i=ix;i<ex;i++){
+      const dx=X0+(i+.5)*C-x, dz=Z0+(j+.5)*C-z;
+      const u=Math.max(0,Math.abs(c*dx-s*dz)-hx), v=Math.max(0,Math.abs(s*dx+c*dz)-hz);
+      const w=Math.max(0,1-(u*u+v*v)/(feather*feather))**3,k=j*W+i;
+      if(shade)contact[k]=Math.max(contact[k],w*shade);
+      else { warm[k]+=w*r; cool[k]+=w*b; }
+    }
   }
-  const tl = new THREE.DataTexture(lpx, W, H, THREE.RGFormat, THREE.UnsignedByteType); tl.magFilter = tl.minFilter = THREE.LinearFilter; tl.needsUpdate = true;
+  for(const l of WORLD.lights){
+    if(!l.c || l.p[1]>15)continue;
+    const k = (l.shop ? .33 : .55) / (1 + l.p[1] * .12);
+    stamp(l.p[0],l.p[2],0,0,0,Math.min(14,l.r*.87),0,k*l.c[0],k*l.c[2]);
+  }
+  for(const b of WORLD.boxes){
+    const dx=b.x1-b.x0,dz=b.z1-b.z0;
+    if(b.y0>.35 || b.y1<.6 || dx*dz>130)continue;
+    stamp((b.x0+b.x1)/2,(b.z0+b.z1)/2,dx*.45,dz*.45,0,1.05,.74,0,0);
+  }
+  for(const t of WORLD.carSpots)stamp(t.x,t.z,.94,t.kind==='van'?2.26:1.94,t.ry,1.12,.95,0,0);
+  for(const o of WORLD.circles)if(o.h>.6&&o.r<2)stamp(o.x,o.z,0,0,0,o.r+1,.88,0,0);
+  const lpx = new Uint8Array(W * H * 4);
+  for (let k = 0; k < W * H; k++) {
+    lpx[k * 4] = Math.round(Math.min(1, pmax > 0 ? pet[k] / (0.3 * pmax) : 0) * 255);
+    lpx[k * 4 + 2] = Math.round(255 * Math.min(1,warm[k]));
+    lpx[k * 4 + 3] = Math.round(255 * Math.min(1,cool[k]));
+    px[k] = Math.round(px[k] * (1 - contact[k]));
+    lpx[k * 4 + 1] = Math.round(Math.min(1, leaf[k] * 1.1) * 255);
+  }
+  const tl = new THREE.DataTexture(lpx, W, H, THREE.RGBAFormat, THREE.UnsignedByteType); tl.magFilter = tl.minFilter = THREE.LinearFilter; tl.needsUpdate = true;
   NQU.uLitter.value = tl;
 }
 
@@ -8720,7 +9123,7 @@ function buildVolumes() {
   }
 }
 
-/* ---------------- wet-street reflections: the scene mirrored in y, at full or half resolution ---------------- */
+/* ---------------- wet-street reflections: the scene mirrored in y, scaled per preset ---------------- */
 const reflRT = new THREE.RenderTarget(4, 4, { type: THREE.HalfFloatType });
 const reflCam = new THREE.PerspectiveCamera(); reflCam.matrixAutoUpdate = false; reflCam.matrixWorldAutoUpdate = false;
 reflCam.coordinateSystem = renderer.coordinateSystem;   // the projection is copied from the main camera: never rebuilt from reflCam's own fov
@@ -8728,7 +9131,7 @@ const _S = new THREE.Matrix4().makeScale(1, -1, 1);
 const REFL_CACHE = { valid: false, frame: 0, matrix: new THREE.Matrix4(), quality: -1 };
 const MIRROR_NEAR = 70, MIRROR_SMALL = /^(props|garden|forest|suburbs|glass|blossoms)/, _mirrorOff = [];
 function renderReflection(r) {
-  const scale = SETTINGS.quality === 1 ? 0.5 : 1;
+  const scale = SETTINGS.quality === 1 ? 0.5 : SETTINGS.quality === 2 ? 0.8125 : 1;
   const W = Math.max(4, Math.round(R3.W * scale)), H = Math.max(4, Math.round(R3.H * scale));
   const resized = reflRT.width !== W || reflRT.height !== H;
   if (resized) { reflRT.setSize(W, H); REFL_CACHE.valid = false; }

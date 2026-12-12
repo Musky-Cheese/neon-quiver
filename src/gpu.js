@@ -217,7 +217,7 @@ function nqSurface(material, builder) {
   const rough = NQP.rough, metal = NQP.metal, rimK = NQP.rimK, envK = NQP.envK, bumpH = NQP.bump, wetRefl = NQP.wetRefl, nqOcc = NQP.occ;
   rough.assign(0.72); metal.assign(0); rimK.assign(0); envK.assign(NQN.uEnvK); bumpH.assign(0); wetRefl.assign(0); nqOcc.assign(1);
   const nqTL = float(-1).toVar(), nqTS = float(0).toVar(), nqIn = float(0).toVar();
-  const lit = vec2(0).toVar();   // fallen litter density here: x cherry petals, y leaves (r3.js buildOcclusion bakes it)
+  const lit = vec4(0).toVar();   // fallen litter density here: x cherry petals, y leaves (r3.js buildOcclusion bakes it)
   if (city) {   // baked occlusion: how much open sky this spot sees; inside a walk-in room it is dry and evenly lit
     const B = NQN.uOccB;
     If(B.z.greaterThan(0), () => {
@@ -226,7 +226,7 @@ function nqSurface(material, builder) {
       nqOcc.assign(mix(a, 1, stepT(0.5, N0.y).mul(stepT(1.2, W.y))));
       nqIn.assign(stepT(0.5, TEXN.indoor.sample(W.xz.add(N0.xz.mul(0.3)).sub(B.xy).mul(B.zw)).r).mul(stepT(W.y, 4.5)));
       nqOcc.assign(mix(nqOcc, 0.82, nqIn));
-      lit.assign(TEXN.litter.sample(W.xz.sub(B.xy).mul(B.zw)).rg);
+      lit.assign(TEXN.litter.sample(W.xz.sub(B.xy).mul(B.zw)));
     });
   }
   const wetK = NQN.uWet.mul(nqIn.oneMinus()).toVar(), wet1 = clampT(wetK, 0, 1);
@@ -411,6 +411,13 @@ function nqSurface(material, builder) {
     const crack = smoothstep(0.02, 0, abs(vn(W.xz.mul(0.9)).sub(0.5))).mul(0.6);
     base.mulAssign(pud.mul(-0.6).add(1).mul(grain.mul(0.3).add(0.78).add(fine.mul(0.1))).mul(crack.mul(-0.5).add(1)));
     // south of the suburbs the road breaks up: cracked, then patched with gravel and dirt toward the gardens
+    // Crosswalk enamel breaks up with the same aggregate and water as the road.
+    const crossing = abs(min(abs(W.z.sub(116)),abs(W.z.sub(142))).sub(4.22));
+    const patch = smoothstep(.51,.56,crossing).oneMinus().mul(smoothstep(4.9,5,abs(W.x)).oneMinus())
+      .mul(smoothstep(.24,.3,abs(fract(W.x.div(1.13).add(.5)).sub(.5))).oneMinus());
+    const enamel = patch.mul(smoothstep(.27,.7,grain.mul(.45).add(fine.mul(.55))));
+    base.assign(mix(base,vec3(.57,.53,.42),enamel.mul(pud.mul(-.52).add(.9))));
+    emis.addAssign(vec3(.017,.014,.009).mul(enamel));
     const wild = smoothstep(128, 162, W.z).mul(stepT(abs(W.x), 40));
     const grav = wild.mul(smoothstep(0.35, 0.6, vn(W.xz.mul(0.35)).mul(wild.mul(-0.4).add(1)).add(wild.mul(0.55))));
     base.assign(mix(base.mul(crack.mul(wild).oneMinus()), vec3(0.12, 0.105, 0.085).mul(fine.mul(0.7).add(0.55)).mul(grain.mul(0.5).add(0.7)), grav));
@@ -469,6 +476,19 @@ function nqSurface(material, builder) {
     bumpH.assign(dome.mul(0.012).sub(edgeL.oneMinus().mul(0.006)));
   }).ElseIf(M(14.5, 15.5), () => {    // moulded plastic / rubber
     base.mulAssign(vn(W.xz.mul(4).add(W.y.mul(3))).mul(0.22).add(0.88)); rough.assign(0.55); metal.assign(0); rimK.assign(0.7);
+  }).ElseIf(M(28.5, 29.5), () => {    // flooded station platform, damp even in the covered section
+    const p = W.xz.mul(vec2(1.25, 1.67)), cell = floor(p);
+    const joint = abs(fract(p).sub(.5));
+    const seam = smoothstep(.46,.495,max(joint.x,joint.y));
+    const grain = vn(W.xz.mul(15)), dirt = vn(W.xz.mul(1.3));
+    const edge = smoothstep(4,8,abs(W.x.add(113)));
+    const water = smoothstep(.45,.62,vn(W.xz.mul(.49)).mul(.67).add(dirt.mul(.26)).add(edge.mul(.21)));
+    const stain = grain.mul(.21).add(dirt.mul(.23)).add(h21(cell).mul(.26)).add(.57);
+    base.mulAssign(stain.mul(seam.mul(-.58).add(1)).mul(water.mul(-.53).add(1)));
+    rough.assign(mix(.69,.36,water));
+    wetRefl.assign(water.mul(.59));
+    bumpH.assign(seam.mul(-.004).add(grain.mul(.002)).mul(water.mul(-.8).add(1)));
+    nqTL.assign(7); nqTS.assign(water.mul(-.48).add(.76));
   }).ElseIf(M(15.5, 16.5), () => {    // cast concrete: aggregate, pits, wet tops
     const ag = vn(W.xz.mul(1.7).add(W.y.mul(1.3))).mul(0.25).add(vn(W.xz.mul(9).add(W.y.mul(7))).mul(0.12));
     const pit = smoothstep(0.78, 0.9, vn(W.xz.mul(31).add(W.y.mul(29)))), top = stepT(0.5, N0.y);
@@ -656,6 +676,12 @@ function nqSurface(material, builder) {
       base.assign(mix(base, vec3(0.56, 0.58, 0.64).mul(vn(W.xz.mul(9)).mul(0.08).add(0.92)), snowM));
       rough.assign(mix(rough, 0.72, snowM)); wetRefl.mulAssign(snowM.oneMinus()); emis.mulAssign(snowM.mul(-0.85).add(1)); texK.mulAssign(snowM.oneMinus()); bumpH.mulAssign(snowM.oneMinus());
     });
+  }
+  if (city) {
+    // Preserve the colour of concrete, cloth and metal under the bounced light.
+    const spill = vec3(.98,.41,.135).mul(lit.b).add(vec3(.14,.66,1).mul(lit.a));
+    const gain = smoothstep(0,5,W.y).oneMinus().mul(nqOcc).mul(nqIn.mul(-.6).add(1));
+    emis.addAssign(spill.mul(base.add(.035)).mul(gain).mul(.55));
   }
   // alpha: the blossom cards cut their flowers out of the atlas (alpha test, or alpha-to-coverage under MSAA)
   let a = hasMap ? mapS.a : float(1);
@@ -974,7 +1000,10 @@ function buildPostGPU(q) {
     col = taaN.getTextureNode().rgb;
   }
   const vm = vmP.getTextureNode('output');
-  col = mix(col, vm.rgb, clampT(vm.a, 0, 1));
+  // Shoulder rolloff for the close-up composite. Retain the hue of the LEDs.
+  const peak = max(vm.r,max(vm.g,vm.b));
+  const gear = vm.rgb.div(max(peak.sub(.12),0).mul(.85).add(1));
+  col = mix(col, gear, clampT(vm.a, 0, 1));
   // drop any NaN / Inf pixel: bloom would smear a single one across the whole frame. Then cap the hottest pixels, hue kept:
   // a sun-sharp lamp glint on wet glass or asphalt reaches the thousands, and the streaks and bloom turned that one pixel
   // into a flare brighter than any neon sign. Everything above the cap is pure white on screen anyway.

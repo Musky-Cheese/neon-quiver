@@ -352,6 +352,22 @@ function buildCity() {
     // nothing drawn there, so on the wet street its reflection was a bright spot floating in front of the shop
     const pl = P(0, 3.42, 1.2); B(pl[0], 3.42, pl[2], tx ? 0.7 : 0.3, 0.1, tz ? 0.7 : 0.3, sc, 2.4);
     WORLD.lights.push({ p: P(0, 3.25, 1.2), r: 12, c: [sc[0] * 1.6, sc[1] * 1.6, sc[2] * 1.6], shop: true });
+    // Rolled-down security shutters on sealed shops. Open shops retain their full entrances.
+    if (!opt.shop && span > 7) {
+      const width = span * .81, side = Math.sin(fx * 4.9 + fz) < 0 ? -1 : 1;
+      const shutter = (u, y, off, w, h, d, c, mat = 4) => {
+        const p = P(u, y, off);
+        B(p[0], y, p[2], tx ? w : d, h, tz ? w : d, c, 0, mat);
+      };
+      for (const s of [-1, 1]) {
+        const drop = s === side ? 2.94 : 1.06, u = width * .25 * s;
+        shutter(u, 3.17 - drop/2, .16, width*.49, drop, .08, [.16,.17,.19], 8);
+        for (let j = .09; j < drop; j += .23)
+          shutter(u, 3.17-j, .21, width*.49, .043, .056, [.07,.08,.09]);
+        shutter(u, 3.17-drop, .23, width*.49, .096, .1, [.42,.17,.045]);
+      }
+      for (const u of [-width/2,0,width/2]) shutter(u,1.65,.23,.16,3.3,.24,[.05,.055,.064]);
+    }
     // horizontal sign above storefront
     const [txt, st] = opt.shop ? [SHOP_DEFS[opt.shop].sign, SHOP_DEFS[opt.shop].st] : signWords[sw++ % signWords.length];
     const signW = Math.min(span * 0.7, 11), sp = P(r(-span * 0.1, span * 0.1), 5.2, 0.15);
@@ -587,6 +603,7 @@ function buildCity() {
   for (const sp of WORLD.supplies) supplyProp(g, sp);
   adsBuildWorld(g);   // sponsor slots (ads.js): claim their billboards, hang a flyer by each terminal
 
+  dressStreets(gProps, B);
   WORLD.mesh = gNear.build(); WORLD.meshFar = gFar.build(); WORLD.meshProps = gProps.build(); WORLD.meshGarden = gGarden.build(); WORLD.meshForest = gForest.build(); WORLD.meshSub = gSub.build();
 
   WORLD.train = { x: 34, wait: 0 };   // stalled over the plaza since the outbreak

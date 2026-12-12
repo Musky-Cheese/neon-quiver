@@ -1,8 +1,10 @@
 const fs = require('fs'),
   path = require('path'),
   { chromium } = require('playwright');
+// From the game root, run node test/compare.cjs capture webgpu 2.
+// MOTION=1 records the three animated paths. QUICK=1 limits the static sweep.
 const [tag, api = 'webgpu', q = '2'] = process.argv.slice(2),
-  out = path.resolve('..', tag);
+  out = path.resolve('..', tag || 'capture');
 fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(path.join(out, 'metrics.jsonl'), '');
 const errors = [];
@@ -89,8 +91,61 @@ const spots = [
       slots: NQ.ADS.slots.map((s) => [s.id, s.sign?.m || null]),
     }));
     const hash = require('crypto').createHash('sha256').update(JSON.stringify(layout)).digest('hex');
-    const meta = { info, hash, ads: layout.slots.filter((s) => s[1]).length, browser: b.version() };
+    // World queries mutate _wq, so compare the stable fields separately.
+    const geometryHash = require('crypto')
+      .createHash('sha256')
+      .update(JSON.stringify(layout, (key, value) => (key === '_wq' ? undefined : value)))
+      .digest('hex');
+    const meta = {
+      info,
+      hash,
+      geometryHash,
+      ads: layout.slots.filter((s) => s[1]).length,
+      browser: b.version(),
+    };
     await p.waitForFunction(() => NQ.ULTRA.state === 'ready' && window.NQ_MZ_READY, {}, { timeout: 90000 });
+    if (process.env.MOTION) {
+      for (const key of ['plaza', 'market', 'metro']) {
+        const dir = path.join(out, key);
+        fs.mkdirSync(dir, { recursive: true });
+        for (let i = -12; i < 96; i++) {
+          const data = await p.evaluate(
+            ([key, i]) => {
+              const N = NQ,
+                t = Math.max(0, i) / 95;
+              const [x, z, yaw, pitch] =
+                key === 'plaza'
+                  ? [2 * t, 28 - 9 * t, 0.12 * t, -0.08 + 0.11 * t]
+                  : key === 'market'
+                    ? [100 - 9 * t, 6, 1.77 - 0.38 * t, 0.025]
+                    : [-113 + 1.2 * t, -92 - 6 * t, -0.18 + 0.37 * t, 0.03];
+              if (i === -12) {
+                N.clear();
+                N.GAME.time = 5;
+                let s = 606;
+                Math.random = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
+              }
+              const P = { x, y: 0, z, yaw, pitch, roll: 0, vmIn: 1 };
+              N.pose(P);
+              N.step(1 / 24);
+              N.pose(P);
+              N.renderOnce();
+              return i < 0 ? '' : document.getElementById('gl').toDataURL('image/jpeg', 0.96);
+            },
+            [key, i],
+          );
+          if (i >= 0)
+            fs.writeFileSync(
+              path.join(dir, String(i).padStart(3, '0') + '.jpg'),
+              Buffer.from(data.split(',')[1], 'base64'),
+            );
+        }
+        console.log(key, errors.length);
+      }
+
+      if (errors.length) process.exitCode = 1;
+      return;
+    }
     for (let spot of process.env.QUICK ? spots.slice(0, 3) : spots) {
       const [img, stats] = await p.evaluate(async ([name, x, z, yaw, pitch]) => {
         const N = NQ,
