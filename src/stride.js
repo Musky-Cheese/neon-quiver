@@ -146,28 +146,5 @@ function zStride(z, B, dt, time) {
     addRot(B.spine, 0, tilt * 0.15 * z.side * moving, 0.1 * beat * moving);
     return;
   }
-  if (moving < 0.03) return;
-  const drift = clamp((z.mvx * Math.cos(z.yaw) - z.mvz * Math.sin(z.yaw)) / z.speed, -1, 1);
-  const limp = clamp((z.legDmg / z.maxHp) * 2.5, 0, 1);
-  const buckle = Math.max(0, z.lame * beat) * limp;
-  B.pelvis.position.x += moving * beat * 0.042;
-  B.pelvis.position.y -= moving * buckle * 0.115;
-  addRot(B.pelvis, 0, drift * 0.32 * moving, (0.06 * beat - 0.14 * buckle * z.lame) * moving);
-  addRot(B.spine, 0.24 * buckle * moving, -0.19 * drift * moving, (-0.1 * tilt - 0.19 * drift) * moving);
-  addRot(B.neck, -0.14 * buckle * moving, 0, 0.05 * tilt * moving);
-  const near = (PLAYER.x - z.x) ** 2 + (PLAYER.z - z.z) ** 2 < 144;
-  for (const side of [-1, 1]) {
-    const l = side < 0,
-      foot = l ? z.ftL : z.ftR;
-    // Capped two-link bend using previous planted foot's terrain sample.
-    let bend = side === z.lame ? buckle * 0.75 : 0;
-    if (near && foot[1] < z.y + 0.32 && Math.abs(foot[0] - z.x) < 1.5 && Math.abs(foot[2] - z.z) < 1.5) {
-      const rise = clamp(groundAt(foot[0], foot[2], z.y + 0.13, 0.06) - z.y, 0, 0.28);
-      bend += Math.acos(clamp(1 - rise / (0.86 * z.scale), 0, 1)) * 1.45;
-    }
-    const key = l ? 'bendL' : 'bendR';
-    z[key] = lerp(z[key], bend, 1 - Math.exp(-dt * 16));
-    addRot(l ? B.hipL : B.hipR, -0.52 * z[key] * moving, 0, side * 0.18 * drift * beat * moving);
-    addRot(l ? B.kneeL : B.kneeR, z[key] * moving, 0, 0);
-  }
+
 }

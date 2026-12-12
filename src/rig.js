@@ -134,20 +134,23 @@ function makeRig(z) {
     const byName = {}; root.traverse(o => { if (o.isBone) byName[o.name] = o; });
     const bones = T.boneNames.map(n => byName[n]);
     mesh.add(root);
-    mesh.bind(new THREE.Skeleton(bones, T.inverses), T.bindMatrix);
+
     const B = {}; for (const b of bones) B[T.logicalOf[b.name]] = b;
+    const inverses=T.inverses.slice();
+    const shoes=addAnkles(mesh.geometry,bones,inverses,B);
+    mesh.bind(new THREE.Skeleton(bones,inverses),T.bindMatrix);
     const mixer = new THREE.AnimationMixer(mesh);
     // the rig's local matrices are composed by poseZombieRig only (once per pose), not again on every scene render
     const nodes = []; mesh.traverse(o => { o.matrixAutoUpdate = false; nodes.push(o); });
     // three recomputes a bone's Euler .rotation (a matrix, an asin and two atan2) on every quaternion write, and the mixer
     // and the procedural layers write each bone's quaternion many times per pose; nothing ever reads a bone's .rotation
     for (const b of bones) b.quaternion._onChange(noop);
-    r = { key, mesh, mat, u: mat.userData.u, B, mixer, actions: {}, cur: null, nodes, poseN: 0, skelN: -1, mz, clips: mz ? mz.clips : ZRIG.clips };
+    r = { shoes,restY:B.pelvis.position.y, key, mesh, mat, u: mat.userData.u, B, mixer, actions: {}, cur: null, nodes, poseN: 0, skelN: -1, mz, clips: mz ? mz.clips : ZRIG.clips };
     // three refreshes a skeleton (and re-uploads its bone texture) once per render call - reflection, world, bow pass...
     // The bones only move in poseZombieRig, so recompute them only when a new pose has been made since the last time.
     const rr = r; mesh.skeleton.update = function () { if (rr.skelN === rr.poseN) return; rr.skelN = rr.poseN; THREE.Skeleton.prototype.update.call(this); };
   }
-  r.mixer.stopAllAction(); r.cur = null; r.procW = 0;
+  r.mixer.stopAllAction(); r.driven=false; r.cur = null; r.procW = 0;
   scene.add(r.mesh);
   z.rig = r; ZRIG.live.add(z);
   return r;
@@ -202,6 +205,17 @@ function poseZombieRig(z, dt, time) {
   z._ps = STEPN.n;
   // the procedural pose only matters once dying (it drives the root tilt and the death blend); the living layers don't read it
   const P = z.state === 'dying' ? zPose(z, time) : _ZP_ALIVE, B = r.B;
+  const driven=!z.labClip&&!z.dead&&!z.crawl&&!z.vault&&!(z.sleep>0)&&!(z.wakeBlend>0)&&!(z.down>0)&&
+    z.climbState==='ground'&&(z.state==='walk'||!!z.moveName);
+  const motion=z.motion||(z.motion=gaitState(z));
+  gatherStride(z,motion,dt);
+  if(driven){
+    if(!r.driven){ r.mixer.stopAllAction(); motion.L.ready=motion.R.ready=false; }
+    r.cur=z.moveName|| (motion.energy<.08?'idle':motion.run>.55?'run':motion.injury>.4?'limp':'walk');
+    gaitBody(z,r,motion,dt,time);
+  }else{
+  if(r.driven)r.cur=null;
+  B.ankleL.quaternion.identity();B.ankleR.quaternion.identity();
   // ---------- clip selection + playback ----------
   const want = zWantClip(z);
   if (want !== r.cur && z.state !== 'dying') {
@@ -221,6 +235,8 @@ function poseZombieRig(z, dt, time) {
   }
   r.mixer.update(dt);
   if (act) z.gaitU = act.time / dur;   // where in the stride it is: zLocomote's lurch follows it
+  }
+  r.driven=driven;
   // ---------- procedural layers ----------
   const R = z.R;
   // body shape per breed (the mixer rewrites scale every update)
@@ -239,13 +255,18 @@ function poseZombieRig(z, dt, time) {
     addRot(B.neck, R.h, 0, 0);
     addRot(B.spine, R.t - z.flinch * 0.2 + 0.3 * legs, R.y, 0);
     addRot(B.jaw, z.jaw * 0.45, 0, 0);
+    if (driven) {
+      B.pelvis.position.y-=.08*legs;
+    } else {
     if (legs > 0) { addRot(B.kneeL, 0.9 * legs, 0, 0); addRot(B.kneeR, 0.7 * legs, 0, 0); addRot(B.hipL, -0.5 * legs, 0, 0); addRot(B.hipR, -0.4 * legs, 0, 0); B.pelvis.position.y -= 0.12 * legs; }
     if (z.type === 'runner') { addRot(B.spine, 0.3, 0, 0); addRot(B.neck, -0.22, 0, 0); }   // hunched, head up to keep the gaze level
     if (z.type === 'walker' && !z.crawl) addRot(B.neck, 0, 0, Math.sin(time * 2.1 + z.seed) * 0.08);
     if (z.type === 'brute') { addRot(B.shoulderL, 0, 0, 0.16); addRot(B.shoulderR, 0, 0, -0.16); }   // arms in closer to the body under the gear
     zLife(z, r, dt, time);
-    zStride(z,B,dt,time);
+    }
+    if(!z.labClip)zStride(z,B,dt,time);
     if (z.moveName && !dying) zStrikePose(z,B);
+    if(driven)solveSupport(z,r,motion,dt);
   }
   if (w > 0) {
     // physics-driven death pose (pins, crumples, falls) takes over from the clip
@@ -277,6 +298,10 @@ function poseZombieRig(z, dt, time) {
   const fy = nq ? nq.foot[1] : -0.42;
   M4.pt(B.hipL.matrixWorld.elements, 0, 0, 0, z.hipL); M4.pt(B.kneeL.matrixWorld.elements, 0, 0, 0, z.knL); M4.pt(B.kneeL.matrixWorld.elements, 0, fy, 0, z.ftL);
   M4.pt(B.hipR.matrixWorld.elements, 0, 0, 0, z.hipR); M4.pt(B.kneeR.matrixWorld.elements, 0, 0, 0, z.knR); M4.pt(B.kneeR.matrixWorld.elements, 0, fy, 0, z.ftR);
+  if(driven){
+    M4.pt(B.ankleL.matrixWorld.elements,0,-r.shoes.L.depth,0,z.ftL);
+    M4.pt(B.ankleR.matrixWorld.elements,0,-r.shoes.R.depth,0,z.ftR);
+  }
   return r;
 }
 

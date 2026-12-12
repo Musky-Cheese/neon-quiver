@@ -488,9 +488,7 @@ function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
   z.sp = Math.max(0, z.sp + clamp(tgt - z.sp, -L.brk * dt, L.acc * dt));
   const hx = facing ? dx : Math.sin(z.yaw), hz = facing ? dz : Math.cos(z.yaw), g = 1 - Math.exp(-L.grip * dt);
   z.mvx += (hx * z.sp - z.mvx) * g; z.mvz += (hz * z.sp - z.mvz) * g;
-  // the lurch: the stride surges and drags twice a cycle, phase-locked to the walk clip (whose playback follows mv,
-  // so the planted foot stays planted)
-  const u = z.gaitU !== undefined ? z.gaitU : z.phase / TAU, lk = 1 + L.lurch * Math.sin(u * 2 * TAU) + (.07*z.side-.48*z.lame*z.legDmg/z.maxHp)*Math.sin(u*TAU);
+  const lk=1;
   const spdNow = Math.hypot(z.mvx, z.mvz);
   z.mv = spdNow * lk;
   z.back = facing && spdNow > 0.1 && (z.mvx * Math.sin(z.yaw) + z.mvz * Math.cos(z.yaw)) < -0.3 * spdNow;   // backing off: the rig plays the walk in reverse
@@ -501,7 +499,7 @@ function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
   if (GAME.state !== 'title') { const P = PLAYER, ax = z.x - P.x, az = z.z - P.z, d = Math.hypot(ax, az), R = 0.4 + 0.3 * z.scale;
     if (d < R && d > 1e-4 && Math.abs((P.y || 0) - z.y) < 1.4) { const nx = ax / d, nz = az / d, vn = z.mvx * nx + z.mvz * nz; z.x = P.x + nx * R; z.z = P.z + nz * R; if (vn < 0) { z.mvx -= vn * nx; z.mvz -= vn * nz; } } }
   pushOutCircle(z, 0.32 * z.scale);
-  const moved = Math.hypot(z.x - z.lastX, z.z - z.lastZ); z.lastX = z.x; z.lastZ = z.z;
+  const moved = Math.hypot(z.x - z.lastX, z.z - z.lastZ); z.mv=dt?moved/dt:0; z.lastX = z.x; z.lastZ = z.z;
   // a wall soaks up the momentum pressed into it
   if (dt > 0 && moved < spdNow * dt * 0.5) { z.mvx *= 0.85; z.mvz *= 0.85; }
   if (spd > 0.5 && moved < spd * dt * 0.3) z.stuckT += dt; else z.stuckT = Math.max(0, z.stuckT - dt * 0.5);
