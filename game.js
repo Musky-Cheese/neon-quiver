@@ -4469,7 +4469,7 @@ function dressStreets(g, B) {
   const pool = (x, y, z, c, r = 8) => WORLD.lights.push({ p: [x, y, z], r, c });
   // Two-colour enamel transit plates. Cache repeated faces as one texture layer.
   const panels = new Map();
-  function board(x, y, z, ry, w, code, title, sub, ink = '#ffad55') {
+  function board(x, y, z, ry, w, code, title, sub, ink = '#ffad55', brightness = 1.9) {
     const key = code + title + sub;
     if (!panels.has(key)) {
       const cv = document.createElement('canvas');
@@ -4538,7 +4538,7 @@ function dressStreets(g, B) {
           w / 4,
           1,
         ),
-        col: [1.9, 1.9, 1.9],
+        col: [brightness, brightness, brightness],
         mode: 0,
         seed: 60.5,
         add: false,
@@ -4546,6 +4546,9 @@ function dressStreets(g, B) {
   }
   // The shelters use the existing bench footprints. Cantilevered ribs carry
   // laminated roof panels. One southern canopy lost three panels during evacuation.
+  // The diffusers stay below Geo.box's 0.8 light cutoff. The pool under the
+  // roof supplies the spill, so there is no hot point inside each strip.
+  const shelterTrim = 0.48, shelterRear = 0.62, shelterFront = 0.72;
   for (const [x, z] of [
     [-3.4, 12.5],
     [3.4, 12.5],
@@ -4569,15 +4572,16 @@ function dressStreets(g, B) {
       B(x + a, 1.47, z + s * 0.27, 0.105, 2.9, 0.13, iron, 0, 4);
       bar([x + a, 2.14, z + s * 0.27], [x + a, 2.86, z - s * 0.68], 0.08);
       B(x + a, 2.87, z, 0.11, 0.16, 2.05, iron, 0, 4);
-      B(x + a, 1.76, z + s * 0.35, 0.045, 1.14, 0.042, broken ? fire : ice, 2.4);
+      B(x + a, 1.76, z + s * 0.35, 0.045, 1.14, 0.042, broken ? fire : ice, shelterTrim);
     }
+    // Matte laminate diffuses the lamp reflection across the ceiling. Keep the ribs metallic.
     for (let j = -4; j <= 4; j++)
-      if (!broken || j < -2 || j > 0) B(x + j * 0.34, 2.98, z, 0.326, 0.082, 2.04, j % 3 === 0 ? iron : tar, 0, 4);
-    B(x, 2.86, z + s * 0.99, 3.16, 0.24, 0.14, iron, 0, 4);
-    B(x, 2.73, z + s * 0.995, 2.85, 0.055, 0.16, broken ? fire : ice, 3.3);
-    B(x, 2.81, z - s * 0.89, 2.8, 0.074, 0.075, ivory, 3);
-    if (x > 0) board(x, 2.27, z + s * 0.36, 0, 2.36, '07', 'SHELTER', 'EVACUATED', '#ff9156');
-    pool(x, 2.42, z + s * 0.8, broken ? [3, 0.85, 0.24] : [0.45, 1.45, 2.15], 6);
+      if (!broken || j < -2 || j > 0) B(x + j * 0.34, 2.98, z, 0.326, 0.082, 2.04, j % 3 === 0 ? iron : tar);
+    B(x, 2.86, z + s * 0.99, 3.16, 0.24, 0.14, iron);
+    B(x, 2.73, z + s * 0.995, 2.85, 0.055, 0.16, broken ? fire : ice, shelterRear);
+    B(x, 2.81, z - s * 0.89, 2.8, 0.074, 0.075, ivory, shelterFront);
+    if (x > 0) board(x, 2.27, z + s * 0.36, 0, 2.36, '07', 'SHELTER', 'EVACUATED', '#ff9156', 0.95);
+    pool(x, 2.42, z + s * 0.8, broken ? [1.3, 0.4, 0.13] : [0.22, 0.68, 1.0], 4.5);
   }
   // Traction cables and insulators. Restore the vertical scale over the plaza.
   for (const s of [-1, 1]) {
