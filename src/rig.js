@@ -145,12 +145,12 @@ function makeRig(z) {
     // three recomputes a bone's Euler .rotation (a matrix, an asin and two atan2) on every quaternion write, and the mixer
     // and the procedural layers write each bone's quaternion many times per pose; nothing ever reads a bone's .rotation
     for (const b of bones) b.quaternion._onChange(noop);
-    r = { shoes,restY:B.pelvis.position.y, key, mesh, mat, u: mat.userData.u, B, mixer, actions: {}, cur: null, nodes, poseN: 0, skelN: -1, mz, clips: mz ? mz.clips : ZRIG.clips };
+    r = { lastPelvis:new THREE.Vector3(), shoes,restY:B.pelvis.position.y, key, mesh, mat, u: mat.userData.u, B, mixer, actions: {}, cur: null, nodes, poseN: 0, skelN: -1, mz, clips: mz ? mz.clips : ZRIG.clips };
     // three refreshes a skeleton (and re-uploads its bone texture) once per render call - reflection, world, bow pass...
     // The bones only move in poseZombieRig, so recompute them only when a new pose has been made since the last time.
     const rr = r; mesh.skeleton.update = function () { if (rr.skelN === rr.poseN) return; rr.skelN = rr.poseN; THREE.Skeleton.prototype.update.call(this); };
   }
-  r.mixer.stopAllAction(); r.driven=false; r.cur = null; r.procW = 0;
+  r.mixer.stopAllAction(); r.mode=null;if(r.fade)r.fade.t=r.fade.duration;r.driven=false; r.cur = null; r.procW = 0;
   scene.add(r.mesh);
   z.rig = r; ZRIG.live.add(z);
   return r;
@@ -208,9 +208,15 @@ function poseZombieRig(z, dt, time) {
   const driven=!z.labClip&&!z.dead&&!z.crawl&&!z.vault&&!(z.sleep>0)&&!(z.wakeBlend>0)&&!(z.down>0)&&
     z.climbState==='ground'&&(z.state==='walk'||!!z.moveName);
   const motion=z.motion||(z.motion=gaitState(z));
+  // Never drag a foot down the side of a tall ledge or hold the old floor on landing.
+  const airborne=driven&&(z.y-z.floor>(motion.air?.015:.27));
+  if(motion.air&&!airborne)motion.landing=.24;
+  motion.air=airborne;
+  motion.landing=Math.max(0,(motion.landing||0)-dt);
+  beginTransition(z,r,driven,dt);
   gatherStride(z,motion,dt);
   if(driven){
-    if(!r.driven){ r.mixer.stopAllAction(); motion.L.ready=motion.R.ready=false; }
+    if(!r.driven||motion.air){ if(!r.driven)r.mixer.stopAllAction(); motion.L.ready=motion.R.ready=false; motion.pelvis=0; motion.lastHeight=z.y; }
     r.cur=z.moveName|| (motion.energy<.08?'idle':motion.run>.55?'run':motion.injury>.4?'limp':'walk');
     gaitBody(z,r,motion,dt,time);
   }else{
@@ -234,7 +240,7 @@ function poseZombieRig(z, dt, time) {
     else { const rate = z.crawl ? 3.2 : PHASE_RATE[z.type] * (r.cur === 'walk_b' ? 0.85 : 1) * (0.92 + 0.16 * ((z.seed * 7.31) % 1)); act.timeScale = rate / (TAU / dur) * (z.crawl ? 1 : clamp((z.mv || 0) / Math.max(0.5, z.speed), 0.6, 1.25)) * (z.back ? -1 : 1); }
   }
   r.mixer.update(dt);
-  if (act) z.gaitU = act.time / dur;   // where in the stride it is: zLocomote's lurch follows it
+  if (act) z.gaitU = act.time / dur;   // expose legacy clip phase for diagnostics
   }
   r.driven=driven;
   // ---------- procedural layers ----------
@@ -249,7 +255,7 @@ function poseZombieRig(z, dt, time) {
   r.procW = dying ? Math.min(1, r.procW + dt / 0.22) : Math.max(0, r.procW - dt / 0.3);
   if (dt === 0 && dying) r.procW = Math.max(r.procW, 0.001);
   const w = r.procW;
-  if (w < 1) {
+  if (w < 1 && !z.labClip) {
     // additive hit reactions over the clip
     const legs = R.l;
     addRot(B.neck, R.h, 0, 0);
@@ -266,7 +272,10 @@ function poseZombieRig(z, dt, time) {
     }
     if(!z.labClip)zStride(z,B,dt,time);
     if (z.moveName && !dying) zStrikePose(z,B);
-    if(driven)solveSupport(z,r,motion,dt);
+    if(motion.air) dropLegs(z,r,motion);
+    else if(driven)solveSupport(z,r,motion,dt);
+    else if(z.vault||z.climbState==='climb')climbContacts(z,r);
+    else if(z.down>0&&!z.crawl)collapsedPose(z,r);
   }
   if (w > 0) {
     // physics-driven death pose (pins, crumples, falls) takes over from the clip
@@ -278,6 +287,7 @@ function poseZombieRig(z, dt, time) {
     blendRot(B.hipL, w, P.hipLa, 0, 0.03); blendRot(B.hipR, w, P.hipRa, 0, -0.03);
     blendRot(B.kneeL, w, P.knLa, 0, 0); blendRot(B.kneeR, w, P.knRa, 0, 0);
   }
+  decayTransition(r,dt);
   // ---------- root transform ----------
   const m = r.mesh;
   m.position.set(z.x, z.y - (z.sink || 0), z.z); m.rotation.set(P.rootRx, z.yaw, P.rootRz, 'YXZ'); m.scale.setScalar(z.scale);

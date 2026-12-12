@@ -57,8 +57,8 @@ function newStep(){
 }
 function gaitState(z){
  return {L:newStep(),R:newStep(),x:z.x,z:z.z,yaw:z.yaw,angle:z.yaw,turn:0,speed:0,
-   phase:(z.phase/TAU)%1,distance:0,stride:1.22,duty:.58,load:0,run:0,energy:0,
-   pelvis:0,lean:0,bank:0,offset:0,weight:0,action:null,travel:0,settle:0};
+   phase:(z.phase/TAU)%1,distance:0,stride:1.22,duty:.58,run:0,energy:0,
+   pelvis:0,lean:0,bank:0,offset:0,travel:0};
 }
 function footCurve(track,u,j){
  // Nonuniform cubic Hermite interpolation. Flat tangents on contact.
@@ -152,6 +152,6 @@ function gaitBody(z,r,m,dt,time){
  // occurs between supports, not when the foot is loaded.
  const compression=.5+.5*Math.cos(2*u-lerp(.33,1.47,run));
  const drop=(.027+w*(.003+.056*compression+run*(.021+.013*compression))+.066*load);
- B.pelvis.position.y-=drop;
+ B.pelvis.position.y-=drop+.114*Math.sin(Math.PI*m.landing/.24);
 }
 

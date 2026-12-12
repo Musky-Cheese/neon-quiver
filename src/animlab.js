@@ -56,7 +56,14 @@ rim.position.set(-3,3,-4);
 scene.add(new T.HemisphereLight(0xe1efff,0xc1cee5,1.62),key,key.target,rim);
 const ground=new T.Group();scene.add(ground);
 let car;
-try{car=(await new GLTFLoader().loadAsync('models/car_sedan.glb')).scene}catch{}
+try{
+ const model=(await new GLTFLoader().loadAsync('models/car_sedan.glb')).scene;
+ model.traverse(o=>{
+  if(!o.isMesh||car)return;
+  const geo=api.carParts(o.geometry,'sedan');
+  car=new T.Mesh(geo,new T.MeshStandardMaterial({vertexColors:true,color:0x8baec4,roughness:.53,metalness:.22}));
+ });
+}catch(err){console.warn('Lab vehicle unavailable',err)}
 const trim=new T.MeshStandardMaterial({color:0x596d80,roughness:.88}),accent=new T.MeshStandardMaterial({color:0xd98648});
 function makeFloor(){
   for(const child of ground.children)if(child!==car)child.geometry?.dispose();
@@ -75,6 +82,7 @@ function makeFloor(){
   if(kind==='Curb')box(0,3,5,2.8,.17);
   if(kind==='Barrier'||kind==='Wall')box(0,2.3,6,.55,kind==='Wall'?4:.93);
   if(kind==='Vehicle'&&car){
+    car.position.set(0,0,0);car.scale.setScalar(1);
     const bounds=new T.Box3().setFromObject(car),v=bounds.getSize(new V());
     car.scale.set(4.4/v.x,1.36/v.y,1.85/v.z);
     car.position.set(-.5*(bounds.max.x+bounds.min.x)*car.scale.x,-bounds.min.y*car.scale.y,3-.5*(bounds.max.z+bounds.min.z)*car.scale.z);
@@ -149,6 +157,7 @@ function tick(){
    const x=z.x+Math.sin(theta)*10,zz=z.z+Math.cos(theta)*10;
    if(scenario==='Traverse'&&api.mantle?.(z,{x,z:zz},dt,10))continue;
    const h=api.groundAt(z.x,z.z,z.y+.15,.2*z.scale);
+   z.floor=h;
    z.y+=Math.max(-dt*5,Math.min(dt*3,h-z.y));
    api.zLocomote(z,dt,x,zz,v,null,.9);
    z.phase+=dt*(z.type==='runner'?11:5.2);
@@ -188,7 +197,7 @@ function draw(){
  for(const side of ['L','R']){
   const f=z['ft'+side],leg=z.motion?.[side];
   if($('feet').checked){ctx.fillStyle=leg?.locked?'#5af6ae':'#ffba73';ctx.beginPath();ctx.arc(...project(f),5,0,7);ctx.fill()}
-  if($('targets').checked&&leg?.target){
+  if($('targets').checked&&leg?.ready&&leg?.target){
     const [u,v]=project(leg.target.toArray());ctx.strokeStyle='#ff60ad';ctx.strokeRect(u-8,v-8,16,16);
   }
  }

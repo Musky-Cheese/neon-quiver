@@ -3,7 +3,7 @@ async function launchAnimLab(){
   await loadZombieRig();
   await loadMeshyZombies();
   const {startLab}=await import('./src/animlab.js');
-  await startLab({THREE, GLTFLoader, canvas, renderer, scene, WORLD, GAME, PLAYER, ZOMBIES,
+  await startLab({THREE, GLTFLoader, canvas, renderer, scene, carParts, WORLD, GAME, PLAYER, ZOMBIES,
     ZRIG, MZ, mulberry, STEPN, makeRig, syncRigs, spawnZombie, rebuildZombieGrid,
     buildWorldSpatialIndex, zLocomote, updateReact, poseZombieRig, groundAt,
     mantle:typeof zMantle==='function'?zMantle:null,

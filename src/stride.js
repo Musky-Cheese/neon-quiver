@@ -49,7 +49,9 @@ function zMantle(z, p, dt, d) {
       rayWorld(x, top + 0.05, y, 0, 1, 0, 1.95) === null &&
       rayWorld(z.x, z.y + 1.4, z.z, 0, 1, 0, top - z.y + 0.45) === null
     ) {
-      z.vault = { t: 0, dx, dz, from: z.y, top };
+      const lip=rayWorld(z.x,top-.04,z.z,dx,0,dz,1.2);
+      if(lip===null||lip>.7*z.scale)return false;
+      z.vault = { t: 0, dx, dz, from: z.y, top, x:z.x+dx*(lip+.06),z:z.z+dz*(lip+.06) };
       z.sp = z.mvx = z.mvz = 0;
     }
   }
@@ -62,12 +64,14 @@ function zMantle(z, p, dt, d) {
   }
   const old = v.t;
   v.t += (dt * zSlowK(z)) / (z.type === 'runner' ? 0.68 : 1.04);
-  z.y = lerp(v.from, v.top, zEase(v.t, 0.12, 0.55));
-  const move = (zEase(v.t, 0.55, 0.92) - zEase(old, 0.55, 0.92)) * 0.99;
+  z.y = lerp(v.from, v.top, zEase(v.t, 0.24, 0.69));
+  const move = (zEase(v.t, 0.48, 0.96) - zEase(old, 0.48, 0.96)) * 0.99;
   z.yaw += clamp(wrapA(Math.atan2(v.dx, v.dz) - z.yaw), -dt * 5, dt * 5);
   z.x += v.dx * move;
   z.z += v.dz * move;
   pushOutCircle(z, 0.32 * z.scale);
+  z.mv=Math.hypot(z.x-z.lastX,z.z-z.lastZ)/Math.max(.001,dt);
+  z.lastX=z.x;z.lastZ=z.z;
   if (v.t >= 1) {
     z.vault = null;
     z.stuckT = 0;
@@ -116,29 +120,6 @@ function zStride(z, B, dt, time) {
       blendRot(l ? B.shoulderL : B.shoulderR, 0.9, (leap ? -2.32 : -2.58) + side * swing, 0, side * 0.28);
       blendRot(l ? B.hipL : B.hipR, 0.9, (leap ? 0.18 : -1.1) - side * swing, 0, side * 0.14);
       blendRot(l ? B.kneeL : B.kneeR, 0.9, leap ? 0.68 : 1.4, 0, 0);
-    }
-    return;
-  }
-  if (z.vault) {
-    const t = z.vault.t,
-      w = zEase(t, 0, 0.23) * (1 - zEase(t, 0.66, 1));
-    blendRot(B.spine, w, 0.81, 0, 0.14);
-    blendRot(B.shoulderR, w, -1.28, 0, 0.17);
-    blendRot(B.shoulderL, w, -1.65, 0, -0.2);
-    blendRot(B.hipL, w, -1.62, 0, 0);
-    blendRot(B.kneeL, w, 1.41, 0, 0);
-    blendRot(B.kneeR, w, 0.93, 0, 0);
-    return;
-  }
-  if (z.down > 0 && !z.crawl) {
-    const w = zEase(1.45 - z.down, 0, 0.34) * zEase(z.down, 0, 0.72);
-    B.pelvis.position.y = lerp(B.pelvis.position.y, 0.28, w);
-    blendRot(B.spine, w, 1.06, 0, 0.18 * z.side);
-    blendRot(B.neck, w, -0.33, 0, -0.23 * z.side);
-    for (const side of [-1, 1]) {
-      blendRot(side < 0 ? B.hipL : B.hipR, w, -0.86 + 0.22 * side, 0, side * 0.24);
-      blendRot(side < 0 ? B.kneeL : B.kneeR, w, 2.36, 0, 0);
-      blendRot(side < 0 ? B.shoulderL : B.shoulderR, w, -1.26 + 0.26 * side, 0, side * 0.28);
     }
     return;
   }

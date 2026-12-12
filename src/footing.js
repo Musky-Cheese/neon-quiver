@@ -21,13 +21,14 @@ function twoLink(upper,lower,parentQ,origin,goal,reach,bend){
  // ikQ2 remains the lower segment orientation in root space.
 }
 function surfaceAt(z,x,zz){
- return groundAt(x,zz,z.y+.15,0);
+ const h=groundAt(x,zz,z.y+.15,0);
+ return h<z.y-.35?z.y-.12:h;
 }
 function stepTarget(z,m,r,k,dt,detail){
  const foot=m[k],side=k==='L'?-1:1,shoe=r.shoes[k],s=z.scale,
   u=(m.phase+(side>0?.5:0))%1;
  const reach=m.duty*m.stride*.5;
- const moving=m.travel>1e-5, turning=Math.abs(m.turn)>1.2;
+ const moving=m.travel>1e-5;
  const lateral=(r.B['hip'+k].position.x+side*(.015+.012*m.run))*s;
  const width=Math.cos(z.yaw),across=-Math.sin(z.yaw);
  const forward=Math.sin(m.angle),along=Math.cos(m.angle);
@@ -40,7 +41,7 @@ function stepTarget(z,m,r,k,dt,detail){
  if(first){
    foot.yaw=z.yaw;foot.ready=true;
    foot.anchor.set(centerX,0,centerZ);
-   foot.anchor.y=surfaceAt(z,centerX,centerZ);
+   foot.anchor.y=detail?surfaceAt(z,centerX,centerZ):z.y;
    foot.pitch=foot.roll=foot.progress=0;
    foot.locked=true;
  }
@@ -56,7 +57,7 @@ function stepTarget(z,m,r,k,dt,detail){
    // between two pose samples, so compensate for the fractional overrun.
    const offset=moving?(lead-u*m.stride)*s:0;
    foot.anchor.set(centerX+forward*offset,0,centerZ+along*offset);
-   foot.anchor.y=surfaceAt(z,foot.anchor.x,foot.anchor.z);
+   foot.anchor.y=detail?surfaceAt(z,foot.anchor.x,foot.anchor.z):z.y;
    foot.yaw=z.yaw+m.offset*.5;
    foot.locked=true;foot.progress=0;
  }
@@ -113,9 +114,18 @@ function stepTarget(z,m,r,k,dt,detail){
     t.x=centerX+dx*limit/len;t.z=centerZ+dz*limit/len;
     if(foot.locked){foot.anchor.x=t.x;foot.anchor.z=t.z}
  }
- if(!detail) t.y=lerp(t.y,z.y+s*shoe.depth,.35);
+ if(!detail) t.y+=z.y-foot.anchor.y;
 }
 const ikGoal=new THREE.Vector3(),ikHint=new THREE.Vector3();
+function dropLegs(z,r,m){
+ const B=r.B;
+ for(const k of LEG_SIDES){
+   const lead=k==='L',angle=lead?-.57:-.16;
+   B['hip'+k].quaternion.copy(qEuler(angle,0,lead?-.08:.08));
+   B['knee'+k].quaternion.copy(qEuler(lead?.62:.81,0,0));
+   B['ankle'+k].quaternion.copy(qEuler(lead?-.06:-.3,0,0));
+ }
+}
 function solveSupport(z,r,m,dt){
  const B=r.B,p=B.pelvis,cy=Math.cos(z.yaw),sy=Math.sin(z.yaw),s=z.scale;
  const distance=(PLAYER.x-z.x)**2+(PLAYER.z-z.z)**2;

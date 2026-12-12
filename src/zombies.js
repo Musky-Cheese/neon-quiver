@@ -463,7 +463,7 @@ function zSpacing(z, out) {
 // move toward (tx, tz) at up to spd. The body turns at its own rate (slower at a run) and walks where it faces; forward
 // speed builds and bleeds off; sideways momentum skids out by grip, so a runner overshoots a dodge and a brute takes a
 // while to get going. face: a point to keep looking at while moving slower than strafeMax (side-steps and backs off
-// facing it). Then the steps' lurch, the hard overlap push, the world, and the stuck check.
+// facing it). Then the hard overlap push, the world, and the stuck check.
 function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
   const L = z.crawl ? LOCO_K.crawl : LOCO_K[z.type];
   let dx = tx - z.x, dz = tz - z.z; const dl = Math.hypot(dx, dz);
@@ -748,7 +748,7 @@ function updateClimber(z, dt, P) {
     const turn=dt*8*zAtkK(z);
     z.yaw+=clamp(wrapA(Math.atan2(ax,az)-z.yaw),-turn,turn);
     if(k>.36&&gap>.7){z.climbState='ground';z.climbCd=3;return}
-    z.y = lerp(z.climbFrom, z.climbTo, easeOut(clamp((k-.28)/.72,0,1))); z.state = 'walk';
+    z.y = lerp(z.climbFrom, z.climbTo, zEase(k,.28,1)); z.state = 'walk';
     if (k >= 1) { z.climbState = 'perch'; z.perchT = 0; }
   } else if (z.climbState === 'perch') {
     const ck = zAtkK(z); z.perchT += dt * ck;
