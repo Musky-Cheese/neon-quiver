@@ -798,7 +798,7 @@ function updatePlayer(dt) {
   else if (P.y > gy + 0.03) P.grounded = false;
   pushOutCircle(P, 0.42);
   P.x = clamp(P.x, WORLD_BOUNDS.x0, WORLD_BOUNDS.x1); P.z = clamp(P.z, WORLD_BOUNDS.z0, WORLD_BOUNDS.z1);
-  if (P.x > 226.5 && (P.z < -43 || P.z > 29)) P.x = 226.5;
+  if (P.x > 226.5) clampPortEdge(P);
   if (P.z < -140) P.x = clamp(P.x, -59.5, 59.5);
   if (P.z > 165.5) P.x = clamp(P.x, -31, 31);   // the grove's treeline
   else if (P.x < -58 && P.z <= 151) P.x = Math.max(P.x, -139.5);

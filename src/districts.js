@@ -13,12 +13,15 @@ const DISTRICTS = [
   { id: 'warrens', name: 'THE WARRENS', x0: -138, x1: -74, z0: -32, z1: 32, env: [-84, 5, 0] },
   { id: 'garden', name: 'SAKURA GARDENS', x0: -32, x1: 32, z0: 164, z1: 228, env: [0, 5, 190] },
   { id: 'suburbs', name: 'THE SUBURBS', x0: -60, x1: 60, z0: 74, z1: 162, env: [0, 5, 125] },
-  { id: 'docks', name: 'THE DOCKS', x0: 164, x1: 228, z0: -48, z1: 40, env: [196, 5, -4] },
+  { id: 'docks', name: 'THE DOCKS', x0: 164, x1: 251, z0: -48, z1: 40, env: [196, 5, -4] },
   { id: 'freight', name: 'FREIGHT LINE', x0: 32, x1: 206, z0: -108, z1: -48, env: [118, 5, -100] },
   { id: 'metro', name: 'FLOODED METRO', x0: -136, x1: -34, z0: -136, z1: -36, env: [-113, 2.5, -96] },   // with the underpass from the Warrens and the tunnel from the yard
   { id: 'refinery', name: 'THE REFINERY', x0: 60, x1: 228, z0: 42, z1: 150, env: [168, 5, 116] },       // with the access road from the Suburbs and the gate from the Docks
+  { id: 'station', name: 'CENTRAL STATION', x0: -60, x1: 60, z0: -215, z1: -138, env: [0, 4, -142] },
+  { id: 'nexus', name: 'NEXUS BIOMEDICAL COMPLEX', x0: -139, x1: -62, z0: 58, z1: 151, env: [-104, 3, 99] },
 ];
 function districtAt(x, z) {
+  if (z > 32 && z <= 58 && x > -98 && x < -84) return DISTRICTS[11];
   for (const d of DISTRICTS) if (x > d.x0 - 2 && x < d.x1 + 2 && z > d.z0 - 2 && z < d.z1 + 2) return d;
   // avenues belong to whichever district they lead to
   if (Math.abs(x) < 8 && z < -40) return DISTRICTS[1];
@@ -28,7 +31,7 @@ function districtAt(x, z) {
   if (Math.abs(x) < 8 && z > 40) return z < 162 ? DISTRICTS[5] : DISTRICTS[4];
   return DISTRICTS[0];
 }
-const WORLD_BOUNDS = { x0: -140, x1: 226.5, z0: -140, z1: 226 };
+const WORLD_BOUNDS = { x0: -140, x1: 250, z0: -216.5, z1: 226 };
 
 // terminals and ammo caches: static base geometry (the glow is drawn per frame in world.js)
 function supplyProp(g, sp) {
@@ -87,14 +90,7 @@ function buildDistricts(C) {
       px = x; py = y; pz = z;
     }
   }
-  const CONT = [[0.3, 0.12, 0.06], [0.05, 0.17, 0.19], [0.2, 0.2, 0.21], [0.28, 0.05, 0.05], [0.06, 0.09, 0.2], [0.26, 0.2, 0.06]];
-  function container(x, z, alongX, stack) {
-    for (let k = 0; k < stack; k++) {
-      const c = CONT[Math.floor(R() * CONT.length)], y = 1.3 + k * 2.62, jit = (R() - 0.5) * 0.3;
-      if (alongX) { B(x + jit, y, z, 6.1, 2.6, 2.44, c, 0, 8); } else { B(x, y, z + jit, 2.44, 2.6, 6.1, c, 0, 8); }
-    }
-    if (alongX) solid(x - 3.1, x + 3.1, 0, stack * 2.62, z - 1.25, z + 1.25); else solid(x - 1.25, x + 1.25, 0, stack * 2.62, z - 3.1, z + 3.1);
-  }
+  const container = (x, z, alongX, stack, base = 0) => portStack(C, x, z, alongX, stack, base);
   function flood(x, z) {
     B(x, 6, z, 0.4, 12, 0.4, [0.1, 0.1, 0.11], 0, 4);
     B(x, 12.1, z, 2.2, 0.35, 0.7, [0.1, 0.1, 0.11], 0, 4);
@@ -111,37 +107,12 @@ function buildDistricts(C) {
   /* ---------------- RAIL YARD (north) ---------------- */
   setG('near');
   quad(-32, 32, -138, -74, 0.012, [0.07, 0.068, 0.064], 3);
-  row('z', -164, -74, -58, -32, '+x', 14, 30, { industrial: true, mat: 8, col: [0.16, 0.15, 0.14] }, { c0: -108, c1: -92, roof: 6.2 });   // the tunnel out to the Metro
-  row('z', -164, -108, 32, 58, '-x', 14, 30, { industrial: true, mat: 8, col: [0.14, 0.15, 0.16] });   // split by the Freight Line cut
-  row('z', -92, -74, 32, 58, '-x', 14, 30, { industrial: true, mat: 8, col: [0.14, 0.15, 0.16] });
-  row('x', -32, 32, -164, -138, '+z', 18, 34, { industrial: true, mat: 8, col: [0.15, 0.14, 0.14] });
+  row('z', -138, -74, -58, -32, '+x', 14, 30, { industrial: true, railWall: true, mat: 8, col: [0.16, 0.15, 0.14] }, { c0: -108, c1: -92, roof: 6.2 });
+  row('z', -138, -108, 32, 58, '-x', 14, 30, { industrial: true, railWall: true, mat: 8, col: [0.14, 0.15, 0.16] });
+  row('z', -92, -74, 32, 58, '-x', 14, 30, { industrial: true, railWall: true, mat: 8, col: [0.14, 0.15, 0.16] });
   setG('props');
-  for (const tz of [-100, -116]) {   // tracks
-    for (let x = -31; x <= 31; x += 0.9) B(x, 0.07, tz, 0.26, 0.12, 2.7, [0.09, 0.07, 0.06]);
-    for (const o of [-0.72, 0.72]) B(0, 0.2, tz + o, 64, 0.14, 0.1, [0.25, 0.24, 0.24], 0, 4);
-  }
-  const carC = [[0.24, 0.1, 0.05], [0.08, 0.1, 0.12], [0.2, 0.18, 0.08], [0.1, 0.04, 0.05]];
-  for (const cx of [-22.5, -8.5, 5.5, 19.5]) {   // parked freight (gaps between cars stay walkable)
-    const c = carC[Math.floor(R() * carC.length)];
-    B(cx, 2.35, -116, 12, 3.4, 3.0, c, 0, 8); B(cx, 4.12, -116, 11.6, 0.14, 2.8, [0.07, 0.07, 0.08], 0, 4);
-    for (const bx of [-4, 4]) B(cx + bx, 0.55, -116, 2.4, 0.6, 2.4, [0.05, 0.05, 0.05], 0, 4);
-    B(cx, 1.9, -114.46, 11.4, 0.14, 0.04, NEON.amber, 1.4);
-    solid(cx - 6, cx + 6, 0, 4.1, -117.5, -114.5);
-  }
-  container(-27.5, -84, false, 2); container(-27.5, -92, false, 1); container(27.5, -86, false, 3); container(27.5, -94.5, false, 1);
-  container(-27.5, -128, false, 3); container(27.5, -130, false, 2); container(-8, -130, true, 1); container(10, -86, true, 2); container(-14, -106.5, true, 1);
-  // gantry crane over the far tracks
-  for (const lx of [-29.5, 29.5]) { B(lx, 8.5, -126, 1.2, 17, 1.2, [0.3, 0.22, 0.04], 0, 4); B(lx, 8.5, -132, 1.2, 17, 1.2, [0.3, 0.22, 0.04], 0, 4); solid(lx - 0.6, lx + 0.6, 0, 17, -126.6, -125.4); solid(lx - 0.6, lx + 0.6, 0, 17, -132.6, -131.4); }
-  B(0, 17.3, -126, 61, 1.2, 1.0, [0.3, 0.22, 0.04], 0, 4); B(0, 17.3, -132, 61, 1.2, 1.0, [0.3, 0.22, 0.04], 0, 4);
-  B(6, 16.3, -129, 3, 1.6, 7, [0.12, 0.12, 0.13], 0, 4); B(6, 11, -129, 0.06, 9, 0.06, [0.05, 0.05, 0.05]); B(6, 6.4, -129, 0.9, 0.5, 0.4, [0.3, 0.22, 0.04], 0, 4);
-  B(-29.5, 17.4, -129, 0.5, 0.5, 0.5, NEON.red, 4, 24); B(29.5, 17.4, -129, 0.5, 0.5, 0.5, NEON.red, 4, 24);
-  flood(-20, -95); flood(20, -122); flood(20, -80);
-  barrier(-4, -90, 0); barrier(12, -104, 1); barrier(-18, -122, 0);
-  crates(14, -97); crates(-24, -110);
-  bench(-6, -77, '+z'); bench(16, -77, '+z');
-  // yard signage
-  addSign(signTexture('RAIL YARD 7', '#ffb52e', 'seg'), 0, 9, -74.3, 0, 12, 3, [1.3, 1.3, 1.3], 0, true);   // on the wall's street face, read from the avenue
-  WORLD.supplies.push({ kind: 'terminal', x: -22, z: -79, ry: 0.4, d: 'yard' }, { kind: 'cache', x: 25, z: -104, d: 'yard' }, { kind: 'cache', x: -12, z: -135, d: 'yard' });
+  CENTRAL.yard(C.getG(), container);
+  CENTRAL.station(C.getG(), container);
 
   /* ---------------- NIGHT MARKET (east) ---------------- */
   setG('near');
@@ -152,29 +123,7 @@ function buildDistricts(C) {
   row('z', -32, -8, 138, 164, '-x', 40, 90, mshop);   // the far wall, split by the cut through to the docks
   row('z', 8, 32, 138, 164, '-x', 40, 90, mshop);
   setG('props');
-  const awn = [[0.35, 0.05, 0.06], [0.05, 0.2, 0.22], [0.3, 0.2, 0.04], [0.2, 0.06, 0.25], [0.08, 0.2, 0.08]];
-  function stall(x, z, facing) {   // facing: +1 counter toward +z, -1 toward -z
-    const c = awn[Math.floor(R() * awn.length)], fz = z + facing * 1.05;
-    B(x, 0.55, fz, 3.1, 1.1, 0.5, [0.16, 0.12, 0.09], 0, 8);
-    B(x, 1.12, fz, 3.2, 0.06, 0.62, [0.22, 0.2, 0.18], 0, 4);
-    B(x, 1.3, z - facing * 0.9, 3.1, 2.6, 0.3, [0.08, 0.07, 0.07]);
-    for (const sx of [-1.5, 1.5]) for (const sz of [-1, 1]) B(x + sx, 1.3, z + sz * 1.05, 0.08, 2.6, 0.08, [0.06, 0.06, 0.06], 0, 4);
-    for (let i = 0; i < 4; i++) rot(x - 1.2 + i * 0.8, 2.75, z + facing * 0.3, 0.8, 0.07, 2.8, i % 2 ? c : [0.75, 0.72, 0.65], i % 2 ? 0.25 : 0.05, 0, facing * 0.22, 0, 0);
-    B(x, 2.35, z + facing * 1.55, 2.8, 0.22, 0.04, c, 2.4);
-    for (let i = 0; i < 5; i++) B(x - 1.2 + i * 0.6, 1.3, fz - facing * 0.05, 0.3, 0.25, 0.3, [0.3 + R() * 0.5, 0.2 + R() * 0.4, 0.1 + R() * 0.3], 0.3);
-    solid(x - 1.6, x + 1.6, 0, 1.2, z - 1.2, z + 1.35 * (facing > 0 ? 1 : 0.9));
-    if (R() < 0.45) WORLD.lights.push({ p: [x, 2.1, z + facing * 2.2], r: 7, c: [c[0] * 3 + 0.4, c[1] * 3 + 0.3, c[2] * 3 + 0.2], shop: true });
-  }
-  for (let i = 0; i < 13; i++) {
-    if (i % 4 === 3) continue;   // cross lanes
-    const x = 80 + i * 4.3;
-    stall(x, -14, 1); stall(x, -18.6, -1); stall(x, 14, -1); stall(x, 18.6, 1);
-  }
-  for (let x = 82; x <= 134; x += 6.5) cable(x, 5.2, -12.4, x + 1.5, 5.4, 12.4, 1.2, true, R() < 0.5 ? [1, 0.25, 0.1] : [1, 0.6, 0.15]);
-  // food carts + tables in the central lane
-  for (const [x, z] of [[88, -4], [104, 5], [121, -6], [131, 4]]) propFoodCart(C.getG(), R, x, z, awn[Math.floor(R() * awn.length)], solid);
-  for (const x of [84, 110, 127]) bench(x, -11.2, '+z');
-  for (const x of [93, 116]) bench(x, 11.2, '-z');
+  buildNightMarket(C);
   // entrance arch
   for (const az of [-6.5, 6.5]) { B(76, 3.5, az, 0.5, 7, 0.5, [0.25, 0.05, 0.05], 0, 4); WORLD.circles.push({ x: 76, z: az, r: 0.35, h: 7 }); }
   B(76, 7.2, 0, 0.6, 0.5, 14.5, [0.25, 0.05, 0.05], 0, 4);
@@ -204,52 +153,14 @@ function buildDistricts(C) {
   quad(228.5, 700, -400, 400, -1.3, [0.012, 0.02, 0.024], 23);
   B(228.6, -0.62, -4, 0.8, 1.3, 88, [0.1, 0.1, 0.1], 0, 16);
   setG('props');
-  // the ship: hull along the quay, bridge house aft, deck cargo, running lights
-  const hull = [0.2, 0.05, 0.04];
-  B(242, 2.2, -8, 17, 9, 76, hull, 0, 8); B(242, 6.9, -8, 17.4, 0.5, 76.4, [0.1, 0.1, 0.1], 0, 4);
-  B(242, -1.5, -8, 17.2, 1.6, 76.2, [0.05, 0.05, 0.06], 0, 4);                     // boot-top at the waterline
-  rot(242, 2.6, -50.5, 12, 8.2, 12, hull, 0, 8, 0, Math.PI / 4, 0);                 // bow
-  B(242, 14, 22, 15, 14, 9, [0.52, 0.52, 0.5], 0, 8); B(242, 21.3, 22, 16, 0.6, 10, [0.1, 0.1, 0.1], 0, 4);
-  for (let i = 0; i < 5; i++) B(242, 9.5 + i * 2.6, 17.4, 12, 0.7, 0.1, [0.9, 0.75, 0.5], 1.4);   // lit bridge windows
-  B(245, 25.5, 24, 2.4, 8, 2.4, [0.15, 0.03, 0.03], 0, 4); B(245, 29.7, 24, 2.5, 0.5, 2.5, [0.05, 0.05, 0.05]);
-  B(242, 22.5, 22, 0.2, 5, 0.2, [0.1, 0.1, 0.1]); B(242, 25, 22, 0.5, 0.5, 0.5, NEON.red, 4, 24);
-  for (let bz = -40; bz <= 10; bz += 6.4) for (let bx = -1; bx <= 1; bx++) {
-    const h = 1 + Math.floor(R() * 3);
-    for (let k = 0; k < h; k++) B(242 + bx * 5.2, 8.5 + k * 2.62, bz, 5, 2.6, 6.1, CONT[Math.floor(R() * CONT.length)], 0, 8);
-  }
-  B(242, 8, -52, 0.3, 0.3, 0.3, NEON.red, 5); B(233.3, 6, -8, 0.3, 0.3, 0.3, NEON.cyan, 4);
-  solid(233.5, 250.5, -3, 30, -58, 30);
-  // mooring: bollards and slack lines out to the hull
-  for (let bz = -44; bz <= 36; bz += 8) { B(227.2, 0.35, bz, 0.5, 0.7, 0.5, [0.12, 0.12, 0.13], 0, 4); WORLD.circles.push({ x: 227.2, z: bz, r: 0.3, h: 0.7 }); }
-  cable(227.2, 0.6, -36, 233.6, 6.5, -40, 1.2, false); cable(227.2, 0.6, 20, 233.6, 6.5, 24, 1.2, false); cable(227.2, 0.6, -4, 233.6, 6.5, -6, 1.0, false);
-  // ship-to-shore gantry cranes: legs straddle the apron, booms reach over the ship
-  const craneC = [0.34, 0.16, 0.03];
-  for (const cz of [-26, 14]) {
-    for (const lx of [211.2, 224.6]) for (const oz of [-5.5, 5.5]) { B(lx, 16, cz + oz, 1.1, 32, 1.1, craneC, 0, 8); solid(lx - 0.55, lx + 0.55, 0, 32, cz + oz - 0.55, cz + oz + 0.55); }
-    for (const oz of [-5.5, 5.5]) B(217.9, 9, cz + oz, 14.5, 0.9, 0.9, craneC, 0, 8);            // portal ties (overhead)
-    for (const lx of [211.2, 224.6]) B(lx, 31.5, cz, 1.1, 1.1, 12, craneC, 0, 8);
-    for (const oz of [-2, 2]) B(236, 33, cz + oz, 64, 1.2, 1.0, craneC, 0, 8);                 // boom + back reach
-    B(213, 36.5, cz, 4, 6, 12, [0.2, 0.2, 0.21], 0, 8);                                         // machinery house
-    B(232, 30.5, cz, 3.2, 2.6, 3.2, [0.45, 0.45, 0.43], 0, 8); B(232, 30.5, cz - 1.62, 2.6, 1.2, 0.05, [0.9, 0.8, 0.5], 1.6);   // cab
-    B(240, 25.5, cz, 0.08, 14, 0.08, [0.05, 0.05, 0.05]); B(240, 18, cz, 2.6, 0.6, 6.1, CONT[Math.floor(R() * CONT.length)], 0, 8);   // spreader with a box still hanging
-    B(267.5, 33.8, cz, 0.6, 0.6, 0.6, NEON.red, 5, 24); B(211.2, 38.5, cz, 0.5, 0.5, 0.5, NEON.red, 5, 24);
-    for (const lx of [211.2, 224.6]) { B(lx, 0.6, cz, 1.6, 1.2, 13, [0.3, 0.14, 0.03], 0, 8); solid(lx - 0.8, lx + 0.8, 0, 1.2, cz - 6.5, cz + 6.5); }   // bogies on the rails
-    WORLD.lights.push({ p: [218, 8, cz], r: 18, c: [1.6, 1.4, 1.1], kind: 'lamp' });
-  }
-  // the container yard: stacks in blocks, lanes between them, gaps to slip through
-  for (const [bz, alongX] of [[-12.6, true], [-15.2, true], [-24.6, true], [-27.2, true], [-37.4, true], [-40, true], [12.6, true], [15.2, true], [24.6, true], [27.2, true], [34.8, true]])
-    for (const bx of [171.5, 178, 191.5, 198]) { if (R() < 0.22 || (bx > 190 && bz < -36)) continue; const r0 = R(); container(bx, bz, alongX, r0 < 0.3 ? 1 : r0 < 0.72 ? 2 : 3); }
-  for (const [bx, bz] of [[206, -20], [206, 22], [168.5, -30], [168.5, 30]]) container(bx, bz, false, 1 + Math.floor(R() * 2));
-  // reefer rack and odds and ends on the apron
-  for (let i = 0; i < 4; i++) { B(218, 1.3 + i * 2.62, -44.2, 6.1, 2.6, 2.44, [0.7, 0.7, 0.68], 0, 8); B(215.2, 1.3 + i * 2.62, -43, 0.08, 0.3, 0.3, i % 2 ? NEON.lime : NEON.red, 2.5); }
-  solid(214.9, 221.1, 0, 10.5, -45.4, -43);
+  buildPort(C);
   barrier(186, -5, 1); barrier(203, 4.5, 0); barrier(214, -9, 1);
-  crates(209, -3); crates(184, 20); crates(174, -46);
-  dumpster(165.5, -44, Math.PI / 2); dumpster(186, 38.2, 0);
+  crates(209, -3); crates(184, 20); crates(173, -46);
+  dumpster(165.5, -24, Math.PI / 2); dumpster(186, 38.2, 0);
   burnBarrel(188, -33); burnBarrel(205, 31); burnBarrel(220, -12);
-  for (const [x, z] of [[176, -6], [196, 6], [218, -34], [218, 34]]) flood(x, z);
+  for (const [x, z] of [[176, -6], [196, 8], [218, -38], [218, 34]]) flood(x, z);
   lamp(168, 9.5); lamp(186, -9.5); lamp(204, 9.5);
-  for (const [x, z] of [[190, -33], [205, 31], [220, -12]]) WORLD.steam.push([x, 0.1, z]);
+  for (const [x, z] of [[188, -33], [205, 31], [220, -12]]) WORLD.steam.push([x, 0.1, z]);
   // entrance arch from the market side, and the port's name on the warehouse wall
   for (const az of [-7.5, 7.5]) { B(164.5, 4, az, 0.6, 8, 0.6, [0.3, 0.2, 0.03], 0, 4); WORLD.circles.push({ x: 164.5, z: az, r: 0.4, h: 8 }); }
   B(164.5, 8.2, 0, 0.7, 0.6, 15.6, [0.3, 0.2, 0.03], 0, 4);
@@ -257,8 +168,6 @@ function buildDistricts(C) {
   addSign(signTexture('PORT SEVEN', '#ffb52e', 'seg'), 164.15, 9.4, 0, -Math.PI / 2, 9, 2.25, [1.4, 1.4, 1.4], 0, true);
   addSign(signTexture('THE DOCKS', '#29e7ff', 'font'), 164.85, 9.4, 0, Math.PI / 2, 9, 2.25, [1.4, 1.4, 1.4], 0, true);
   addSign(signTexture('CUSTOMS HOLD', '#ff5a3c', 'panel'), 177, 12, -47.9, 0, 12, 3, [1.3, 1.3, 1.3], 0, false);
-  // the harbour itself is off-limits ground
-  WORLD.navBlocks.push({ x0: 227.4, x1: 260, z0: -80, z1: 80 });
   WORLD.supplies.push({ kind: 'terminal', x: 166.4, z: -13, ry: Math.PI / 2 + 0.4, d: 'docks' }, { kind: 'cache', x: 222, z: 38, d: 'docks' }, { kind: 'cache', x: 194.5, z: -46, d: 'docks' });
 
 
@@ -267,9 +176,9 @@ function buildDistricts(C) {
   setG('near');
   quad(32, 206, -108, -92, 0.012, [0.065, 0.062, 0.058], 3);
   quad(190, 206, -92, -48, 0.012, [0.065, 0.062, 0.058], 3);
-  row('x', 58, 216, -134, -108, '+z', 12, 22, () => dind([0.12 + R() * 0.04, 0.12, 0.115]));
-  row('x', 58, 190, -92, -66, '-z', 12, 22, () => dind([0.12, 0.12 + R() * 0.03, 0.13]));
-  row('z', -108, -74, 206, 232, '-x', 12, 22, () => dind([0.13, 0.12, 0.12]));
+  row('x', 58, 216, -134, -108, '+z', 12, 22, () => ({ railWall: true, ...dind([0.12 + R() * 0.04, 0.12, 0.115]) }));
+  row('x', 58, 190, -92, -66, '-z', 12, 22, () => ({ railWall: true, ...dind([0.12, 0.12 + R() * 0.03, 0.13]) }));
+  row('z', -108, -74, 206, 232, '-x', 12, 22, () => ({ railWall: true, ...dind([0.13, 0.12, 0.12]) }));
   setG('props');
   function track(pts) {   // sleepers + two rails along a polyline
     for (let i = 1; i < pts.length; i++) {
@@ -282,17 +191,7 @@ function buildDistricts(C) {
   track([[32, -100], [190, -100]]); track(arc); track([[198, -92], [198, -52]]);
   // buffer stop where the line ends at the docks
   B(198, 0.6, -51, 3.2, 1.2, 0.6, [0.3, 0.22, 0.04], 0, 8); B(198, 1.3, -50.7, 3, 0.2, 0.1, NEON.red, 2); solid(196.4, 199.6, 0, 1.2, -51.3, -50.7);
-  // parked freight on the line (cover, with room to pass either side), and one car that came off the rails
-  const fc = [[0.22, 0.09, 0.05], [0.07, 0.09, 0.11], [0.19, 0.17, 0.07], [0.12, 0.05, 0.05]];
-  for (const cx of [72, 124, 160]) {
-    const c = fc[Math.floor(R() * fc.length)];
-    B(cx, 2.35, -100, 12, 3.4, 3.0, c, 0, 8); B(cx, 4.12, -100, 11.6, 0.14, 2.8, [0.07, 0.07, 0.08], 0, 4);
-    for (const bx of [-4, 4]) B(cx + bx, 0.55, -100, 2.4, 0.6, 2.4, [0.05, 0.05, 0.05], 0, 4);
-    B(cx, 2.4, -98.46, 3.2, 2.6, 0.06, [0.05, 0.05, 0.05], 0, 8);   // door gap
-    solid(cx - 6, cx + 6, 0, 4.1, -101.5, -98.5);
-  }
-  rot(98, 1.9, -103.5, 12, 3.4, 3.0, [0.2, 0.08, 0.04], 0, 8, -0.32, 0.18, 0);   // derailed and tipped against the wall
-  solid(92, 104, 0, 3.6, -106.2, -101.2);
+  CENTRAL.freight(C.getG(), container);
   crates(104, -95.5); crates(146, -105.5); barrier(88, -95, 0); barrier(178, -104, 1); barrier(195, -70, 0);
   burnBarrel(110, -95); burnBarrel(185, -95); dumpster(60, -106.2, 0);
   for (const [x, z] of [[110, -95], [185, -95], [140, -106]]) WORLD.steam.push([x, 0.1, z]);
@@ -315,32 +214,27 @@ function buildDistricts(C) {
   setG('near');
   quad(-138, -74, -32, 32, 0.013, [0.04, 0.04, 0.05], 3);
   const brick = { tenement: true, mat: 9, col: [0.16, 0.09, 0.07] }, brick2 = { tenement: true, mat: 9, col: [0.12, 0.1, 0.09] };
-  row('x', -164, -74, 32, 58, '-z', 18, 36, brick);
+  row('x', -164, -74, 32, 58, '-z', 18, 36, brick, {c0:-98,c1:-84});   // south to Nexus
   row('x', -164, -74, -58, -32, '+z', 18, 36, brick2, { c0: -98, c1: -84, roof: 5.4 });   // the Metro underpass
   row('z', -32, 32, -164, -138, '+x', 22, 40, brick);
-  // four tenement blocks, each split so every alley gets a face
-  for (const [x0, x1] of [[-132, -116], [-110, -94]]) for (const s of [-1, 1]) {
-    const zi = s * 6, zm = s * 16.5, zo = s * 27;
-    building(x0, x1, Math.min(zi, zm), Math.max(zi, zm), r(16, 30), s > 0 ? '-z' : '+z', s > 0 ? brick : brick2);
-    building(x0, x1, Math.min(zm, zo), Math.max(zm, zo), r(16, 30), s > 0 ? '+z' : '-z', s > 0 ? brick2 : brick);
-  }
+  // Consume the original eight rolls off-scene to keep later plots stable.
+  C.ghost(() => {
+    for (const [x0, x1] of [[-132, -116], [-110, -94]]) for (const s of [-1, 1]) {
+      const zi = s * 6, zm = s * 16.5, zo = s * 27;
+      building(x0, x1, Math.min(zi, zm), Math.max(zi, zm), r(16, 30), s > 0 ? '-z' : '+z', s > 0 ? brick : brick2);
+      building(x0, x1, Math.min(zm, zo), Math.max(zm, zo), r(16, 30), s > 0 ? '+z' : '-z', s > 0 ? brick2 : brick);
+    }
+  });
+  buildWarrens(C);
   setG('props');
-  dumpster(-120, -3.4, 0); dumpster(-101, 3.6, 0); dumpster(-135.5, 14, Math.PI / 2); dumpster(-113, -22, Math.PI / 2); dumpster(-90, 29.3, 0); dumpster(-127, 29.4, 0);
-  crates(-97, -29.6); crates(-136, -20); crates(-114.5, 10);
-  burnBarrel(-86, -8); burnBarrel(-113, -29); burnBarrel(-135, 5);
+  dumpster(-119, -3.4, 0); dumpster(-102, 3.6, 0); dumpster(-135.5, 14, Math.PI / 2); dumpster(-113, -22, Math.PI / 2); dumpster(-82, 29.3, 0); dumpster(-127, 29.4, 0);
+  crates(-101, -29.6); crates(-136, -20); crates(-114.5, 8.4);
+  burnBarrel(-86, -8); burnBarrel(-113, -29); burnBarrel(-136.5, 6);
   for (const [x, z] of [[-116, 0], [-94, -30], [-138, 18], [-104, 29], [-121, -29]]) WORLD.steam.push([x, 0.1, z]);
-  for (const x of [-128, -120, -106, -98]) { cable(x, 9, -6, x + 2, 10, 6, 1.4, false); cable(x, 11, 27, x - 1, 10, 32, 0.8, false); cable(x, 10, -32, x + 1, 11, -27, 0.8, false); }
-  cable(-110, 7, 1.5, -94, 7.5, -1.5, 1, true, [0.9, 0.2, 0.6]);
-  for (const [x, z] of [[-113, -4], [-135, 22], [-90, 18], [-113, 30], [-128, -30]]) { B(x, 3.6, z, 0.18, 0.18, 0.9, [0.1, 0.1, 0.1], 0, 4); B(x, 3.5, z, 0.5, 0.1, 0.5, [1, 0.8, 0.55], 3.5); WORLD.halos.push({ p: [x, 3.45, z], s: 1.6, c: [0.6, 0.42, 0.22] }); WORLD.lights.push({ p: [x, 3.2, z], r: 11, c: [1.6, 1.1, 0.55], shop: true }); }
-  lamp(-80, -20); lamp(-88, 22);
-  // entrance gantry where the avenue from the plaza comes out: a rusted girder, a string of bare bulbs, the name in neon
-  for (const az of [-6.5, 6.5]) { B(-76, 3.5, az, 0.5, 7, 0.5, [0.14, 0.08, 0.05], 0, 4); WORLD.circles.push({ x: -76, z: az, r: 0.35, h: 7 }); }
-  B(-76, 7.2, 0, 0.6, 0.5, 14.5, [0.14, 0.08, 0.05], 0, 4);
-  B(-76, 8.2, 0, 0.5, 2.7, 9.8, [0.03, 0.03, 0.035], 0, 4);   // backboard: each sign reads on its own side
-  for (const [txt, c, st, sx, ry, seed] of [['THE WARRENS', '#ff2e88', 'font', -75.65, Math.PI / 2, 31.5], ['SECTOR 7 PLAZA', '#29e7ff', 'seg', -76.35, -Math.PI / 2, 67.5]])   // fixed seeds (fraction >= 0.08, or the sign renders dead): addSign's roll would shift the layout dice
-    WORLD.signs.push({ tex: signTexture(txt, c, st), m: M4.trs(M4.create(), sx, 8.2, 0, 0, ry, 0, 9, 2.25, 1), col: [1.4, 1.4, 1.4], mode: 0, seed, add: true });
-  cable(-76, 6.9, -6.2, -76, 6.9, 6.2, 0.7, true, [1, 0.75, 0.4]);
-  bench(-77, -13, '-x'); bench(-90.5, 10, '+x', 1.6);
+  for (const x of [-128, -120, -106, -98]) for (const s of [-1,1])
+    cable(x,11,27*s,x-1,10,32*s,.8,false);
+  lamp(-80,-20); lamp(-87,22);
+  bench(-78.4,-13,'-x'); bench(-86.9,9.3,'+x',1.6);
   WORLD.supplies.push({ kind: 'terminal', x: -79, z: 26, ry: Math.PI / 2 + 0.6, d: 'warrens' }, { kind: 'cache', x: -135, z: -29, d: 'warrens' }, { kind: 'cache', x: -113, z: 29.4, d: 'warrens' });
 
 
@@ -360,13 +254,19 @@ function buildDistricts(C) {
   for (const o of [-7.2, 7.2]) quad(o - 1.2, o + 1.2, 100, 163, 0.03, [0.2, 0.2, 0.2], 16);
   // houses: [row z, facing]; lots every 11 m either side of the avenue
   for (const [hz, face] of [[106.5, '+z'], [125.5, '-z'], [132.5, '+z'], [151.5, '-z']])
-    for (const hx of [-51, -40, -29, -18, 18, 29, 40, 51]) propHouse(SG, R, hx + (R() - 0.5) * 1.2, hz, face, solid);
+    for (const hx of [-51, -40, -29, -18, 18, 29, 40, 51]) {
+      const x=hx+(R()-.5)*1.2;
+      if ((hx===-40&&hz===106.5)||(hx===29&&hz===132.5)) {
+        C.ghost(g=>propHouse(g,R,x,hz,face,solid));
+        openCottage(SG,x,hz-1,solid,hx>0);
+      } else propHouse(SG,R,x,hz,face,solid);
+    }
   for (const [x, z] of [[-10, 104], [10, 128], [-10, 148], [10, 104]]) lamp(x, z);
   for (let i = 0; i < 14; i++) { const x = (R() < 0.5 ? -1 : 1) * (9.5 + R() * 50), z = 118 + (R() < 0.5 ? 0 : 26) + (R() - 0.5) * 4; if (Math.abs(x) > 12) { const tz = z + (R() < 0.5 ? -9 : 9), sc = 0.8 + R() * 0.3; if (R() < 0.3) propSakura(SG, R, x, tz, sc, false, null, 1, true); else propTreeSpot(x, tz, sc, true); } }   // yard trees: most plain, some cherry
   // the edges: dark woods you can't enter
   for (let fz = 78; fz < 168; fz += 8) for (const sgn of [-1, 1]) for (let k = 0; k < 4; k++) {
     const x = sgn * (66 + k * 8 + (R() - 0.5) * 4), z = fz + (R() - 0.5) * 5, s = 1 + R() * 0.4;
-    if (!(sgn > 0 && z > 105 && z < 127)) propTreeSpot(x, z, s);   // cleared for the refinery road
+    if (sgn > 0 ? z <= 105 || z >= 127 : z > 154) propTreeSpot(x, z, s);
   }
   propHighway(SG, R, 80, solid);                                                     // the freeway: city behind, suburbs ahead
   propGasStation(SG, 16, 95, solid);
@@ -374,7 +274,7 @@ function buildDistricts(C) {
   quad(-62, 62, 156.6, 160.4, 0.024, [0.02, 0.04, 0.045], 18);
   for (let i = 0; i < 40; i++) { const x = -60 + i * 3 + (R() - 0.5) * 2; if (Math.abs(x) < 3) continue; const s = 0.25 + R() * 0.4; SG.blob(pT(PM.a, x, 0.05, (R() < 0.5 ? 156.3 : 160.7) + (R() - 0.5) * 0.5, R() * 6), s * 1.2, s * 0.5, s, 0.3, R() * 99, [0.2, 0.2, 0.19], 0, 16, 9, 6); }
   propFootBridge(SG, 0, 158.5, solid);
-  WORLD.navBlocks.push({ x0: -150, x1: -61, z0: 76, z1: 166 }, { x0: 61, x1: 108, z0: 76, z1: 110.4 }, { x0: 61, x1: 108, z0: 121.6, z1: 166 });   // east: the refinery road runs through
+  WORLD.navBlocks.push({ x0: -150, x1: -61, z0: 151, z1: 166 }, { x0: 61, x1: 108, z0: 76, z1: 110.4 }, { x0: 61, x1: 108, z0: 121.6, z1: 166 });
   WORLD.supplies.push({ kind: 'terminal', x: 8.5, z: 108, ry: -1.2, d: 'suburbs' }, { kind: 'cache', x: -40, z: 118, d: 'suburbs' }, { kind: 'cache', x: 44, z: 145, d: 'suburbs' });
 
   /* ---------------- SAKURA GARDENS (far south) ---------------- */
@@ -405,7 +305,7 @@ function buildDistricts(C) {
   G.rbox(pT(PM.a, 0, 4.45, 77 + OZ), 6.7, 1.8, 0.3, 0.03, [0.03, 0.03, 0.035], 0, 11, 1);   // backboard under the nuki: each sign reads on its own side, not mirrored through the other
   addSign(gt, 0, 4.45, 76.8 + OZ, Math.PI, 6.4, 1.6, [1.4, 1.4, 1.4], 0, true);
   // the way back out names the Suburbs; a fixed seed (fraction >= 0.08, or the sign renders dead) so addSign's roll doesn't shift the layout dice
-  WORLD.signs.push({ tex: signTexture('THE SUBURBS', '#29e7ff', 'font'), m: M4.trs(M4.create(), 0, 4.45, 77.2 + OZ, 0, 0, 0, 6.4, 1.6, 1), col: [1.3, 1.3, 1.3], mode: 0, seed: 43.5, add: true });
+  WORLD.signs.push({ tex: signTexture('↑  SUBURBS', '#f6ce97', 'font'), m: M4.trs(M4.create(), 0, 4.45, 77.2 + OZ, 0, 0, 0, 2.45, .61, 1), col: [.9,.84,.71], mode: 0, seed: 43.5, add: true });
   propPath(G, R, [[0, 75 + OZ], [0, 90 + OZ], [0.6, 104 + OZ], [0, 118 + OZ], [0, 122.4 + OZ]], 2.2);
   const loop = []; for (let i = 0; i <= 28; i++) { const a = i / 28 * TAU; loop.push([-11 + Math.cos(a) * 12.5, 102 + OZ + Math.sin(a) * 9]); }
   propPath(G, R, loop, 1.3);
@@ -458,7 +358,7 @@ function buildDistricts(C) {
   // water, a stalled train still waits at Sector 7 West, and one of the street bridges has come down into the cut.
   {
     const WALL = [0.12, 0.12, 0.125], WALL2 = [0.1, 0.1, 0.105], TILE = [0.46, 0.45, 0.41], L3 = hex('#ff3d7a'), TOP = 7.4;
-    const TR = [-127.5, -98.5];   // the two track centre lines
+    const TR = [-127.5, -99.25];   // east rail and doors align with the pedestrian flow grid
     setG('near');
     quad(-136, -84, -136, -58, 0.011, [0.05, 0.051, 0.054], 16);                  // the floor of the cut
     quad(-84, -58, -108, -92, 0.012, [0.06, 0.06, 0.062], 3);                      // service ramp to the yard tunnel
@@ -503,11 +403,23 @@ function buildDistricts(C) {
       addSign(signTexture('LINE 3', '#ff3d7a', 'seg'), tx, 7.0, -135.3, 0, 4.4, 1.1, [1.3, 1.3, 1.3], 0, true);
     }
     // the island platform: dry ground, with steps up out of the water
+    for (const x of [-121.37,-104.63]) for(const z of [-123,-107,-92,-77]) {
+      B(x,.72,z,.11,1.44,.11,SOOT,0,4);
+      for(let j=0;j<8;j++)B(x,.18+j*.136,z,.13,.081,.13,j>=4?NEON.amber:NEON.cyan,.56);
+      B(x,1.47,z,.18,.09,.18,NEON.amber,1.1);
+      WORLD.lights.push({p:[x+(x<-113?-1:1),.71,z],r:3.3,c:[.032,.42,.49],shop:true});
+    }
     B(-113, 0.22, -98, 16, 0.44, 60, [0.15, 0.15, 0.15], 0, 29); solid(-121, -105, 0, 0.44, -128, -68);
     for (const ex of [-120.7, -105.3]) { B(ex, 0.447, -98, 0.36, 0.01, 60, [0.8, 0.62, 0.08], 0.35, 0); B(ex + (ex < -113 ? 0.9 : -0.9), 0.447, -98, 0.5, 0.01, 60, [0.3, 0.28, 0.22], 0, 16); }
     const step = (x0, x1, z0, z1) => { B((x0 + x1) / 2, 0.11, (z0 + z1) / 2, x1 - x0, 0.22, z1 - z0, [0.13, 0.13, 0.13], 0, 16); solid(x0, x1, 0, 0.22, z0, z1); };
     step(-121, -105, -68, -67.2); step(-121, -105, -128.8, -128);
     for (const sz of [-106, -88, -74]) { step(-121.8, -121, sz - 1.6, sz + 1.6); step(-105, -104.2, sz - 1.6, sz + 1.6); }
+    // The submerged return path aligns with each open door on the east train.
+    step(-105, -104.2, -99.35, -96.15);
+    for (const sz of [-106.75,-97.75]) for(const s of [-1,1]){
+      B(-104.56,.232,sz+s*.932,.69,.019,.125,[.94,.57,.056],.61,4);
+      B(-105.15,.463,sz+s*.932,.534,.019,.134,[.99,.85,.541],.96,4);
+    }
     // the canopy over the middle of the platform: out of the rain, lit by the last working tubes
     for (const cx of [-117, -109]) for (const cz of [-101, -93, -85]) { B(cx, 2.5, cz, 0.5, 5, 0.5, [0.2, 0.2, 0.21], 0, 4); WORLD.circles.push({ x: cx, z: cz, r: 0.3, h: 5 }); }
     B(-113, 5.2, -93, 17, 0.4, 23, WALL, 0, 16); solid(-121.5, -104.5, 5.0, 5.4, -104.5, -81.5);
@@ -518,22 +430,10 @@ function buildDistricts(C) {
     const stn = signTexture('SECTOR 7 WEST', '#ff3d7a', 'panel');
     addSign(stn, -121.55, 4.7, -93, -Math.PI / 2, 8, 2, [1.3, 1.3, 1.3], 0, false); addSign(stn, -104.45, 4.7, -93, Math.PI / 2, 8, 2, [1.3, 1.3, 1.3], 0, false);
     for (const [bz, ry] of [[-103.6, Math.PI], [-82.4, 0]]) { B(-113, 4.3, bz, 3.6, 0.8, 0.2, [0.03, 0.03, 0.035], 0, 4); addSign(signTexture('NO SERVICE', '#ffb52e', 'seg'), -113, 4.3, bz + (ry ? -0.12 : 0.12), ry, 3.2, 0.8, [1.3, 1.3, 1.3], 0, true); }
-    // the train that never left: three cars in the east track bed, doors open, one still lit inside
-    const car = (z0, z1, lit) => {
-      const cz = (z0 + z1) / 2, L = z1 - z0, x = TR[1];
-      B(x, 2.05, cz, 2.9, 3.5, L, [0.44, 0.46, 0.48], 0, 8); B(x, 3.86, cz, 2.6, 0.2, L - 0.3, [0.18, 0.18, 0.2], 0, 4);
-      B(x, 0.25, cz, 2.5, 0.5, L - 2, [0.04, 0.04, 0.045], 0, 4);
-      for (const s of [-1, 1]) {
-        B(x + s * 1.46, 2.55, cz, 0.04, 0.85, L - 1.4, lit ? [0.35, 0.45, 0.5] : [0.05, 0.06, 0.07], lit ? 0.9 : 0);
-        B(x + s * 1.47, 1.3, cz, 0.04, 0.16, L - 0.4, L3, 1.6);
-        for (const d of [-L / 4, L / 4]) B(x + s * 1.48, 1.75, cz + d, 0.05, 2.5, 1.3, [0.02, 0.02, 0.025], 0, 4);
-      }
-      solid(x - 1.5, x + 1.5, 0, 3.95, z0, z1);
-      if (lit) { WORLD.lights.push({ p: [x, 2.6, cz], r: 8, c: [0.6, 0.85, 1.0] }); WORLD.halos.push({ p: [x + 1.5, 2.55, cz], s: 2, c: [0.15, 0.2, 0.25] }); }
-    };
-    car(-127, -113, false); car(-110, -96, true); car(-93, -79, false);
-    B(TR[1], 2.3, -127.05, 2.4, 0.9, 0.08, [0.03, 0.03, 0.03], 0, 4); addSign(signTexture('3  TERMINUS', '#ffb52e', 'seg'), TR[1], 2.3, -127.12, Math.PI, 2.2, 0.55, [1.3, 1.3, 1.3], 0, true);
-    for (const s of [-0.9, 0.9]) B(TR[1] + s, 1.2, -127.06, 0.35, 0.2, 0.05, [1, 0.95, 0.8], 2.5);
+    // A through aisle and lowered boarding treads above the flooded rail bed.
+    setG('props');
+    CENTRAL.train(C.getG(), TR[1], 0.44, -102.25, 3, 3);
+    setG('near');
     // the street bridge that came down: stubs on the walls, the deck slid into the west track bed and across the platform
     B(-131, 7.0, -120, 10, 0.9, 8, WALL, 0, 16); solid(-136, -126, 6.55, 7.45, -124, -116);
     B(-89, 7.0, -120, 10, 0.9, 8, WALL, 0, 16); solid(-94, -84, 6.55, 7.45, -124, -116);
@@ -570,7 +470,7 @@ function buildDistricts(C) {
     B(-91, 5.35, -45, 14, 0.1, 26, [0.2, 0.2, 0.21], 0, 16);
     WORLD.indoor.push({ x0: -98, x1: -84, z0: -58, z1: -32, y1: 5.4 });
     for (const tz of [-54, -45, -36]) { B(-91, 5.27, tz, 0.16, 0.06, 2.4, [0.9, 0.95, 1], 3); WORLD.lights.push({ p: [-91, 4.8, tz], r: 10, c: [1.0, 1.1, 1.25] }); }
-    for (const gx of [-96, -91, -86]) { B(gx, 0.5, -49, 0.3, 1.0, 1.6, [0.3, 0.3, 0.32], 0, 4); B(gx, 1.02, -49, 0.34, 0.06, 1.64, L3, 1.2); solid(gx - 0.15, gx + 0.15, 0, 1.0, -49.8, -48.2); }
+    CENTRAL.metroGates(C.getG());
     addSign(signTexture('METRO  LINE 3', '#ff3d7a', 'panel'), -91, 6.6, -31.75, 0, 10, 2.5, [1.3, 1.3, 1.3], 0, false);
     addSign(signTexture('SECTOR 7 WEST', '#ff3d7a', 'panel'), -91, 6.6, -58.25, Math.PI, 10, 2.5, [1.3, 1.3, 1.3], 0, false);
     for (const gx of [-99.2, -82.8]) {   // the magenta globes either side of the entrance
@@ -783,4 +683,5 @@ function buildDistricts(C) {
     }
     setG('props');
   }
+  buildNexus(C);
 }

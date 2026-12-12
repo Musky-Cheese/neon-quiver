@@ -459,6 +459,17 @@ function propHouse(g, R, x, z, face, solid) {
   box(0, 2.75, d / 2 + 0.1, 3.5, 0.12, 2.2, trim, 0, 13);
   box(0, 1.55, d / 2 - 1.0 + 0.01, 1.0, 2.1, 0.08, burnt ? [0.01, 0.01, 0.01] : [0.12, 0.06, 0.04], 0, 13);
   box(0, 0.12, d / 2 + 1.1, 1.6, 0.24, 0.6, [0.2, 0.2, 0.2], 0, 16);
+  // Deep door jambs, doorstep, rainwater downspouts and wall light.
+  for(const side of [-1,1]){
+    box(side*.55,1.48,d/2-.926,.087,2.28,.19,trim,0,13);
+    box(side*(w/2-.14),h*.5,d/2-.93,.103,h,.13,[.13,.15,.16],0,4);
+    box(side*1.62,1.05,d/2+.58,.09,.53,.1,trim,0,13);
+  }
+  box(0,2.61,d/2-.92,1.17,.104,.18,trim,0,13);
+  box(.36,1.38,d/2-.859,.18,.049,.064,[.56,.44,.224],.12,4);
+  box(0,h-.13,d/2-.76,w+.51,.17,.16,[.105,.11,.116],0,4);
+  box(.86,2.1,d/2-.85,.18,.35,.17,[.96,.6,.32],burnt?0:.82,4);
+  if(!burnt && x<0)WORLD.lights.push({p:[x+.86*fz,2.1,z+fz*(d/2-.37)],r:3.25,c:[.76,.44,.25],shop:true});
   // boarded windows on abandoned houses
   if (!burnt && R() < 0.45) for (const sx of [-w / 2 + 1.3, w / 2 - 1.3]) for (let k = 0; k < 3; k++) box(sx, 1.2 + k * 0.28, d / 2 - 1.0 + 0.06, 1.5, 0.16, 0.05, [0.24, 0.17, 0.1], 0, 13, 0, 0);
   // garage with a ribbed door on some
@@ -475,7 +486,17 @@ function propHouse(g, R, x, z, face, solid) {
     else { const n = pick < 0.75 ? 3 : 2; for (let i = 0; i < n; i++) { const bp = pPt(P, -gs * 3.2 + (i - (n - 1) / 2) * (3.2 / n) + (pHash(hp[0], hp[2], 50 + i) - 0.5) * 0.4, 0, d / 2 + 1.6 + (pHash(hp[0], hp[2], 60 + i) - 0.5) * 0.5); propBush(bp[0], bp[2], 1, 70 + i, 0.4); } }
   }
   const wp = pPt(P, gs * (w / 2 + 1.9), 0, d / 2 + 1.5);
-  if (R() < 0.35) propHoverCar(g, R, wp[0], wp[2], ry + (R() - 0.5) * 0.4, SIDING[Math.floor(R() * SIDING.length)], Math.floor(R() * 3));
+  if (R() < 0.35) {
+    const angle=ry+(R()-.5)*.4, paint=SIDING[Math.floor(R()*SIDING.length)], variant=Math.floor(R()*3);
+    // Allot the parking bay inside this plot and open the street side.
+    const xp=x+gs*fz*3.53,zp=z+fz*(d/2+1.24);
+    if(placeRebirth('scooter',xp,zp,angle)){
+      solid(xp-.39,xp+.39,0,1.12,zp-.93,zp+.93);
+      const circles=WORLD.circles.length,halos=WORLD.halos.length;
+      propHoverCarProc(new Geo(),R,wp[0],wp[2],angle,paint,variant);
+      WORLD.circles.length=circles;WORLD.halos.length=halos;
+    }else propHoverCar(g,R,wp[0],wp[2],angle,paint,variant);
+  }
   if (burnt) { const bp = pPt(P, -gs * 2.5, 0, d / 2 + 2); propBurnBarrel(g, bp[0], bp[2]); }
   // collision: house (+ garage), fence line with its gate gap
   const hx = w / 2 + 0.2, z0 = z - fz * (d / 2 + 1) , z1 = z + fz * (d / 2 - 1);

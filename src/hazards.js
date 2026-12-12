@@ -141,7 +141,20 @@ function drawHazards(time) {
       drawItem(MESH.cyl, M4.trs(poolM(), t.x, 1.1, t.z, 0, 0, 0, 3.14, 0.2, 3.14), TANK_STRIPE, [0.25 + E[0], 0.18 + E[1], 0.03]);
       drawItem(MESH.sphere, M4.trs(poolM(), t.x, 4.5, t.z, 0, 0, 0, 3.1, 0.8, 3.1), TANK_COL, E);
       drawItem(MESH.metal, M4.trs(poolM(), t.x + 0.5, 4.95, t.z, 0, 0.4, 0, 0.35, 0.35, 0.35), [0.25, 0.25, 0.27]);
-      drawItem(MESH.metal, M4.trs(poolM(), t.x - 1.58, 2.5, t.z, 0, 0, 0, 0.06, 4.2, 0.5), [0.3, 0.22, 0.04]);
+      // The inspection ladder and bolted service cover go away with the shell.
+      const side = t.z % 2 ? 1 : -1;
+      for(const s of [-1,1])drawItem(MESH.metal, M4.trs(poolM(), t.x + side*1.59, 2.5, t.z+s*.275, 0, 0, 0, 0.065, 4.2, 0.065), [0.56, 0.332, 0.045]);
+      if ((t.x - px)**2+(t.z - pz)**2 < 55*55){
+        for(let k=0;k<12;k++) drawItem(MESH.metal,M4.trs(poolM(),t.x+side*1.59,.67+k*.346,t.z,0,0,0,.078,.051,.575),[.32,.255,.144]);
+        for(const s of [-1,1]){
+          drawItem(MESH.cyl,M4.trs(poolM(),t.x,1.86,t.z+s*1.552,Math.PI/2,0,0,.676,.11,.676),[.148,.163,.17]);
+          drawItem(MESH.cyl,M4.trs(poolM(),t.x,1.86,t.z+s*1.616,Math.PI/2,0,0,.489,.052,.489),[.397,.37,.32]);
+          for(let i=0;i<8;i++){
+            const a=i*Math.PI/4;
+            drawItem(MESH.metal,M4.trs(poolM(),t.x+.284*Math.cos(a),1.86+.284*Math.sin(a),t.z+s*1.622,0,0,a,.043,.043,.069),TANK_COL);
+          }
+        }
+      }
       for (const s of [-1, 1]) drawItem(MESH.box, M4.trs(poolM(), t.x, 2.4, t.z + s * 1.56, 0, 0, Math.PI / 4, 0.6, 0.6, 0.04), [1, 0.5, 0.08], [1.4, 0.6, 0.08]);
       const on = t.fuse > 0 ? Math.sin(time * 34) > 0 : Math.sin(time * 2.2 + t.x) > 0.75;
       drawItem(MESH.sphere, M4.trs(poolM(), t.x - 0.5, 5.02, t.z, 0, 0, 0, 0.22, 0.22, 0.22), [1, 0.15, 0.1], on ? [4, 0.4, 0.3] : [0.3, 0.02, 0.02]);
