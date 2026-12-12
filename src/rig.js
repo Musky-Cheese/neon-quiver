@@ -172,6 +172,7 @@ function zAction(r, name) {
 const LOCO = { walker: 'walk', runner: 'run', brute: 'heavy', boss: 'boss_walk', spitter: 'walk', screamer: 'walk', climber: 'run' };
 const PHASE_RATE = { walker: 5.2, runner: 11, brute: 4.2, boss: 3.2, spitter: 5, screamer: 5, climber: 9 };
 function zWantClip(z) {
+  if (z.labClip) return z.labClip;
   if (z.crawl) return z.state === 'attack' ? 'crawl_attack' : 'crawl';
   if (z.state === 'attack') return 'attack';
   if (z.state === 'slam') return 'slam';

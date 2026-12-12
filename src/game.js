@@ -331,6 +331,7 @@ function updateProjectiles(dt) {
 /* height of the highest walkable top under a footprint of radius rad. Only tops you are already level
    with (or just below, so a jump that clips an edge still lands) count; taller things stay walls. */
 function groundAt(x, z, y, rad) {
+  if (WORLD.labGround) return WORLD.labGround(x,z,y);
   let h = 0; const lim = y + 0.32;
   const [boxes, circles] = worldCandidates(x - rad, x + rad, z - rad, z + rad);
   for (const b of boxes) {
@@ -1055,4 +1056,5 @@ window.NQ = {
   clear() { ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; },
   shootAt(x, y, z, type = 0, power = 1) { const d = [x - PLAYER.x, y - (PLAYER.y + PLAYER.eyeH), z - PLAYER.z]; const L = Math.hypot(...d); const spd = (40 + 64 * power) * ARROWS[type].speed; PROJ.push({ x: PLAYER.x + d[0] / L * 2, y: PLAYER.y + 1.5 + d[1] / L * 2, z: PLAYER.z + d[2] / L * 2, vx: d[0] / L * spd, vy: d[1] / L * spd, vz: d[2] / L * spd, type, power, pierce: 5, hits: [], age: 0, stuck: false, stuckT: 0, dir: [d[0] / L, d[1] / L, d[2] / L] }); },
 };
-boot();
+if (new URLSearchParams(location.search).get('animlab')==='1') launchAnimLab().catch(e=>{console.error(e);window.NQ_FATAL?.(e)});
+else boot();

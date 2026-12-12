@@ -27,6 +27,13 @@ const note = (e) => {
         return r.fulfill({ status: 404 });
       if (process.env.ORIGINAL && ['/index.html', '/game.js'].includes(u.pathname))
         f = path.resolve(process.env.ORIGINAL, '.' + u.pathname);
+      if (u.pathname === '/game.js' && process.argv[5] === 'bench') {
+        // Profile the animation batch once per step, outside the shipping build.
+        const body = fs.readFileSync(f, 'utf8')
+          .replace('updateZombies(dt, t);', 'updateZombies(dt, t); const poseStart=performance.now();')
+          .replace('z._pdt = 0; } }','z._pdt = 0; } } window.poseTime=performance.now()-poseStart;');
+        return r.fulfill({contentType:'text/javascript',body});
+      }
       if (u.pathname === '/game.js' && process.argv[5] === 'check')
         return r.fulfill({
           contentType: 'text/javascript',
@@ -242,13 +249,15 @@ const note = (e) => {
           wall = performance.now();
         let data = await p.evaluate(async () => {
           let times = [],
-            sim = [];
+            sim = [], submit = [], animation = [];
           NQ.GPU_PROF.acc = {};
           for (let i = 0; i < 150; i++) {
             let t = performance.now();
             NQ.step(1 / 60);
             sim.push(performance.now() - t);
+            animation.push(window.poseTime);
             NQ.renderOnce();
+            submit.push(performance.now() - t);
             await flush();
             times.push(performance.now() - t);
           }
@@ -257,7 +266,7 @@ const note = (e) => {
             mean: mean(times),
             p95: [...times].sort((a, b) => a - b)[142],
             over33: times.filter((v) => v > 1000 / 30).length,
-            sim: mean(sim),
+            sim: mean(sim), animation:mean(animation),submit:mean(submit),
             passes: NQ.GPU_PROF.acc,
             heapMB: performance.memory.usedJSHeapSize / 1048576,
             times,
