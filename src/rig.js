@@ -295,6 +295,10 @@ function zLife(z, r, dt, time) {
   // breathing: ragged chest heave, jaw working
   const br = Math.sin(time * 1.9 * z.breath + z.seed), br2 = Math.max(0, Math.sin(time * 3.8 * z.breath + z.seed * 2));
   addRot(B.spine, 0.025 * br, 0, 0); addRot(B.shoulderL, 0, 0, -0.02 * br); addRot(B.shoulderR, 0, 0, 0.02 * br); addRot(B.jaw, 0.12 * br2, 0, 0);
+  // Delayed shoulder recoil on the sharp exhale, with a little asymmetry.
+  const catchBreath = Math.pow(Math.max(0, Math.sin(time * 1.9 * z.breath + z.seed - 0.38)), 6);
+  addRot(B.shoulderL, -0.058 * catchBreath, 0, 0.026 * catchBreath);
+  addRot(B.shoulderR, -0.034 * catchBreath, 0, -0.016 * catchBreath);
   // a slack, hanging jaw that opens into a snarl as the player closes in
   if (z.gape === undefined) z.gape = rand(0.14, 0.32);
   addRot(B.jaw, z.gape + clamp((8 - dist) / 6, 0, 1) * 0.28 + (z.state === 'attack' ? 0.2 : 0), 0, 0);

@@ -1010,7 +1010,7 @@ function buildVolumes() {
   }
 }
 
-/* ---------------- wet-street reflections: the scene mirrored in y, at full resolution ---------------- */
+/* ---------------- wet-street reflections: the scene mirrored in y, at full or half resolution ---------------- */
 const reflRT = new THREE.RenderTarget(4, 4, { type: THREE.HalfFloatType });
 const reflCam = new THREE.PerspectiveCamera(); reflCam.matrixAutoUpdate = false; reflCam.matrixWorldAutoUpdate = false;
 reflCam.coordinateSystem = renderer.coordinateSystem;   // the projection is copied from the main camera: never rebuilt from reflCam's own fov
@@ -1018,14 +1018,15 @@ const _S = new THREE.Matrix4().makeScale(1, -1, 1);
 const REFL_CACHE = { valid: false, frame: 0, matrix: new THREE.Matrix4(), quality: -1 };
 const MIRROR_NEAR = 70, MIRROR_SMALL = /^(props|garden|forest|suburbs|glass|blossoms)/, _mirrorOff = [];
 function renderReflection(r) {
-  const W = Math.max(4, R3.W), H = Math.max(4, R3.H);
+  const scale = SETTINGS.quality === 1 ? 0.5 : 1;
+  const W = Math.max(4, Math.round(R3.W * scale)), H = Math.max(4, Math.round(R3.H * scale));
   const resized = reflRT.width !== W || reflRT.height !== H;
   if (resized) { reflRT.setSize(W, H); REFL_CACHE.valid = false; }
   const cm = camera.matrixWorld.elements, pm = REFL_CACHE.matrix.elements;
   const dx = cm[12] - pm[12], dy = cm[13] - pm[13], dz = cm[14] - pm[14];
   const movedFar = dx * dx + dy * dy + dz * dz > 16;
   const turnedFar = Math.abs(cm[0] - pm[0]) + Math.abs(cm[2] - pm[2]) + Math.abs(cm[8] - pm[8]) + Math.abs(cm[10] - pm[10]) > 0.7;
-  const cadence = SETTINGS.quality >= 3 ? 1 : PERF.pressure > 0.55 ? 3 : 2;
+  const cadence = SETTINGS.quality >= 3 ? 1 : SETTINGS.quality === 1 ? 4 : PERF.pressure > 0.55 ? 3 : 2;
   const stale = R3.tick - REFL_CACHE.frame >= cadence;
   const mode = SETTINGS.quality;
   const refresh = !REFL_CACHE.valid || REFL_CACHE.quality !== mode || movedFar || turnedFar || stale;
@@ -1111,10 +1112,10 @@ function loadUltraTextures() {
 function applyQuality3(q) {
   loadUltraTextures(); NQU.uTexOn.value = NQU.uTexA.value ? 1 : 0;
   // Ultra shadows: the moon/sun map at 4x the texels over a wider box; lamp shadows at 2x, all six lamps casting
-  const U = q >= 3, sm = U ? 4096 : 2048, box = U ? 80 : 52;
+  const U = q >= 3, sm = U ? 4096 : q === 1 ? 1024 : 2048, box = U ? 80 : q === 1 ? 36 : 52;
   if (sun.shadow.mapSize.x !== sm) { sun.shadow.mapSize.set(sm, sm); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
   Object.assign(sun.shadow.camera, { left: -box, right: box, top: box, bottom: -box }); sun.shadow.camera.updateProjectionMatrix();
-  SPOTS.forEach((sp, i) => { const ms = U ? 2048 : 1024; sp.shadow = i < (U ? N_SPOTS : N_SHADOW_SPOTS); if (sp.s.shadow.mapSize.x !== ms) { sp.s.shadow.mapSize.set(ms, ms); if (sp.s.shadow.map) { sp.s.shadow.map.dispose(); sp.s.shadow.map = null; } } sp.s.shadow.needsUpdate = true; });
+  SPOTS.forEach((sp, i) => { const ms = U ? 2048 : q === 1 ? 512 : 1024; sp.shadow = i < (U ? N_SPOTS : q === 1 ? 1 : N_SHADOW_SPOTS); if (sp.s.shadow.mapSize.x !== ms) { sp.s.shadow.mapSize.set(ms, ms); if (sp.s.shadow.map) { sp.s.shadow.map.dispose(); sp.s.shadow.map = null; } } sp.s.shadow.needsUpdate = true; });
   sun.castShadow = true; for (const { s, shadow } of SPOTS) s.castShadow = shadow;
 }
 
@@ -1171,6 +1172,21 @@ function warmMeshyZombies() {
 }
 
 /* ---------------- per-frame sync + render ---------------- */
+// RGB scattering coefficients and extinction relative to the selected Look.
+// Blend near the edge of each neighbourhood so connected streets share a horizon.
+const streetAir = {
+  hub: [0.61, 1.14, 1.35, 0.97], yard: [1.48, 1.07, 0.68, 1.25],
+  market: [1.58, 0.88, 0.77, 1.22], warrens: [0.94, 0.81, 1.54, 1.28],
+  suburbs: [0.76, 1.19, 1.06, 1.13], garden: [1.52, 1.01, 1.33, 1.27],
+  docks: [0.48, 1.12, 1.65, 1.45], freight: [1.18, 1.04, 0.85, 1.36],
+  metro: [0.47, 1.49, 1.34, 1.48], refinery: [1.96, 0.89, 0.47, 1.41]
+};
+function colourStreetAir(x, z, T) {
+  const d = districtAt(x, z), a = streetAir[d.id];
+  const k = clamp(Math.min(x-d.x0, d.x1-x, z-d.z0, d.z1-z) / 14, 0, 1);
+  NQU.uFogCol.value.setRGB(T.fog[0]*lerp(1,a[0],k), T.fog[1]*lerp(1,a[1],k), T.fog[2]*lerp(1,a[2],k));
+  NQU.uFogDen.value = T.fogDen * lerp(1,a[3],k);
+}
 function render3(time, W, H, fov, cam) {
   if (R3.quality !== SETTINGS.quality) { applyQuality3(SETTINGS.quality); R3.quality = SETTINGS.quality; }
   if (R3.W !== W || R3.H !== H) { renderer.setSize(W, H, false); R3.W = W; R3.H = H; }
@@ -1184,7 +1200,7 @@ function render3(time, W, H, fov, cam) {
   M4.mul(_vp, camera.projectionMatrix.elements, camera.matrixWorldInverse.elements);
   skyMesh.position.set(cam[0], cam[1], cam[2]);
   // theme + shared uniforms
-  applyThemeUniforms(); NQU.uTime.value = time;
+  applyThemeUniforms(); colourStreetAir(cam[0], cam[2], THEME); NQU.uTime.value = time;
   const T = THEME;
   SKY_U.uZen.value.setRGB(...T.zen); SKY_U.uMid.value.setRGB(...T.mid); SKY_U.uGlow.value.setRGB(...T.glow); SKY_U.uCloud.value.setRGB(...T.cloud); SKY_U.uDiscCol.value.setRGB(...T.disc); SKY_U.uDiscDir.value.set(...T.discDir); SKY_U.uStars.value = T.stars;
   syncSigns(time, T);

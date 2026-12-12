@@ -12,9 +12,9 @@ const DEF_SKIN = [0.5, 0.5, 0.5];
 function drawItem(mesh, m, col, emit, flash = 0, list = WORLD_ITEMS, skin) { if (DRAW_SUPPRESS.on || !mesh) return; list.push(mesh, m, col, emit || ZERO3, flash || 0, skin || DEF_SKIN); }
 
 /* ---------------- settings (per-viewer) ---------------- */
-// quality: 2 = High, 3 = Ultra. res: 'auto' (resolution scales itself when frames run slow) or a fixed percentage
+// quality: 1 = Performance, 2 = High, 3 = Ultra. res: 'auto' (resolution scales itself when frames run slow) or a fixed percentage
 const SETTINGS = { sens: 1, music: true, volMaster: 1, volSfx: 1, volMusic: 1, volAmb: 1, quality: 2, res: 'auto', look: 'noir', v: 2 };
-const QUALITY_NAMES = { 2: 'High', 3: 'Ultra' }, RES_STEPS = [100, 85, 75, 67, 50];
+const QUALITY_NAMES = { 1: 'Performance', 2: 'High', 3: 'Ultra' }, RES_STEPS = [100, 85, 75, 67, 50];
 function loadLS(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
 function saveLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
 const SAVED_SETTINGS = ((s) => s && typeof s === 'object' && !Array.isArray(s) ? s : {})(loadLS('nq_settings', {}));
@@ -23,7 +23,7 @@ if (SAVED_SETTINGS.v !== 2) {   // from the Fast/Laptop/Balanced/Sharp/Ultra + A
   SETTINGS.quality = SAVED_SETTINGS.quality >= 3 && !SAVED_SETTINGS.auto ? 3 : 2; SETTINGS.res = 'auto'; SETTINGS.v = 2;
   delete SETTINGS.laptop; delete SETTINGS.auto; if ('quality' in SAVED_SETTINGS) saveLS('nq_settings', SETTINGS);
 }
-if (SETTINGS.quality !== 2 && SETTINGS.quality !== 3) SETTINGS.quality = 2;
+if (![1, 2, 3].includes(SETTINGS.quality)) SETTINGS.quality = 2;
 if (SETTINGS.res !== 'auto' && !RES_STEPS.includes(SETTINGS.res)) SETTINGS.res = 'auto';
 if (!THEMES[SETTINGS.look]) SETTINGS.look = 'noir';
 if (!(+SETTINGS.sens > 0 && +SETTINGS.sens < 100)) SETTINGS.sens = 1;
@@ -911,6 +911,7 @@ function render(time) {
   const cw = canvas.clientWidth || 1, ch = canvas.clientHeight || 1;
   let dpr = Math.min(2, devicePixelRatio || 1); if (q >= 3) dpr = Math.min(2.25, dpr * 1.5);
   if (cw * ch * dpr * dpr > 8.3e6) dpr = Math.sqrt(8.3e6 / (cw * ch));
+  if (auto && q === 1) dpr = Math.min(dpr, Math.sqrt(921600 / (cw * ch)));
   dpr *= auto ? Math.sqrt(PERF.scale) : SETTINGS.res / 100;
   if (window.__NQ_CAPTURE) dpr = window.__NQ_CAPTURE_DPR || 1;
   const W = Math.max(1, Math.round(cw * dpr)), H = Math.max(1, Math.round(ch * dpr));
@@ -926,7 +927,7 @@ function render(time) {
   render3(time, W, H, fov, cam);
 }
 /* ---------------- UI wiring ---------------- */
-// quality (High / Ultra) and resolution (Auto / fixed %) dropdowns, on the title screen and in the pause menu
+// quality (Performance / High / Ultra) and resolution (Auto / fixed %) dropdowns, on the title screen and in the pause menu
 function syncQualityUI() {
   for (const id of ['quality', 'quality2']) { const s = $(id); if (s) s.value = String(SETTINGS.quality); }
   for (const id of ['res', 'res2']) { const s = $(id); if (s) s.value = String(SETTINGS.res); }
@@ -946,7 +947,7 @@ function wireUI() {
     if (b === 'sfx' || b === 'master') s.addEventListener('change', () => AUD.thunk()); }   // a sample hit to judge the level by
   for (const id of ['sens', 'sens2']) { const s = $(id); s.value = SETTINGS.sens; s.addEventListener('input', () => { SETTINGS.sens = +s.value; $('sens').value = $('sens2').value = s.value; saveLS('nq_settings', SETTINGS); }); }
   for (const id of ['look', 'look2']) { const s = $(id); s.innerHTML = THEME_ORDER.map(k => `<option value="${k}">${THEMES[k].name}</option>`).join(''); s.value = SETTINGS.look; s.addEventListener('change', () => { SETTINGS.look = s.value; setTheme(s.value); $('look').value = $('look2').value = s.value; saveLS('nq_settings', SETTINGS); }); }
-  for (const id of ['quality', 'quality2']) { const s = $(id); s.addEventListener('change', () => { SETTINGS.quality = +s.value === 3 ? 3 : 2; saveLS('nq_settings', SETTINGS); syncQualityUI(); }); }
+  for (const id of ['quality', 'quality2']) { const s = $(id); s.addEventListener('change', () => { SETTINGS.quality = [1, 2, 3].includes(+s.value) ? +s.value : 2; saveLS('nq_settings', SETTINGS); syncQualityUI(); }); }
   for (const id of ['res', 'res2']) { const s = $(id); s.addEventListener('change', () => { SETTINGS.res = s.value === 'auto' ? 'auto' : +s.value; PERF.scale = 1; PERF.acc = 0; PERF.n = 0; saveLS('nq_settings', SETTINGS); syncQualityUI(); }); }
   syncQualityUI();
   syncMusicBtn();

@@ -169,6 +169,27 @@ function buildCity() {
       if (sty === 2) bx((a0 + a1) / 2, ys - 0.06, 0.12, a1 - a0, 0.12, 0.24);
       if ((k - kMin) % 2 === 1 && sty !== 1 && sty !== 4) bx((a0 + a1) / 2, (k + 1) * 3.3 + 0.02, 0.08, a1 - a0, 0.14, 0.16);
     }
+    // Maintenance galleries bolted into the first few storeys. Keep all dressing
+    // on a plot-local RNG so shops, loot, ads and collision rolls stay identical.
+    if (Math.abs(plane) < 44 && a1-a0 > 9) {
+      const dice = mulberry(Math.round(a0*813 + plane*745)), span = a1-a0;
+      const iron = [0.09,0.12,0.14], oxide = [0.29,0.13,0.055];
+      const left = dice() < 0.5, c = left ? a0+3.4 : a1-3.4;
+      for (let j=0;j<3;j++) {
+        const y = 9.82 + j*6.6;
+        if (y+2 > h || dice()<0.18) continue;
+        bx(c,y,0.71,5.7,0.24,1.42,iron,4);
+        for (const dy of [0.48,1.13]) bx(c,y+dy,1.34,5.7,0.065,0.065,oxide,4);
+        for (let k=-3;k<=3;k++) bx(c+k*0.93,y+0.56,1.34,0.067,1.1,0.07,iron,4);
+        for (const s of [-1,1]) bx(c+s*2.8,y+1.13,0.74,0.08,0.07,1.3,iron,4);
+        bx(c,y-0.18,1.26,3.8,0.11,0.11,[1,0.54,0.22],4);
+        bx(c-1.53,y+0.66,0.53,1.55,1.06,0.82,stone);
+        for (let k=0;k<5;k++) bx(c-1.53,y+0.31+k*0.17,0.97,1.28,0.085,0.09,iron,4);
+      }
+      const at = left ? a1-0.6 : a0+0.6;
+      for (const s of [0,0.32]) bx(at-s,15,0.48,0.19,16,0.21,oxide,4);
+      for (let i=0;i<7;i++) bx(at-0.16,7.3+i*2.5,0.36,0.73,0.14,0.68,iron,4);
+    }
     if (sty === 1 || sty === 4) {   // full-height relief at every bay line, from above the shopfront to the cornice
       const top = h - 0.8, y0 = groundTop + 0.3, fin = sty === 1, c = fin ? [0.1, 0.1, 0.115] : [col[0] * 1.12 + 0.01, col[1] * 1.12 + 0.01, col[2] * 1.12 + 0.01];
       if (top - y0 > 3) for (let id = Math.ceil((a0 + 0.6) / 2.4); id * 2.4 <= a1 - 0.6; id++) bx(id * 2.4, (y0 + top) / 2, fin ? 0.09 : 0.16, fin ? 0.07 : 0.5, top - y0, fin ? 0.18 : 0.32, c, fin ? 4 : 16);
@@ -475,6 +496,31 @@ function buildCity() {
   for (let x = -420; x <= 420; x += 60) if (Math.abs(x) > 70) { B(x, 12, -24, 1.4, 24, 1.4, [0.07, 0.07, 0.08], 0, 4); if (Math.abs(x) < 250) WORLD.circles.push({ x, z: -24, r: 0.9, h: 24 }); }
 
   g = gProps;
+  // The train is permanently stalled. Bake the carriages and service truss
+  // into the spatial prop batches instead of submitting the train every frame.
+  const steel = [0.105,0.13,0.16], enamel = [0.46,0.47,0.42], amber = [1,0.39,0.085];
+  for (let i=0;i<5;i++) {
+    const x = 34-i*13.5;
+    B(x,26.1,-24,13,3,2.8,enamel,0,4);
+    B(x,27.88,-24,7,0.56,2,steel,0,4);
+    B(x,24.56,-24,12,0.36,2.36,steel,0,4);
+    for (const s of [-1,1]) {
+      B(x,25.33,-24+s*1.413,13,0.3,0.04,[0.55,0.11,0.045],0,4);
+      for (let j=-4;j<=4;j++) {
+        const door = Math.abs(j)===3, live = (i===2 || i===4 || j===1) && !door;
+        B(x+j*1.37,door?25.97:26.33,-24+s*1.44,1.13,door?2.4:1.07,0.09,live?amber:steel,live?1.4:0,4);
+        if (door) B(x+j*1.37,26.3,-24+s*1.5,0.72,0.9,0.04,[0.02,0.03,0.04]);
+      }
+    }
+  }
+  for (const side of [-1,1]) {
+    const z = -24+side*1.18;
+    B(0,21.52,z,84,0.25,0.31,steel,0,4);
+    for (let i=-14;i<14;i++) {
+      g.box(M4.trs(M,i*3+1.5,22.53,z,0,0,i%2?0.58:-0.58,3.64,0.21,0.21),steel,0,4);
+      if (i%3===0) B(i*3,21.33,z,1.56,0.12,0.17,amber,3);
+    }
+  }
   // ---------- plaza props ----------
   // holo fountain
   g.cyl(M4.trs(M, 0, 0.45, 0, 0, 0, 0, 8.4, 0.9, 8.4), [0.1, 0.1, 0.13], 0, 4, 32);
@@ -483,6 +529,27 @@ function buildCity() {
   g.cyl(M4.trs(M, 0, 1.4, 0, 0, 0, 0, 1.4, 1.2, 1.4), [0.08, 0.08, 0.1], 0, 4, 16);
   WORLD.circles.push({ x: 0, z: 0, r: 4.3, h: 1.0 }, { x: 0, z: 0, r: 0.8, h: 2.1 });
   WORLD.lights.push({ p: [0, 3.5, 0], r: 18, c: [0.4, 1.6, 2.2], kind: 'fountain' });
+  // Projector cooling fins, ceramic insulators and in-ground path markers.
+  for (let i=0;i<48;i++) {
+    const a=i*Math.PI/24, x=Math.sin(a), z=Math.cos(a);
+    B(x*4.19,0.48,z*4.19,0.41,0.72,0.16,steel,0,4,a);
+    B(x*4.29,0.69,z*4.29,0.33,0.092,0.054,NEON.cyan,2.8,0,a);
+    if (i%3===0) B(x*16,0.032,z*16,1.25,0.019,0.17,amber,3.7,0,a);
+  }
+  // Receipts, municipal notices and discarded tickets collect at drains.
+  const scraps = mulberry(7411);
+  for (const [x,z] of [[-6,13],[6,-13],[15,5],[-15,-5],[-21,14],[23,21],[-6,24],[9,-25]]) {
+    B(x,0.033,z,1.6,0.023,0.69,[0.018,0.02,0.027]);
+    for (let i=-7;i<=7;i++) B(x+i*0.1,0.051,z,0.05,0.038,0.65,steel,0,4);
+    if (Math.abs(x)<7 && Math.abs(z)<15) WORLD.steam.push([x,0.08,z]);
+    for (let j=0;j<19;j++) {
+      const px=x+(scraps()-0.5)*5, pz=z+0.5+scraps()**2*3.7, a=scraps()*6.28;
+      const paper=scraps()<0.8?[0.54,0.51,0.41]:[0.69,0.2,0.04];
+      const size=0.13+scraps()*0.18, y=0.026+j*0.0005;
+      B(px,y,pz,size,0.004,size*1.37,paper,0.095,0,a);
+      B(px,y+0.003,pz,size*0.77,0.003,size*0.27,steel,0,0,a);
+    }
+  }
   // crashed hover-cars (props.js)
   propHoverCar(g, R, 15, -17, 0.55, [0.25, 0.05, 0.12], 1);
   propHoverCar(g, R, -21, 12, -1.1, [0.05, 0.12, 0.22], 0);
@@ -527,12 +594,6 @@ function buildCity() {
 }
 
 function drawCityDynamic(time) {
-  const T = WORLD.train;
-  if (T.wait <= 0 && (T.x - PLAYER.x) ** 2 + (-24 - PLAYER.z) ** 2 < 260 * 260) for (let i = 0; i < 5; i++) {
-    const x = T.x - i * 13.5;
-    drawItem(MESH.metal, M4.trs(poolM(), x, 26.1, -24, 0, 0, 0, 13, 3, 2.8), [0.16, 0.16, 0.2]);
-    drawItem(MESH.box, M4.trs(poolM(), x, 26.4, -24, 0, 0, 0, 12, 0.9, 2.9), [0.04, 0.045, 0.05]);   // dark, dead windows
-  }
   // fountain hologram: rotating rings + beam
   if (PLAYER.x * PLAYER.x + PLAYER.z * PLAYER.z > 190 * 190) return;
   for (let i = 0; i < 3; i++) {

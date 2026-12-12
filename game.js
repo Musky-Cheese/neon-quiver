@@ -593,16 +593,16 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
       const tot = NQP.emis.add(NQN.uRimCol.mul(rim).mul(0.35).add(NQP.base.mul(NQN.uRimCol).mul(1.6).mul(rim).mul(0.6)).mul(NQP.rimK)).toVar();
       if (zp) {   // readability: a soft camera-side fill that fades with distance, and the city's neon edging the silhouette
         const zd = length(positionWorld.sub(cameraPosition));
-        tot.addAssign(NQP.base.mul(NQN.uZFill).mul(ndv.mul(0.7).add(0.3)).mul(smoothstep(8, 38, zd).oneMinus()));
+        tot.addAssign(NQP.base.mul(NQN.uZFill).mul(2.25).mul(ndv.mul(0.7).add(0.3)).mul(smoothstep(8, 38, zd).oneMinus()));
         const rz = pow(ndv.oneMinus(), 2.6).mul(smoothstep(-0.2, 0.4, N.y.add(0.3)));
         tot.addAssign(mix(vec3(1.0, 0.31, 0.64), vec3(0.22, 0.88, 0.95), stepT(0, N.x)).mul(rz).mul(NQN.uZRim));
       }
       if (kind !== 'vm') If(NQP.wetRefl.greaterThan(0).and(NQN.uReflOn.greaterThan(0.5)), () => {
         // the street mirrored (r3.js renderReflection), rippled by the bumped normal; rows run top-down here, so v offsets flip
         const wn = normalize(cameraWorldMatrix.mul(vec4(N, 0)).xyz);
-        const suv = vec2(screenUV.x, screenUV.y.oneMinus()).add(wn.xz.mul(vec2(0.007, 0.007))).toVar();
+        const suv = vec2(screenUV.x, screenUV.y.oneMinus()).add(wn.xz.mul(vec2(0.013, 0.028))).toVar();
         const fres = pow(ndv.oneMinus(), 5).mul(0.96).add(0.04);
-        const str = clampT(NQP.wetRefl, 0, 1).oneMinus().mul(0.012).add(0.002);   // wet asphalt stretches lights into streaks
+        const str = clampT(NQP.wetRefl, 0, 1).oneMinus().mul(0.026).add(0.003);   // wet asphalt stretches lights into streaks
         const rc = TEXN.refl.sample(suv).rgb.mul(0.34).add(TEXN.refl.sample(suv.sub(vec2(0, str))).rgb.mul(0.26))
           .add(TEXN.refl.sample(suv.sub(vec2(0, str.mul(2.2)))).rgb.mul(0.22)).add(TEXN.refl.sample(suv.add(vec2(0, str))).rgb.mul(0.18));
         // kept faint, and the mirrored lights capped below the lens streak threshold: the street should hint at what stands
@@ -808,19 +808,33 @@ function nqSurface(material, builder) {
       nqTL.assign(select(brk, float(2), float(1))); nqTS.assign(win.oneMinus().mul(mix(0.9, 0.3, spd)));
     }).ElseIf(mat.greaterThan(8.5), () => { base.mulAssign(0.8); });
   }).ElseIf(M(1.5, 2.5), () => {      // plaza tiles, wet
-    const q = W.xz.div(4), gd = abs(fract(q.sub(0.5)).sub(0.5)), fw = max(fwidth(q), vec2(1e-4));
-    const l2 = smoothstep(vec2(0.012), fw.mul(1.5).add(0.012), gd).oneMinus();
+    // Staggered stone courses, worn enamel safety bands and water collecting in the joints.
+    const course = floor(W.z.div(1.15));
+    const q = vec2(W.x.div(2.3).add(fract(course.mul(0.5))), W.z.div(1.15)), gd = abs(fract(q.sub(0.5)).sub(0.5)), fw = max(fwidth(W.xz.div(vec2(2.3, 1.15))), vec2(1e-4));
+    const l2 = smoothstep(vec2(0.012), fw.mul(1.25).add(0.012), gd).oneMinus();
     const line = max(l2.x, l2.y).mul(clampT(float(0.02).div(max(fw.x, fw.y)), 0, 1).mul(0.65).add(0.35));
-    const pud = pud2(0.18, 0.75, [0.52, 0.66]).toVar();   // water pools along wall bases
-    const tileV = h21(floor(q)).mul(0.2).add(0.9);
-    emis.addAssign(vec3(0.1, 0.55, 1.0).mul(line).mul(NQN.uGrid).mul(pud.mul(-0.6).add(1)));
+    const grit = vn(W.xz.mul(18)).toVar(), erosion = vn(W.xz.mul(2.6)).toVar();
+    const pool = vn(W.xz.mul(0.34)).mul(0.67).add(erosion.mul(0.26)).add(grit.mul(0.07));
+    const pud = smoothstep(0.43, 0.61, pool.add(nqOcc.oneMinus().mul(0.11))).toVar();
+    const tileV = h21(floor(q)).mul(0.57).add(0.88);
+    const radius = length(W.xz).toVar();
+    const ring = smoothstep(0.04, 0.095, abs(abs(radius.sub(16)).sub(0.18))).oneMinus();
+    const axis = min(abs(W.x), abs(W.z));
+    const stripe = smoothstep(0.055, 0.1, abs(axis.sub(3.1))).oneMinus().mul(smoothstep(16.3, 16.6, radius)).mul(smoothstep(38, 40, radius).oneMinus());
+    // Soft spill from the embedded lamps, modulated by surface porosity.
+    const bounce = exp(abs(radius.sub(16)).mul(-1.5)).mul(erosion.mul(0.6).add(0.4));
+    const core = exp(max(radius.sub(4),0).mul(-0.38));
+    emis.addAssign(vec3(0.34,0.115,0.026).mul(bounce).add(vec3(0.02,0.34,0.49).mul(core)).mul(NQN.uNeon));
+    const paint = max(ring, stripe).mul(smoothstep(0.28, 0.59, erosion.mul(0.6).add(grit.mul(0.4)))).mul(line.oneMinus());
+    emis.addAssign(vec3(0.88, 0.43, 0.12).mul(paint).mul(NQN.uGrid).mul(0.75));
     const stain = vn(W.xz.mul(0.7)).mul(0.25).add(vn(W.xz.mul(3.7)).mul(0.12));
     base.assign(mix(base.mul(tileV).mul(line.mul(-0.5).add(1)).mul(stain.oneMinus()), base.mul(0.35), pud));
-    bumpH.assign(line.mul(-0.01).add(pud.mul(nqRipple(W.xz.mul(2.2), T)).mul(0.002).mul(NQN.uRain)));
+    base.assign(mix(base.mul(vec3(1.95, 2.02, 1.91)), vec3(0.64, 0.39, 0.13), paint));
+    bumpH.assign(grit.mul(0.004).add(erosion.mul(0.009)).mul(pud.oneMinus()).sub(line.mul(0.006)).add(pud.mul(nqRipple(W.xz.mul(2.2), T)).mul(0.002).mul(NQN.uRain)));
     // puddles mirror the street through the reflection pass (wetRefl), so the analytic lights keep a soft lobe here: at mirror
     // roughness every point light also printed a pin-sharp hot spot on the ground that the lens streaked, a second, floating lamp
     rough.assign(mix(0.62, mix(0.62, 0.32, wet1), pud)); envK.assign(NQN.uEnvK.mul(pud.mul(0.6).mul(wetK).add(1)));
-    wetRefl.assign(mix(0.22, 1.0, pud).mul(wet1));   // the whole wet surface mirrors a little, puddles fully
+    wetRefl.assign(mix(0.085, 0.94, pud).mul(wet1));   // the whole wet surface mirrors a little, puddles fully
     nqTL.assign(5); nqTS.assign(pud.mul(-0.7).add(1).mul(0.75));
   }).ElseIf(M(2.5, 3.5), () => {      // asphalt
     const pud = pud2(0.12, 0.8, [0.5, 0.7]).toVar();   // gutters stay wet
@@ -837,7 +851,7 @@ function nqSurface(material, builder) {
     pud.mulAssign(grav.mul(-0.7).add(1));
     bumpH.assign(fine.mul(0.0025).sub(crack.mul(0.006)).add(pud.mul(nqRipple(W.xz.mul(2.2), T)).mul(0.002).mul(NQN.uRain)));
     rough.assign(mix(0.85, mix(0.8, 0.34, wet1), pud)); envK.assign(NQN.uEnvK.mul(pud.mul(0.6).mul(wetK).add(1)));
-    wetRefl.assign(mix(0.2, 1.0, pud).mul(wet1));
+    wetRefl.assign(mix(0.1, 0.88, pud.mul(fine.mul(0.35).add(0.65))).mul(wet1));
     nqTL.assign(0); nqTS.assign(pud.mul(-0.75).add(1).mul(0.9));
   }).ElseIf(M(3.5, 4.5), () => {      // brushed metal
     const br = vn(vec2(fcW.x.mul(60), fcW.y.mul(1.5)));
@@ -926,7 +940,11 @@ function nqSurface(material, builder) {
       const mud = smoothstep(0.05, 0.75, L.y).oneMinus().mul(vn(q.xz.mul(0.9).add(2.7)).mul(0.55).add(0.45));
       base.assign(mix(base.mul(mud.mul(-0.3).add(1)), vec3(0.075, 0.06, 0.045), mud.mul(0.3)));   // street filth up the shins
       base.assign(mix(base, lum.mul(1.5).add(0.06).mul(vec3(0.42, 0.62, 0.8)), skin.x));            // frost
-      rough.assign(mix(0.74, 0.18, bl)); metal.assign(0); rimK.assign(mix(0.6, 1.35, bl));
+      // Object-space nap and damp patches follow the animated mesh.
+      const nap = vn(q.xy.mul(7.5).add(q.z.mul(3.2)));
+      const soaked = smoothstep(0.3, 0.8, vn(q.yz.add(q.x)));
+      bumpH.assign(nap.mul(0.0017).sub(bl.mul(0.003)));
+      rough.assign(mix(nap.mul(0.16).add(0.67).sub(soaked.mul(wet1).mul(0.17)), 0.18, bl)); metal.assign(0); rimK.assign(mix(0.6, 1.35, bl));
       rough.assign(mix(rough, rough.mul(0.7), wet1)); base.mulAssign(wet1.mul(-0.15).add(1));
       emis.assign(vec3(0.5, 0.07, 0.045).mul(bl).mul(bl).mul(vn(q.xy.mul(5).add(q.z)).mul(0.14).add(0.22)).mul(skin.x.oneMinus()));   // wounds glow faintly
     } else {                  // wreck paint (Meshy cars): faded on top, rusting at the arches and sills (nqm.x is the baked wear mask)
@@ -1037,6 +1055,14 @@ function nqSurface(material, builder) {
     const sl = sin(W.y.mul(60).add(T.mul(8))).mul(0.35).add(0.65);
     emis.addAssign(base.mul(sl).mul(1.6)); base.assign(vec3(0));
   }).Else(() => { rimK.assign(1); });
+  if (vm) {
+    // Satin grain on the first-person composites. Local coordinates keep the finish fixed during movement.
+    const p = attribute('position', 'vec3');
+    const weave = sin(p.y.add(p.x).mul(155)).mul(sin(p.y.sub(p.z).mul(155)));
+    base.mulAssign(weave.mul(0.13).add(1));
+    rough.assign(clampT(rough.add(weave.mul(0.09)).add(0.08), 0.28, 0.89));
+    bumpH.addAssign(weave.mul(0.00012));
+  }
   // petals and leaves on whatever ground lies under the trees (lawns, moss, paths, tiles, road), never on water
   if (city) If(W.y.lessThan(0.4).and(M(17.5, 18.5).not()).and(M(22.5, 23.5).not()).and(M(4.5, 5.5).not()), () => { litter(select(M(16.5, 17.5), float(0.06), float(0))); });
   const texN = NQP.texN, texK = NQP.texK; texN.assign(N0); texK.assign(0);
@@ -1081,6 +1107,13 @@ function nqFog(material, out) {
   const W = positionWorld, d = length(W.sub(cameraPosition)), c = out.rgb.toVar();
   const fog = exp(d.mul(NQN.uFogDen).negate()).oneMinus().mul(mix(1, 0.55, clampT(W.y.div(180), 0, 1)));
   c.assign(mix(c, NQN.uFogCol, clampT(fog, 0, 1)));
+  // A shallow illuminated layer in the street canyons. Approximate the path through
+  // it with two height samples, fading for elevated cameras and nearby surfaces.
+  if (material.nqKind !== 'vm') {
+    const low = smoothstep(0, 8, max(W.y, cameraPosition.y)).oneMinus();
+    const haze = low.mul(smoothstep(3, 48, d)).mul(NQN.uRain.mul(0.15).add(0.065));
+    c.assign(mix(c, NQN.uFogCol.mul(1.56), haze));
+  }
   // the low cloud: the tallest towers climb into it and fade into its glow, which is what gives them their height
   c.assign(mix(c, NQN.uFogCol.mul(1.3), smoothstep(120, 320, W.y).mul(0.6)));
   if (material.nqKind !== 'vm') If(NQN.uAirK.greaterThan(0.0001), () => {
@@ -1248,9 +1281,9 @@ function rainGPU(geo) {
   const patchD = sin(x.mul(0.09).add(T.mul(0.35))).mul(sin(z.mul(0.075).sub(T.mul(0.27)))).mul(0.5).add(0.5);
   const dens = clampT(U.uDens.mul(patchD.mul(0.6).add(0.7)), 0, 1), rnd = fract(a2.x.mul(7.31).add(P.x.mul(0.137)).add(P.y.mul(0.071)));
   const K = stepT(rnd, dens).mul(fract(rnd.mul(13.7)).mul(0.8).add(0.45)).mul(indoorAt(x, z, y).oneMinus());
-  const wind = U.uWind.mul(0.32).add(0.08).add(sin(T.mul(1.3).add(P.y.mul(0.21))).mul(0.12)), len = fract(rnd.mul(5.3)).mul(0.9).add(0.55).mul(0.9);
+  const wind = U.uWind.mul(0.32).add(0.08).add(sin(T.mul(1.3).add(P.y.mul(0.21))).mul(0.12)), len = fract(rnd.mul(5.3)).mul(0.5).add(0.18).mul(0.85);
   m.positionNode = vec3(x.add(a2.y.mul(wind).mul(len).mul(2)), y.add(a2.y.mul(len)), z.add(a2.y.mul(0.05)));
-  m.fragmentNode = taaReactive(vec4(U.uRainCol.mul(U.uAlpha).mul(varying(a2.y).mul(0.7).add(0.3)).mul(varying(K)), 0), 30);   // TAA: streaks too thin and fast for the history: fully reactive
+  m.fragmentNode = taaReactive(vec4(U.uRainCol.mul(U.uAlpha).mul(0.36).mul(varying(a2.y).mul(0.7).add(0.3)).mul(varying(K)), 0), 30);   // TAA: streaks too thin and fast for the history: fully reactive
   m.uniforms = U; return m;
 }
 // snow: one soft flake per drop that swirls and rides the wind (instanced quads over the drops' first vertices)
@@ -1336,7 +1369,7 @@ const aces = (x) => clampT(x.mul(x.mul(2.51).add(0.03)).div(x.mul(x.mul(2.43).ad
 function buildPostGPU(q) {
   if (GPOST.pipe) { GPOST.pipe.dispose(); for (const k of ['world', 'vm', 'bloom', 'ao', 'pre', 'comb', 'taa', 'san']) if (GPOST[k]) GPOST[k].dispose(); if (GPOST.streak) for (const n of GPOST.streak) n.dispose(); }
   const useTAA = q >= 3 && !TAA_OFF && !GPOST.noTAA;   // (GPOST.noTAA + GPOST.key = -1 swaps at runtime, for A/B)
-  const world = pass(scene, camera, { samples: useTAA ? 0 : 4 }), vmP = pass(scene, vmCamera, { samples: 4 });
+  const world = pass(scene, camera, { samples: useTAA || q === 1 ? 0 : 4 }), vmP = pass(scene, vmCamera, { samples: 4 });
   world.name = 'world'; vmP.name = 'bow';
   if (useTAA) {
     const m = mrt({ output, velocity: taaVelocity, reactive: vec4(0) });
@@ -1499,11 +1532,13 @@ function buildPostGPU(q) {
     }
     const lum = dot(c, vec3(0.3, 0.59, 0.11));
     c.assign(mix(c, vec3(lum).mul(vec3(1.1, 0.9, 0.9)), U.uLow.mul(0.55)));
+    // Split tone in scene space ahead of the shoulder. Keep the hottest signs neutral.
+    c.mulAssign(mix(vec3(0.85, 1.035, 1.09), vec3(1.06, 1.01, 0.94), smoothstep(0.025, 0.29, lum)));
     c.assign(aces(c));
     c.mulAssign(U.uGrade); const lm = dot(c, vec3(0.3, 0.59, 0.11)); c.assign(mix(vec3(lm), c, U.uSat)); c.addAssign(U.uLift.mul(c.oneMinus()));
     c.assign(pow(clampT(c, 0, 1), vec3(1 / 2.2)));
     c.assign(mix(c, c.mul(c).mul(c.mul(-2).add(3)), 0.42));   // S-curve: deeper blacks, punchier neon
-    const l2 = dot(c, vec3(0.3, 0.59, 0.11)).toVar(); c.assign(max(mix(vec3(l2), c, 1.18), vec3(0))); c.mulAssign(smoothstep(0.12, 0, l2).mul(-0.35).add(1));   // richer colour, crushed shadows
+    const l2 = dot(c, vec3(0.3, 0.59, 0.11)).toVar(); c.assign(max(mix(vec3(l2), c, 1.11), vec3(0))); c.mulAssign(smoothstep(0.12, 0, l2).mul(-0.35).add(1));   // richer colour, crushed shadows
     const vig = smoothstep(0.85, 0.2, sqrt(r2).mul(1.25)); c.mulAssign(mix(0.72, 1, vig));
     const edge = smoothstep(0.25, 0.75, sqrt(r2).mul(1.4));
     c.assign(mix(c, vec3(0.75, 0.02, 0.08), edge.mul(clampT(U.uDmg, 0, 1)).mul(0.75)));
@@ -3925,6 +3960,27 @@ function buildCity() {
       if (sty === 2) bx((a0 + a1) / 2, ys - 0.06, 0.12, a1 - a0, 0.12, 0.24);
       if ((k - kMin) % 2 === 1 && sty !== 1 && sty !== 4) bx((a0 + a1) / 2, (k + 1) * 3.3 + 0.02, 0.08, a1 - a0, 0.14, 0.16);
     }
+    // Maintenance galleries bolted into the first few storeys. Keep all dressing
+    // on a plot-local RNG so shops, loot, ads and collision rolls stay identical.
+    if (Math.abs(plane) < 44 && a1-a0 > 9) {
+      const dice = mulberry(Math.round(a0*813 + plane*745)), span = a1-a0;
+      const iron = [0.09,0.12,0.14], oxide = [0.29,0.13,0.055];
+      const left = dice() < 0.5, c = left ? a0+3.4 : a1-3.4;
+      for (let j=0;j<3;j++) {
+        const y = 9.82 + j*6.6;
+        if (y+2 > h || dice()<0.18) continue;
+        bx(c,y,0.71,5.7,0.24,1.42,iron,4);
+        for (const dy of [0.48,1.13]) bx(c,y+dy,1.34,5.7,0.065,0.065,oxide,4);
+        for (let k=-3;k<=3;k++) bx(c+k*0.93,y+0.56,1.34,0.067,1.1,0.07,iron,4);
+        for (const s of [-1,1]) bx(c+s*2.8,y+1.13,0.74,0.08,0.07,1.3,iron,4);
+        bx(c,y-0.18,1.26,3.8,0.11,0.11,[1,0.54,0.22],4);
+        bx(c-1.53,y+0.66,0.53,1.55,1.06,0.82,stone);
+        for (let k=0;k<5;k++) bx(c-1.53,y+0.31+k*0.17,0.97,1.28,0.085,0.09,iron,4);
+      }
+      const at = left ? a1-0.6 : a0+0.6;
+      for (const s of [0,0.32]) bx(at-s,15,0.48,0.19,16,0.21,oxide,4);
+      for (let i=0;i<7;i++) bx(at-0.16,7.3+i*2.5,0.36,0.73,0.14,0.68,iron,4);
+    }
     if (sty === 1 || sty === 4) {   // full-height relief at every bay line, from above the shopfront to the cornice
       const top = h - 0.8, y0 = groundTop + 0.3, fin = sty === 1, c = fin ? [0.1, 0.1, 0.115] : [col[0] * 1.12 + 0.01, col[1] * 1.12 + 0.01, col[2] * 1.12 + 0.01];
       if (top - y0 > 3) for (let id = Math.ceil((a0 + 0.6) / 2.4); id * 2.4 <= a1 - 0.6; id++) bx(id * 2.4, (y0 + top) / 2, fin ? 0.09 : 0.16, fin ? 0.07 : 0.5, top - y0, fin ? 0.18 : 0.32, c, fin ? 4 : 16);
@@ -4231,6 +4287,31 @@ function buildCity() {
   for (let x = -420; x <= 420; x += 60) if (Math.abs(x) > 70) { B(x, 12, -24, 1.4, 24, 1.4, [0.07, 0.07, 0.08], 0, 4); if (Math.abs(x) < 250) WORLD.circles.push({ x, z: -24, r: 0.9, h: 24 }); }
 
   g = gProps;
+  // The train is permanently stalled. Bake the carriages and service truss
+  // into the spatial prop batches instead of submitting the train every frame.
+  const steel = [0.105,0.13,0.16], enamel = [0.46,0.47,0.42], amber = [1,0.39,0.085];
+  for (let i=0;i<5;i++) {
+    const x = 34-i*13.5;
+    B(x,26.1,-24,13,3,2.8,enamel,0,4);
+    B(x,27.88,-24,7,0.56,2,steel,0,4);
+    B(x,24.56,-24,12,0.36,2.36,steel,0,4);
+    for (const s of [-1,1]) {
+      B(x,25.33,-24+s*1.413,13,0.3,0.04,[0.55,0.11,0.045],0,4);
+      for (let j=-4;j<=4;j++) {
+        const door = Math.abs(j)===3, live = (i===2 || i===4 || j===1) && !door;
+        B(x+j*1.37,door?25.97:26.33,-24+s*1.44,1.13,door?2.4:1.07,0.09,live?amber:steel,live?1.4:0,4);
+        if (door) B(x+j*1.37,26.3,-24+s*1.5,0.72,0.9,0.04,[0.02,0.03,0.04]);
+      }
+    }
+  }
+  for (const side of [-1,1]) {
+    const z = -24+side*1.18;
+    B(0,21.52,z,84,0.25,0.31,steel,0,4);
+    for (let i=-14;i<14;i++) {
+      g.box(M4.trs(M,i*3+1.5,22.53,z,0,0,i%2?0.58:-0.58,3.64,0.21,0.21),steel,0,4);
+      if (i%3===0) B(i*3,21.33,z,1.56,0.12,0.17,amber,3);
+    }
+  }
   // ---------- plaza props ----------
   // holo fountain
   g.cyl(M4.trs(M, 0, 0.45, 0, 0, 0, 0, 8.4, 0.9, 8.4), [0.1, 0.1, 0.13], 0, 4, 32);
@@ -4239,6 +4320,27 @@ function buildCity() {
   g.cyl(M4.trs(M, 0, 1.4, 0, 0, 0, 0, 1.4, 1.2, 1.4), [0.08, 0.08, 0.1], 0, 4, 16);
   WORLD.circles.push({ x: 0, z: 0, r: 4.3, h: 1.0 }, { x: 0, z: 0, r: 0.8, h: 2.1 });
   WORLD.lights.push({ p: [0, 3.5, 0], r: 18, c: [0.4, 1.6, 2.2], kind: 'fountain' });
+  // Projector cooling fins, ceramic insulators and in-ground path markers.
+  for (let i=0;i<48;i++) {
+    const a=i*Math.PI/24, x=Math.sin(a), z=Math.cos(a);
+    B(x*4.19,0.48,z*4.19,0.41,0.72,0.16,steel,0,4,a);
+    B(x*4.29,0.69,z*4.29,0.33,0.092,0.054,NEON.cyan,2.8,0,a);
+    if (i%3===0) B(x*16,0.032,z*16,1.25,0.019,0.17,amber,3.7,0,a);
+  }
+  // Receipts, municipal notices and discarded tickets collect at drains.
+  const scraps = mulberry(7411);
+  for (const [x,z] of [[-6,13],[6,-13],[15,5],[-15,-5],[-21,14],[23,21],[-6,24],[9,-25]]) {
+    B(x,0.033,z,1.6,0.023,0.69,[0.018,0.02,0.027]);
+    for (let i=-7;i<=7;i++) B(x+i*0.1,0.051,z,0.05,0.038,0.65,steel,0,4);
+    if (Math.abs(x)<7 && Math.abs(z)<15) WORLD.steam.push([x,0.08,z]);
+    for (let j=0;j<19;j++) {
+      const px=x+(scraps()-0.5)*5, pz=z+0.5+scraps()**2*3.7, a=scraps()*6.28;
+      const paper=scraps()<0.8?[0.54,0.51,0.41]:[0.69,0.2,0.04];
+      const size=0.13+scraps()*0.18, y=0.026+j*0.0005;
+      B(px,y,pz,size,0.004,size*1.37,paper,0.095,0,a);
+      B(px,y+0.003,pz,size*0.77,0.003,size*0.27,steel,0,0,a);
+    }
+  }
   // crashed hover-cars (props.js)
   propHoverCar(g, R, 15, -17, 0.55, [0.25, 0.05, 0.12], 1);
   propHoverCar(g, R, -21, 12, -1.1, [0.05, 0.12, 0.22], 0);
@@ -4283,12 +4385,6 @@ function buildCity() {
 }
 
 function drawCityDynamic(time) {
-  const T = WORLD.train;
-  if (T.wait <= 0 && (T.x - PLAYER.x) ** 2 + (-24 - PLAYER.z) ** 2 < 260 * 260) for (let i = 0; i < 5; i++) {
-    const x = T.x - i * 13.5;
-    drawItem(MESH.metal, M4.trs(poolM(), x, 26.1, -24, 0, 0, 0, 13, 3, 2.8), [0.16, 0.16, 0.2]);
-    drawItem(MESH.box, M4.trs(poolM(), x, 26.4, -24, 0, 0, 0, 12, 0.9, 2.9), [0.04, 0.045, 0.05]);   // dark, dead windows
-  }
   // fountain hologram: rotating rings + beam
   if (PLAYER.x * PLAYER.x + PLAYER.z * PLAYER.z > 190 * 190) return;
   for (let i = 0; i < 3; i++) {
@@ -5534,6 +5630,8 @@ function drawBowViewmodel(camM, time, player) {
   let gx = lerp(-0.12, -0.085, dE) + bobX + B.lagX * 0.6 + tremX, gy = lerp(-0.15, -0.098, dE) + bobY + breath + B.lagY * 0.6 + tremY - spr * 0.17, gz = -0.62 + B.kick * 0.03 + spr * 0.08;
   gx -= spr * 0.07;   // sprinting: bow swung low and out to the side
   let rx = 0.02 + spr * -0.95 + B.lagY * 1.2 + B.kick * 0.06, ry = 0.0 + B.lagX * -1.2 + spr * 0.55, rz = 0.4 - dE * 0.08 + spr * 0.85 + Math.sin(B.walkPhase) * 0.12 * spr;
+  // Small phase delay between breathing and the resting wrist, eased out while aiming.
+  rz += Math.sin(time * 1.3 - 0.48) * 0.012 * (1 - dE) * (1 - spr);
   // reload: dip the bow slightly
   if (B.state === 'reload') { const k = Math.sin(clamp(B.t, 0, 1) * Math.PI); gy -= k * 0.02; rz -= k * 0.08; }
   // swap-in on game start / death anim
@@ -7504,6 +7602,10 @@ function zLife(z, r, dt, time) {
   // breathing: ragged chest heave, jaw working
   const br = Math.sin(time * 1.9 * z.breath + z.seed), br2 = Math.max(0, Math.sin(time * 3.8 * z.breath + z.seed * 2));
   addRot(B.spine, 0.025 * br, 0, 0); addRot(B.shoulderL, 0, 0, -0.02 * br); addRot(B.shoulderR, 0, 0, 0.02 * br); addRot(B.jaw, 0.12 * br2, 0, 0);
+  // Delayed shoulder recoil on the sharp exhale, with a little asymmetry.
+  const catchBreath = Math.pow(Math.max(0, Math.sin(time * 1.9 * z.breath + z.seed - 0.38)), 6);
+  addRot(B.shoulderL, -0.058 * catchBreath, 0, 0.026 * catchBreath);
+  addRot(B.shoulderR, -0.034 * catchBreath, 0, -0.016 * catchBreath);
   // a slack, hanging jaw that opens into a snarl as the player closes in
   if (z.gape === undefined) z.gape = rand(0.14, 0.32);
   addRot(B.jaw, z.gape + clamp((8 - dist) / 6, 0, 1) * 0.28 + (z.state === 'attack' ? 0.2 : 0), 0, 0);
@@ -8618,7 +8720,7 @@ function buildVolumes() {
   }
 }
 
-/* ---------------- wet-street reflections: the scene mirrored in y, at full resolution ---------------- */
+/* ---------------- wet-street reflections: the scene mirrored in y, at full or half resolution ---------------- */
 const reflRT = new THREE.RenderTarget(4, 4, { type: THREE.HalfFloatType });
 const reflCam = new THREE.PerspectiveCamera(); reflCam.matrixAutoUpdate = false; reflCam.matrixWorldAutoUpdate = false;
 reflCam.coordinateSystem = renderer.coordinateSystem;   // the projection is copied from the main camera: never rebuilt from reflCam's own fov
@@ -8626,14 +8728,15 @@ const _S = new THREE.Matrix4().makeScale(1, -1, 1);
 const REFL_CACHE = { valid: false, frame: 0, matrix: new THREE.Matrix4(), quality: -1 };
 const MIRROR_NEAR = 70, MIRROR_SMALL = /^(props|garden|forest|suburbs|glass|blossoms)/, _mirrorOff = [];
 function renderReflection(r) {
-  const W = Math.max(4, R3.W), H = Math.max(4, R3.H);
+  const scale = SETTINGS.quality === 1 ? 0.5 : 1;
+  const W = Math.max(4, Math.round(R3.W * scale)), H = Math.max(4, Math.round(R3.H * scale));
   const resized = reflRT.width !== W || reflRT.height !== H;
   if (resized) { reflRT.setSize(W, H); REFL_CACHE.valid = false; }
   const cm = camera.matrixWorld.elements, pm = REFL_CACHE.matrix.elements;
   const dx = cm[12] - pm[12], dy = cm[13] - pm[13], dz = cm[14] - pm[14];
   const movedFar = dx * dx + dy * dy + dz * dz > 16;
   const turnedFar = Math.abs(cm[0] - pm[0]) + Math.abs(cm[2] - pm[2]) + Math.abs(cm[8] - pm[8]) + Math.abs(cm[10] - pm[10]) > 0.7;
-  const cadence = SETTINGS.quality >= 3 ? 1 : PERF.pressure > 0.55 ? 3 : 2;
+  const cadence = SETTINGS.quality >= 3 ? 1 : SETTINGS.quality === 1 ? 4 : PERF.pressure > 0.55 ? 3 : 2;
   const stale = R3.tick - REFL_CACHE.frame >= cadence;
   const mode = SETTINGS.quality;
   const refresh = !REFL_CACHE.valid || REFL_CACHE.quality !== mode || movedFar || turnedFar || stale;
@@ -8719,10 +8822,10 @@ function loadUltraTextures() {
 function applyQuality3(q) {
   loadUltraTextures(); NQU.uTexOn.value = NQU.uTexA.value ? 1 : 0;
   // Ultra shadows: the moon/sun map at 4x the texels over a wider box; lamp shadows at 2x, all six lamps casting
-  const U = q >= 3, sm = U ? 4096 : 2048, box = U ? 80 : 52;
+  const U = q >= 3, sm = U ? 4096 : q === 1 ? 1024 : 2048, box = U ? 80 : q === 1 ? 36 : 52;
   if (sun.shadow.mapSize.x !== sm) { sun.shadow.mapSize.set(sm, sm); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
   Object.assign(sun.shadow.camera, { left: -box, right: box, top: box, bottom: -box }); sun.shadow.camera.updateProjectionMatrix();
-  SPOTS.forEach((sp, i) => { const ms = U ? 2048 : 1024; sp.shadow = i < (U ? N_SPOTS : N_SHADOW_SPOTS); if (sp.s.shadow.mapSize.x !== ms) { sp.s.shadow.mapSize.set(ms, ms); if (sp.s.shadow.map) { sp.s.shadow.map.dispose(); sp.s.shadow.map = null; } } sp.s.shadow.needsUpdate = true; });
+  SPOTS.forEach((sp, i) => { const ms = U ? 2048 : q === 1 ? 512 : 1024; sp.shadow = i < (U ? N_SPOTS : q === 1 ? 1 : N_SHADOW_SPOTS); if (sp.s.shadow.mapSize.x !== ms) { sp.s.shadow.mapSize.set(ms, ms); if (sp.s.shadow.map) { sp.s.shadow.map.dispose(); sp.s.shadow.map = null; } } sp.s.shadow.needsUpdate = true; });
   sun.castShadow = true; for (const { s, shadow } of SPOTS) s.castShadow = shadow;
 }
 
@@ -8779,6 +8882,21 @@ function warmMeshyZombies() {
 }
 
 /* ---------------- per-frame sync + render ---------------- */
+// RGB scattering coefficients and extinction relative to the selected Look.
+// Blend near the edge of each neighbourhood so connected streets share a horizon.
+const streetAir = {
+  hub: [0.61, 1.14, 1.35, 0.97], yard: [1.48, 1.07, 0.68, 1.25],
+  market: [1.58, 0.88, 0.77, 1.22], warrens: [0.94, 0.81, 1.54, 1.28],
+  suburbs: [0.76, 1.19, 1.06, 1.13], garden: [1.52, 1.01, 1.33, 1.27],
+  docks: [0.48, 1.12, 1.65, 1.45], freight: [1.18, 1.04, 0.85, 1.36],
+  metro: [0.47, 1.49, 1.34, 1.48], refinery: [1.96, 0.89, 0.47, 1.41]
+};
+function colourStreetAir(x, z, T) {
+  const d = districtAt(x, z), a = streetAir[d.id];
+  const k = clamp(Math.min(x-d.x0, d.x1-x, z-d.z0, d.z1-z) / 14, 0, 1);
+  NQU.uFogCol.value.setRGB(T.fog[0]*lerp(1,a[0],k), T.fog[1]*lerp(1,a[1],k), T.fog[2]*lerp(1,a[2],k));
+  NQU.uFogDen.value = T.fogDen * lerp(1,a[3],k);
+}
 function render3(time, W, H, fov, cam) {
   if (R3.quality !== SETTINGS.quality) { applyQuality3(SETTINGS.quality); R3.quality = SETTINGS.quality; }
   if (R3.W !== W || R3.H !== H) { renderer.setSize(W, H, false); R3.W = W; R3.H = H; }
@@ -8792,7 +8910,7 @@ function render3(time, W, H, fov, cam) {
   M4.mul(_vp, camera.projectionMatrix.elements, camera.matrixWorldInverse.elements);
   skyMesh.position.set(cam[0], cam[1], cam[2]);
   // theme + shared uniforms
-  applyThemeUniforms(); NQU.uTime.value = time;
+  applyThemeUniforms(); colourStreetAir(cam[0], cam[2], THEME); NQU.uTime.value = time;
   const T = THEME;
   SKY_U.uZen.value.setRGB(...T.zen); SKY_U.uMid.value.setRGB(...T.mid); SKY_U.uGlow.value.setRGB(...T.glow); SKY_U.uCloud.value.setRGB(...T.cloud); SKY_U.uDiscCol.value.setRGB(...T.disc); SKY_U.uDiscDir.value.set(...T.discDir); SKY_U.uStars.value = T.stars;
   syncSigns(time, T);
@@ -9236,9 +9354,9 @@ const DEF_SKIN = [0.5, 0.5, 0.5];
 function drawItem(mesh, m, col, emit, flash = 0, list = WORLD_ITEMS, skin) { if (DRAW_SUPPRESS.on || !mesh) return; list.push(mesh, m, col, emit || ZERO3, flash || 0, skin || DEF_SKIN); }
 
 /* ---------------- settings (per-viewer) ---------------- */
-// quality: 2 = High, 3 = Ultra. res: 'auto' (resolution scales itself when frames run slow) or a fixed percentage
+// quality: 1 = Performance, 2 = High, 3 = Ultra. res: 'auto' (resolution scales itself when frames run slow) or a fixed percentage
 const SETTINGS = { sens: 1, music: true, volMaster: 1, volSfx: 1, volMusic: 1, volAmb: 1, quality: 2, res: 'auto', look: 'noir', v: 2 };
-const QUALITY_NAMES = { 2: 'High', 3: 'Ultra' }, RES_STEPS = [100, 85, 75, 67, 50];
+const QUALITY_NAMES = { 1: 'Performance', 2: 'High', 3: 'Ultra' }, RES_STEPS = [100, 85, 75, 67, 50];
 function loadLS(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
 function saveLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
 const SAVED_SETTINGS = ((s) => s && typeof s === 'object' && !Array.isArray(s) ? s : {})(loadLS('nq_settings', {}));
@@ -9247,7 +9365,7 @@ if (SAVED_SETTINGS.v !== 2) {   // from the Fast/Laptop/Balanced/Sharp/Ultra + A
   SETTINGS.quality = SAVED_SETTINGS.quality >= 3 && !SAVED_SETTINGS.auto ? 3 : 2; SETTINGS.res = 'auto'; SETTINGS.v = 2;
   delete SETTINGS.laptop; delete SETTINGS.auto; if ('quality' in SAVED_SETTINGS) saveLS('nq_settings', SETTINGS);
 }
-if (SETTINGS.quality !== 2 && SETTINGS.quality !== 3) SETTINGS.quality = 2;
+if (![1, 2, 3].includes(SETTINGS.quality)) SETTINGS.quality = 2;
 if (SETTINGS.res !== 'auto' && !RES_STEPS.includes(SETTINGS.res)) SETTINGS.res = 'auto';
 if (!THEMES[SETTINGS.look]) SETTINGS.look = 'noir';
 if (!(+SETTINGS.sens > 0 && +SETTINGS.sens < 100)) SETTINGS.sens = 1;
@@ -10135,6 +10253,7 @@ function render(time) {
   const cw = canvas.clientWidth || 1, ch = canvas.clientHeight || 1;
   let dpr = Math.min(2, devicePixelRatio || 1); if (q >= 3) dpr = Math.min(2.25, dpr * 1.5);
   if (cw * ch * dpr * dpr > 8.3e6) dpr = Math.sqrt(8.3e6 / (cw * ch));
+  if (auto && q === 1) dpr = Math.min(dpr, Math.sqrt(921600 / (cw * ch)));
   dpr *= auto ? Math.sqrt(PERF.scale) : SETTINGS.res / 100;
   if (window.__NQ_CAPTURE) dpr = window.__NQ_CAPTURE_DPR || 1;
   const W = Math.max(1, Math.round(cw * dpr)), H = Math.max(1, Math.round(ch * dpr));
@@ -10150,7 +10269,7 @@ function render(time) {
   render3(time, W, H, fov, cam);
 }
 /* ---------------- UI wiring ---------------- */
-// quality (High / Ultra) and resolution (Auto / fixed %) dropdowns, on the title screen and in the pause menu
+// quality (Performance / High / Ultra) and resolution (Auto / fixed %) dropdowns, on the title screen and in the pause menu
 function syncQualityUI() {
   for (const id of ['quality', 'quality2']) { const s = $(id); if (s) s.value = String(SETTINGS.quality); }
   for (const id of ['res', 'res2']) { const s = $(id); if (s) s.value = String(SETTINGS.res); }
@@ -10170,7 +10289,7 @@ function wireUI() {
     if (b === 'sfx' || b === 'master') s.addEventListener('change', () => AUD.thunk()); }   // a sample hit to judge the level by
   for (const id of ['sens', 'sens2']) { const s = $(id); s.value = SETTINGS.sens; s.addEventListener('input', () => { SETTINGS.sens = +s.value; $('sens').value = $('sens2').value = s.value; saveLS('nq_settings', SETTINGS); }); }
   for (const id of ['look', 'look2']) { const s = $(id); s.innerHTML = THEME_ORDER.map(k => `<option value="${k}">${THEMES[k].name}</option>`).join(''); s.value = SETTINGS.look; s.addEventListener('change', () => { SETTINGS.look = s.value; setTheme(s.value); $('look').value = $('look2').value = s.value; saveLS('nq_settings', SETTINGS); }); }
-  for (const id of ['quality', 'quality2']) { const s = $(id); s.addEventListener('change', () => { SETTINGS.quality = +s.value === 3 ? 3 : 2; saveLS('nq_settings', SETTINGS); syncQualityUI(); }); }
+  for (const id of ['quality', 'quality2']) { const s = $(id); s.addEventListener('change', () => { SETTINGS.quality = [1, 2, 3].includes(+s.value) ? +s.value : 2; saveLS('nq_settings', SETTINGS); syncQualityUI(); }); }
   for (const id of ['res', 'res2']) { const s = $(id); s.addEventListener('change', () => { SETTINGS.res = s.value === 'auto' ? 'auto' : +s.value; PERF.scale = 1; PERF.acc = 0; PERF.n = 0; saveLS('nq_settings', SETTINGS); syncQualityUI(); }); }
   syncQualityUI();
   syncMusicBtn();
