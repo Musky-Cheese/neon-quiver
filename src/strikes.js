@@ -63,6 +63,11 @@ function zStrike(z, dt, p, reach) {
             ? 'snare'
             : 'rake';
     z.handSide = (z.atkN++ % 2 ? 1 : -1) * z.side;
+    // Sample the endpoint once, before commitment. Collision can shorten
+    // the step, but a dodge can never move the endpoint afterwards.
+    const cap=STRIKES[z.moveName].step;
+    const base=z.moveName==='drive'?1.15:1.01;
+    z.stepDistance=clamp(d-base*z.scale,0,cap*(charge?1.28:1.14));
     z.state = 'attack';
     z.atkT = 0;
     z.hitDone = false;
@@ -83,7 +88,8 @@ function zStrike(z, dt, p, reach) {
 function zDrive(z, dt) {
   const t = z.atkT,
     u = t + (dt * zAtkK(z)) / z.duration;
-  const step = STRIKES[z.moveName].step * (zEase(u, 0.29, 0.61) - zEase(t, 0.29, 0.61));
+  const launch=z.moveName==='drive'?.225:.29;
+  const step=z.stepDistance*(zEase(u,launch,.61)-zEase(t,launch,.61));
   z.x += Math.sin(z.yaw) * step;
   z.z += Math.cos(z.yaw) * step;
 }
@@ -171,6 +177,8 @@ function zStrikePose(z, B) {
   if (!low) {
     blendRot(B.spine, w, lerp(drive ? 0.47 : -0.18, heavy ? 0.88 : 0.56, snap), twist, -twist * 0.32);
     blendRot(B.neck, w, lerp(0.12, -0.4, snap), -0.45 * twist, 0);
+    B.pelvis.position.z-=.084*w*(1-snap);
+    B.pelvis.position.x-=s*.055*w*(1-snap);
     B.pelvis.position.y -= w * (drive ? 0.14 : heavy ? 0.09 : 0.05) * (1 - 0.6 * snap);
   }
   for (const side of [-1, 1]) {

@@ -32,7 +32,7 @@ function stepTarget(z,m,r,k,dt,detail){
  const width=Math.cos(z.yaw),across=-Math.sin(z.yaw);
  const forward=Math.sin(m.angle),along=Math.cos(m.angle);
  const speedWeight=clamp(m.speed/1.05,0,1);
- const lead=reach*speedWeight*(1-.13*m.injury);
+ const lead=reach*speedWeight*(1-.06*m.injury-.03*m.run);
  const centerX=z.x+lateral*width,centerZ=z.z+lateral*across;
  const duty=m.duty;
  let contact=u<duty;
@@ -50,7 +50,7 @@ function stepTarget(z,m,r,k,dt,detail){
    contact=foot.locked||foot.progress>=.999;
    if(!contact)foot.progress=Math.min(1,foot.progress+dt*5);
  }else if(!contact)foot.progress=(u-duty)/(1-duty);
- const scuff=foot.anchor.distanceToSquared(foot.target);
+
  if(contact&&!foot.locked){
    // Select the final heel position exactly once. A crossing can occur
    // between two pose samples, so compensate for the fractional overrun.
@@ -62,10 +62,18 @@ function stepTarget(z,m,r,k,dt,detail){
  }
  if(contact&&foot.locked){
    foot.target.copy(foot.anchor);foot.pitch=0;
+   // A trailing heel rotates around the toe instead of the whole sole
+   // sliding forward. The ankle takes over the roll through toe-off.
+   const roll=zEase(u,duty-.092,duty)*m.energy*(1-m.run)*.32;
+   foot.pitch=roll;
+   if(roll>.01){
+    const shift=(shoe.toe*(1-Math.cos(roll))+shoe.depth*Math.sin(roll))*s;
+    foot.target.x+=Math.sin(foot.yaw)*shift;foot.target.z+=Math.cos(foot.yaw)*shift;
+   }
  }else{
    foot.locked=false;
    const p=clamp(foot.progress,0,1);
-   const ease=p*p*(3-2*p);
+   const ease=lerp(p*p*(3-2*p),p*p*p*(10+p*(-15+6*p)),lerp(.9,.21,m.run));
    const leadDist=moving?((1-u)*m.stride+lead)*s:0;
    const tx=centerX+forward*leadDist,tz=centerZ+along*leadDist;
    const h=detail?surfaceAt(z,tx,tz):z.y;
@@ -76,13 +84,16 @@ function stepTarget(z,m,r,k,dt,detail){
    const amount=Math.min(1,m.energy+.14);
    foot.target.set(lerp(foot.anchor.x,tx,ease),lerp(foot.anchor.y,h,ease),lerp(foot.anchor.z,tz,ease));
    const floor=detail?surfaceAt(z,foot.target.x,foot.target.z):z.y;
-   foot.target.y=Math.max(floor,foot.target.y+lift*s*amount+Math.abs(h-foot.anchor.y)*Math.sin(p*Math.PI)*.57);
-   foot.pitch=pitch*amount;
+   foot.target.y=Math.max(floor,foot.target.y+lift*s*amount+Math.abs(h-foot.anchor.y)*Math.sin(p*Math.PI)*.24);
+   foot.pitch=pitch*amount+.32*(1-m.run)*(1-zEase(p,0,.22))*m.energy;
+   const rollDistance=.04*(1-zEase(p,0,.20))*(1-m.run)*m.energy*s;
+   foot.target.x+=Math.sin(foot.yaw)*rollDistance;foot.target.z+=Math.cos(foot.yaw)*rollDistance;
    foot.yaw+=wrapA(z.yaw+m.offset*.5-foot.yaw)*Math.min(1,dt*16);
  }
  // Full quality uses heel and forefoot support, with step discontinuities
  // treated as ledges rather than extremely steep slopes.
  const t=foot.target;
+ const swingAngle=foot.pitch;
  if(detail){
   const sx=Math.sin(foot.yaw),sz=Math.cos(foot.yaw);
   const toe=surfaceAt(z,t.x+sx*shoe.toe*s,t.z+sz*shoe.toe*s);
@@ -91,9 +102,10 @@ function stepTarget(z,m,r,k,dt,detail){
   if(Math.abs(grade)<.4){
     foot.pitch+=Math.atan(grade);
     t.y=Math.max(t.y,lerp(heel,toe,shoe.heel/(shoe.toe+shoe.heel)));
-  }
+  }else if(Math.max(toe,heel)-t.y<.26)t.y=Math.max(t.y,toe,heel);
+  if(foot.locked&&Math.abs(grade)>.06)t.y=Math.max(t.y,surfaceAt(z,t.x+sx*.08*s,t.z+sz*.08*s));
  }
- const a=foot.pitch;
+ const a=swingAngle;
  t.y+=s*(shoe.depth*Math.cos(a)+Math.max(0,Math.sin(a)*(a>0?shoe.toe:-shoe.heel)));
  // Soft workspace guard for impacts, teleports, and severe pivots.
  const dx=t.x-centerX,dz=t.z-centerZ,limit=s*(foot.locked?.49:.67),len=Math.hypot(dx,dz);
@@ -118,11 +130,13 @@ function solveSupport(z,r,m,dt){
    const y=(t.y-z.y)/s;
    const reach=B['knee'+k].position.length()+r.shoes[k].shin-.003;
    const drop=Math.sqrt(Math.max(.04,reach*reach-(x-hip.x)**2-(zz-hip.z)**2));
-   limit=Math.min(limit,y+drop-hip.y);
+   if(f.locked)limit=Math.min(limit,y+drop-hip.y);
    if(f.locked)standing=Math.max(standing,y-r.shoes[k].depth);
  }
  // Don't follow the swing foot up. The loaded side caps pelvis height.
  const desired=clamp(Math.min(limit,Number.isFinite(standing)?standing:0),-.32,.22);
+ m.pelvis+=((m.lastHeight??z.y)-z.y)/s;
+ m.lastHeight=z.y;
  m.pelvis=lerp(m.pelvis,desired,1-Math.exp(-dt*14));
  m.pelvis=Math.max(-.32,Math.min(limit,m.pelvis));
  p.position.y+=m.pelvis;

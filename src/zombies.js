@@ -480,26 +480,34 @@ function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
   const facing = !!face && spd < strafeMax;
   const turn = L.turn * (1 - (1 - L.turnRun) * Math.min(1, z.sp / Math.max(1, z.speed))) * (zSlowK(z) > 0 ? 1 : 0);
   const wantYaw = facing ? Math.atan2(face.x - z.x, face.z - z.z) : spd > 0 ? Math.atan2(dx, dz) : face ? Math.atan2(face.x - z.x, face.z - z.z) : z.yaw;
-  if (!z.moveName) z.yaw += clamp(wrapA(wantYaw - z.yaw), -turn * dt, turn * dt);
+  // Brake into a reversal and allow the planted leg to carry the pivot.
+  const yawError = wrapA(wantYaw-z.yaw);
+  const turnAcc = L.turn*6;
+  const yawRate = Math.sign(yawError)*Math.min(turn, Math.sqrt(2*turnAcc*Math.abs(yawError)),Math.abs(yawError)*10);
+  z.yawV = z.moveName||!turn ? 0 : (z.yawV||0)+clamp(yawRate-(z.yawV||0),-dt*turnAcc,dt*turnAcc);
+  z.yaw += z.yawV*dt;
   // ease off to turn hard (walkers more than runners, who keep their speed and skid)
   let tgt = spd;
-  if (!facing && spd > 0) { const off = Math.abs(wrapA(Math.atan2(dx, dz) - z.yaw)); tgt *= off > 1.9 ? 0.2 : Math.max(0.2, 1 - off * (L.grip < 5 ? 0.12 : 0.32)); }
+  if (!facing && spd > 0) { const off = Math.abs(wrapA(Math.atan2(dx, dz) - z.yaw)); tgt *= 1 - .98*zEase(off,.35,1.88); }
   if (rem < 40) tgt = Math.min(tgt, Math.sqrt(2 * L.brk * 0.8 * Math.max(0, rem)) + 0.1);
   z.sp = Math.max(0, z.sp + clamp(tgt - z.sp, -L.brk * dt, L.acc * dt));
-  const hx = facing ? dx : Math.sin(z.yaw), hz = facing ? dz : Math.cos(z.yaw), g = 1 - Math.exp(-L.grip * dt);
+  const hx = facing ? dx : Math.sin(z.yaw), hz = facing ? dz : Math.cos(z.yaw), g = 1 - Math.exp(-Math.max(L.grip, tgt < z.sp ? 9 : 5.8) * dt);
   z.mvx += (hx * z.sp - z.mvx) * g; z.mvz += (hz * z.sp - z.mvz) * g;
-  const lk=1;
+
   const spdNow = Math.hypot(z.mvx, z.mvz);
-  z.mv = spdNow * lk;
+
   z.back = facing && spdNow > 0.1 && (z.mvx * Math.sin(z.yaw) + z.mvz * Math.cos(z.yaw)) < -0.3 * spdNow;   // backing off: the rig plays the walk in reverse
   if (z.moveName) zDrive(z,dt);
-  z.x += (z.mvx * lk + z.vx) * dt; z.z += (z.mvz * lk + z.vz) * dt; z.vx *= Math.max(0, 1 - 6 * dt); z.vz *= Math.max(0, 1 - 6 * dt);
+  z.x += (z.mvx + z.vx) * dt; z.z += (z.mvz + z.vz) * dt; z.vx *= Math.max(0, 1 - 6 * dt); z.vz *= Math.max(0, 1 - 6 * dt);
   for (const o of zombieCandidates(z.x - 2.2, z.x + 2.2, z.z - 2.2, z.z + 2.2)) { if (o === z || o.dead || o.state === 'drop') continue; const sx = z.x - o.x, sz = z.z - o.z, d2 = sx * sx + sz * sz, R = 0.55 * (z.scale + o.scale); if (d2 < R * R && d2 > 1e-6) { const d = Math.sqrt(d2), k = (R - d) / d * (z.tok === o.tok ? 0.5 : z.tok ? 0.2 : 0.8); z.x += sx * k; z.z += sz * k; } }
   // and none walks into the player's body: momentum stops at the skin
   if (GAME.state !== 'title') { const P = PLAYER, ax = z.x - P.x, az = z.z - P.z, d = Math.hypot(ax, az), R = 0.4 + 0.3 * z.scale;
     if (d < R && d > 1e-4 && Math.abs((P.y || 0) - z.y) < 1.4) { const nx = ax / d, nz = az / d, vn = z.mvx * nx + z.mvz * nz; z.x = P.x + nx * R; z.z = P.z + nz * R; if (vn < 0) { z.mvx -= vn * nx; z.mvz -= vn * nz; } } }
   pushOutCircle(z, 0.32 * z.scale);
-  const moved = Math.hypot(z.x - z.lastX, z.z - z.lastZ); z.mv=dt?moved/dt:0; z.lastX = z.x; z.lastZ = z.z;
+  const moved = Math.hypot(z.x - z.lastX, z.z - z.lastZ);
+  z.mv = dt ? moved/dt : 0;
+  z.odometer = (z.odometer||0)+moved;
+  z.lastX = z.x; z.lastZ = z.z;
   // a wall soaks up the momentum pressed into it
   if (dt > 0 && moved < spdNow * dt * 0.5) { z.mvx *= 0.85; z.mvz *= 0.85; }
   if (spd > 0.5 && moved < spd * dt * 0.3) z.stuckT += dt; else z.stuckT = Math.max(0, z.stuckT - dt * 0.5);
