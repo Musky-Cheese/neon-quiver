@@ -1,0 +1,192 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1960 1132" width="1960" height="1132" role="img" aria-labelledby="name desc">
+<title id="name">Central Station · access and boarding plans</title>
+<desc id="desc">North is up. The south ticket hall connects Sector 7 Plaza with the level crossing between the Metro and the Freight Line. Two bridges, train doors and the platform ends lead to the maintenance apron. At right, detailed door positions and stair access.</desc>
+<defs>
+<pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M0 32V0H32" fill="none" stroke="#284051" stroke-width="1"/></pattern>
+<pattern id="steps" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#ffb565"/><path stroke="#996035" stroke-width="1.2" d="M0 0H6"/></pattern>
+<style>text{font-family:'Segoe UI',Arial,sans-serif} .mono{font-family:Consolas,monospace;letter-spacing:1.7px}</style>
+</defs>
+<rect x="0" y="0" width="1960" height="1132" rx="0" fill="#0d1720" stroke="none" stroke-width="1"/>
+<text x="54" y="48" font-size="19" fill="#79e1ca" font-weight="600" text-anchor="start" class="mono">NEON QUIVER  /  REBIRTH</text>
+<text x="51" y="126" font-size="69" fill="#f1f0e6" font-weight="700" text-anchor="start">Central Station</text>
+<text x="1906" y="55" font-size="21" fill="#9ab3bc" font-weight="500" text-anchor="end" class="mono">SECTOR 7  /  NORTH</text>
+<text x="1906" y="111" font-size="29" fill="#f1f0e6" font-weight="500" text-anchor="end">Rail Yard, passenger platforms and depot</text>
+<path d="M54 160H1906" fill="none" stroke="#284051" stroke-width="2"/>
+<text x="54" y="211" font-size="23" fill="#f1f0e6" font-weight="700" text-anchor="start" class="mono">01  /  APPROACHES</text>
+<text x="740" y="211" font-size="24" fill="#79e1ca" font-weight="600" text-anchor="end">Street level</text>
+<text x="798" y="211" font-size="23" fill="#f1f0e6" font-weight="700" text-anchor="start" class="mono">02  /  BOARDING</text>
+<text x="1906" y="211" font-size="24" fill="#79e1ca" font-weight="600" text-anchor="end">Platform +0.44 m   /   Bridges +5.40 m</text>
+<rect x="54" y="236" width="686" height="836" rx="0" fill="#13222e" stroke="none" stroke-width="1"/>
+<rect x="54" y="236" width="686" height="836" rx="0" fill="url(#grid)" stroke="none" stroke-width="1"/>
+<rect x="97" y="268" width="600" height="380" rx="0" fill="#b8c5bc" stroke="none" stroke-width="1"/>
+<rect x="237" y="648" width="320" height="320" rx="0" fill="#b8c5bc" stroke="none" stroke-width="1"/>
+<rect x="367" y="968" width="60" height="65" rx="0" fill="#b8c5bc" stroke="none" stroke-width="1"/>
+<rect x="57" y="798" width="680" height="80" rx="0" fill="#718b92" stroke="none" stroke-width="1"/>
+<rect x="237" y="798" width="320" height="80" rx="0" fill="#b8c5bc" stroke="none" stroke-width="1"/>
+<rect x="237" y="873" width="320" height="95" rx="0" fill="#92b7ad" stroke="none" stroke-width="1"/>
+<rect x="197" y="268.5" width="140" height="82" rx="0" fill="#344753" stroke="none" stroke-width="1"/>
+<rect x="457" y="268.5" width="140" height="82" rx="0" fill="#344753" stroke="none" stroke-width="1"/>
+<text x="267" y="315.75" font-size="17" fill="#f1f0e6" font-weight="700" text-anchor="middle">CONTROL</text>
+<text x="527" y="315.75" font-size="17" fill="#f1f0e6" font-weight="700" text-anchor="middle">TRACTION</text>
+<rect x="97" y="375.5" width="600" height="15" rx="0" fill="#344753" stroke="none" stroke-width="1"/>
+<path d="M97 383L697 383" fill="none" stroke="#718b92" stroke-width="13" stroke-dasharray="2 5"/>
+<path d="M97 379.4L697 379.4" fill="none" stroke="#f1f0e6" stroke-width="1"/>
+<path d="M97 386.6L697 386.6" fill="none" stroke="#f1f0e6" stroke-width="1"/>
+<rect x="193.95" y="376" width="66.1" height="14" rx="2" fill="#18313e" stroke="none" stroke-width="1"/>
+<rect x="265.85" y="376" width="66.1" height="14" rx="2" fill="#18313e" stroke="none" stroke-width="1"/>
+<rect x="493.95" y="376" width="66.1" height="14" rx="2" fill="#18313e" stroke="none" stroke-width="1"/>
+<text x="397" y="419.25" font-size="15" fill="#18313e" font-weight="700" text-anchor="middle">DEPOT</text>
+<rect x="237" y="830.5" width="500" height="15" rx="0" fill="#344753" stroke="none" stroke-width="1"/>
+<path d="M237 838L737 838" fill="none" stroke="#718b92" stroke-width="13" stroke-dasharray="2 5"/>
+<path d="M237 834.4L737 834.4" fill="none" stroke="#f1f0e6" stroke-width="1"/>
+<path d="M237 841.6L737 841.6" fill="none" stroke="#f1f0e6" stroke-width="1"/>
+<rect x="459.75" y="830.5" width="67.5" height="15" rx="3" fill="#18313e" stroke="none" stroke-width="1"/>
+<rect x="364.58" y="903" width="2.33" height="10" rx="0" fill="#18313e" stroke="none" stroke-width="1"/>
+<rect x="372.08" y="903" width="2.33" height="10" rx="0" fill="#18313e" stroke="none" stroke-width="1"/>
+<rect x="379.58" y="903" width="2.33" height="10" rx="0" fill="#18313e" stroke="none" stroke-width="1"/>
+<rect x="387.08" y="903" width="2.33" height="10" rx="0" fill="#18313e" stroke="none" stroke-width="1"/>
+<rect x="404.58" y="903" width="2.33" height="10" rx="0" fill="#18313e" stroke="none" stroke-width="1"/>
+<rect x="412.08" y="903" width="2.33" height="10" rx="0" fill="#18313e" stroke="none" stroke-width="1"/>
+<rect x="419.58" y="903" width="2.33" height="10" rx="0" fill="#18313e" stroke="none" stroke-width="1"/>
+<rect x="427.08" y="903" width="2.33" height="10" rx="0" fill="#18313e" stroke="none" stroke-width="1"/>
+<rect x="282" y="907.5" width="77.5" height="1.47" rx="0" fill="#18313e" stroke="none" stroke-width="1"/>
+<rect x="434.5" y="907.5" width="77.5" height="1.47" rx="0" fill="#18313e" stroke="none" stroke-width="1"/>
+<text x="152" y="843.5" font-size="17" fill="#0d1720" font-weight="700" text-anchor="middle">←  METRO</text>
+<text x="642" y="868" font-size="17" fill="#0d1720" font-weight="700" text-anchor="middle">FREIGHT  →</text>
+<text x="397" y="945" font-size="18" fill="#18313e" font-weight="700" text-anchor="middle">TICKET HALL</text>
+<text x="397" y="882.5" font-size="15" fill="#18313e" font-weight="700" text-anchor="middle">GATES</text>
+<text x="397" y="789.25" font-size="18" fill="#18313e" font-weight="700" text-anchor="middle">CONCOURSE</text>
+<text x="397" y="715.5" font-size="15" fill="#18313e" font-weight="700" text-anchor="middle">CLOCK</text>
+<circle cx="397" cy="748" r="8" fill="#18313e"/>
+<circle cx="397" cy="748" r="5" fill="#ffb565"/>
+<circle cx="287" cy="943" r="12" fill="#1a7778"/>
+<text x="287" y="949" font-size="16" fill="#f1f0e6" font-weight="700" text-anchor="middle">A</text>
+<circle cx="152" cy="563" r="12" fill="#1a7778"/>
+<text x="152" y="569" font-size="16" fill="#f1f0e6" font-weight="700" text-anchor="middle">A</text>
+<circle cx="522" cy="818" r="10" fill="#18313e"/>
+<text x="522" y="824" font-size="19" fill="#ffb565" font-weight="700" text-anchor="middle">+</text>
+<circle cx="337" cy="673" r="10" fill="#18313e"/>
+<text x="337" y="679" font-size="19" fill="#ffb565" font-weight="700" text-anchor="middle">+</text>
+<circle cx="622" cy="423" r="10" fill="#18313e"/>
+<text x="622" y="429" font-size="19" fill="#ffb565" font-weight="700" text-anchor="middle">+</text>
+<circle cx="292" cy="333" r="10" fill="#18313e"/>
+<text x="292" y="339" font-size="19" fill="#ffb565" font-weight="700" text-anchor="middle">+</text>
+<text x="397" y="1060" font-size="18" fill="#79e1ca" font-weight="700" text-anchor="middle" class="mono">SECTOR 7 PLAZA</text>
+<text x="84" y="709" font-size="19" fill="#f1f0e6" font-weight="600" text-anchor="middle">N</text>
+<path d="M84 773V720M75 736L84 720L93 736" fill="none" stroke="#79e1ca" stroke-width="3"/>
+<path d="M85 1007V1017H185V1007M135 1007V1017" fill="none" stroke="#9ab3bc" stroke-width="3"/>
+<text x="85" y="990" font-size="17" fill="#9ab3bc" font-weight="600" text-anchor="start">20 m</text>
+<rect x="212" y="452.44" width="370" height="58.33" rx="0" fill="#dbe2d6" stroke="none" stroke-width="1"/>
+<path d="M212 454.53L582 454.53" fill="none" stroke="#ffb565" stroke-width="1"/>
+<path d="M212 508.69L582 508.69" fill="none" stroke="#ffb565" stroke-width="1"/>
+<rect x="212" y="527.73" width="370" height="58.04" rx="0" fill="#dbe2d6" stroke="none" stroke-width="1"/>
+<path d="M212 529.82L582 529.82" fill="none" stroke="#ffb565" stroke-width="1"/>
+<path d="M212 583.68L582 583.68" fill="none" stroke="#ffb565" stroke-width="1"/>
+<rect x="212" y="602.73" width="370" height="56.65" rx="0" fill="#dbe2d6" stroke="none" stroke-width="1"/>
+<path d="M212 604.82L582 604.82" fill="none" stroke="#ffb565" stroke-width="1"/>
+<path d="M212 657.3L582 657.3" fill="none" stroke="#ffb565" stroke-width="1"/>
+<rect x="97" y="586.75" width="600" height="15" rx="0" fill="#344753" stroke="none" stroke-width="1"/>
+<path d="M97 594.25L697 594.25" fill="none" stroke="#718b92" stroke-width="13" stroke-dasharray="2 5"/>
+<path d="M97 590.65L697 590.65" fill="none" stroke="#f1f0e6" stroke-width="1"/>
+<path d="M97 597.85L697 597.85" fill="none" stroke="#f1f0e6" stroke-width="1"/>
+<rect x="283.95" y="586.5" width="73.6" height="15.5" rx="2" fill="#18313e" stroke="none" stroke-width="1"/>
+<rect x="358.95" y="586.5" width="73.6" height="15.5" rx="2" fill="#18313e" stroke="none" stroke-width="1"/>
+<rect x="433.95" y="586.5" width="73.6" height="15.5" rx="2" fill="#18313e" stroke="none" stroke-width="1"/>
+<rect x="97" y="511.75" width="600" height="15" rx="0" fill="#344753" stroke="none" stroke-width="1"/>
+<path d="M97 519.25L697 519.25" fill="none" stroke="#718b92" stroke-width="13" stroke-dasharray="2 5"/>
+<path d="M97 515.65L697 515.65" fill="none" stroke="#f1f0e6" stroke-width="1"/>
+<path d="M97 522.85L697 522.85" fill="none" stroke="#f1f0e6" stroke-width="1"/>
+<rect x="283.95" y="511.5" width="73.6" height="15.5" rx="2" fill="#18313e" stroke="none" stroke-width="1"/>
+<rect x="358.95" y="511.5" width="73.6" height="15.5" rx="2" fill="#18313e" stroke="none" stroke-width="1"/>
+<rect x="310.75" y="392" width="20" height="58.5" rx="0" fill="url(#steps)" stroke="#0d1720" stroke-width="1"/>
+<rect x="310.75" y="704.5" width="20" height="58.5" rx="0" fill="url(#steps)" stroke="#0d1720" stroke-width="1"/>
+<rect x="310.75" y="450.5" width="20" height="254" rx="0" fill="#ffb565" stroke="#0d1720" stroke-width="1"/>
+<rect x="463.25" y="392" width="20" height="58.5" rx="0" fill="url(#steps)" stroke="#0d1720" stroke-width="1"/>
+<rect x="463.25" y="704.5" width="20" height="58.5" rx="0" fill="url(#steps)" stroke="#0d1720" stroke-width="1"/>
+<rect x="463.25" y="450.5" width="20" height="254" rx="0" fill="#ffb565" stroke="#0d1720" stroke-width="1"/>
+<rect x="798" y="236" width="1108" height="654" rx="0" fill="#13222e" stroke="none" stroke-width="1"/>
+<rect x="798" y="236" width="1108" height="654" rx="0" fill="url(#grid)" stroke="none" stroke-width="1"/>
+<rect x="799" y="263" width="1106" height="625.8" rx="0" fill="#718b92" stroke="none" stroke-width="1"/>
+<rect x="834" y="275.43" width="1036" height="163.32" rx="0" fill="#dbe2d6" stroke="none" stroke-width="1"/>
+<path d="M834 281.27L1870 281.27" fill="none" stroke="#ffb565" stroke-width="4"/>
+<path d="M834 432.92L1870 432.92" fill="none" stroke="#ffb565" stroke-width="4"/>
+<rect x="1216.2" y="343.09" width="47.6" height="21.59" rx="3" fill="#718b92" stroke="none" stroke-width="1"/>
+<rect x="1440.2" y="343.09" width="47.6" height="21.59" rx="3" fill="#718b92" stroke="none" stroke-width="1"/>
+<rect x="834" y="486.24" width="1036" height="162.51" rx="0" fill="#dbe2d6" stroke="none" stroke-width="1"/>
+<path d="M834 492.08L1870 492.08" fill="none" stroke="#ffb565" stroke-width="4"/>
+<path d="M834 642.92L1870 642.92" fill="none" stroke="#ffb565" stroke-width="4"/>
+<rect x="1216.2" y="553.5" width="47.6" height="21.59" rx="3" fill="#718b92" stroke="none" stroke-width="1"/>
+<rect x="1440.2" y="553.5" width="47.6" height="21.59" rx="3" fill="#718b92" stroke="none" stroke-width="1"/>
+<rect x="834" y="696.24" width="1036" height="158.63" rx="0" fill="#dbe2d6" stroke="none" stroke-width="1"/>
+<path d="M834 702.08L1870 702.08" fill="none" stroke="#ffb565" stroke-width="4"/>
+<path d="M834 849.04L1870 849.04" fill="none" stroke="#ffb565" stroke-width="4"/>
+<rect x="1216.2" y="761.56" width="47.6" height="21.59" rx="3" fill="#718b92" stroke="none" stroke-width="1"/>
+<rect x="1440.2" y="761.56" width="47.6" height="21.59" rx="3" fill="#718b92" stroke="none" stroke-width="1"/>
+<rect x="799" y="651.5" width="1106" height="42" rx="0" fill="#344753" stroke="none" stroke-width="1"/>
+<path d="M799 672.5L1905 672.5" fill="none" stroke="#718b92" stroke-width="35" stroke-dasharray="3 9"/>
+<path d="M799 662.42L1905 662.42" fill="none" stroke="#f1f0e6" stroke-width="2"/>
+<path d="M799 682.58L1905 682.58" fill="none" stroke="#f1f0e6" stroke-width="2"/>
+<rect x="1035.46" y="650.8" width="206.08" height="43.4" rx="7" fill="#18313e" stroke="none" stroke-width="1"/>
+<rect x="1035.88" y="659.54" width="205.24" height="25.93" rx="0" fill="#1a7778" stroke="none" stroke-width="1"/>
+<rect x="1058" y="648" width="35" height="49" rx="0" fill="#79e1ca" stroke="none" stroke-width="1"/>
+<rect x="1184" y="648" width="35" height="49" rx="0" fill="#79e1ca" stroke="none" stroke-width="1"/>
+<rect x="1245.46" y="650.8" width="206.08" height="43.4" rx="7" fill="#18313e" stroke="none" stroke-width="1"/>
+<rect x="1245.88" y="659.54" width="205.24" height="25.93" rx="0" fill="#1a7778" stroke="none" stroke-width="1"/>
+<rect x="1268" y="648" width="35" height="49" rx="0" fill="#79e1ca" stroke="none" stroke-width="1"/>
+<rect x="1394" y="648" width="35" height="49" rx="0" fill="#79e1ca" stroke="none" stroke-width="1"/>
+<rect x="1455.46" y="650.8" width="206.08" height="43.4" rx="7" fill="#18313e" stroke="none" stroke-width="1"/>
+<rect x="1455.88" y="659.54" width="205.24" height="25.93" rx="0" fill="#1a7778" stroke="none" stroke-width="1"/>
+<rect x="1478" y="648" width="35" height="49" rx="0" fill="#79e1ca" stroke="none" stroke-width="1"/>
+<rect x="1604" y="648" width="35" height="49" rx="0" fill="#79e1ca" stroke="none" stroke-width="1"/>
+<rect x="1018.1" y="653.6" width="25.2" height="37.8" rx="6" fill="#18313e" stroke="none" stroke-width="1"/>
+<rect x="1653.7" y="653.6" width="25.2" height="37.8" rx="6" fill="#18313e" stroke="none" stroke-width="1"/>
+<rect x="799" y="441.5" width="1106" height="42" rx="0" fill="#344753" stroke="none" stroke-width="1"/>
+<path d="M799 462.5L1905 462.5" fill="none" stroke="#718b92" stroke-width="35" stroke-dasharray="3 9"/>
+<path d="M799 452.42L1905 452.42" fill="none" stroke="#f1f0e6" stroke-width="2"/>
+<path d="M799 472.58L1905 472.58" fill="none" stroke="#f1f0e6" stroke-width="2"/>
+<rect x="1035.46" y="440.8" width="206.08" height="43.4" rx="7" fill="#18313e" stroke="none" stroke-width="1"/>
+<rect x="1035.88" y="449.54" width="205.24" height="25.93" rx="0" fill="#1a7778" stroke="none" stroke-width="1"/>
+<rect x="1058" y="438" width="35" height="49" rx="0" fill="#79e1ca" stroke="none" stroke-width="1"/>
+<rect x="1184" y="438" width="35" height="49" rx="0" fill="#79e1ca" stroke="none" stroke-width="1"/>
+<rect x="1245.46" y="440.8" width="206.08" height="43.4" rx="7" fill="#18313e" stroke="none" stroke-width="1"/>
+<rect x="1245.88" y="449.54" width="205.24" height="25.93" rx="0" fill="#1a7778" stroke="none" stroke-width="1"/>
+<rect x="1268" y="438" width="35" height="49" rx="0" fill="#79e1ca" stroke="none" stroke-width="1"/>
+<rect x="1394" y="438" width="35" height="49" rx="0" fill="#79e1ca" stroke="none" stroke-width="1"/>
+<rect x="1018.1" y="443.6" width="25.2" height="37.8" rx="6" fill="#18313e" stroke="none" stroke-width="1"/>
+<rect x="1443.7" y="443.6" width="25.2" height="37.8" rx="6" fill="#18313e" stroke="none" stroke-width="1"/>
+<rect x="1110.5" y="263" width="56" height="625.66" rx="0" fill="#c77732" stroke="#0d1720" stroke-width="1"/>
+<rect x="1115.4" y="263" width="46.2" height="625.66" rx="0" fill="#ffbe77" stroke="none" stroke-width="1"/>
+<path d="M1138.5 265.8L1138.5 888.1" fill="none" stroke="#18313e" stroke-width="2" stroke-dasharray="9 7"/>
+<path d="M1123.1 380.6L1138.5 361L1153.9 380.6" fill="none" stroke="#18313e" stroke-width="3"/>
+<path d="M1123.1 800.6L1138.5 781L1153.9 800.6" fill="none" stroke="#18313e" stroke-width="3"/>
+<rect x="1537.5" y="263" width="56" height="625.66" rx="0" fill="#c77732" stroke="#0d1720" stroke-width="1"/>
+<rect x="1542.4" y="263" width="46.2" height="625.66" rx="0" fill="#ffbe77" stroke="none" stroke-width="1"/>
+<path d="M1565.5 265.8L1565.5 888.1" fill="none" stroke="#18313e" stroke-width="2" stroke-dasharray="9 7"/>
+<path d="M1550.1 380.6L1565.5 361L1580.9 380.6" fill="none" stroke="#18313e" stroke-width="3"/>
+<path d="M1550.1 800.6L1565.5 781L1580.9 800.6" fill="none" stroke="#18313e" stroke-width="3"/>
+<text x="962.8" y="372.2" font-size="19" fill="#18313e" font-weight="700" text-anchor="middle">NORTH  /  02</text>
+<text x="962.8" y="573.8" font-size="19" fill="#18313e" font-weight="700" text-anchor="middle">ISLAND  /  01–02</text>
+<text x="962.8" y="788" font-size="19" fill="#18313e" font-weight="700" text-anchor="middle">SOUTH  /  01</text>
+<text x="1716" y="357.5" font-size="18" fill="#18313e" font-weight="700" text-anchor="middle">TO DEPOT  ↑</text>
+<text x="1716" y="790.8" font-size="18" fill="#18313e" font-weight="700" text-anchor="middle">TO HALL  ↓</text>
+<path d="M1411.5 291L1411.5 851" fill="none" stroke="#0d1720" stroke-width="3" stroke-dasharray="8 6"/>
+<path d="M1400.3 308.5L1411.5 291L1422.7 308.5" fill="none" stroke="#0d1720" stroke-width="3"/>
+<text x="1461.48" y="525.92" font-size="16" fill="#18313e" font-weight="700" text-anchor="middle">DOORS</text>
+<path d="M1411.5 519.48L1426.06 519.48" fill="none" stroke="#18313e" stroke-width="1.5"/>
+<text x="1743.16" y="574.22" font-size="19" fill="#18313e" font-weight="700" text-anchor="middle">BYPASS   ↑</text>
+<path d="M1602 857V866H1742V857M1672 857V866" fill="none" stroke="#f1f0e6" stroke-width="3"/>
+<text x="1759" y="871" font-size="17" fill="#f1f0e6" font-weight="600" text-anchor="start">10 m</text>
+<circle cx="809" cy="934" r="14" fill="#1a7778"/>
+<text x="809" y="941" font-size="18" fill="#f1f0e6" font-weight="700" text-anchor="middle">A</text>
+<text x="839" y="942" font-size="21" fill="#f1f0e6" font-weight="600" text-anchor="start">Armory</text>
+<circle cx="990" cy="934" r="13" fill="#18313e"/>
+<text x="990" y="941" font-size="22" fill="#ffb565" font-weight="700" text-anchor="middle">+</text>
+<text x="1017" y="942" font-size="21" fill="#f1f0e6" font-weight="600" text-anchor="start">Supply cache</text>
+<rect x="1212" y="923" width="18" height="24" rx="0" fill="#ffb565" stroke="none" stroke-width="1"/>
+<text x="1247" y="942" font-size="21" fill="#f1f0e6" font-weight="600" text-anchor="start">Elevated crossing</text>
+<rect x="1504" y="923" width="34" height="24" rx="0" fill="#79e1ca" stroke="none" stroke-width="1"/>
+<text x="1555" y="942" font-size="21" fill="#f1f0e6" font-weight="600" text-anchor="start">Open passenger door</text>
+<path d="M798 974H1906" fill="none" stroke="#284051" stroke-width="2"/>
+<text x="798" y="1014" font-size="22" fill="#f1f0e6" font-weight="500" text-anchor="start">Both trains have open doors on each side. Cross through the cars or use the platform ends.</text>
+<text x="798" y="1058" font-size="22" fill="#9ab3bc" font-weight="500" text-anchor="start">The west stairs and east escalators lead over the tracks. Both descend into the depot.</text>
+</svg>
