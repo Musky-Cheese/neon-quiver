@@ -62,7 +62,7 @@ function spawnZombie(type, x, z, wave) {
   const dmgK = type === 'boss' ? 1 + Math.max(0, GAME.bossCount - 1) * 0.15 : 1 + Math.min(0.9, Math.max(0, wave - 1) * 0.035);
   const zz = {
     type, T, x, y: 0, z, yaw: Math.atan2(-x, -z), hp, maxHp: hp, speed: rand(T.speed[0], T.speed[1]) * (1 + Math.min(0.5, wave * 0.022)), dmgK, elite: false, eyes: null, scale: T.scale * rand(0.95, 1.06),
-    sweep: V0(), moveName: null, down: 0, fury: 0, phase: Math.random() * TAU, state: 'walk', atkT: 0, atkCd: 0.5, flinch: 0, flash: 0, burn: 0, dieT: 0, dead: false,
+    vaultCd: 0, bendL: 0, bendR: 0, lame: 0, sweep: V0(), moveName: null, down: 0, fury: 0, phase: Math.random() * TAU, state: 'walk', atkT: 0, atkCd: 0.5, flinch: 0, flash: 0, burn: 0, dieT: 0, dead: false,
     skin: pick(SKINS), ...(() => { const o = pick(OUTFITS[type]); return { cloth: o[0], pants: o[1] }; })(), hair: pick(HAIRS), seed: Math.random() * 100, side: Math.random() < 0.5 ? -1 : 1,
     bare: false, sleeve: Math.random() < 0.55, headVar: pick(['a', 'a', 'b', 'b', 'c', 'd']), top: 'shirt', gait: 'walk', idleClip: Math.random() < 0.5 ? 'idle' : 'idle_b',
     look: 0, lookP: 0, twT: rand(2, 8), breath: rand(0.8, 1.3),
@@ -74,7 +74,7 @@ function spawnZombie(type, x, z, wave) {
     // spitter/screamer/climber state
     spitCd: rand(2.5, 4.5), screamCd: rand(5, 9), buffT: 0, climbState: 'ground', climbCd: rand(3, 6), climbT: 0, perchT: 0, pounceT: 0,
     // hit reactions (damped springs): head pitch, torso pitch, torso yaw, leg buckle
-    R: { h: 0, hv: 0, t: 0, tv: 0, y: 0, yv: 0, l: 0, lv: 0 }, stumble: 0, legDmg: 0, crawl: false, crawlT: 0,
+    R: { roll: 0, rv: 0, h: 0, hv: 0, t: 0, tv: 0, y: 0, yv: 0, l: 0, lv: 0 }, stumble: 0, legDmg: 0, crawl: false, crawlT: 0,
     // death physics
     dv: V0(), pitch: 0, pitchV: 0, roll: 0, rollV: 0, crumple: 0, crumpleMode: false, neckBleed: 0, fallBack: false,
     head: V0(), a: V0(), b: V0(), core: V0(), hipL: V0(), knL: V0(), ftL: V0(), hipR: V0(), knR: V0(), ftR: V0(),
@@ -150,6 +150,8 @@ function damageZombie(z, dmg, part, hitPos, dir, arrowType, power = 1, explosive
   if (dir && (explosive || part !== 'body' || power > (z.type === 'brute' ? .96 : .55) || PLAYER.captor === z)) zBreak(z);
   z.hp -= dmg; z.flash = 0.1; z.hpBarT = 2.5;
   const k = z.type === 'boss' ? 0.18 : z.type === 'brute' ? 0.5 : 1, R = z.R;
+  zImpulse(z,part,hitPos,dir,power,explosive);
+  if (arrowType===AT.SHOCK) z.spark=.36;
   z.flinch = Math.min(1, z.flinch + 0.5 * k);
   if (part === 'head') { R.hv -= (7 + 6 * power) * k; R.tv -= 2 * k; }
   else if (part === 'legs') { R.lv += (5 + 3 * power) * k; z.stumble = Math.max(z.stumble, 0.7 * k); z.legDmg += dmg; }
@@ -162,13 +164,13 @@ function damageZombie(z, dmg, part, hitPos, dir, arrowType, power = 1, explosive
   if (hitPos && dmg > 3) bloodBurst(hitPos[0], hitPos[1], hitPos[2], dir, part === 'head' ? 26 : 14, 1, z.type === 'boss' ? 2 : 1);
   // enough damage to the legs drops walkers and runners to a crawl
   if (!z.crawl && part === 'legs' && (z.type === 'walker' || z.type === 'runner') && z.legDmg >= 0.4 * z.maxHp && z.hp > 0) {
-    z.crawl = true; z.crawlT = 0; z.state = 'walk'; z.speed *= 0.34; bloodBurst(z.hipL[0], 0.5, z.hipL[2], null, 16);
+    z.down=0; zBreak(z); z.crawl = true; z.crawlT = 0; z.state = 'walk'; z.speed *= 0.34; bloodBurst(z.hipL[0], 0.5, z.hipL[2], null, 16);
   }
   if (z.hp <= 0) { killZombie(z, part, dir, arrowType, hitPos, power, explosive); return true; }
   return false;
 }
 function killZombie(z, part, dir, arrowType, hitPos, power = 1, explosive = false) {
-  z.dead = true; z.state = 'dying'; z.dieT = 0; z.burn = Math.min(z.burn, 1.5);
+  zBreak(z); z.dead = true; z.state = 'dying'; z.dieT = 0; z.burn = Math.min(z.burn, 1.5);
   const fx = Math.sin(z.yaw), fz = Math.cos(z.yaw);
   const along = dir ? dir[0] * fx + dir[2] * fz : -1;          // >0: shot from behind -> falls forward
   const force = explosive ? rand(6, 9) : 1.6 + 2.8 * power;
@@ -198,6 +200,7 @@ function killZombie(z, part, dir, arrowType, hitPos, power = 1, explosive = fals
 }
 function updateReact(z, dt) {
   const R = z.R, K = 110, C = 13;
+  R.rv+=(-85*R.roll-11*R.rv)*dt; R.roll=clamp(R.roll+dt*R.rv,-.72,.72);
   R.hv += (-K * R.h - C * R.hv) * dt; R.h += R.hv * dt;
   R.tv += (-K * R.t - C * R.tv) * dt; R.t += R.tv * dt;
   R.yv += (-K * R.y - C * R.yv) * dt; R.y += R.yv * dt;
@@ -252,9 +255,11 @@ function updateZombies(dt, time) {
     z.flash = Math.max(0, z.flash - dt); z.flinch = Math.max(0, z.flinch - dt * 3); z.hpBarT = Math.max(0, z.hpBarT - dt); z.stumble = Math.max(0, z.stumble - dt);
     z.buffT = Math.max(0, (z.buffT || 0) - dt);
     updateReact(z, dt);
+    z.down=Math.max(0,z.down-dt*zSlowK(z)); z.vaultCd-=dt;
+    z.fury=Math.max(0,z.fury-dt); if(z.spark>0)z.spark-=dt;
     z.chill = Math.max(0, z.chill - dt); z.stun = Math.max(0, z.stun - dt); z.markT = Math.max(0, z.markT - dt);
     // stand on low things they walk over (the Metro's island platform, steps, kerbs) instead of wading through them
-    if (z.state !== 'drop' && z.climbState === 'ground') {
+    if (z.state !== 'drop' && (!z.vault || z.dead) && z.climbState === 'ground') {
       const yIn = (z.dead ? z.floor || 0 : z.y) + 0.15; let fy;
       if (z.dead && z.x === z._gx && z.z === z._gz && yIn === z._gy) fy = z._gf;   // a body at rest over static ground: the last answer
       else { fy = groundAt(z.x, z.z, yIn, 0.2 * z.scale); if (z.dead) { z._gx = z.x; z._gz = z.z; z._gy = yIn; z._gf = fy; } }
@@ -287,7 +292,7 @@ function updateZombies(dt, time) {
     }
     if (z.crawl) z.crawlT += dt;
     // --- steering
-    const reach = z.crawl ? 1.25 : z.T.reach * (z.type === 'boss' ? 1 : z.scale) + 0.35;
+    const reach = z.crawl ? 1.25 : z.T.reach * (z.type === 'boss' ? 1 : z.type === 'brute' ? z.scale*.8 : z.scale) + 0.35;
     const slow = z.state === 'attack' || z.state === 'slam' || z.state === 'roar' ? 0 : 1;
     let spd = z.speed * slow * zSlowK(z) * z.wade * (z.burn > 0 ? 1.08 : 1) * (1 - z.flinch * 0.6) * (z.stumble > 0 ? 0.35 : 1) * (z.buffT > 0 ? 1.22 : 1);
     if (z.crawl) spd *= z.crawlT < 0.8 ? 0 : (0.6 + 0.4 * Math.max(0, Math.sin(z.phase)));  // lurching pulls
@@ -297,7 +302,10 @@ function updateZombies(dt, time) {
       _rt[0] = z.wt[0]; _rt[1] = z.wt[1]; dist = Math.hypot(_rt[0] - z.x, _rt[1] - z.z) || 1e-3;
     } else {
       dist = Math.hypot(P.x - z.x, P.z - z.z) || 1e-3;
+      if(zMantle(z,P,dt,dist))continue;
       spd *= zRoute(z, dt, P, dist, reach, true);
+      if(z.down)spd=0;
+      else if(!z.crawl)spd*=(1-.68*z.legDmg/z.maxHp)*(z.fury>0?1.16:1);
       if (dist < reach + 1.8 || _rt[2]) face = P;   // close in (or holding at the ring): keep the eyes on the player
     }
     zLocomote(z, dt, _rt[0], _rt[1], spd, face, 0.9, GAME.state === 'title' ? Infinity : _rt[3]);
@@ -339,7 +347,7 @@ function meleeAssign(dt, P) {
     if (z.dead || z.state === 'drop' || !MELEE_TYPES[z.type] || z.crawl) { z.tok = false; continue; }
     const d = Math.hypot(P.x - z.x, P.z - z.z);
     // frozen or stunned bodies give their place up; so does one cut off from the player (no line, not touching)
-    const ok = d < 7.5 && zSlowK(z) > 0 && (z.los || d < 2.6) && Math.abs((P.y || 0) - z.y) < 1.4;
+    const ok = d < 7.5 && !z.down && !z.vault && zSlowK(z) > 0 && (z.los || d < 2.6) && Math.abs((P.y || 0) - z.y) < 1.4;
     if (!ok) { z.tok = false; continue; }
     if (z.tok) held.push(z); else { z._md = d; if (!z.tokCd) list.push(z); waiting++; }
   }
@@ -470,7 +478,7 @@ function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
   z.mvx += (hx * z.sp - z.mvx) * g; z.mvz += (hz * z.sp - z.mvz) * g;
   // the lurch: the stride surges and drags twice a cycle, phase-locked to the walk clip (whose playback follows mv,
   // so the planted foot stays planted)
-  const u = z.gaitU !== undefined ? z.gaitU : z.phase / TAU, lk = 1 + L.lurch * Math.sin(u * 2 * TAU);
+  const u = z.gaitU !== undefined ? z.gaitU : z.phase / TAU, lk = 1 + L.lurch * Math.sin(u * 2 * TAU) + (.07*z.side-.48*z.lame*z.legDmg/z.maxHp)*Math.sin(u*TAU);
   const spdNow = Math.hypot(z.mvx, z.mvz);
   z.mv = spdNow * lk;
   z.back = facing && spdNow > 0.1 && (z.mvx * Math.sin(z.yaw) + z.mvz * Math.cos(z.yaw)) < -0.3 * spdNow;   // backing off: the rig plays the walk in reverse

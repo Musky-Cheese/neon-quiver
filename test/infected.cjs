@@ -125,9 +125,9 @@ const spots = [
             const z=N.spawnZombie(type,x,30-d,5);z.yaw=0;
           }
         }else if(key){
-          const z=N.spawnZombie(key==='crawl'?'walker':key,0,30-({runner:11,brute:4.6,crawl:3,walker:5}[key]),5);
+          const z=N.spawnZombie(key==='crawl'?'walker':key,0,30-({runner:11,brute:4.6,crawl:1.92,walker:5}[key]),5);
           z.yaw=0;
-          if(key==='crawl') N.dmgTest(z,50,'legs',[0,.4,27],[0,0,-1]);
+          if(key==='crawl') N.dmgTest(z,50,'legs',[0,.4,28.08],[0,0,-1]);
         }
       };
       window.flush=async()=>{const {device,gl}=NQ.renderer.backend;if(device)await device.queue.onSubmittedWorkDone();else gl.finish()};

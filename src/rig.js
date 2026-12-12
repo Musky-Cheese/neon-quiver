@@ -206,6 +206,7 @@ function poseZombieRig(z, dt, time) {
   if (want !== r.cur && z.state !== 'dying') {
     const next = zAction(r, want); const prev = r.cur ? zAction(r, r.cur) : null;
     next.reset(); next.enabled = true; next.setEffectiveWeight(1); next.setEffectiveTimeScale(1); next.play();
+    if (next.getClip().userData.loop) next.time=(z.phase/TAU%1)*next.getClip().duration;
     if (prev) next.crossFadeFrom(prev, want === 'crawl' ? 0.6 : want === 'attack' || want === 'crawl_attack' ? 0.12 : 0.25, false);
     r.cur = want;
   }
@@ -242,6 +243,7 @@ function poseZombieRig(z, dt, time) {
     if (z.type === 'walker' && !z.crawl) addRot(B.neck, 0, 0, Math.sin(time * 2.1 + z.seed) * 0.08);
     if (z.type === 'brute') { addRot(B.shoulderL, 0, 0, 0.16); addRot(B.shoulderR, 0, 0, -0.16); }   // arms in closer to the body under the gear
     zLife(z, r, dt, time);
+    zStride(z,B,dt,time);
     if (z.moveName && !dying) zStrikePose(z,B);
   }
   if (w > 0) {
