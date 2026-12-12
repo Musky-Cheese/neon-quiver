@@ -25,7 +25,8 @@ TREE_VER = hashlib.sha1(open(os.path.join(root, 'models', 'tree.glb'), 'rb').rea
 PROP_FILES = sorted(f for f in os.listdir(os.path.join(root, 'models')) if f.startswith('prop_') and f.endswith('.glb'))
 MZ_FILES = sorted(f for f in os.listdir(os.path.join(root, 'models')) if f.startswith('mz_') and f.endswith('.glb'))
 # one content hash per car, prop and zombie model: changing one model only busts the browser cache for that file
-MODEL_VER = {f[:-4]: hashlib.sha1(open(os.path.join(root, 'models', f), 'rb').read()).hexdigest()[:10] for f in ['car_sedan.glb', 'car_van.glb'] + PROP_FILES + MZ_FILES}
+STREET_FILES = sorted(f for f in os.listdir(os.path.join(root, 'models')) if f.startswith('street_') and f.endswith('.glb'))
+MODEL_VER = {f[:-4]: hashlib.sha1(open(os.path.join(root, 'models', f), 'rb').read()).hexdigest()[:10] for f in ['car_sedan.glb', 'car_van.glb'] + PROP_FILES + MZ_FILES + STREET_FILES}
 TEX_VER = hashlib.sha1(b''.join(open(os.path.join(root, 'textures', f), 'rb').read() for f in ('albedo.jpg', 'normal.jpg', 'orm.jpg'))).hexdigest()[:10]
 # recorded sound sets: sounds/<set>_<n>.ogg (+ an .mp3 twin for browsers without Vorbis), written by tools/make_sounds.py
 SND_DIR = os.path.join(root, 'sounds')
@@ -33,7 +34,7 @@ SND_FILES = sorted(f for f in os.listdir(SND_DIR) if f.endswith('.ogg')) if os.p
 SND_SETS = {}
 for f in SND_FILES: k = f[:-4].rsplit('_', 1)[0]; SND_SETS[k] = SND_SETS.get(k, 0) + 1
 SND_VER = hashlib.sha1(b''.join(open(os.path.join(SND_DIR, f), 'rb').read() for f in SND_FILES)).hexdigest()[:10]
-SRC = ['models.js', 'engine.js', 'gpu.js', 'cluster.js', 'props.js', 'architecture.js', 'interiors.js', 'theme.js', 'seg.js', 'audio.js', 'weather.js', 'fx.js', 'city.js', 'streets.js', 'districts.js', 'world.js', 'bow.js', 'hook.js', 'zombies.js', 'strikes.js', 'stride.js', 'instinct.js', 'objectives.js', 'hazards.js', 'captured.js', 'gait.js', 'footing.js', 'crawl.js', 'collapse.js', 'action-pose.js', 'rig.js', 'r3.js', 'armory.js', 'ads.js', 'lab-entry.js', 'game.js']
+SRC = ['models.js', 'engine.js', 'gpu.js', 'cluster.js', 'street-assets.js', 'props.js', 'architecture.js', 'interiors.js', 'theme.js', 'seg.js', 'audio.js', 'weather.js', 'fx.js', 'city.js', 'streets.js', 'districts.js', 'world.js', 'bow.js', 'hook.js', 'zombies.js', 'strikes.js', 'stride.js', 'instinct.js', 'objectives.js', 'hazards.js', 'captured.js', 'gait.js', 'footing.js', 'crawl.js', 'collapse.js', 'action-pose.js', 'rig.js', 'r3.js', 'armory.js', 'ads.js', 'lab-entry.js', 'game.js']
 CONSTS = 'const RIG_VER = "%s";   // content hash: a new model always busts the browser cache\n' % RIG_VER + 'const TREE_VER = "%s";   // Meshy tree model cache key\n' % TREE_VER + 'const MODEL_VER = %s;   // Meshy cars, props and zombies: cache key per file\n' % json.dumps(MODEL_VER) + 'const PROP_MODELS = %s;\n' % json.dumps([f[5:-4] for f in PROP_FILES]) + 'const MZ_TYPES = %s;\n' % json.dumps([f[3:-4] for f in MZ_FILES]) + 'const TEX_VER = "%s";   // same for the Ultra texture strips\n' % TEX_VER
 CONSTS += 'const SND_SETS = %s;   // takes per recorded sound set\nconst SND_VER = "%s";\n' % (json.dumps(SND_SETS), SND_VER)
 CONSTS += '// Adapted from The 100STYLE Dataset by Ian Mason https://www.ianxmason.com/100style/ CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ See MOTION-CREDITS.md\n'

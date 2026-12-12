@@ -672,7 +672,12 @@ async function loadMeshyCars() {
   const spots = WORLD.carSpots || []; if (!spots.length) return;
   const loader = new GLTFLoader(), geos = {};
   // both models download at once; geos is filled in a fixed order afterwards so the batch's layout never depends on which landed first
-  const kinds = ['sedan', 'van'].filter(kind => spots.some(s => s.kind === kind));
+  // Only two checkpoint wrecks become cruisers. Keep the original carSpots
+  // for collision, navigation, ambient occlusion and the rest of the fleet.
+  const originals = spots.filter(s => {
+    return !(isCheckpoint(s) && placeStreetAsset('police', s.x, s.z, s.ry));
+  });
+  const kinds = ['sedan', 'van'].filter(kind => originals.some(s => s.kind === kind));
   const built = await Promise.all(kinds.map(async (kind) => {
     try {
       const gltf = await loader.loadAsync('models/car_' + kind + '.glb?v=' + (MODEL_VER['car_' + kind] || '0'));
@@ -682,7 +687,7 @@ async function loadMeshyCars() {
     } catch (err) { console.warn('car load failed', kind, err); return null; }
   }));
   kinds.forEach((kind, i) => { if (built[i]) geos[kind] = built[i]; });
-  const list = spots.filter(s => geos[s.kind]); if (!list.length) return;
+  const list = originals.filter(s => geos[s.kind]); if (!list.length) return;
   // The 23 wrecks were one instanced draw per model whose bounding sphere spanned the whole city, so every pass (the world,
   // the mirror, each shadow map) drew all of them, about a million triangles, wherever the camera looked. In one BatchedMesh
   // three culls them car by car for every camera, and the lot is one program with a per-car paint colour.
@@ -1228,7 +1233,7 @@ function render3(time, W, H, fov, cam) {
   // cameras
   camera.matrixWorld.fromArray(camM); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
   camera.fov = fov; camera.aspect = W / H; camera.updateProjectionMatrix();
-  updateWorldStreaming(cam);
+  updateWorldStreaming(cam); updateStreetLODs(cam);
   vmCamera.matrixWorld.copy(camera.matrixWorld); vmCamera.matrixWorldInverse.copy(camera.matrixWorldInverse);
   vmCamera.fov = VM_FOV; vmCamera.aspect = W / H; vmCamera.updateProjectionMatrix();
   M4.mul(_vp, camera.projectionMatrix.elements, camera.matrixWorldInverse.elements);

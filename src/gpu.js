@@ -178,7 +178,7 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
       return tot;
     })();
   }
-  customProgramCacheKey() { const d = this.defines; return 'nqg-' + this.nqKind + (d.NQ_ZTEX ? '-tex' : '') + (d.NQ_CARDS ? '-cards' : '') + (d.NQ_TREE ? '-tree' : '') + (d.NQ_MAPGLOW ? '-glow' + d.NQ_MAPGLOW : ''); }
+  customProgramCacheKey() { const d = this.defines; return 'nqg-' + this.nqKind + (d.NQ_STREET ? '-street' : '') + (d.NQ_ZTEX ? '-tex' : '') + (d.NQ_CARDS ? '-cards' : '') + (d.NQ_TREE ? '-tree' : '') + (d.NQ_MAPGLOW ? '-glow' + d.NQ_MAPGLOW : ''); }
   setupLightingModel() { return new NQLighting(); }
   setupDiffuseColor(builder) { nqSurface(this, builder); }
   setupOutput(builder, out) { return super.setupOutput(builder, nqFog(this, out)); }
@@ -689,6 +689,15 @@ function nqSurface(material, builder) {
     const sl = sin(W.y.mul(60).add(T.mul(8))).mul(0.35).add(0.65);
     emis.addAssign(base.mul(sl).mul(1.6)); base.assign(vec3(0));
   }).Else(() => { rimK.assign(1); });
+  if (D.NQ_STREET) {
+    // glTF roughness is green, metallic blue. Rain polishes exposed surfaces.
+    const mr = materialReference('roughnessMap', 'texture').rgb;
+    const film = wet1.mul(smoothstep(-0.35, 0.9, N0.y));
+    rough.assign(clampT(mr.g.mul(film.mul(-0.27).add(1)), 0.24, 0.96));
+    metal.assign(mr.b.mul(0.87)); rimK.assign(0.18); envK.mulAssign(1.23);
+    const light = mx.mul(NQN.uNeon.mul(0.85).add(0.22));
+    emis.assign(base.mul(light));
+  }
   if (vm) {
     // Satin grain on the first-person composites. Local coordinates keep the finish fixed during movement.
     const p = attribute('position', 'vec3');

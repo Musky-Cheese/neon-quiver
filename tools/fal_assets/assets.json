@@ -1,0 +1,62 @@
+{
+  "police": {
+    "source": "police-hunyuan",
+    "yaw": 180,
+    "meters": [
+      2.07,
+      1.64,
+      4.94
+    ],
+    "triangles": [
+      26500,
+      8800,
+      2200
+    ],
+    "textures": [
+      2048,
+      1024,
+      1024
+    ],
+    "markings": "police"
+  },
+  "vending": {
+    "source": "vending-hunyuan",
+    "yaw": 0,
+    "meters": [
+      1.18,
+      2.2,
+      0.92
+    ],
+    "triangles": [
+      12500,
+      3700,
+      950
+    ],
+    "textures": [
+      2048,
+      1024,
+      1024
+    ],
+    "markings": "vending"
+  },
+  "cart": {
+    "source": "cart-hunyuan",
+    "yaw": 0,
+    "meters": [
+      2.34,
+      2.65,
+      1.44
+    ],
+    "triangles": [
+      24000,
+      7800,
+      2200
+    ],
+    "textures": [
+      2048,
+      1024,
+      1024
+    ],
+    "markings": "cart"
+  }
+}

@@ -4,4 +4,8 @@ __pycache__/
 textures_src/
 models/zombie_raw.glb
 test/out/
+node_modules/
+private.sqlite*
+.env
+.env.*
 sounds_src/

@@ -8,7 +8,7 @@ import { gaussianBlur } from 'three/addons/tsl/display/GaussianBlurNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 const RIG_VER = "78bcf6844f";   // content hash: a new model always busts the browser cache
 const TREE_VER = "0eb1f64b0a";   // Meshy tree model cache key
-const MODEL_VER = {"car_sedan": "dc8aed416d", "car_van": "e794bfa008", "prop_azalea": "f622c6edac", "prop_boxwood": "3272119542", "prop_hedge": "4dc2ffd068", "prop_hydrangea": "7fb55fd7df", "prop_kasuga": "49c88cfd9e", "prop_shrub": "7d13b5fb80", "prop_yukimi": "433bac220e", "mz_alpha": "ce7220ddfa", "mz_boss": "47a7f36b05", "mz_brute": "4c46c575ef", "mz_climber": "206c02545a", "mz_runner": "c7477bcdb0", "mz_screamer": "c550d143df", "mz_spitter": "e415ddca04", "mz_walker": "88d5f7a699", "mz_walker_dock": "4428692586", "mz_walker_vendor": "d385fde1e5"};   // Meshy cars, props and zombies: cache key per file
+const MODEL_VER = {"car_sedan": "dc8aed416d", "car_van": "e794bfa008", "prop_azalea": "f622c6edac", "prop_boxwood": "3272119542", "prop_hedge": "4dc2ffd068", "prop_hydrangea": "7fb55fd7df", "prop_kasuga": "49c88cfd9e", "prop_shrub": "7d13b5fb80", "prop_yukimi": "433bac220e", "mz_alpha": "ce7220ddfa", "mz_boss": "47a7f36b05", "mz_brute": "4c46c575ef", "mz_climber": "206c02545a", "mz_runner": "c7477bcdb0", "mz_screamer": "c550d143df", "mz_spitter": "e415ddca04", "mz_walker": "88d5f7a699", "mz_walker_dock": "4428692586", "mz_walker_vendor": "d385fde1e5", "street_cart": "5e011f2e94", "street_police": "546f92c86c", "street_vending": "fd660b2e2d"};   // Meshy cars, props and zombies: cache key per file
 const PROP_MODELS = ["azalea", "boxwood", "hedge", "hydrangea", "kasuga", "shrub", "yukimi"];
 const MZ_TYPES = ["alpha", "boss", "brute", "climber", "runner", "screamer", "spitter", "walker", "walker_dock", "walker_vendor"];
 const TEX_VER = "11209ad2cc";   // same for the Ultra texture strips
@@ -617,7 +617,7 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
       return tot;
     })();
   }
-  customProgramCacheKey() { const d = this.defines; return 'nqg-' + this.nqKind + (d.NQ_ZTEX ? '-tex' : '') + (d.NQ_CARDS ? '-cards' : '') + (d.NQ_TREE ? '-tree' : '') + (d.NQ_MAPGLOW ? '-glow' + d.NQ_MAPGLOW : ''); }
+  customProgramCacheKey() { const d = this.defines; return 'nqg-' + this.nqKind + (d.NQ_STREET ? '-street' : '') + (d.NQ_ZTEX ? '-tex' : '') + (d.NQ_CARDS ? '-cards' : '') + (d.NQ_TREE ? '-tree' : '') + (d.NQ_MAPGLOW ? '-glow' + d.NQ_MAPGLOW : ''); }
   setupLightingModel() { return new NQLighting(); }
   setupDiffuseColor(builder) { nqSurface(this, builder); }
   setupOutput(builder, out) { return super.setupOutput(builder, nqFog(this, out)); }
@@ -1128,6 +1128,15 @@ function nqSurface(material, builder) {
     const sl = sin(W.y.mul(60).add(T.mul(8))).mul(0.35).add(0.65);
     emis.addAssign(base.mul(sl).mul(1.6)); base.assign(vec3(0));
   }).Else(() => { rimK.assign(1); });
+  if (D.NQ_STREET) {
+    // glTF roughness is green, metallic blue. Rain polishes exposed surfaces.
+    const mr = materialReference('roughnessMap', 'texture').rgb;
+    const film = wet1.mul(smoothstep(-0.35, 0.9, N0.y));
+    rough.assign(clampT(mr.g.mul(film.mul(-0.27).add(1)), 0.24, 0.96));
+    metal.assign(mr.b.mul(0.87)); rimK.assign(0.18); envK.mulAssign(1.23);
+    const light = mx.mul(NQN.uNeon.mul(0.85).add(0.22));
+    emis.assign(base.mul(light));
+  }
   if (vm) {
     // Satin grain on the first-person composites. Local coordinates keep the finish fixed during movement.
     const p = attribute('position', 'vec3');
@@ -1819,6 +1828,117 @@ class NQClusterLighting extends THREE.Lighting {
 const CLUSTERED = NQ_BACKEND === 'webgpu';
 if (CLUSTERED) renderer.lighting = new NQClusterLighting();
 
+/* Textured street props. Keep registration separate from collision and navigation.
+   The city builder uses its original visuals when an optional file is missing. */
+const STREET_ASSETS = new Map();
+const STREET_MODELS = ['police', 'vending', 'cart'];
+
+async function loadStreetAssets() {
+  const loader = new GLTFLoader();
+  await Promise.all(STREET_MODELS.map(async kind => {
+    const key = 'street_' + kind;
+    if (!MODEL_VER[key]) return;
+    try {
+      const gltf = await loader.loadAsync('models/' + key + '.glb?v=' + MODEL_VER[key]);
+      let src;
+      const geos = [0, 1, 2].map(i => {
+        const mesh = gltf.scenes[i]?.children[0];
+        if (!mesh?.isMesh || !mesh.geometry.index || !mesh.geometry.attributes.uv ||
+            !mesh.geometry.attributes.normal || !mesh.material.map || !mesh.material.roughnessMap)
+          throw new Error('Incomplete LOD or PBR maps');
+        src = mesh.material;
+        const g = mesh.geometry, pos = g.attributes.position, n = pos.count;
+        // nqm.x is a local emissive mask. The MR map keeps its two physical channels.
+        const meta = new Float32Array(n * 2);
+        for (let k = 0; k < n; k++) {
+          const x = pos.getX(k), y = pos.getY(k), z = pos.getZ(k);
+          let power = 0;
+          if (kind === 'police') {
+            if (y > 1.49 && Math.abs(x) < 0.72) power = 1.1;
+            else if (Math.abs(z) > 2.17 && Math.abs(x) > 0.55 && y > 0.52 && y < 0.88) power = 0.26;
+          } else if (kind === 'vending') {
+            if (y > 1.91) power = 0.56;
+            else if (z > 0.31 && y > 0.58 && y < 1.88) power = 0.28;
+          } else if (y > 1.78 && y < 2.5 && Math.abs(x) > 0.76) power = 1.48;
+          meta[k * 2] = power; meta[k * 2 + 1] = 32;
+        }
+        g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));
+        g.setAttribute('nqm', new THREE.BufferAttribute(meta, 2));
+        g.computeBoundingBox(); g.computeBoundingSphere();
+        return g;
+      });
+      const mat = nqMaterial('static');
+      mat.defines.NQ_STREET = 1;
+      mat.map = src.map; mat.map.anisotropy = 8;
+      mat.roughnessMap = mat.metalnessMap = src.roughnessMap;
+      if (src.normalMap) { mat.normalMap = src.normalMap; mat.normalScale.set(0.75, 0.75); }
+      mat.needsUpdate = true;
+      STREET_ASSETS.set(kind, { geos, mat, spots: [] });
+    } catch (err) {
+      console.warn('Using original street prop', kind, err.message);
+    }
+  }));
+}
+
+// Use cool reflected light at the two abandoned checkpoints. Register it before
+// the world index and the indirect light bake, without modifying the vehicle colliders.
+function lightCheckpoints() {
+  if (!STREET_ASSETS.has('police')) return;
+  for (const s of WORLD.carSpots) if (isCheckpoint(s))
+    WORLD.lights.push({p: [s.x - 2.5, 3.7, s.z - 1.6], r: 8.4, c: [0.58, 0.84, 1.13], shop: true});
+}
+function isCheckpoint(s) {
+  return (s.x === 15 && s.z === -17) || (s.x === -2.8 && s.z === -58);
+}
+
+function placeStreetAsset(kind, x, z, yaw) {
+  const model = STREET_ASSETS.get(kind);
+  if (!model) return false;
+  model.spots.push({ x, z, yaw, level: 2 });
+  return true;
+}
+
+function buildStreetAssets() {
+  for (const kind of STREET_MODELS) {
+    const model = STREET_ASSETS.get(kind);
+    if (!model?.spots.length) continue;
+    const { geos, mat, spots } = model;
+    const vertices = geos.reduce((s, g) => s + g.attributes.position.count, 0);
+    const indices = geos.reduce((s, g) => s + g.index.count, 0);
+    const batch = new THREE.BatchedMesh(spots.length, vertices, indices, mat);
+    model.ids = geos.map(g => batch.addGeometry(g));
+    for (const spot of spots) {
+      const id = batch.addInstance(model.ids[spot.level]);
+      batch.setMatrixAt(id, new THREE.Matrix4().makeRotationY(spot.yaw).setPosition(spot.x, 0, spot.z));
+      spot.id = id;
+    }
+    batch.name = 'street-asset-' + kind;
+    batch.matrixAutoUpdate = false; batch.castShadow = true; batch.receiveShadow = true;
+    batch.computeBoundingSphere(); batch.userData.streamRadius = 1e5;
+    scene.add(batch); WORLD_MESHES.push(batch);
+    model.batch = batch;
+    // BatchedMesh owns copies of the attributes now.
+    model.geos = null;
+  }
+}
+
+function updateStreetLODs(cam) {
+  // Hysteresis keeps the main, mirror and shadow passes on the same mesh at a boundary.
+  const factor = SETTINGS.quality === 1 ? 0.72 : SETTINGS.quality === 3 ? 1.24 : 1;
+  for (const [kind, model] of STREET_ASSETS) {
+    if (!model.batch) continue;
+    const size = factor * (kind === 'police' ? 1.45 : 1);
+    for (const s of model.spots) {
+      const d = Math.hypot(s.x - cam[0], s.z - cam[2], cam[1] - 1) / size;
+      const next = d < (s.level === 0 ? 12 : 10) ? 0 : d < (s.level === 2 ? 29 : 34) ? 1 : 2;
+      if (s.level !== next) {
+        s.level = next;
+        model.batch.setGeometryIdAt(s.id, model.ids[next]);
+      }
+    }
+  }
+}
+
 /* ============================================================
    Street props, modelled in code with the Geo kit (rounded boxes, lathes, tubes, blobs).
    Every builder keeps the collision footprint it replaced, so navigation is unchanged.
@@ -1941,6 +2061,12 @@ function propBarrier(g, x, z, rot) {
 
 /* ---------- vending machine: glass front with lit product rows ---------- */
 function propVend(g, R, x, z, fx, fz, c) {
+  // Roll the same shelf colours on both paths so the next block stays in place.
+  const stock = Array.from({length: 25}, () => ({
+    paint: [0.3 + R() * 0.7, 0.2 + R() * 0.6, 0.2 + R() * 0.7], glow: 0.4 + R() * 0.6
+  }));
+  WORLD.boxes.push({ x0: x - 0.6, x1: x + 0.6, y0: 0, y1: 2.2, z0: z - 0.6, z1: z + 0.6 });
+  if (placeStreetAsset('vending', x, z, Math.atan2(fx, fz))) return;
   const P = pT(M4.create(), x, 0, z, Math.atan2(fx, fz)), body = [0.11, 0.11, 0.13];
   // shell with a recessed display window on the left and a control column on the right
   g.rbox(pChild(P, 0, 1.1, -0.08), 1.18, 2.2, 0.72, 0.05, body, 0, 4, 2);
@@ -1951,14 +2077,16 @@ function propVend(g, R, x, z, fx, fz, c) {
   g.rbox(pChild(P, -0.15, 1.3, 0.29), 0.76, 1.5, 0.02, 0.005, [0.5, 0.5, 0.55], 0.5, 15, 1);   // lit back wall
   for (let row = 0; row < 5; row++) {
     g.rbox(pChild(P, -0.15, 0.6 + row * 0.28, 0.36), 0.76, 0.02, 0.14, 0.006, [0.3, 0.3, 0.32], 0.3, 4, 1);   // shelf
-    for (let i = 0; i < 5; i++) { const pc = [0.3 + R() * 0.7, 0.2 + R() * 0.6, 0.2 + R() * 0.7]; g.rbox(pChild(P, -0.45 + i * 0.15, 0.7 + row * 0.28, 0.36), 0.1, 0.17, 0.08, 0.01, pc, 0.4 + R() * 0.6, 15, 1); }
+    for (let i = 0; i < 5; i++) {
+      const item = stock[row * 5 + i];
+      g.rbox(pChild(P, -0.45 + i * 0.15, 0.7 + row * 0.28, 0.36), 0.1, 0.17, 0.08, 0.01, item.paint, item.glow, 15, 1);
+    }
   }
   for (const [fx0, fy0, fw, fh] of [[-0.15, 2.02, 0.8, 0.04], [-0.15, 0.54, 0.8, 0.04], [-0.54, 1.28, 0.03, 1.5], [0.24, 1.28, 0.03, 1.5]]) g.rbox(pChild(P, fx0, fy0, 0.45), fw, fh, 0.03, 0.01, [0.2, 0.2, 0.22], 0, 4, 1);
   g.rbox(pChild(P, 0.41, 1.45, 0.455), 0.24, 0.46, 0.02, 0.01, c, 1.8, 0, 1);                       // lit panel
   for (let i = 0; i < 4; i++) g.rbox(pChild(P, 0.41, 1.08 - i * 0.07, 0.455), 0.14, 0.04, 0.02, 0.008, [0.9, 0.9, 0.9], i === 0 ? 2.4 : 0.6, 0, 1);
   g.rbox(pChild(P, -0.15, 0.3, 0.455), 0.6, 0.18, 0.02, 0.02, [0.01, 0.01, 0.01], 0, 4, 1);         // pickup slot
   for (const sx of [-0.59, 0.59]) g.rbox(pChild(P, sx, 1.1, 0.3), 0.02, 2.1, 0.03, 0.008, c, 2.4, 0, 1);
-  WORLD.boxes.push({ x0: x - 0.6, x1: x + 0.6, y0: 0, y1: 2.2, z0: z - 0.6, z1: z + 0.6 });
 }
 
 /* ---------- district props ---------- */
@@ -1994,17 +2122,22 @@ function propBurnBarrel(g, x, z) {
 }
 // market food cart with a round table and stools around it
 function propFoodCart(g, R, x, z, awningCol, solid) {
-  const P = pT(M4.create(), x, 0, z);
-  g.rbox(pChild(P, 0, 0.72, 0), 2.2, 0.96, 1.2, 0.08, [0.22, 0.22, 0.24], 0, 4, 2);
-  g.rbox(pChild(P, 0, 1.24, 0), 2.32, 0.08, 1.32, 0.035, [0.14, 0.14, 0.15], 0, 4, 1);
-  g.rbox(pChild(P, 0, 0.8, 0.61), 1.6, 0.42, 0.02, 0.01, awningCol, 1.4, 0, 1);                        // lit menu board
-  for (const sx of [-0.8, 0.8]) g.lathe(pChild(P, sx, 0.2, -0.62, 0, 0, Math.PI / 2), [[0.2, -0.05], [0.2, 0.05]], [0.03, 0.03, 0.03], 0, 15, 14, true, true);
-  g.lathe(pChild(P, 0.6, 1.28, -0.3), [[0.2, 0], [0.22, 0.02], [0.22, 0.22], [0.2, 0.24]], [0.3, 0.3, 0.32], 0, 4, 14, true, false);   // stock pot
-  g.cyl(M4.trs(PM.a, x, 1.9, z, 0, 0, 0, 0.06, 1.3, 0.06), [0.1, 0.1, 0.1], 0, 4, 6);
-  g.lathe(pT(PM.a, x, 2.45, z), [[1.5, 0], [1.48, 0.04], [0.02, 0.5]], awningCol, 0.3, 15, 16, false, false);
-  g.lathe(pT(PM.a, x, 2.44, z), [[0.02, 0.49], [1.47, 0.03]], [awningCol[0] * 0.5, awningCol[1] * 0.5, awningCol[2] * 0.5], 0.5, 15, 16, false, false);   // underside
+  const fitted = placeStreetAsset('cart', x, z, 0);
+  if (!fitted) {
+    const P = pT(M4.create(), x, 0, z);
+    g.rbox(pChild(P, 0, 0.72, 0), 2.2, 0.96, 1.2, 0.08, [0.22, 0.22, 0.24], 0, 4, 2);
+    g.rbox(pChild(P, 0, 1.24, 0), 2.32, 0.08, 1.32, 0.035, [0.14, 0.14, 0.15], 0, 4, 1);
+    g.rbox(pChild(P, 0, 0.8, 0.61), 1.6, 0.42, 0.02, 0.01, awningCol, 1.4, 0, 1);                        // lit menu board
+    for (const sx of [-0.8, 0.8]) g.lathe(pChild(P, sx, 0.2, -0.62, 0, 0, Math.PI / 2), [[0.2, -0.05], [0.2, 0.05]], [0.03, 0.03, 0.03], 0, 15, 14, true, true);
+    g.lathe(pChild(P, 0.6, 1.28, -0.3), [[0.2, 0], [0.22, 0.02], [0.22, 0.22], [0.2, 0.24]], [0.3, 0.3, 0.32], 0, 4, 14, true, false);   // stock pot
+    g.cyl(M4.trs(PM.a, x, 1.9, z, 0, 0, 0, 0.06, 1.3, 0.06), [0.1, 0.1, 0.1], 0, 4, 6);
+    g.lathe(pT(PM.a, x, 2.45, z), [[1.5, 0], [1.48, 0.04], [0.02, 0.5]], awningCol, 0.3, 15, 16, false, false);
+    g.lathe(pT(PM.a, x, 2.44, z), [[0.02, 0.49], [1.47, 0.03]], [awningCol[0] * 0.5, awningCol[1] * 0.5, awningCol[2] * 0.5], 0.5, 15, 16, false, false);   // underside
+  }
   solid(x - 1.15, x + 1.15, 0, 1.3, z - 0.65, z + 0.65); WORLD.steam.push([x + 0.6, 1.4, z]);
-  WORLD.lights.push({ p: [x, 2.2, z], r: 8, c: [1.8, 0.9, 0.4], shop: true });
+  WORLD.lights.push(fitted
+    ? { p: [x + 0.52, 1.94, z + 0.42], r: 5.7, c: [1.16, 0.54, 0.25], shop: true }
+    : { p: [x, 2.2, z], r: 8, c: [1.8, 0.9, 0.4], shop: true });
   for (let k = 0; k < 2; k++) {
     const tx = x + (R() - 0.5) * 8, tz = z + (k ? 4.5 : -4.5);
     g.lathe(pT(PM.a, tx, 0, tz), [[0.3, 0], [0.3, 0.03], [0.06, 0.06], [0.05, 0.72], [0.55, 0.74], [0.55, 0.78], [0.5, 0.8]], [0.1, 0.1, 0.11], 0, 4, 16, true, false);
@@ -10689,7 +10822,12 @@ async function loadMeshyCars() {
   const spots = WORLD.carSpots || []; if (!spots.length) return;
   const loader = new GLTFLoader(), geos = {};
   // both models download at once; geos is filled in a fixed order afterwards so the batch's layout never depends on which landed first
-  const kinds = ['sedan', 'van'].filter(kind => spots.some(s => s.kind === kind));
+  // Only two checkpoint wrecks become cruisers. Keep the original carSpots
+  // for collision, navigation, ambient occlusion and the rest of the fleet.
+  const originals = spots.filter(s => {
+    return !(isCheckpoint(s) && placeStreetAsset('police', s.x, s.z, s.ry));
+  });
+  const kinds = ['sedan', 'van'].filter(kind => originals.some(s => s.kind === kind));
   const built = await Promise.all(kinds.map(async (kind) => {
     try {
       const gltf = await loader.loadAsync('models/car_' + kind + '.glb?v=' + (MODEL_VER['car_' + kind] || '0'));
@@ -10699,7 +10837,7 @@ async function loadMeshyCars() {
     } catch (err) { console.warn('car load failed', kind, err); return null; }
   }));
   kinds.forEach((kind, i) => { if (built[i]) geos[kind] = built[i]; });
-  const list = spots.filter(s => geos[s.kind]); if (!list.length) return;
+  const list = originals.filter(s => geos[s.kind]); if (!list.length) return;
   // The 23 wrecks were one instanced draw per model whose bounding sphere spanned the whole city, so every pass (the world,
   // the mirror, each shadow map) drew all of them, about a million triangles, wherever the camera looked. In one BatchedMesh
   // three culls them car by car for every camera, and the lot is one program with a per-car paint colour.
@@ -11245,7 +11383,7 @@ function render3(time, W, H, fov, cam) {
   // cameras
   camera.matrixWorld.fromArray(camM); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
   camera.fov = fov; camera.aspect = W / H; camera.updateProjectionMatrix();
-  updateWorldStreaming(cam);
+  updateWorldStreaming(cam); updateStreetLODs(cam);
   vmCamera.matrixWorld.copy(camera.matrixWorld); vmCamera.matrixWorldInverse.copy(camera.matrixWorldInverse);
   vmCamera.fov = VM_FOV; vmCamera.aspect = W / H; vmCamera.updateProjectionMatrix();
   M4.mul(_vp, camera.projectionMatrix.elements, camera.matrixWorldInverse.elements);
@@ -12733,9 +12871,9 @@ function bootStep(label, to, secs) {
 }
 async function boot() {
   try { await Promise.race([Promise.all([document.fonts.load('700 40px "Quiver Cn"'), document.fonts.load('400 40px "Quiver Cn"')]), new Promise(r => setTimeout(r, 1500))]); } catch (e) { }
-  await Promise.all([loadModels(), loadAdArt()]); makeDecalTextures();
+  await Promise.all([loadModels(), loadAdArt(), loadStreetAssets()]); makeDecalTextures();
   await bootStep('Building the city', 0.16, 1.5);
-  buildCity(); buildWorldSpatialIndex(); buildNav();
+  buildCity(); lightCheckpoints(); buildWorldSpatialIndex(); buildNav();
   await bootStep('Wiring the neon', 0.34, 4.5);
   buildWorld3();
   await bootStep('Loading models', 0.44, 1.5);
@@ -12745,6 +12883,7 @@ async function boot() {
     loadMeshyTrees(),
     loadMeshyProps(),
   ]);
+  buildStreetAssets();
   await loadMeshyZombies(t => t.startsWith('walker'));   // after the rig: the Meshy breeds borrow its clips. Walkers first (the title crowd),
   loadMeshyZombies().then(() => { if (window.NQ_READY) warmMeshyZombies(); window.NQ_MZ_READY = true; });   // boot's warmShaders covers whatever landed before it   // the other breeds stream in behind; until theirs lands a body uses the sculpt
   await bootStep('Preparing graphics · a few seconds', 0.95, 8);

@@ -1010,9 +1010,9 @@ function bootStep(label, to, secs) {
 }
 async function boot() {
   try { await Promise.race([Promise.all([document.fonts.load('700 40px "Quiver Cn"'), document.fonts.load('400 40px "Quiver Cn"')]), new Promise(r => setTimeout(r, 1500))]); } catch (e) { }
-  await Promise.all([loadModels(), loadAdArt()]); makeDecalTextures();
+  await Promise.all([loadModels(), loadAdArt(), loadStreetAssets()]); makeDecalTextures();
   await bootStep('Building the city', 0.16, 1.5);
-  buildCity(); buildWorldSpatialIndex(); buildNav();
+  buildCity(); lightCheckpoints(); buildWorldSpatialIndex(); buildNav();
   await bootStep('Wiring the neon', 0.34, 4.5);
   buildWorld3();
   await bootStep('Loading models', 0.44, 1.5);
@@ -1022,6 +1022,7 @@ async function boot() {
     loadMeshyTrees(),
     loadMeshyProps(),
   ]);
+  buildStreetAssets();
   await loadMeshyZombies(t => t.startsWith('walker'));   // after the rig: the Meshy breeds borrow its clips. Walkers first (the title crowd),
   loadMeshyZombies().then(() => { if (window.NQ_READY) warmMeshyZombies(); window.NQ_MZ_READY = true; });   // boot's warmShaders covers whatever landed before it   // the other breeds stream in behind; until theirs lands a body uses the sculpt
   await bootStep('Preparing graphics · a few seconds', 0.95, 8);
