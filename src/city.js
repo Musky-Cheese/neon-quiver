@@ -624,10 +624,10 @@ function buildCity() {
   // street lamps
   function lamp(x, z) { propLamp(g, x, z); }
   lamp(-32, -32); lamp(32, 32); lamp(-32, 32); lamp(32, -32);
-  // benches facing the fountain, with bins between them
+  // Keep the spawn lane clear between the benches facing the fountain.
   for (const bx of [-3.4, 3.4]) { propBench(g, R, bx, -12.5, '+z'); propBench(g, R, bx, 12.5, '-z'); propBench(g, R, -12.5, bx, '+x'); }
   propBench(g, R, 12.5, -3.4, '-x');
-  for (const [x, z] of [[0, -12.7], [0, 12.7], [-12.7, 0], [12.7, -6]]) propBin(g, R, x, z);
+  for (const [x, z] of [[0, -12.7], [5.25, 12.7], [-12.7, 0], [12.7, -6]]) propBin(g, R, x, z);
   // run fn against a throwaway mesh and collision lists: it rolls the same dice as the real build, so cutting
   // an opening through a wall never reshuffles the random layout of everything built after it
   const ghost = (fn) => {

@@ -189,7 +189,14 @@ function buildLights() {
     const s = new THREE.SpotLight(0xffffff, 0, 28, 1.2, 0.55, 1); s.layers.enableAll();
     s.shadow.mapSize.set(1024, 1024); s.shadow.camera.near = 0.5; s.shadow.camera.far = 30; s.shadow.bias = -0.0008; s.shadow.normalBias = 0.03; s.shadow.radius = 3;
     s.shadow.autoUpdate = false;   // refreshed by updateLights3: half of them per frame, or at once when moved
-    scene.add(s); scene.add(s.target); SPOTS.push({ s, shadow: i < N_SHADOW_SPOTS, lamp: null });
+    // Shadow nodes are cached with the original light. Flipping castShadow
+    // on that light disposes a node that a cached pass may still reference.
+    // Keep two stable identities per slot, with only one in the scene.
+    const fill = new THREE.SpotLight(0xffffff, 0, 28, 1.2, 0.55, 1);
+    fill.layers.enableAll(); fill.target = s.target; s.castShadow = true;
+    const active = i < N_SHADOW_SPOTS ? s : fill;
+    scene.add(active); scene.add(s.target);
+    SPOTS.push({ s: active, caster: s, fill, lamp: null });
     GPU_PROF.shadowCams.add(s.shadow.camera);
   }
   GPU_PROF.shadowCams.add(sun.shadow.camera);
@@ -1160,10 +1167,20 @@ function applyQuality3(q) {
   loadUltraTextures(); NQU.uTexOn.value = NQU.uTexA.value ? 1 : 0;
   // Ultra shadows: the moon/sun map at 4x the texels over a wider box; lamp shadows at 2x, all six lamps casting
   const U = q >= 3, sm = U ? 4096 : q === 1 ? 1024 : 2048, box = U ? 80 : q === 1 ? 36 : 52;
-  if (sun.shadow.mapSize.x !== sm) { sun.shadow.mapSize.set(sm, sm); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+  // The renderer resizes its targets from mapSize on the next shadow update.
+  sun.shadow.mapSize.set(sm, sm); sun.shadow.needsUpdate = true;
   Object.assign(sun.shadow.camera, { left: -box, right: box, top: box, bottom: -box }); sun.shadow.camera.updateProjectionMatrix();
-  SPOTS.forEach((sp, i) => { const ms = U ? 2048 : q === 1 ? 512 : 1024; sp.shadow = i < (U ? N_SPOTS : q === 1 ? 1 : N_SHADOW_SPOTS); if (sp.s.shadow.mapSize.x !== ms) { sp.s.shadow.mapSize.set(ms, ms); if (sp.s.shadow.map) { sp.s.shadow.map.dispose(); sp.s.shadow.map = null; } } sp.s.shadow.needsUpdate = true; });
-  sun.castShadow = true; for (const { s, shadow } of SPOTS) s.castShadow = shadow;
+  sun.castShadow = true;
+  const count = U ? N_SPOTS : q === 1 ? 1 : N_SHADOW_SPOTS;
+  const ms = U ? 2048 : q === 1 ? 512 : 1024;
+  SPOTS.forEach((sp, i) => {
+    const active = i < count ? sp.caster : sp.fill;
+    if (sp.s !== active) {
+      scene.remove(sp.s); scene.add(active); sp.s = active; sp.lamp = null;
+    }
+    sp.caster.shadow.mapSize.set(ms, ms);
+    sp.caster.shadow.needsUpdate = true;
+  });
 }
 
 /* ---------------- shader warm-up: compile every program at load, not on first use in play ---------------- */
@@ -1184,7 +1201,10 @@ function warmShaders() {
   // single invisible instance during the warm-up: three compiles a program per InstancedMesh per pass, so a batch born or
   // regrown mid-game (the first flame, the first helmet knocked off, a crowded blast) used to stall the frame for every pass it
   // then entered. The bow's batches are built the same way by drawing it once now.
-  for (const [geo, cap] of [[MESH.box, 256], [MESH.cyl, 96], [MESH.sphere, 128], [MESH.cone, 96], [MESH.metal, 64], [MESH.ring, 48], [MODEL.jaw, 16], [MODEL.brute_helmet, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
+  // Ten refinery shells carry 31 metal fittings each. Resizing their batch
+  // at the gate invalidates the compiled passes on WebGL2. Reserve the peak
+  // during warm-up. flushList still uploads only the visible instance range.
+  for (const [geo, cap] of [[MESH.box, 256], [MESH.cyl, 192], [MESH.sphere, 128], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MODEL.jaw, 16], [MODEL.brute_helmet, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
   const showBow = GAME.showBowInTitle; GAME.showBowInTitle = true;
   // a stand-in Meshy zombie, so the textured-body program is built now and not on the first spawn
   const wz = typeof MZ !== 'undefined' && Object.keys(MZ).length ? { type: 'walker', seed: 0.5, warm: true } : null;
