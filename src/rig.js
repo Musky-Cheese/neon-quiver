@@ -242,6 +242,7 @@ function poseZombieRig(z, dt, time) {
     if (z.type === 'walker' && !z.crawl) addRot(B.neck, 0, 0, Math.sin(time * 2.1 + z.seed) * 0.08);
     if (z.type === 'brute') { addRot(B.shoulderL, 0, 0, 0.16); addRot(B.shoulderR, 0, 0, -0.16); }   // arms in closer to the body under the gear
     zLife(z, r, dt, time);
+    if (z.moveName && !dying) zStrikePose(z,B);
   }
   if (w > 0) {
     // physics-driven death pose (pins, crumples, falls) takes over from the clip

@@ -1,0 +1,116 @@
+// Strike clock drives both the root step and the pose. Contact runs after
+// pose sampling, including on simulation steps with no render.
+const STRIKES = {
+  rake:  { length: .91, step: .38, power: 1 },
+  snare: { length: 1.17, step: .42, power: .65 },
+  drive: { length: .94, step: 1.75, power: 1.2 },
+  maul:  { length: 1.46, step: .62, power: 1 },
+  hook:  { length: .96, step: .23, power: .7 }
+};
+function zEase(t,a,b) {
+  const k=clamp((t-a)/(b-a),0,1);
+  return k*k*(3-2*k);
+}
+function zClear(z,p,h){
+  const dx=p.x-z.x,dz=p.z-z.z,d=Math.hypot(dx,dz);
+  return rayWorld(z.x,h,z.z,dx,0,dz,d)===null;
+}
+function zBreak(z){
+  if(PLAYER.captor===z) PLAYER.captor=null;
+  if(!z.moveName)return;
+  z.moveName=null; z.atkCd=.65;
+  if(!z.dead) z.state='walk';
+}
+function zStrike(z,dt,p,reach){
+  if(GAME.state!=='playing')return;
+  if(zSlowK(z)<=0 || z.down>0 || z.stumble>.42){zBreak(z);return}
+  if(z.state==='walk' && z.atkCd<=0 && (!MELEE_TYPES[z.type]||z.tok||z.crawl) && (!z.crawl||z.crawlT>.82)){
+    const dx=p.x-z.x,dz=p.z-z.z,d=Math.hypot(dx,dz);
+    const charge=z.type==='runner'&&!z.crawl&&d>1.8&&z.mv>2.2;
+    if(d>(charge?3.35:reach)||Math.abs(wrapA(Math.atan2(dx,dz)-z.yaw))>.53||
+       Math.abs(p.y-z.y)>(z.crawl?.45:1.05)||!zClear(z,p,z.y+(z.crawl?.28:.87)))return;
+    // Cap overlapping commitments independently of the approach slots.
+    let active=0;
+    for(const other of ZOMBIES)if(other.moveName&&!other.dead&&other.atkT<.75){
+      if(++active>=3 || other.atkT<.14)return;
+    }
+    z.moveName=z.crawl?'hook':z.type==='brute'?'maul':charge?'drive':
+      z.type==='walker'&&(Math.floor(z.seed)+z.atkN)%3===1?'snare':'rake';
+    z.handSide=(z.atkN++%2?1:-1)*z.side;
+    z.state='attack';z.atkT=0;z.hitDone=false;z.prevHand=null;
+    z.duration=STRIKES[z.moveName].length*(.94+.12*z.holdR)*(z.fury>0?.9:1);
+    z.mvx*=.2;z.mvz*=.2;z.sp*=.2;
+    z.jaw=1;
+  }
+  if(!z.moveName)return;
+  z.atkT+=dt*zAtkK(z)/z.duration;
+  if(z.atkT>=1){zBreak(z);z.atkCd=rand(.38,.75)}
+}
+function zDrive(z,dt){
+  const t=z.atkT,u=t+dt*zAtkK(z)/z.duration;
+  const step=STRIKES[z.moveName].step*(zEase(u,.29,.61)-zEase(t,.29,.61));
+  z.x+=Math.sin(z.yaw)*step;z.z+=Math.cos(z.yaw)*step;
+}
+// Elbow -> fingertip capsule, plus previous fingertip -> fingertip sweep.
+// No render dependency. Only the unloaded-rig fallback uses a local arm proxy.
+const zPalm=V0(),zElbow=V0(),zLow=V0(),zHigh=V0();
+function zContact(z,p){
+  if(!z.moveName||z.dead||z.hitDone||z.atkT<.32||z.atkT>.76||GAME.state!=='playing')return;
+  const B=z.rig?.B,t=z.atkT;
+  zLow[0]=zHigh[0]=p.x;zLow[2]=zHigh[2]=p.z;
+  zLow[1]=p.y+.28;zHigh[1]=p.y+p.eyeH-.09;
+  for(let i=0;i<2;i++){
+    const sign=i? -z.handSide:z.handSide;
+    if(i && (z.moveName==='rake'||z.crawl))break;
+    if(B){
+      const m=(sign<0?B.elbowL:B.elbowR).matrixWorld.elements;
+      M4.pt(m,0,0,0,zElbow);M4.pt(m,0,-.405,0,zPalm);
+    }else{
+      const d=z.scale*(.48+.65*Math.sin(Math.PI*zEase(t,.31,.8)));
+      zPalm[0]=z.x+Math.sin(z.yaw)*d;zPalm[1]=z.y+(z.crawl?.25:1);zPalm[2]=z.z+Math.cos(z.yaw)*d;
+      zElbow[0]=(zPalm[0]+z.x)/2;zElbow[1]=zPalm[1];zElbow[2]=(zPalm[2]+z.z)/2;
+    }
+    const r2=(.32+.145*z.scale)**2;
+    const touch=segSegDist2(zElbow,zPalm,zLow,zHigh)<r2||
+      (!i&&z.prevHand&&segSegDist2(z.prevHand,zPalm,zLow,zHigh)<r2);
+    if(!i){z.prevHand=z.sweep;for(let j=0;j<3;j++)z.sweep[j]=zPalm[j]}
+    if(touch&&t>=.42&&zClear(z,p,clamp(zPalm[1],zLow[1],zHigh[1]))&&zClear(z,p,z.y+(z.crawl?.25:.86))){
+      z.hitDone=true;
+      const hp=p.hp;
+      p.hurt(z.T.dmg*z.dmgK*STRIKES[z.moveName].power*(z.buffT>0?1.2:1),z.x,z.z);
+      if(z.moveName==='snare'&&hp>p.hp&&!p.captor)p.captor=z;
+      return;
+    }
+  }
+}
+function zGrip(p){
+  const z=p.captor;
+  if(!z)return 1;
+  if(z.dead||!z.moveName||z.atkT>.87||zSlowK(z)<=0||p.y>z.y+.4||
+     Math.hypot(z.x-p.x,z.z-p.z)>1.55||!zClear(z,p,z.y+.9)){
+    p.captor=null;return 1;
+  }
+  return .38;
+}
+// Procedural attack clips layered over the existing lower-body step.
+function zStrikePose(z,B){
+  const t=z.atkT,name=z.moveName,s=z.handSide;
+  const w=zEase(t,0,.22)*(1-zEase(t,.69,1));
+  const snap=zEase(t,name==='snare'?.43:.35,.58),across=zEase(t,.45,.73);
+  const heavy=name==='maul',low=name==='hook',drive=name==='drive';
+  const twist=name==='rake'?s*(.53-1.02*across):0;
+  if(!low){
+    blendRot(B.spine,w,lerp(drive?.47:-.18,heavy?.88:.56,snap),twist,-twist*.32);
+    blendRot(B.neck,w,lerp(.12,-.4,snap),-.45*twist,0);
+    B.pelvis.position.y-=w*(drive?.14:heavy?.09:.05)*(1-.6*snap);
+  }
+  for(const side of [-1,1]){
+    const arm=side<0?B.shoulderL:B.shoulderR,el=side<0?B.elbowL:B.elbowR;
+    if((name==='rake'||low)&&side!==s){if(!low)blendRot(arm,w,-1+snap*1.25,0,side*.55);continue}
+    const cock=heavy?-2.88:drive?.54:low?-1.6:-1.05;
+    const end=low?-2.56:heavy?-1.78:-2.02;
+    const yaw=side*(name==='rake'?1.08-1.98*across:lerp(.44,-.27,snap));
+    blendRot(arm,w,lerp(cock,end,snap),yaw,side*.09);
+    blendRot(el,w,lerp(-1.02,-.10,snap),0,0);
+  }
+}
