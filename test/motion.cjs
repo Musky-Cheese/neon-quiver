@@ -185,11 +185,33 @@ const scenes = {
         const items = (id) => Array.from(document.querySelector(id).options, (o) => o.value);
         const breeds = items('#breed'),
           clips = items('#clip');
+        // Valid bone matrices cannot detect stray triangles spanning two body parts.
+        // Probe the rendered vertices of the two affected models in metre space.
+        const a = new NQ.THREE.Vector3(), b = new NQ.THREE.Vector3();
+        const checkMesh = (z, breed, clip) => {
+          const mesh = z.rig.mesh;
+          if (z.rig.mz?.name !== breed) throw Error('Expected the ' + breed + ' skin');
+          const { index, attributes } = mesh.geometry;
+          const points = new Float32Array(attributes.position.count * 3);
+          for (let i = 0; i < attributes.position.count; ++i) {
+            a.fromBufferAttribute(attributes.position, i);
+            mesh.applyBoneTransform(i, a).toArray(points, i * 3);
+          }
+          for (let i = 0; i < index.count; i += 3) {
+            for (let j = 0; j < 3; ++j) {
+              a.fromArray(points, index.getX(i + j) * 3);
+              b.fromArray(points, index.getX(i + ((j + 1) % 3)) * 3);
+              if (a.distanceToSquared(b) > 0.4 ** 2)
+                throw Error('Stretched triangle ' + i / 3 + ' on ' + breed + ' in ' + clip);
+            }
+          }
+        };
         for (const breed of breeds)
           for (const clip of clips) {
             lab.reset({ breed, clip, demo: 'Travel', floor: 'Grid', speed: 2, dir: 0 });
             for (let i = 0; i < 32; i++) lab.tick();
             const z = lab.getActor();
+            if (breed === 'walker' || breed === 'brute') checkMesh(z, breed, clip);
             if (z.rig.mesh.skeleton.bones.some((b) => !b.matrixWorld.elements.every(Number.isFinite)))
               throw Error('Invalid pose ' + breed + ' ' + clip);
           }
