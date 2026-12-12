@@ -14,7 +14,12 @@ function twoLink(upper, lower, parentQ, origin, goal, reach, bend) {
   const length = ikAxis.length();
   if (length < 0.00001) return;
   ikAxis.multiplyScalar(1 / length);
-  const d = clamp(length, Math.abs(a - b) + 0.015, a + b - 0.0016);
+  // Ease the final four centimetres into extension. A hard cut at the
+  // reach sphere makes knee velocity unbounded as the leg straightens.
+  const reserve = a + b - length;
+  const d = reserve < 0.044
+    ? a + b - 0.003 - 0.041 * Math.exp((reserve - 0.044) / 0.041)
+    : Math.max(length, Math.abs(a - b) + 0.015);
   // Keep the bend plane stable even when close to full extension.
   ikPole.copy(bend).addScaledVector(ikAxis, -bend.dot(ikAxis)).normalize();
   const x = (a * a + d * d - b * b) / (2 * d),
@@ -55,10 +60,21 @@ function stepTarget(z, m, r, k, dt, detail) {
   const lead = reach * speedWeight * (1 - 0.06 * m.injury - 0.03 * m.run);
   const centerX = z.x + lateral * width,
     centerZ = z.z + lateral * across;
-  const duty = m.duty;
+  const j = side < 0 ? 9 : 19;
+  // When starting from rest there was no forward heel placement. Release
+  // that first shortened stance before the hip drags the toe out of reach.
+  const trail = ((centerX - foot.anchor.x) * forward + (centerZ - foot.anchor.z) * along) / s;
+  if (foot.locked && moving && u > 0.10 && u < m.duty && !foot.early) {
+    const release = u + (0.322 - trail) / m.stride;
+    if (release < m.duty && release < u + 0.126) foot.early = Math.max(u, release);
+  }
+  const duty = foot.early ? Math.min(foot.early, m.duty) : m.duty;
+  const heelStrike = 0.091 * (1 - 0.90 * m.run) * m.energy;
+  const toeOff = (0.188 + 0.032 * m.run) * m.energy;
   let contact = u < duty;
   const first = !foot.ready;
   if (first) {
+    foot.early = 0;
     foot.yaw = z.yaw;
     foot.ready = true;
     foot.anchor.set(centerX, 0, centerZ);
@@ -84,26 +100,28 @@ function stepTarget(z, m, r, k, dt, detail) {
     const offset = moving ? (lead - u * m.stride) * s : 0;
     foot.anchor.set(centerX + forward * offset, 0, centerZ + along * offset);
     foot.anchor.y = detail ? surfaceAt(z, foot.anchor.x, foot.anchor.z) : z.y;
+    foot.early = 0;
     foot.yaw = z.yaw + m.offset * 0.5;
     foot.locked = true;
     foot.progress = 0;
   }
   if (contact && foot.locked) {
     foot.target.copy(foot.anchor);
-    foot.pitch = 0;
-    // A trailing heel rotates around the toe instead of the whole sole
-    // sliding forward. The ankle takes over the roll through toe-off.
-    const roll = zEase(u, duty - 0.092, duty) * m.energy * (1 - m.run) * 0.32;
+    const roll = zEase(u, duty - 0.12, duty) * toeOff - (1 - zEase(u, 0, 0.095)) * heelStrike;
     foot.pitch = roll;
-    if (roll > 0.01) {
-      const shift = (shoe.toe * (1 - Math.cos(roll)) + shoe.depth * Math.sin(roll)) * s;
-      foot.target.x += Math.sin(foot.yaw) * shift;
-      foot.target.z += Math.cos(foot.yaw) * shift;
-    }
+    const shift = ((roll > 0 ? shoe.toe : -shoe.heel) * (1 - Math.cos(roll)) + shoe.depth * Math.sin(roll)) * s;
+    foot.target.x += Math.sin(foot.yaw) * shift;
+    foot.target.z += Math.cos(foot.yaw) * shift;
   } else {
     foot.locked = false;
     const p = clamp(foot.progress, 0, 1);
-    const ease = lerp(p * p * (3 - 2 * p), p * p * p * (10 + p * (-15 + 6 * p)), lerp(0.9, 0.21, m.run));
+    // Preserve a rolling toe through release. The recorded shoe speed
+    // influences the interior of swing only, leaving both anchors exact.
+    const arc = Math.sin(p * Math.PI);
+    const advance = clamp(m.pose[j + 8] + 0.31 - p * 0.59, -0.16, 0.16);
+    const smooth = p * p * (3 - 2 * p);
+    const ease = lerp(smooth, p * p * p * (10 + p * (-15 + 6 * p)),
+      (0.22 + zEase(p, 0.58, 0.94) * 0.68) * (1 - m.run)) + arc * arc * advance * 0.075;
     const leadDist = moving ? ((1 - u) * m.stride + lead) * s : 0;
     const tx = centerX + forward * leadDist,
       tz = centerZ + along * leadDist;
@@ -113,7 +131,8 @@ function stepTarget(z, m, r, k, dt, detail) {
     foot.descent = Math.min(0, (h - z.y) / s) * zEase(p, 0.52, 0.96);
     const drag = (z.lame || z.side) === side ? m.injury : 0;
     const curve = drag > 0.42 ? FOOT_CYCLES.drag : FOOT_CYCLES.walk;
-    const lift = lerp(footCurve(curve, p, 1), footCurve(FOOT_CYCLES.sprint, p, 1), m.run);
+    const clearance = lerp(footCurve(curve, p, 1), footCurve(FOOT_CYCLES.sprint, p, 1), m.run);
+    const lift = 0.01 * arc + lerp(clearance, m.pose[j + 7] * (0.71 + 0.62 * m.run), 0.26 * arc);
     const pitch = lerp(footCurve(curve, p, 2), footCurve(FOOT_CYCLES.sprint, p, 2), m.run);
     const amount = Math.min(1, m.energy + 0.14);
     foot.target.set(lerp(foot.anchor.x, tx, ease), lerp(foot.anchor.y, h, ease), lerp(foot.anchor.z, tz, ease));
@@ -122,8 +141,12 @@ function stepTarget(z, m, r, k, dt, detail) {
       floor,
       foot.target.y + lift * s * amount + Math.abs(h - foot.anchor.y) * Math.sin(p * Math.PI) * 0.24,
     );
-    foot.pitch = pitch * amount + 0.32 * (1 - m.run) * (1 - zEase(p, 0, 0.22)) * m.energy;
-    const rollDistance = 0.04 * (1 - zEase(p, 0, 0.2)) * (1 - m.run) * m.energy * s;
+    const release = 1 - zEase(p, 0, 0.25), arrival = zEase(p, 0.78, 1);
+    foot.pitch = lerp(lerp(pitch * amount, m.pose[j + 6], arc * 0.37 * m.energy)
+      + toeOff * release, -heelStrike, arrival);
+    const rollDistance = s * (
+      (shoe.toe * (1 - Math.cos(toeOff)) + shoe.depth * Math.sin(toeOff)) * release -
+      (shoe.heel * (1 - Math.cos(heelStrike)) + shoe.depth * Math.sin(heelStrike)) * arrival);
     foot.target.x += Math.sin(foot.yaw) * rollDistance;
     foot.target.z += Math.cos(foot.yaw) * rollDistance;
     foot.yaw += wrapA(z.yaw + m.offset * 0.5 - foot.yaw) * Math.min(1, dt * 16);
