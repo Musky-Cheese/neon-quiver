@@ -55,7 +55,10 @@ def payload(model, asset, source=None):
 
 
 class Run:
-    def __init__(self, work):
+    def __init__(self, work, cap=CAP):
+        if not 0 < cap <= 9000:
+            raise ValueError('Expected 1 to 9000 milli-USD')
+        self.cap = cap
         self.work = work.resolve()
         self.work.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(self.work / 'private.sqlite', timeout=20, isolation_level=None)
@@ -65,10 +68,14 @@ class Run:
           name TEXT PRIMARY KEY, endpoint TEXT, estimate INTEGER, reserve INTEGER,
           state TEXT, status_url TEXT, response_url TEXT, media TEXT);
         CREATE TABLE IF NOT EXISTS rates (name TEXT PRIMARY KEY, usd_per_unit REAL);
+        CREATE TABLE IF NOT EXISTS budget (id INTEGER PRIMARY KEY, cap INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS events (
           id INTEGER PRIMARY KEY, utc TEXT DEFAULT CURRENT_TIMESTAMP, name TEXT,
           action TEXT, code TEXT, units TEXT);
         """)
+        # A resumed job cannot raise the original ceiling, even with a new CLI flag.
+        self.db.execute('INSERT OR IGNORE INTO budget VALUES (1, ?)', (cap,))
+        self.cap = min(cap, self.db.execute('SELECT cap FROM budget WHERE id=1').fetchone()[0])
 
     def reserve(self, name, model):
         endpoint, estimate, limit, _ = MODELS[model]
@@ -79,7 +86,7 @@ class Run:
                 if round(float(units)*self.rate(job)*1000,6) > booked:
                     raise SystemExit('Unexpected billing units. Check usage before any more submissions.')
             used = self.db.execute('SELECT coalesce(sum(reserve),0) FROM jobs').fetchone()[0]
-            if used + limit > CAP:
+            if used + limit > self.cap:
                 raise SystemExit('Budget blocked. No inference submitted.')
             if self.db.execute('SELECT 1 FROM jobs WHERE name=?', (name,)).fetchone():
                 raise SystemExit('Existing job. Use collect instead of resubmitting.')
@@ -209,8 +216,8 @@ class Run:
             total += cost
             print(name, state, units or 'unknown', 'units, estimated $%.3f' % cost)
         print('Estimated total $%.3f' % total)
-        print('Planned $%.3f, reserved $%.3f of $5' %
-              (sum(r[2] for r in rows)/1000, sum(r[3] for r in rows)/1000))
+        print('Planned $%.3f, reserved $%.3f of $%.3f' %
+              (sum(r[2] for r in rows)/1000, sum(r[3] for r in rows)/1000, self.cap/1000))
         return rows
 
 
@@ -223,8 +230,9 @@ if __name__ == '__main__':
     parser.add_argument('--wait', type=int, default=0, help='Maximum poll time in seconds')
     parser.add_argument('--csv', type=Path, help='Export redacted request ledger')
     parser.add_argument('--spend', action='store_true')
+    parser.add_argument('--cap-milli', type=int, default=CAP, help='Ledger maximum in thousandths of a US dollar')
     args = parser.parse_args()
-    run = Run(args.work)
+    run = Run(args.work, args.cap_milli)
     if args.action == 'pricing':
         for m in ([args.model] if args.model else MODELS):
             run.price(m)

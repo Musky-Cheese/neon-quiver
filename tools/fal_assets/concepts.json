@@ -1,5 +1,29 @@
 {
   "common": "A single isolated object for 3D reconstruction. Photorealistic studio product photograph, neutral daylight softboxes, crisp focus everywhere. A credible original industrial design from a rain-soaked East Asian port city in 2087. Well-used and abandoned, asymmetric chipped paint, oil streaks, layered service stencils and little warning labels, convincingly made from real steel, glass and rubber. Subtle cyan details and signal vermilion accents. Rich material contrast and lifelike tactile detail, restrained luminance, no bloom. Nearly orthographic long lens at slightly above eye level, three-quarter angle, front and one side visible. Center the entire object, all extremities fully visible with a small margin, filling 88 percent of the frame on a solid seamless pale neutral gray background. No humans, no scenery, no extraneous objects, no ground shadow, no watermark, no collage, no brands.",
+  "forklift": {
+    "seed": 73381,
+    "description": "Compact heavy port forklift, ochre-yellow counterweight, four worn deep tread black industrial tires, visible black drivers seat inside tubular open black roll cage. A pair of long horizontal silver fork tines held just above ground by a tall dark hydraulic lift mast on front. Near side profile showing front left wheel and whole length of both tines. Convincing grease around lifting chains."
+  },
+  "ambulance": {
+    "seed": 73382,
+    "description": "One futuristic high roof ambulance paramedic van from front left with dominant side profile. Pearly white molded cab, black panoramic recessed front windows, broad orange vermilion reflective chevron stripes, teal six-point star of life on the side, a bank of blue emergency lights integrated into roof, large inset sliding side door, heavy black grille, all four wheels. Worn but intact. No legible writing."
+  },
+  "gurney": {
+    "seed": 73383,
+    "description": "One full length modern adjustable emergency hospital bed on four hospital caster wheels, backrest raised at a shallow angle under a single off-white pillow. A half crumpled teal blue surgical sheet on the mattress, clean ivory ABS side guards with cutout handles over an exposed dark metal scissor lift undercarriage. Ivory footboard, control buttons. View diagonally from foot end, long side visible."
+  },
+  "scanner": {
+    "seed": 73384,
+    "description": "A full-sized futuristic hospital CT scanner, prominent large circular hollow opening through the center of an ivory white torus with a recessed cyan illuminated ring around opening. Tapered wide sturdy gray base, inset control pad and amber status lights. A narrow teal padded examination table emerges from the opening on a short articulated pedestal, aligned with tunnel. Slightly oblique frontal view, show the round opening and patient table clearly."
+  },
+  "chair": {
+    "seed": 73385,
+    "description": "One contemporary hospital patient wheelchair, large rear black spoked wheels with silver hand rims, teal nylon fabric seat and back stretched on a thin tubular steel frame, push handles, black armrests, metal folding footrests and small front casters. Abandoned empty, scuffed and realistically proportioned."
+  },
+  "scooter": {
+    "seed": 73386,
+    "description": "One near-future medium size electric Japanese delivery motor scooter, parked upright on center stand. Enclosed chassis, cream nacelle and fenders, red bodywork, large square vermilion insulated delivery trunk mounted over the back wheel, cracked black leather saddle, small oval headlight, two distinct rubber wheels. Camera just slightly forward of a dominant side view."
+  },
   "police": {
     "seed": 43583,
     "description": "One abandoned futuristic municipal police interceptor sedan, long low wedge-shaped four-door body, broad side profile from front left three-quarter, dominant side view. Heavy angular armored fenders over four large thick black tires with turbine hubs, cut-out wheel wells. Low smoked split windshield with an impact crack, sharp rectangular wraparound headlamps, dented front grille and black rubber bumper guard, low red-blue emergency lightbar on the roof, intact silhouette. Distressed ivory white doors over charcoal blue-black panels, bold legible dark POLICE on the white side doors, unit number 07, diagonal ochre caution stripes. Entire vehicle complete, no open doors, no mounted equipment beyond lightbar."

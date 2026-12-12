@@ -37,6 +37,13 @@ class BudgetTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, 'Unexpected billing units'):
             r.reserve('vending-trellis', 'trellis')
 
+    def test_cap_persists(self):
+        r = Run(self.runbook.work, 9000)
+        self.addCleanup(r.db.close)
+        self.assertEqual(r.cap, 5000)
+        with self.assertRaises(ValueError):
+            Run(r.work, 9001)
+
     def test_changed_price_refuses_inference(self):
         r = self.runbook
         prices = [{'endpoint_id': 'fal-ai/flux-2-pro', 'unit_price': 0.04, 'currency': 'USD'}]
