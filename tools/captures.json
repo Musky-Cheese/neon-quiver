@@ -1,0 +1,101 @@
+{
+  "shamble": {
+    "file": "Zombie_FW.bvh",
+    "frames": [
+      2870,
+      2956
+    ],
+    "source": "https://drive.google.com/uc?id=1gwHEOQkGTjtjmC74fVy37337B5rBi9tE&export=download",
+    "sha256": "de7e80f07d879e7541aa75cc7eac2e3a6318d1b116bec9376ae309e024028d12"
+  },
+  "infected": {
+    "file": "Zombie_FR.bvh",
+    "frames": [
+      525,
+      571
+    ],
+    "source": "https://drive.google.com/uc?id=18778AtTlv5KzZgA3UaZ2pDcLUNP6xQws&export=download",
+    "sha256": "543c69d4aac68b8342e236ca52efd31a14b2d1c76563e2b17904d9e6cbae251c"
+  },
+  "walk": {
+    "file": "Neutral_FW.bvh",
+    "frames": [
+      574,
+      653
+    ],
+    "source": "https://drive.google.com/uc?id=1-TqZdIJvpr-QVvAmYJREUZkuAgpAQSfd&export=download",
+    "sha256": "2f28800baa299547c42c257d1c926172542a1e69b46a3d3e6aa0aded0e9b40f6"
+  },
+  "pursue": {
+    "file": "Angry_FW.bvh",
+    "frames": [
+      3755,
+      3808
+    ],
+    "source": "https://drive.google.com/uc?id=1DSMlJpsU2yK2ClJYEiQwLnB-MDDlM_18&export=download",
+    "sha256": "8b9972926e14b73134abced127be068c9d99b6b9fd77fdbf585ae26bdd6739e4"
+  },
+  "jog": {
+    "file": "Neutral_FR.bvh",
+    "frames": [
+      499,
+      546
+    ],
+    "source": "https://drive.google.com/uc?id=1vkA3jzorKZ-8UsLGFxKur8imqhyFfnXR&export=download",
+    "sha256": "f46ca526027a3654c8939a0123413f6008906fb32125d5e885eafcaa830831cb"
+  },
+  "run": {
+    "file": "Angry_FR.bvh",
+    "frames": [
+      508,
+      544
+    ],
+    "source": "https://drive.google.com/uc?id=1qmJswFFOo43YGE4jAZiLa_XzBdFJfJ2i&export=download",
+    "sha256": "425325b030ebc78ff594304d266c5e18671da95430c3fc4e66331f3087f83721"
+  },
+  "sprint": {
+    "file": "Rushed_FR.bvh",
+    "frames": [
+      475,
+      511
+    ],
+    "source": "https://drive.google.com/uc?id=1LPQglAhuA1Zoi_A49L-3fbW7DrJx_jo-&export=download",
+    "sha256": "b39212990d4ddbaeb5c8f813f246fd8de463a409965ee5be5ea0f0dce31c888f"
+  },
+  "hurt": {
+    "file": "LimpLeft_FW.bvh",
+    "frames": [
+      5367,
+      5442
+    ],
+    "source": "https://drive.google.com/uc?id=1iE3iuUXpBAdZ_RhQ8bt2GMik6sGyE3yc&export=download",
+    "sha256": "89821601d4ec3bf15f8657bba0afc0c79f270b56fe33f2b48cbbac209bdefc1d"
+  },
+  "drag": {
+    "file": "DragLeftLeg_FW.bvh",
+    "frames": [
+      2942,
+      3026
+    ],
+    "source": "https://drive.google.com/uc?id=1-D8KGz2bh9BRgYFRvKK0DPmhb4aQNPva&export=download",
+    "sha256": "33a6b97e05e162cb3013ff9bfd626a5163795d413c68bfee8cd58bb3ee9d4610"
+  },
+  "heavy": {
+    "file": "Heavyset_FW.bvh",
+    "frames": [
+      817,
+      893
+    ],
+    "source": "https://drive.google.com/uc?id=1rMtfECrAp2EMV9hqq5LY81E-CS09lB3I&export=download",
+    "sha256": "852619771cc9155891c6b42abc1c289a6d866dbbe363674e151ff70bd5fe72af"
+  },
+  "guard": {
+    "file": "Crouched_FW.bvh",
+    "frames": [
+      1471,
+      1544
+    ],
+    "source": "https://drive.google.com/uc?id=1JI5eG43F3MiK9AnJZe77wB5iaZxM_GVt&export=download",
+    "sha256": "e4242640c94810a6c5f1df0d0d0bb78c8ffaed4bb79a7569ba3391e57a34ac8a"
+  }
+}
