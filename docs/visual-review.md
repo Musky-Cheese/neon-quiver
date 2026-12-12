@@ -40,3 +40,7 @@ I checked the final close-ups, six WebGL2 entrances under Rain Noir on Performan
 ## Acceptance limits
 
 This visual review leaves full district acceptance open. Sampled frames cannot establish input behavior, hit detection, pathfinding, accessibility, temporal stability or sustained frame rate. The two capture sets change renderer, graphics preset and lighting together, so they cannot isolate the cause of a contrast difference.
+
+## Implementation follow-up
+
+The integration team added amber inserts along both residential stair rails and two boarding ramps. It also added ties and stops at the two crane boom tips. A WebGPU Performance check in Rain Noir showed the handrails at close range, though the ramp still recedes into shadow from the far quay. A revised step aligns with the Metro carriage exit. A continuous recording and walking simulation cross the water, pass through the two doors and finish on the dry island. These changes have not had another independent sign-off.

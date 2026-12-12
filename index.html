@@ -326,9 +326,9 @@ button, select, input { font-family: var(--f); }
 
   <section id="scr-title" class="screen">
     <div class="t-main">
-      <div class="eyebrow">Sector 7 · Quarantine day 41</div>
+      <div class="eyebrow">Rebirth · Sector 7 · Quarantine day 41</div>
       <canvas id="logo" aria-label="Neon Quiver"></canvas>
-      <p class="tagline">One bow. One sealed plaza. <b>The whole infected city</b> is coming through the streets. Hold the line for as many waves as you can.</p>
+      <p class="tagline">The last train never left. The hospital has gone quiet. <b>Survive the infected</b> across twelve districts of Sector 7.</p>
       <div class="row">
         <button class="btn primary" id="playBtn" type="button">Enter the plaza</button>
       </div>
@@ -507,7 +507,7 @@ button, select, input { font-family: var(--f); }
    ?gpu=webgl forces the WebGL2 backend (tests, and checking the fallback); ?gpu=webgpu skips the probe.
    ============================================================ */
 (function () {
-  var GAME_JS = "game.js?v=084ca7310b";   // build.py: 'game.js?v=…'
+  var GAME_JS = "game.js?v=f6eb478377";   // build.py: 'game.js?v=…'
   var q = new URLSearchParams(location.search), forced = q.get('gpu');
   var B = window.NQ_BOOT = { forceWebGL: false, why: '', backend: null };   // backend: set by engine.js once the renderer is up
 
