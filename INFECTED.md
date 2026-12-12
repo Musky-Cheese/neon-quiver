@@ -1,0 +1,61 @@
+# Neon Quiver / Infected review
+
+The local zombie-overhaul branch starts at graphics-overhaul commit 74aa89a. The production entry points are index.html and game.js. Run `python -m http.server 8000` here and open [the local game](http://localhost:8000/). Rebuild from src with `python build.py`.
+
+## What changed in play
+
+Watch the walker in the first five seconds of Infected.mp4. Both arms opening signal a grab. One shoulder winding back signals a cross-body rake. Step across the runner’s line once it crouches, leave the brute’s overhead path, or jump the crawler’s reach. A grab slows movement to 38% while connected. A hit on the captor, jumping clear, breaking contact or the end of the hold releases it. The hook and bow remain usable. The last five seconds show a 45-body rush.
+
+Comparison.mp4 pairs seven seeded scenes. The plaza starts at 0 s, running tackle at 6 s, sidestep at 11 s, leg hit at 16 s, walker at 21 s, brute at 26 s and crawler at 31 s. In the sidestep scene the player finishes at 92 HP versus 76 before. In the plaza the change is larger, 69 versus 34. This warrants a wave balance review. The old back row could hit without a slot, the front row gained up to 64% extra damage from waiters, and a committed swing could turn with a dodging player. All three advantages were removed.
+
+Both videos use the actual Chrome canvas at 960×540, 24 captured frames/s, two fixed 1/48 s steps per image. They omit sound and the separate HTML HUD. The added captions and HP come from simulation traces. The harness positions the player and spawns enemies, injects controlled leg hits and fires test projectiles. These are scripted interactions, not manual runs. Seeds, timing and starting positions match between builds. Subsequent random calls and trajectories can diverge. The standalone demonstration also uses a closer field of view for recovery and special arrows.
+
+## Audit and design
+
+The base game already had per-breed acceleration, braking, turning and grip, a shared distance field, local separation, attack slots, multiple walk and run clips, hit springs, leg damage, crawling, wall pins, corpse physics and elemental effects. The seven breeds share a retargeted skeleton with a procedural fallback. The renderer already pools rigs, caches bone uploads and lowers pose frequency in the distance. The audit found that repeated starts reset looping clips together, climbers could rise away from the wall, and melee checked a single distance threshold at a fixed time. The recordings confirmed tracking through sidesteps and the same basic arm movement on different attackers.
+
+- **Combat** in src/strikes.js uses five timed procedural variations on the shared attack clips. A smooth forward step runs through the existing collision solver. After posing, the elbow-to-fingertip segment and leading hand sweep test against a vertical player capsule during the active window. Two world rays reject cover. A per-swing latch prevents repeat damage. A frontal gate, lock on commitment, interrupt window, recovery, approach slots and up to three overlapping windups limit pressure. Cryo and stun can cancel commitments. A simpler proxy works when the rig fails to load.
+- **Movement** in src/stride.js and src/rig.js blends seeded loop starts, uneven strides, lateral lean, delayed shoulder and head reactions, side-specific limps, a knee collapse and rise, and bounded terrain response over the authored clips. It samples the previous foot location within 12 m. Walkers and runners stalled at low obstacles can lift onto a clear top up to 1.46 m higher. The climber approaches a wall face, scales it, perches and launches on a fixed ballistic course. Its descending body capsule checks contact. The spitter commits to an aim point and acid stops at world geometry. The screamer retains its pack buff and uses contact melee. The Warden retains its drop, roar, summons and area slam, with a cover check.
+- **Perception** in src/instinct.js records sight and investigates bow releases, arrow impacts, explosions and nearby sightings. A brief lateral search gives way to the shared pursuit field so lost enemies can still finish a wave. The field remains a player-directed fallback. Hearing uses distance and individual sensitivity. Local avoidance includes burning patches. Runner groups choose complementary lanes. Steering reuses results beyond 24 m, distant sight updates slow down, and walkers behind the camera beyond 12 m get half-rate poses. Close attacks retain simulation-rate poses.
+- **Encounters** keep the wave count, boss schedule, mutators and existing spawn point selection. A spawn-time sample considers HP, arrows, recent damage, nearby enemies and commitments, shots over time, speed, district, wave and elapsed time since a peak. Pressure triggers a short respite with longer intervals and fewer runners. The director never adds a catch-up wave or increases damage.
+- **Districts** reuse existing meshes. Industrial clothing appears in the yard, docks, refinery and freight line. Market vendors and runners, heavy industrial encounters, more lateral approaches in the Warrens, flooded Metro crawlers and crouched sleepers in the gardens and freight line change encounters. The suburbs favor civilians and the plaza keeps the mixed population. Sleepers wake from nearby sound, proximity, injury or a timeout. This is a walker variant. No new enemy class, purchased model, external animation pack or paid service was used.
+
+## Verification
+
+Chrome ran 42 checks each on WebGPU and WebGL2. All passed. Coverage includes contact, locked yaw, dodge, interruption, jumping, wall blocking, a narrow corridor, a 1.1 m mantle, recovery, climbing and pouncing, acid cover, perception, dormancy, director relief, standard ammo and all six active special arrows, first-wave budget, intermission, Warden arrival and kill. The obstacle tests add temporary collision boxes in the test browser. The boss test advances wave five and applies a test kill. It does not play an entire campaign.
+
+All ten district reference points shared a connected component on the static navigation mask. Stable geometry and ad transform hashes matched between the two WebGPU builds, with 14 signs registered. The live pursuit field is intentionally bounded to 135 m. No ad requests went outside the local harness. No external campaign delivery, long-session progression, every street crossing, or manual input device was validated.
+
+With Chrome, Node and Playwright available, run these commands from this directory. The harness serves files through local Playwright routing. The check mode exposes test helpers only in the intercepted browser response.
+
+```sh
+node test/infected.cjs ../verify-gpu webgpu 2 check
+node test/infected.cjs ../verify-gl webgl 2 check
+node test/infected.cjs ../capture webgpu 2 all
+node test/infected.cjs ../details webgpu 2 showcase
+node test/infected.cjs ../timing webgpu 2 bench
+```
+
+Set ORIGINAL to a checkout of 74aa89a for the comparison capture or benchmark. It supplies the previous index.html and game.js against the unchanged shared assets. Use separate output folders. Raw trace rows contain frame index, player HP, then one array per enemy containing breed, state, attack name, normalized attack time, x, z and hit latch. Older builds set that latch even on misses.
+
+## Performance
+
+The isolated WebGPU run used Chrome 158.0.8127.108, High, 960×540, fixed resolution and rain. Chrome reported AMD for WebGPU and a Radeon RX 7900 GRE via ANGLE for WebGL2. This does not establish performance on a Ryzen 5 5600X and RTX 3060. Each seeded plaza stress scene placed approximately one runner per three walkers on a spiral around the player. Some actors were offscreen. The 50–200 cases exceed the usual 48-enemy wave cap. Each sample included one simulation step, rendering and a wait for GPU completion. Thirty frames warmed each case before 150 measurements.
+
+| Active | Before mean / p95 ms | New mean / p95 ms | New FPS equivalent | New step ms | Chrome CPU % | GPU world ms | JS heap MiB |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 25 | 12.87 / 16.4 | 12.90 / 17.3 | 77.5 | 0.46 | 112.3 | 3.25 | 406 |
+| 50 | 12.87 / 15.5 | 13.36 / 16.4 | 74.9 | 0.62 | 96.8 | 3.56 | 417 |
+| 100 | 15.06 / 18.9 | 15.40 / 19.3 | 64.9 | 0.96 | 93.4 | 4.13 | 423 |
+| 200 | 18.98 / 24.0 | 19.86 / 24.4 | 50.4 | 1.85 | 92.0 | 4.97 | 465 |
+
+FPS equivalent is 1000 divided by mean frame time. This is a throughput test without display pacing. Only the 50-body case met 16.67 ms at p95 in this short isolated run. None of the 600 measured new frames exceeded 33.33 ms. The slowest took 29.9 ms. The added simulation cost was 0.42 ms per step at 200, and total mean frame time increased about 4.6%. The game still spends much more time outside the simulation step than inside it.
+
+Horde.csv labels the sequential benchmark-only runs soloBefore and soloAfter. The earlier original and after rows followed the recording runs while compatibility tests were also running. Those means reached 20.82 and 22.27 ms respectively at 200. Measurements.json includes both sets of individual times, pass accumulators, checks and recording traces. Chrome CPU uses aggregate process CPU seconds divided by elapsed seconds, with one logical CPU equal to 100%. Heap is a browser estimate at the end of each test. It excludes VRAM and native allocations. The GPU column uses asynchronous timestamp samples for the world pass and may include warmup. Windows GPU utilization counters were unavailable, so whole-device GPU utilization is unknown. WebGL2 was tested for functionality only.
+
+## Remaining work
+
+1. Play longer runs on the target PC, capture actual presentation intervals, GPU utilization and memory, and profile multi-pass skinning at 1080p. Compare more seeds before retuning the director or attack slots.
+2. The rig uses damped reaction springs and a timed collapse. It lacks a constrained rigid-body ragdoll. Knee compensation approximates contact without full foot locking. The runner can dip below the first-person view during the closest part of a tackle. A dedicated planted root-motion clip and hand targets would help.
+3. Validate individual car shapes and high ledges across the city. The mantle uses collision tops and clearance checks, with no authored handholds. Narrow furniture, crowds, raised platforms and changes of elevation can still cause sliding or clipping. The existing stall relocation remains the last resort.
+4. Expand sensory tests to irregular cover. The search uses one local detour and can revert to the shared field when occluded. Dedicated feints, additional enemy meshes and a separate new breed remain future options. The current priority was improving the seven existing breeds.
