@@ -1,0 +1,550 @@
+{
+  "run": {
+    "api": "webgl2",
+    "device": "ANGLE (AMD, AMD Radeon RX 7900 GRE (0x0000744C) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "warm": {
+      "programs": 83,
+      "ms": 67894
+    },
+    "quality": 2,
+    "look": "neon",
+    "boxes": 3173,
+    "walk": 24228,
+    "ads": 17,
+    "browser": "158.0.8127.108",
+    "width": 1280,
+    "height": 720,
+    "ready": 180896,
+    "bytes": 59079395,
+    "errors": []
+  },
+  "routes": {
+    "station": {
+      "complete": true,
+      "final": [
+        -4.755299437044785,
+        -153.53221078131503,
+        0.44
+      ],
+      "peak": 0.44,
+      "tick": 1655
+    },
+    "overpass": {
+      "complete": true,
+      "final": [
+        -15.25,
+        -188.83999999999997,
+        0.4897222222222226
+      ],
+      "peak": 5.4,
+      "tick": 1037
+    },
+    "warrens": {
+      "complete": true,
+      "final": [
+        -108.83965585607473,
+        6.81736580421932,
+        6.6
+      ],
+      "peak": 6.6,
+      "tick": 978
+    },
+    "market": {
+      "complete": true,
+      "final": [
+        159.50267617536227,
+        2.9920751359591207,
+        0
+      ],
+      "peak": 0,
+      "tick": 1133
+    },
+    "port": {
+      "complete": true,
+      "final": [
+        239.4743978088072,
+        8.947076448387398e-08,
+        0.36
+      ],
+      "peak": 0.36,
+      "tick": 1272
+    },
+    "ship": {
+      "complete": true,
+      "final": [
+        217.53559544629755,
+        -34.00001679964255,
+        0
+      ],
+      "peak": 0.36,
+      "tick": 990
+    },
+    "nexus": {
+      "complete": true,
+      "final": [
+        -55.51274500874263,
+        115.99999912047203,
+        0
+      ],
+      "peak": 0,
+      "tick": 2146
+    },
+    "hospital": {
+      "complete": true,
+      "final": [
+        -110.36307605366444,
+        132.3378092525268,
+        12.600000000000001
+      ],
+      "peak": 12.600000000000001,
+      "tick": 870
+    },
+    "bridge": {
+      "complete": true,
+      "final": [
+        -108.98255213379184,
+        11.482621771475381,
+        6.6
+      ],
+      "peak": 6.6,
+      "tick": 256
+    },
+    "theatre": {
+      "complete": true,
+      "final": [
+        -119.51509849349124,
+        108.98787300846638,
+        4.2
+      ],
+      "peak": 4.2,
+      "tick": 211
+    },
+    "research": {
+      "complete": true,
+      "final": [
+        -103.9977680954331,
+        123.49251844455748,
+        8.4
+      ],
+      "peak": 8.4,
+      "tick": 677
+    },
+    "suburbs": {
+      "complete": true,
+      "final": [
+        3.548276496150907e-19,
+        174.47499999999354,
+        0
+      ],
+      "peak": 0.38,
+      "tick": 998
+    },
+    "metro": {
+      "complete": true,
+      "final": [
+        -90.00303836867806,
+        -68.4961814302499,
+        0
+      ],
+      "peak": 0,
+      "tick": 919
+    },
+    "metroCar": {
+      "complete": true,
+      "final": [
+        -107.53188691355813,
+        -97.74863665075642,
+        0.44
+      ],
+      "peak": 0.44,
+      "tick": 384
+    },
+    "garden": {
+      "complete": true,
+      "final": [
+        2.718369212175e-18,
+        187.49999999999838,
+        0
+      ],
+      "peak": 0,
+      "tick": 305
+    },
+    "freight": {
+      "complete": true,
+      "final": [
+        153.47499999999863,
+        -98,
+        0
+      ],
+      "peak": 0,
+      "tick": 1398
+    },
+    "refinery": {
+      "complete": true,
+      "final": [
+        109.51092439882483,
+        115.94424179375932,
+        0
+      ],
+      "peak": 0,
+      "tick": 815
+    },
+    "spawn": {
+      "complete": true,
+      "final": [
+        0,
+        6.499999998180299,
+        0
+      ],
+      "peak": 0,
+      "tick": 105
+    },
+    "northAvenue": {
+      "complete": true,
+      "final": [
+        0,
+        -64.50000000000092,
+        0
+      ],
+      "peak": 0,
+      "tick": 505
+    },
+    "westAvenue": {
+      "complete": true,
+      "final": [
+        -76.47500000000142,
+        -2.7284368787172733e-17,
+        0
+      ],
+      "peak": 0,
+      "tick": 678
+    },
+    "southAvenue": {
+      "complete": true,
+      "final": [
+        -1.7485565394014842e-17,
+        91.50000000000195,
+        0
+      ],
+      "peak": 0,
+      "tick": 865
+    },
+    "eastAvenue": {
+      "complete": true,
+      "final": [
+        77.52500000000134,
+        -2.447618303685705e-17,
+        0
+      ],
+      "peak": 0,
+      "tick": 652
+    },
+    "metroYard": {
+      "complete": true,
+      "final": [
+        -25.47499999999826,
+        -96,
+        0
+      ],
+      "peak": 0,
+      "tick": 892
+    },
+    "yardFreight": {
+      "complete": true,
+      "final": [
+        62.50000000000103,
+        -97,
+        0
+      ],
+      "peak": 0,
+      "tick": 545
+    },
+    "freightPort": {
+      "complete": true,
+      "final": [
+        201.99990672325293,
+        -28.487738894559953,
+        0
+      ],
+      "peak": 0,
+      "tick": 1588
+    },
+    "portRefinery": {
+      "complete": true,
+      "final": [
+        208,
+        88.52500000000201,
+        0
+      ],
+      "peak": 0,
+      "tick": 892
+    },
+    "cottage": {
+      "complete": true,
+      "final": [
+        -40,
+        103.52499999999989,
+        0
+      ],
+      "peak": 0,
+      "tick": 158
+    }
+  },
+  "checks": {
+    "pursuit": {
+      "ok": true,
+      "stats": {
+        "nexus": {
+          "connected": true,
+          "highest": 4.2,
+          "min": 1.21,
+          "sec": 8.8,
+          "damage": 6.5,
+          "relocations": 0
+        },
+        "wards": {
+          "connected": true,
+          "highest": 8.4,
+          "min": 1.16,
+          "sec": 13.85,
+          "damage": 6.5,
+          "relocations": 0
+        },
+        "roof": {
+          "connected": true,
+          "highest": 12.6,
+          "min": 1.27,
+          "sec": 23.88,
+          "damage": 10,
+          "relocations": 0
+        },
+        "warrens": {
+          "connected": true,
+          "highest": 3.3,
+          "min": 1.25,
+          "sec": 6.58,
+          "damage": 6.5,
+          "relocations": 0
+        },
+        "bridge": {
+          "connected": true,
+          "highest": 6.6,
+          "min": 1.21,
+          "sec": 19.58,
+          "damage": 6.5,
+          "relocations": 0
+        }
+      }
+    },
+    "movement": {
+      "ok": true,
+      "walk": 5.040000551698391,
+      "sprint": 7.812000855132524,
+      "duck": 0.9993196221632034,
+      "outside": {
+        "rise": 1.0344444444444447,
+        "drift": 4.668265773943858e-12,
+        "grounded": true
+      },
+      "train": {
+        "rise": 0.07899999761581394,
+        "drift": 0,
+        "grounded": true
+      },
+      "anchor": 32.718802154659436,
+      "phases": [
+        "fly",
+        "reel",
+        "idle"
+      ],
+      "travelled": 35.21488303127658
+    },
+    "supplies": {
+      "ok": true,
+      "sites": 34,
+      "terminals": 11,
+      "failed": [],
+      "streetSlots": 16,
+      "unplaced": []
+    },
+    "arrows": {
+      "ok": true,
+      "results": {
+        "standard": {
+          "ok": true,
+          "fired": 0,
+          "a": 52,
+          "b": 0,
+          "count": 1,
+          "arc": false,
+          "chill": 0,
+          "mark": 0
+        },
+        "blast": {
+          "ok": true,
+          "fired": 2,
+          "a": 193.04431526933521,
+          "b": 107.34460605974266,
+          "count": 1,
+          "arc": false,
+          "chill": 0,
+          "mark": 0
+        },
+        "piercer": {
+          "ok": true,
+          "fired": 3,
+          "a": 65,
+          "b": 65,
+          "count": 1,
+          "arc": false,
+          "chill": 0,
+          "mark": 0
+        },
+        "cryo": {
+          "ok": true,
+          "fired": 4,
+          "a": 26,
+          "b": 0,
+          "count": 1,
+          "arc": false,
+          "chill": 1.7166666666666677,
+          "mark": 0
+        },
+        "splitter": {
+          "ok": true,
+          "fired": 6,
+          "a": 85.80000000000007,
+          "b": 0,
+          "count": 3,
+          "arc": false,
+          "chill": 0,
+          "mark": 0
+        },
+        "shock": {
+          "ok": true,
+          "fired": 7,
+          "a": 41.60000000000002,
+          "b": 18.720000000000027,
+          "count": 1,
+          "arc": true,
+          "chill": 0,
+          "mark": 0
+        },
+        "tracer": {
+          "ok": true,
+          "fired": 8,
+          "a": 31.19999999999999,
+          "b": 0,
+          "count": 1,
+          "arc": false,
+          "chill": 0,
+          "mark": 3.7166666666666677
+        }
+      }
+    },
+    "objectives": {
+      "ok": true,
+      "results": {
+        "uplink": {
+          "ok": true,
+          "walkable": true,
+          "earned": 58,
+          "district": "nexus",
+          "position": [
+            -106.75,
+            62.75
+          ],
+          "progress": 20.000000000000146,
+          "dead": false,
+          "player": [
+            -106.75,
+            0,
+            62.75
+          ]
+        },
+        "drop": {
+          "ok": true,
+          "walkable": true,
+          "earned": 53,
+          "district": "nexus",
+          "position": [
+            -70.75,
+            83.75
+          ],
+          "progress": 4.016666666666658,
+          "dead": false,
+          "player": [
+            -70.75,
+            0,
+            83.75
+          ]
+        },
+        "bounty": {
+          "ok": true,
+          "walkable": true,
+          "earned": 102,
+          "district": "nexus",
+          "position": [
+            -64.74884083609987,
+            95.74813157169443
+          ],
+          "dead": false,
+          "player": [
+            -104,
+            0,
+            96
+          ]
+        },
+        "nest": {
+          "ok": true,
+          "walkable": true,
+          "earned": 68,
+          "district": "nexus",
+          "position": [
+            -127.75,
+            65.75
+          ],
+          "dead": false,
+          "player": [
+            -127.75,
+            0,
+            69.75
+          ]
+        }
+      }
+    },
+    "waves": {
+      "ok": true,
+      "steps": 26904,
+      "seconds": 448.4,
+      "cleared": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "types": [
+        "walker",
+        "runner",
+        "brute",
+        "boss"
+      ],
+      "landed": true,
+      "damage": true,
+      "kills": 110,
+      "peak": 9,
+      "score": 34597,
+      "remainingHP": 100
+    },
+    "minimap": {
+      "ok": true,
+      "markers": 22,
+      "missing": [],
+      "upper": {
+        "nexus": 2392,
+        "warrens": 1286
+      }
+    }
+  }
+}

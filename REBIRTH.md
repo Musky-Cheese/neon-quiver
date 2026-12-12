@@ -1,5 +1,59 @@
 # Neon Quiver · Rebirth
 
+## Review guide
+
+Run `python tools/review.py` from the root of the checked-out branch, then open [Full Neon](http://127.0.0.1:59827/?look=neon) or [Rain Noir](http://127.0.0.1:59827/?look=noir). The preview listens only on loopback and serves the built game and its static dependencies. Keep generation journals and .git outside the web surface. A regular checkout already contains the compiled game. To regenerate it, run `python build.py` followed by `node --check game.js`.
+
+| Destination | Route from the plaza |
+|---|---|
+| Rail Yard and Central | Take the north road, use a green lane, cross the freight tracks and follow yellow boarding guides. Two crossings reach the rear depot. One is a stalled escalator. |
+| The Warrens | Turn west. Ascend a lit stair to a flat, climb the second flight and cross the bridge. The southern exit leads to emergency admissions. |
+| Night Market and Port Seven | Take the east road. Walk the north counter row for food, pass customs and follow the apron. The two gangways connect to the ship’s near deck and crew passage. |
+| Flooded Metro and Freight Line | From the yard go west to the flooded station or east along the tracks to the port. Enter the open east-side train opposite the striped steps. |
+| Suburbs and Gardens | Travel south, enter the lit cottage on the west cross street or follow the main avenue through the torii. |
+| Refinery | Take the east access road from the suburbs or cross the south gate from the port. |
+| Nexus Biomedical Complex | Travel south from the Warrens or west from the suburbs. Walk through admissions, follow either stairwell through surgery and quarantine and climb the rear flight for the helipad. |
+
+### Maps, evidence and open issues
+
+[Original city](docs/city-before.svg) · [Rebirth city](docs/city-rebirth.svg) · [Central](docs/central-station.svg) · [Warrens](docs/warrens.svg) · [Nexus](docs/nexus.svg)
+
+[Visual review](docs/visual-review.md) · [Gameplay checks](docs/gameplay.md) · [Benchmark results](docs/benchmarks.md) · [Asset production and rights](docs/rebirth-production.md) · [Generation log](docs/rebirth-costs.csv)
+
+The rail footprint grew from 1,391 connected ground cells in the old yard to 4,512 in the combined yard and Central, about 3.24×. This uses the same 1.5 m navigation cell size, with the original yard rectangle x ±32, z −138 to −74 and new extension x ±60, z −215 to −138. It measures coarse ground coverage. Neither the upper crossing nor the extra walking area in narrow cars contributes its full area to this figure.
+
+### Integration record
+
+1. Archived the baseline separately, audited district views, established module boundaries and prepared the plans below. The baseline is the repository revision. No additional user screenshots accompanied this brief.
+2. Assigned rail, tenements and commerce geometry to separate authors. The integration lead owned the campus, shared rendering, asset pipeline, collision, audio and production bundle. Work used separate files in a shared integration checkout, so intermediate commits depend on the later registration and build.
+3. Added six static props, compacted the city geometry, introduced a tower kit and varied window lighting. Replaced placeholder businesses and opened cross-platform and ship routes. The old transit routes keep their original relationships to the plaza.
+4. Added local 0.5 m navigation fields at the Warrens, Central and Nexus. They support multiple heights in a cell and link reachable neighbors. The global field continues to govern the rest of the city. The minimap draws upper-level overlays. Height checks prevent interaction through stacked floors. Upper decks, bridges and roofs have simplified solid proxies.
+5. Added localized synthesized station chimes, pipe resonance, shop sounds, ferry and medical cues on the existing ambience bus. Retained original weather, water drag, destructible refinery hazards, combat, objectives, rigs, advertising inventory and upgrade paths. Reworked the vacant campaign art, light spill, fabric and wet metal.
+6. Tested isolated geometry, continuous walking, elevated pursuit, graphics and wave progression. The independent reviewer returned three critiques. The last one led to illuminated rail inserts, ship ramp markings and structural stops on the crane runways. The elevated railway already ends inside the customs block. The Metro return test exposed a missing step at the second door. A live startup test exposed a bin obstructing the spawn lane and a shadow resource issue during rapid preset changes.
+7. Rebuilt the shipped files from the source list in build.py. The local gallery, movie files, raw generation archive and independent original checkout are separate from the branch to keep the web download small.
+
+### Scope of review
+
+The district gate remains open. Central, the Warrens, Night Market, Port Seven and Nexus received the largest rebuilds. Other districts received targeted changes. Skyline windows simulate interior depth. Many buildings, ship bridge floors, maintenance ladders and crane cabs are scenery. The hospital's research gallery occupies the third floor because the simulation still uses y = 0 as its base. There is no subterranean research level. Upper floors use some shared equipment and room modules. Only selected cottages and rail cars are enterable. Traffic is stationary. The static boarding ramps bridge the gap between deck and pier. The game does not simulate operating commercial machinery.
+
+The independent critic still found repetitive suburban facades, sparse outer clinical galleries and long freight walls. Unattended tests cannot establish every collision, enemy path, ambient mix, progression balance or subjective visual target. The shots and uninterrupted walks use normal game camera geometry with scripted inputs. They are not recordings of a human playthrough. The gallery separates matched comparisons from new spaces and shows an earlier low-preset Rain Noir pass. The early walks predate the last trim and lighting touches. Use the local preview for final lighting, HUD, audio and interactive behavior.
+
+### Reproduction
+
+Use Node.js with Playwright and Chrome available to the shell. No API key is required. The individual suites write machine-readable traces in the output directories.
+
+```sh
+node test/central.cjs
+node test/warrens.cjs
+node test/commerce.cjs
+node test/rebirth.cjs ../stills webgpu capture
+node test/rebirth.cjs ../checks-gpu webgpu test test/rebirth-suite.cjs
+node test/rebirth.cjs ../checks-gl webgl test test/rebirth-suite.cjs
+node test/rebirth-preview.cjs ../live
+```
+
+The live test requires the preview server. For GPU profiling set PROFILE to 1 before launching the test process. Set ORIGINAL to an extracted baseline path for the old world. Select cameras by appending their names to capture. For films, set RECORD to an empty output directory and use test/rebirth-routes.cjs or test/rebirth-films.cjs in place of the suite. The walking method follows generated key inputs at 72 simulation steps per second and captures each third frame. Encode the JPEG sequences at 24 fps. No audio or separate HUD is composited into the films.
+
 ## Design and integration plan
 
 Preserve production at `1bb4ff1`. Build in `neon-quiver-rebirth`. One metre per world unit, Y up, north along negative Z. Camera height and FOV stay at gameplay defaults. Keep the existing infected, progression and renderer. Design for recognizable silhouettes under Full Neon and Rain Noir. Reserve luminous accents for actual emitters, split saturated reflections with dark negative space, give each street a landmark above the close detail.
