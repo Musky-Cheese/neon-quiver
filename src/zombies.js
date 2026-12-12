@@ -280,7 +280,7 @@ function updateZombies(dt, time) {
       continue;
     }
     // the specials keep their distance on purpose, so time spent in their own range counts as progress
-    if (z.type === 'spitter') { updateSpitter(z, dt, P); const d = Math.hypot(P.x - z.x, P.z - z.z); zStallCheck(z, dt, d, d <= 18); continue; }
+    if (z.type === 'spitter') { updateSpitter(z, dt, P); const d = Math.hypot(P.x - z.x, P.z - z.z); zStallCheck(z, dt, d, z.los && d <= 18); continue; }
     if (z.type === 'screamer') { updateScreamer(z, dt, P); const d = Math.hypot(P.x - z.x, P.z - z.z); zStallCheck(z, dt, d, d <= 8); continue; }
     if (z.type === 'climber') { updateClimber(z, dt, P); { const d = Math.hypot(P.x - z.x, P.z - z.z); zStallCheck(z, dt, d, z.climbState !== 'ground' || (z.los && d < 10)); } continue; }
     if (z.state === 'drop') { // boss falls from the sky
@@ -632,7 +632,7 @@ function hasLineOfSight(z, P) {
 }
 const ZPROJ = [];
 function spitAt(z, P) {
-  const ox = z.x, oy = 1.35 * z.scale, oz = z.z;
+  const ox = z.x, oy = z.y + 1.35 * z.scale, oz = z.z;
   const dx = P.x - ox, dz = P.z - oz, dist = Math.hypot(dx, dz) || 1e-3, spd = 13, t = dist / spd;
   const vx = dx / t, vz = dz / t, vy = ((P.y || 0) + 1.1 - oy) / t + 0.5 * 9.5 * t;
   ZPROJ.push({ x: ox, y: oy, z: oz, vx, vy, vz, t: 0, life: 3, dmg: 9 * (1 + Math.max(0, GAME.wave - 1) * 0.02) });
@@ -644,8 +644,14 @@ function updateZProj(dt) {
     const a = ZPROJ[i]; a.t += dt; a.vy -= 9.5 * dt;
     const nx = a.x + a.vx * dt, ny = a.y + a.vy * dt, nz = a.z + a.vz * dt;
     if (Math.random() < dt * 40) emit(lerp(a.x, nx, 0.5), lerp(a.y, ny, 0.5), lerp(a.z, nz, 0.5), rand(-0.2, 0.2), rand(-0.1, 0.1), rand(-0.2, 0.2), 0.3, [0.4, 0.9, 0.15], 0.05, 1, 2, 0.1);
-    let hit = false;
-    if (GAME.state === 'playing' && !PLAYER.dead) { const pd = Math.hypot(nx - PLAYER.x, ny - ((PLAYER.y || 0) + 1.1), nz - PLAYER.z); if (pd < 0.9) { PLAYER.hurt(a.dmg, a.x, a.z); hit = true; } }
+    const stepLen = Math.hypot(a.vx,a.vy,a.vz)*dt;
+    let hit = rayWorld(a.x,a.y,a.z,a.vx,a.vy,a.vz,stepLen)!==null;
+    if (!hit && GAME.state === 'playing' && !PLAYER.dead) {
+      const h = clamp(ny,PLAYER.y+.29,PLAYER.y+PLAYER.eyeH-.11);
+      if (Math.hypot(nx-PLAYER.x,ny-h,nz-PLAYER.z)<.44 && zClear(a,PLAYER,h)) {
+        PLAYER.hurt(a.dmg,a.x,a.z); hit=true;
+      }
+    }
     if (!hit && ny <= 0.05) hit = true;
     if (!hit && a.t > a.life) hit = true;
     if (hit) {
@@ -660,16 +666,18 @@ function drawZProj() { for (const a of ZPROJ) drawItem(MESH.sphere, M4.trs(poolM
 function updateSpitter(z, dt, P) {
   const dx = P.x - z.x, dz = P.z - z.z, dist = Math.hypot(dx, dz) || 1e-3;
   let hold = false, spdK = 1;
-  if (dist < 8) { _rt[0] = z.x - dx; _rt[1] = z.z - dz; } else if (dist <= 16) { hold = true; _rt[0] = P.x; _rt[1] = P.z; } else spdK = zRoute(z, dt, P, dist, 1.6, false);
+  if (dist<=18 && (z.losT-=dt)<=0) { z.losT=.21; z.los=hasLineOfSight(z,P); }
+  if (dist<=18 && !z.los) spdK=zRoute(z,dt,P,dist,1.6,false);
+  else if (dist < 8) { _rt[0] = z.x - dx; _rt[1] = z.z - dz; } else if (dist <= 16) { hold = true; _rt[0] = P.x; _rt[1] = P.z; } else spdK = zRoute(z, dt, P, dist, 1.6, false);
   const spd = z.speed * zSlowK(z) * (z.wade || 1) * (1 - z.flinch * 0.6) * (hold ? 0.12 : 1) * spdK;
   // inside its engagement band it keeps its aim on the player, backing off or edging in without turning away
   zLocomote(z, dt, _rt[0], _rt[1], spd, dist >= 6 && dist <= 18 ? P : null, 2.2);
   z.phase += dt * 5.2 * (z.mv > 0.1 ? 1 : 0.2);
   z.spitCd -= dt;
-  if (z.state === 'walk' && dist >= 6 && dist <= 18 && z.spitCd <= 0 && GAME.state === 'playing' && hasLineOfSight(z, P)) { z.state = 'attack'; z.atkT = 0; z.hitDone = false; }
+  if (z.state === 'walk' && dist >= 6 && dist <= 18 && z.spitCd <= 0 && GAME.state === 'playing' && hasLineOfSight(z, P)) { z.spitAim={x:P.x,y:P.y,z:P.z}; z.state = 'attack'; z.atkT = 0; z.hitDone = false; }
   if (z.state === 'attack') {
     z.atkT += dt / 1.1 * zAtkK(z);
-    if (!z.hitDone && z.atkT > 0.5) { z.hitDone = true; spitAt(z, P); z.spitCd = rand(2.6, 4.2); }
+    if (!z.hitDone && z.atkT > 0.5) { z.hitDone = true; spitAt(z, z.spitAim); z.spitCd = rand(2.6, 4.2); }
     if (z.atkT >= 1) z.state = 'walk';
   }
   z.groan -= dt; if (z.groan <= 0 && groanCd <= 0 && dist < 38) { z.groan = rand(4, 9); groanCd = 0.6; AUD.groan(PLAYER.at(z.x, z.z), clamp(0.14 - dist / 300, 0.03, 0.14), 1.05); z.jaw = 1; }
@@ -719,14 +727,22 @@ function updateClimber(z, dt, P) {
     z.climbCd -= dt;
     if (!z.moveName && z.climbCd <= 0 && dist > 7 && dist < 26) {
       const wall = findClimbWall(z);
-      if (wall) { z.climbState = 'climb'; z.climbT = 0; z.sp = z.mvx = z.mvz = 0; z.climbFrom = z.y; z.climbTo = Math.min(wall.y1 - 0.4, 6); AUD.groan(PLAYER.at(z.x, z.z), 0.12, 1.3); }
+      if (wall && zSlowK(z)>0) {
+        z.lipX=clamp(z.x,wall.x0,wall.x1); z.lipZ=clamp(z.z,wall.z0,wall.z1);
+        z.climbState = 'climb'; z.climbT = 0; z.sp = z.mvx = z.mvz = 0; z.climbFrom = z.y; z.climbTo = Math.min(wall.y1 - 0.4, 6); AUD.groan(PLAYER.at(z.x, z.z), 0.12, 1.3); }
       else z.climbCd = rand(2, 4);
     }
     zStrike(z, dt, P, reach);
     z.atkCd -= dt;
   } else if (z.climbState === 'climb') {
     z.climbT += dt * zAtkK(z); const k = Math.min(1, z.climbT / 1.1);   // stunned or frozen: it hangs on the wall
-    z.y = lerp(z.climbFrom, z.climbTo, easeOut(k)); z.state = 'walk';
+    const ax=z.lipX-z.x, az=z.lipZ-z.z, gap=Math.hypot(ax,az)||1;
+    const advance=Math.min(Math.max(0,gap-.34),dt*7*zAtkK(z));
+    z.x+=ax/gap*advance;z.z+=az/gap*advance;pushOutCircle(z,.31*z.scale);
+    const turn=dt*8*zAtkK(z);
+    z.yaw+=clamp(wrapA(Math.atan2(ax,az)-z.yaw),-turn,turn);
+    if(k>.36&&gap>.7){z.climbState='ground';z.climbCd=3;return}
+    z.y = lerp(z.climbFrom, z.climbTo, easeOut(clamp((k-.28)/.72,0,1))); z.state = 'walk';
     if (k >= 1) { z.climbState = 'perch'; z.perchT = 0; }
   } else if (z.climbState === 'perch') {
     const ck = zAtkK(z); z.perchT += dt * ck;
@@ -734,7 +750,9 @@ function updateClimber(z, dt, P) {
     if (z.perchT > 0.7) {
       const dx = P.x - z.x, dz = P.z - z.z, d = Math.hypot(dx, dz) || 1;
       z.climbState = 'pounce'; z.pounceT = 0;
-      const spd = Math.min(d / 0.9, 14);
+      z.pounceHit=false;
+      const flight=(3.5+Math.sqrt(12.25+32*Math.max(0,z.y-P.y)))/16;
+      const spd = Math.min(d / flight, 14);
       z.dvx = dx / d * spd; z.dvz = dz / d * spd; z.dvy = 3.5;
       AUD.pounce(PLAYER.at(z.x, z.z));
     }
@@ -743,12 +761,20 @@ function updateClimber(z, dt, P) {
     if (zSlowK(z) <= 0) { z.dvx = 0; z.dvz = 0; }   // stunned or frozen mid-leap: it drops where it is
     z.x += z.dvx * dt; z.z += z.dvz * dt; z.y = Math.max(0, z.y + z.dvy * dt);
     pushOutCircle(z, 0.3 * z.scale);
-    if (z.y <= 0.02 && z.pounceT > 0.15) {
-      z.y = 0; z.climbState = 'ground'; z.mvx = z.dvx * 0.4; z.mvz = z.dvz * 0.4; z.sp = Math.hypot(z.mvx, z.mvz); z.lastX = z.x; z.lastZ = z.z; z.climbCd = rand(5, 9); shakeNear(z, 0.15);
+    const floor=groundAt(z.x,z.z,z.y-.3,.22);
+    if(!z.pounceHit && z.dvy<0 && zSlowK(z)>0 && GAME.state==='playing'){
+      zLow[0]=zHigh[0]=P.x;zLow[2]=zHigh[2]=P.z;
+      zLow[1]=P.y+.26;zHigh[1]=P.y+P.eyeH-.1;
+      zElbow[0]=zPalm[0]=z.x;zElbow[2]=zPalm[2]=z.z;
+      zElbow[1]=z.y+.48;zPalm[1]=z.y+1.24;
+      if(segSegDist2(zLow,zHigh,zElbow,zPalm)<.68**2 && zClear(z,P,z.y+.53)){
+        z.pounceHit=true;P.hurt(z.T.dmg*z.dmgK*1.3,z.x,z.z);
+      }
+    }
+    if (z.y <= floor+.02 && z.pounceT > 0.15) {
+      z.y = floor; z.climbState = 'ground'; z.mvx = z.dvx * 0.4; z.mvz = z.dvz * 0.4; z.sp = Math.hypot(z.mvx, z.mvz); z.lastX = z.x; z.lastZ = z.z; z.climbCd = rand(5, 9); shakeNear(z, 0.15);
       burst(z.x, 0.2, z.z, 20, [0.35, 0.3, 0.15], 5, 0.35, 0.08, 6, 1.4);
-      const pd = Math.hypot(PLAYER.x - z.x, PLAYER.z - z.z);
       z.atkCd=.8;
-      if (pd < .82 && Math.abs(PLAYER.y-z.y)<1.25 && zSlowK(z)>0 && zClear(z,PLAYER,z.y+.65) && GAME.state === 'playing') PLAYER.hurt(z.T.dmg * z.dmgK * 1.3, z.x, z.z);
     }
   }
   z.groan -= dt; if (z.groan <= 0 && groanCd <= 0 && dist < 38) { z.groan = rand(4, 8); groanCd = 0.6; AUD.groan(PLAYER.at(z.x, z.z), clamp(0.15 - dist / 300, 0.03, 0.15), 1.25); z.jaw = 1; }
