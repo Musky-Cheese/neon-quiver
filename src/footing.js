@@ -108,6 +108,9 @@ function stepTarget(z, m, r, k, dt, detail) {
     const tx = centerX + forward * leadDist,
       tz = centerZ + along * leadDist;
     const h = detail ? surfaceAt(z, tx, tz) : foot.anchor.y;
+    // Lower the hips as the free leg reaches across a descending step.
+    // The collider can still be on the higher tread at heel strike.
+    foot.descent = Math.min(0, (h - z.y) / s) * zEase(p, 0.52, 0.96);
     const drag = (z.lame || z.side) === side ? m.injury : 0;
     const curve = drag > 0.42 ? FOOT_CYCLES.drag : FOOT_CYCLES.walk;
     const lift = lerp(footCurve(curve, p, 1), footCurve(FOOT_CYCLES.sprint, p, 1), m.run);
@@ -222,14 +225,18 @@ function solveSupport(z, r, m, dt) {
     const reach = B['knee' + k].position.length() + r.shoes[k].shin - 0.003;
     const drop = Math.sqrt(Math.max(0.04, reach * reach - (x - hip.x) ** 2 - (zz - hip.z) ** 2));
     if (f.locked) limit = Math.min(limit, y + drop - hip.y);
+    else if (f.descent < 0) limit = Math.min(limit, f.descent * 0.84);
     if (f.locked) standing = Math.max(standing, y - r.shoes[k].depth);
   }
   // Don't follow the swing foot up. The loaded side caps pelvis height.
   const desired = clamp(Math.min(limit, Number.isFinite(standing) ? standing : 0), -0.32, 0.22);
   m.pelvis += ((m.lastHeight ?? z.y) - z.y) / s;
   m.lastHeight = z.y;
+  const before = m.pelvis;
   m.pelvis = lerp(m.pelvis, desired, 1 - Math.exp(-dt * 14));
-  m.pelvis = Math.max(-0.32, Math.min(limit, m.pelvis));
+  // Prioritize a continuous COM over snapping down to a changed sample.
+  // The IK solver holds the limb length while the root catches up.
+  m.pelvis = Math.max(-0.32, before - dt * 2.05, Math.min(limit, m.pelvis));
   p.position.y += m.pelvis;
   for (const k of LEG_SIDES) {
     const leg = m[k],

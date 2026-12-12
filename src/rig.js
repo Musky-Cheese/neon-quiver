@@ -229,6 +229,7 @@ function poseZombieRig(z, dt, time) {
     motion.x = z.x;
     motion.z = z.z;
     motion.phase = 0.03;
+    motion.offset = motion.bank = 0;
   }
   beginTransition(z, r, driven, dt);
   gatherStride(z, motion, dt);
@@ -387,6 +388,7 @@ function poseZombieRig(z, dt, time) {
     if (z.moveName && !dying) zStrikePose(z, B);
     if (motion.air) dropLegs(r);
     else if (driven) solveSupport(z, r, motion, dt);
+    else if (z.climbState==='pounce'&&z.dvy<0) prepareLanding(z,r);
     else if (z.vault || z.climbState === 'climb') climbContacts(z, r);
     else if (z.down > 0 && !z.crawl) collapsedPose(z, r);
   }

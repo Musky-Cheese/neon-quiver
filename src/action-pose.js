@@ -176,6 +176,33 @@ function climbContacts(z, r) {
       .multiply(qEuler(lead ? 0 : 0.66 * tuck, 0, 0));
   }
 }
+// Bring the feet under the descending body before impact. Reel in from
+// the airborne pose while there is still room above the landing surface.
+function prepareLanding(z, r) {
+  const h = Math.max(0, z.y - groundAt(z.x, z.z, z.y - 0.3, 0.22));
+  const tau = (z.dvy + Math.sqrt(z.dvy * z.dvy + 32 * h)) / 16;
+  const w = 1 - zEase(tau, 0.015, 0.195);
+  if (w <= 0) return;
+  const B = r.B,
+    p = B.pelvis;
+  p.position.lerp(handBase.set(0, r.restY - 0.027, 0), w);
+  p.quaternion.slerp(neutralQ, w);
+  for (const k of LEG_SIDES) {
+    const sign = k === 'L' ? -1 : 1,
+      hip = B['hip' + k],
+      knee = B['knee' + k],
+      shoe = r.shoes[k];
+    handBase.copy(hip.position).applyQuaternion(p.quaternion).add(p.position);
+    ikGoal.set(hip.position.x + sign * 0.015, shoe.depth, 0);
+    ikHint.set(sign * 0.08, 0, 1);
+    handRot.copy(hip.quaternion);
+    foreRot.copy(knee.quaternion);
+    twoLink(hip, knee, p.quaternion, handBase, ikGoal, shoe.shin, ikHint);
+    hip.quaternion.slerp(handRot, 1 - w);
+    knee.quaternion.slerp(foreRot, 1 - w);
+    B['ankle' + k].quaternion.slerp(ikQ2.invert(), w);
+  }
+}
 function collapsedPose(z, r) {
   const p = r.B.pelvis,
     B = r.B,
