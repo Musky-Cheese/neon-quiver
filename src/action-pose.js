@@ -51,9 +51,12 @@ function beginTransition(z, r, driven, dt) {
               : key === 'gait'
                 ? 0.18
                 : 0.13;
+    fade.prone = key === 'crawl' || r.mode === 'crawl';
+    if (fade.prone) fade.duration = key === 'crawl' ? 0.54 : 0.64;
     fade.t = 0;
     fade.first = true;
   }
+  if (key !== 'crawl' && z.motion.prone) z.motion.prone = null;
   r.mode = key;
   r.lastDt = dt;
   r.lastPelvis.copy(b.position);
@@ -72,7 +75,29 @@ function decayTransition(r, dt) {
     weight = 1 - t * t * (3 - 2 * t);
   for (let i = 0; i < bones.length; i++)
     bones[i].quaternion.multiply(transitionQ.copy(neutralQ).slerp(f.q[i], weight));
-  r.B.pelvis.position.addScaledVector(f.start, weight).addScaledVector(f.velocity, f.t * (1 - t) ** 2);
+  const pelvis = r.B.pelvis;
+  pelvis.position.addScaledVector(f.start, weight).addScaledVector(f.velocity, f.t * (1 - t) ** 2);
+  if (f.prone) {
+    // Interpolating the leg angles alone drives the trailing shin below
+    // ground. Follow the longer arc over the knee and push off the palms.
+    const arc = 4 * weight * (1 - weight);
+    addRot(r.B.spine, 0.38 * arc, 0, -0.08 * arc);
+    addRot(r.B.neck, -0.27 * arc, 0, 0);
+    for (const k of LEG_SIDES) {
+      const hip = r.B['hip' + k], knee = r.B['knee' + k], ankle = r.B['ankle' + k];
+      const shoe = r.shoes[k];
+      ikQ1.copy(pelvis.quaternion).multiply(hip.quaternion);
+      ikQ2.copy(ikQ1).multiply(knee.quaternion);
+      handBase.copy(hip.position).applyQuaternion(pelvis.quaternion)
+        .add(ikUpper.copy(knee.position).applyQuaternion(ikQ1))
+        .add(ikLower.copy(ankle.position).applyQuaternion(ikQ2));
+      ikQ2.multiply(ankle.quaternion);
+      for (const zz of [-shoe.heel, shoe.toe]) {
+        const bottom = handBase.y + handGoal.set(0, -shoe.depth, zz).applyQuaternion(ikQ2).y;
+        pelvis.position.y = Math.max(pelvis.position.y, -bottom);
+      }
+    }
+  }
 }
 // Fix a palm near the edge in world coordinates, with an outward elbow pole.
 const handBase = new THREE.Vector3(),
@@ -81,7 +106,7 @@ const handBase = new THREE.Vector3(),
   shoulderQ = new THREE.Quaternion(),
   handRot = new THREE.Quaternion(),
   foreRot = new THREE.Quaternion();
-function braceHand(z, B, k, x, y, zz, w) {
+function braceHand(z, B, k, x, y, zz, w, width = 0.235, reach = 0.342, load = 0) {
   if (w <= 0) return;
   const side = k === 'L' ? -1 : 1,
     arm = B['shoulder' + k],
@@ -97,14 +122,14 @@ function braceHand(z, B, k, x, y, zz, w) {
     .applyQuaternion(p.quaternion)
     .add(p.position);
   handGoal.set(
-    (c * (x - z.x) - s * (zz - z.z)) / z.scale + side * 0.235,
+    (c * (x - z.x) - s * (zz - z.z)) / z.scale + side * width,
     (y - z.y) / z.scale,
     (s * (x - z.x) + c * (zz - z.z)) / z.scale,
   );
-  handHint.set(0.84 * side, -0.38, -0.66);
+  handHint.set(0.84 * side, -0.38 - 1.6 * load, -0.66);
   handRot.copy(arm.quaternion);
   foreRot.copy(el.quaternion);
-  twoLink(arm, el, shoulderQ, handBase, handGoal, 0.342, handHint);
+  twoLink(arm, el, shoulderQ, handBase, handGoal, reach, handHint);
   arm.quaternion.slerp(handRot, 1 - w);
   el.quaternion.slerp(foreRot, 1 - w);
 }

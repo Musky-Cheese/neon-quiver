@@ -51,7 +51,7 @@ function stepTarget(z, m, r, k, dt, detail) {
   const lastX = foot.target.x,
     lastY = foot.target.y,
     lastZ = foot.target.z;
-  const lateral = (r.B['hip' + k].position.x + side * (0.015 + 0.012 * m.run)) * s;
+  const lateral = (r.B['hip' + k].position.x + side * ((z.type === 'brute' ? 0.088 : 0.015) + 0.012 * m.run)) * s;
   const width = Math.cos(z.yaw),
     across = -Math.sin(z.yaw);
   const forward = Math.sin(m.angle),

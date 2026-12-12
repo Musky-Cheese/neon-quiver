@@ -9,6 +9,8 @@ const scenes = {
   slow: { speed: 0.76 },
   pursuit: { speed: 1.86 },
   jog: { speed: 3.1, breed: 'runner' },
+  spit: { demo: 'Spit', breed: 'spitter' },
+  scream: { demo: 'Scream', breed: 'screamer' },
   brute: { speed: 1.42, breed: 'brute' },
   screamer: { breed: 'screamer' },
   spitter: { breed: 'spitter' },
@@ -38,6 +40,10 @@ const scenes = {
   attack: { demo: 'Attack' },
   car: { demo: 'Traverse', floor: 'Vehicle' },
   blend: { demo: 'Walk / run' },
+  groundAttack: { demo: 'Ground attack' },
+  goProne: { demo: 'Go prone' },
+  crawlTop: { demo: 'Crawl', view: 'top' },
+  crawlRough: { demo: 'Crawl', floor: 'Uneven' },
   crawl: { demo: 'Crawl' },
 };
 (async () => {
@@ -155,6 +161,12 @@ const scenes = {
           joints: Object.fromEntries(Object.entries(B).map(([name, bone]) =>
             [name, new V().setFromMatrixPosition(bone.matrixWorld).toArray()])),
           angles: Object.fromEntries(Object.entries(B).map(([name, bone]) => [name, bone.quaternion.toArray()])),
+          move: z.moveName, atk: z.atkT,
+          hands: ['L','R'].map(k => {
+            const palm = z.motion?.prone?.[k], el = B['elbow' + k];
+            const point = new V(0, -(palm?.reach || 0.342), 0).applyMatrix4(el.matrixWorld);
+            return [...point.toArray(), palm?.support ? 1 : 0, palm ? point.distanceTo(palm.goal) : null];
+          }),
           support: ['L','R'].map(k => z.motion?.[k]?.locked ? 1 : 0),
           gap,
           hip: z.a.slice(),

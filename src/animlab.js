@@ -61,6 +61,10 @@ body{margin:0;display:block;background:#0b121e}
     'Recovery',
     'Attack',
     'Crawl',
+    'Ground attack',
+    'Go prone',
+    'Spit',
+    'Scream',
     'Traverse',
     'Climb',
     'Blocked',
@@ -209,7 +213,7 @@ body{margin:0;display:block;background:#0b121e}
     Object.assign(P, {
       x: 0,
       y: 0,
-      z: scenario === 'Climb' ? -10 : scenario === 'Attack' ? 3.7 : 100,
+      z: scenario === 'Climb' ? -10 : scenario === 'Ground attack' ? 2.05 : scenario === 'Attack' ? 3.7 : 100,
       hp: 100,
       dead: false,
     });
@@ -240,7 +244,7 @@ body{margin:0;display:block;background:#0b121e}
           side: 1,
           flinch: 0,
           legDmg: 0,
-          crawl: scenario === 'Crawl',
+          crawl: scenario === 'Crawl' || scenario === 'Ground attack',
           crawlT: 1,
         });
         if (scenario === 'Injured') {
@@ -295,7 +299,20 @@ body{margin:0;display:block;background:#0b121e}
       let v = +$('speed').value;
       if (scenario === 'Start / stop' && (cycle < 0.45 || cycle > 2.15)) v = 0;
       if (scenario === 'Walk / run') v = cycle < 1.2 || cycle > 3.3 ? 1.4 : 5;
+      if (scenario === 'Spit' || scenario === 'Scream') {
+        const t = cycle - 1.26;
+        z.state = t >= 0 && t <= 1.1 ? (scenario === 'Spit' ? 'attack' : 'roar') : 'walk';
+        z.atkT = Math.max(0, Math.min(t / 1.1, 1));
+        z.roarT = t;
+        if (cycle > 1 && cycle < 2.5) v = 0;
+      }
       if (scenario === 'Injured') v *= 0.73;
+      if (scenario === 'Go prone') {
+        z.crawl = cycle > 0.72 && cycle < 3.21;
+        z.lame = 1;
+        z.legDmg = z.crawl ? z.maxHp * 0.45 : 0;
+        if (cycle > 0.72 && cycle < 1.28 || cycle > 3 && cycle < 3.65) v = 0;
+      }
       if (z.crawl) v *= 0.31;
       if (scenario === 'Recovery' && A.count % 240 === 55) {
         z.down = 1.45;
@@ -321,11 +338,11 @@ body{margin:0;display:block;background:#0b121e}
       z.y += Math.max(-dt * 5, Math.min(dt * 3, h - z.y));
       api.zLocomote(z, dt, x, zz, v, null, 0.9);
       z.phase += dt * (z.type === 'runner' ? 11 : 5.2);
-      if (scenario === 'Attack') {
+      if (scenario === 'Attack' || scenario === 'Ground attack') {
         z.tok = true;
         z.atkCd -= dt;
         GAME.state = 'playing';
-        if (api.strike) api.strike(z, dt, P, z.T.reach * z.scale + 0.35);
+        if (api.strike) api.strike(z, dt, P, z.crawl ? 1.25 : z.T.reach * z.scale + 0.35);
         else if (P.z - z.z < 1.7) {
           z.state = 'attack';
           z.atkT = Math.min(0.999, z.atkT + dt / 0.85);
@@ -353,7 +370,7 @@ body{margin:0;display:block;background:#0b121e}
   }
   function draw() {
     const z = focus;
-    if ($('follow').checked) A.center.set(z.x, z.y + (z.crawl ? 0.43 : 0.93) * z.scale, z.z);
+    if ($('follow').checked) A.center.set(z.x, z.y + (scenario === 'Go prone' ? 0.91 : z.crawl ? 0.43 : 0.93) * z.scale, z.z);
     const target = A.center.clone().add(A.pan);
     cam.position.setFromSphericalCoords(A.radius, Math.PI / 2 - A.elev, A.theta).add(target);
     cam.lookAt(target);
@@ -409,6 +426,7 @@ body{margin:0;display:block;background:#0b121e}
   };
   $('demo').onchange = () => {
     const d = $('demo').value;
+    if (d === 'Spit' || d === 'Scream') $('breed').value = d === 'Spit' ? 'spitter' : 'screamer';
     if (d === 'Climb') {
       $('breed').value = 'climber';
       $('dir').value = 180;

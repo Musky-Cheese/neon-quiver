@@ -32,8 +32,53 @@ function sampleStride(z, m) {
   mixCycle(p, clips.jog, u, zEase(m.speed, 1.85, 3.06));
   mixCycle(p, clips.run, u, zEase(m.speed, 2.82, 4.07));
   mixCycle(p, clips.sprint, u, 0.64 * zEase(m.speed, 3.25, 4.72));
+  if (z.type === 'brute') mixCycle(p, clips.heavy, (u + 0.965) % 1, 0.66);
+  else if (z.type === 'spitter') mixCycle(p, clips.guard, u, 0.58);
+  else if (z.type === 'climber') mixCycle(p, clips.guard, u, 0.33);
+  else if (z.type === 'screamer') mixCycle(p, clips.shamble, (u + 0.055) % 1, 0.25);
   const mirror = (z.lame || z.side) > 0;
   mixCycle(p, clips.hurt, u, m.injury * 0.73, mirror);
   mixCycle(p, clips.drag, u, m.injury * 0.24, mirror);
   return p;
+}
+// Keep the feet on the support clock during a ranged wind-up. The timings
+// are read from the ability state. This layer never triggers the ability.
+function breedPose(z, B, m) {
+  const side = z.side, u = m.phase * TAU, w = m.energy;
+  if (z.type === 'brute') {
+    const load = w * (0.5 + 0.5 * Math.cos(2 * u - 1.14));
+    B.pelvis.position.y -= 0.031 + 0.026 * load;
+    addRot(B.spine, 0.081 + 0.038 * load, 0, 0.052 * w * Math.sin(u - 0.6));
+    addRot(B.neck, -0.065, 0, 0);
+    addRot(B.shoulderL, -0.17, 0, -0.13);
+    addRot(B.shoulderR, -0.15, 0, 0.13);
+  } else if (z.type === 'climber') {
+    B.pelvis.position.y -= 0.056;
+    addRot(B.spine, 0.105, 0.08 * side, 0);
+    addRot(B.neck, -0.12, 0, 0);
+    addRot(B.shoulderL, -0.12, 0, -0.24);
+    addRot(B.shoulderR, -0.17, 0, 0.24);
+  } else if (z.type === 'spitter') {
+    const t = z.state === 'attack' ? z.atkT : 0;
+    const hold = zEase(t, 0, 0.37) * (1 - zEase(t, 0.39, 0.53));
+    const expel = zEase(t, 0.4, 0.53) * (1 - zEase(t, 0.61, 0.97));
+    B.pelvis.position.y -= 0.075 + 0.034 * hold;
+    addRot(B.spine, -0.37 * hold + 0.36 * expel, side * (0.16 + 0.24 * hold - 0.27 * expel), 0);
+    addRot(B.neck, -0.07 - 0.21 * hold - 0.24 * expel, -0.14 * side, 0);
+    addRot(B.jaw, 0.6 * expel, 0, 0);
+    for (const k of LEG_SIDES) {
+      const sign = k === 'L' ? -1 : 1;
+      blendRot(B['shoulder' + k], 0.65, -0.71 + expel, sign * 0.1, sign * (0.31 + 0.34 * expel));
+      blendRot(B['elbow' + k], 0.78, (sign === side ? -1.48 : -0.61) + 0.34 * expel, -sign * 0.4, 0);
+    }
+  } else if (z.type === 'screamer') {
+    const t = z.state === 'roar' ? z.roarT : 0;
+    const coil = zEase(t, 0, 0.092) * (1 - zEase(t, 0.10, 0.22));
+    const open = zEase(t, 0.09, 0.24) * (1 - zEase(t, 0.77, 1.09));
+    addRot(B.spine, 0.11 + 0.16 * coil - 0.44 * open, 0, 0.09 * side);
+    addRot(B.neck, -0.15 - 0.37 * open, 0, -0.2 * side);
+    addRot(B.jaw, 0.23 + 0.46 * open, 0, 0);
+    addRot(B.shoulderL, -0.25 * coil + open, 0, -0.48 * open);
+    addRot(B.shoulderR, -0.4 * coil + 0.72 * open, 0, 0.71 * open);
+  }
 }

@@ -163,7 +163,7 @@ function gatherStride(z, m, dt) {
   const teleported = d > Math.max(1, dt * 13);
   const v = dt && !teleported ? d / dt : 0,
     omega = dt ? dyaw / dt : 0;
-  const k = 1 - Math.exp(-dt * 12);
+  const k = 1 - Math.exp(-dt * (z.type === 'brute' ? 7.5 : 12));
   const prev = m.speed;
   m.speed += k * (v - prev);
   m.lean += k * (clamp((v - prev) * 0.13, -0.11, 0.12) - m.lean);
@@ -173,7 +173,7 @@ function gatherStride(z, m, dt) {
   m.injury = lerp(m.injury ?? drag, drag, k);
   const run = zEase(m.speed, 1.95, 3.65);
   m.run += k * (run - m.run);
-  const rate = 1 + 0.061 * Math.sin(z.seed * 4.53);
+  const rate = (z.type === 'brute' ? 1.09 : 1) + 0.061 * Math.sin(z.seed * 4.53);
   const length = lerp(
     lerp(FOOT_CYCLES.walk.distance, FOOT_CYCLES.drag.distance, drag),
     FOOT_CYCLES.sprint.distance,

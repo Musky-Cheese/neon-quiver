@@ -215,7 +215,8 @@ function poseZombieRig(z, dt, time) {
     !(z.wakeBlend > 0) &&
     !(z.down > 0) &&
     z.climbState === 'ground' &&
-    (z.state === 'walk' || !!z.moveName);
+    (z.state === 'walk' || !!z.moveName || (z.type === 'spitter' && z.state === 'attack') ||
+      (z.type === 'screamer' && z.state === 'roar'));
   const motion = z.motion || (z.motion = gaitState(z));
   // Never drag a foot down the side of a tall ledge or hold the old floor on landing.
   const airborne = driven && z.y - z.floor > (motion.air ? 0.015 : 0.27);
@@ -247,6 +248,7 @@ function poseZombieRig(z, dt, time) {
       z.moveName ||
       (motion.energy < 0.08 ? 'idle' : motion.run > 0.55 ? 'run' : motion.injury > 0.4 ? 'limp' : 'walk');
     gaitBody(z, r, motion, dt, time);
+    breedPose(z, B, motion);
   } else {
     if (r.driven) r.cur = null;
     B.ankleL.quaternion.identity();
@@ -385,6 +387,7 @@ function poseZombieRig(z, dt, time) {
       zLife(z, r, dt, time);
     }
     if (!z.labClip) zStride(z, B, dt, time);
+    if (z.crawl && !dying && !z.vault && !z.labClip) crawlPose(z, r);
     if (z.moveName && !dying) zStrikePose(z, B);
     if (motion.air) dropLegs(r);
     else if (driven) solveSupport(z, r, motion, dt);
