@@ -1,5 +1,7 @@
 # Neon Quiver street assets
 
+This document describes the earlier three-prop baseline. See [Rebirth production notes](docs/rebirth-production.md) for the additional six models, updated ledger limits and local source package. In Rebirth two of the original ramen cart positions use other cart recipes.
+
 The `fal-asset-pipeline` branch contains the playable build, three optimized street models and offline build tools. The baseline is `7a229ac`. The game loads ordinary local files and never contacts fal.
 
 ## Find the models
@@ -65,7 +67,7 @@ Tested on Windows with Python 3.12, Node 24, Chrome and Blender 5.2.2 LTS. The b
 npm.cmd ci --prefix tools/fal_assets --ignore-scripts --no-audit --no-fund
 python -m pip install numpy==2.3.5 Pillow==12.3.0
 python tools/fal_assets/test_generate.py
-python tools/fal_assets/build_asset.py
+python tools/fal_assets/build_asset.py police vending cart
 node tools/fal_assets/validate.cjs
 python build.py
 node --check game.js
