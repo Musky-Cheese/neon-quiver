@@ -134,6 +134,9 @@ function makeRig(z) {
     const byName = {}; root.traverse(o => { if (o.isBone) byName[o.name] = o; });
     const bones = T.boneNames.map(n => byName[n]);
     mesh.add(root);
+    // Bones never draw, yet every pass (world, mirror, each shadow map) walked all of them looking for something to draw.
+    // An invisible root ends that walk at the body: skinning reads bone.matrixWorld, which poseZombieRig composes itself.
+    root.visible = false;
 
     const B = {}; for (const b of bones) B[T.logicalOf[b.name]] = b;
     const inverses=T.inverses.slice();

@@ -3,7 +3,9 @@
 //   set NODE_PATH=tools/fal_assets/node_modules
 //   node test/slim-capture.cjs <game root> <out dir> [webgpu|webgl]
 // env: Q (quality 1-3, default 2), H (height, default 1080), CLOSE=1 adds close-ups of every street prop, plant,
-// tree and breed in dry weather (ONLY=<regex> keeps the matching ones), PLAY=0 skips the play session,
+// tree and breed in dry weather (ONLY=<regex> keeps the matching ones), HORDE=1 adds four views of a 36-actor horde (HORDE=bones also with the rigs' bones shown),
+// MIRROR=26,40,60 captures a row of infected at those distances with and without their reflection,
+// PLAY=0 skips the play session, KNOBS='{"mirrorRigs":25}' sets renderer knobs (NQ.R3) for every shot, FAR_CHUNK=168 the far skyline's chunk size,
 // DELAY=<regex>@<ms> holds back matching files, to show what a different model arrival order alone does to the captures.
 const fs = require('node:fs'), path = require('node:path'), { chromium } = require('playwright');
 const [rootArg, dest, api = 'webgpu'] = process.argv.slice(2);
@@ -29,10 +31,15 @@ const SHOTS = { plaza: [0, 26, 0, -.04], market: [80, 1, -1.61, 0], garden: [0, 
       window.__NQ_CAPTURE = window.__NQ_CAPTURE_DPR = 1;
       let ready; Object.defineProperty(window, 'NQ_READY', { get: () => ready, set: v => { ready = v; window.__readyAt = performance.now(); window.__rndAtReady = window.__rnd; } });
       localStorage.nq_settings = JSON.stringify({ v: 2, quality: q, res: 100, look });
-      let s = 155; window.__rnd = 0; window.__seed = v => { s = v; }; Math.random = () => { window.__rnd++; return (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296; };
+      // A seeded Math.random. three.js names every object it creates with four draws from it, so a build that makes a
+      // different number of buffers would leave the game's own sequence somewhere else from the first frame on: those
+      // calls get a sequence of their own.
+      let s = 155, u = 977; const next = v => (Math.imul(v, 1664525) + 1013904223) >>> 0;
+      window.__rnd = 0; window.__seed = v => { s = v; };
+      Math.random = () => { if (new Error().stack.includes('generateUUID')) return (u = next(u)) / 4294967296; window.__rnd++; return (s = next(s)) / 4294967296; };
     }, { look: process.env.LOOK || undefined, q: +(process.env.Q || 2) });
     const t0 = Date.now();
-    await p.goto('http://localhost/index.html?gpu=' + api);
+    await p.goto('http://localhost/index.html?gpu=' + api + (process.env.FAR_CHUNK ? '&farchunk=' + +process.env.FAR_CHUNK : ''));
     await p.waitForFunction(() => window.NQ_READY || document.querySelector('#sysErr:not([hidden]),#nogl:not([hidden])'), null, { timeout: 480000 });
     if (!await p.evaluate(() => window.NQ_READY)) throw Error(await p.locator('#sysErr:visible,#nogl:visible').first().innerText());
     const readyMs = Date.now() - t0;
@@ -50,9 +57,10 @@ const SHOTS = { plaza: [0, 26, 0, -.04], market: [80, 1, -1.61, 0], garden: [0, 
       // Light fades run on the wall clock: give them one 60 Hz tick per rendered frame instead, however busy the machine is.
       let clock = performance.now(); const draw = N.renderOnce; performance.now = () => clock; N.renderOnce = (ms = 1000 / 60) => { clock += ms; draw(); };
       const tick0 = N.R3.tick; while (N.R3.tick % 720) N.renderOnce();
+      // The infected's animation rates follow a step counter that has run since the title screen: start it on a fixed phase too.
+      { N.clear(); const z = N.spawnZombie('walker', 0, 0, 5); N.run(1); N.run((720 - z._ps % 720) % 720); N.clear(); }
       window.resetScene = ([x, z, yaw, pitch = 0, y = 0], dry) => {
-        // three.js names every object it makes with Math.random, so a build that creates one more buffer while loading
-        // leaves the shared sequence somewhere else: every shot starts it from the same place.
+        // every shot starts the game's random sequence from the same place
         __seed(155); N.clear(); Object.assign(N.GAME, { toSpawn: 0, intermission: true, interT: 1e6, time: 7 });
         Object.assign(N.WX, dry ? { state: 'dry', forced: 'dry', precip: 0, snow: 0, wet: .2, cover: 0, flash: 0, wind: .15, storm: 0 }
           : { state: 'rain', forced: 'rain', precip: .6, snow: 0, wet: 1, cover: 0, flash: 0 });
@@ -69,12 +77,13 @@ const SHOTS = { plaza: [0, 26, 0, -.04], market: [80, 1, -1.61, 0], garden: [0, 
       modelBytes: sum(r => r.path.startsWith('/models/')), requests: reqs });
     console.log({ ...meta, requests: reqs.length });
     if (meta.api !== (api === 'webgl' ? 'webgl2' : 'webgpu')) throw Error('Backend mismatch');
+    const knobs = process.env.KNOBS ? JSON.parse(process.env.KNOBS) : null;   // renderer knobs (NQ.R3) to set for every shot
     const shot = async (name, coords, dry, setup) => {
-      const img = await p.evaluate(({ coords, dry, setup }) => {
-        resetScene(coords, dry); if (setup) new Function('N', setup)(NQ);
+      const img = await p.evaluate(({ coords, dry, setup, knobs }) => {
+        resetScene(coords, dry); if (setup) new Function('N', setup)(NQ); if (knobs) Object.assign(NQ.R3, knobs);
         for (let i = 0; i < 24; i++) NQ.renderOnce(100);   // long ticks first: the lights of the last view finish fading out, this one's finish fading in
         for (let i = 0; i < 12; i++) NQ.renderOnce(); return snap();
-      }, { coords, dry, setup });
+      }, { coords, dry, setup, knobs });
       fs.writeFileSync(path.join(out, name + '.png'), Buffer.from(img, 'base64'));
     };
     for (const [name, c] of Object.entries(SHOTS)) await shot(name, c, false);
@@ -94,6 +103,30 @@ const SHOTS = { plaza: [0, 26, 0, -.04], market: [80, 1, -1.61, 0], garden: [0, 
       const line = meta.mz.map((t, i) => `{const z=N.spawnZombie('${t === 'alpha' ? 'walker' : t.replace(/_.*/, '')}',${(i - (meta.mz.length - 1) / 2) * 1.15},21.5,6);z.speed=0;z.yaw=Math.PI;z.outfit='${t}';}`).join('');
       if (only.test('breeds')) await shot('close-breeds', [0, 26, 0, -.06], true, line + 'N.run(2);N.pose(home);');
       if (only.test('breeds')) await shot('close-breeds-near', [0, 23.4, 0, -.1], true, line + 'N.run(2);N.pose(home);');
+    }
+    if (process.env.HORDE) {
+      // the two 36-actor scenes of test/horde-ab.cjs from the plaza camera, in rain (the mirror is on) and dry, 90 steps after they spawn
+      const SPOT = { near: '[(i%9-4)*1.62,7+Math.floor(i/9)*2.21]', deep: '[(i%6-2.5)*1.9,22-Math.floor(i/6)*9]' };
+      const horde = f => `for(let i=0;i<36;i++){const [x,z]=${f};N.spawnZombie(i%4?'walker':'runner',x,z,5);}N.run(90);N.PLAYER.hp=N.PLAYER.maxHp;N.PLAYER.dead=false;N.pose(home);`;
+      for (const [k, f] of Object.entries(SPOT)) for (const dry of [false, true])
+        await shot('horde-' + k + (dry ? '-dry' : ''), [0, 30, 0, 0], dry, horde(f));
+      if (process.env.HORDE === 'bones') {
+        // Does hiding each rig's bone hierarchy (src/rig.js) move a pixel? The same four views in the same page load: as
+        // shipped, with every bone visible again, and as shipped once more for the noise floor.
+        for (const v of ['hidden', 'shown', 'hidden2']) {
+          fs.mkdirSync(path.join(out, 'bones-' + v), { recursive: true });
+          for (const [k, f] of Object.entries(SPOT)) for (const dry of [false, true])
+            await shot('bones-' + v + '/horde-' + k + (dry ? '-dry' : ''), [0, 30, 0, 0], dry, horde(f) + (v === 'shown' ? 'N.scene.traverse(o=>{if(o.isBone)o.visible=true;});' : ''));
+        }
+      }
+    }
+    if (process.env.MIRROR) {
+      // What an infected body's reflection in the wet street is worth at each distance: an unobstructed row of twelve,
+      // captured with the mirror drawing them (twice, for the noise floor) and leaving them out, in one page load.
+      for (const k of ['on', 'on2', 'off']) fs.mkdirSync(path.join(out, 'mirror-' + k), { recursive: true });
+      for (const d of process.env.MIRROR.split(',').map(Number)) for (const k of ['on', 'on2', 'off'])
+        await shot('mirror-' + k + '/d' + d, [0, 30, 0, 0], false, `for(let i=0;i<12;i++){const z=N.spawnZombie(i%4?'walker':'runner',(i-5.5)*1.3,${30 - d},5);z.speed=0;z.yaw=Math.PI;}N.run(2);N.pose(home);N.R3.mirrorRigs=${k === 'off' ? d - 3 : 100};`);
+      await p.evaluate(() => { NQ.R3.mirrorRigs = 100; });
     }
     if (process.env.PLAY !== '0') {
       // a short fight in three districts with every breed, arrow type and a blast: the program count must not move

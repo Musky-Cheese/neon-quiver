@@ -1,0 +1,2978 @@
+{
+ "measured": "2026-12-13",
+ "browser": "158.0.8127.108",
+ "settings": {
+  "quality": "High",
+  "size": [
+   1920,
+   1080
+  ]
+ },
+ "timing": {
+  "webgpu": {
+   "near": {
+    "aurora": {
+     "stepMs": 0.555,
+     "renderMs": 6.415,
+     "cpuMs": 7.015,
+     "cpuP95": 8.655,
+     "cpuVs": {
+      "aurora": 1
+     },
+     "gpuMs": 11.008,
+     "gpuVs": {
+      "aurora": 1
+     },
+     "gpuPassMs": {
+      "bloom": 0.123,
+      "bow": 0.298,
+      "grade": 0.217,
+      "post": 0.507,
+      "reflection": 1.98,
+      "shadows": 0.155,
+      "world": 7.728
+     },
+     "draws": 413,
+     "drawsByPass": {
+      "shadows": {
+       "all": 73.167,
+       "infected": 18
+      },
+      "reflection": {
+       "all": 95.833,
+       "infected": 18
+      },
+      "world": {
+       "all": 222.667,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 381.219,
+     "programs": [
+      244,
+      244
+     ]
+    },
+    "aurora2": {
+     "stepMs": 0.53,
+     "renderMs": 6.317,
+     "cpuMs": 6.863,
+     "cpuP95": 8.645,
+     "cpuVs": {
+      "aurora": 1.012
+     },
+     "gpuMs": 11.008,
+     "gpuVs": {
+      "aurora": 0.999
+     },
+     "gpuPassMs": {
+      "bloom": 0.118,
+      "bow": 0.3,
+      "grade": 0.217,
+      "post": 0.51,
+      "reflection": 1.968,
+      "shadows": 0.154,
+      "world": 7.741
+     },
+     "draws": 413,
+     "drawsByPass": {
+      "shadows": {
+       "all": 73.167,
+       "infected": 18
+      },
+      "reflection": {
+       "all": 95.833,
+       "infected": 18
+      },
+      "world": {
+       "all": 222.667,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 382.408,
+     "programs": [
+      244,
+      244
+     ]
+    },
+    "overcharge": {
+     "stepMs": 0.575,
+     "renderMs": 7.038,
+     "cpuMs": 7.532,
+     "cpuP95": 8.73,
+     "cpuVs": {
+      "aurora": 1.017
+     },
+     "gpuMs": 11.299,
+     "gpuVs": {
+      "aurora": 1.035
+     },
+     "gpuPassMs": {
+      "bloom": 0.12,
+      "bow": 0.53,
+      "grade": 0.223,
+      "post": 0.524,
+      "reflection": 2.009,
+      "shadows": 0.153,
+      "world": 7.741
+     },
+     "draws": 409,
+     "drawsByPass": {
+      "shadows": {
+       "all": 71.333,
+       "infected": 18
+      },
+      "reflection": {
+       "all": 95.333,
+       "infected": 18
+      },
+      "world": {
+       "all": 221.667,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 422.597,
+     "programs": [
+      137,
+      137
+     ]
+    },
+    "overcharge2": {
+     "stepMs": 0.575,
+     "renderMs": 6.933,
+     "cpuMs": 7.393,
+     "cpuP95": 8.745,
+     "cpuVs": {
+      "aurora": 1.034
+     },
+     "gpuMs": 11.302,
+     "gpuVs": {
+      "aurora": 1.036
+     },
+     "gpuPassMs": {
+      "bloom": 0.121,
+      "bow": 0.529,
+      "grade": 0.226,
+      "post": 0.525,
+      "reflection": 2.006,
+      "shadows": 0.149,
+      "world": 7.746
+     },
+     "draws": 409,
+     "drawsByPass": {
+      "shadows": {
+       "all": 71.333,
+       "infected": 18
+      },
+      "reflection": {
+       "all": 95.333,
+       "infected": 18
+      },
+      "world": {
+       "all": 221.667,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 423.628,
+     "programs": [
+      137,
+      137
+     ]
+    },
+    "c1": {
+     "stepMs": 0.58,
+     "renderMs": 6.503,
+     "cpuMs": 7.073,
+     "cpuP95": 8.67,
+     "cpuVs": {
+      "aurora": 1.006
+     },
+     "gpuMs": 10.032,
+     "gpuVs": {
+      "aurora": 0.919
+     },
+     "gpuPassMs": {
+      "bloom": 0.126,
+      "bow": 0.531,
+      "grade": 0.226,
+      "post": 0.53,
+      "reflection": 1.671,
+      "shadows": 0.11,
+      "world": 6.838
+     },
+     "draws": 409,
+     "drawsByPass": {
+      "shadows": {
+       "all": 71.333,
+       "infected": 18
+      },
+      "reflection": {
+       "all": 95.333,
+       "infected": 18
+      },
+      "world": {
+       "all": 221.667,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 419.447,
+     "programs": [
+      137,
+      137
+     ]
+    },
+    "new": {
+     "stepMs": 0.555,
+     "renderMs": 6.215,
+     "cpuMs": 6.712,
+     "cpuP95": 8.505,
+     "cpuVs": {
+      "aurora": 0.995
+     },
+     "gpuMs": 10.023,
+     "gpuVs": {
+      "aurora": 0.919
+     },
+     "gpuPassMs": {
+      "bloom": 0.124,
+      "bow": 0.528,
+      "grade": 0.228,
+      "post": 0.527,
+      "reflection": 1.674,
+      "shadows": 0.109,
+      "world": 6.833
+     },
+     "draws": 409,
+     "drawsByPass": {
+      "shadows": {
+       "all": 71.333,
+       "infected": 18
+      },
+      "reflection": {
+       "all": 95.333,
+       "infected": 18
+      },
+      "world": {
+       "all": 221.667,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 419.447,
+     "programs": [
+      137,
+      137
+     ]
+    }
+   },
+   "deep": {
+    "aurora": {
+     "stepMs": 0.49,
+     "renderMs": 6.468,
+     "cpuMs": 6.973,
+     "cpuP95": 8.425,
+     "cpuVs": {
+      "aurora": 1
+     },
+     "gpuMs": 10.719,
+     "gpuVs": {
+      "aurora": 1
+     },
+     "gpuPassMs": {
+      "bloom": 0.125,
+      "bow": 0.298,
+      "grade": 0.218,
+      "post": 0.508,
+      "reflection": 1.95,
+      "shadows": 0.152,
+      "world": 7.468
+     },
+     "draws": 413,
+     "drawsByPass": {
+      "shadows": {
+       "all": 73.167,
+       "infected": 18
+      },
+      "reflection": {
+       "all": 95.833,
+       "infected": 18
+      },
+      "world": {
+       "all": 222.667,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 531.464,
+     "programs": [
+      244,
+      244
+     ]
+    },
+    "aurora2": {
+     "stepMs": 0.492,
+     "renderMs": 7.083,
+     "cpuMs": 7.445,
+     "cpuP95": 8.675,
+     "cpuVs": {
+      "aurora": 1.013
+     },
+     "gpuMs": 10.708,
+     "gpuVs": {
+      "aurora": 0.998
+     },
+     "gpuPassMs": {
+      "bloom": 0.124,
+      "bow": 0.297,
+      "grade": 0.217,
+      "post": 0.512,
+      "reflection": 1.947,
+      "shadows": 0.145,
+      "world": 7.467
+     },
+     "draws": 413,
+     "drawsByPass": {
+      "shadows": {
+       "all": 73.167,
+       "infected": 18
+      },
+      "reflection": {
+       "all": 95.833,
+       "infected": 18
+      },
+      "world": {
+       "all": 222.667,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 531.464,
+     "programs": [
+      244,
+      244
+     ]
+    },
+    "overcharge": {
+     "stepMs": 0.465,
+     "renderMs": 6.705,
+     "cpuMs": 7.188,
+     "cpuP95": 8.605,
+     "cpuVs": {
+      "aurora": 1.045
+     },
+     "gpuMs": 11.133,
+     "gpuVs": {
+      "aurora": 1.038
+     },
+     "gpuPassMs": {
+      "bloom": 0.128,
+      "bow": 0.529,
+      "grade": 0.229,
+      "post": 0.522,
+      "reflection": 1.972,
+      "shadows": 0.147,
+      "world": 7.606
+     },
+     "draws": 409,
+     "drawsByPass": {
+      "shadows": {
+       "all": 71.333,
+       "infected": 18
+      },
+      "reflection": {
+       "all": 95.333,
+       "infected": 18
+      },
+      "world": {
+       "all": 221.667,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 484.172,
+     "programs": [
+      137,
+      137
+     ]
+    },
+    "overcharge2": {
+     "stepMs": 0.515,
+     "renderMs": 6.772,
+     "cpuMs": 7.197,
+     "cpuP95": 8.755,
+     "cpuVs": {
+      "aurora": 1.035
+     },
+     "gpuMs": 11.139,
+     "gpuVs": {
+      "aurora": 1.04
+     },
+     "gpuPassMs": {
+      "bloom": 0.12,
+      "bow": 0.53,
+      "grade": 0.23,
+      "post": 0.527,
+      "reflection": 1.982,
+      "shadows": 0.144,
+      "world": 7.606
+     },
+     "draws": 409,
+     "drawsByPass": {
+      "shadows": {
+       "all": 71.333,
+       "infected": 18
+      },
+      "reflection": {
+       "all": 95.333,
+       "infected": 18
+      },
+      "world": {
+       "all": 221.667,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 484.172,
+     "programs": [
+      137,
+      137
+     ]
+    },
+    "c1": {
+     "stepMs": 0.51,
+     "renderMs": 6.365,
+     "cpuMs": 6.82,
+     "cpuP95": 8.62,
+     "cpuVs": {
+      "aurora": 1.027
+     },
+     "gpuMs": 10.074,
+     "gpuVs": {
+      "aurora": 0.941
+     },
+     "gpuPassMs": {
+      "bloom": 0.127,
+      "bow": 0.529,
+      "grade": 0.225,
+      "post": 0.52,
+      "reflection": 1.706,
+      "shadows": 0.106,
+      "world": 6.861
+     },
+     "draws": 409,
+     "drawsByPass": {
+      "shadows": {
+       "all": 71.333,
+       "infected": 18
+      },
+      "reflection": {
+       "all": 95.333,
+       "infected": 18
+      },
+      "world": {
+       "all": 221.667,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 484.172,
+     "programs": [
+      137,
+      137
+     ]
+    },
+    "new": {
+     "stepMs": 0.518,
+     "renderMs": 6.485,
+     "cpuMs": 7.005,
+     "cpuP95": 8.66,
+     "cpuVs": {
+      "aurora": 1.008
+     },
+     "gpuMs": 10.083,
+     "gpuVs": {
+      "aurora": 0.94
+     },
+     "gpuPassMs": {
+      "bloom": 0.125,
+      "bow": 0.53,
+      "grade": 0.226,
+      "post": 0.521,
+      "reflection": 1.707,
+      "shadows": 0.107,
+      "world": 6.867
+     },
+     "draws": 409,
+     "drawsByPass": {
+      "shadows": {
+       "all": 71.333,
+       "infected": 18
+      },
+      "reflection": {
+       "all": 95.333,
+       "infected": 18
+      },
+      "world": {
+       "all": 221.667,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 484.172,
+     "programs": [
+      137,
+      137
+     ]
+    }
+   },
+   "fight": {
+    "aurora": {
+     "stepMs": 0.615,
+     "renderMs": 6.688,
+     "cpuMs": 7.315,
+     "cpuP95": 9.095,
+     "cpuVs": {
+      "aurora": 1
+     },
+     "gpuMs": 11.541,
+     "gpuVs": {
+      "aurora": 1
+     },
+     "gpuPassMs": {
+      "bloom": 0.125,
+      "bow": 0.323,
+      "grade": 0.218,
+      "post": 0.503,
+      "reflection": 2.067,
+      "shadows": 0.148,
+      "world": 8.157
+     },
+     "draws": 415.5,
+     "drawsByPass": {
+      "shadows": {
+       "all": 75.628,
+       "infected": 16.292
+      },
+      "reflection": {
+       "all": 94.574,
+       "infected": 16.292
+      },
+      "world": {
+       "all": 228.414,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 1038.699,
+     "programs": [
+      244,
+      244
+     ]
+    },
+    "aurora2": {
+     "stepMs": 0.625,
+     "renderMs": 6.72,
+     "cpuMs": 7.383,
+     "cpuP95": 9.16,
+     "cpuVs": {
+      "aurora": 1.002
+     },
+     "gpuMs": 11.554,
+     "gpuVs": {
+      "aurora": 1.001
+     },
+     "gpuPassMs": {
+      "bloom": 0.124,
+      "bow": 0.323,
+      "grade": 0.221,
+      "post": 0.504,
+      "reflection": 2.062,
+      "shadows": 0.15,
+      "world": 8.171
+     },
+     "draws": 415.5,
+     "drawsByPass": {
+      "shadows": {
+       "all": 75.628,
+       "infected": 16.292
+      },
+      "reflection": {
+       "all": 94.574,
+       "infected": 16.292
+      },
+      "world": {
+       "all": 228.414,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 1038.48,
+     "programs": [
+      244,
+      244
+     ]
+    },
+    "overcharge": {
+     "stepMs": 0.675,
+     "renderMs": 7.383,
+     "cpuMs": 7.895,
+     "cpuP95": 9.38,
+     "cpuVs": {
+      "aurora": 1.051
+     },
+     "gpuMs": 12.406,
+     "gpuVs": {
+      "aurora": 1.085
+     },
+     "gpuPassMs": {
+      "bloom": 0.121,
+      "bow": 0.57,
+      "grade": 0.227,
+      "post": 0.521,
+      "reflection": 2.07,
+      "shadows": 0.148,
+      "world": 8.749
+     },
+     "draws": 415,
+     "drawsByPass": {
+      "shadows": {
+       "all": 75.75,
+       "infected": 16.299
+      },
+      "reflection": {
+       "all": 94.589,
+       "infected": 16.299
+      },
+      "world": {
+       "all": 228.493,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 824.648,
+     "programs": [
+      137,
+      137
+     ]
+    },
+    "overcharge2": {
+     "stepMs": 0.68,
+     "renderMs": 7.292,
+     "cpuMs": 7.792,
+     "cpuP95": 9.47,
+     "cpuVs": {
+      "aurora": 1.057
+     },
+     "gpuMs": 12.408,
+     "gpuVs": {
+      "aurora": 1.084
+     },
+     "gpuPassMs": {
+      "bloom": 0.122,
+      "bow": 0.568,
+      "grade": 0.229,
+      "post": 0.522,
+      "reflection": 2.074,
+      "shadows": 0.147,
+      "world": 8.745
+     },
+     "draws": 415,
+     "drawsByPass": {
+      "shadows": {
+       "all": 75.75,
+       "infected": 16.299
+      },
+      "reflection": {
+       "all": 94.589,
+       "infected": 16.299
+      },
+      "world": {
+       "all": 228.493,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 824.648,
+     "programs": [
+      137,
+      137
+     ]
+    },
+    "new": {
+     "stepMs": 0.67,
+     "renderMs": 7.27,
+     "cpuMs": 7.835,
+     "cpuP95": 9.35,
+     "cpuVs": {
+      "aurora": 1.057
+     },
+     "gpuMs": 11.154,
+     "gpuVs": {
+      "aurora": 0.974
+     },
+     "gpuPassMs": {
+      "bloom": 0.126,
+      "bow": 0.569,
+      "grade": 0.23,
+      "post": 0.521,
+      "reflection": 1.743,
+      "shadows": 0.108,
+      "world": 7.855
+     },
+     "draws": 415,
+     "drawsByPass": {
+      "shadows": {
+       "all": 76.108,
+       "infected": 16.268
+      },
+      "reflection": {
+       "all": 94.685,
+       "infected": 16.268
+      },
+      "world": {
+       "all": 228.72,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 832.345,
+     "programs": [
+      137,
+      137
+     ]
+    }
+   }
+  },
+  "webgl": {
+   "near": {
+    "aurora": {
+     "stepMs": 0.498,
+     "renderMs": 8.965,
+     "cpuMs": 9.533,
+     "cpuP95": 11.26,
+     "cpuVs": {
+      "aurora": 1
+     },
+     "gpuMs": 11.896,
+     "gpuVs": {
+      "aurora": 1
+     },
+     "gpuPassMs": {
+      "grade": 9.114,
+      "reflection": 2.781
+     },
+     "draws": 398.5,
+     "drawsByPass": {
+      "shadows": {
+       "all": 73.167,
+       "infected": 18
+      },
+      "reflection": {
+       "all": 95.833,
+       "infected": 18
+      },
+      "world": {
+       "all": 222.667,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 386.767,
+     "programs": [
+      285,
+      285
+     ]
+    },
+    "aurora2": {
+     "stepMs": 0.5,
+     "renderMs": 8.69,
+     "cpuMs": 9.135,
+     "cpuP95": 11.425,
+     "cpuVs": {
+      "aurora": 1.016
+     },
+     "gpuMs": 11.768,
+     "gpuVs": {
+      "aurora": 0.987
+     },
+     "gpuPassMs": {
+      "grade": 8.989,
+      "reflection": 2.778
+     },
+     "draws": 398.5,
+     "drawsByPass": {
+      "shadows": {
+       "all": 73.167,
+       "infected": 18
+      },
+      "reflection": {
+       "all": 95.833,
+       "infected": 18
+      },
+      "world": {
+       "all": 222.667,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 386.608,
+     "programs": [
+      285,
+      285
+     ]
+    },
+    "overcharge": {
+     "stepMs": 0.5,
+     "renderMs": 8.52,
+     "cpuMs": 9.008,
+     "cpuP95": 11.35,
+     "cpuVs": {
+      "aurora": 1.021
+     },
+     "gpuMs": 12.069,
+     "gpuVs": {
+      "aurora": 1.012
+     },
+     "gpuPassMs": {
+      "grade": 9.645,
+      "reflection": 2.424
+     },
+     "draws": 395,
+     "drawsByPass": {
+      "shadows": {
+       "all": 71.333,
+       "infected": 18
+      },
+      "reflection": {
+       "all": 95.333,
+       "infected": 18
+      },
+      "world": {
+       "all": 221.667,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 419.194,
+     "programs": [
+      110,
+      110
+     ]
+    },
+    "overcharge2": {
+     "stepMs": 0.5,
+     "renderMs": 9.635,
+     "cpuMs": 10.275,
+     "cpuP95": 11.555,
+     "cpuVs": {
+      "aurora": 1.018
+     },
+     "gpuMs": 12.122,
+     "gpuVs": {
+      "aurora": 1.016
+     },
+     "gpuPassMs": {
+      "grade": 9.684,
+      "reflection": 2.438
+     },
+     "draws": 395,
+     "drawsByPass": {
+      "shadows": {
+       "all": 71.333,
+       "infected": 18
+      },
+      "reflection": {
+       "all": 95.333,
+       "infected": 18
+      },
+      "world": {
+       "all": 221.667,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 418.572,
+     "programs": [
+      110,
+      110
+     ]
+    },
+    "c1": {
+     "stepMs": 0.502,
+     "renderMs": 8.798,
+     "cpuMs": 9.398,
+     "cpuP95": 11.265,
+     "cpuVs": {
+      "aurora": 1.018
+     },
+     "gpuMs": 11.46,
+     "gpuVs": {
+      "aurora": 0.964
+     },
+     "gpuPassMs": {
+      "grade": 9.241,
+      "reflection": 2.218
+     },
+     "draws": 395,
+     "drawsByPass": {
+      "shadows": {
+       "all": 71.333,
+       "infected": 18
+      },
+      "reflection": {
+       "all": 95.333,
+       "infected": 18
+      },
+      "world": {
+       "all": 221.667,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 418.547,
+     "programs": [
+      110,
+      110
+     ]
+    },
+    "new": {
+     "stepMs": 0.52,
+     "renderMs": 9.415,
+     "cpuMs": 9.943,
+     "cpuP95": 11.23,
+     "cpuVs": {
+      "aurora": 1.005
+     },
+     "gpuMs": 11.431,
+     "gpuVs": {
+      "aurora": 0.961
+     },
+     "gpuPassMs": {
+      "grade": 9.22,
+      "reflection": 2.211
+     },
+     "draws": 395,
+     "drawsByPass": {
+      "shadows": {
+       "all": 71.333,
+       "infected": 18
+      },
+      "reflection": {
+       "all": 95.333,
+       "infected": 18
+      },
+      "world": {
+       "all": 221.667,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 419.006,
+     "programs": [
+      110,
+      110
+     ]
+    }
+   },
+   "deep": {
+    "aurora": {
+     "stepMs": 0.515,
+     "renderMs": 9.94,
+     "cpuMs": 10.333,
+     "cpuP95": 16.03,
+     "cpuVs": {
+      "aurora": 1
+     },
+     "gpuMs": 12.307,
+     "gpuVs": {
+      "aurora": 1
+     },
+     "gpuPassMs": {
+      "grade": 9.358,
+      "reflection": 2.948
+     },
+     "draws": 398.5,
+     "drawsByPass": {
+      "shadows": {
+       "all": 73.167,
+       "infected": 18
+      },
+      "reflection": {
+       "all": 95.833,
+       "infected": 18
+      },
+      "world": {
+       "all": 222.667,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 531.464,
+     "programs": [
+      285,
+      285
+     ]
+    },
+    "aurora2": {
+     "stepMs": 0.53,
+     "renderMs": 10.095,
+     "cpuMs": 10.53,
+     "cpuP95": 18.9,
+     "cpuVs": {
+      "aurora": 1.013
+     },
+     "gpuMs": 12.401,
+     "gpuVs": {
+      "aurora": 0.998
+     },
+     "gpuPassMs": {
+      "grade": 9.421,
+      "reflection": 2.98
+     },
+     "draws": 398.5,
+     "drawsByPass": {
+      "shadows": {
+       "all": 73.167,
+       "infected": 18
+      },
+      "reflection": {
+       "all": 95.833,
+       "infected": 18
+      },
+      "world": {
+       "all": 222.667,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 531.464,
+     "programs": [
+      285,
+      285
+     ]
+    },
+    "overcharge": {
+     "stepMs": 0.52,
+     "renderMs": 9.912,
+     "cpuMs": 10.36,
+     "cpuP95": 15.38,
+     "cpuVs": {
+      "aurora": 1.018
+     },
+     "gpuMs": 12.457,
+     "gpuVs": {
+      "aurora": 1.018
+     },
+     "gpuPassMs": {
+      "grade": 9.898,
+      "reflection": 2.56
+     },
+     "draws": 395,
+     "drawsByPass": {
+      "shadows": {
+       "all": 71.333,
+       "infected": 18
+      },
+      "reflection": {
+       "all": 95.333,
+       "infected": 18
+      },
+      "world": {
+       "all": 221.667,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 484.172,
+     "programs": [
+      110,
+      110
+     ]
+    },
+    "overcharge2": {
+     "stepMs": 0.505,
+     "renderMs": 10.002,
+     "cpuMs": 10.385,
+     "cpuP95": 15.365,
+     "cpuVs": {
+      "aurora": 1.011
+     },
+     "gpuMs": 12.55,
+     "gpuVs": {
+      "aurora": 1.018
+     },
+     "gpuPassMs": {
+      "grade": 9.994,
+      "reflection": 2.556
+     },
+     "draws": 395,
+     "drawsByPass": {
+      "shadows": {
+       "all": 71.333,
+       "infected": 18
+      },
+      "reflection": {
+       "all": 95.333,
+       "infected": 18
+      },
+      "world": {
+       "all": 221.667,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 484.172,
+     "programs": [
+      110,
+      110
+     ]
+    },
+    "c1": {
+     "stepMs": 0.515,
+     "renderMs": 9.962,
+     "cpuMs": 10.353,
+     "cpuP95": 14.465,
+     "cpuVs": {
+      "aurora": 1.014
+     },
+     "gpuMs": 11.739,
+     "gpuVs": {
+      "aurora": 0.967
+     },
+     "gpuPassMs": {
+      "grade": 9.424,
+      "reflection": 2.315
+     },
+     "draws": 395,
+     "drawsByPass": {
+      "shadows": {
+       "all": 71.333,
+       "infected": 18
+      },
+      "reflection": {
+       "all": 95.333,
+       "infected": 18
+      },
+      "world": {
+       "all": 221.667,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 484.172,
+     "programs": [
+      110,
+      110
+     ]
+    },
+    "new": {
+     "stepMs": 0.51,
+     "renderMs": 9.643,
+     "cpuMs": 10.14,
+     "cpuP95": 14.465,
+     "cpuVs": {
+      "aurora": 0.989
+     },
+     "gpuMs": 11.693,
+     "gpuVs": {
+      "aurora": 0.953
+     },
+     "gpuPassMs": {
+      "grade": 9.381,
+      "reflection": 2.312
+     },
+     "draws": 395,
+     "drawsByPass": {
+      "shadows": {
+       "all": 71.333,
+       "infected": 18
+      },
+      "reflection": {
+       "all": 95.333,
+       "infected": 18
+      },
+      "world": {
+       "all": 221.667,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 484.172,
+     "programs": [
+      110,
+      110
+     ]
+    }
+   },
+   "fight": {
+    "aurora": {
+     "stepMs": 0.605,
+     "renderMs": 9.47,
+     "cpuMs": 10.125,
+     "cpuP95": 12.04,
+     "cpuVs": {
+      "aurora": 1
+     },
+     "gpuMs": 12.301,
+     "gpuVs": {
+      "aurora": 1
+     },
+     "gpuPassMs": {
+      "grade": 9.505,
+      "reflection": 2.796
+     },
+     "draws": 403,
+     "drawsByPass": {
+      "shadows": {
+       "all": 75.257,
+       "infected": 16.191
+      },
+      "reflection": {
+       "all": 94.398,
+       "infected": 16.191
+      },
+      "world": {
+       "all": 228.284,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 1068.872,
+     "programs": [
+      285,
+      294
+     ]
+    },
+    "aurora2": {
+     "stepMs": 0.615,
+     "renderMs": 9.465,
+     "cpuMs": 10.072,
+     "cpuP95": 11.985,
+     "cpuVs": {
+      "aurora": 0.987
+     },
+     "gpuMs": 12.282,
+     "gpuVs": {
+      "aurora": 0.998
+     },
+     "gpuPassMs": {
+      "grade": 9.51,
+      "reflection": 2.771
+     },
+     "draws": 403,
+     "drawsByPass": {
+      "shadows": {
+       "all": 75.257,
+       "infected": 16.191
+      },
+      "reflection": {
+       "all": 94.398,
+       "infected": 16.191
+      },
+      "world": {
+       "all": 228.284,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 1068.878,
+     "programs": [
+      285,
+      294
+     ]
+    },
+    "overcharge": {
+     "stepMs": 0.61,
+     "renderMs": 10.255,
+     "cpuMs": 10.813,
+     "cpuP95": 12.405,
+     "cpuVs": {
+      "aurora": 1.012
+     },
+     "gpuMs": 13.046,
+     "gpuVs": {
+      "aurora": 1.061
+     },
+     "gpuPassMs": {
+      "grade": 10.525,
+      "reflection": 2.521
+     },
+     "draws": 402,
+     "drawsByPass": {
+      "shadows": {
+       "all": 75.012,
+       "infected": 16.303
+      },
+      "reflection": {
+       "all": 94.411,
+       "infected": 16.303
+      },
+      "world": {
+       "all": 228.073,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 828.806,
+     "programs": [
+      110,
+      110
+     ]
+    },
+    "overcharge2": {
+     "stepMs": 0.615,
+     "renderMs": 10.3,
+     "cpuMs": 10.813,
+     "cpuP95": 12.34,
+     "cpuVs": {
+      "aurora": 1.019
+     },
+     "gpuMs": 13.066,
+     "gpuVs": {
+      "aurora": 1.062
+     },
+     "gpuPassMs": {
+      "grade": 10.545,
+      "reflection": 2.521
+     },
+     "draws": 402,
+     "drawsByPass": {
+      "shadows": {
+       "all": 75.012,
+       "infected": 16.303
+      },
+      "reflection": {
+       "all": 94.411,
+       "infected": 16.303
+      },
+      "world": {
+       "all": 228.073,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 828.806,
+     "programs": [
+      110,
+      110
+     ]
+    },
+    "new": {
+     "stepMs": 0.63,
+     "renderMs": 9.365,
+     "cpuMs": 9.955,
+     "cpuP95": 12.295,
+     "cpuVs": {
+      "aurora": 1.017
+     },
+     "gpuMs": 12.103,
+     "gpuVs": {
+      "aurora": 0.984
+     },
+     "gpuPassMs": {
+      "grade": 9.798,
+      "reflection": 2.304
+     },
+     "draws": 405,
+     "drawsByPass": {
+      "shadows": {
+       "all": 75.467,
+       "infected": 16.279
+      },
+      "reflection": {
+       "all": 94.53,
+       "infected": 16.279
+      },
+      "world": {
+       "all": 228.322,
+       "infected": 36
+      },
+      "bow": {
+       "all": 9,
+       "infected": 0
+      },
+      "post": {
+       "all": 21,
+       "infected": 0
+      }
+     },
+     "spritesPerFrame": 838.693,
+     "programs": [
+      110,
+      110
+     ]
+    }
+   }
+  }
+ },
+ "split": {
+  "webgpu": {
+   "fight": {
+    "Before Overcharge": {
+     "three.js": 5.268,
+     "Browser: GPU API calls, garbage collection": 1.223,
+     "Infected: pose, gait, footing, AI": 0.129,
+     "Particles and effects": 0.238,
+     "Light table, neon and fades": 0.645,
+     "Other game code": 0.291
+    },
+    "Overcharge": {
+     "three.js": 5.238,
+     "Browser: GPU API calls, garbage collection": 1.368,
+     "Infected: pose, gait, footing, AI": 0.186,
+     "Particles and effects": 0.209,
+     "Light table, neon and fades": 0.736,
+     "Other game code": 0.331
+    },
+    "This commit": {
+     "three.js": 5.177,
+     "Browser: GPU API calls, garbage collection": 1.351,
+     "Infected: pose, gait, footing, AI": 0.153,
+     "Particles and effects": 0.238,
+     "Light table, neon and fades": 0.679,
+     "Other game code": 0.307
+    }
+   },
+   "near": {
+    "Before Overcharge": {
+     "three.js": 5.149,
+     "Browser: GPU API calls, garbage collection": 1.071,
+     "Infected: pose, gait, footing, AI": 0.248,
+     "Particles and effects": 0.069,
+     "Light table, neon and fades": 0.508,
+     "Other game code": 0.251
+    },
+    "Overcharge": {
+     "three.js": 5.226,
+     "Browser: GPU API calls, garbage collection": 1.134,
+     "Infected: pose, gait, footing, AI": 0.231,
+     "Particles and effects": 0.115,
+     "Light table, neon and fades": 0.577,
+     "Other game code": 0.255
+    },
+    "Commit 1": {
+     "three.js": 5.207,
+     "Browser: GPU API calls, garbage collection": 1.098,
+     "Infected: pose, gait, footing, AI": 0.249,
+     "Particles and effects": 0.089,
+     "Light table, neon and fades": 0.5,
+     "Other game code": 0.264
+    },
+    "This commit": {
+     "three.js": 5.107,
+     "Browser: GPU API calls, garbage collection": 1.067,
+     "Infected: pose, gait, footing, AI": 0.23,
+     "Particles and effects": 0.112,
+     "Light table, neon and fades": 0.506,
+     "Other game code": 0.289
+    }
+   }
+  },
+  "webgl": {
+   "fight": {
+    "Before Overcharge": {
+     "three.js": 8.518,
+     "Browser: GPU API calls, garbage collection": 1.155,
+     "Infected: pose, gait, footing, AI": 0.189,
+     "Particles and effects": 0.126,
+     "Light table, neon and fades": 0.005,
+     "Other game code": 0.302
+    },
+    "Overcharge": {
+     "three.js": 8.752,
+     "Browser: GPU API calls, garbage collection": 1.152,
+     "Infected: pose, gait, footing, AI": 0.131,
+     "Particles and effects": 0.199,
+     "Light table, neon and fades": 0.006,
+     "Other game code": 0.298
+    },
+    "This commit": {
+     "three.js": 8.513,
+     "Browser: GPU API calls, garbage collection": 1.096,
+     "Infected: pose, gait, footing, AI": 0.136,
+     "Particles and effects": 0.217,
+     "Light table, neon and fades": 0.009,
+     "Other game code": 0.302
+    }
+   }
+  }
+ },
+ "captures": {
+  "mirror": {
+   "20 m": {
+    "repeatPct": 0.032,
+    "withoutReflectionPct": 0.163
+   },
+   "26 m": {
+    "repeatPct": 0.037,
+    "withoutReflectionPct": 0.165
+   },
+   "32 m": {
+    "repeatPct": 0.046,
+    "withoutReflectionPct": 0.117
+   },
+   "40 m": {
+    "repeatPct": 0.028,
+    "withoutReflectionPct": 0.109
+   },
+   "50 m": {
+    "repeatPct": 0.01,
+    "withoutReflectionPct": 0.025
+   },
+   "60 m": {
+    "repeatPct": 0.008,
+    "withoutReflectionPct": 0.026
+   },
+   "80 m": {
+    "repeatPct": 0.004,
+    "withoutReflectionPct": 0.017
+   }
+  },
+  "farChunk168": {
+   "webgpu": {
+    "garden": {
+     "reloadPct": 0,
+     "optionPct": [
+      0.03,
+      0.03
+     ],
+     "optionPsnr": [
+      56.64,
+      56.63
+     ]
+    },
+    "horde-deep-dry": {
+     "reloadPct": 0,
+     "optionPct": [
+      0.001,
+      0.001
+     ],
+     "optionPsnr": [
+      67.35,
+      67.34
+     ]
+    },
+    "horde-deep": {
+     "reloadPct": 0.002,
+     "optionPct": [
+      0.003,
+      0.003
+     ],
+     "optionPsnr": [
+      61.46,
+      61.66
+     ]
+    },
+    "horde-near-dry": {
+     "reloadPct": 0.004,
+     "optionPct": [
+      0.005,
+      0.006
+     ],
+     "optionPsnr": [
+      57.13,
+      56.59
+     ]
+    },
+    "horde-near": {
+     "reloadPct": 0.03,
+     "optionPct": [
+      0.019,
+      0.025
+     ],
+     "optionPsnr": [
+      54.51,
+      53.42
+     ]
+    },
+    "market": {
+     "reloadPct": 0,
+     "optionPct": [
+      0,
+      0
+     ],
+     "optionPsnr": [
+      69.01,
+      68.93
+     ]
+    },
+    "plaza": {
+     "reloadPct": 0.156,
+     "optionPct": [
+      0.041,
+      0.058
+     ],
+     "optionPsnr": [
+      55.04,
+      54.02
+     ]
+    }
+   },
+   "webgl": {
+    "garden": {
+     "reloadPct": 0.001,
+     "optionPct": [
+      0.021,
+      0.019
+     ],
+     "optionPsnr": [
+      58.9,
+      59.24
+     ]
+    },
+    "horde-deep-dry": {
+     "reloadPct": 0.003,
+     "optionPct": [
+      0.004,
+      0.003
+     ],
+     "optionPsnr": [
+      64.73,
+      65.7
+     ]
+    },
+    "horde-deep": {
+     "reloadPct": 0.003,
+     "optionPct": [
+      0.006,
+      0.004
+     ],
+     "optionPsnr": [
+      61.3,
+      60.97
+     ]
+    },
+    "horde-near-dry": {
+     "reloadPct": 0.011,
+     "optionPct": [
+      0.01,
+      0.007
+     ],
+     "optionPsnr": [
+      56.32,
+      55.75
+     ]
+    },
+    "horde-near": {
+     "reloadPct": 0.558,
+     "optionPct": [
+      0.664,
+      0.382
+     ],
+     "optionPsnr": [
+      39.78,
+      42.07
+     ]
+    },
+    "market": {
+     "reloadPct": 0,
+     "optionPct": [
+      0.004,
+      0.001
+     ],
+     "optionPsnr": [
+      66.11,
+      67.37
+     ]
+    },
+    "plaza": {
+     "reloadPct": 0.261,
+     "optionPct": [
+      0.282,
+      0.104
+     ],
+     "optionPsnr": [
+      49.88,
+      53.08
+     ]
+    }
+   }
+  },
+  "bonesSamePage": {
+   "webgpu": {
+    "horde-deep-dry": {
+     "hiddenAgainPct": 0.015,
+     "shownPct": 0.012,
+     "shownPsnr": 60.92
+    },
+    "horde-deep": {
+     "hiddenAgainPct": 0.02,
+     "shownPct": 0.02,
+     "shownPsnr": 58.6
+    },
+    "horde-near-dry": {
+     "hiddenAgainPct": 0,
+     "shownPct": 0.001,
+     "shownPsnr": 73.73
+    },
+    "horde-near": {
+     "hiddenAgainPct": 0.002,
+     "shownPct": 0,
+     "shownPsnr": 85.64
+    }
+   },
+   "webgl": {
+    "horde-deep-dry": {
+     "hiddenAgainPct": 0.014,
+     "shownPct": 0.012,
+     "shownPsnr": 60.89
+    },
+    "horde-deep": {
+     "hiddenAgainPct": 0.02,
+     "shownPct": 0.02,
+     "shownPsnr": 59.24
+    },
+    "horde-near-dry": {
+     "hiddenAgainPct": 0,
+     "shownPct": 0.001,
+     "shownPsnr": 73.16
+    },
+    "horde-near": {
+     "hiddenAgainPct": 0.002,
+     "shownPct": 0,
+     "shownPsnr": 85.11
+    }
+   }
+  },
+  "separateLoads": {
+   "Rain Noir (default Look)": {
+    "webgpu": {
+     "plaza": {
+      "reloadPct": [
+       0.124,
+       0.222,
+       0.322,
+       0.156,
+       0.076,
+       0.038
+      ],
+      "crossPct": [
+       0.2,
+       0.172,
+       0.131,
+       0.129,
+       0.147,
+       0.103,
+       0.334,
+       0.098,
+       0.141
+      ],
+      "crossPsnr": [
+       51.18,
+       51.82,
+       52.17,
+       52.48,
+       52.29,
+       53.12,
+       50.55,
+       53.12,
+       53.26
+      ]
+     },
+     "market": {
+      "reloadPct": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "crossPct": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "crossPsnr": [
+       70.28,
+       69.57,
+       69.57,
+       68.92,
+       68.95,
+       68.94,
+       68.92,
+       68.94,
+       68.94
+      ]
+     },
+     "garden": {
+      "reloadPct": [
+       0.001,
+       0.001,
+       0.001,
+       0,
+       0,
+       0
+      ],
+      "crossPct": [
+       0.001,
+       0.001,
+       0.001,
+       0.001,
+       0.001,
+       0.001,
+       0,
+       0,
+       0.001
+      ],
+      "crossPsnr": [
+       69.7,
+       69.05,
+       68.91,
+       68.65,
+       68.54,
+       68.78,
+       69.18,
+       69.07,
+       68.9
+      ]
+     },
+     "horde-near": {
+      "reloadPct": [
+       0.019,
+       0.089,
+       0.094,
+       0.03,
+       0.007,
+       0.035
+      ],
+      "crossPct": [
+       0.072,
+       0.09,
+       0.067,
+       0.072,
+       0.108,
+       0.07,
+       0.006,
+       0.026,
+       0.025
+      ],
+      "crossPsnr": [
+       51.96,
+       51.9,
+       51.9,
+       51.95,
+       51.59,
+       52.04,
+       56.75,
+       53.85,
+       54
+      ]
+     },
+     "horde-near-dry": {
+      "reloadPct": [
+       0.005,
+       0.004,
+       0.005,
+       0.004,
+       0.003,
+       0.004
+      ],
+      "crossPct": [
+       0.005,
+       0.005,
+       0.004,
+       0.005,
+       0.005,
+       0.004,
+       0.002,
+       0.004,
+       0.003
+      ],
+      "crossPsnr": [
+       57.16,
+       57.01,
+       56.76,
+       56.07,
+       55.87,
+       55.95,
+       63.73,
+       57.8,
+       58.95
+      ]
+     },
+     "horde-deep": {
+      "reloadPct": [
+       0.002,
+       0.001,
+       0.002,
+       0.002,
+       0.001,
+       0.002
+      ],
+      "crossPct": [
+       0.002,
+       0.001,
+       0.002,
+       0.002,
+       0.002,
+       0.002,
+       0.001,
+       0.001,
+       0.002
+      ],
+      "crossPsnr": [
+       62.9,
+       62.88,
+       62.04,
+       61.59,
+       61.53,
+       61.35,
+       65.86,
+       62.39,
+       62.23
+      ]
+     },
+     "horde-deep-dry": {
+      "reloadPct": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "crossPct": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "crossPsnr": [
+       71.56,
+       70.89,
+       70.89,
+       69.69,
+       69.84,
+       69.83,
+       69.69,
+       69.82,
+       69.83
+      ]
+     }
+    },
+    "webgl": {
+     "plaza": {
+      "reloadPct": [
+       0.001,
+       0.169,
+       0.106,
+       0.172,
+       0.105,
+       0.146,
+       0.261,
+       0.227,
+       0.248,
+       0.153,
+       0.098,
+       0.221
+      ],
+      "crossPct": [
+       0.195,
+       0.151,
+       0.108,
+       0.231,
+       0.197,
+       0.151,
+       0.107,
+       0.235,
+       0.231,
+       0.188,
+       0.109,
+       0.218,
+       0.238,
+       0.129,
+       0.033,
+       0.216
+      ],
+      "crossPsnr": [
+       50.89,
+       51.67,
+       53.1,
+       51.36,
+       50.86,
+       51.61,
+       53.07,
+       51.25,
+       50.08,
+       50.23,
+       54.07,
+       50.52,
+       50.84,
+       52.75,
+       56.35,
+       50.74
+      ]
+     },
+     "market": {
+      "reloadPct": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "crossPct": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0.001,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "crossPsnr": [
+       69,
+       68.54,
+       70.34,
+       69.43,
+       69.05,
+       67.63,
+       68.62,
+       68.56,
+       69,
+       68.52,
+       94.22,
+       69.52,
+       68.99,
+       68.5,
+       70.35,
+       69.4
+      ]
+     },
+     "garden": {
+      "reloadPct": [
+       0,
+       0.001,
+       0.001,
+       0.001,
+       0.001,
+       0.001,
+       0.001,
+       0.001,
+       0.002,
+       0.001,
+       0,
+       0.001
+      ],
+      "crossPct": [
+       0.001,
+       0.001,
+       0.001,
+       0.002,
+       0.001,
+       0.002,
+       0.001,
+       0.003,
+       0.001,
+       0.001,
+       0,
+       0.002,
+       0.001,
+       0.001,
+       0.001,
+       0.002
+      ],
+      "crossPsnr": [
+       68.06,
+       67.9,
+       69.81,
+       67.75,
+       68.09,
+       67.35,
+       68.58,
+       67.21,
+       68.82,
+       68.11,
+       79.67,
+       67.81,
+       68.52,
+       68.24,
+       70.09,
+       68.19
+      ]
+     },
+     "horde-near": {
+      "reloadPct": [
+       0.003,
+       0.097,
+       0.045,
+       0.097,
+       0.045,
+       0.061,
+       0.558,
+       0.043,
+       0.03,
+       0.556,
+       0.555,
+       0.044
+      ],
+      "crossPct": [
+       0.126,
+       0.651,
+       0.112,
+       0.159,
+       0.126,
+       0.652,
+       0.113,
+       0.16,
+       0.075,
+       0.548,
+       0.013,
+       0.08,
+       0.09,
+       0.591,
+       0.066,
+       0.094
+      ],
+      "crossPsnr": [
+       50.5,
+       40.41,
+       51.01,
+       49.89,
+       50.44,
+       40.4,
+       50.92,
+       49.84,
+       51.95,
+       40.56,
+       55.84,
+       51.14,
+       51.02,
+       40.54,
+       51.61,
+       50.52
+      ]
+     },
+     "horde-near-dry": {
+      "reloadPct": [
+       0.002,
+       0.005,
+       0.006,
+       0.005,
+       0.006,
+       0.005,
+       0.011,
+       0.004,
+       0.009,
+       0.008,
+       0.007,
+       0.009
+      ],
+      "crossPct": [
+       0.005,
+       0.01,
+       0.005,
+       0.009,
+       0.005,
+       0.014,
+       0.005,
+       0.011,
+       0.004,
+       0.011,
+       0.003,
+       0.009,
+       0.005,
+       0.009,
+       0.005,
+       0.009
+      ],
+      "crossPsnr": [
+       55.74,
+       54.89,
+       56.28,
+       54.08,
+       55.62,
+       54.73,
+       56.06,
+       53.96,
+       56.63,
+       55.62,
+       60.66,
+       54.68,
+       56,
+       54.9,
+       55.61,
+       54.09
+      ]
+     },
+     "horde-deep": {
+      "reloadPct": [
+       0.001,
+       0.002,
+       0.003,
+       0.002,
+       0.003,
+       0.002,
+       0.003,
+       0.002,
+       0.003,
+       0.003,
+       0.003,
+       0.003
+      ],
+      "crossPct": [
+       0.002,
+       0.003,
+       0.002,
+       0.003,
+       0.002,
+       0.004,
+       0.002,
+       0.004,
+       0.002,
+       0.002,
+       0.001,
+       0.003,
+       0.002,
+       0.003,
+       0.003,
+       0.003
+      ],
+      "crossPsnr": [
+       61.92,
+       60.89,
+       62.02,
+       61.14,
+       61.88,
+       60.64,
+       61.65,
+       60.89,
+       61.73,
+       60.72,
+       68.14,
+       60.95,
+       61.06,
+       60.21,
+       60.26,
+       60.43
+      ]
+     },
+     "horde-deep-dry": {
+      "reloadPct": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0.003,
+       0,
+       0.001,
+       0.002,
+       0,
+       0
+      ],
+      "crossPct": [
+       0,
+       0.002,
+       0,
+       0,
+       0,
+       0.003,
+       0,
+       0.001,
+       0,
+       0.002,
+       0,
+       0,
+       0,
+       0.002,
+       0,
+       0
+      ],
+      "crossPsnr": [
+       69.69,
+       67.67,
+       71.87,
+       69.33,
+       69.64,
+       67.08,
+       69.47,
+       68.74,
+       69.63,
+       67.71,
+       95.31,
+       69.38,
+       69.68,
+       67.63,
+       71.88,
+       69.28
+      ]
+     }
+    }
+   },
+   "Full Neon": {
+    "webgpu": {
+     "plaza": {
+      "reloadPct": [
+       0.204,
+       0.303
+      ],
+      "crossPct": [
+       0.356,
+       0.186,
+       0.2,
+       0.186
+      ],
+      "crossPsnr": [
+       49.36,
+       51.73,
+       51.94,
+       51.72
+      ]
+     },
+     "market": {
+      "reloadPct": [
+       0,
+       0
+      ],
+      "crossPct": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "crossPsnr": [
+       69.07,
+       69.14,
+       82.12,
+       70.03
+      ]
+     },
+     "garden": {
+      "reloadPct": [
+       0.001,
+       0.003
+      ],
+      "crossPct": [
+       0.003,
+       0.001,
+       0.001,
+       0.001
+      ],
+      "crossPsnr": [
+       67.31,
+       69.07,
+       74.08,
+       69.11
+      ]
+     },
+     "horde-near": {
+      "reloadPct": [
+       0.828,
+       1.003
+      ],
+      "crossPct": [
+       0.839,
+       0.488,
+       0.027,
+       1.004
+      ],
+      "crossPsnr": [
+       36.62,
+       39.1,
+       51.71,
+       35.41
+      ]
+     },
+     "horde-near-dry": {
+      "reloadPct": [
+       0.008,
+       0.01
+      ],
+      "crossPct": [
+       0.011,
+       0.007,
+       0.012,
+       0.007
+      ],
+      "crossPsnr": [
+       55.07,
+       55.67,
+       54.76,
+       55.49
+      ]
+     },
+     "horde-deep": {
+      "reloadPct": [
+       0.003,
+       0.003
+      ],
+      "crossPct": [
+       0.003,
+       0.002,
+       0.003,
+       0.002
+      ],
+      "crossPsnr": [
+       59.86,
+       63.09,
+       60.65,
+       63.54
+      ]
+     },
+     "horde-deep-dry": {
+      "reloadPct": [
+       0,
+       0
+      ],
+      "crossPct": [
+       0,
+       0,
+       0.002,
+       0
+      ],
+      "crossPsnr": [
+       68.41,
+       69.24,
+       72.29,
+       70.23
+      ]
+     }
+    },
+    "webgl": {
+     "plaza": {
+      "reloadPct": [
+       0.369,
+       0.171
+      ],
+      "crossPct": [
+       0.319,
+       0.244,
+       0.322,
+       0.374
+      ],
+      "crossPsnr": [
+       48.73,
+       50.62,
+       49.97,
+       50.11
+      ]
+     },
+     "market": {
+      "reloadPct": [
+       0,
+       0.01
+      ],
+      "crossPct": [
+       0.01,
+       0,
+       0.011,
+       0
+      ],
+      "crossPsnr": [
+       63.62,
+       69.31,
+       62.75,
+       69.3
+      ]
+     },
+     "garden": {
+      "reloadPct": [
+       0.001,
+       0.006
+      ],
+      "crossPct": [
+       0.007,
+       0.001,
+       0.008,
+       0.001
+      ],
+      "crossPsnr": [
+       64.18,
+       68.68,
+       63.46,
+       68.72
+      ]
+     },
+     "horde-near": {
+      "reloadPct": [
+       0.074,
+       0.052
+      ],
+      "crossPct": [
+       0.041,
+       0.043,
+       0.059,
+       0.059
+      ],
+      "crossPsnr": [
+       51.18,
+       51.95,
+       50.49,
+       52.26
+      ]
+     },
+     "horde-near-dry": {
+      "reloadPct": [
+       0.007,
+       0.017
+      ],
+      "crossPct": [
+       0.016,
+       0.007,
+       0.017,
+       0.006
+      ],
+      "crossPsnr": [
+       54.2,
+       55.62,
+       53.62,
+       55.98
+      ]
+     },
+     "horde-deep": {
+      "reloadPct": [
+       0.003,
+       0.011
+      ],
+      "crossPct": [
+       0.011,
+       0.002,
+       0.012,
+       0.002
+      ],
+      "crossPsnr": [
+       58.95,
+       61.68,
+       58.57,
+       61.76
+      ]
+     },
+     "horde-deep-dry": {
+      "reloadPct": [
+       0,
+       0.007
+      ],
+      "crossPct": [
+       0.007,
+       0,
+       0.007,
+       0
+      ],
+      "crossPsnr": [
+       62.08,
+       69.9,
+       61.45,
+       69.87
+      ]
+     }
+    }
+   }
+  },
+  "titleScreenRandomDraws": {
+   "webgpu": {
+    "c1-a": 33744,
+    "c1-b": 33529,
+    "c1-c": 33339,
+    "new-a": 33372,
+    "new-b": 33272,
+    "new-c": 33415
+   },
+   "webgl": {
+    "c1-a": 33423,
+    "c1-b": 33423,
+    "c1-c": 33378,
+    "c1-d": 33251,
+    "new-a": 33500,
+    "new-b": 34279,
+    "new-c": 33398,
+    "new-d": 34406
+   }
+  }
+ },
+ "ratios": {
+  "webgpu": {
+   "near": {
+    "over": 1.017,
+    "over2": 1.034,
+    "aur2": 1.012,
+    "c1": 1.006,
+    "now": 0.995,
+    "nowC1": 0.991,
+    "nowOver": 0.981,
+    "gOver": 1.035,
+    "gNow": 0.919,
+    "gNowOver": 0.887,
+    "gAur2": 0.999
+   },
+   "deep": {
+    "over": 1.045,
+    "over2": 1.035,
+    "aur2": 1.013,
+    "c1": 1.027,
+    "now": 1.008,
+    "nowC1": 0.987,
+    "nowOver": 0.972,
+    "gOver": 1.038,
+    "gNow": 0.94,
+    "gNowOver": 0.906,
+    "gAur2": 0.998
+   },
+   "fight": {
+    "over": 1.051,
+    "over2": 1.057,
+    "aur2": 1.002,
+    "now": 1.057,
+    "nowOver": 1.001,
+    "gOver": 1.085,
+    "gNow": 0.974,
+    "gAur2": 1.001
+   },
+   "opt": {
+    "near": {
+     "new2": 1.008,
+     "mirror": 1.013,
+     "far": 0.864,
+     "gMirror": 1,
+     "gFar": 1.001,
+     "gNew2": 1.001,
+     "horde": 1.297,
+     "hordeBefore": null,
+     "emptyVs": 1.029
+    },
+    "deep": {
+     "new2": 0.99,
+     "mirror": 0.964,
+     "far": 0.853,
+     "gMirror": 0.991,
+     "gFar": 1.001,
+     "gNew2": 0.999,
+     "horde": 1.687,
+     "hordeBefore": null,
+     "emptyVs": 1.02
+    }
+   }
+  },
+  "webgl": {
+   "near": {
+    "over": 1.021,
+    "over2": 1.018,
+    "aur2": 1.016,
+    "c1": 1.018,
+    "now": 1.005,
+    "nowC1": 0.988,
+    "nowOver": 0.985,
+    "gOver": 1.012,
+    "gNow": 0.961,
+    "gNowOver": 0.956,
+    "gAur2": 0.987
+   },
+   "deep": {
+    "over": 1.018,
+    "over2": 1.011,
+    "aur2": 1.013,
+    "c1": 1.014,
+    "now": 0.989,
+    "nowC1": 0.982,
+    "nowOver": 0.986,
+    "gOver": 1.018,
+    "gNow": 0.953,
+    "gNowOver": 0.94,
+    "gAur2": 0.998
+   },
+   "fight": {
+    "over": 1.012,
+    "over2": 1.019,
+    "aur2": 0.987,
+    "now": 1.017,
+    "nowOver": 0.982,
+    "gOver": 1.061,
+    "gNow": 0.984,
+    "gAur2": 0.998
+   },
+   "opt": {
+    "near": {
+     "new2": 0.994,
+     "mirror": 1.003,
+     "far": 0.771,
+     "gMirror": 1.005,
+     "gFar": 0.955,
+     "gNew2": 0.992,
+     "horde": 2.495,
+     "hordeBefore": null,
+     "emptyVs": 1.034
+    },
+    "deep": {
+     "new2": 0.992,
+     "mirror": 0.968,
+     "far": 0.779,
+     "gMirror": 0.983,
+     "gFar": 0.985,
+     "gNew2": 1.001,
+     "horde": 1.607,
+     "hordeBefore": null,
+     "emptyVs": 1.023
+    }
+   }
+  }
+ },
+ "noise": {
+  "cpu": 0.016,
+  "gpu": 0.013
+ }
+}

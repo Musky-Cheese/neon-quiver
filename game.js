@@ -16213,6 +16213,9 @@ function makeRig(z) {
     const byName = {}; root.traverse(o => { if (o.isBone) byName[o.name] = o; });
     const bones = T.boneNames.map(n => byName[n]);
     mesh.add(root);
+    // Bones never draw, yet every pass (world, mirror, each shadow map) walked all of them looking for something to draw.
+    // An invisible root ends that walk at the body: skinning reads bone.matrixWorld, which poseZombieRig composes itself.
+    root.visible = false;
 
     const B = {}; for (const b of bones) B[T.logicalOf[b.name]] = b;
     const inverses=T.inverses.slice();
@@ -16675,7 +16678,7 @@ function drawZombieRig(z, time) {
    three.js scene graph + frame pipeline
    world pass (MSAA, baked occlusion) -> viewmodel pass -> bloom -> grade
    ============================================================ */
-const R3 = { W: 0, H: 0, quality: -1, tick: 0 };
+const R3 = { W: 0, H: 0, quality: -1, tick: 0, mirrorRigs: 100 };   // mirrorRigs: infected farther than this (m) are left out of the wet-street mirror
 var ENV_DIRTY = true;
 scene.matrixAutoUpdate = false;   // the root stays at the origin: don't force a full-scene matrix refresh every render
 let SIGNS_DIRTY = true;   // the sign buffers are repacked only when a sign's visibility or the Look changes
@@ -17073,6 +17076,8 @@ function updateNeonLights(cam, fdt) {
 
 /* ---------------- world meshes ---------------- */
 const WORLD_CHUNK_SIZE = 56;
+let WORLD_FAR_CHUNK = WORLD_CHUNK_SIZE;   // ?farchunk=168 to try the coarser skyline (see addWorldChunks)
+try { const v = +new URLSearchParams(location.search).get('farchunk'); if (v >= WORLD_CHUNK_SIZE && v <= 448) WORLD_FAR_CHUNK = v; } catch (e) { }
 const WORLD_MESHES = [];
 const WORLD_STREAM = { x: Infinity, z: Infinity, active: 0 };
 
@@ -17209,7 +17214,10 @@ function addWorldChunks(geo, castShadow, receiveShadow, name) {
   // beyond the rain haze, with a whole chunk radius of overlap for streaming.
   const streamRadius = name === 'far' ? 900 : name === 'near' ? 420 :
     name === 'forest' ? 240 : name === 'garden' ? 175 : 150;
-  const chunks = spatialChunks(geo, name === 'props' ? 36 : WORLD_CHUNK_SIZE);
+  // WORLD_FAR_CHUNK: the far skyline's cell size. At 168 m it is 90 fewer draw calls a frame, but the triangles then
+  // reach the depth test in a different order, and where skyline faces overlap that moves a few distant pixels (0.03% of
+  // the Sakura Gardens view). So it stays at the common size unless asked for: docs/horde-cost.md has the numbers.
+  const chunks = spatialChunks(geo, name === 'props' ? 36 : name === 'far' ? WORLD_FAR_CHUNK : WORLD_CHUNK_SIZE);
   // the chunks own compact copies of everything now: keep only the source's index (triangle counts for tests)
   for (const k of Object.keys(geo.attributes)) geo.deleteAttribute(k);
   for (let i = 0; i < chunks.length; i++) {
@@ -17788,7 +17796,7 @@ function renderReflection(r) {
   partPoints.visible = false; rainLines.visible = false; snowPts.visible = false;
   const decalVis = DECAL_POOL.map(m => m.visible); for (const m of DECAL_POOL) m.visible = false;
   const hiddenRigs = [];
-  for (const z of ZRIG.live) if (z.rig && (z.dead || (z.x - PLAYER.x) ** 2 + (z.z - PLAYER.z) ** 2 > 10000)) { if (z.rig.mesh.visible) hiddenRigs.push(z.rig.mesh); z.rig.mesh.visible = false; }
+  for (const z of ZRIG.live) if (z.rig && (z.dead || (z.x - PLAYER.x) ** 2 + (z.z - PLAYER.z) ** 2 > R3.mirrorRigs ** 2)) { if (z.rig.mesh.visible) hiddenRigs.push(z.rig.mesh); z.rig.mesh.visible = false; }
   // WebGPU pays per draw on the CPU: small street props, trees and shopfront glass far from the eye can't be told
   // apart in a rippled puddle, so the mirror leaves those chunks out past MIRROR_NEAR (buildings,
   // signs, the skyline and anything nearby still reflect)
