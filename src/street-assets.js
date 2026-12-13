@@ -4,7 +4,7 @@ const STREET_ASSETS = new Map();
 const STREET_MODELS = ['police', 'vending', 'cart', 'forklift', 'ambulance', 'chair', 'scanner', 'gurney', 'scooter', 'pump'];
 
 async function loadStreetAssets() {
-  const loader = new GLTFLoader();
+  const loader = new GLBLoader();
   await Promise.all(STREET_MODELS.map(async kind => {
     const key = 'street_' + kind;
     if (!MODEL_VER[key]) return;

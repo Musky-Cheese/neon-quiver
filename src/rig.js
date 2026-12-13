@@ -15,8 +15,8 @@ async function loadZombieRig(url = 'models/zombie.glb') {
   try {
     if (url.endsWith('.json')) {   // hosts that won't serve .glb get a base64 copy
       const j = await (await fetch(url)).json(); const bin = Uint8Array.from(atob(j.glb), c => c.charCodeAt(0));
-      gltf = await new GLTFLoader().parseAsync(bin.buffer, '');
-    } else gltf = await new GLTFLoader().loadAsync(url);
+      gltf = await new GLBLoader().parseAsync(bin.buffer, '');
+    } else gltf = await new GLBLoader().loadAsync(url);
   } catch (e) { console.warn('zombie rig unavailable, using the procedural renderer', e); return false; }
   const meshes = []; let skel = null, bindMatrix = null;
   gltf.scene.updateMatrixWorld(true);
@@ -82,7 +82,7 @@ async function loadMeshyZombies(pick) {   // pick(name) -> bool: load a subset (
   const list = MZ_TYPES.filter(t => !MZ[t] && (!pick || pick(t)));
   await Promise.all(list.map(async (t) => {
     try {
-      const g = await new GLTFLoader().loadAsync('models/mz_' + t + '.glb?v=' + (MODEL_VER['mz_' + t] || '0'));
+      const g = await new GLBLoader().loadAsync('models/mz_' + t + '.glb?v=' + (MODEL_VER['mz_' + t] || '0'));
       let sm = null; g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (o.isSkinnedMesh && !sm) sm = o; });
       if (!sm) return;
       const geo = sm.geometry;

@@ -1,14 +1,15 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { gaussianBlur } from 'three/addons/tsl/display/GaussianBlurNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
-const RIG_VER = "78bcf6844f";   // content hash: a new model always busts the browser cache
-const TREE_VER = "0eb1f64b0a";   // Meshy tree model cache key
-const MODEL_VER = {"car_sedan": "dc8aed416d", "car_van": "e794bfa008", "prop_azalea": "f622c6edac", "prop_boxwood": "3272119542", "prop_hedge": "4dc2ffd068", "prop_hydrangea": "7fb55fd7df", "prop_kasuga": "49c88cfd9e", "prop_shrub": "7d13b5fb80", "prop_yukimi": "433bac220e", "mz_alpha": "ce7220ddfa", "mz_boss": "47a7f36b05", "mz_brute": "4c46c575ef", "mz_climber": "206c02545a", "mz_runner": "c7477bcdb0", "mz_screamer": "c550d143df", "mz_spitter": "e415ddca04", "mz_walker": "88d5f7a699", "mz_walker_dock": "4428692586", "mz_walker_vendor": "d385fde1e5", "street_ambulance": "61b6af0de8", "street_cart": "5e011f2e94", "street_chair": "7536b51941", "street_forklift": "b0b14d141b", "street_gurney": "e16ea8986d", "street_police": "546f92c86c", "street_pump": "b0ff6a6e7a", "street_scanner": "f1b6bf3b69", "street_scooter": "2f57e60763", "street_vending": "fd660b2e2d"};   // Meshy cars, props and zombies: cache key per file
+const RIG_VER = "022d61ecc2";   // content hash: a new model always busts the browser cache
+const TREE_VER = "a187199948";   // Meshy tree model cache key
+const MODEL_VER = {"car_sedan": "0e9bc6a2db", "car_van": "f512e336b8", "prop_azalea": "eb6d8826af", "prop_boxwood": "a5c9e2479d", "prop_hedge": "bac652ba22", "prop_hydrangea": "70d3437940", "prop_kasuga": "72dbace22f", "prop_shrub": "5c77b1f0f1", "prop_yukimi": "346cd219c0", "mz_alpha": "843a39ee17", "mz_boss": "ac90a22418", "mz_brute": "58c7adc5eb", "mz_climber": "9470c1c702", "mz_runner": "6756387ec3", "mz_screamer": "38b33c76b5", "mz_spitter": "b511ca4b18", "mz_walker": "dcb20406b0", "mz_walker_dock": "809ca22381", "mz_walker_vendor": "a739d66bcb", "street_ambulance": "4a024e1b60", "street_cart": "e8540bd4e6", "street_chair": "cbb13c10c6", "street_forklift": "11a7fcdfa2", "street_gurney": "0a76b73448", "street_police": "a835773354", "street_pump": "462b7003c6", "street_scanner": "6cb685ddb8", "street_scooter": "67a870cfb0", "street_vending": "9a7a59883d"};   // Meshy cars, props and zombies: cache key per file
 const PROP_MODELS = ["azalea", "boxwood", "hedge", "hydrangea", "kasuga", "shrub", "yukimi"];
 const MZ_TYPES = ["alpha", "boss", "brute", "climber", "runner", "screamer", "spitter", "walker", "walker_dock", "walker_vendor"];
 const TEX_VER = "11209ad2cc";   // same for the Ultra texture strips
@@ -408,6 +409,37 @@ function canvasTex(cv) {
   t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4;
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   return t;
+}
+
+/* ---------------- GLB files (packed for download by tools/compress_glb.cjs) ----------------
+   Every .glb in models/ stores its geometry as meshopt streams, with normals as octahedral int16 and the breeds' skin
+   weights as bytes. GLBLoader is the only loader the game makes: it carries the decoder, and hands each geometry back
+   with the plain Float32 normals and weights that the merges, batches and materials here were written around.
+   Positions and UVs are floats in the file, tangents were int16 before too, so nothing else differs from an
+   uncompressed file. */
+class GLBLoader extends GLTFLoader {
+  constructor(manager) { super(manager); this.setMeshoptDecoder(MeshoptDecoder); }
+  parse(data, path, onLoad, onError) { super.parse(data, path, gltf => onLoad(floatAttributes(gltf)), onError); }
+}
+function floatAttributes(gltf) {
+  const seen = new Set();
+  for (const s of gltf.scenes) s.traverse(o => {
+    const g = o.geometry; if (!g || seen.has(g)) return; seen.add(g);
+    const n = g.attributes.normal, w = g.attributes.skinWeight;
+    if (n && n.array instanceof Int16Array) {   // the rig's own int8 normals stay as they were
+      const out = new Float32Array(n.count * 3);
+      for (let i = 0; i < n.count; i++) {
+        const x = n.getX(i), y = n.getY(i), z = n.getZ(i), l = Math.hypot(x, y, z) || 1;
+        out[i * 3] = x / l; out[i * 3 + 1] = y / l; out[i * 3 + 2] = z / l;
+      }
+      g.setAttribute('normal', new THREE.BufferAttribute(out, 3));
+    }
+    if (w && w.array instanceof Uint8Array) {   // k/255, the float the file held before; then what GLTFLoader does to float weights
+      g.setAttribute('skinWeight', new THREE.BufferAttribute(Float32Array.from(w.array, k => k / 255), 4));
+      if (o.isSkinnedMesh) o.normalizeSkinWeights();
+    }
+  });
+  return gltf;
 }
 
 /* ---------------- sculpted models (built in Blender, packed by tools/pack_models.py) ---------------- */
@@ -2303,7 +2335,7 @@ const STREET_ASSETS = new Map();
 const STREET_MODELS = ['police', 'vending', 'cart', 'forklift', 'ambulance', 'chair', 'scanner', 'gurney', 'scooter', 'pump'];
 
 async function loadStreetAssets() {
-  const loader = new GLTFLoader();
+  const loader = new GLBLoader();
   await Promise.all(STREET_MODELS.map(async kind => {
     const key = 'street_' + kind;
     if (!MODEL_VER[key]) return;
@@ -16062,8 +16094,8 @@ async function loadZombieRig(url = 'models/zombie.glb') {
   try {
     if (url.endsWith('.json')) {   // hosts that won't serve .glb get a base64 copy
       const j = await (await fetch(url)).json(); const bin = Uint8Array.from(atob(j.glb), c => c.charCodeAt(0));
-      gltf = await new GLTFLoader().parseAsync(bin.buffer, '');
-    } else gltf = await new GLTFLoader().loadAsync(url);
+      gltf = await new GLBLoader().parseAsync(bin.buffer, '');
+    } else gltf = await new GLBLoader().loadAsync(url);
   } catch (e) { console.warn('zombie rig unavailable, using the procedural renderer', e); return false; }
   const meshes = []; let skel = null, bindMatrix = null;
   gltf.scene.updateMatrixWorld(true);
@@ -16129,7 +16161,7 @@ async function loadMeshyZombies(pick) {   // pick(name) -> bool: load a subset (
   const list = MZ_TYPES.filter(t => !MZ[t] && (!pick || pick(t)));
   await Promise.all(list.map(async (t) => {
     try {
-      const g = await new GLTFLoader().loadAsync('models/mz_' + t + '.glb?v=' + (MODEL_VER['mz_' + t] || '0'));
+      const g = await new GLBLoader().loadAsync('models/mz_' + t + '.glb?v=' + (MODEL_VER['mz_' + t] || '0'));
       let sm = null; g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (o.isSkinnedMesh && !sm) sm = o; });
       if (!sm) return;
       const geo = sm.geometry;
@@ -17342,7 +17374,7 @@ function carParts(src, kind) {
 }
 async function loadMeshyCars() {
   const spots = WORLD.carSpots || []; if (!spots.length) return;
-  const loader = new GLTFLoader(), geos = {};
+  const loader = new GLBLoader(), geos = {};
   // both models download at once; geos is filled in a fixed order afterwards so the batch's layout never depends on which landed first
   // Only two checkpoint wrecks become cruisers. Keep the original carSpots
   // for collision, navigation, ambient occlusion and the rest of the fleet.
@@ -17387,7 +17419,7 @@ async function loadMeshyCars() {
 async function loadMeshyTrees() {
   const spots = WORLD.treeSpots || []; if (!spots.length) return;
   try {
-    const gltf = await new GLTFLoader().loadAsync('models/tree.glb?v=' + (typeof TREE_VER === 'string' ? TREE_VER : '0'));
+    const gltf = await new GLBLoader().loadAsync('models/tree.glb?v=' + (typeof TREE_VER === 'string' ? TREE_VER : '0'));
     let srcMesh = null; gltf.scene.traverse(o => { if (!srcMesh && o.isMesh) srcMesh = o; });
     if (!srcMesh || !srcMesh.geometry.attributes.position) throw new Error('missing geometry');
     gltf.scene.updateMatrixWorld(true);
@@ -17432,7 +17464,7 @@ const PROP_MAT = { kasuga: 27, yukimi: 27, onigawara: 27, komainu: 27, tsukubai:
 async function loadMeshyProps() {
   const spots = WORLD.propSpots || [], have = typeof PROP_MODELS !== 'undefined' ? PROP_MODELS : [];
   const kinds = [...new Set(spots.map(s => s.kind))].filter(k => have.includes(k)); if (!kinds.length) return;
-  const loader = new GLTFLoader();
+  const loader = new GLBLoader();
   await Promise.all(kinds.map(async (kind) => {
     try {
       const gltf = await loader.loadAsync('models/prop_' + kind + '.glb?v=' + (MODEL_VER['prop_' + kind] || '0'));
@@ -18483,7 +18515,7 @@ async function launchAnimLab() {
   await startLab({
     THREE,
     takes: CAPTURE_DATA.clips,
-    GLTFLoader,
+    GLTFLoader: GLBLoader,
     canvas,
     renderer,
     scene,

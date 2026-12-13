@@ -13,6 +13,7 @@ css = S('style.css').replace('/*__FONTS__*/', fonts)
 # the game module: three.js's WebGPURenderer (WebGPU, or its own WebGL2 backend where WebGPU is missing) with TSL shaders
 IMPORTS = '''import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';

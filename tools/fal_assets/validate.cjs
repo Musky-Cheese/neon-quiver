@@ -1,4 +1,4 @@
-// Run from the repository root after build_asset.py.
+// Run from the repository root after build_asset.py, or after tools/compress_glb.cjs has packed the result.
 const fs = require('fs'), path = require('path');
 const sharp = require('sharp');
 const {validateBytes} = require('gltf-validator');
@@ -11,7 +11,7 @@ const config = require('./assets.json');
     const {numErrors,numWarnings,messages} = report.issues;
     const doc = JSON.parse(b.subarray(20,20+b.readUInt32LE(12)).toString());
     const raw=b.subarray(28+b.readUInt32LE(12));
-    if (doc.materials.length!==1 || doc.buffers.length!==1 || doc.buffers[0].uri) throw Error('Expected embedded PBR');
+    if (doc.materials.length!==1 || doc.buffers.filter(b=>!b.extensions?.KHR_meshopt_compression?.fallback).length!==1 || doc.buffers[0].uri) throw Error('Expected embedded PBR');   // a packed file also lists the buffer its streams decode into
     const mat=doc.materials[0], pbr=mat.pbrMetallicRoughness;
     const maps=[pbr.baseColorTexture,pbr.metallicRoughnessTexture,mat.normalTexture];
     if (!maps[2] && !spec.source.endsWith('-hunyuan')) maps.pop();

@@ -388,6 +388,37 @@ function canvasTex(cv) {
   return t;
 }
 
+/* ---------------- GLB files (packed for download by tools/compress_glb.cjs) ----------------
+   Every .glb in models/ stores its geometry as meshopt streams, with normals as octahedral int16 and the breeds' skin
+   weights as bytes. GLBLoader is the only loader the game makes: it carries the decoder, and hands each geometry back
+   with the plain Float32 normals and weights that the merges, batches and materials here were written around.
+   Positions and UVs are floats in the file, tangents were int16 before too, so nothing else differs from an
+   uncompressed file. */
+class GLBLoader extends GLTFLoader {
+  constructor(manager) { super(manager); this.setMeshoptDecoder(MeshoptDecoder); }
+  parse(data, path, onLoad, onError) { super.parse(data, path, gltf => onLoad(floatAttributes(gltf)), onError); }
+}
+function floatAttributes(gltf) {
+  const seen = new Set();
+  for (const s of gltf.scenes) s.traverse(o => {
+    const g = o.geometry; if (!g || seen.has(g)) return; seen.add(g);
+    const n = g.attributes.normal, w = g.attributes.skinWeight;
+    if (n && n.array instanceof Int16Array) {   // the rig's own int8 normals stay as they were
+      const out = new Float32Array(n.count * 3);
+      for (let i = 0; i < n.count; i++) {
+        const x = n.getX(i), y = n.getY(i), z = n.getZ(i), l = Math.hypot(x, y, z) || 1;
+        out[i * 3] = x / l; out[i * 3 + 1] = y / l; out[i * 3 + 2] = z / l;
+      }
+      g.setAttribute('normal', new THREE.BufferAttribute(out, 3));
+    }
+    if (w && w.array instanceof Uint8Array) {   // k/255, the float the file held before; then what GLTFLoader does to float weights
+      g.setAttribute('skinWeight', new THREE.BufferAttribute(Float32Array.from(w.array, k => k / 255), 4));
+      if (o.isSkinnedMesh) o.normalizeSkinWeights();
+    }
+  });
+  return gltf;
+}
+
 /* ---------------- sculpted models (built in Blender, packed by tools/pack_models.py) ---------------- */
 const MODEL = {};
 async function loadModels() {

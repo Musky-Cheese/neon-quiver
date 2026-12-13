@@ -701,7 +701,7 @@ function carParts(src, kind) {
 }
 async function loadMeshyCars() {
   const spots = WORLD.carSpots || []; if (!spots.length) return;
-  const loader = new GLTFLoader(), geos = {};
+  const loader = new GLBLoader(), geos = {};
   // both models download at once; geos is filled in a fixed order afterwards so the batch's layout never depends on which landed first
   // Only two checkpoint wrecks become cruisers. Keep the original carSpots
   // for collision, navigation, ambient occlusion and the rest of the fleet.
@@ -746,7 +746,7 @@ async function loadMeshyCars() {
 async function loadMeshyTrees() {
   const spots = WORLD.treeSpots || []; if (!spots.length) return;
   try {
-    const gltf = await new GLTFLoader().loadAsync('models/tree.glb?v=' + (typeof TREE_VER === 'string' ? TREE_VER : '0'));
+    const gltf = await new GLBLoader().loadAsync('models/tree.glb?v=' + (typeof TREE_VER === 'string' ? TREE_VER : '0'));
     let srcMesh = null; gltf.scene.traverse(o => { if (!srcMesh && o.isMesh) srcMesh = o; });
     if (!srcMesh || !srcMesh.geometry.attributes.position) throw new Error('missing geometry');
     gltf.scene.updateMatrixWorld(true);
@@ -791,7 +791,7 @@ const PROP_MAT = { kasuga: 27, yukimi: 27, onigawara: 27, komainu: 27, tsukubai:
 async function loadMeshyProps() {
   const spots = WORLD.propSpots || [], have = typeof PROP_MODELS !== 'undefined' ? PROP_MODELS : [];
   const kinds = [...new Set(spots.map(s => s.kind))].filter(k => have.includes(k)); if (!kinds.length) return;
-  const loader = new GLTFLoader();
+  const loader = new GLBLoader();
   await Promise.all(kinds.map(async (kind) => {
     try {
       const gltf = await loader.loadAsync('models/prop_' + kind + '.glb?v=' + (MODEL_VER['prop_' + kind] || '0'));

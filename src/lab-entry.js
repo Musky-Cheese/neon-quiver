@@ -6,7 +6,7 @@ async function launchAnimLab() {
   await startLab({
     THREE,
     takes: CAPTURE_DATA.clips,
-    GLTFLoader,
+    GLTFLoader: GLBLoader,
     canvas,
     renderer,
     scene,

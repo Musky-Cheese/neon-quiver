@@ -1,6 +1,8 @@
 """Standalone review GLB with each take baked onto the shipped walker skeleton."""
 import json
 import struct
+import subprocess
+import tempfile
 import numpy as np
 from pathlib import Path
 
@@ -21,8 +23,18 @@ def pose(row):
     return q
 
 
-def export(baked,out):
+def shipped_walker():
+    """models/mz_walker.glb as an ordinary GLB: the shipped file is packed by tools/compress_glb.cjs."""
     file=Path('models/mz_walker.glb').read_bytes()
+    if b'KHR_meshopt_compression' in file[20:20+struct.unpack_from('<I',file,12)[0]]:
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(['node','tools/compress_glb.cjs','models/mz_walker.glb','--plain','--out',tmp],check=True)
+            file=(Path(tmp)/'mz_walker.glb').read_bytes()
+    return file
+
+
+def export(baked,out):
+    file=shipped_walker()
     end=20+struct.unpack_from('<I',file,12)[0]
     obj=json.loads(file[20:end])
     buffer=bytearray(file[end+8:])
