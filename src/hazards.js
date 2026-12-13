@@ -9,12 +9,14 @@
 const HAZ = { ice: [], hinted: {}, tick: 0, wadeT: 0 };
 const TANK_BLAST_R = 9, TANK_RESPAWN_WAVES = 3, TANK_COOK = 1.6, TANK_BURN = 26;
 
-// 0 dry, 1 koi pond, 2 flood water (ice over it counts as dry)
+// 0 dry, 1 shallow water, 2 flood water (ice over it counts as dry)
 function waterAt(x, z) {
   for (const f of WORLD.floods) if (x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1) {
     for (const i of HAZ.ice) if ((x - i.x) ** 2 + (z - i.z) ** 2 < i.r * i.r) return 0;
     return 2;
   }
+  if(z>156 && z<161.5 && Math.abs(x)>1.84 && Math.abs(x)<62)return sakuraInside(SAKURA_STREAM,x,z)?1:0;
+  if(z>230 && z<307 && Math.abs(x)<54 && !(x>=3.2 && x<=16.8 && z>=296.5))return sakuraInside(SAKURA_SHORE,x,z)?1:0;
   return inKoiPond(x, z) ? 1 : 0;
 }
 

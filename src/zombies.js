@@ -122,6 +122,7 @@ function pushOutCircle(o, rad) {
     const dx = o.x - c.x, dz = o.z - c.z, d2 = dx * dx + dz * dz, R = rad + c.r;
     if (d2 < R * R && d2 > 1e-8) { const d = Math.sqrt(d2), k = (R - d) / d; o.x += dx * k; o.z += dz * k; }
   }
+  if(o.z>225)sakuraLimit(o,rad);
 }
 // closest-point distance² between segments p1-q1 and p2-q2
 function segSegDist2(p1, q1, p2, q2, out) {
@@ -397,7 +398,7 @@ function zRoute(z, dt, P, dist, reach, melee) {
   }
   const fast = z.type === 'runner' || z.type === 'climber';
   const there = dist < reach * 0.8 && !z.tok;   // in reach without a slot to walk to: stand and swing
-  if (!z.los) {
+  if (!z.los || (z.z>201 && sakuraCrosses(z.x,z.z,P.x,P.z))) {
     if (FLOOR_NAV.active?.steer(z,_rt)) return 1;
     if (NAV.ready && navTarget(z.x, z.z, _nc)) {
       // a sideways offset (0.6 m at most) off the shared route, so a pack spreads across the street instead of queueing

@@ -41,6 +41,7 @@ function hookAim() {
   if (!h) return null;
   const ty = clamp(Math.min(h.y, h.top - 0.3) - HOOK_CFG.hang, 0, 400);
   h.tx = h.x + h.n[0] * 0.75; h.tz = h.z + h.n[2] * 0.75; h.ty = ty;
+  if ((h.tz>165.5 && (h.tz>315 || Math.abs(h.tx)>(h.tz>=226?60:31))) || sakuraCrosses(P.x,P.z,h.tx,h.tz)) return null;
   h.drop = Math.max(0, h.ty + 0.4);   // you let go with a little upward hop, then fall to the street
   return h;
 }

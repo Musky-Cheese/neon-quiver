@@ -11,7 +11,7 @@ const DISTRICTS = [
   { id: 'yard', name: 'RAIL YARD', x0: -32, x1: 32, z0: -138, z1: -74, env: [0, 5, -104] },
   { id: 'market', name: 'NIGHT MARKET', x0: 74, x1: 138, z0: -32, z1: 32, env: [106, 5, 0] },
   { id: 'warrens', name: 'THE WARRENS', x0: -138, x1: -74, z0: -32, z1: 32, env: [-84, 5, 0] },
-  { id: 'garden', name: 'SAKURA GARDENS', x0: -32, x1: 32, z0: 164, z1: 228, env: [0, 5, 190] },
+  { id: 'garden', name: 'SAKURA GARDENS', x0: -60, x1: 60, z0: 164, z1: 315, env: [0, 5, 190] },
   { id: 'suburbs', name: 'THE SUBURBS', x0: -60, x1: 60, z0: 74, z1: 162, env: [0, 5, 125] },
   { id: 'docks', name: 'THE DOCKS', x0: 164, x1: 251, z0: -48, z1: 40, env: [196, 5, -4] },
   { id: 'freight', name: 'FREIGHT LINE', x0: 32, x1: 206, z0: -108, z1: -48, env: [118, 5, -100] },
@@ -31,7 +31,7 @@ function districtAt(x, z) {
   if (Math.abs(x) < 8 && z > 40) return z < 162 ? DISTRICTS[5] : DISTRICTS[4];
   return DISTRICTS[0];
 }
-const WORLD_BOUNDS = { x0: -140, x1: 250, z0: -216.5, z1: 226 };
+const WORLD_BOUNDS = { x0: -140, x1: 250, z0: -216.5, z1: 315 };
 
 // terminals and ammo caches: static base geometry (the glow is drawn per frame in world.js)
 function supplyProp(g, sp) {
@@ -313,12 +313,12 @@ function buildDistricts(C) {
   const SG = C.getG();
   quad(-64, 64, 100, 163, 0.012, [0.06, 0.08, 0.045], 19);                          // overgrown lawns
   quad(-64, 64, 74, 100, 0.012, [0.07, 0.07, 0.07], 3); quad(-64, -24, 74, 100, 0.013, [0.06, 0.08, 0.045], 19); quad(24, 64, 74, 100, 0.013, [0.06, 0.08, 0.045], 19);
-  quad(-6, 6, 100, 163, 0.016, [0.05, 0.05, 0.055], 3);                             // the avenue runs on to the gardens
+  quad(-6, 6, 100, 155.8, 0.016, [0.05, 0.05, 0.055], 3);                             // the avenue runs on to the gardens
   for (const sz of [116, 142]) {                                                     // cross streets + sidewalks
     quad(-62, 62, sz - 5, sz + 5, 0.017, [0.05, 0.05, 0.055], 3);
     for (const o of [-6.2, 6.2]) quad(-62, 62, sz + o - 1.2, sz + o + 1.2, 0.03, [0.2, 0.2, 0.2], 16);
   }
-  for (const o of [-7.2, 7.2]) quad(o - 1.2, o + 1.2, 100, 163, 0.03, [0.2, 0.2, 0.2], 16);
+  for (const o of [-7.2, 7.2]) quad(o - 1.2, o + 1.2, 100, 155.8, 0.03, [0.2, 0.2, 0.2], 16);
   // houses: [row z, facing]; lots every 11 m either side of the avenue
   for (const [hz, face] of [[106.5, '+z'], [125.5, '-z'], [132.5, '+z'], [151.5, '-z']])
     for (const hx of [-51, -40, -29, -18, 18, 29, 40, 51]) {
@@ -374,9 +374,7 @@ function buildDistricts(C) {
   }
   propHighway(SG, R, 80, solid);                                                     // the freeway: city behind, suburbs ahead
   propGasStation(SG, 16, 95, solid);
-  quad(-62, 62, 155.8, 161.2, 0.014, [0.03, 0.03, 0.025], 16);                         // the stream and its muddy banks
-  quad(-62, 62, 156.6, 160.4, 0.024, [0.02, 0.04, 0.045], 18);
-  for (let i = 0; i < 40; i++) { const x = -60 + i * 3 + (R() - 0.5) * 2; if (Math.abs(x) < 3) continue; const s = 0.25 + R() * 0.4; SG.blob(pT(PM.a, x, 0.05, (R() < 0.5 ? 156.3 : 160.7) + (R() - 0.5) * 0.5, R() * 6), s * 1.2, s * 0.5, s, 0.3, R() * 99, [0.2, 0.2, 0.19], 0, 16, 9, 6); }
+  buildSakuraRiver(SG, R);
   // Close the abrupt ends of the water plane with a rock garden. Use
   // position hashes here so these details never reseed the city.
   for (const side of [-1,1]) {
@@ -406,7 +404,9 @@ function buildDistricts(C) {
     if (z < 166 && Math.abs(x) < 62) continue;                        // leave the way in from the suburbs open
     const edge = Math.max(0, Math.min(Math.abs(x) - 33, z - 137.5 - OZ)); if (edge > 48 || (edge > 22 && R() < 0.35)) continue;
     const dg = Math.hypot(Math.max(0, Math.abs(x) - 33), Math.max(0, z - 137.5 - OZ));   // distance from the lawn: full sprays beside it, thinner further in
-    propSakura(C.getForest(), R, x, z, 0.9 + R() * 0.5 + edge * 0.012, false, null, dg < 8 ? 2 : dg < 22 ? 1 : 0, false);
+    const plant = g => propSakura(g, R, x, z, 0.9 + R() * 0.5 + edge * 0.012, false, null, dg < 8 ? 2 : dg < 22 ? 1 : 0, false);
+    if (z >= 225 && Math.abs(x) < 65) C.ghost(plant);   // preserve the stream of city layout draws
+    else plant(C.getForest());
   }
   // hedge line between the last houses and the grove, with a gap for the path
   for (let x = -60; x <= 60; x += 2.4) if (Math.abs(x) > 6) {   // clipped Meshy hedge sections (the two rolls the old blobs took), flowering bushes tucked along both faces
@@ -415,7 +415,9 @@ function buildDistricts(C) {
     for (const [fz, k] of [[161.85, 10], [165.15, 20]]) if (pHash(x, fz, k) < (Math.abs(x) < 16 ? 0.75 : 0.4)) propBush(x + (pHash(x, fz, k + 1) - 0.5) * 1.6, fz + (pHash(x, fz, k + 2) - 0.5) * 0.3, 0.8, k + 3, 0.55);
   }
   solid(-62, -5.5, 0, 1.4, 162.6, 164.4); solid(5.5, 62, 0, 1.4, 162.6, 164.4);
-  WORLD.navBlocks.push({ x0: -150, x1: -32, z0: 166, z1: 240 }, { x0: 32, x1: 150, z0: 166, z1: 240 }, { x0: -150, x1: 150, z0: 227, z1: 240 });
+  WORLD.navBlocks.push({ x0: -150, x1: -32, z0: 166, z1: 225 }, { x0: 32, x1: 260, z0: 166, z1: 225 },
+    { x0: -150, x1: -60, z0: 225, z1: 320 }, { x0: 60, x1: 260, z0: 225, z1: 320 },
+    { x0: -60, x1: 60, z0: 315, z1: 320 });
   propTorii(G, 0, 77 + OZ);
   const gt = signTexture('SAKURA GARDENS', '#ff8fc8', 'font');
   G.rbox(pT(PM.a, 0, 4.45, 77 + OZ), 6.7, 1.8, 0.3, 0.03, [0.03, 0.03, 0.035], 0, 11, 1);   // backboard under the nuki: each sign reads on its own side, not mirrored through the other
@@ -451,6 +453,7 @@ function buildDistricts(C) {
   propGate(G, 0, 207.5, 5, solid);
   propCompoundWall(G, -13.5, 207.5, -3, 207.5, solid); propCompoundWall(G, 3, 207.5, 13.5, 207.5, solid);
   propCompoundWall(G, -13.5, 207.5, -13.5, 226, solid); propCompoundWall(G, 13.5, 207.5, 13.5, 226, solid);
+  buildSakuraLake(C);
   bench(-11, 113.2 + OZ, '-z'); bench(3.6, 99 + OZ, '-x'); bench(-26.3, 101 + OZ, '+x');
   setG('props');
   WORLD.supplies.push({ kind: 'terminal', x: 6.5, z: 203, ry: -0.6, d: 'garden' }, { kind: 'cache', x: -26, z: 86 + OZ, d: 'garden' }, { kind: 'cache', x: 26, z: 131 + OZ, d: 'garden' });

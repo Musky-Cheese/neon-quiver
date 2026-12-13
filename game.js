@@ -1182,13 +1182,6 @@ function nqSurface(material, builder) {
     base.assign(vec3(0.008, 0.014, 0.016).add(cos(vec3(0, 0.33, 0.67).add(vn(W.xz.mul(0.4))).mul(6.2831)).mul(0.5).add(0.5).mul(0.03).mul(oil)));
     bumpH.assign(nqRipple(W.xz.mul(1.6), T).mul(0.003).mul(max(NQN.uRain, 0.2)).add(sw.mul(0.03)).add(vn(W.xz.mul(0.9).add(T.mul(0.15))).sub(0.5).mul(0.02)));
     rough.assign(0.05); metal.assign(0); envK.assign(NQN.uEnvK.mul(1.8)); rimK.assign(0); wetRefl.assign(0.9);
-  }).ElseIf(M(17.5, 18.5), () => {    // koi pond: black mirror water, rain rings, drifting petals, koi below
-    const pet = smoothstep(0.86, 0.93, vn(W.xz.mul(4.3).add(vec2(T.mul(0.05), 0))));
-    const kp = W.xz.mul(0.6).add(vec2(sin(T.mul(0.3)), cos(T.mul(0.23))).mul(1.5)), koi = smoothstep(0.9, 0.96, vn(kp.mul(1.7)));
-    base.assign(mix(vec3(0.01, 0.03, 0.035), vec3(0.8, 0.35, 0.5), pet));
-    emis.addAssign(vec3(1.0, 0.35, 0.08).mul(koi).mul(0.18).mul(pet.oneMinus()));
-    bumpH.assign(nqRipple(W.xz.mul(2.2), T).mul(0.003).mul(max(NQN.uRain, 0.25)).add(vn(W.xz.mul(1.3).add(T.mul(0.2))).sub(0.5).mul(0.004)));
-    rough.assign(mix(0.03, 0.6, pet)); metal.assign(0); envK.assign(NQN.uEnvK.mul(1.6)); rimK.assign(0); wetRefl.assign(mix(0.85, 0.08, pet));
   }).ElseIf(M(24.5, 25.5), () => {
     if (zp && D.NQ_ZTEX) {   // Meshy-scanned zombie: the texture carries skin, clothes and gore (uPT tone, uPS.x Cryo frost: rig.js)
       const tx = nqTex, q = attribute('position', 'vec3').mul(7).add(zRef('uSeed', 'float')), L = attribute('position', 'vec3');
@@ -1391,7 +1384,7 @@ function nqSurface(material, builder) {
     bumpH.addAssign(weave.mul(0.00012));
   }
   // petals and leaves on whatever ground lies under the trees (lawns, moss, paths, tiles, road), never on water
-  if (city) If(W.y.lessThan(0.4).and(M(17.5, 18.5).not()).and(M(22.5, 23.5).not()).and(M(4.5, 5.5).not()), () => { litter(select(M(16.5, 17.5), float(0.06), float(0))); });
+  if (city) If(W.y.lessThan(0.4).and(M(22.5, 23.5).not()).and(M(4.5, 5.5).not()), () => { litter(select(M(16.5, 17.5), float(0.06), float(0))); });
   const texN = NQP.texN, texK = NQP.texK; texN.assign(N0); texK.assign(0);
   if (city) {
     // High and Ultra: CC0 photo detail, triplanar. Never compiled into the textured Meshy models (trees, bushes, lanterns): none
@@ -1410,7 +1403,7 @@ function nqSurface(material, builder) {
     // wet ground that the lens then streaked, so the street read as a second row of lights; a soft sheen is all they leave now
     rough.assign(max(rough, smoothstep(0.5, 0.8, N0.y).mul(0.36)));
     // snow settles on anything facing the sky (not water, glass, holograms, or indoors), in drifts, thinner under cover
-    If(NQN.uSnowCov.greaterThan(0.01).and(M(17.5, 18.5).not()).and(M(22.5, 23.5).not()).and(M(9.5, 10.5).not()).and(M(4.5, 5.5).not()), () => {
+    If(NQN.uSnowCov.greaterThan(0.01).and(M(22.5, 23.5).not()).and(M(9.5, 10.5).not()).and(M(4.5, 5.5).not()), () => {
       const up = smoothstep(0.55, 0.9, N0.y), sc = NQN.uSnowCov;
       const drift = smoothstep(0.25, 0.6, vn(W.xz.mul(0.7)).mul(0.55).add(vn(W.xz.mul(3.1)).mul(0.2)).add(sc.mul(0.65)));
       const snowM = sc.mul(up).mul(clampT(nqOcc.mul(1.4).sub(0.2), 0, 1)).mul(nqIn.oneMinus()).mul(drift).toVar();
@@ -2852,23 +2845,10 @@ function propShrine(g, x, z, solid) {
   for (const sx of [-2.8, -0.9, 0.9, 2.8]) propChochin(g, x + sx, 3.05, z - 3.2, 3.8, true);
   for (const sx of [-0.9, 0.9]) WORLD.lights.push({ p: [x + sx, 3.05, z - 3.2], r: 6, c: [1.15, 0.32, 0.19], shop: true });
 }
-// irregular pond at water level with a muddy rim and bank stones. Returns the rim points.
-function propPond(g, R, cx, cz, rx, rz) {
-  const N = 40, pts = [];
-  for (let i = 0; i < N; i++) { const a = i / N * TAU, k = 1 + 0.12 * Math.sin(a * 3 + 1.3) + 0.07 * Math.sin(a * 5 + 0.4); pts.push([cx + Math.cos(a) * rx * k, cz + Math.sin(a) * rz * k]); }
-  const fan = (scale, y, c, mat) => { const i0 = g.i.length, c0 = g._vert(null, cx, y, cz, 0, 1, 0, c, 0, mat), r0 = g.n;
-    for (const [px, pz] of pts) g._vert(null, cx + (px - cx) * scale, y, cz + (pz - cz) * scale, 0, 1, 0, c, 0, mat);
-    for (let i = 0; i < N; i++) g.i.push(c0, r0 + (i + 1) % N, r0 + i); g._fixWinding(i0); };
-  fan(1.1, 0.014, [0.03, 0.03, 0.025], 16);          // wet mud band
-  fan(1.0, 0.02, [0.02, 0.04, 0.045], 18);            // water
-  for (let i = 0; i < N; i += 1) { if (R() < 0.35) continue; const [px, pz] = pts[i], s = 0.25 + R() * 0.35;
-    g.blob(pT(PM.a, cx + (px - cx) * 1.05, 0.05, cz + (pz - cz) * 1.05, R() * 6), s * 1.2, s * 0.55, s, 0.3, R() * 99, [0.2, 0.2, 0.19], 0, 16, 9, 6); }
-  WORLD.ponds.push({ x: cx, z: cz, rx: rx * 0.95, rz: rz * 0.95 });
-  return pts;
-}
 function propSteppingStone(g, R, x, z) {
   g.blob(pT(PM.a, x, 0.08, z, R() * 6), 0.5, 0.16, 0.44, 0.15, R() * 99, [0.22, 0.22, 0.21], 0, 16, 10, 6);
-  WORLD.circles.push({ x, z, r: 0.42, h: 0.2 });
+  // Traversable stone treads, using the same step allowance as the bridge.
+  WORLD.boxes.push({x0:x-.36,x1:x+.36,z0:z-.32,z1:z+.32,y0:0,y1:.2,walkable:true});
 }
 // flat stone path along a polyline (flagstones with gaps)
 function propPath(g, R, pts, w, y = 0.018) {
@@ -2884,7 +2864,9 @@ function propPath(g, R, pts, w, y = 0.018) {
   }
 }
 function inPond(x, z) { return waterAt(x, z) > 0; }   // any water you wade through (see hazards.js)
-function inKoiPond(x, z) { for (const p of WORLD.ponds) { const dx = (x - p.x) / p.rx, dz = (z - p.z) / p.rz; if (dx * dx + dz * dz < 1) return true; } return false; }
+function inKoiPond(x,z) {
+  return z>183 && z<201 && x>-23 && x<1 && sakuraInside(SAKURA_POOL,x,z);
+}
 
 /* ---------- suburban house on its lot. face: '+z' / '-z' (the street side). Some are boarded up, some burnt out ---------- */
 const SIDING = [[0.3, 0.28, 0.24], [0.22, 0.26, 0.28], [0.3, 0.24, 0.2], [0.26, 0.26, 0.24], [0.2, 0.24, 0.2], [0.32, 0.3, 0.27]];
@@ -3002,16 +2984,6 @@ function propGasStation(g, x, z, solid) {
   WORLD.lights.push({ p: [x, 3.8, z], r: 12, c: [1.1, 1.4, 1.2], shop: true });
 }
 /* ---------- arched wooden footbridge over the stream ---------- */
-function propFootBridge(g, x, z, solid) {
-  const wood = [0.2, 0.12, 0.07], lac = [0.45, 0.07, 0.05];
-  const H = [0.14, 0.28, 0.38, 0.28, 0.14];
-  H.forEach((h, i) => { const zz = z - 2.5 + i + 0.5; g.box(M4.trs(PM.a, x, h / 2, zz, 0, 0, 0, 3.6, h, 1.02), wood, 0, 13); solid(x - 1.8, x + 1.8, 0, h, zz - 0.5, zz + 0.5, 'wood'); });
-  for (const s of [-1, 1]) {
-    for (let i = 0; i <= 5; i++) { const zz = z - 2.5 + i, h = (H[Math.min(i, 4)] + H[Math.max(i - 1, 0)]) / 2; g.box(M4.trs(PM.a, x + s * 1.75, h + 0.45, zz, 0, 0, 0, 0.14, 0.9, 0.14), lac, 0, 13); }
-    for (let i = 0; i < 5; i++) g.box(M4.trs(PM.a, x + s * 1.75, H[i] + 0.88, z - 2.5 + i + 0.5, 0, 0, 0, 0.1, 0.08, 1.05), lac, 0, 13);
-  }
-}
-
 /* ---------- walk-in shop interiors (local frame: a along the facade, d into the room) ---------- */
 function propShopInterior(L, type) {
   const { Bl, BlP, Sl, W, D, RH, R, light } = L;
@@ -3349,7 +3321,12 @@ function jRoof(g, o) {
     for (let k = 0; k < zs.length - 1; k++) { const b = g.n, z0 = zs[k], z1 = zs[k + 1];
       V(x, bot(z0), z0, [n[0], 0, n[1]], PLASTER, 20); V(x, bot(z1), z1, [n[0], 0, n[1]], PLASTER, 20); V(x, top(z1), z1, [n[0], 0, n[1]], PLASTER, 20); V(x, top(z0), z0, [n[0], 0, n[1]], PLASTER, 20);
       g.i.push(b, b + 1, b + 2, b, b + 2, b + 3); }
-    const beam = (z0, y0, z1, y1, w) => { const [ax, az] = W(x + sx * 0.06, z0), [bx, bz] = W(x + sx * 0.06, z1); g.box(M4.align(PM.c, ax, y0, az, bx, y1, bz, w, w, 0, 1, 0), TIMBER, 0, 13); };
+    // Reference the gable normal. A vertical reference is parallel to
+    // the struts, which collapses their cross sections and normals.
+    const beam = (z0, y0, z1, y1, w) => {
+      const [ax, az] = W(x + sx * 0.06, z0), [bx, bz] = W(x + sx * 0.06, z1);
+      g.box(M4.align(PM.c, ax, y0, az, bx, y1, bz, w, w, n[0], 0, n[1]), TIMBER, 0, 13);
+    };
     const yb = bot(0) + 0.12; beam(-(hz - Ds), yb, hz - Ds, yb, 0.16);                                 // tie beam along the foot
     for (const zf of [-0.5, 0, 0.5]) { const z = zf * (hz - Ds); beam(z, yb, z, top(z) - 0.02, 0.13); }   // struts up to the ridge
     // gegyo: a pendant board under the apex, gilt-capped
@@ -3399,12 +3376,12 @@ function jRoof(g, o) {
 
 /* ---------- Japanese manor: cut-stone platform, engawa veranda, shoji hall, irimoya roof ---------- */
 function propManor(g, x, z, solid) {
-  const R = mulberry(219), stone = [0.25, 0.245, 0.23], wood = [0.17, 0.11, 0.065], dark = TIMBER, shoji = [1.0, 0.82, 0.58];
+  const R = mulberry(219), stone = [0.25, 0.245, 0.23], wood = [0.121, 0.068, 0.039], dark = TIMBER, shoji = [.77, .62, .45];
   const B = (bx, by, bz, sx, sy, sz, c, e, mat) => g.box(M4.trs(PM.a, x + bx, by, z + bz, 0, 0, 0, sx, sy, sz), c, e, mat);
   const RB = (bx, by, bz, sx, sy, sz, c, mat = 13, r = 0.02) => g.rbox(pT(PM.a, x + bx, by, z + bz), sx, sy, sz, r, c, 0, mat, 1);
   const tone = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
   // ---- the platform (kidan): a core faced with two courses of cut stone and a capstone lip, every block its own shade ----
-  B(0, 0.55, 0, 19.9, 1.1, 11.9, tone(stone, 0.8), 0, 16); solid(x - 10, x + 10, 0, 1.15, z - 6, z + 6);
+  B(0, 0.55, 0, 19.9, 1.1, 11.9, tone(stone, 0.8), 0, 16); WORLD.boxes.push({ x0:x-10, x1:x+10, y0:0, y1:1.16, z0:z-6, z1:z+6, walkable:true, surface:'wood' });
   const course = (y0, y1, out, lip) => {
     for (const [ax, sx, sz, len] of [['x', 0, -1, 20], ['x', 0, 1, 20], ['z', -1, 0, 12], ['z', 1, 0, 12]]) {
       let a = -len / 2;
@@ -3417,17 +3394,25 @@ function propManor(g, x, z, solid) {
     }
   };
   course(0, 0.5, 0.08, 0.12); course(0.5, 0.97, 0.06, 0.1); course(0.97, 1.13, 0.1, 0.24);
-  // steps up to the open front, each under the 0.32 m you can walk up, slabs with a nosing
-  for (let i = 0; i < 3; i++) { const h = 0.29 * (i + 1), d = 0.45, zz = -6 - (2.5 - i) * d; B(0, h / 2, zz, 5, h, d, tone(stone, 0.9 + i * 0.05), 0, 16); B(0, h - 0.04, zz - 0.03, 5.1, 0.08, d + 0.06, tone(stone, 1.05), 0, 16); solid(x - 2.5, x + 2.5, 0, h, z - 6 - (3 - i) * d, z - 6 - (2 - i) * d); }
+  // A tread per half-metre FloorField sample. Each rise is below the
+  // player's 32 cm step, including the transition to the deck boards.
+  for (let i = 0; i < 3; i++) {
+    const h = .29 * (i + 1), zz = -7.25 + .5 * i;
+    B(0, h / 2, zz, 5, h, .49, tone(stone, .9 + i * .05), 0, 16);
+    B(0, h - .031, zz - .26, 5.04, .07, .056, tone(stone, 1.05), 0, 16);
+    WORLD.boxes.push({ x0:x-2.5, x1:x+2.5, y0:0, y1:h, z0:z+zz-.25, z1:z+zz+.25, walkable:true });
+  }
   // ---- engawa: a deck of long boards with a dark edge beam ----
+  B(0,1.116,0,17.98,.03,10.996,[.022,.013,.009],0,13);
   for (let k = 0; k < 55; k++) { const bz = -5.5 + 0.1 + k * 0.2; B(0, 1.09, bz, 18, 0.14, 0.188, tone(wood, 0.85 + R() * 0.3), 0, 13); }
   for (const s of [-1, 1]) { B(0, 1.02, s * 5.5, 18.1, 0.2, 0.14, dark, 0, 13); B(s * 9.0, 1.02, 0, 0.14, 0.2, 11, dark, 0, 13); }
   // ---- veranda posts on bracket blocks, a tie beam (nuki) and the eave beam (keta) they carry ----
   const posts = [];
-  for (let px = -8.6; px <= 8.61; px += 2.15) for (const pz of [-5.2, 5.2]) posts.push([px, pz]);
+  for (let px = -8.6; px <= 8.61; px += 2.15) for (const pz of [-5.2, 5.2]) if (Math.abs(px) > .1 || pz > 0) posts.push([px, pz]);
   for (let pz = -3.1; pz <= 3.11; pz += 2.07) for (const px of [-8.6, 8.6]) posts.push([px, pz]);
   for (const [px, pz] of posts) {
     RB(px, 2.965, pz, 0.26, 3.61, 0.26, dark);
+    solid(x+px-.13, x+px+.13, 1.16, 4.77, z+pz-.13, z+pz+.13, 'wood');
     RB(px, 4.86, pz, 0.42, 0.18, 0.42, dark, 13, 0.03);                                     // masu block
     const alongX = Math.abs(pz) > 5;
     RB(px, 4.86, pz, alongX ? 1.3 : 0.16, 0.14, alongX ? 0.16 : 1.3, tone(dark, 1.15), 13, 0.03);   // hijiki bracket arm
@@ -3437,53 +3422,58 @@ function propManor(g, x, z, solid) {
     RB(0, 4.3, s * 5.2, 17.4, 0.2, 0.12, dark); RB(s * 8.6, 4.3, 0, 0.12, 0.2, 10.6, dark);       // nuki
   }
   // ---- the hall: kick panel, shoji with real kumiko lattice, nageshi beam, glowing ranma transom, plaster up to the roof ----
-  const bay = (px, pz, w, alongX, open) => {
-    const P = (a, y, sa, sy, so, c, e = 0, mat = 13) => B(alongX ? px + a : px, y, alongX ? pz : pz + a, alongX ? sa : so, sy, alongX ? so : sa, c, e, mat);
+  // Paired sliding leaves in shallow stepped tracks, framed in cedar.
+  function bay(px, pz, w, alongX, open) {
     if (open) return;
-    P(0, 1.39, w, 0.46, 0.09, tone(wood, 0.7));                                              // koshi-ita
-    P(0, 2.585, w - 0.06, 1.93, 0.035, tone(shoji, 0.92 + R() * 0.1), 0.68, 0);              // paper transmits light without a point source in each screen
-    for (const s of [-1, 1]) P(s * (w / 2 - 0.05), 2.585, 0.07, 1.95, 0.09, dark);          // stiles
-    for (const y of [1.65, 3.52]) P(0, y, w, 0.07, 0.09, dark);                             // rails
-    for (let k = 1; k < 4; k++) P(-w / 2 + w * k / 4, 2.585, 0.025, 1.9, 0.07, dark);     // kumiko
-    for (let k = 1; k < 6; k++) P(0, 1.65 + 1.87 * k / 6, w - 0.1, 0.025, 0.07, dark);
-  };
+    const D = w / 2;
+    for (const side of [-1, 1]) {
+      const P = (a, y, sa, sy, so, c, e = 0, mat = 13) => {
+        const u = side * D / 2 + a, v = side * .04;
+        B(px + (alongX ? u : v), y, pz + (alongX ? v : u), alongX ? sa : so, sy, alongX ? so : sa, c, e, mat);
+      };
+      const paper = tone(shoji, (.79 + R() * .21) * (alongX ? 1 : .8));
+      P(0, 1.37, D, .42, .058, tone(wood, .83));
+      P(0, 2.545, D, 1.93, .016, paper, alongX ? .30 : .49, 0);
+      for (const s of [-1, 1]) P(s * (D / 2 - .022), 2.355, .044, 2.39, .068, dark);
+      for (const y of [1.58, 3.52]) P(0, y, D - .08, .06, .062, dark);
+      for (const a of [-D/6, D/6]) P(a, 2.545, .018, 1.88, .038, wood);
+      for (let k = 1; k < 6; k++) P(0, 1.58 + 1.94 * k / 6, D - .085, .022, .043, wood);
+      P(-side * (D / 2 - .022), 2.07, .031, .16, .074, [.046,.029,.023], 0, 4);
+    }
+  }
   const wall = (cx, cz, len, alongX, door) => {
     const n = Math.round(len / 1.8), step = len / n;
     for (let i = 0; i < n; i++) { const o = -len / 2 + step * (i + 0.5); bay(alongX ? cx + o : cx, alongX ? cz : cz + o, step - 0.22, alongX, door && Math.abs(o) < 1.5); }
     for (let i = 0; i <= n; i++) { const o = -len / 2 + step * i; if (door && Math.abs(o) < 1) continue; RB(alongX ? cx + o : cx, 2.86, alongX ? cz : cz + o, 0.22, 3.4, 0.22, dark); }   // hashira
     const W = (y, sy, so, c, e = 0, mat = 13) => B(cx, y, cz, alongX ? len + 0.2 : so, sy, alongX ? so : len + 0.2, c, e, mat);
     W(3.65, 0.2, 0.3, dark);                                                                   // nageshi
-    W(4.02, 0.52, 0.04, tone(shoji, 0.7), 0.6, 0);                                             // ranma paper
+    W(4.02, 0.52, 0.04, tone(shoji, 0.7), 0.23, 0);                                             // ranma paper
     for (let a = -len / 2 + 0.1; a < len / 2; a += 0.2) B(alongX ? cx + a : cx, 4.02, alongX ? cz : cz + a, alongX ? 0.05 : 0.1, 0.52, alongX ? 0.1 : 0.05, dark, 0, 13);
     W(4.4, 0.24, 0.28, dark);                                                                  // head beam
     W(5.15, 1.3, 0.2, PLASTER, 0, 20);                                                         // kokabe
   };
   wall(0, -4, 15, true, true); wall(0, 4, 15, true, false); wall(-7.5, 0, 8, false, false); wall(7.5, 0, 8, false, false);
-  // noren over the open doorway: three indigo panels, the house crest on the middle one
-  for (const k of [-1, 0, 1]) B(k * 0.98, 3.86, -4.02, 0.94, 0.95, 0.02, [0.025, 0.04, 0.1], 0, 15);
-  g.cyl(M4.trs(PM.a, x, 3.9, z - 4.04, Math.PI / 2, 0, 0, 0.42, 0.01, 0.42), [0.62, 0.6, 0.55], 0, 15, 16);
-  B(0, 4.33, -4.05, 3.1, 0.05, 0.05, dark, 0, 13);
-  // ---- inside: ceiling with battens, tatami, low table, cushions, alcove with scroll and katana, paper lamps ----
-  B(0, 4.55, 0, 15.4, 0.3, 8.4, tone(wood, 0.6), 0, 13);
-  for (let k = -8; k <= 8; k++) B(0, 4.38, k * 0.45, 14.8, 0.05, 0.05, dark, 0, 13);
-  // the hall is enterable: thin walls with the doorway gap
-  for (const s of [-1, 1]) { solid(x + s * 1.4 - (s < 0 ? 6.1 : 0), x + s * 1.4 + (s > 0 ? 6.1 : 0), 1.15, 4.6, z - 4.1, z - 3.9); solid(x + s * 7.4, x + s * 7.6, 1.15, 4.6, z - 4.1, z + 4.1); }
-  solid(x - 7.6, x + 7.6, 1.15, 4.6, z + 3.9, z + 4.1);
-  for (let i = -3; i <= 3; i++) for (let k = -1; k <= 1; k++) { B(i * 2, 1.18, k * 2.5, 1.95, 0.04, 2.45, tone([0.42, 0.38, 0.2], 0.92 + R() * 0.12), 0, 13); B(i * 2, 1.17, k * 2.5, 1.97, 0.035, 2.47, [0.04, 0.035, 0.03], 0, 15); }
-  B(0, 1.42, 0.6, 2.4, 0.08, 1.2, [0.08, 0.04, 0.03], 0, 13); for (const s of [-1, 1]) for (const t of [-1, 1]) B(s * 1.05, 1.3, 0.6 + t * 0.5, 0.08, 0.2, 0.08, [0.08, 0.04, 0.03], 0, 13);
-  for (const [cx, cz] of [[-1.8, 0.6], [1.8, 0.6], [0, -0.4], [0, 1.6]]) g.rbox(pT(PM.a, x + cx, 1.24, z + cz), 0.6, 0.09, 0.6, 0.035, [0.45, 0.08, 0.1], 0, 15, 2);
-  B(0, 2.4, 3.6, 3, 2.4, 0.5, [0.1, 0.06, 0.04], 0, 13); B(0, 2.6, 3.3, 1.6, 1.8, 0.04, [0.85, 0.8, 0.7], 0.3, 0);    // alcove with a hanging scroll
-  B(0, 1.9, 3.25, 0.9, 0.05, 0.05, [0.1, 0.1, 0.1], 0, 4); B(0, 1.95, 3.2, 0.95, 0.03, 0.03, [0.8, 0.8, 0.85], 0.2, 4);  // katana on its stand
-  for (const lx of [-5, 5]) { g.lathe(pT(PM.a, x + lx, 1.2, z + 2.5), [[0.05, 0], [0.18, 0.1], [0.2, 0.5], [0.16, 0.8], [0.05, 0.85]], [1, 0.7, 0.4], 1.8, 15, 10, true, true); }
-  WORLD.lights.push({ p: [x, 3.4, z + 0.5], r: 10, c: [1.4, 0.95, 0.5], shop: true });
+  // Mount the noren on the outside face of the transom so it clears
+  // the lattice and lintel. The central panel carries a five-petal crest.
+  const indigo = [.022,.037,.091], flax = [.73,.578,.328];
+  for (const i of [-1,0,1]) {
+    B(i*1.04,3.873,-4.189,1.003,.942,.021,indigo,0,15);
+    B(i*1.04,3.464,-4.189,.998,.021,.025,flax,0,15);
+  }
+  for (let i=0; i<5; i++) {
+    const a = i*TAU/5;
+    g.cyl(M4.trs(PM.a,x+.139*Math.sin(a),3.86+.139*Math.cos(a),z-4.204,
+      Math.PI/2,0,0,.149,.009,.149),flax,.08,15,10);
+  }
+  g.cyl(M4.trs(PM.a,x,3.86,z-4.204,Math.PI/2,0,0,.089,.009,.089),flax,.08,15,12);
+  B(0,4.338,-4.19,3.55,.057,.059,dark,0,13);
+  for (const s of [-1,1]) B(s*1.721,4.338,-4.126,.075,.096,.20,dark,0,13);
+  sakuraHouse(g, x, z, solid, B, RB);
   // ---- the roof: irimoya, eaves 2 m past the posts, corners swept up ----
   jRoof(g, { cx: x, cz: z, hx: 10.6, hz: 7.2, ye: 4.75, H: 4.2, a: 0.4, Ds: 3.6, og: 0.7, L: 0.6, E: 5, th: 0.24, ridge: 0.62, oniH: 1.15 });
   // hanging lanterns from the keta, warm light spilling onto the veranda
   for (const lx of [-6, -2, 2, 6]) propChochin(g, x + lx, 4, z - 5.6, 5.36);
-  for (const s of [-1, 1]) {
-    WORLD.lights.push({ p: [x + s * 2, 4, z - 5.6], r: 6.8, c: [1.45, 0.68, 0.22], shop: true });
-    WORLD.lights.push({ p: [x + s * 7, 3, z], r: 9, c: [1.4, 0.9, 0.45], shop: true });
-  }
+  for (const s of [-1, 1]) WORLD.lights.push({ p: [x + s * 2, 4, z - 5.6], r: 5.2, c: [1.06, .53, .215], shop: true });
 }
 
 // tsuiji-bei: a plastered compound wall on a cut-stone footing, dark posts through it, under its own little tiled roof
@@ -3518,6 +3508,1364 @@ function propGate(g, x, z, w, solid) {
   g.rbox(pT(PM.a, x, 3.22, z - 0.12), 1.3, 0.55, 0.06, 0.02, [0.06, 0.04, 0.03], 0, 13, 1);                    // name board
   g.box(M4.trs(PM.a, x, 3.22, z - 0.155, 0, 0, 0, 1.18, 0.43, 0.01), [0.55, 0.42, 0.16], 0, 4);
   jRoof(g, { cx: x, cz: z, hx: w / 2 + 1.5, hz: 1.75, ye: 3.82, H: 1.05, a: 0.45, L: 0.28, E: 1.6, th: 0.16, ridge: 0.34, oniH: 0.55, discR: 0.14 });
+}
+
+// The hearth is decorative. It spends a few slots in the render-only tail of
+// the existing particle buffer and never touches the gameplay fire list.
+let manorHearth;
+function sakuraHearthFX(cam, time, n) {
+  if (!manorHearth || WORLD.labGround) return n;
+  const {p, c} = manorHearth, x = p[0], z = p[2];
+  if ((cam[0] - x) ** 2 + (cam[2] - z) ** 2 > 22 ** 2 || cam[1] > 5) return n;
+  const d = PART.data, sin = Math.sin;
+  const k = .95 + .083 * sin(time * 9.3) + .058 * sin(time * 16.7) + .04 * sin(time * 23.41);
+  c[0] = 1.405 * k; c[1] = .534 * k; c[2] = .153 * k;
+  function draw(dx, y, dz, size, r, g, b, alpha, mode, seed, age, height) {
+    if (n >= MAXP + FX_RESERVE) return;
+    const i = n++ * FX_STRIDE;
+    d[i] = x + dx; d[i+1] = y; d[i+2] = z + dz;
+    d[i+3] = r; d[i+4] = g; d[i+5] = b; d[i+6] = alpha; d[i+7] = size;
+    d[i+8] = mode; d[i+9] = seed; d[i+10] = age; d[i+11] = height;
+  }
+  // A sheltered fire has its own draft. The cooking vapour and fine soot
+  // slow and dissipate below the open slats of the overhead fire rack.
+  for (let i = 0; i < 5; i++) {
+    const t = (time * .46 + i * .2) % 1;
+    const dx = .18 * sin(8 * t + i) + .12 * sin(3.5 * t + time * .92);
+    draw(dx, 2.14 + 1.42 * t, .12 * sin(i * 2 + t * 5), -.24 - .57 * t,
+      .39, .33, .28, .16 * sin(Math.PI * t), FX_SMOKE, i * 7.9, t, 1);
+  }
+  for (let i = 0; i < 5; i++) {
+    const a = i * 2.5;
+    draw(.19 * sin(a), 1.404, .16 * Math.cos(a), .225 + .08 * (i % 2),
+      1, 1, 1, .77, FX_FLAME, 12 + 3.7 * i, .13 * sin(4 * time + a), (.48 + .1 * sin(4.4 * time + a)) * k);
+  }
+  for (let i = 0; i < 9; i++) {
+    const t = (time * (.79 + .16 * sin(i)) + i * .62) % 1;
+    draw(.34 * sin(i * 7.3) + .052 * sin(8 * t + i), 1.47 + t * (.63 + .28 * sin(i)),
+      .23 * Math.cos(i) + .06 * sin(4 * t + i), .018 * (1.4 - t),
+      4.2, 1.53 * (1 - t), .29 * (1 - t), sin(Math.PI * t), 0, 0, 0, 1);
+  }
+  return n;
+}
+
+
+// Hall coordinates are metres relative to the manor. West is a tatami room,
+// east a plank-floored pantry. Keep the diagonal views across both rooms open.
+function sakuraHouse(g, x, z, solid, B, RB) {
+  const R = mulberry(0x69726f72), tone = (a, k) => a.map(t => t * k);
+  const ub = [.059,.029,.018], wood = [.156,.078,.038], cedar = [.285,.15,.068], straw = [.49,.365,.175];
+  const bronze = [.415,.228,.064], iron = [.044,.036,.034], ink = [.028,.031,.045];
+  const cream = [.72,.62,.43], glaze = [.057,.201,.215], indigo = [.032,.069,.105], plum = [.274,.041,.049];
+  const T = (u,y,v,a=0) => pT(PM.a,x+u,y,z+v,a);
+  const box = (u,y,v,w,h,d,col=wood,mat=13,e=0) => B(u,y,v,w,h,d,col,e,mat);
+  const beam = (a,b,w,d,c=wood,m=13) =>
+    g.box(M4.align(PM.a,x+a[0],a[1],z+a[2],x+b[0],b[1],z+b[2],w,d),c,0,m);
+  const pipe = (pts,r,c,m=4) =>
+    g.tube(pts.map(([u,y,v]) => [x+u,y,z+v]),pts.map(() => r),c,0,m,6);
+  const block = (u,v,w,d,h,from=1.16) => solid(x+u-w/2,x+u+w/2,from,h,z+v-d/2,z+v+d/2,'wood');
+  const step = (u,v,w,d,h) => WORLD.boxes.push({x0:x+u-w/2,x1:x+u+w/2,y0:1.16,y1:h,
+    z0:z+v-d/2,z1:z+v+d/2,walkable:true,surface:'wood'});
+  const light = (u,y,v,r,c) => {
+    const l = {p:[x+u,y,z+v],r,c,shop:true};
+    WORLD.lights.push(l);
+    return l;
+  };
+
+  // The covered engawa and hall share a rain mask. The clear opening in
+  // the front wall follows the posts at ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â±1.875 rather than narrowing inside.
+  WORLD.indoor.push({ x0:x-9.9, x1:x+9.9, z0:z-6, z1:z+6, y1:4.75 });
+  block(0,0,15.2,8.2,4.78,4.04);
+  for (const s of [-1,1]) {
+    block(s * 4.68,-4,5.83,.228,4.6);
+    block(s * 7.5,0,.22,8.2,4.6);
+  }
+  block(0,4,15.2,.22,4.6);
+  block(0,-4,3.6,.26,4.4,3.55);
+  // Boards recessed between exposed ties, with a dark reveal at each seam.
+  box(0,4.54,0,15.4,.24,8.4,ub);
+  for (let i = 0; i < 30; i++) box(-7.25+i*.5,4.395,0,.486,.05,8,tone(wood,.72+R()*.43));
+  for (let i = -5; i <= 5; i++) box(0,4.33,i*.72,14.92,.076,.052,ub);
+  for (const s of [-1,1]) {
+    RB(s*3.75,4.18,0,.28,.28,7.96,ub);
+    RB(0,4.165,s*2.27,14.94,.25,.27,ub);
+    for (const t of [-1,1]) {
+      const u = s*3.75, v = t*2.27;
+      RB(u,2.605,v,.235,2.89,.235,ub);
+      box(u,1.29,v,.256,.26,.256,iron,4);
+      box(u,1.43,v,.259,.023,.259,bronze,4);
+      box(u,3.958,v,.33,.174,.33,wood);
+      box(u,3.889,v,.34,.024,.34,bronze,4);
+      block(u,v,.235,.235,4.1);
+    }
+    // Short reed blinds tied above the openings.
+    box(s*3.75,3.822,0,.044,.448,4.31,cedar);
+    for (let i=0;i<9;i++) box(s*3.75,3.612+i*.051,0,.058,.02,4.31,wood);
+    for (const v of [-1.67,-.57,.57,1.67]) box(s*3.75,3.822,v,.068,.448,.055,indigo,15);
+  }
+  // Entry sill, inset tracks and two pairs of wooden clogs.
+  box(0,1.185,-4,3.54,.05,.234,cedar);
+  for (const v of [-4.048,-3.952]) box(0,1.212,v,3.52,.006,.014,ub);
+  for (const u of [-1.392,-1.235,1.25,1.425]) {
+    RB(u,1.211,-4.43,.133,.052,.29,cedar);
+    for (const v of [-4.513,-4.347]) box(u,1.174,v,.116,.028,.038,ub);
+    pipe([[u-.058,1.237,-4.48],[u,1.293,-4.41],[u+.058,1.237,-4.48]],.014,indigo,15);
+  }
+  function mat(u,v,w,d,h,mix) {
+    const across = w > d;
+    box(u,h-.028,v,w-.004,.056,d-.004,indigo,15);
+    box(u,h-.004,v,w-(across ? .009 : .073),.012,d-(across ? .073 : .009),tone(straw,mix));
+    for (const s of [-1,1]) box(u+(across?0:s*(w/2-.014)),h+.001,v+(across?s*(d/2-.014):0),
+      across?w-.01:.006,.003,across ? .006 : d-.01,cedar);
+  }
+  step(-5.625,0,3.47,7.72,1.229);
+  box(-5.625,1.171,0,3.48,.022,7.72,ub);
+  for (const u of [-6.49,-4.76]) {
+    for (const v of [-2.85,2.85]) mat(u,v,1.73,1.9,1.237,.94+.10*R());
+    for (const t of [-1,1]) for (const s of [-1,1]) mat(u+s*.4325,t*.95,.865,1.9,1.237,.86+.16*R());
+  }
+  for (const v of [-2.85,2.85]) for (const u of [-6.49,-4.76])
+    box(u,1.24,v,1.72,.004,.063,indigo,15);
+  // Irori. A walkable platform wraps the square sunken pan. Only the
+  // brazier itself and the hook obstruct a path across the room.
+  const h = .18;
+  step(0,h,4,3.4,1.35);
+  box(0,1.21,h,4,.1,3.4,ub);
+  box(0,1.274,h,3.92,.031,3.32,wood);
+  for (const s of [-1,1]) {
+    RB(0,1.32,h+s*1.632,4,.085,.136,wood);
+    RB(s*1.93,1.32,h,.138,.085,3.13,wood);
+    for (const t of [-1,1]) mat(t*.9275,h+s*1.126,1.855,.866,1.346,.86+s*t*.055);
+    mat(s*1.302,h,1.11,1.385,1.346,.84+s*.04);
+    RB(0,1.34,h+s*.635,1.492,.13,.13,ub);
+    RB(s*.68,1.34,h,.132,.13,1.14,ub);
+    box(s*.602,1.336,h,.022,.092,1.115,bronze,4);
+    box(0,1.336,h+s*.553,1.207,.092,.022,bronze,4);
+  }
+  box(0,1.294,h,1.19,.032,1.093,[.176,.138,.104],16);
+  block(0,h,1.49,1.39,1.46);
+  block(0,h,.55,.55,2.18,1.46);
+  block(0,h,.15,.10,4.06,2.18);
+  for (let i = 0; i < 41; i++) {
+    const a = R()*TAU, r = Math.sqrt(R())*.426, k = R(), hot = r+R()*.14 < .37;
+    g.cyl(M4.trs(PM.a,x+Math.sin(a)*r,1.32+R()*.034,z+h+Math.cos(a)*r,.2*k,a,.36*k,
+      .07+.115*k,.047+.058*R(),.13),hot ? [1,.103+.23*k,.014] : tone(iron,.74+k),hot ? 1.4+1.9*k : 0,0,6,.32);
+  }
+  for (let i = 0; i < 5; i++) {
+    const a = i*1.256, u = Math.sin(a), v = Math.cos(a);
+    pipe([[.484*u,1.354,h+.484*v],[.31*u,1.408,h+.31*v],[.145*u,1.445,h+.145*v]],.048,ub,13);
+    g.cyl(M4.align(PM.a,x+.297*u,1.406,z+h+.297*v,x+.138*u,1.446,z+h+.138*v,.102,.102),
+      [1,.154,.009],1.27,0,7,.427);
+  }
+  // As with outdoor fires, embers still illuminate nearby surfaces when
+  // Blackout dims the electrical fixtures. Keep the throw local to the pan.
+  manorHearth = {p:[x,1.806,z+h], r:4.53, c:[1.405,.534,.153]};
+  WORLD.lights.push(manorHearth);
+  // Worn brass corners secure the mitred wood surround.
+  for (const s of [-1,1]) for (const t of [-1,1]) {
+    box(s*.671,1.406,h+t*.634,.132,.008,.096,bronze,4);
+    for (const q of [-1,1]) box(s*.671+q*.038,1.411,h+t*.634,.017,.004,.017,iron,4);
+  }
+  // Cast iron over the coals. A steam vent under a wooden pot lid.
+  g.lathe(T(0,1.81,h),[[.11,0],[.187,.029],[.242,.094],[.255,.181],
+    [.259,.184,bronze],[.259,.194,bronze],[.253,.198],[.243,.246],
+    [.261,.255],[.261,.265],[.235,.272]],iron,0,4,20,true,true);
+  g.cyl(M4.trs(PM.a,x,2.103,z+h,0,0,0,.485,.045,.485),cedar,0,13,20);
+  for (const s of [-1,1]) {
+    box(s*.089,2.147,h,.053,.047,.364,wood);
+    box(s*.26,2.021,h,.068,.066,.064,iron,4);
+  }
+  const bail = [];
+  for (let i = 0; i <= 12; i++) {
+    const a = i*Math.PI/12;
+    bail.push([.275*Math.cos(a),2.021+.396*Math.sin(a),h]);
+  }
+  pipe(bail,.015,iron);
+  pipe([[0,3.98,h+.033],[0,2.437,h+.033],[0,2.404,h],[0,2.432,h-.049],[0,2.508,h-.05]],.016,iron);
+  g.lathe(T(0,2.822,h+.033),[[.04,0],[.042,.087],[.034,.094],[.033,.52],[.042,.532],[.041,.552],
+    [.033,.557],[.031,1.12]],cedar,0,13,10,true,true);
+  // A carved fish-shaped crosspiece locks the adjustable hook.
+  g.lathe(pT(PM.a,x,2.794,z+h,0,0,-Math.PI/2-.156),
+    [[.038,-.211],[.064,-.165],[.079,-.059],[.071,.041],[.032,.216]],wood,0,13,9,true,true);
+  for (const s of [-1,1]) beam([.21,2.754,h],[.312,2.75+s*.067,h],.058,.068,wood);
+  for (const v of [-1,1]) {
+    g.cyl(M4.trs(PM.a,x-.171,2.828,z+h+.054*v,Math.PI/2,0,0,.027,.009,.027),bronze,.03,4,8);
+    pipe([[0,3.163,h+.033],[.16,2.824,h+v*.048]],.009,straw,13);
+  }
+  // Slatted fire rack. Smoke can pass through the slats into the roof void.
+  for (const s of [-1,1]) {
+    box(0,3.701,h+s*.615,1.66,.088,.1,ub);
+    box(s*.791,3.701,h,.085,.088,1.14,ub);
+    for (const t of [-1,1]) pipe([[s*.741,3.715,h+t*.611],[s*.741,4.418,h+t*.611]],.019,iron);
+  }
+  for (let i=-5; i<=5; i++) box(0,3.77,h+i*.104,1.53,.049,.069,wood);
+  box(0,3.881,h+.033,1.65,.174,.131,ub);
+  // Ash rake and fire chopsticks, beside the fire and within reach of
+  // four individually piped floor cushions.
+  for (const s of [-1,1]) {
+    pipe([[.232,1.366,h-.91+s*.017],[.758,1.366,h-.883+s*.032]],.009,iron);
+    box(.721,1.369,h-.883+s*.032,.14,.021,.021,ub);
+  }
+  pipe([[-.957,1.367,h-.47],[-.907,1.367,h+.14]],.012,wood,13);
+  box(-.907,1.362,h+.153,.123,.024,.083,iron,4);
+  function cushion(u,y,v,a,c) {
+    // Turn in the lower seam to seat the soft corners against the mat.
+    g.rbox(T(u,y+.016,v,a),.598,.032,.566,.014,tone(c,.4),0,15,1);
+    g.rbox(T(u,y+.058,v,a),.614,.114,.585,.055,c,0,15,2);
+    g.rbox(T(u,y+.055,v,a),.618,.031,.59,.014,tone(c,1.65),0,15,1);
+    g.cyl(M4.trs(PM.a,x+u,y+.115,z+v,0,0,0,.033,.003,.033),bronze,0,15,7);
+  }
+  cushion(1.35,1.348,h+.095,-.06,indigo);
+  cushion(-1.362,1.348,h-.11,.168,plum);
+  cushion(.136,1.348,h+1.153,-.081,indigo);
+  cushion(-.377,1.348,h-1.15,-.143,plum);
+  // Tea room and pantry. Vessel silhouettes, glazes and shelf heights vary
+  // together. Give every pot a mouth, inner wall and a small unglazed foot.
+  function jar(u,y,v,w,t,c,wide=false) {
+    const neck = wide ? .95 : .42;
+    const profile = [[.57,0,straw],[.57,.08],[.73,.11],[1,.55],[.96,.733],[neck,.89],[neck+.072,.94],
+      [neck+.073,1,cream],[neck-.06,1,cream],[neck-.05,.87,ub],[.36,.41,ink]];
+    g.lathe(T(u,y,v),profile.map(([r,b,tint])=>[r*w,b*t,tint]),c,0,15,w>.14?12:8,true,true);
+  }
+  const cup = (u,y,v,c) => jar(u,y,v,.075,.107,c,true);
+  const tx = -5.57, tz = .742;
+  RB(tx,1.576,tz,1.076,.093,1.89,ub);
+  for (const s of [-1,1]) {
+    for (const t of [-1,1]) box(tx+.412*s,1.39,tz+.829*t,.079,.302,.08,wood);
+    cushion(tx+1.024*s,1.239,tz+.07*s,.025*s,indigo);
+    RB(tx,1.64,tz+.61*s,.423,.03,.34,plum,15,.014);
+    cup(tx+.057*s,1.655,tz+.61*s,cream);
+    for (const q of [-1,1]) box(tx-.12*s+.013*q,1.659,tz+.61*s,.009,.009,.24,ub);
+  }
+  jar(tx-.11,1.623,tz,.136,.229,glaze);
+  jar(tx+.172,1.623,tz-.084,.111,.076,cream,true);
+  block(tx,tz,1.076,1.89,1.623);
+  // Open shelves over a low chest, with a large storage crock below.
+  const cx = 6.946;
+  box(cx,1.541,.142,.566,.762,4.88,wood);
+  block(cx,.142,.606,4.88,3.48);
+  for (let i = -2; i <= 2; i++) for (const y of [1.358,1.722]) {
+    const v = .142+i*.957;
+    box(cx-.305,y,v,.057,.328,.932,tone(cedar,.58+.38*R()));
+    box(cx-.346,y,v,.03,.092,.216,iron,4);
+    box(cx-.369,y,v,.024,.028,.139,bronze,4);
+  }
+  for (const v of [-2.26,-.631,1.006,2.555]) box(cx,2.69,v,.524,1.55,.073,ub);
+  for (const y of [1.933,2.437,2.941,3.445]) box(cx,y,.142,.639,.055,4.9,ub);
+  // Stave back to the chest gives the open shelves a dark interior,
+  // keeping daylight from swallowing the rims of the smaller bowls.
+  for (let i=0; i<16; i++) box(7.19,2.696,-2.119+.3015*i,.046,1.455,.299,tone(wood,.6+R()*.52));
+  for (const [u,v,y,w,t,c] of [
+    [6.92,-1.855,1.961,.184,.376,glaze],[6.915,-1.49,1.961,.149,.289,cream],
+    [6.89,-.118,1.961,.177,.286,plum],[6.895,.527,1.961,.164,.275,indigo],
+    [6.895,-.98,2.465,.191,.342,indigo],[6.93,1.736,2.465,.163,.247,glaze],
+    [6.92,2.13,2.465,.156,.363,cream],[6.97,.13,2.969,.129,.281,cream],
+    [6.91,-1.639,2.969,.16,.312,plum],[6.897,-1.141,2.969,.179,.382,glaze],
+    [6.9,-2.934,1.16,.39,.804,indigo],[6.417,-3.348,1.16,.212,.472,glaze]
+  ]) jar(u,y,v,w,t,c);
+  block(6.78,-3.006,1.05,1.368,1.94);
+  for (let i = 0; i < 4; i++) {
+    cup(6.886,2.465,.833-.259*i, i<3?cream:plum);
+    box(6.962,1.992+i*.064,1.775,.36,.06,.796,i%2?straw:indigo,15);
+  }
+  // Two andon. Use small fixtures rather than a room-sized ambient bulb.
+  function lamp(u,y,v) {
+    box(u,y+.046,v,.379,.092,.379,ub);
+    box(u,y+.419,v,.319,.658,.319,[1,.568,.21],0,1.42);
+    box(u,y+.762,v,.37,.054,.37,ub);
+    for (const s of [-1,1]) for (const t of [-1,1]) box(u+.16*s,y+.42,v+.16*t,.036,.676,.036,wood);
+    for (let i=1; i<4; i++) box(u,y+.086+i*.16,v,.331,.016,.331,cedar);
+    light(u,y+.618,v,4.68,[1.112,.624,.257]);
+    block(u,v,.379,.379,y+.79);
+  }
+  lamp(-6.589,1.239,-3.207);
+  lamp(6.784,1.16,3.178);
+  light(-6.26,2.977,2.21,5.329,[1.03,.818,.599]);
+  light(5.872,2.915,-1.773,5.65,[1.152,.735,.409]);
+  // The gold-leaf fusuma carry a continuous ink landscape. Thin, opaque
+  // layers use the same sun, lamp and shadow paths as the rest of the hall.
+  box(0,2.367,3.745,7.38,2.414,.19,ub);
+  block(0,3.777,7.37,.368,3.6);
+  const gold = [.608,.389,.142];
+  box(0,2.344,3.631,7.221,2.187,.053,gold,0,.178);
+  const print = (v, points, c, e=.075) =>
+    g.quad(null,...points.map(([u,y])=>[x+u,y,z+v]),[0,0,-1],c,e);
+  function oval(u,y,v,w,t,tilt,c,e) {
+    const dot = a => [u+w*Math.cos(a), y+t*Math.sin(a)+tilt*w*Math.cos(a)];
+    const n = w > .4 ? 16 : 5;
+    for (let i = 0; i < n; i++) print(v,[[u,y],dot(-TAU*i/n),dot(-TAU*(i+.5)/n),dot(-TAU*(i+1)/n)],c,e);
+  }
+  oval(-2.554,2.796,3.6,.422,.422,0,[.94,.746,.381],.374);
+  const mountains = [[.321,.197,.084],[.175,.157,.09],[.067,.071,.053]];
+  for (let k = 0; k < 3; k++) {
+    let y = 1.975;
+    for (let j = 0; j < 48; j++) {
+      const u = -3.6+j*.15, t = Math.max(1.26,2.017-.237*k+.233*Math.sin(u*2.22+k*1.861)+.151*Math.cos(u*3.62+k)+.118*(R()-.5));
+      print(3.596-.004*k,[[u,1.252],[u,y],[u+.15,t],[u+.15,1.252]],mountains[k]);
+      y=t;
+    }
+  }
+  // Tapered trunk and branching silhouette of a wind-shaped pine.
+  const bark = [.039,.029,.022];
+  function stroke(path) {
+    for (let i=1;i<path.length;i++) {
+      const [a,b,w] = path[i-1], [c,d,r] = path[i];
+      const l = Math.hypot(c-a,d-b), dx = (b-d)/l, dy = (c-a)/l;
+      print(3.578,[[a-dx*w,b-dy*w],[a+dx*w,b+dy*w],[c+dx*r,d+dy*r],[c-dx*r,d-dy*r]],bark);
+    }
+  }
+  stroke([[3.35,1.32,.171],[2.93,1.658,.144],[2.69,1.853,.113],[2.723,1.987,.097],[2.831,2.168,.092],
+    [2.51,2.294,.079],[2.241,2.477,.068],[1.897,2.38,.055],[1.674,2.445,.052],[1.337,2.692,.039],
+    [.964,2.723,.031],[.752,2.683,.026],[.453,2.835,.017],[.412,3.021,.008]]);
+  stroke([[2.37,2.432,.052],[2.264,2.678,.046],[2.344,2.905,.031],[2.043,3.269,.009]]);
+  stroke([[2.267,2.69,.021],[2.543,2.93,.013],[2.557,3.228,.006]]);
+  stroke([[1.501,2.575,.04],[1.303,2.985,.023],[1.55,3.216,.009]]);
+  stroke([[2.705,2.187,.041],[3.024,2.496,.03],[3.103,2.938,.008]]);
+  stroke([[1.967,2.4,.038],[1.735,2.079,.021],[1.205,2.143,.017],[1.085,2.355,.007]]);
+  stroke([[1.336,2.698,.018],[1.012,2.938,.012],[.868,3.225,.007]]);
+  stroke([[.71,2.702,.024],[.245,2.633,.012],[-.125,2.956,.007]]);
+  for (const [u,y,w] of [[.321,2.899,.742],[2.062,3.147,.733],[3.075,2.837,.37],[1.125,2.219,.516],[1.24,3.088,.528]]) {
+    for (let j=0;j<12;j++) {
+      const p=(j-5.5)/6;
+      oval(u+w*p,y+.105*(1-p*p)+.029*R(),3.573-j*.002,w*(.19+.15*R()),.052+.051*R(),.062-p*.12,tone(bark,1+R()));
+    }
+  }
+  // Birds brushed into the empty sky between the old pine and the moon.
+  for (const [u,y,s] of [[-.51,2.731,.122],[-.91,2.603,.096],[-1.211,2.717,.069]]) {
+    stroke([[u-s,y+s*.35,.004],[u-s*.5,y+s*.31,.013],[u,y,.016],[u+s*.55,y+s*.62,.011],[u+s,y+s*.789,.003]]);
+  }
+  for (let i=-2; i<=2; i++) box(1.815*i,2.349,3.563,.043,2.196,.109,ub);
+  for (const q of [-1,1]) g.cyl(M4.trs(PM.a,x+q*1.68,2.03,z+3.549,Math.PI/2,0,0,.121,.037,.121),iron,0,4,12);
+  light(0,3.276,2.473,3.8,[.874,.567,.258]);
+}
+
+/* Sakura's three basins. Surface vertices carry depth in metres and an
+   obstruction weight for small eddies. One optical model and one reflection
+   target serve all three, independent of the wet-street material. */
+const SAKURA_WATER = { level: .035, meshes: [], surfaces: new Map() };
+function sakuraWaterTri(kind, a, b, c) {
+  const area = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]);
+  if (Math.abs(area) < 1e-9) return;
+  let g = SAKURA_WATER.surfaces.get(kind);
+  if (!g) {
+    g = { id: { pond: 0, river: 1, lake: 2 }[kind], indices: new Map(), positions: [], basin: [], triangles: [] };
+    SAKURA_WATER.surfaces.set(kind, g);
+  }
+  for (const p of area > 0 ? [a, b, c] : [a, c, b]) {
+    if (!g.indices.has(p)) {
+      g.indices.set(p, g.positions.length / 3);
+      g.positions.push(p[0], SAKURA_WATER.level, p[1]);
+      g.basin.push(p[2], p[3] || 0, g.id);
+    }
+    g.triangles.push(g.indices.get(p));
+  }
+}
+
+// Generate one small, tileable linear texture at load. RG stores signed
+// slopes of a directional wave spectrum. B stores a network of caustic arcs
+// and A stores the rounded pebbles of the stream bed. Mipmaps filter high
+// frequencies as the view approaches grazing incidence.
+function sakuraWaterTile() {
+  const n = 256, px = new Uint8Array(n * n * 4);
+  const dx = new Float32Array(n * n), dz = new Float32Array(n * n);
+  const sx = new Float32Array(n), cx = new Float32Array(n);
+  let seed = 7731;
+  const rand = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
+  for (let i = 0; i < 32; i++) {
+    const k = 5 + 19 * rand(), angle = (rand() - .5) * 2.5;
+    const u = Math.round(k * Math.cos(angle)), v = Math.round(k * Math.sin(angle));
+    const phase = rand() * Math.PI * 2, w = 2 * Math.PI / n;
+    for (let x = 0; x < n; x++) {
+      sx[x] = Math.sin(w * u * x + phase);
+      cx[x] = Math.cos(w * u * x + phase);
+    }
+    for (let z = 0; z < n; z++) {
+      const sz = Math.sin(w * v * z) / k, cz = Math.cos(w * v * z) / k;
+      for (let x = 0; x < n; x++) {
+        const d = cx[x] * cz - sx[x] * sz, j = z * n + x;
+        dx[j] += u * d;
+        dz[j] += v * d;
+      }
+    }
+  }
+  const m = 16, sites = Array.from({ length: m * m }, () => [.06 + rand() * .88, .06 + rand() * .88, rand()]);
+  for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
+    const i = z * n + x, u = x * m / n, v = z * m / n;
+    let d1 = 9, d2 = 9, lift = 0;
+    for (let b = Math.floor(v) - 1; b <= Math.floor(v) + 1; b++) {
+      for (let a = Math.floor(u) - 1; a <= Math.floor(u) + 1; a++) {
+        const p = sites[((b + m) % m) * m + (a + m) % m];
+        const du = u - a - p[0], dv = v - b - p[1], d = du * du + dv * dv;
+        if (d < d1) { d2 = d1; d1 = d; lift = p[2] * .43 + (dv - du) * .24; }
+        else if (d < d2) d2 = d;
+      }
+    }
+    const seam = Math.max(0, 1 - (d2 - d1) * 5);
+    px[4*i] = clamp(128 + dx[i] * 13, 0, 255);
+    px[4*i+1] = clamp(128 + dz[i] * 13, 0, 255);
+    px[4*i+2] = 255 * seam * seam;
+    px[4*i+3] = 255 * clamp(.39 + lift - .76 * d1 - .18 * seam + .09 * rand(), 0, 1);
+  }
+  const tile = new THREE.DataTexture(px, n, n);
+  tile.name = 'Sakura water gradients';
+  tile.wrapS = tile.wrapT = THREE.RepeatWrapping;
+  tile.generateMipmaps = true;
+  tile.minFilter = THREE.LinearMipmapLinearFilter;
+  tile.magFilter = THREE.LinearFilter;
+  tile.anisotropy = 2;
+  tile.needsUpdate = true;
+  return tile;
+}
+
+// A damped, expanding packet of capillary waves. Only the radial slope
+// affects the reflection. Windowing at cell edges prevents square seams.
+function sakuraDrop(q, t) {
+  const id = floor(q), f = fract(q).sub(.5);
+  const a = h21(id.add(7.37)), b = h21(id.add(41.2));
+  const clock = t.mul(b.mul(.7).add(.84)).add(h21(id)), age = fract(clock);
+  const mass = h21(id.add(floor(clock).mul(.617)));
+  const offset = f.sub(vec2(a, b).sub(.5).mul(.53)), d = length(offset);
+  const x = d.sub(sqrt(age).mul(mass.mul(.21).add(.17)));
+  const gain = age.oneMinus().mul(smoothstep(0, .065, age)).mul(smoothstep(.09, .64, mass))
+    .mul(smoothstep(.36, .5, max(abs(f.x), abs(f.y))).oneMinus());
+  const front = smoothstep(0, .041, abs(x)).oneMinus();
+  const back = smoothstep(0, .046, abs(x.add(.052))).oneMinus();
+  return offset.div(max(d, .006)).mul(front.sub(back.mul(.57))).mul(gain);
+}
+
+// A few 30–45 cm koi viewed through refracting water. The body tapers to
+// a flexible tail. The two fish travel tangentially around different ellipses.
+function sakuraKoi(p, t, rx, rz, size, pigment, aa) {
+  const c = cos(t), s = sin(t), centre = vec2(c.mul(rx), s.mul(rz));
+  const dir = normalize(vec2(s.mul(-rx), c.mul(rz))), q = p.sub(centre);
+  const x = dot(q, dir).div(size);
+  const z = dot(q, vec2(dir.y, dir.x.negate())).div(size)
+    .add(sin(t.mul(51).add(x.mul(3))).mul(.13).mul(smoothstep(0, .95, x.negate())));
+  const body = length(vec2(x.sub(.17).mul(1.42), z.mul(4.6).mul(clampT(x.mul(-.54).add(1.1), .8, 1.6)))).sub(1).mul(.2);
+  const tail = max(abs(z).sub(x.mul(-.23).sub(.05)), abs(x.add(.674)).sub(.32));
+  const fins = length(vec2(x.sub(.26).add(abs(z).mul(.53)).mul(8), z.mul(3.1))).sub(1).mul(.14);
+  const mask = smoothstep(aa.negate(), aa, min(min(body, tail), fins)).oneMinus();
+  const red = smoothstep(.44, .6, vn(vec2(x.mul(4.1), z.mul(6)).add(rx)));
+  return vec4(mix(vec3(.18, .20, .17), pigment, red), mask);
+}
+
+function sakuraWaterMaterial() {
+  const m = basicGPU({ depthTest: true, depthWrite: true, side: THREE.FrontSide });
+  m.name = 'Sakura water';
+  const tile = texture(sakuraWaterTile());
+  // World and projected coordinates are already final. Skip eleven identity
+  // UV matrices while leaving the backend's render-target Y flip intact.
+  const read = (source, st) => source.sample(st).setUpdateMatrix(false);
+  const wave = st => read(tile, st), mirror = st => read(TEXN.refl, st).rgb;
+  // Project through the mirror camera *as it was when refreshed*. A turn
+  // between two lower-cadence updates must not drag the reflection sideways.
+  const vp = new THREE.Matrix4();
+  const mirrorVP = uniform(vp, 'mat4').setGroup(renderGroup)
+    .onRenderUpdate(() => vp.multiplyMatrices(reflCam.projectionMatrix, reflCam.matrixWorldInverse));
+  const disc = reference('value', 'color', SKY_U.uDiscCol);
+  const discDir = reference('value', 'vec3', SKY_U.uDiscDir);
+  m.outputNode = Fn(() => {
+    const w = positionWorld, p = w.xz, t = NQN.uTime, wind = NQN.uWind;
+    const basin = attribute('basin', 'vec3'), depth = basin.x, eddy = basin.y;
+    const pond = stepT(.5, basin.z).oneMinus(), lake = stepT(1.5, basin.z), river = pond.add(lake).oneMinus();
+    const eye = cameraPosition.sub(w), range = length(eye), v = normalize(eye);
+    const fp = length(fwidth(p)), close = smoothstep(.017, .085, fp).oneMinus();
+    const bank = smoothstep(.04, .65, depth).oneMinus();
+    const B = NQN.uOccB, mapUV = p.sub(B.xy).mul(B.zw);
+    const sky = read(TEXN.occ, mapUV).r, light = read(TEXN.litter, mapUV);
+    const open = float(1).sub(river.mul(smoothstep(1.75, 2, abs(p.x)).oneMinus()))
+      .sub(lake.mul(smoothstep(6.65, 6.85, abs(p.x.sub(10))).oneMinus())
+        .mul(smoothstep(4.4, 4.6, abs(p.y.sub(301))).oneMinus()));
+
+    // Positive X is downstream. Flow changes transport speed, while wind
+    // controls amplitude, so gusts never reset the phase. The middle octave
+    // is sampled across the wind and its gradient rotated back to world XZ.
+    const flow = river.mul(.186), drift = vec2(t.mul(flow), 0);
+    const curl = vec2(sin(p.y.mul(7).add(t.mul(1.6))), cos(p.x.mul(8).sub(t.mul(1.8)))).mul(eddy);
+    const stream = p.sub(drift).add(curl.mul(.061));
+    const scale = pond.mul(.154).add(river.mul(.221)).add(lake.mul(.065));
+    const main = wave(stream.sub(vec2(.18, .072).mul(t)).mul(scale));
+    const crosswind = wave(vec2(stream.y.negate(), stream.x).add(vec2(.043, -.118).mul(t)).mul(scale.mul(2.31)));
+    const fine = wave(stream.mul(vec2(.84, 1.03)).sub(vec2(.078, .031).mul(t)).add(main.rg.mul(.026)));
+    const speed = pond.mul(.044).add(river.mul(.06)).add(lake.mul(.075))
+      .mul(wind.mul(.46).add(.96)).mul(eddy.mul(.63).add(1));
+    const slope = main.rg.sub(.5).add(vec2(crosswind.g.sub(.5), float(.5).sub(crosswind.r)).mul(.67))
+      .add(fine.rg.sub(.5).mul(wind.mul(.34).add(.52))).mul(speed)
+      .add(curl.mul(.009)).toVar();
+    const rainfall = min(NQN.uRain, 1).mul(open).mul(close);
+    const rings = vec2(0).toVar();
+    If(rainfall.greaterThan(.004), () => {
+      rings.assign(sakuraDrop(stream.mul(2.13), t).add(sakuraDrop(stream.mul(2.78).add(8.61), t)).mul(rainfall));
+      slope.addAssign(rings.mul(.079));
+    });
+    const normal = normalize(vec3(slope.x, 1, slope.y)), ndv = clampT(dot(normal, v), 0, 1);
+    const fresnel = pow(ndv.oneMinus(), 5).mul(.98).add(.02);
+
+    // Snell's law for the path to the bed (relative index 0.75).
+    // Absorption attenuates red first. Simulating the bottom in this
+    // opaque pass avoids sampling a scene copy or sorting through the lawn.
+    const path = depth.div(sqrt(v.y.mul(v.y).mul(.5625).add(.4375)));
+    const bent = v.xz.mul(-.75).add(slope.mul(1.7));
+    const bed = p.add(bent.mul(min(path, 2)));
+    const gravel = wave(bed.mul(.54).add(main.rg.mul(.009))).a;
+    const grit = wave(bed.mul(1.74)).a;
+    const caustic = wave(bed.mul(.24).add(crosswind.rg.mul(.054)).add(t.mul(.013))).b;
+    // A deeper blue below the lake's wooded shelf. Directional scattering
+    // keeps the wave faces legible even looking steeply down into deep water.
+    const shelf = exp(path.mul(-.37));
+    const basinBlue = mix(vec3(.004, .014, .044), vec3(.01, .061, .098), shelf);
+    const tint = mix(mix(vec3(.009, .041, .056), vec3(.011, .04, .045), river), basinBlue, lake);
+    const lightSlope = clampT(dot(normal.xz, discDir.xz).mul(7), -.27, .31);
+    const scatter = lightSlope.mul(lake.mul(.65).add(.49)).add(1);
+    const contact = smoothstep(.02, .27, depth.add(gravel.sub(.5).mul(.085)));
+    const rock = mix(vec3(.057, .086, .087), vec3(.20, .247, .227), gravel)
+      .mul(grit.mul(.66).add(.61)).mul(caustic.mul(.56).add(.85)).mul(contact.mul(.46).add(.49));
+    const trans = exp(path.mul(vec3(-3.7, -2.48, -2.08)));
+    const body = mix(tint.mul(scatter), rock, trans).toVar();
+    If(pond.greaterThan(.5).and(close.greaterThan(.01)), () => {
+      const q = p.add(bent.mul(.31)).sub(vec2(-11, 192)), aa = fp.mul(3.1).add(.023);
+      const k1 = sakuraKoi(q, t.mul(.116).add(.7), 4.5, 3.2, .233, vec3(.38, .083, .018), aa);
+      const k2 = sakuraKoi(q, t.mul(.146).add(2.14), 3.75, 2.64, .19, vec3(.28, .044, .033), aa);
+      const vis = close.mul(.69).mul(smoothstep(.26, .59, depth));
+      body.assign(mix(mix(body, k1.rgb, k1.a.mul(vis)), k2.rgb, k2.a.mul(vis)));
+    });
+    const ambient = NQN.uFogCol.mul(1.55).add(NQN.uRimCol.mul(.35)).add(vec3(.52, .65, .78));
+    const indirect = vec3(.058, .026, .013).mul(light.b).add(vec3(.006, .03, .07).mul(light.a));
+    body.mulAssign(ambient.mul(sky.mul(.59).add(.41)).mul(open.mul(.55).add(.45)));
+    body.addAssign(indirect.mul(bank.mul(.44).add(.32)));
+
+    // The tilt is expressed along the screen axes of the cached mirror.
+    // Limit the highlight shoulder without bleaching a lantern's hue.
+    const clip = mirrorVP.mul(vec4(p.x, 0, p.y, 1));
+    const at = clip.xy.div(max(clip.w, .01)).mul(vec2(.5, -.5)).add(.5);
+    const tilt = mirrorVP.mul(vec4(slope.x, 0, slope.y, 0));
+    const bend = vec2(tilt.x.mul(.14), tilt.w.mul(-.37)).mul(bank.mul(-.32).add(1));
+    const coord = at.add(bend);
+    const spread = vec2(.00052, .0011).mul(fresnel.mul(.8).add(.62));
+    const reflected = mirror(coord).mul(.66).add(mirror(coord.add(spread)).add(mirror(coord.sub(spread))).mul(.17));
+    const peak = max(max(reflected.r, reflected.g), reflected.b);
+    const rc = reflected.div(max(peak.sub(.18), 0).mul(.45).add(1));
+    const margin = min(coord, coord.oneMinus());
+    const valid = smoothstep(0, .02, min(margin.x, margin.y)).mul(stepT(.01, clip.w)).mul(NQN.uReflOn);
+    const reflection = mix(NQN.uFogCol.mul(.78), rc, valid);
+    const sunlight = max(0, dot(normal.mul(ndv.mul(2)).sub(v), normalize(discDir)));
+    const glint = disc.mul(pow(sunlight, 325)).mul(.24).mul(open).mul(sky);
+    const amount = fresnel.mul(.69).add(.105).mul(bank.mul(-.22).add(1));
+    const glimmer = max(0, dot(rings, vec2(.73, -.64))).add(length(rings).mul(.34));
+    const colour = mix(body, reflection.mul(vec3(.86, .95, 1)), amount)
+      .add(glint).add(vec3(.044, .078, .104).mul(glimmer)).toVar();
+
+    // Sparse floating petals with pointed base and a small notch, advected
+    // through a jittered field. The largest is 36 mm across its long axis.
+    If(close.greaterThan(.01), () => {
+      const driftP = p.sub(drift).sub(vec2(.016, .006).mul(t))
+        .add(curl.mul(.036)).add(vec2(sin(p.y.add(t.mul(.39))), cos(p.x.add(t.mul(.31)))).mul(.021));
+      const cells = driftP.mul(2.47), id = floor(cells);
+      const a = h21(id.add(7.37)), b = h21(id.add(31.6)), c = h21(id.add(18.73));
+      const r = a.mul(6.28).add(sin(t.mul(.46).add(c.mul(7))).mul(.48));
+      const d = fract(cells).sub(.5).sub(vec2(b, c).sub(.5).mul(.8)).div(2.47);
+      const x = dot(d, vec2(cos(r), sin(r))), z = abs(dot(d, vec2(sin(r), cos(r).negate())));
+      const radius = b.mul(.007).add(.011), y = x.div(radius);
+      const side = sqrt(max(0, y.mul(y).oneMinus())).mul(radius).mul(clampT(y.mul(.17).add(.51), .15, .68));
+      const edge = max(max(z.sub(side), abs(x).sub(radius)), x.sub(z.mul(1.9)).sub(radius.mul(.7)));
+      const aa = fp.mul(.34).add(.0005);
+      const coverage = smoothstep(aa.negate(), aa, edge).oneMinus().mul(smoothstep(.009, .038, fp).oneMinus());
+      const density = pond.mul(.25).add(river.mul(.086)).add(lake.mul(.013)).add(bank.mul(.075)).add(light.r.mul(.48));
+      const petal = mix(vec3(.24, .065, .107), vec3(.52, .33, .41), c).mul(ambient);
+      colour.assign(mix(colour, petal, coverage.mul(stepT(h21(id), density)).mul(smoothstep(.03, .1, depth))));
+    });
+    return vec4(mix(colour, NQN.uFogCol, exp(range.mul(NQN.uFogDen).mul(-.66)).oneMinus()), 1);
+  })();
+  return m;
+}
+
+function installSakuraWater() {
+  // The mirror and district cube cameras see layer 0 only. The main camera
+  // also sees layer 8, including in the Ultra normal/depth prepass.
+  camera.layers.enable(8);
+  const material = sakuraWaterMaterial();
+  for (const [kind, g] of SAKURA_WATER.surfaces) {
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.Float32BufferAttribute(g.positions, 3));
+    geom.setAttribute('basin', new THREE.Float32BufferAttribute(g.basin, 3));
+    const normals = new Float32Array(g.positions.length);
+    for (let j = 1; j < normals.length; j += 3) normals[j] = 1;
+    geom.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+    geom.setIndex(g.triangles);
+    geom.computeBoundingSphere();
+    const mesh = new THREE.Mesh(geom, material);
+    mesh.name = 'sakura-water-' + kind;
+    mesh.layers.set(8);
+    mesh.matrixAutoUpdate = false;
+    mesh.userData.streamRadius = 135;
+    scene.add(mesh);
+    WORLD_MESHES.push(mesh);
+    SAKURA_WATER.meshes.push(mesh);
+  }
+  SAKURA_WATER.surfaces.clear();
+}
+
+/* Waterline meshes for the shallow, traversable gardens. Both banks use
+   the same samples as the wet surface. The first course slopes into the
+   water and the last disappears below the lawn. No separate shoreline decal. */
+const SAKURA_POOL = [], SAKURA_STREAM = [];
+function sakuraStrip(kind,a,b) {
+  for (let j=1;j<a.length;j++) {
+    sakuraWaterTri(kind,a[j-1],a[j],b[j]);
+    sakuraWaterTri(kind,b[j],b[j-1],a[j-1]);
+  }
+}
+function sakuraBank(g,line,closed) {
+  const n=line.length, last=closed?n:n-1;
+  const rows=line.map(([x,z,dx,dz,w,h])=>[
+    [x-.073*dx,.003,z-.073*dz], [x+.047*dx,.072,z+.047*dz],
+    [x+w*.51*dx,h,z+w*.51*dz], [x+w*dx,.007,z+w*dz]
+  ]);
+  for(let i=0;i<last;i++){
+    const [x,z,dx,dz,w,h]=line[i], noise=j=>pHash(x,z,j+201);
+    // Tiny talus follows the water line where the larger outcrops part.
+    if(closed||(Math.abs(x)>2.28&&dz>0)) {
+      const density=closed?5:2;
+      for(let j=0;j<density;j++){
+        const t=noise(j*7)-.5, d=w*(noise(j*7+1)*.58-.1);
+        const s=.043+.108*noise(j*7+2), k=.15+.129*noise(j*7+3);
+        const y=d<.045?.033:lerp(.066,h,clamp(d/(w*.51),0,1));
+        g.blob(pT(PM.a,x+dx*d+dz*t*.53,y,z+dz*d-dx*t*.53,t*6),
+          s,s*(.41+.28*noise(j*7+4)),s*.71,.24,noise(j*7+5)*49,[k,k*.91,k*.79],0,16,6,4);
+      }
+      if(noise(40)<.57 && Math.sin(i*.61)+.76*Math.sin(i*.171)>-.31) {
+        const rx=x+dx*w*.66,rz=z+dz*w*.66;
+        const density=closed?13:9;
+        for(let j=0;j<density;j++){
+          const a=noise(64+j)*TAU,u=Math.cos(a),v=Math.sin(a),off=noise(96+j)*.277;
+          const px=rx+u*off,pz=rz+v*off,y=.008,s=.111+.197*noise(149+j);
+          const b=[px-.011*v,y,pz+.011*u],c=[px+.011*v,y,pz-.011*u];
+          const e=[px+u*s*.9,y+s,pz+v*s*.9];
+          const col=[.037,.063+noise(171+j)*.082,.022];
+          g.quad(null,b,c,e,e,[-u*.924,.38,-v*.924],col,0,0);
+          g.quad(null,c,b,e,e,[u*.924,.38,v*.924],col,0,0);
+        }
+      }
+    }
+    const a=rows[i],b=rows[(i+1)%n],k=.75+pHash(a[0][0],a[0][2])*.32;
+    for(let j=0;j<3;j++){
+      const v=a[j],u=b[j],w=a[j+1],s=b[j+1];
+      const ax=u[0]-v[0],az=u[2]-v[2],bx=w[0]-v[0],bz=w[2]-v[2];
+      const ny=az*bx-ax*bz,dy=w[1]-v[1],nx=-az*dy,nz=ax*dy;
+      const l=(ny<0?-1:1)/Math.hypot(nx,ny,nz);
+      const c=[[.08,.071,.062],[.164,.131,.098],[.135,.18,.079]][j].map(x=>x*k);
+      const p=ny>0?[v,u,s,w]:[w,s,u,v];
+      g.quad(null,...p,[nx*l,ny*l,nz*l],c,0,j===2?17:16);
+    }
+  }
+}
+// Interleaved fans of iris blades, a few brown seed heads and broken
+// outcrops. Use position hashes so these details never reseed the city.
+function sakuraRush(g,x,z,size) {
+  const r=i=>pHash(x,z,i);
+  for(let i=0;i<17;i++){
+    const a=i*2.4+r(i),u=Math.cos(a),v=Math.sin(a),s=size*(.6+r(i+29)*.67);
+    const h=s*(.25+.39*r(i+72)),d=s*(.09+.31*r(i+110)),w=.011*s;
+    const px=x+u*s*.103,pz=z+v*s*.103;
+    const blade=(t,b,y)=>[px+u*d*t-v*b*w,y,pz+v*d*t+u*b*w];
+    const l=blade(0,-1,.018),b=blade(0,1,.018),q=blade(.31,1.1,h*.76),m=blade(.31,-1.1,h*.76),tip=blade(1,0,h);
+    const col=[.074+r(i)*.071,.172+r(i+3)*.15,.051+r(i+4)*.07];
+    for(const dir of [1,-1]){
+      const normal=[-u*.64*dir,.77,-v*.64*dir];
+      g.quad(null,...dir>0?[l,b,q,m]:[m,q,b,l],normal,col,0,0);
+      g.quad(null,...dir>0?[m,q,tip,tip]:[tip,tip,q,m],normal,col.map(c=>c*1.46),0,0);
+    }
+  }
+  if(r(200)<.45){
+    const a=[x,.68*size,z+.08],b=[x+.012,.802*size,z+.1];
+    g.tube([[x,0,z],a],[.008,.006],[.21,.24,.077],0,0,4);
+    g.tube([a,b],[.018,.015],[.306,.162,.079],0,0,6);
+  }
+}
+function sakuraOutcrop(g,x,z,s,angle) {
+  const r=i=>pHash(x,z,i),u=Math.cos(angle),v=Math.sin(angle);
+  for(let i=0;i<7;i++){
+    const size=s*(i===0?1:.14+.55*r(i+23)), t=i===0?0:s*(.5+r(i+44))*(i%2?1:-1), d=i===0?0:s*(r(i+66)-.55);
+    const px=x+t*v+d*u,pz=z-t*u+d*v,y=.027+size*(r(i)-.4)*.23,k=.103+r(i+56)*.172;
+    const h=Math.min(.26,size*(.39+.29*r(i+81)));
+    g.blob(pT(PM.a,px,y,pz,angle+r(i)*.77,.08,r(i+5)*.17),size*.89,h,size*.76,.23,97*r(i+37),[k*.91,k,k*1.037],0,16,8,5);
+    if(size>.295){
+      const r=size*.51;
+      WORLD.boxes.push({x0:px-r,x1:px+r,z0:pz-r,z1:pz+r,y0:0,y1:Math.min(.302,y+h*.94),walkable:true});
+    }
+  }
+}
+function sakuraLilies(g,x,z,seed){
+  // Small cupped leaves with a radial cleft, one flower per colony.
+  for(let j=0;j<7;j++){
+    const a=seed+j*2.4,u=x+.137*Math.sqrt(j)*Math.cos(a),v=z+.137*Math.sqrt(j)*Math.sin(a);
+    const r=.071+.073*pHash(x,z,j),y=.046+.003*j;
+    const rim=i=>[u+r*Math.cos(a+i*.55),y+.01,v+r*Math.sin(a+i*.55)];
+    for(let i=0;i<10;i++)g.quad(null,[u,y,v],rim(i+1),rim(i),[u,y,v],[0,1,0],[.048,.14+.087*pHash(x,z,j),.079],0,0);
+  }
+  for(let i=0;i<12;i++){
+    const a=i*2.4,h=.129+i*.004;
+    g.blob(pT(PM.a,x+.041*Math.cos(a),h,z+.041*Math.sin(a),-a,0,.4+i*.06),.059,.013,.026,.03,seed,[.9,.535+.018*i,.649],.098,0,6,4);
+  }
+  g.blob(pT(PM.a,x,.15,z),.031,.024,.031,.1,seed,[.87,.47,.091],.14,0,6,4);
+}
+function propPond(g,R,cx,cz,rx,rz){
+  // Consume the original forty stone rolls to keep following landmarks fixed.
+  for(let i=0;i<40;i++)if(R()>=.35){R();R();R();}
+  const n=112,bank=[],grid=[],center=[cx,cz,1.28,0];
+  for(let i=0;i<n;i++){
+    const a=i/n*TAU,u=Math.cos(a),v=Math.sin(a);
+    const k=1+.104*Math.sin(a*3+1.3)+.068*Math.sin(a*5+.4)+.026*Math.sin(a*11)+.009*Math.cos(21*a);
+    const x=cx+u*rx*k,z=cz+v*rz*k,h=pHash(x,z);
+    SAKURA_POOL.push([x,z]);
+    bank.push([x,z,u,v,.64+h*.377,.106+.073*h]);
+    const lip=.015+.024*h;
+    grid.push([center,...[.38,.63,.78,.88,.945,1].map(t=>[cx+(x-cx)*t,cz+(z-cz)*t,
+      lip+1.27*(1-t*t)*(1+.109*Math.sin(a*3+t*7)),0])]);
+    const outcrop=Math.sin(a*7+.4)+.55*Math.cos(a*4);
+    if(Math.abs(z-cz)>1 && outcrop>.04 && i%2===0)sakuraOutcrop(g,x+u*.14,z+v*.14,.294+.32*h,a);
+    if(outcrop<-.47&&h<.59)sakuraRush(g,x+u*.227,z+v*.227,.66+h*.67);
+    if(h<.17)sakuraOutcrop(g,x-u*.31,z-v*.31,.117+h*.74,a);
+  }
+  sakuraBank(g,bank,true);
+  for(const [x,z] of [[-19,195.13],[-16.53,197.07],[-14.55,185.91],[-6.02,197.29]])
+    sakuraRush(g,x,z,.78);
+  for(let i=0;i<n;i++)sakuraStrip('pond',grid[i],grid[(i+1)%n]);
+  for(const [x,z,s] of [[-5.62,194.4,2],[-15.1,187.45,9],[-17.4,193.9,4],[-9.08,196.7,3],[-6.22,194.65,6]])
+    sakuraLilies(g,x,z,s);
+  WORLD.ponds.push({x:cx,z:cz,rx,rz,outline:SAKURA_POOL});
+}
+function buildSakuraRiver(g,R){
+  // The residential lots end at z=155.6. The hedge begins at 162.6.
+  // Pin the channel at the abutments, let both margins wander elsewhere.
+  for(let i=0;i<40;i++)if(Math.abs(-60+i*3+(R()-.5)*2)>=3){R();R();R();R();R();}
+  const north=[],south=[],grid=[],n=248;
+  for(let i=0;i<=n;i++){
+    const x=i*.5-62,k=clamp((Math.abs(x)-2.15)/4,0,1);
+    const z0=156.61+k*(.15*Math.sin(.42*x)+.09*Math.cos(1.15*x)+.043*Math.sin(2.61*x));
+    const z1=160.39+k*(.38*Math.sin(.32*x+.6)+.11*Math.cos(1.41*x)+.052*Math.sin(2.25*x));
+    for(const side of [-1,1]){
+      const z=side<0?z0:z1,r=pHash(x,z),cover=Math.cos(x*.63+side)+Math.sin(x*.34+side*.71);
+      (side<0?north:south).push([x,z,0,side,.653+.122*r,.124+.125*r]);
+      if(Math.abs(x)<2.42||Math.abs(x)>60)continue;
+      if(cover>.27&&i%2===0)sakuraOutcrop(g,x,z+(side<0?.259:.145),.31+.25*r,side*1.57);
+      if(side===1&&cover<-.45&&r>.41)sakuraRush(g,x,z+side*.186,r*.59+.385);
+      if(cover<-.97&&i%3===0)sakuraOutcrop(g,x,z-side*.105,.16+r*.16,side);
+      if(side===1&&i%6===0&&r<.48)propBush(x,z+.77,.64,221,.37);
+    }
+    grid.push([0,.07,.16,.31,.53,.71,.85,.94,1].map(t=>{
+      const z=lerp(z0,z1,t),d=.023+.89*Math.sin(t*Math.PI)**.73*(1+.062*Math.cos(x*.79+z));
+      const eddy=Math.max(0,1-Math.hypot((Math.abs(x)-1.96)*.85,Math.abs(z-158.5)-1.24));
+      return [x,z,d,Math.max(eddy,Math.abs(t*2-1)**2*(.45+.4*Math.sin(x*1.13+t*6)))];
+    }));
+  }
+  for(let i=0;i<n;i++)sakuraStrip('river',grid[i],grid[i+1]);
+  sakuraBank(g,north,false);sakuraBank(g,south,false);
+  // Split granite on the built-up bank. The opposite side stays a reed bed.
+  for(const side of [-1,1]){
+    for(let i=0;i<56;i++){
+      const x=side*(2.668+i*1.04),j=Math.round((x+62)*2);
+      const k=.167+.091*pHash(x,1),z=north[j][1]-.353;
+      const slope=Math.atan2(north[j-1][1]-north[j+1][1],1);
+      g.rbox(pT(PM.a,x,.124,z,slope),1.008,.29+.052*pHash(x,2),.551,.047,[k,k*.98,k*.936],0,16,1);
+      WORLD.boxes.push({x0:x-.51,x1:x+.51,z0:z-.28,z1:z+.28,y0:0,y1:.269});
+    }
+    propToro(g,side*3.15,161.26,true,'yukimi',Math.PI);
+    for(const xx of [14.4,36.9])propToro(g,side*xx,161.52,true,'yukimi',Math.PI);
+  }
+  SAKURA_STREAM.push(...north.map(p=>p.slice(0,2)),...south.reverse().map(p=>p.slice(0,2)));
+}
+function propFootBridge(g,x,z,solid){
+  const wood=[.247,.125,.075],red=[.483,.048,.023],dark=[.047,.036,.04],bronze=[.51,.281,.093];
+  const box=(u,y,v,w,h,d,c,m=13)=>g.box(M4.trs(PM.a,x+u,y,z+v,0,0,0,w,h,d),c,0,m);
+  const arch=t=>.441-.043*t*t;
+  for(const side of [-1,1]){
+    // Stone shoes, end caps, bearing piles. Leave the center open under the span.
+    for(let i=-2;i<=2;i++)box(i*.855,.074,side*2.266,.846,.24,.789,[.244,.221,.206],16);
+    box(0,.081,side*2.768,3.76,.16,.28,[.29,.269,.252],16);
+    box(0,.029,side*3.109,3.84,.098,.399,[.29,.269,.252],16);
+    solid(x-2.12,x+2.12,0,.19,z+side*2.38-.54,z+side*2.38+.54);
+    for(const edge of [-1,1]){
+      box(edge*1.58,.13,side*1.22,.174,.378,.21,dark);
+      box(edge*1.58,.106,side*1.22,.206,.083,.244,bronze,4);
+    }
+    solid(x+side*1.746-.064,x+side*1.746+.064,.13,1.17,z-2.51,z+2.51,'wood');
+    for(let i=-3;i<=3;i++){
+      const t=i*.832,h=arch(t);
+      box(side*1.746,h+.416,t,.147,.981,.147,red);
+      box(side*1.746,h+.922,t,.182,.04,.182,dark,4);
+      box(side*1.746,h+.974,t,.128,.068,.128,bronze,4);
+      if(i===3)continue;
+      const end=arch(t+.832);
+      for(const [y,r,c] of [[-.094,.088,dark],[.41,.041,red],[.798,.067,red],[.86,.04,dark]]){
+        const u=x+side*1.746;
+        g.tube([[u,h+y,z+t],[u,end+y,z+t+.832]],[r,r],c,0,13,8);
+      }
+    }
+  }
+  for(let i=-12;i<=12;i++){
+    const t=i*.2,h=arch(t),k=.84+.22*pHash(i,13);
+    g.box(M4.trs(PM.a,x,h-.052,z+t,Math.atan(.086*t),0,0,3.69,.101,.197),wood.map(c=>c*k),0,13);
+    solid(x-1.84,x+1.84,0,h,z+t-.1,z+t+.1,'wood');
+  }
+}
+
+/* The far shore of Sakura. The water mesh, its deep-water exclusion, the map
+   and the two approach tracks all come from the same surveying points. Closed
+   loops omit the repeated first point. All scenery uses private random streams. */
+const SAKURA_SHORE = [], SAKURA_DEEP = [], SAKURA_TRAIL = [], SAKURA_LINKS = [];
+
+function buildSakuraLake(C) {
+  const g = C.getG(), f = C.getForest();
+  const stone = [.24, .224, .205], moss = [.071, .116, .066], cedar = [.105, .057, .038];
+  const tint = (c, s) => [c[0] * s, c[1] * s, c[2] * s];
+  const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const interpolate = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t)];
+  const next = (arr, i) => arr[(i + arr.length) % arr.length];
+  const center = [0, 269];
+  const radial = (p, d) => interpolate(p, center, -d / distance(p, center));
+  const box = (x, y, z, sx, sy, sz, col = cedar, e = 0, mat = 13) =>
+    g.box(M4.trs(PM.a, x, y, z, 0, 0, 0, sx, sy, sz), col, e, mat);
+  function curve(knots, closed, spacing) {
+    const out = [], n = knots.length;
+    const at = i => closed ? next(knots, i) : knots[clamp(i, 0, n - 1)];
+    for (let i = 0; i < n - (closed ? 0 : 1); i++) {
+      const a = at(i - 1), b = at(i), c = at(i + 1), d = at(i + 2);
+      const steps = Math.ceil(distance(b, c) / spacing);
+      for (let k = 0; k < steps; k++) {
+        const t = k / steps;
+        out.push(b.map((v, j) => v + .5 * t * ((c[j] - a[j]) +
+          t * ((2 * a[j] - 5 * v + 4 * c[j] - d[j]) + t * (3 * (v - c[j]) + d[j] - a[j])))));
+      }
+    }
+    if (!closed) out.push(knots[n - 1]);
+    return out;
+  }
+  for (const line of [SAKURA_SHORE, SAKURA_DEEP, SAKURA_TRAIL, SAKURA_LINKS]) line.length = 0;
+
+  // A long sweep into a pair of coves, with a shallower western shelf.
+  // Keep the bank star-shaped about the sounding point for watertight rings.
+  const shoreline = curve([
+    [-16,236.8],[-7,240],[3,242],[10,238.5],[18,237],[25,239],[29,246],
+    [39,250],[43,255],[41,263],[44,270],[46,281],[41,288],[33,290],
+    [27,297],[20,300.5],[15,301.8],[5,301.8],[-3,299],[-12,295],
+    [-20,298],[-30,296],[-35,292],[-36,285],[-42,280],[-45,274],
+    [-41,265],[-43,257],[-39,249],[-31,246],[-25,240]
+  ], true, 1.1);
+  SAKURA_TRAIL.push(...curve([
+    [-16,232],[-6,234.4],[4,237],[16,232],[25,233],[32,239],[38,244],
+    [47,250],[49.5,257],[46,265],[51,278],[49.5,287],[39,294],
+    [32,300],[23,306.5],[12,309],[2,308],[-6,306],[-13,301],
+    [-22,304],[-32,302],[-41,294],[-42,288],[-49,282],[-51,273],
+    [-46.5,264],[-49,254],[-45,246],[-34,241],[-26,234]
+  ], true, 1.55));
+  for (const s of [-1, 1]) SAKURA_LINKS.push(curve([
+    [s*16.5,208],[s*17,215],[s*16,221.5],[s*17.5,227],[s*16,232]
+  ], false, 1.55));
+
+  // The lakeside walk has a worn grit core and irregular moss shoulders.
+  // Small differences in elevation between the loop and its two junctions
+  // keep the joins from sparkling at shallow angles.
+  function track(line, closed, y, seed) {
+    const R = mulberry(seed), cross = [];
+    for (let i = 0; i < line.length; i++) {
+      const [x,z] = line[i];
+      const a = !closed && !i ? line[i] : next(line, i - 1);
+      const b = !closed && i === line.length - 1 ? line[i] : next(line, i + 1);
+      const len = distance(a,b), nx = (b[1]-a[1])/len, nz = (a[0]-b[0])/len;
+      const w = 1.05 + .26 * R() + .1 * Math.sin(i*.34);
+      cross.push([-w-.24-R()*.32, -w, w, w+.24+R()*.32].map((d,j) => {
+        const edge = j === 0 || j === 3;
+        const c = tint(edge ? moss : [.315,.264,.195], .81 + .24*R());
+        return g._vert(null, x+nx*d, edge ? y-.005 : y, z+nz*d, 0,1,0,c,0,17);
+      }));
+    }
+    for (let i = 0; i < line.length - (closed ? 0 : 1); i++) {
+      const row = cross[i], back = next(cross,i+1);
+      for (let j = 0; j < 3; j++) g.i.push(row[j],back[j],back[j+1], row[j],back[j+1],row[j+1]);
+    }
+  }
+  track(SAKURA_TRAIL,true,.024,118);
+  for (const l of SAKURA_LINKS) track(l,false,.033,119);
+  const R = mulberry(729446), r = (lo,hi) => lo + R()*(hi-lo);
+  const n = shoreline.length, sounds = [], banks = [], ledges = [];
+  let pastDeck = false;
+  for (let i = 0; i < n; i++) {
+    const a = TAU*i/n;
+    const p = radial(shoreline[i], .37*Math.sin(a*17) + .23*Math.sin(a*31) + r(-.26,.26));
+    const [x,z] = p;
+    SAKURA_SHORE.push(p);
+    const lip = radial(p,-.74);
+    if (z>294 && lip[0]>=3.2 && lip[0]<=16.8) {
+      if (!pastDeck) {
+        pastDeck = true;
+        SAKURA_DEEP.push([16.8,300.6],[16.8,296.12],[3.2,296.12],[3.2,300.6]);
+      }
+    } else SAKURA_DEEP.push(lip);
+
+    const ledge = Math.sin(7*a+1) + .47*Math.sin(13*a) - .44*Math.cos(21*a);
+    const deck = z>294 && x>1 && x<19;
+    const rocky = !deck && ledge>.42 && !(x>-19 && x<-11 && z<242);
+    ledges.push(rocky);
+    const shelf = 1.4 + .22*Math.cos(3*a) - .22*ledge + r(-.19,.19);
+    const eddy = rocky ? r(.36,.6) : .02;
+    sounds.push([[0,.06,eddy],[shelf*.72,.39,eddy*.77],[shelf*2,1.15,.04],[shelf*4.4,2.65,0],[12+shelf*2,5.6,0]]
+      .map(([d,h,e]) => [...radial(p,-d), h, e]));
+
+    const rise = .088 + .046*rocky + r(-.017,.032);
+    // Tuck the toe underneath the water plane. The grassy shoulder fades
+    // into the existing garden lawn, with a damp pebble band in between.
+    banks.push([[-.20,.016,[.091,.096,.105]], [.25,r(.047,.073),[.273,.247,.213]],
+      [r(.59,.92),rise,[.355,.325,.269]], [r(1.02,1.48),rise*r(.72,1.27),[.162,.174,.108]],
+      [r(1.59,2.35),.008,moss]].map(([d,y,c],j) => {
+      const [u,v] = radial(p,d);
+      const slope = (j-2)*.002;
+      return g._vert(null,u,y,v,...norm3([slope*u,1,slope*(v-269)]),tint(c,r(.77,1.25)),0,17);
+    }));
+  }
+  const deepCenter = [...center,8,0];
+  for (let i = 0; i < n; i++) {
+    const a = sounds[i], b = next(sounds,i+1);
+    const s = banks[i], t = next(banks,i+1);
+    for (let j = 1; j < s.length; j++) g.i.push(s[j-1],t[j-1],t[j], s[j-1],t[j],s[j]);
+    for (let j = 1; j < a.length; j++) {
+      sakuraWaterTri('lake',a[j-1],a[j],b[j-1]);
+      sakuraWaterTri('lake',a[j],b[j],b[j-1]);
+    }
+    sakuraWaterTri('lake', a[4], deepCenter, b[4]);
+  }
+
+  // Broken slabs of granite. A darker skirt, chipped waist and a lighter
+  // crown share a seam-free profile, including rocks emerging mid-shallow.
+  function rock(target,x,z,size,y,scale,grounded) {
+    const k = size > .44 ? 8 : 5, sy = size * scale;
+    const a0 = R()*TAU, tone = r(.53,1.27);
+    const c = R()<.35 ? [.15,.162,.184] : stone;
+    const top = R()<.26 ? [.144,.155,.104] : c;
+    const base = target.n;
+    const slope = r(-.19,.19);
+    for (let j = 0; j < k; j++) {
+      const a = j*TAU/k + a0, dx = Math.cos(a), dz = Math.sin(a);
+      const radius = size*r(.77,1.24);
+      for (const [h,w,ny,col] of [
+        [-.59,.79,.05,tint(c,.36)],[.18,1,.28,tint(c,.77)],[r(.66,.97)+dz*slope,r(.41,.71),.81,top]
+      ]) {
+        const normal = norm3([dx*(1-ny*.64),ny,dz*(1-ny*.64)]);
+        target._vert(null,x+dx*radius*w,y+h*sy,z+dz*radius*w*.84,...normal,tint(col,tone),0,16);
+      }
+    }
+    const crown = target._vert(null,x,y+sy,z,0,1,0,tint(top,tone*1.07),0,16);
+    for (let j = 0; j < k; j++) {
+      const u = base + j*3, v = base + (j+1)%k*3;
+      target.i.push(u,u+1,v+1, u,v+1,v, u+1,u+2,v+2, u+1,v+2,v+1, u+2,crown,v+2);
+    }
+    if (grounded && y+sy>.28) WORLD.circles.push({x,z,r:size*.76,h:y+sy*.87});
+  }
+  // Sedge in clumps of varying heights, with a light-catching bent tip.
+  function grass(target, x, y, z, height, blades) {
+    const a0 = R()*TAU, green = R()>.42 ? [.124,.236,.088] : [.077,.135,.079];
+    for (let j=0;j<blades;j++) {
+      const a = a0 + j*2.4, dx = Math.cos(a), dz = Math.sin(a);
+      const h = height*r(.55,1.32), w = r(.019,.036), span = r(.06,.26);
+      const u = x+span*dx, v = z+span*dz, lean = r(.19,.78)*h;
+      const normal = norm3([-dx, .84, -dz]), base = target.n;
+      for (const [off,hh,ww,shade] of [[0,0,-w,.39],[0,0,w,.39],[lean*.31,h*.78,w*.65,.94],[lean*.31,h*.78,-w*.65,.94],[lean,h,0,1.68]]) {
+        target._vert(null,u+dx*off+dz*ww,y+hh,v+dz*off-dx*ww,...normal,tint(green,shade),0,17);
+      }
+      // A ribbon needs a reverse as well. The lake edges are seen from
+      // both sides of the loop and by the shared planar mirror.
+      for (const [a,b,c] of [[0,1,2],[0,2,3],[2,4,3]]) target.i.push(base+a,base+b,base+c,base+a,base+c,base+b);
+    }
+  }
+  for (let i=0;i<n;i++) {
+    const p = SAKURA_SHORE[i], [x,z] = p;
+    if (z>294 && x>2 && x<18) continue;
+    if (ledges[i]) {
+      const size = r(.37,1.01), d = r(-.27,.85);
+      rock(g,...radial(p,d),size,.031,r(.38,.89),true);
+      if (i%4===1) rock(g,...radial(p,r(-2.4,-1.18)),r(.38,1.22),-.08,r(.35,.56),false);
+      if (i%6===0) propBush(...radial(p,1.35),r(.58,.95),i,.22);
+    }
+    const count = ledges[i] ? 4 : i%3===0 ? 3 : 1;
+    for (let j=0;j<count;j++) {
+      const point = interpolate(p,next(SAKURA_SHORE,i+1),R()), d = r(-.32,1.06);
+      rock(g,...radial(point,d),r(.056,.244),d<.3?.03:.084,r(.42,.78),false);
+    }
+    if ((i%8<3 || ledges[i]) && R()<.61) {
+      const [u,v] = radial(p,r(.99,1.66));
+      grass(g,u,.06,v,r(.21,.59),10);
+      if (R()<.6) grass(g,u+r(-.27,.27),.056,v+r(-.34,.34),r(.14,.39),8);
+    }
+  }
+
+  // Low hemp ropes on the open banks mark the drop from the shelf into
+  // deep water. A deliberate break at every rock garden keeps the vista open.
+  const posts = new Set(), spans = Math.round(n/4);
+  for (let i=0;i<spans;i++) {
+    const a = Math.round(i*n/spans), b = Math.round((i+1)*n/spans);
+    let rocks = 0, deck = false;
+    for (let k=a;k<=b;k++) {
+      const [x,z]=next(SAKURA_SHORE,k);
+      if (z>293 && x>1 && x<19) deck = true;
+      if (next(ledges,k)) rocks++;
+    }
+    if (deck || rocks>1) continue;
+    const span = [];
+    for (const j of [a,b%n]) {
+      const [x,z] = radial(SAKURA_SHORE[j],-.26);
+      span.push([x,z]);
+      if (posts.has(j)) continue;
+      posts.add(j);
+      g.cyl(M4.trs(PM.a,x,.32,z,0,0,0,.109,.71,.109),cedar,0,13,7,.46,.55);
+      g.cyl(M4.trs(PM.a,x,.57,z,0,0,0,.122,.072,.122),[.32,.238,.122],0,13,7);
+    }
+    const line = [0,.25,.5,.75,1].map(t=>{
+      const [u,v] = interpolate(span[0],span[1],t);
+      return [u,.57-.16*Math.sin(t*Math.PI),v];
+    });
+    g.tube(line,line.map(()=>.02),[.32,.218,.147],0,13,5,false);
+  }
+
+  // Open lakeside rest pavilion. Two enclosed service bays leave a broad
+  // through-axis from the path to the water, even during a crowded wave.
+  const solid = (x0,x1,y0,y1,z0,z1) => C.solid(x0,x1,y0,y1,z0,z1,'wood');
+  const rail = [.162,.068,.034], floor = [.247,.15,.094], warm = [1,.51,.18];
+  const ink = [.04,.034,.032], paper = [.92,.54,.235];
+  const lamp = (x,y,z,col,rad,k,halo) => {
+    WORLD.lights.push({p:[x,y,z],r:rad,c:tint(col,k),shop:true});
+    WORLD.halos.push({p:[x,y,z],s:1.36,bias:0,c:tint(col,halo)});
+  };
+  for (let k=0;k<36;k++) {
+    const z = 296.625 + k*.25;
+    box(10,.22,z,13.6,.088,.241,tint(floor,r(.64,1.08)));
+  }
+  solid(3.2,16.8,0,.264,296.5,305.5);
+  for (const x of [3.37,5.62,7.81,10,12.19,14.38,16.63]) {
+    box(x,.109,301,.174,.139,9.01);
+    for (const z of [296.75,299.3,302.5,305.35]) box(x,.048,z,.19,.3,.19);
+    box(x,.664,296.72,.132,.92,.132,rail);
+    box(x,1.13,296.72,.152,.045,.161,ink,0,4);
+  }
+  for (const z of [296.62,305.38]) box(10,.105,z,13.6,.142,.128);
+  for (const y of [.57,1.021]) box(10,y,296.72,13.545,.098,.124,rail);
+  solid(3.28,16.72,.26,1.135,296.651,296.789);
+  const eave = 3.54, roofWidth = 7.1, roofDepth = 4.1;
+  jRoof(g,{cx:10,cz:301.55,hx:roofWidth,hz:roofDepth,ye:eave,H:1.74,
+    a:.52, Ds:1.96, L:.44, E:2.85, th:.185, ridge:.366, discs:false, rafters:true});
+  solid(10-roofWidth,10+roofWidth,3.295,4.57,301.55-roofDepth,301.55+roofDepth);
+  box(10,3.475,301.55,12.26,.12,6.59,ink);
+  for (let k=-11;k<=11;k++) box(10+k*.525,3.371,301.55,.508,.096,6.53,
+    tint(floor,.52+.24*pHash(k,301)));
+  for (const z of [299.57,301.94,303.4]) box(10,3.243,z,12.21,.17,.164,cedar);
+  for (const z of [298.49,300.72,304.63]) box(10,3.245,z,12.49,.367,.226);
+  for (const x of [4.12,7.42,12.58,15.88]) {
+    box(x,3.304,301.55,.232,.295,7.95);
+    for (const z of [298.49,300.72,304.63]) {
+      box(x,1.728,z,.184,2.93,.184);
+      box(x,.38,z,.241,.224,.241,stone,0,16);
+      box(x,2.916,z,.354,.29,.296,rail);
+      box(x,3.04,z,.638,.121,.482,rail);
+      if (z<299) solid(x-.098,x+.098,.264,3.21,z-.098,z+.098);
+    }
+  }
+  // Broad transoms and two sliding sashes in each bay. Only the central
+  // paper panels transmit the light from the service rooms.
+  for (const s of [-1,1]) {
+    const cx = 10+s*4.23;
+    box(cx,1.843,302.675,3.25,3.16,3.83,cedar);
+    solid(cx-1.711,cx+1.711,.264,3.32,300.61,304.74);
+    for (const d of [-1,1]) {
+      const z = d<0 ? 300.73 : 304.62;
+      for (const t of [-1,1]) {
+        const x = cx+t*.81;
+        const glow = (d<0 ? (t===s ? .76 : .48) : .395) * (s<0 ? 1.06 : .91);
+        // Darker upper and lower cells pick up the shadows of the transom
+        // and sill. Each sash has a slightly different intensity.
+        for (let j=0;j<5;j++) box(x,.9885+j*.381,z,1.524,.379,.058,
+          paper,glow*[.51,.88,1,.92,.68][j],0);
+        box(x-t*.655,1.306,z+d*.068,.05,.23,.049,ink,0,4);
+        box(x,2.903,z,1.56,.277,.058,PLASTER,0,20);
+      }
+      for (let k=-5;k<=5;k++) box(cx+k*.269,1.754,z+d*.038,k===0?.081:.026,1.983,.034);
+      for (let k=0;k<=5;k++) box(cx,.798+k*.381,z+d*.04,3.256,.038,.042);
+      for (const y of [.74,2.74]) box(cx,y,z+d*.048,3.28,.091,.072);
+      box(cx,.521,z+d*.032,3.26,.323,.042,rail);
+      const side = cx+1.641*d;
+      box(side,1.747,302.683,.035,2.219,3.584,[.377,.325,.245],0,20);
+      for (let k=-3;k<=3;k++) box(side+d*.029,1.718,302.68+k*.49,.044,2.72,.058);
+    }
+    // A pair of sparse, cool square lanterns over the water. The
+    // cages stay dark so the highlights retain their shape at a distance.
+    const x = 10+s*3.68, z = 298.42;
+    box(x,2.965,z,.023,.331,.023,ink,0,4);
+    box(x,2.493,z,.355,.574,.355,[.075,.45,1],2.45,0);
+    for (const y of [2.19,2.795]) box(x,y,z,.463,.054,.463,ink);
+    for (const u of [-1,1]) for (const v of [-1,1]) box(x+u*.18,2.494,z+v*.18,.025,.573,.025,ink);
+    lamp(x,2.45,z-.27,[.068,.395,1],7.2,1.96,.29);
+    lamp(cx,1.69,300.11,warm,5,1.02,.112);
+    lamp(cx,1.64,305.02,warm,4.2,.72,.047);
+    // Keep the side passes open to both ends of the veranda.
+    box(cx,.652,300.22,2.31,.095,.52,floor);
+    for (const u of [-1,1]) box(cx+u*.91,.442,300.22,.125,.36,.426);
+    solid(cx-1.155,cx+1.155,.265,.699,299.96,300.48);
+  }
+
+  // Foreground maritime pines lean over the water. Alternating pads leave
+  // gaps for the lake and sky to show through from either direction.
+  function pine(x,z,s,heading) {
+    const R = mulberry(Math.round(x*211+z*361)), bark = [.09,.059,.049];
+    const dx = Math.cos(heading), dz = Math.sin(heading);
+    const point = (a,b,h) => [x+s*(dx*a-dz*b), h*s, z+s*(dz*a+dx*b)];
+    const trunk = [point(0,0,-.1),point(.05,0,.81),point(.44,.13,1.77),point(.94,.06,2.73),
+      point(1.29,.17,3.31),point(1.13,.23,4.08),point(1.68,.17,4.94),point(2.06,.19,5.73)];
+    g.tube(trunk,[.44,.32,.296,.248,.214,.183,.128,.073].map(d=>d*s),bark,0,12,8);
+    WORLD.circles.push({x,z,r:.39*s,h:4*s,surface:'wood'});
+    for (let k=0;k<5;k++) {
+      const a = TAU*(k+.35*R())/5, u=Math.cos(a), v=Math.sin(a);
+      g.tube([trunk[1],point(u*.52,v*.52,.14),point(u*1.18,v*1.18,-.035)],
+        [.17*s,.11*s,.035*s],bark,0,12,5,false);
+    }
+    for (let k=0;k<9;k++) {
+      const a = k*2.4+heading+.6*R(), side = Math.cos(a), forward = Math.sin(a);
+      const L = s*(2.94-.17*k)*(.8+.51*R()), stem = trunk[3+Math.floor(k/2)];
+      const crotch = [stem[0]+side*L*.55,stem[1]+s*.38,stem[2]+forward*L*.55];
+      const top = [stem[0]+side*L,stem[1]+s*(.39+.71*R()),stem[2]+forward*L];
+      g.tube([stem,crotch,top],[.14*s,.093*s,.052*s],bark,0,12,6);
+      for (let j=-1;j<=1;j++) {
+        const ox = top[0]+s*(side*R()*.35-forward*j*.68);
+        const oz = top[2]+s*(forward*R()*.35+side*j*.68);
+        const h = top[1]+s*(R()*.51+.06), width = s*(.65+.63*R());
+        if (j) g.tube([crotch,[ox,h,oz]],[.068*s,.028*s],bark,0,12,4,false);
+        g.blob(pT(PM.a,ox,h,oz,R()*TAU),width,width*(.41+R()*.29),width*.87,.36,R()*97,
+          tint([.044,.137,.076],.78+R()*.57),0,14,8,5);
+      }
+    }
+  }
+  for (const t of [[-19.68,236.79,1.14,1.07],[25,236.7,1.06,1.93],[44.6,256.1,1.41,2.88],
+      [36,291.64,1.22,3.66],[-9.9,298.9,1.38,-1.09],[-40.7,284,1.02,-.39],[-41.7,248.1,1.16,.61]]) pine(...t);
+  // Let the garden's existing cherries thin out into a cooler mix of woods.
+  for (const [x,z,s] of [[-10.2,229,1.21],[9.2,230.1,1.19],[-34,236.1,1.32],[34,235,1.35],
+      [-3,309.6,1.42],[27,309.9,1.49]]) propSakura(g,mulberry(Math.round(z*147+x)),x,z,s,false,null,1,true);
+  for (const [x,z,s] of [[-25.6,230.5,2.04],[22,229.6,2.25],[-37,231,1.91],[44,242.6,1.85],
+      [-51,247,2.12],[-45.4,272.2,1.76],[39,298.7,1.87],[-31,306.6,2.19],
+      [23.5,303.3,1.86],[-22.6,301.51,1.52],[52.5,261.9,2.47],[-50.7,287.4,2.09]]) propTreeSpot(x,z,s,true);
+
+  // The occasional stone lantern marks turns rather than spacing a row of
+  // identical points along the loop. Their light gives the nearby gravel form.
+  for (const [x,z,tall] of [[-18.33,220,1],[18.55,222,1],[-12.6,234.8,0],[19.2,234.3,0],[-36.58,244.53,1],
+      [44.6,245.32,1],[-44.28,262,0],[47.02,273.8,0],[-45.05,288.3,1],[40.9,295.8,1],
+      [-21.6,306.3,1],[-4.6,303.3,0],[19.8,305.3,0]]) {
+    propToro(g,x,z,true,tall?'kasuga':'yukimi',Math.atan2(-x,269-z));
+  }
+  const nearest = (x,z) => {
+    let d=Infinity;
+    for (const [a,b] of SAKURA_TRAIL) d=Math.min(d,(a-x)**2+(b-z)**2);
+    return Math.sqrt(d);
+  };
+  const clearing = (x,z,gap) => nearest(x,z)>gap && !(z>294 && x>1 && x<19);
+  for (let i=0;i<SAKURA_TRAIL.length;i++) {
+    const [x,z] = radial(SAKURA_TRAIL[i],r(1.71,2.58));
+    if (!clearing(x,z,1.58)) continue;
+    if (R()<.43) grass(g,x,.004,z,r(.135,.39),8);
+    if (R()<.27) rock(g,x,z,r(.11,.38),.022,r(.27,.63),false);
+    if (i%4===1 && R()<.74) propBush(x,z,r(.7,1.18),i,.49);
+  }
+
+  // Out past the paths, successive wooded spurs merge into the distance.
+  // Deliberately low silhouette at x=6: the rest pavilion reads against a
+  // wedge of sky, not a competing ridge. All colours share the active Look.
+  function hill(x,z) {
+    const m = Math.max(0,z-315,Math.abs(x)-60);
+    const spurs = .32+.12*Math.sin(x*.093+z*.07)+.075*Math.cos(x*.062-z*.048);
+    const slope = smooth((z-225)/24) * (Math.min(49,m)*spurs +
+      Math.min(1,m*.1)*(1.2*Math.sin(x*.35+z*.33)+.71*Math.cos(z*.39-x*.11)));
+    const bench = smooth((Math.hypot(x+24,z-324)-5.3)/4);
+    return lerp(3.3,slope,bench);
+  }
+  function ridge(x0,x1,z0,z1) {
+    const start = f.n, steps = Math.ceil((x1-x0)/3), rows = Math.ceil((z1-z0)/3);
+    for (let j=0;j<=rows;j++) for (let i=0;i<=steps;i++) {
+      const x = lerp(x0,x1,i/steps), z = lerp(z0,z1,j/rows), y = hill(x,z);
+      const N = norm3([hill(x-1,z)-hill(x+1,z),2,hill(x,z-1)-hill(x,z+1)]);
+      f._vert(null,x,y-.039,z,...N,tint([.046,.063,.055],r(.6,1.15)),0,17);
+      const u = start+j*(steps+1)+i;
+      if (i && j) f.i.push(u,u-steps-1,u-1, u-1,u-steps-1,u-steps-2);
+    }
+  }
+  ridge(-108,108,315,384);
+  ridge(-108,-60,225,315);
+  ridge(60,108,225,315);
+
+  // The background forests use ragged radial sprays and clustered trunks
+  // in the existing non-shadow-casting forest chunks. No per-tree draws.
+  function sugi(x,z,h,near) {
+    const y = hill(x,z), a = R()*TAU, w = r(.134,.247)*h;
+    const tipX = x+r(-.08,.08)*h, tipZ = z+r(-.065,.065)*h;
+    const col = tint(R()<.62 ? [.031,.084,.079] : [.042,.087,.053],r(.48,1.13));
+    const trunk = .021*h;
+    f.cyl(M4.align(PM.a,x,y-1.82,z,tipX,y+h*.91,tipZ,trunk*2,trunk*2),tint(cedar,.59),0,12,near?7:4,.162,.59,false);
+    if (near) WORLD.circles.push({x,z,r:trunk,h:h*.72,surface:'wood'});
+    const count = near ? 11 : 7;
+    const layers = near ? 5 : 3, skirt = r(.19,.48);
+    const crown = pHash(x,z,73) < .38;
+    for (let k=0;k<layers;k++) {
+      const tier = k/layers, lift = lerp(skirt,.93,tier), b = f.n;
+      const cx = lerp(x,tipX,lift), cz = lerp(z,tipZ,lift);
+      const level = y+h*lift, reach = w*(crown ? .91+.166*Math.sin(tier*4) : 1-.73*tier);
+      f._vert(null,cx,level+(1-lift)*h*.13,cz,0,-1,0,tint(col,.36),0,14);
+      f._vert(null,lerp(cx,tipX,.48),Math.min(y+h,level+h*r(.246,.39)),lerp(cz,tipZ,.48),
+        0,1,0,tint(col,1.14),0,14);
+      for (let j=0;j<count;j++) {
+        const theta = a + k*2.16 + j*TAU/count;
+        const dx = Math.cos(theta), dz = Math.sin(theta), span=reach*r(.45,1.4);
+        const n = norm3([dx,.56,dz]);
+        f._vert(null,cx+span*dx,level+h*r(-.119,.13),cz+span*dz,...n,tint(col,r(.46,1)),0,14);
+        const u = b+j+2, v = b+(j+1)%count+2;
+        f.i.push(b,u,v,b+1,v,u);
+      }
+    }
+  }
+  for (let z=229;z<315;z+=4.8) for (const s of [-1,1]) {
+    const x = s*r(55.8,59.52), v = z+r(-1.62,1.62);
+    if (clearing(x,v,3.32)) sugi(x,v,r(8.6,16.4),true);
+  }
+  for (let x=-54;x<=56;x+=4.85) {
+    const z = r(311.9,314.66), u = x+r(-1.95,1.95);
+    if (clearing(u,z,3.16)) sugi(u,z,r(7.2,15.4),true);
+  }
+  for (let x=-57;x<60;x+=5.78) {
+    if (Math.abs(x)<32) continue;
+    const u=x+r(-1.16,1.16), z=r(227.5,230.75);
+    if (clearing(u,z,3.5)) sugi(u,z,r(8.6,16.3),true);
+  }
+  // Make the far boundary tactile: sloped mossy ledges and low understory
+  // immediately outside the playable footprint, before the tall trunks.
+  function fringe(x,z) {
+    const y = hill(x,z);
+    rock(f,x,z,r(1.3,2.92),y-.04,r(.42,.97),false);
+    f.blob(pT(PM.a,x,y+.51,z,R()*TAU),r(1.51,3.33),r(.65,1.86),r(1.47,2.4),.51,R()*86,
+      tint([.06,.112,.065],r(.59,.88)),0,14,7,4);
+  }
+  for (let x=-60;x<=60;x+=2.31) fringe(x,316.68+r(-.51,.52));
+  for (let z=227;z<=315;z+=2.15) for (const s of [-1,1]) fringe(s*r(61.25,62.27),z);
+  for (let z=230;z<373;z+=6) for (let x=-100;x<104;x+=5.78) {
+    const u = x+r(-2.59,2.59), v = z+r(-2.53,2.53);
+    if (v<317 && Math.abs(u)<61) continue;
+    // An opening through the trees to the lights of a single hillside inn.
+    if (u>-31 && u<-16 && v<330) continue;
+    if (v<299 && Math.abs(u)<96 && Math.abs(u)>69 && R()<.72) continue;
+    const distance = Math.max(v-315,Math.abs(u)-60);
+    if (distance>34 && R()>.58) continue;
+    sugi(u,v,r(8.7,19.6),false);
+  }
+
+  // A low, warm inn on the wooded shelf beyond the path. Its windows sit
+  // above the understorey and are just visible from across the lake.
+  box(-24,3.38,324,8.23,2.15,5.61,stone,0,16);
+  box(-24,5.82,324,7.89,3.02,5.28,cedar);
+  jRoof(f,{cx:-24,cz:324,hx:4.96,hz:3.6,ye:7.34,H:1.57,a:.68,Ds:1.58,
+    L:.26,E:3,th:.155,ridge:.27,discs:false,rafters:false});
+  for (const x of [-26.41,-24.91,-22.02]) {
+    box(x,5.72,321.335,1.29,1.41,.074,paper,x<-24 ? .89 : .29,0);
+    box(x,5.72,321.296,.055,1.51,.035,ink);
+    for (const y of [5.05,5.77,6.41]) box(x,y,321.272,1.42,.054,.047,ink);
+  }
+  box(-24,4.53,320.85,8.09,.22,1.14,floor);
+  for (const x of [-27.77,-23.75,-20.23]) box(x,5.41,320.38,.138,3.51,.136,cedar);
+
+  // Shingle washed into small fans across the bank and shallows. Cluster at
+  // the near overlook so the foreground breaks up even at player eye level.
+  for (let i=0;i<n;i++) {
+    const a = SAKURA_SHORE[i], b = next(SAKURA_SHORE,i+1);
+    if (a[1]>294 && a[0]>2 && a[0]<18) continue;
+    const foreground = a[1]<242 && a[0]<0 && a[0]>-26;
+    if (!foreground && R()<.72) continue;
+    const t = R(), depth = r(-.18,.76), count = foreground ? 8 : 3;
+    for (let j=0;j<count;j++) {
+      const d = depth+r(-.39,.34);
+      const [x,z] = radial(interpolate(a,b,clamp(t+r(-.43,.43),0,1)),d);
+      const size = j===0 ? r(.18,.39) : r(.05,.154);
+      rock(g,x,z,size,clamp(.027+.068*d,.012,.092),r(.44,.83),false);
+    }
+    if (foreground && i%2===0) {
+      const [x,z] = radial(a,1.17);
+      grass(g,x,.054,z,r(.14,.346),8);
+    }
+  }
+}
+
+// Ground navigation, the player and the minimap share the lake outline.
+// Keep deep water out of the solid index. Sight, rain and projectiles can
+// cross the lake normally. A section of bank is never a grapple anchor.
+function sakuraInside(line,x,z){
+  let inside=false;
+  for(let i=0,j=line.length-1;i<line.length;j=i++){
+    const a=line[i],b=line[j];
+    if((a[1]>z)!==(b[1]>z) && x<a[0]+(z-a[1])*(b[0]-a[0])/(b[1]-a[1]))inside=!inside;
+  }
+  return inside;
+}
+function sakuraCrosses(x,z,tx,tz){
+  if((z<227&&tz<227)||!SAKURA_DEEP.length)return false;
+  const u=tx-x,v=tz-z;
+  for(let i=0,j=SAKURA_DEEP.length-1;i<SAKURA_DEEP.length;j=i++){
+    const a=SAKURA_DEEP[j],b=SAKURA_DEEP[i],w=b[0]-a[0],h=b[1]-a[1];
+    const den=u*h-v*w;
+    if(Math.abs(den)<1e-7)continue;
+    const f=((a[0]-x)*h-(a[1]-z)*w)/den;
+    if(f<0||f>1)continue;
+    const t=((a[0]-x)*v-(a[1]-z)*u)/den;
+    if(t>=0&&t<=1)return true;
+  }
+  return false;
+}
+function sakuraLimit(o,rad){
+  if(!SAKURA_DEEP.length)return;
+  // Slide along the shoulders of the old garden instead of snapping
+  // a walker on the south side of the trees back to the manor.
+  if(Math.abs(o.x)>31 && o.z<226)o.z=226;
+  o.x=clamp(o.x,-60,60);
+  o.z=Math.min(o.z,315);
+  if(o.z<229||o.z>309||Math.abs(o.x)>52)return;
+  const x=o.x,z=o.z;
+  if(!sakuraInside(SAKURA_DEEP,x,z))return;
+  let rx=x,rz=z,best=Infinity;
+  for(let i=0,j=SAKURA_DEEP.length-1;i<SAKURA_DEEP.length;j=i++){
+    const a=SAKURA_DEEP[i],b=SAKURA_DEEP[j],dx=b[0]-a[0],dz=b[1]-a[1];
+    const t=clamp(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1),0,1);
+    const px=a[0]+t*dx,pz=a[1]+t*dz,d=(px-x)**2+(pz-z)**2;
+    if(d<best){rx=px;rz=pz;best=d;}
+  }
+  const e=Math.min(rad,.045)/Math.sqrt(best||1);
+  o.x=rx+(rx-x)*e;o.z=rz+(rz-z)*e;
+}
+function blockSakuraDeep(B){
+  if(!SAKURA_DEEP.length)return;
+  for(let z=228;z<=311;z+=NAV.cell)for(let x=-54;x<=54;x+=NAV.cell){
+    const k=navIdx(x,z),p=navCenter(k,[0,0]);
+    if(sakuraInside(SAKURA_DEEP,p[0],p[1]))B[k]=1;
+  }
+}
+function sakuraMap(ctx,s){
+  if(!SAKURA_DEEP.length)return;
+  ctx.save();
+  ctx.scale(s,s);ctx.translate(-NAV.x0,-NAV.z0);
+  ctx.lineJoin=ctx.lineCap='round';
+  const path=(points,closed,color,width,fill)=>{
+    ctx.beginPath();for(const p of points)ctx.lineTo(p[0],p[1]);
+    if(closed)ctx.closePath();
+    if(fill){ctx.fillStyle=fill;ctx.fill();}
+    ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+  };
+  for(const p of [SAKURA_STREAM,SAKURA_POOL,SAKURA_SHORE])path(p,true,'#57909b',.55,'#22566a');
+  path(SAKURA_DEEP,true,'#23445c',.45,'#102c46');
+  path(SAKURA_TRAIL,true,'#9e8c75',1.18);
+  for(const line of SAKURA_LINKS)path(line,false,'#9e8c75',1.18);
+  ctx.fillStyle='#8f7f70';ctx.fillRect(3.2,296.5,13.6,9);
+  ctx.fillStyle='#cd7452';ctx.fillRect(-1.83,155.6,3.66,5.8);
+  ctx.fillStyle='#b0a592';
+  for(let i=0;i<13;i++)ctx.fillRect(-3.6-i*1.3,191.6+(i%2?.35:-.35),.83,.8);
+  ctx.restore();
 }
 
 /* ============================================================
@@ -5366,7 +6714,7 @@ function fxCombustion(time, cam, fov, aspect) {
     plume(z.b[0],z.b[1]-.23*s,z.b[2],.9*s,1.11*s,z.seed,.87*k,false);
     if (SETTINGS.quality > 1 && !z.dead) plume(z.a[0],z.a[1]-.23*s,z.a[2],.84*s,.85*s,z.seed+2,.82*k,false);
   }
-  return n;
+  return sakuraHearthFX(cam, time, n);
 }
 // Every ribbon ends at the resolved collision, never at a predicted point behind it.
 function fxTrail(a, x, y, z) {
@@ -9826,7 +11174,7 @@ const FLOOR_NAV={fields:[], active:null};
 function buildFloorNav(){
   FLOOR_NAV.fields=[new FloorField(-140,-35,-68,37), new FloorField(-140,56,-55,152),
     new FloorField(-60,-215,60,-109), new FloorField(108,66,169,105),
-    new FloorField(201,119,227,144)];
+    new FloorField(201,119,227,144), new FloorField(-14,204,14,227)];
 }
 function updateFloorNav(x,z){
   const f=FLOOR_NAV.active=FLOOR_NAV.fields.find(q=>q.contains(x,z));
@@ -11292,7 +12640,7 @@ const DISTRICTS = [
   { id: 'yard', name: 'RAIL YARD', x0: -32, x1: 32, z0: -138, z1: -74, env: [0, 5, -104] },
   { id: 'market', name: 'NIGHT MARKET', x0: 74, x1: 138, z0: -32, z1: 32, env: [106, 5, 0] },
   { id: 'warrens', name: 'THE WARRENS', x0: -138, x1: -74, z0: -32, z1: 32, env: [-84, 5, 0] },
-  { id: 'garden', name: 'SAKURA GARDENS', x0: -32, x1: 32, z0: 164, z1: 228, env: [0, 5, 190] },
+  { id: 'garden', name: 'SAKURA GARDENS', x0: -60, x1: 60, z0: 164, z1: 315, env: [0, 5, 190] },
   { id: 'suburbs', name: 'THE SUBURBS', x0: -60, x1: 60, z0: 74, z1: 162, env: [0, 5, 125] },
   { id: 'docks', name: 'THE DOCKS', x0: 164, x1: 251, z0: -48, z1: 40, env: [196, 5, -4] },
   { id: 'freight', name: 'FREIGHT LINE', x0: 32, x1: 206, z0: -108, z1: -48, env: [118, 5, -100] },
@@ -11312,7 +12660,7 @@ function districtAt(x, z) {
   if (Math.abs(x) < 8 && z > 40) return z < 162 ? DISTRICTS[5] : DISTRICTS[4];
   return DISTRICTS[0];
 }
-const WORLD_BOUNDS = { x0: -140, x1: 250, z0: -216.5, z1: 226 };
+const WORLD_BOUNDS = { x0: -140, x1: 250, z0: -216.5, z1: 315 };
 
 // terminals and ammo caches: static base geometry (the glow is drawn per frame in world.js)
 function supplyProp(g, sp) {
@@ -11594,12 +12942,12 @@ function buildDistricts(C) {
   const SG = C.getG();
   quad(-64, 64, 100, 163, 0.012, [0.06, 0.08, 0.045], 19);                          // overgrown lawns
   quad(-64, 64, 74, 100, 0.012, [0.07, 0.07, 0.07], 3); quad(-64, -24, 74, 100, 0.013, [0.06, 0.08, 0.045], 19); quad(24, 64, 74, 100, 0.013, [0.06, 0.08, 0.045], 19);
-  quad(-6, 6, 100, 163, 0.016, [0.05, 0.05, 0.055], 3);                             // the avenue runs on to the gardens
+  quad(-6, 6, 100, 155.8, 0.016, [0.05, 0.05, 0.055], 3);                             // the avenue runs on to the gardens
   for (const sz of [116, 142]) {                                                     // cross streets + sidewalks
     quad(-62, 62, sz - 5, sz + 5, 0.017, [0.05, 0.05, 0.055], 3);
     for (const o of [-6.2, 6.2]) quad(-62, 62, sz + o - 1.2, sz + o + 1.2, 0.03, [0.2, 0.2, 0.2], 16);
   }
-  for (const o of [-7.2, 7.2]) quad(o - 1.2, o + 1.2, 100, 163, 0.03, [0.2, 0.2, 0.2], 16);
+  for (const o of [-7.2, 7.2]) quad(o - 1.2, o + 1.2, 100, 155.8, 0.03, [0.2, 0.2, 0.2], 16);
   // houses: [row z, facing]; lots every 11 m either side of the avenue
   for (const [hz, face] of [[106.5, '+z'], [125.5, '-z'], [132.5, '+z'], [151.5, '-z']])
     for (const hx of [-51, -40, -29, -18, 18, 29, 40, 51]) {
@@ -11655,9 +13003,7 @@ function buildDistricts(C) {
   }
   propHighway(SG, R, 80, solid);                                                     // the freeway: city behind, suburbs ahead
   propGasStation(SG, 16, 95, solid);
-  quad(-62, 62, 155.8, 161.2, 0.014, [0.03, 0.03, 0.025], 16);                         // the stream and its muddy banks
-  quad(-62, 62, 156.6, 160.4, 0.024, [0.02, 0.04, 0.045], 18);
-  for (let i = 0; i < 40; i++) { const x = -60 + i * 3 + (R() - 0.5) * 2; if (Math.abs(x) < 3) continue; const s = 0.25 + R() * 0.4; SG.blob(pT(PM.a, x, 0.05, (R() < 0.5 ? 156.3 : 160.7) + (R() - 0.5) * 0.5, R() * 6), s * 1.2, s * 0.5, s, 0.3, R() * 99, [0.2, 0.2, 0.19], 0, 16, 9, 6); }
+  buildSakuraRiver(SG, R);
   // Close the abrupt ends of the water plane with a rock garden. Use
   // position hashes here so these details never reseed the city.
   for (const side of [-1,1]) {
@@ -11687,7 +13033,9 @@ function buildDistricts(C) {
     if (z < 166 && Math.abs(x) < 62) continue;                        // leave the way in from the suburbs open
     const edge = Math.max(0, Math.min(Math.abs(x) - 33, z - 137.5 - OZ)); if (edge > 48 || (edge > 22 && R() < 0.35)) continue;
     const dg = Math.hypot(Math.max(0, Math.abs(x) - 33), Math.max(0, z - 137.5 - OZ));   // distance from the lawn: full sprays beside it, thinner further in
-    propSakura(C.getForest(), R, x, z, 0.9 + R() * 0.5 + edge * 0.012, false, null, dg < 8 ? 2 : dg < 22 ? 1 : 0, false);
+    const plant = g => propSakura(g, R, x, z, 0.9 + R() * 0.5 + edge * 0.012, false, null, dg < 8 ? 2 : dg < 22 ? 1 : 0, false);
+    if (z >= 225 && Math.abs(x) < 65) C.ghost(plant);   // preserve the stream of city layout draws
+    else plant(C.getForest());
   }
   // hedge line between the last houses and the grove, with a gap for the path
   for (let x = -60; x <= 60; x += 2.4) if (Math.abs(x) > 6) {   // clipped Meshy hedge sections (the two rolls the old blobs took), flowering bushes tucked along both faces
@@ -11696,7 +13044,9 @@ function buildDistricts(C) {
     for (const [fz, k] of [[161.85, 10], [165.15, 20]]) if (pHash(x, fz, k) < (Math.abs(x) < 16 ? 0.75 : 0.4)) propBush(x + (pHash(x, fz, k + 1) - 0.5) * 1.6, fz + (pHash(x, fz, k + 2) - 0.5) * 0.3, 0.8, k + 3, 0.55);
   }
   solid(-62, -5.5, 0, 1.4, 162.6, 164.4); solid(5.5, 62, 0, 1.4, 162.6, 164.4);
-  WORLD.navBlocks.push({ x0: -150, x1: -32, z0: 166, z1: 240 }, { x0: 32, x1: 150, z0: 166, z1: 240 }, { x0: -150, x1: 150, z0: 227, z1: 240 });
+  WORLD.navBlocks.push({ x0: -150, x1: -32, z0: 166, z1: 225 }, { x0: 32, x1: 260, z0: 166, z1: 225 },
+    { x0: -150, x1: -60, z0: 225, z1: 320 }, { x0: 60, x1: 260, z0: 225, z1: 320 },
+    { x0: -60, x1: 60, z0: 315, z1: 320 });
   propTorii(G, 0, 77 + OZ);
   const gt = signTexture('SAKURA GARDENS', '#ff8fc8', 'font');
   G.rbox(pT(PM.a, 0, 4.45, 77 + OZ), 6.7, 1.8, 0.3, 0.03, [0.03, 0.03, 0.035], 0, 11, 1);   // backboard under the nuki: each sign reads on its own side, not mirrored through the other
@@ -11732,6 +13082,7 @@ function buildDistricts(C) {
   propGate(G, 0, 207.5, 5, solid);
   propCompoundWall(G, -13.5, 207.5, -3, 207.5, solid); propCompoundWall(G, 3, 207.5, 13.5, 207.5, solid);
   propCompoundWall(G, -13.5, 207.5, -13.5, 226, solid); propCompoundWall(G, 13.5, 207.5, 13.5, 226, solid);
+  buildSakuraLake(C);
   bench(-11, 113.2 + OZ, '-z'); bench(3.6, 99 + OZ, '-x'); bench(-26.3, 101 + OZ, '+x');
   setG('props');
   WORLD.supplies.push({ kind: 'terminal', x: 6.5, z: 203, ry: -0.6, d: 'garden' }, { kind: 'cache', x: -26, z: 86 + OZ, d: 'garden' }, { kind: 'cache', x: 26, z: 131 + OZ, d: 'garden' });
@@ -12134,6 +13485,7 @@ function buildNav() {
   for (const b of WORLD.boxes) if (b.y0 < 1.2 && b.y1 > 0.5) mark(b.x0 - pad, b.x1 + pad, b.z0 - pad, b.z1 + pad);
   for (const q of WORLD.circles) if (q.h > 0.5) mark(q.x - q.r - pad, q.x + q.r + pad, q.z - q.r - pad, q.z + q.r + pad);
   for (const q of WORLD.navBlocks) mark(q.x0, q.x1, q.z0, q.z1);   // off-limits ground (the forest round the grove)
+  blockSakuraDeep(B);
   // keep only cells reachable from the plaza
   const reach = new Uint8Array(N), Q = new Int32Array(N); let qh = 0, qt = 0;
   const s0 = navIdx(0, 14); reach[s0] = 1; Q[qt++] = s0;
@@ -12162,7 +13514,8 @@ function navUpdate(px, pz) {
   for (let i = 0; i < touched.length; i++) D[touched[i]] = NAV_INF;
   touched.length = 0; NAV.lastS = s; NAV.gen++;
   if (s < 0) return;
-  const maxCost = Math.ceil(135 / NAV.cell) * 10;   // active district + spawn ring; constant work as the map grows
+  // The path between opposite banks can be much longer than line of sight.
+  const maxCost = Math.ceil((pz>195 ? 185 : 135) / NAV.cell) * 10;
   const hd = NAV.hd, hn = NAV.hn; let hs = 0;
   D[s] = 0; touched.push(s); hd[0] = 0; hn[0] = s; hs = 1;
   while (hs > 0) {
@@ -12353,6 +13706,8 @@ function buildMinimap() {
   x.putImageData(img, 0, 0);
   // building edges read better with a soft outline
   x.globalCompositeOperation = 'destination-over'; x.shadowColor = 'rgba(120,200,255,0.5)'; x.shadowBlur = 3; x.drawImage(cv, 0, 0);
+  x.globalCompositeOperation='source-over'; x.shadowBlur=0;
+  sakuraMap(x,s);
   MINI.cv = cv;
 }
 function drawMinimap(hx, W, H, time) {
@@ -12836,6 +14191,7 @@ function hookAim() {
   if (!h) return null;
   const ty = clamp(Math.min(h.y, h.top - 0.3) - HOOK_CFG.hang, 0, 400);
   h.tx = h.x + h.n[0] * 0.75; h.tz = h.z + h.n[2] * 0.75; h.ty = ty;
+  if ((h.tz>165.5 && (h.tz>315 || Math.abs(h.tx)>(h.tz>=226?60:31))) || sakuraCrosses(P.x,P.z,h.tx,h.tz)) return null;
   h.drop = Math.max(0, h.ty + 0.4);   // you let go with a little upward hop, then fall to the street
   return h;
 }
@@ -13046,6 +14402,7 @@ function pushOutCircle(o, rad) {
     const dx = o.x - c.x, dz = o.z - c.z, d2 = dx * dx + dz * dz, R = rad + c.r;
     if (d2 < R * R && d2 > 1e-8) { const d = Math.sqrt(d2), k = (R - d) / d; o.x += dx * k; o.z += dz * k; }
   }
+  if(o.z>225)sakuraLimit(o,rad);
 }
 // closest-point distance² between segments p1-q1 and p2-q2
 function segSegDist2(p1, q1, p2, q2, out) {
@@ -13321,7 +14678,7 @@ function zRoute(z, dt, P, dist, reach, melee) {
   }
   const fast = z.type === 'runner' || z.type === 'climber';
   const there = dist < reach * 0.8 && !z.tok;   // in reach without a slot to walk to: stand and swing
-  if (!z.los) {
+  if (!z.los || (z.z>201 && sakuraCrosses(z.x,z.z,P.x,P.z))) {
     if (FLOOR_NAV.active?.steer(z,_rt)) return 1;
     if (NAV.ready && navTarget(z.x, z.z, _nc)) {
       // a sideways offset (0.6 m at most) off the shared route, so a pack spreads across the street instead of queueing
@@ -14802,12 +16159,14 @@ function drawMutatorHUD(hx, W, H) {
 const HAZ = { ice: [], hinted: {}, tick: 0, wadeT: 0 };
 const TANK_BLAST_R = 9, TANK_RESPAWN_WAVES = 3, TANK_COOK = 1.6, TANK_BURN = 26;
 
-// 0 dry, 1 koi pond, 2 flood water (ice over it counts as dry)
+// 0 dry, 1 shallow water, 2 flood water (ice over it counts as dry)
 function waterAt(x, z) {
   for (const f of WORLD.floods) if (x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1) {
     for (const i of HAZ.ice) if ((x - i.x) ** 2 + (z - i.z) ** 2 < i.r * i.r) return 0;
     return 2;
   }
+  if(z>156 && z<161.5 && Math.abs(x)>1.84 && Math.abs(x)<62)return sakuraInside(SAKURA_STREAM,x,z)?1:0;
+  if(z>230 && z<307 && Math.abs(x)<54 && !(x>=3.2 && x<=16.8 && z>=296.5))return sakuraInside(SAKURA_SHORE,x,z)?1:0;
   return inKoiPond(x, z) ? 1 : 0;
 }
 
@@ -17542,6 +18901,7 @@ function buildWorld3() {
   addWorldChunks(WORLD.meshGarden, true, true, 'garden');
   addWorldChunks(WORLD.meshForest, false, true, 'forest');
   addWorldChunks(WORLD.meshSub, true, true, 'suburbs');
+  installSakuraWater();
   buildCommerceBatches();
   buildBlossoms();
   if (window.DBG_OCC) console.log('world chunks ms', (performance.now() - t0).toFixed(0));
@@ -17801,7 +19161,16 @@ function renderReflection(r) {
   // apart in a rippled puddle, so the mirror leaves those chunks out past MIRROR_NEAR (buildings,
   // signs, the skyline and anything nearby still reflect)
   const mirrorOff = _mirrorOff; mirrorOff.length = 0;
-  for (const m of WORLD_MESHES) if (!R3.warming && m.visible && MIRROR_SMALL.test(m.name)) { const c = m.geometry.boundingSphere; if (c && (c.center.x - PLAYER.x) ** 2 + (c.center.z - PLAYER.z) ** 2 > (MIRROR_NEAR + c.radius) ** 2) { m.visible = false; mirrorOff.push(m); } }
+  for (const m of WORLD_MESHES) if (!R3.warming && m.visible && MIRROR_SMALL.test(m.name)) {
+    const c = m.geometry.boundingSphere;
+    if (!c) continue;
+    // Keep the opposite tree line and its ridges together across the lake.
+    const reach = PLAYER.z > 222 && /^(garden|forest)/.test(m.name) ? 118 : MIRROR_NEAR;
+    if ((c.center.x-PLAYER.x)**2 + (c.center.z-PLAYER.z)**2 > (reach+c.radius)**2) {
+      m.visible = false;
+      mirrorOff.push(m);
+    }
+  }
   r.render(scene, reflCam);
   for (const m of mirrorOff) m.visible = true;
   for (const m of hiddenRigs) m.visible = true; for (let i = 0; i < DECAL_POOL.length; i++) DECAL_POOL[i].visible = decalVis[i];
@@ -17911,7 +19280,7 @@ function warmShaders() {
   // a stand-in Meshy zombie, so the textured-body program is built now and not on the first spawn
   const wz = typeof MZ !== 'undefined' && Object.keys(MZ).length ? { type: 'walker', seed: 0.5, warm: true } : null;
   if (wz) { makeRig(wz); wz.rig.mesh.position.set(0, -60, 0); wz.rig.mesh.frustumCulled = false; wz.rig.mesh.updateMatrixWorld(true); }
-  const batches = WORLD_MESHES.filter(m => m.isBatchedMesh);
+  const batches = WORLD_MESHES.filter(m => m.isBatchedMesh || m.layers.isEnabled(8));
   const visibility = batches.map(b => b.visible);
   for (const b of batches) { b.visible = true; b.frustumCulled = false; b.perObjectFrustumCulled = false; }   // the trees stand far from the title camera: draw them once so their program exists before the suburbs come into view
   const prev = renderer.getRenderTarget();
@@ -19099,6 +20468,10 @@ const GAME = {
       const visit = new URLSearchParams(location.search).get('visit');
       if (visit === 'aurora') Object.assign(PLAYER, { x: 2, z: 132, yaw: 3.28, pitch: .239 });
       if (visit === 'petrochem') Object.assign(PLAYER, { x: 204, z: 123, yaw: -2.14, pitch: .15 });
+      if (visit === 'lake') Object.assign(PLAYER, { x: -16, z: 233.3, yaw: -2.70, pitch: .04 });
+      if (visit === 'pond') Object.assign(PLAYER, { x: -19.7, z: 198.9, yaw: -.886, pitch: -.279 });
+      if (visit === 'house') Object.assign(PLAYER, { x: 0, z: 210.6, yaw: Math.PI, pitch: .125 });
+      if (visit === 'river') Object.assign(PLAYER, { x: 0, z: 150, yaw: Math.PI, pitch: -.03 });
       if (visit === 'grove') Object.assign(PLAYER, { x: 54, z: 161.3, yaw: -1.63, pitch: .05 });
     }
     applyUpgrades(); PLAYER.hp = PLAYER.maxHp; PLAYER.lastHurt = -99; PLAYER.captor=null; PLAYER.fling = false; PLAYER.peakY = 0; HOOK.state = 'idle'; HOOK.cd = 0;
@@ -19141,13 +20514,19 @@ const GAME = {
     type = mutType(zMix(type,w));
     // pick a spawn out of sight but not far off (18-44 m of walking), so a wave is on top of the player quickly
     const s = navSpawnPoint(18, 44);
-    const z = spawnZombie(type, s[0] + rand(-0.4, 0.4), s[1] + rand(-0.4, 0.4), w);
+    const spawnOffset = (kind,r) => {
+      const x=s[0]+rand(-r,r), z=s[1]+rand(-r,r);
+      // Members of one pack can straddle a cell edge at the waterline.
+      if (z>225 && (!navOpen(x,z) || sakuraInside(SAKURA_DEEP,x,z))) return spawnZombie(kind,s[0],s[1],w);
+      return spawnZombie(kind,x,z,w);
+    };
+    const z = spawnOffset(type,.4);
     if (Math.random() < pElite) makeElite(z);
     mutSpawned(z);
     // from wave 6, runners sometimes come as a pack from the same spot
     if (type === 'runner' && w >= 6 && this.toSpawn > 2 && Math.random() < Math.min(0.35, 0.1 + (w - 6) * 0.03)) {
       const extra = Math.min(this.toSpawn - 1, w >= 14 ? 3 : 2);
-      for (let k = 0; k < extra; k++) { const pack=spawnZombie('runner', s[0] + rand(-1.2, 1.2), s[1] + rand(-1.2, 1.2), w);
+      for (let k = 0; k < extra; k++) { const pack=spawnOffset('runner',1.2);
         pack.flank=k%2?z.side:-z.side; pack.lane=pack.flank*.9; mutSpawned(pack); this.toSpawn--; }
     }
   },
@@ -19178,9 +20557,10 @@ const GAME = {
   },
   spawnBoss() {
     this.bossCount++;
-    // drop in front of the player, inside the plaza
+    // A point aimed across the lake can be deep inside blocked water.
+    // Use the local spawn ring when the projected position is unreachable.
     camBasis(); let [x, z] = navNearestPoint(PLAYER.x + _cf[0] * 18, PLAYER.z + _cf[2] * 18);
-    if (Math.hypot(x - PLAYER.x, z - PLAYER.z) < 8) [x, z] = navSpawnPoint(10, 24);
+    if (Math.hypot(x - PLAYER.x, z - PLAYER.z) < 8 || (PLAYER.z>210 && navDistAt(x,z)>45)) [x, z] = navSpawnPoint(10, 24);
     this.boss = spawnZombie('boss', x, z, this.wave);
     this.showBanner('THE WARDEN', 'AIM FOR THE GLOWING CORE', '#ff3df0');
     document.getElementById('bossbar').hidden = false;
@@ -19497,7 +20877,8 @@ function updatePlayer(dt) {
   P.x = clamp(P.x, WORLD_BOUNDS.x0, WORLD_BOUNDS.x1); P.z = clamp(P.z, WORLD_BOUNDS.z0, WORLD_BOUNDS.z1);
   if (P.x > 226.5) clampPortEdge(P);
   if (P.z < -140) P.x = clamp(P.x, -59.5, 59.5);
-  if (P.z > 165.5) P.x = clamp(P.x, -31, 31);   // the grove's treeline
+  if (P.z >= 226) P.x = clamp(P.x, -60, 60);    // lake and return trail
+  else if (P.z > 165.5) P.x = clamp(P.x, -31, 31);   // the grove's treeline
   else if (P.x < -58 && P.z <= 151) P.x = Math.max(P.x, -139.5);
   else if (P.z > 75.5 && !(P.x > 50 && P.z > 110.3 && P.z < 121.7)) {   // the suburbs' woods; east of them, the refinery road and the plant inside its fence
     if (P.x > 104) { P.x = Math.max(P.x, 108.4); P.z = Math.min(P.z, 143.6); } else P.x = clamp(P.x, -59, 59);
@@ -19783,6 +21164,7 @@ async function boot() {
 }
 /* ---------------- capture / debug API (used to render ad assets) ---------------- */
 window.NQ = {
+  sakura: {shore:SAKURA_SHORE, deep:SAKURA_DEEP, trail:SAKURA_TRAIL, links:SAKURA_LINKS, crosses:sakuraCrosses, inside:sakuraInside, limit:sakuraLimit, water:SAKURA_WATER, map:MINI},
   FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT,
   DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },

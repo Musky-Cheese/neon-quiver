@@ -554,13 +554,6 @@ function nqSurface(material, builder) {
     base.assign(vec3(0.008, 0.014, 0.016).add(cos(vec3(0, 0.33, 0.67).add(vn(W.xz.mul(0.4))).mul(6.2831)).mul(0.5).add(0.5).mul(0.03).mul(oil)));
     bumpH.assign(nqRipple(W.xz.mul(1.6), T).mul(0.003).mul(max(NQN.uRain, 0.2)).add(sw.mul(0.03)).add(vn(W.xz.mul(0.9).add(T.mul(0.15))).sub(0.5).mul(0.02)));
     rough.assign(0.05); metal.assign(0); envK.assign(NQN.uEnvK.mul(1.8)); rimK.assign(0); wetRefl.assign(0.9);
-  }).ElseIf(M(17.5, 18.5), () => {    // koi pond: black mirror water, rain rings, drifting petals, koi below
-    const pet = smoothstep(0.86, 0.93, vn(W.xz.mul(4.3).add(vec2(T.mul(0.05), 0))));
-    const kp = W.xz.mul(0.6).add(vec2(sin(T.mul(0.3)), cos(T.mul(0.23))).mul(1.5)), koi = smoothstep(0.9, 0.96, vn(kp.mul(1.7)));
-    base.assign(mix(vec3(0.01, 0.03, 0.035), vec3(0.8, 0.35, 0.5), pet));
-    emis.addAssign(vec3(1.0, 0.35, 0.08).mul(koi).mul(0.18).mul(pet.oneMinus()));
-    bumpH.assign(nqRipple(W.xz.mul(2.2), T).mul(0.003).mul(max(NQN.uRain, 0.25)).add(vn(W.xz.mul(1.3).add(T.mul(0.2))).sub(0.5).mul(0.004)));
-    rough.assign(mix(0.03, 0.6, pet)); metal.assign(0); envK.assign(NQN.uEnvK.mul(1.6)); rimK.assign(0); wetRefl.assign(mix(0.85, 0.08, pet));
   }).ElseIf(M(24.5, 25.5), () => {
     if (zp && D.NQ_ZTEX) {   // Meshy-scanned zombie: the texture carries skin, clothes and gore (uPT tone, uPS.x Cryo frost: rig.js)
       const tx = nqTex, q = attribute('position', 'vec3').mul(7).add(zRef('uSeed', 'float')), L = attribute('position', 'vec3');
@@ -763,7 +756,7 @@ function nqSurface(material, builder) {
     bumpH.addAssign(weave.mul(0.00012));
   }
   // petals and leaves on whatever ground lies under the trees (lawns, moss, paths, tiles, road), never on water
-  if (city) If(W.y.lessThan(0.4).and(M(17.5, 18.5).not()).and(M(22.5, 23.5).not()).and(M(4.5, 5.5).not()), () => { litter(select(M(16.5, 17.5), float(0.06), float(0))); });
+  if (city) If(W.y.lessThan(0.4).and(M(22.5, 23.5).not()).and(M(4.5, 5.5).not()), () => { litter(select(M(16.5, 17.5), float(0.06), float(0))); });
   const texN = NQP.texN, texK = NQP.texK; texN.assign(N0); texK.assign(0);
   if (city) {
     // High and Ultra: CC0 photo detail, triplanar. Never compiled into the textured Meshy models (trees, bushes, lanterns): none
@@ -782,7 +775,7 @@ function nqSurface(material, builder) {
     // wet ground that the lens then streaked, so the street read as a second row of lights; a soft sheen is all they leave now
     rough.assign(max(rough, smoothstep(0.5, 0.8, N0.y).mul(0.36)));
     // snow settles on anything facing the sky (not water, glass, holograms, or indoors), in drifts, thinner under cover
-    If(NQN.uSnowCov.greaterThan(0.01).and(M(17.5, 18.5).not()).and(M(22.5, 23.5).not()).and(M(9.5, 10.5).not()).and(M(4.5, 5.5).not()), () => {
+    If(NQN.uSnowCov.greaterThan(0.01).and(M(22.5, 23.5).not()).and(M(9.5, 10.5).not()).and(M(4.5, 5.5).not()), () => {
       const up = smoothstep(0.55, 0.9, N0.y), sc = NQN.uSnowCov;
       const drift = smoothstep(0.25, 0.6, vn(W.xz.mul(0.7)).mul(0.55).add(vn(W.xz.mul(3.1)).mul(0.2)).add(sc.mul(0.65)));
       const snowM = sc.mul(up).mul(clampT(nqOcc.mul(1.4).sub(0.2), 0, 1)).mul(nqIn.oneMinus()).mul(drift).toVar();

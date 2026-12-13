@@ -73,6 +73,7 @@ function buildNav() {
   for (const b of WORLD.boxes) if (b.y0 < 1.2 && b.y1 > 0.5) mark(b.x0 - pad, b.x1 + pad, b.z0 - pad, b.z1 + pad);
   for (const q of WORLD.circles) if (q.h > 0.5) mark(q.x - q.r - pad, q.x + q.r + pad, q.z - q.r - pad, q.z + q.r + pad);
   for (const q of WORLD.navBlocks) mark(q.x0, q.x1, q.z0, q.z1);   // off-limits ground (the forest round the grove)
+  blockSakuraDeep(B);
   // keep only cells reachable from the plaza
   const reach = new Uint8Array(N), Q = new Int32Array(N); let qh = 0, qt = 0;
   const s0 = navIdx(0, 14); reach[s0] = 1; Q[qt++] = s0;
@@ -101,7 +102,8 @@ function navUpdate(px, pz) {
   for (let i = 0; i < touched.length; i++) D[touched[i]] = NAV_INF;
   touched.length = 0; NAV.lastS = s; NAV.gen++;
   if (s < 0) return;
-  const maxCost = Math.ceil(135 / NAV.cell) * 10;   // active district + spawn ring; constant work as the map grows
+  // The path between opposite banks can be much longer than line of sight.
+  const maxCost = Math.ceil((pz>195 ? 185 : 135) / NAV.cell) * 10;
   const hd = NAV.hd, hn = NAV.hn; let hs = 0;
   D[s] = 0; touched.push(s); hd[0] = 0; hn[0] = s; hs = 1;
   while (hs > 0) {
@@ -292,6 +294,8 @@ function buildMinimap() {
   x.putImageData(img, 0, 0);
   // building edges read better with a soft outline
   x.globalCompositeOperation = 'destination-over'; x.shadowColor = 'rgba(120,200,255,0.5)'; x.shadowBlur = 3; x.drawImage(cv, 0, 0);
+  x.globalCompositeOperation='source-over'; x.shadowBlur=0;
+  sakuraMap(x,s);
   MINI.cv = cv;
 }
 function drawMinimap(hx, W, H, time) {

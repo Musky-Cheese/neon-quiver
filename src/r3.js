@@ -866,6 +866,7 @@ function buildWorld3() {
   addWorldChunks(WORLD.meshGarden, true, true, 'garden');
   addWorldChunks(WORLD.meshForest, false, true, 'forest');
   addWorldChunks(WORLD.meshSub, true, true, 'suburbs');
+  installSakuraWater();
   buildCommerceBatches();
   buildBlossoms();
   if (window.DBG_OCC) console.log('world chunks ms', (performance.now() - t0).toFixed(0));
@@ -1125,7 +1126,16 @@ function renderReflection(r) {
   // apart in a rippled puddle, so the mirror leaves those chunks out past MIRROR_NEAR (buildings,
   // signs, the skyline and anything nearby still reflect)
   const mirrorOff = _mirrorOff; mirrorOff.length = 0;
-  for (const m of WORLD_MESHES) if (!R3.warming && m.visible && MIRROR_SMALL.test(m.name)) { const c = m.geometry.boundingSphere; if (c && (c.center.x - PLAYER.x) ** 2 + (c.center.z - PLAYER.z) ** 2 > (MIRROR_NEAR + c.radius) ** 2) { m.visible = false; mirrorOff.push(m); } }
+  for (const m of WORLD_MESHES) if (!R3.warming && m.visible && MIRROR_SMALL.test(m.name)) {
+    const c = m.geometry.boundingSphere;
+    if (!c) continue;
+    // Keep the opposite tree line and its ridges together across the lake.
+    const reach = PLAYER.z > 222 && /^(garden|forest)/.test(m.name) ? 118 : MIRROR_NEAR;
+    if ((c.center.x-PLAYER.x)**2 + (c.center.z-PLAYER.z)**2 > (reach+c.radius)**2) {
+      m.visible = false;
+      mirrorOff.push(m);
+    }
+  }
   r.render(scene, reflCam);
   for (const m of mirrorOff) m.visible = true;
   for (const m of hiddenRigs) m.visible = true; for (let i = 0; i < DECAL_POOL.length; i++) DECAL_POOL[i].visible = decalVis[i];
@@ -1235,7 +1245,7 @@ function warmShaders() {
   // a stand-in Meshy zombie, so the textured-body program is built now and not on the first spawn
   const wz = typeof MZ !== 'undefined' && Object.keys(MZ).length ? { type: 'walker', seed: 0.5, warm: true } : null;
   if (wz) { makeRig(wz); wz.rig.mesh.position.set(0, -60, 0); wz.rig.mesh.frustumCulled = false; wz.rig.mesh.updateMatrixWorld(true); }
-  const batches = WORLD_MESHES.filter(m => m.isBatchedMesh);
+  const batches = WORLD_MESHES.filter(m => m.isBatchedMesh || m.layers.isEnabled(8));
   const visibility = batches.map(b => b.visible);
   for (const b of batches) { b.visible = true; b.frustumCulled = false; b.perObjectFrustumCulled = false; }   // the trees stand far from the title camera: draw them once so their program exists before the suburbs come into view
   const prev = renderer.getRenderTarget();

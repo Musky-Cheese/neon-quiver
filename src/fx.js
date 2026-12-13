@@ -198,7 +198,7 @@ function fxCombustion(time, cam, fov, aspect) {
     plume(z.b[0],z.b[1]-.23*s,z.b[2],.9*s,1.11*s,z.seed,.87*k,false);
     if (SETTINGS.quality > 1 && !z.dead) plume(z.a[0],z.a[1]-.23*s,z.a[2],.84*s,.85*s,z.seed+2,.82*k,false);
   }
-  return n;
+  return sakuraHearthFX(cam, time, n);
 }
 // Every ribbon ends at the resolved collision, never at a predicted point behind it.
 function fxTrail(a, x, y, z) {

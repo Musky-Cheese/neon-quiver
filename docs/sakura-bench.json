@@ -1,0 +1,2222 @@
+{
+  "base": "aa9e36d093a976068c692e704753d0eb46c9b6cd",
+  "branch": "sakura-water-overhaul",
+  "units": "ms, metres, bytes. High, Chrome, 1280x720 Full Neon. 120 simulation frames then 40 separate renderer queries per view.",
+  "WebGPU": {
+    "base": {
+      "startup": {
+        "api": "webgpu",
+        "device": [
+          "amd",
+          "rdna-3"
+        ],
+        "warm": {
+          "ms": 9324,
+          "programs": 139,
+          "prepareMs": 9260,
+          "replayMs": 51,
+          "latePrograms": 0
+        },
+        "quality": 2,
+        "look": "neon",
+        "boxes": 3849,
+        "walk": 24130,
+        "ads": 17,
+        "browser": "158.0.8127.108",
+        "width": 1280,
+        "height": 720,
+        "ready": 15393,
+        "bytes": 34724941,
+        "errors": []
+      },
+      "views": {
+        "pond": {
+          "cpu": {
+            "n": 120,
+            "mean": 5.368333333202949,
+            "p50": 4.699999999254942,
+            "p95": 7.100000001490116
+          },
+          "raf": {
+            "n": 120,
+            "mean": 16.70083333333332,
+            "p50": 16.700000000000728,
+            "p95": 16.80000000000109
+          },
+          "gpu": {
+            "n": 38,
+            "mean": 9.944225684210522,
+            "p50": 8.257535999999998,
+            "p95": 12.451839999999997
+          },
+          "submitToFence": null,
+          "tris": {
+            "n": 120,
+            "mean": 5938507.366666666,
+            "p50": 4199807,
+            "p95": 8694818
+          },
+          "calls": {
+            "n": 120,
+            "mean": 25.333333333333332,
+            "p50": 25,
+            "p95": 27
+          },
+          "heap": 636584726,
+          "actors": 0,
+          "startPrograms": 139,
+          "attributes": 1635,
+          "attributesSize": 215168556,
+          "geometries": 398,
+          "indexAttributes": 369,
+          "indexAttributesSize": 42710436,
+          "indirectStorageAttributes": 0,
+          "indirectStorageAttributesSize": 0,
+          "programs": 139,
+          "programsSize": 3326582,
+          "readbackBuffers": 0,
+          "readbackBuffersSize": 0,
+          "renderTargets": 32,
+          "storageAttributes": 1,
+          "storageAttributesSize": 11943936,
+          "textures": 183,
+          "texturesSize": 816700793,
+          "uniformBuffers": 1880,
+          "uniformBuffersSize": 1701536,
+          "total": 1091551839
+        },
+        "river": {
+          "cpu": {
+            "n": 120,
+            "mean": 4.9716666664617755,
+            "p50": 4.699999999254942,
+            "p95": 7.300000000745058
+          },
+          "raf": {
+            "n": 120,
+            "mean": 16.7,
+            "p50": 16.700000000000728,
+            "p95": 16.799999999999272
+          },
+          "gpu": {
+            "n": 38,
+            "mean": 7.94882694736842,
+            "p50": 6.815743999999999,
+            "p95": 9.895935999999999
+          },
+          "submitToFence": null,
+          "tris": {
+            "n": 120,
+            "mean": 3909344.7916666665,
+            "p50": 2733812,
+            "p95": 5998561
+          },
+          "calls": {
+            "n": 120,
+            "mean": 25.333333333333332,
+            "p50": 25,
+            "p95": 27
+          },
+          "heap": 628085501,
+          "actors": 0,
+          "startPrograms": 139,
+          "attributes": 1635,
+          "attributesSize": 215168556,
+          "geometries": 398,
+          "indexAttributes": 369,
+          "indexAttributesSize": 42710436,
+          "indirectStorageAttributes": 0,
+          "indirectStorageAttributesSize": 0,
+          "programs": 139,
+          "programsSize": 3326582,
+          "readbackBuffers": 0,
+          "readbackBuffersSize": 0,
+          "renderTargets": 33,
+          "storageAttributes": 1,
+          "storageAttributesSize": 11943936,
+          "textures": 184,
+          "texturesSize": 818273657,
+          "uniformBuffers": 2026,
+          "uniformBuffersSize": 1730464,
+          "total": 1093153631
+        },
+        "house": {
+          "cpu": {
+            "n": 120,
+            "mean": 2.7733333334326744,
+            "p50": 2.899999998509884,
+            "p95": 3.599999997764826
+          },
+          "raf": {
+            "n": 120,
+            "mean": 16.70166666666667,
+            "p50": 16.700000000000728,
+            "p95": 16.900000000001455
+          },
+          "gpu": {
+            "n": 38,
+            "mean": 4.07530442105263,
+            "p50": 3.276799999999999,
+            "p95": 5.2428799999999995
+          },
+          "submitToFence": null,
+          "tris": {
+            "n": 120,
+            "mean": 1954220.3166666667,
+            "p50": 1557740,
+            "p95": 3091820
+          },
+          "calls": {
+            "n": 120,
+            "mean": 25.333333333333332,
+            "p50": 25,
+            "p95": 27
+          },
+          "heap": 644870049,
+          "actors": 0,
+          "startPrograms": 139,
+          "attributes": 1635,
+          "attributesSize": 215168556,
+          "geometries": 398,
+          "indexAttributes": 369,
+          "indexAttributesSize": 42710436,
+          "indirectStorageAttributes": 0,
+          "indirectStorageAttributesSize": 0,
+          "programs": 139,
+          "programsSize": 3326582,
+          "readbackBuffers": 0,
+          "readbackBuffersSize": 0,
+          "renderTargets": 33,
+          "storageAttributes": 1,
+          "storageAttributesSize": 11943936,
+          "textures": 184,
+          "texturesSize": 818273657,
+          "uniformBuffers": 2039,
+          "uniformBuffersSize": 1768432,
+          "total": 1093191599
+        },
+        "horde": {
+          "cpu": {
+            "n": 120,
+            "mean": 8.265833333476136,
+            "p50": 7.900000002235174,
+            "p95": 11.5
+          },
+          "raf": {
+            "n": 120,
+            "mean": 16.7,
+            "p50": 16.700000000000728,
+            "p95": 16.799999999999272
+          },
+          "gpu": {
+            "n": 38,
+            "mean": 10.142558315789469,
+            "p50": 11.599871999999998,
+            "p95": 12.779519999999998
+          },
+          "submitToFence": null,
+          "tris": {
+            "n": 120,
+            "mean": 7431237.916666667,
+            "p50": 5315043,
+            "p95": 10773763
+          },
+          "calls": {
+            "n": 120,
+            "mean": 25.333333333333332,
+            "p50": 25,
+            "p95": 27
+          },
+          "heap": 654109325,
+          "actors": 36,
+          "startPrograms": 139,
+          "attributes": 1635,
+          "attributesSize": 215168556,
+          "geometries": 398,
+          "indexAttributes": 369,
+          "indexAttributesSize": 42710436,
+          "indirectStorageAttributes": 0,
+          "indirectStorageAttributesSize": 0,
+          "programs": 139,
+          "programsSize": 3326582,
+          "readbackBuffers": 0,
+          "readbackBuffersSize": 0,
+          "renderTargets": 33,
+          "storageAttributes": 1,
+          "storageAttributesSize": 11943936,
+          "textures": 184,
+          "texturesSize": 818273657,
+          "uniformBuffers": 2531,
+          "uniformBuffersSize": 1962416,
+          "total": 1093385583
+        }
+      }
+    },
+    "after": {
+      "startup": {
+        "api": "webgpu",
+        "device": [
+          "amd",
+          "rdna-3"
+        ],
+        "warm": {
+          "ms": 9216,
+          "programs": 141,
+          "prepareMs": 9152,
+          "replayMs": 52,
+          "latePrograms": 0
+        },
+        "quality": 2,
+        "look": "neon",
+        "boxes": 4225,
+        "walk": 26364,
+        "ads": 17,
+        "browser": "158.0.8127.108",
+        "width": 1280,
+        "height": 720,
+        "ready": 15686,
+        "bytes": 34771665,
+        "errors": []
+      },
+      "views": {
+        "pond": {
+          "cpu": {
+            "n": 120,
+            "mean": 5.59666666664804,
+            "p50": 5.099999997764826,
+            "p95": 7.400000002235174
+          },
+          "raf": {
+            "n": 120,
+            "mean": 16.700833333333353,
+            "p50": 16.700000000000728,
+            "p95": 16.799999999999272
+          },
+          "gpu": {
+            "n": 38,
+            "mean": 10.021834105263155,
+            "p50": 8.388608,
+            "p95": 12.386303999999999
+          },
+          "submitToFence": null,
+          "tris": {
+            "n": 120,
+            "mean": 6658844.366666666,
+            "p50": 4630186,
+            "p95": 9921723
+          },
+          "calls": {
+            "n": 120,
+            "mean": 25.333333333333332,
+            "p50": 25,
+            "p95": 27
+          },
+          "heap": 632957828,
+          "actors": 0,
+          "startPrograms": 141,
+          "attributes": 1659,
+          "attributesSize": 208757118,
+          "geometries": 406,
+          "indexAttributes": 377,
+          "indexAttributesSize": 42458760,
+          "indirectStorageAttributes": 0,
+          "indirectStorageAttributesSize": 0,
+          "programs": 141,
+          "programsSize": 3317166,
+          "readbackBuffers": 0,
+          "readbackBuffersSize": 0,
+          "renderTargets": 32,
+          "storageAttributes": 1,
+          "storageAttributesSize": 11943936,
+          "textures": 184,
+          "texturesSize": 817957139,
+          "uniformBuffers": 1890,
+          "uniformBuffersSize": 1705936,
+          "total": 1086140055
+        },
+        "river": {
+          "cpu": {
+            "n": 120,
+            "mean": 4.637499999906868,
+            "p50": 4.400000002235174,
+            "p95": 6.199999999254942
+          },
+          "raf": {
+            "n": 120,
+            "mean": 16.70083333333332,
+            "p50": 16.700000000000728,
+            "p95": 16.80000000000291
+          },
+          "gpu": {
+            "n": 38,
+            "mean": 9.026721684210525,
+            "p50": 7.471103999999999,
+            "p95": 11.403263999999998
+          },
+          "submitToFence": null,
+          "tris": {
+            "n": 120,
+            "mean": 4687282.85,
+            "p50": 3263981,
+            "p95": 7249196
+          },
+          "calls": {
+            "n": 120,
+            "mean": 25.333333333333332,
+            "p50": 25,
+            "p95": 27
+          },
+          "heap": 630117643,
+          "actors": 0,
+          "startPrograms": 141,
+          "attributes": 1659,
+          "attributesSize": 208757118,
+          "geometries": 406,
+          "indexAttributes": 377,
+          "indexAttributesSize": 42458760,
+          "indirectStorageAttributes": 0,
+          "indirectStorageAttributesSize": 0,
+          "programs": 141,
+          "programsSize": 3317166,
+          "readbackBuffers": 0,
+          "readbackBuffersSize": 0,
+          "renderTargets": 33,
+          "storageAttributes": 1,
+          "storageAttributesSize": 11943936,
+          "textures": 185,
+          "texturesSize": 819530003,
+          "uniformBuffers": 2037,
+          "uniformBuffersSize": 1735408,
+          "total": 1087742391
+        },
+        "house": {
+          "cpu": {
+            "n": 120,
+            "mean": 3.3425000000124174,
+            "p50": 3.399999998509884,
+            "p95": 4.300000000745058
+          },
+          "raf": {
+            "n": 120,
+            "mean": 16.700833333333353,
+            "p50": 16.700000000000728,
+            "p95": 16.899999999997817
+          },
+          "gpu": {
+            "n": 38,
+            "mean": 5.277372631578946,
+            "p50": 4.6530559999999985,
+            "p95": 6.5535999999999985
+          },
+          "submitToFence": null,
+          "tris": {
+            "n": 120,
+            "mean": 2796150.625,
+            "p50": 2109296,
+            "p95": 4485810
+          },
+          "calls": {
+            "n": 120,
+            "mean": 25.333333333333332,
+            "p50": 25,
+            "p95": 27
+          },
+          "heap": 626793301,
+          "actors": 0,
+          "startPrograms": 141,
+          "attributes": 1659,
+          "attributesSize": 208757118,
+          "geometries": 406,
+          "indexAttributes": 377,
+          "indexAttributesSize": 42458760,
+          "indirectStorageAttributes": 0,
+          "indirectStorageAttributesSize": 0,
+          "programs": 141,
+          "programsSize": 3317166,
+          "readbackBuffers": 0,
+          "readbackBuffersSize": 0,
+          "renderTargets": 33,
+          "storageAttributes": 1,
+          "storageAttributesSize": 11943936,
+          "textures": 185,
+          "texturesSize": 819530003,
+          "uniformBuffers": 2057,
+          "uniformBuffersSize": 1776352,
+          "total": 1087783335
+        },
+        "horde": {
+          "cpu": {
+            "n": 120,
+            "mean": 8.085833333184322,
+            "p50": 8.100000001490116,
+            "p95": 10.699999999254942
+          },
+          "raf": {
+            "n": 120,
+            "mean": 16.69916666666665,
+            "p50": 16.700000000000728,
+            "p95": 16.799999999999272
+          },
+          "gpu": {
+            "n": 38,
+            "mean": 10.653049263157891,
+            "p50": 11.927551999999999,
+            "p95": 13.500415999999998
+          },
+          "submitToFence": null,
+          "tris": {
+            "n": 120,
+            "mean": 8342365.733333333,
+            "p50": 5911801,
+            "p95": 12180008
+          },
+          "calls": {
+            "n": 120,
+            "mean": 25.333333333333332,
+            "p50": 25,
+            "p95": 27
+          },
+          "heap": 645558501,
+          "actors": 36,
+          "startPrograms": 141,
+          "attributes": 1659,
+          "attributesSize": 208757118,
+          "geometries": 406,
+          "indexAttributes": 377,
+          "indexAttributesSize": 42458760,
+          "indirectStorageAttributes": 0,
+          "indirectStorageAttributesSize": 0,
+          "programs": 141,
+          "programsSize": 3317166,
+          "readbackBuffers": 0,
+          "readbackBuffersSize": 0,
+          "renderTargets": 33,
+          "storageAttributes": 1,
+          "storageAttributesSize": 11943936,
+          "textures": 185,
+          "texturesSize": 819530003,
+          "uniformBuffers": 2507,
+          "uniformBuffersSize": 1953952,
+          "total": 1087960935
+        },
+        "lake": {
+          "cpu": {
+            "n": 120,
+            "mean": 2.934166666958481,
+            "p50": 3.099999997764826,
+            "p95": 3.899999998509884
+          },
+          "raf": {
+            "n": 120,
+            "mean": 16.7,
+            "p50": 16.700000000000728,
+            "p95": 16.80000000000291
+          },
+          "gpu": {
+            "n": 38,
+            "mean": 4.027014736842104,
+            "p50": 4.128768,
+            "p95": 5.373951999999999
+          },
+          "submitToFence": null,
+          "tris": {
+            "n": 120,
+            "mean": 2436293.216666667,
+            "p50": 1930111,
+            "p95": 3876353
+          },
+          "calls": {
+            "n": 120,
+            "mean": 25.333333333333332,
+            "p50": 25,
+            "p95": 27
+          },
+          "heap": 664426989,
+          "actors": 0,
+          "startPrograms": 141,
+          "attributes": 1659,
+          "attributesSize": 208757118,
+          "geometries": 406,
+          "indexAttributes": 377,
+          "indexAttributesSize": 42458760,
+          "indirectStorageAttributes": 0,
+          "indirectStorageAttributesSize": 0,
+          "programs": 141,
+          "programsSize": 3317166,
+          "readbackBuffers": 0,
+          "readbackBuffersSize": 0,
+          "renderTargets": 33,
+          "storageAttributes": 1,
+          "storageAttributesSize": 11943936,
+          "textures": 185,
+          "texturesSize": 819530003,
+          "uniformBuffers": 2511,
+          "uniformBuffersSize": 1955808,
+          "total": 1087962791
+        }
+      }
+    },
+    "trim": {
+      "startup": {
+        "api": "webgpu",
+        "device": [
+          "amd",
+          "rdna-3"
+        ],
+        "warm": {
+          "ms": 9116,
+          "programs": 141,
+          "prepareMs": 9052,
+          "replayMs": 51,
+          "latePrograms": 0
+        },
+        "quality": 2,
+        "look": "neon",
+        "boxes": 4225,
+        "walk": 26364,
+        "ads": 17,
+        "browser": "158.0.8127.108",
+        "width": 1280,
+        "height": 720,
+        "ready": 15555,
+        "bytes": 34771892,
+        "errors": []
+      },
+      "views": {
+        "pond": {
+          "cpu": {
+            "n": 120,
+            "mean": 5.888333333283663,
+            "p50": 5.5,
+            "p95": 7.899999998509884
+          },
+          "raf": {
+            "n": 120,
+            "mean": 16.701666666666657,
+            "p50": 16.700000000000728,
+            "p95": 16.799999999999272
+          },
+          "gpu": {
+            "n": 38,
+            "mean": 10.018384842105261,
+            "p50": 8.192,
+            "p95": 12.517375999999997
+          },
+          "submitToFence": null,
+          "tris": {
+            "n": 120,
+            "mean": 6427759.091666667,
+            "p50": 4345321,
+            "p95": 9488705
+          },
+          "calls": {
+            "n": 120,
+            "mean": 25.333333333333332,
+            "p50": 25,
+            "p95": 27
+          },
+          "heap": 622101110,
+          "actors": 0,
+          "startPrograms": 141,
+          "attributes": 1823,
+          "attributesSize": 208878862,
+          "geometries": 447,
+          "indexAttributes": 418,
+          "indexAttributesSize": 42458760,
+          "indirectStorageAttributes": 0,
+          "indirectStorageAttributesSize": 0,
+          "programs": 141,
+          "programsSize": 3317166,
+          "readbackBuffers": 0,
+          "readbackBuffersSize": 0,
+          "renderTargets": 32,
+          "storageAttributes": 1,
+          "storageAttributesSize": 11943936,
+          "textures": 184,
+          "texturesSize": 817957139,
+          "uniformBuffers": 1972,
+          "uniformBuffersSize": 1731200,
+          "total": 1086287063
+        },
+        "river": {
+          "cpu": {
+            "n": 120,
+            "mean": 5.030833333606521,
+            "p50": 4.5,
+            "p95": 6.800000000745058
+          },
+          "raf": {
+            "n": 120,
+            "mean": 16.7,
+            "p50": 16.700000000000728,
+            "p95": 16.799999999999272
+          },
+          "gpu": {
+            "n": 38,
+            "mean": 8.943939368421052,
+            "p50": 10.223615999999998,
+            "p95": 11.272191999999999
+          },
+          "submitToFence": null,
+          "tris": {
+            "n": 120,
+            "mean": 4167990,
+            "p50": 2710344,
+            "p95": 6496610
+          },
+          "calls": {
+            "n": 120,
+            "mean": 25.333333333333332,
+            "p50": 25,
+            "p95": 27
+          },
+          "heap": 634586133,
+          "actors": 0,
+          "startPrograms": 141,
+          "attributes": 1823,
+          "attributesSize": 208878862,
+          "geometries": 447,
+          "indexAttributes": 418,
+          "indexAttributesSize": 42458760,
+          "indirectStorageAttributes": 0,
+          "indirectStorageAttributesSize": 0,
+          "programs": 141,
+          "programsSize": 3317166,
+          "readbackBuffers": 0,
+          "readbackBuffersSize": 0,
+          "renderTargets": 33,
+          "storageAttributes": 1,
+          "storageAttributesSize": 11943936,
+          "textures": 185,
+          "texturesSize": 819530003,
+          "uniformBuffers": 2167,
+          "uniformBuffersSize": 1766368,
+          "total": 1087895095
+        },
+        "house": {
+          "cpu": {
+            "n": 120,
+            "mean": 3.6833333333643776,
+            "p50": 3.699999999254942,
+            "p95": 4.800000000745058
+          },
+          "raf": {
+            "n": 120,
+            "mean": 16.7,
+            "p50": 16.700000000000728,
+            "p95": 16.799999999999272
+          },
+          "gpu": {
+            "n": 38,
+            "mean": 5.161822315789472,
+            "p50": 4.58752,
+            "p95": 6.422527999999999
+          },
+          "submitToFence": null,
+          "tris": {
+            "n": 120,
+            "mean": 2278511.675,
+            "p50": 1592540,
+            "p95": 3717868
+          },
+          "calls": {
+            "n": 120,
+            "mean": 25.333333333333332,
+            "p50": 25,
+            "p95": 27
+          },
+          "heap": 637179099,
+          "actors": 0,
+          "startPrograms": 141,
+          "attributes": 1823,
+          "attributesSize": 208878862,
+          "geometries": 447,
+          "indexAttributes": 418,
+          "indexAttributesSize": 42458760,
+          "indirectStorageAttributes": 0,
+          "indirectStorageAttributesSize": 0,
+          "programs": 141,
+          "programsSize": 3317166,
+          "readbackBuffers": 0,
+          "readbackBuffersSize": 0,
+          "renderTargets": 33,
+          "storageAttributes": 1,
+          "storageAttributesSize": 11943936,
+          "textures": 185,
+          "texturesSize": 819530003,
+          "uniformBuffers": 2197,
+          "uniformBuffersSize": 1813216,
+          "total": 1087941943
+        },
+        "horde": {
+          "cpu": {
+            "n": 120,
+            "mean": 8.439166666722546,
+            "p50": 9,
+            "p95": 11.199999999254942
+          },
+          "raf": {
+            "n": 120,
+            "mean": 16.700833333333353,
+            "p50": 16.700000000000728,
+            "p95": 16.80000000000291
+          },
+          "gpu": {
+            "n": 38,
+            "mean": 10.51162947368421,
+            "p50": 11.927551999999999,
+            "p95": 13.041663999999999
+          },
+          "submitToFence": null,
+          "tris": {
+            "n": 120,
+            "mean": 7891798.2,
+            "p50": 5417132,
+            "p95": 11524595
+          },
+          "calls": {
+            "n": 120,
+            "mean": 25.333333333333332,
+            "p50": 25,
+            "p95": 27
+          },
+          "heap": 659294511,
+          "actors": 36,
+          "startPrograms": 141,
+          "attributes": 1823,
+          "attributesSize": 208878862,
+          "geometries": 447,
+          "indexAttributes": 418,
+          "indexAttributesSize": 42458760,
+          "indirectStorageAttributes": 0,
+          "indirectStorageAttributesSize": 0,
+          "programs": 141,
+          "programsSize": 3317166,
+          "readbackBuffers": 0,
+          "readbackBuffersSize": 0,
+          "renderTargets": 33,
+          "storageAttributes": 1,
+          "storageAttributesSize": 11943936,
+          "textures": 185,
+          "texturesSize": 819530003,
+          "uniformBuffers": 2707,
+          "uniformBuffersSize": 2014496,
+          "total": 1088143223
+        },
+        "lake": {
+          "cpu": {
+            "n": 120,
+            "mean": 3.2658333335071803,
+            "p50": 3.300000000745058,
+            "p95": 4.200000002980232
+          },
+          "raf": {
+            "n": 120,
+            "mean": 16.700833333333353,
+            "p50": 16.700000000000728,
+            "p95": 16.900000000001455
+          },
+          "gpu": {
+            "n": 38,
+            "mean": 3.966652631578946,
+            "p50": 3.407871999999999,
+            "p95": 4.980735999999999
+          },
+          "submitToFence": null,
+          "tris": {
+            "n": 120,
+            "mean": 2072920.3833333333,
+            "p50": 1499241,
+            "p95": 3333737
+          },
+          "calls": {
+            "n": 120,
+            "mean": 25.333333333333332,
+            "p50": 25,
+            "p95": 27
+          },
+          "heap": 658395583,
+          "actors": 0,
+          "startPrograms": 141,
+          "attributes": 1823,
+          "attributesSize": 208878862,
+          "geometries": 447,
+          "indexAttributes": 418,
+          "indexAttributesSize": 42458760,
+          "indirectStorageAttributes": 0,
+          "indirectStorageAttributesSize": 0,
+          "programs": 141,
+          "programsSize": 3317166,
+          "readbackBuffers": 0,
+          "readbackBuffersSize": 0,
+          "renderTargets": 33,
+          "storageAttributes": 1,
+          "storageAttributesSize": 11943936,
+          "textures": 185,
+          "texturesSize": 819530003,
+          "uniformBuffers": 2716,
+          "uniformBuffersSize": 2018144,
+          "total": 1088146871
+        }
+      }
+    },
+    "checks": {
+      "errors": [],
+      "tests": {
+        "sakura-water-river": true,
+        "sakura-water-pond": true,
+        "sakura-water-lake": true,
+        "oneMaterial": true,
+        "depth": true,
+        "district": true,
+        "noDeepSpawns": true,
+        "connected": true,
+        "spawns": true,
+        "grappleSightlines": true,
+        "grappleReel": true,
+        "bankStop": true,
+        "return": true,
+        "wetBefore": true,
+        "cryo": true,
+        "thaw": true,
+        "weather": true,
+        "warmPrograms": true
+      },
+      "ready": 141,
+      "end": 141,
+      "areas": {
+        "sakura-water-river": {
+          "min": 0.023000000044703484,
+          "max": 0.9650959968566895,
+          "triangles": 3968,
+          "area": 468.38034439086914,
+          "bad": 0
+        },
+        "sakura-water-pond": {
+          "min": 0.015340393409132957,
+          "max": 1.2799999713897705,
+          "triangles": 1232,
+          "area": 185.12770973842362,
+          "bad": 0
+        },
+        "sakura-water-lake": {
+          "min": 0.05999999865889549,
+          "max": 8,
+          "triangles": 2286,
+          "area": 4591.654108067973,
+          "bad": 0
+        }
+      },
+      "wetTransition": [
+        [
+          0.6196251888281605,
+          0.9897792297828539,
+          0.49195972592857096
+        ],
+        [
+          0.6788123215066648,
+          0.010116306073315094,
+          0.12678854351617547
+        ],
+        [
+          0.013353429677310576,
+          0.00010339643982168008,
+          0.035503800060895756
+        ]
+      ],
+      "stop": [
+        -11.08833513654992,
+        238.75530674708486
+      ],
+      "grapple": 215,
+      "unsafe": 0,
+      "walk": 2273,
+      "spawned": 397,
+      "boss": 22,
+      "spawnFailures": 0,
+      "route": 242,
+      "pairs": 58564,
+      "unreach": 0,
+      "dist": 164.7,
+      "deepSpawns": 0
+    },
+    "performanceSmoke": {
+      "api": "webgpu",
+      "device": [
+        "amd",
+        "rdna-3"
+      ],
+      "warm": {
+        "ms": 8512,
+        "programs": 140,
+        "prepareMs": 8457,
+        "replayMs": 43,
+        "latePrograms": 0
+      },
+      "quality": 1,
+      "look": "neon",
+      "boxes": 4225,
+      "walk": 26364,
+      "ads": 17,
+      "browser": "158.0.8127.108",
+      "width": 1280,
+      "height": 720,
+      "ready": 14712,
+      "bytes": 34771665,
+      "errors": []
+    },
+    "finalSmoke": {
+      "api": "webgpu",
+      "device": [
+        "amd",
+        "rdna-3"
+      ],
+      "warm": {
+        "ms": 9577,
+        "programs": 141,
+        "prepareMs": 9507,
+        "replayMs": 56,
+        "latePrograms": 0
+      },
+      "quality": 2,
+      "look": "neon",
+      "boxes": 4225,
+      "walk": 26364,
+      "ads": 17,
+      "browser": "158.0.8127.108",
+      "width": 1280,
+      "height": 720,
+      "ready": 16087,
+      "bytes": 34771271,
+      "errors": []
+    },
+    "ultraSmoke": {
+      "api": "webgpu",
+      "device": [
+        "amd",
+        "rdna-3"
+      ],
+      "warm": {
+        "ms": 10157,
+        "programs": 195,
+        "prepareMs": 10081,
+        "replayMs": 59,
+        "latePrograms": 0
+      },
+      "quality": 3,
+      "look": "neon",
+      "boxes": 4038,
+      "walk": 26364,
+      "ads": 17,
+      "browser": "158.0.8127.108",
+      "width": 1280,
+      "height": 720,
+      "ready": 16640,
+      "bytes": 34770838,
+      "errors": []
+    },
+    "regressionWaves": {
+      "ok": true,
+      "steps": 26820,
+      "seconds": 447,
+      "cleared": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "types": [
+        "walker",
+        "brute",
+        "runner",
+        "boss"
+      ],
+      "landed": true,
+      "damage": true,
+      "kills": 137,
+      "peak": 13,
+      "score": 49329,
+      "remainingHP": 100
+    }
+  },
+  "WebGL2": {
+    "base": {
+      "startup": {
+        "api": "webgl2",
+        "device": "ANGLE (AMD, AMD Radeon RX 7900 GRE (0x0000744C) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "warm": {
+          "ms": 17697,
+          "programs": 112,
+          "prepareMs": 16736,
+          "replayMs": 253,
+          "latePrograms": 0
+        },
+        "quality": 2,
+        "look": "neon",
+        "boxes": 3849,
+        "walk": 24130,
+        "ads": 17,
+        "browser": "158.0.8127.108",
+        "width": 1280,
+        "height": 720,
+        "ready": 23253,
+        "bytes": 34724941,
+        "errors": []
+      },
+      "views": {
+        "pond": {
+          "cpu": {
+            "n": 120,
+            "mean": 7.875833333469927,
+            "p50": 7.600000001490116,
+            "p95": 10.5
+          },
+          "raf": {
+            "n": 120,
+            "mean": 18.64916666666665,
+            "p50": 16.700000000000728,
+            "p95": 16.799999999999272
+          },
+          "gpu": {
+            "n": 40,
+            "mean": 16.11439625,
+            "p50": 13.16635,
+            "p95": 20.52516
+          },
+          "submitToFence": null,
+          "tris": {
+            "n": 120,
+            "mean": 5938515.683333334,
+            "p50": 4198675,
+            "p95": 8702083
+          },
+          "calls": {
+            "n": 120,
+            "mean": 25.333333333333332,
+            "p50": 25,
+            "p95": 27
+          },
+          "heap": 604851783,
+          "actors": 0,
+          "startPrograms": 112,
+          "attributes": 1634,
+          "attributesSize": 214027750,
+          "geometries": 398,
+          "indexAttributes": 369,
+          "indexAttributesSize": 29480076,
+          "indirectStorageAttributes": 0,
+          "indirectStorageAttributesSize": 0,
+          "programs": 112,
+          "programsSize": 2310617,
+          "readbackBuffers": 0,
+          "readbackBuffersSize": 0,
+          "renderTargets": 32,
+          "storageAttributes": 0,
+          "storageAttributesSize": 0,
+          "textures": 181,
+          "texturesSize": 816667641,
+          "uniformBuffers": 1875,
+          "uniformBuffersSize": 1915312,
+          "total": 1064401396
+        },
+        "river": {
+          "cpu": {
+            "n": 120,
+            "mean": 6.2550000000124175,
+            "p50": 6.199999999254942,
+            "p95": 8.400000002235174
+          },
+          "raf": {
+            "n": 120,
+            "mean": 18.092499999999987,
+            "p50": 16.700000000000728,
+            "p95": 16.80000000000291
+          },
+          "gpu": {
+            "n": 40,
+            "mean": 14.210753,
+            "p50": 12.58098,
+            "p95": 19.63574
+          },
+          "submitToFence": null,
+          "tris": {
+            "n": 120,
+            "mean": 3909303.9916666667,
+            "p50": 2727360,
+            "p95": 5998653
+          },
+          "calls": {
+            "n": 120,
+            "mean": 25.333333333333332,
+            "p50": 25,
+            "p95": 27
+          },
+          "heap": 612580086,
+          "actors": 0,
+          "startPrograms": 112,
+          "attributes": 1634,
+          "attributesSize": 214027750,
+          "geometries": 398,
+          "indexAttributes": 369,
+          "indexAttributesSize": 29480076,
+          "indirectStorageAttributes": 0,
+          "indirectStorageAttributesSize": 0,
+          "programs": 112,
+          "programsSize": 2310617,
+          "readbackBuffers": 0,
+          "readbackBuffersSize": 0,
+          "renderTargets": 33,
+          "storageAttributes": 0,
+          "storageAttributesSize": 0,
+          "textures": 182,
+          "texturesSize": 818240505,
+          "uniformBuffers": 2021,
+          "uniformBuffersSize": 1951888,
+          "total": 1066010836
+        },
+        "house": {
+          "cpu": {
+            "n": 120,
+            "mean": 2.9574999997702736,
+            "p50": 3,
+            "p95": 4
+          },
+          "raf": {
+            "n": 120,
+            "mean": 17.12000000000001,
+            "p50": 16.700000000000728,
+            "p95": 16.900000000001455
+          },
+          "gpu": {
+            "n": 40,
+            "mean": 6.535170500000001,
+            "p50": 5.74639,
+            "p95": 8.8638
+          },
+          "submitToFence": null,
+          "tris": {
+            "n": 120,
+            "mean": 1954206.0166666666,
+            "p50": 1557698,
+            "p95": 3091812
+          },
+          "calls": {
+            "n": 120,
+            "mean": 25.333333333333332,
+            "p50": 25,
+            "p95": 27
+          },
+          "heap": 612912242,
+          "actors": 0,
+          "startPrograms": 112,
+          "attributes": 1634,
+          "attributesSize": 214027750,
+          "geometries": 398,
+          "indexAttributes": 369,
+          "indexAttributesSize": 29480076,
+          "indirectStorageAttributes": 0,
+          "indirectStorageAttributesSize": 0,
+          "programs": 112,
+          "programsSize": 2310617,
+          "readbackBuffers": 0,
+          "readbackBuffersSize": 0,
+          "renderTargets": 33,
+          "storageAttributes": 0,
+          "storageAttributesSize": 0,
+          "textures": 182,
+          "texturesSize": 818240505,
+          "uniformBuffers": 2032,
+          "uniformBuffersSize": 1975504,
+          "total": 1066034452
+        },
+        "horde": {
+          "cpu": {
+            "n": 120,
+            "mean": 11.652500000006208,
+            "p50": 13.899999998509884,
+            "p95": 15.700000002980232
+          },
+          "raf": {
+            "n": 120,
+            "mean": 17.11916666666669,
+            "p50": 16.69999999999709,
+            "p95": 16.80000000000291
+          },
+          "gpu": {
+            "n": 40,
+            "mean": 19.56369075,
+            "p50": 16.75852,
+            "p95": 24.95939
+          },
+          "submitToFence": null,
+          "tris": {
+            "n": 120,
+            "mean": 7431177.1,
+            "p50": 5302764,
+            "p95": 10793182
+          },
+          "calls": {
+            "n": 120,
+            "mean": 25.333333333333332,
+            "p50": 25,
+            "p95": 27
+          },
+          "heap": 641489626,
+          "actors": 36,
+          "startPrograms": 112,
+          "attributes": 1634,
+          "attributesSize": 214027750,
+          "geometries": 398,
+          "indexAttributes": 369,
+          "indexAttributesSize": 29480076,
+          "indirectStorageAttributes": 0,
+          "indirectStorageAttributesSize": 0,
+          "programs": 112,
+          "programsSize": 2310617,
+          "readbackBuffers": 0,
+          "readbackBuffersSize": 0,
+          "renderTargets": 33,
+          "storageAttributes": 0,
+          "storageAttributesSize": 0,
+          "textures": 182,
+          "texturesSize": 818240505,
+          "uniformBuffers": 2512,
+          "uniformBuffersSize": 2176208,
+          "total": 1066235156
+        }
+      }
+    },
+    "after": {
+      "startup": {
+        "api": "webgl2",
+        "device": "ANGLE (AMD, AMD Radeon RX 7900 GRE (0x0000744C) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "warm": {
+          "ms": 15792,
+          "programs": 114,
+          "prepareMs": 14866,
+          "replayMs": 267,
+          "latePrograms": 0
+        },
+        "quality": 2,
+        "look": "neon",
+        "boxes": 4225,
+        "walk": 26364,
+        "ads": 17,
+        "browser": "158.0.8127.108",
+        "width": 1280,
+        "height": 720,
+        "ready": 21890,
+        "bytes": 34771665,
+        "errors": []
+      },
+      "views": {
+        "pond": {
+          "cpu": {
+            "n": 120,
+            "mean": 8.408333333271246,
+            "p50": 7.400000002235174,
+            "p95": 12.199999999254942
+          },
+          "raf": {
+            "n": 120,
+            "mean": 18.65,
+            "p50": 16.700000000000728,
+            "p95": 16.799999999999272
+          },
+          "gpu": {
+            "n": 40,
+            "mean": 16.527651499999997,
+            "p50": 13.38687,
+            "p95": 20.56463
+          },
+          "submitToFence": null,
+          "tris": {
+            "n": 120,
+            "mean": 6658858.016666667,
+            "p50": 4629024,
+            "p95": 9929020
+          },
+          "calls": {
+            "n": 120,
+            "mean": 25.333333333333332,
+            "p50": 25,
+            "p95": 27
+          },
+          "heap": 586891229,
+          "actors": 0,
+          "startPrograms": 114,
+          "attributes": 1653,
+          "attributesSize": 207047338,
+          "geometries": 405,
+          "indexAttributes": 376,
+          "indexAttributesSize": 28696008,
+          "indirectStorageAttributes": 0,
+          "indirectStorageAttributesSize": 0,
+          "programs": 114,
+          "programsSize": 2317617,
+          "readbackBuffers": 0,
+          "readbackBuffersSize": 0,
+          "renderTargets": 32,
+          "storageAttributes": 0,
+          "storageAttributesSize": 0,
+          "textures": 182,
+          "texturesSize": 817923987,
+          "uniformBuffers": 1882,
+          "uniformBuffersSize": 1920656,
+          "total": 1057905606
+        },
+        "river": {
+          "cpu": {
+            "n": 120,
+            "mean": 6.390833333383004,
+            "p50": 6.900000002235174,
+            "p95": 8.699999999254942
+          },
+          "raf": {
+            "n": 120,
+            "mean": 18.231666666666662,
+            "p50": 16.700000000000728,
+            "p95": 16.799999999999272
+          },
+          "gpu": {
+            "n": 40,
+            "mean": 15.4330705,
+            "p50": 13.63385,
+            "p95": 20.8965
+          },
+          "submitToFence": null,
+          "tris": {
+            "n": 120,
+            "mean": 4687314.383333334,
+            "p50": 3257601,
+            "p95": 7250344
+          },
+          "calls": {
+            "n": 120,
+            "mean": 25.333333333333332,
+            "p50": 25,
+            "p95": 27
+          },
+          "heap": 598367368,
+          "actors": 0,
+          "startPrograms": 114,
+          "attributes": 1653,
+          "attributesSize": 207047338,
+          "geometries": 405,
+          "indexAttributes": 376,
+          "indexAttributesSize": 28696008,
+          "indirectStorageAttributes": 0,
+          "indirectStorageAttributesSize": 0,
+          "programs": 114,
+          "programsSize": 2317617,
+          "readbackBuffers": 0,
+          "readbackBuffersSize": 0,
+          "renderTargets": 33,
+          "storageAttributes": 0,
+          "storageAttributesSize": 0,
+          "textures": 183,
+          "texturesSize": 819496851,
+          "uniformBuffers": 2029,
+          "uniformBuffersSize": 1958016,
+          "total": 1059515830
+        },
+        "house": {
+          "cpu": {
+            "n": 120,
+            "mean": 3.547499999931703,
+            "p50": 3.5,
+            "p95": 4.600000001490116
+          },
+          "raf": {
+            "n": 120,
+            "mean": 17.397500000000004,
+            "p50": 16.700000000000728,
+            "p95": 16.80000000000291
+          },
+          "gpu": {
+            "n": 40,
+            "mean": 8.923417500000001,
+            "p50": 7.68656,
+            "p95": 11.65134
+          },
+          "submitToFence": null,
+          "tris": {
+            "n": 120,
+            "mean": 2796192.1083333334,
+            "p50": 2109344,
+            "p95": 4485852
+          },
+          "calls": {
+            "n": 120,
+            "mean": 25.333333333333332,
+            "p50": 25,
+            "p95": 27
+          },
+          "heap": 603459882,
+          "actors": 0,
+          "startPrograms": 114,
+          "attributes": 1653,
+          "attributesSize": 207047338,
+          "geometries": 405,
+          "indexAttributes": 376,
+          "indexAttributesSize": 28696008,
+          "indirectStorageAttributes": 0,
+          "indirectStorageAttributesSize": 0,
+          "programs": 114,
+          "programsSize": 2317617,
+          "readbackBuffers": 0,
+          "readbackBuffersSize": 0,
+          "renderTargets": 33,
+          "storageAttributes": 0,
+          "storageAttributesSize": 0,
+          "textures": 183,
+          "texturesSize": 819496851,
+          "uniformBuffers": 2047,
+          "uniformBuffersSize": 1985824,
+          "total": 1059543638
+        },
+        "horde": {
+          "cpu": {
+            "n": 120,
+            "mean": 11.820833333364378,
+            "p50": 11.099999997764826,
+            "p95": 16.100000001490116
+          },
+          "raf": {
+            "n": 120,
+            "mean": 17.258333333333333,
+            "p50": 16.69999999999709,
+            "p95": 16.80000000000291
+          },
+          "gpu": {
+            "n": 40,
+            "mean": 21.018559000000003,
+            "p50": 18.68466,
+            "p95": 26.97458
+          },
+          "submitToFence": null,
+          "tris": {
+            "n": 120,
+            "mean": 8342441.283333333,
+            "p50": 5893122,
+            "p95": 12199529
+          },
+          "calls": {
+            "n": 120,
+            "mean": 25.333333333333332,
+            "p50": 25,
+            "p95": 27
+          },
+          "heap": 626042346,
+          "actors": 36,
+          "startPrograms": 114,
+          "attributes": 1653,
+          "attributesSize": 207047338,
+          "geometries": 405,
+          "indexAttributes": 376,
+          "indexAttributesSize": 28696008,
+          "indirectStorageAttributes": 0,
+          "indirectStorageAttributesSize": 0,
+          "programs": 114,
+          "programsSize": 2317617,
+          "readbackBuffers": 0,
+          "readbackBuffersSize": 0,
+          "renderTargets": 33,
+          "storageAttributes": 0,
+          "storageAttributesSize": 0,
+          "textures": 183,
+          "texturesSize": 819496851,
+          "uniformBuffers": 2554,
+          "uniformBuffersSize": 2197696,
+          "total": 1059755510
+        },
+        "lake": {
+          "cpu": {
+            "n": 120,
+            "mean": 3.194166666579743,
+            "p50": 3.399999998509884,
+            "p95": 4.299999997019768
+          },
+          "raf": {
+            "n": 120,
+            "mean": 17.258333333333333,
+            "p50": 16.69999999999709,
+            "p95": 16.80000000000291
+          },
+          "gpu": {
+            "n": 40,
+            "mean": 7.430301250000001,
+            "p50": 6.46013,
+            "p95": 9.53085
+          },
+          "submitToFence": null,
+          "tris": {
+            "n": 120,
+            "mean": 2436404.4,
+            "p50": 1930227,
+            "p95": 3881492
+          },
+          "calls": {
+            "n": 120,
+            "mean": 25.333333333333332,
+            "p50": 25,
+            "p95": 27
+          },
+          "heap": 626107154,
+          "actors": 0,
+          "startPrograms": 114,
+          "attributes": 1653,
+          "attributesSize": 207047338,
+          "geometries": 405,
+          "indexAttributes": 376,
+          "indexAttributesSize": 28696008,
+          "indirectStorageAttributes": 0,
+          "indirectStorageAttributesSize": 0,
+          "programs": 114,
+          "programsSize": 2317617,
+          "readbackBuffers": 0,
+          "readbackBuffersSize": 0,
+          "renderTargets": 33,
+          "storageAttributes": 0,
+          "storageAttributesSize": 0,
+          "textures": 183,
+          "texturesSize": 819496851,
+          "uniformBuffers": 2558,
+          "uniformBuffersSize": 2200272,
+          "total": 1059758086
+        }
+      }
+    },
+    "trim": {
+      "startup": {
+        "api": "webgl2",
+        "device": "ANGLE (AMD, AMD Radeon RX 7900 GRE (0x0000744C) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "warm": {
+          "ms": 16018,
+          "programs": 114,
+          "prepareMs": 15069,
+          "replayMs": 253,
+          "latePrograms": 0
+        },
+        "quality": 2,
+        "look": "neon",
+        "boxes": 4225,
+        "walk": 26364,
+        "ads": 17,
+        "browser": "158.0.8127.108",
+        "width": 1280,
+        "height": 720,
+        "ready": 22183,
+        "bytes": 34771892,
+        "errors": []
+      },
+      "views": {
+        "pond": {
+          "cpu": {
+            "n": 120,
+            "mean": 8.61916666685914,
+            "p50": 8.900000002235174,
+            "p95": 11.600000001490116
+          },
+          "raf": {
+            "n": 120,
+            "mean": 18.65,
+            "p50": 16.700000000000728,
+            "p95": 16.80000000000291
+          },
+          "gpu": {
+            "n": 40,
+            "mean": 16.714619,
+            "p50": 13.51291,
+            "p95": 21.47304
+          },
+          "submitToFence": null,
+          "tris": {
+            "n": 120,
+            "mean": 6427783.958333333,
+            "p50": 4344165,
+            "p95": 9496014
+          },
+          "calls": {
+            "n": 120,
+            "mean": 25.333333333333332,
+            "p50": 25,
+            "p95": 27
+          },
+          "heap": 700842635,
+          "actors": 0,
+          "startPrograms": 114,
+          "attributes": 1823,
+          "attributesSize": 207511736,
+          "geometries": 447,
+          "indexAttributes": 418,
+          "indexAttributesSize": 27649008,
+          "indirectStorageAttributes": 0,
+          "indirectStorageAttributesSize": 0,
+          "programs": 114,
+          "programsSize": 2317617,
+          "readbackBuffers": 0,
+          "readbackBuffersSize": 0,
+          "renderTargets": 32,
+          "storageAttributes": 0,
+          "storageAttributesSize": 0,
+          "textures": 182,
+          "texturesSize": 817923987,
+          "uniformBuffers": 1971,
+          "uniformBuffersSize": 1963184,
+          "total": 1057365532
+        },
+        "river": {
+          "cpu": {
+            "n": 120,
+            "mean": 7.014999999913076,
+            "p50": 7.700000002980232,
+            "p95": 9.600000001490116
+          },
+          "raf": {
+            "n": 120,
+            "mean": 18.23249999999998,
+            "p50": 16.700000000000728,
+            "p95": 16.799999999999272
+          },
+          "gpu": {
+            "n": 40,
+            "mean": 15.445514500000002,
+            "p50": 12.60527,
+            "p95": 21.35441
+          },
+          "submitToFence": null,
+          "tris": {
+            "n": 120,
+            "mean": 4168041.9,
+            "p50": 2710404,
+            "p95": 6498926
+          },
+          "calls": {
+            "n": 120,
+            "mean": 25.333333333333332,
+            "p50": 25,
+            "p95": 27
+          },
+          "heap": 692188262,
+          "actors": 0,
+          "startPrograms": 114,
+          "attributes": 1823,
+          "attributesSize": 207511736,
+          "geometries": 447,
+          "indexAttributes": 418,
+          "indexAttributesSize": 27649008,
+          "indirectStorageAttributes": 0,
+          "indirectStorageAttributesSize": 0,
+          "programs": 114,
+          "programsSize": 2317617,
+          "readbackBuffers": 0,
+          "readbackBuffersSize": 0,
+          "renderTargets": 33,
+          "storageAttributes": 0,
+          "storageAttributesSize": 0,
+          "textures": 183,
+          "texturesSize": 819496851,
+          "uniformBuffers": 2166,
+          "uniformBuffersSize": 2007200,
+          "total": 1058982412
+        },
+        "house": {
+          "cpu": {
+            "n": 120,
+            "mean": 4.095833333426466,
+            "p50": 4.200000002980232,
+            "p95": 5.600000001490116
+          },
+          "raf": {
+            "n": 120,
+            "mean": 17.258333333333333,
+            "p50": 16.700000000000728,
+            "p95": 16.80000000000291
+          },
+          "gpu": {
+            "n": 40,
+            "mean": 9.0329425,
+            "p50": 7.00572,
+            "p95": 11.82204
+          },
+          "submitToFence": null,
+          "tris": {
+            "n": 120,
+            "mean": 2278557.875,
+            "p50": 1592596,
+            "p95": 3717916
+          },
+          "calls": {
+            "n": 120,
+            "mean": 25.333333333333332,
+            "p50": 25,
+            "p95": 27
+          },
+          "heap": 707229192,
+          "actors": 0,
+          "startPrograms": 114,
+          "attributes": 1823,
+          "attributesSize": 207511736,
+          "geometries": 447,
+          "indexAttributes": 418,
+          "indexAttributesSize": 27649008,
+          "indirectStorageAttributes": 0,
+          "indirectStorageAttributesSize": 0,
+          "programs": 114,
+          "programsSize": 2317617,
+          "readbackBuffers": 0,
+          "readbackBuffersSize": 0,
+          "renderTargets": 33,
+          "storageAttributes": 0,
+          "storageAttributesSize": 0,
+          "textures": 183,
+          "texturesSize": 819496851,
+          "uniformBuffers": 2194,
+          "uniformBuffersSize": 2043552,
+          "total": 1059018764
+        },
+        "horde": {
+          "cpu": {
+            "n": 120,
+            "mean": 12.551666666381061,
+            "p50": 13.600000001490116,
+            "p95": 16.900000002235174
+          },
+          "raf": {
+            "n": 120,
+            "mean": 17.11916666666669,
+            "p50": 16.69999999999709,
+            "p95": 16.80000000000291
+          },
+          "gpu": {
+            "n": 40,
+            "mean": 20.676776250000007,
+            "p50": 17.20892,
+            "p95": 26.03302
+          },
+          "submitToFence": null,
+          "tris": {
+            "n": 120,
+            "mean": 7891902.016666667,
+            "p50": 5398427,
+            "p95": 11544178
+          },
+          "calls": {
+            "n": 120,
+            "mean": 25.333333333333332,
+            "p50": 25,
+            "p95": 27
+          },
+          "heap": 590227346,
+          "actors": 36,
+          "startPrograms": 114,
+          "attributes": 1823,
+          "attributesSize": 207511736,
+          "geometries": 447,
+          "indexAttributes": 418,
+          "indexAttributesSize": 27649008,
+          "indirectStorageAttributes": 0,
+          "indirectStorageAttributesSize": 0,
+          "programs": 114,
+          "programsSize": 2317617,
+          "readbackBuffers": 0,
+          "readbackBuffersSize": 0,
+          "renderTargets": 33,
+          "storageAttributes": 0,
+          "storageAttributesSize": 0,
+          "textures": 183,
+          "texturesSize": 819496851,
+          "uniformBuffers": 2671,
+          "uniformBuffersSize": 2242880,
+          "total": 1059218092
+        },
+        "lake": {
+          "cpu": {
+            "n": 120,
+            "mean": 3.7150000000372527,
+            "p50": 3.900000002235174,
+            "p95": 5
+          },
+          "raf": {
+            "n": 120,
+            "mean": 17.259999999999977,
+            "p50": 16.69999999999709,
+            "p95": 16.80000000000291
+          },
+          "gpu": {
+            "n": 40,
+            "mean": 7.7407875000000015,
+            "p50": 6.61007,
+            "p95": 10.24556
+          },
+          "submitToFence": null,
+          "tris": {
+            "n": 120,
+            "mean": 2073009.55,
+            "p50": 1499333,
+            "p95": 3338850
+          },
+          "calls": {
+            "n": 120,
+            "mean": 25.333333333333332,
+            "p50": 25,
+            "p95": 27
+          },
+          "heap": 605078970,
+          "actors": 0,
+          "startPrograms": 114,
+          "attributes": 1823,
+          "attributesSize": 207511736,
+          "geometries": 447,
+          "indexAttributes": 418,
+          "indexAttributesSize": 27649008,
+          "indirectStorageAttributes": 0,
+          "indirectStorageAttributesSize": 0,
+          "programs": 114,
+          "programsSize": 2317617,
+          "readbackBuffers": 0,
+          "readbackBuffersSize": 0,
+          "renderTargets": 33,
+          "storageAttributes": 0,
+          "storageAttributesSize": 0,
+          "textures": 183,
+          "texturesSize": 819496851,
+          "uniformBuffers": 2680,
+          "uniformBuffersSize": 2247968,
+          "total": 1059223180
+        }
+      }
+    },
+    "checks": {
+      "errors": [],
+      "tests": {
+        "sakura-water-river": true,
+        "sakura-water-pond": true,
+        "sakura-water-lake": true,
+        "oneMaterial": true,
+        "depth": true,
+        "district": true,
+        "noDeepSpawns": true,
+        "connected": true,
+        "spawns": true,
+        "grappleSightlines": true,
+        "grappleReel": true,
+        "bankStop": true,
+        "return": true,
+        "wetBefore": true,
+        "cryo": true,
+        "thaw": true,
+        "weather": true,
+        "warmPrograms": true
+      },
+      "ready": 114,
+      "end": 114,
+      "areas": {
+        "sakura-water-river": {
+          "min": 0.023000000044703484,
+          "max": 0.9650959968566895,
+          "triangles": 3968,
+          "area": 468.38034439086914,
+          "bad": 0
+        },
+        "sakura-water-pond": {
+          "min": 0.015340393409132957,
+          "max": 1.2799999713897705,
+          "triangles": 1232,
+          "area": 185.12770973842362,
+          "bad": 0
+        },
+        "sakura-water-lake": {
+          "min": 0.05999999865889549,
+          "max": 8,
+          "triangles": 2286,
+          "area": 4591.654108067973,
+          "bad": 0
+        }
+      },
+      "wetTransition": [
+        [
+          0.6196251888281605,
+          0.9897792297828539,
+          0.49195972592857096
+        ],
+        [
+          0.6788123215066648,
+          0.010116306073315094,
+          0.12678854351617547
+        ],
+        [
+          0.013353429677310576,
+          0.00010339643982168008,
+          0.035503800060895756
+        ]
+      ],
+      "stop": [
+        -11.08833513654992,
+        238.75530674708486
+      ],
+      "grapple": 215,
+      "unsafe": 0,
+      "walk": 2273,
+      "spawned": 394,
+      "boss": 22,
+      "spawnFailures": 0,
+      "route": 242,
+      "pairs": 58564,
+      "unreach": 0,
+      "dist": 164.7,
+      "deepSpawns": 0
+    },
+    "performanceSmoke": {
+      "api": "webgl2",
+      "device": "ANGLE (AMD, AMD Radeon RX 7900 GRE (0x0000744C) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "warm": {
+        "ms": 14770,
+        "programs": 114,
+        "prepareMs": 14192,
+        "replayMs": 151,
+        "latePrograms": 0
+      },
+      "quality": 1,
+      "look": "neon",
+      "boxes": 4225,
+      "walk": 26364,
+      "ads": 17,
+      "browser": "158.0.8127.108",
+      "width": 1280,
+      "height": 720,
+      "ready": 20739,
+      "bytes": 34771665,
+      "errors": []
+    },
+    "finalSmoke": {
+      "api": "webgl2",
+      "device": "ANGLE (AMD, AMD Radeon RX 7900 GRE (0x0000744C) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "warm": {
+        "ms": 17432,
+        "programs": 114,
+        "prepareMs": 16406,
+        "replayMs": 280,
+        "latePrograms": 0
+      },
+      "quality": 2,
+      "look": "neon",
+      "boxes": 4225,
+      "walk": 26364,
+      "ads": 17,
+      "browser": "158.0.8127.108",
+      "width": 1280,
+      "height": 720,
+      "ready": 23513,
+      "bytes": 34771271,
+      "errors": []
+    },
+    "ultraSmoke": {
+      "api": "webgl2",
+      "device": "ANGLE (AMD, AMD Radeon RX 7900 GRE (0x0000744C) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "warm": {
+        "ms": 86201,
+        "programs": 194,
+        "prepareMs": 30154,
+        "replayMs": 56027,
+        "latePrograms": 0
+      },
+      "quality": 3,
+      "look": "neon",
+      "boxes": 4038,
+      "walk": 26364,
+      "ads": 17,
+      "browser": "158.0.8127.108",
+      "width": 1280,
+      "height": 720,
+      "ready": 92302,
+      "bytes": 34770838,
+      "errors": []
+    },
+    "regressionWaves": {
+      "ok": false,
+      "steps": 22800,
+      "seconds": 380,
+      "cleared": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "types": [
+        "walker",
+        "runner",
+        "brute",
+        "climber",
+        "boss"
+      ],
+      "landed": true,
+      "damage": true,
+      "kills": 97,
+      "peak": 8,
+      "score": 36375,
+      "remainingHP": 0
+    },
+    "retestWaves": {
+      "ok": true,
+      "steps": 26820,
+      "seconds": 447,
+      "cleared": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "types": [
+        "walker",
+        "runner",
+        "brute",
+        "boss",
+        "spitter"
+      ],
+      "landed": true,
+      "damage": true,
+      "kills": 110,
+      "peak": 8,
+      "score": 36127,
+      "remainingHP": 94.9688333333205
+    },
+    "controlWaves": {
+      "ok": true,
+      "steps": 27216,
+      "seconds": 453.6,
+      "cleared": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "types": [
+        "walker",
+        "runner",
+        "brute",
+        "climber",
+        "boss"
+      ],
+      "landed": true,
+      "damage": true,
+      "kills": 104,
+      "peak": 8,
+      "score": 35042,
+      "remainingHP": 38.7906666666711
+    }
+  },
+  "walks": {
+    "lake": {
+      "route": "lake",
+      "frames": 1864,
+      "metres": 349.7797053654507,
+      "mark": [
+        [
+          "vista",
+          229
+        ],
+        [
+          "deck",
+          1041
+        ]
+      ],
+      "last": [
+        1864,
+        16.558669196056638,
+        208.42,
+        0,
+        0.10433730328200086,
+        -0.06599999998913288,
+        349.7797053654507,
+        222
+      ],
+      "points": 223,
+      "programs": 141
+    },
+    "house": {
+      "route": "house",
+      "frames": 522,
+      "metres": 41.53511220882146,
+      "mark": [
+        [
+          "entry",
+          89
+        ],
+        [
+          "hearth",
+          158
+        ],
+        [
+          "pot",
+          225
+        ],
+        [
+          "room",
+          331
+        ],
+        [
+          "door",
+          444
+        ]
+      ],
+      "last": [
+        522,
+        -0.014799732366840665,
+        207.52345929592477,
+        0,
+        -3.128687618261924e-06,
+        -0.12598001837713377,
+        41.53511220882146,
+        11
+      ],
+      "points": 12,
+      "programs": 141
+    },
+    "bridge": {
+      "route": "bridge",
+      "frames": 531,
+      "metres": 67.91710517276472,
+      "mark": [
+        [
+          "river",
+          59
+        ],
+        [
+          "pond",
+          287
+        ],
+        [
+          "lamps",
+          469
+        ]
+      ],
+      "last": [
+        531,
+        -19.663160131947784,
+        198.96064658941037,
+        0,
+        -0.8747096128452283,
+        -0.2469907041789578,
+        67.91710517276472,
+        13
+      ],
+      "points": 13,
+      "programs": 141
+    }
+  },
+  "files": {
+    "base": {
+      "game.js": 1504016,
+      "gzip9": 590970
+    },
+    "after": {
+      "game.js": 1551419,
+      "gzip9": 616769
+    }
+  }
+}

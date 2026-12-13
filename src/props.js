@@ -403,23 +403,10 @@ function propShrine(g, x, z, solid) {
   for (const sx of [-2.8, -0.9, 0.9, 2.8]) propChochin(g, x + sx, 3.05, z - 3.2, 3.8, true);
   for (const sx of [-0.9, 0.9]) WORLD.lights.push({ p: [x + sx, 3.05, z - 3.2], r: 6, c: [1.15, 0.32, 0.19], shop: true });
 }
-// irregular pond at water level with a muddy rim and bank stones. Returns the rim points.
-function propPond(g, R, cx, cz, rx, rz) {
-  const N = 40, pts = [];
-  for (let i = 0; i < N; i++) { const a = i / N * TAU, k = 1 + 0.12 * Math.sin(a * 3 + 1.3) + 0.07 * Math.sin(a * 5 + 0.4); pts.push([cx + Math.cos(a) * rx * k, cz + Math.sin(a) * rz * k]); }
-  const fan = (scale, y, c, mat) => { const i0 = g.i.length, c0 = g._vert(null, cx, y, cz, 0, 1, 0, c, 0, mat), r0 = g.n;
-    for (const [px, pz] of pts) g._vert(null, cx + (px - cx) * scale, y, cz + (pz - cz) * scale, 0, 1, 0, c, 0, mat);
-    for (let i = 0; i < N; i++) g.i.push(c0, r0 + (i + 1) % N, r0 + i); g._fixWinding(i0); };
-  fan(1.1, 0.014, [0.03, 0.03, 0.025], 16);          // wet mud band
-  fan(1.0, 0.02, [0.02, 0.04, 0.045], 18);            // water
-  for (let i = 0; i < N; i += 1) { if (R() < 0.35) continue; const [px, pz] = pts[i], s = 0.25 + R() * 0.35;
-    g.blob(pT(PM.a, cx + (px - cx) * 1.05, 0.05, cz + (pz - cz) * 1.05, R() * 6), s * 1.2, s * 0.55, s, 0.3, R() * 99, [0.2, 0.2, 0.19], 0, 16, 9, 6); }
-  WORLD.ponds.push({ x: cx, z: cz, rx: rx * 0.95, rz: rz * 0.95 });
-  return pts;
-}
 function propSteppingStone(g, R, x, z) {
   g.blob(pT(PM.a, x, 0.08, z, R() * 6), 0.5, 0.16, 0.44, 0.15, R() * 99, [0.22, 0.22, 0.21], 0, 16, 10, 6);
-  WORLD.circles.push({ x, z, r: 0.42, h: 0.2 });
+  // Traversable stone treads, using the same step allowance as the bridge.
+  WORLD.boxes.push({x0:x-.36,x1:x+.36,z0:z-.32,z1:z+.32,y0:0,y1:.2,walkable:true});
 }
 // flat stone path along a polyline (flagstones with gaps)
 function propPath(g, R, pts, w, y = 0.018) {
@@ -435,7 +422,9 @@ function propPath(g, R, pts, w, y = 0.018) {
   }
 }
 function inPond(x, z) { return waterAt(x, z) > 0; }   // any water you wade through (see hazards.js)
-function inKoiPond(x, z) { for (const p of WORLD.ponds) { const dx = (x - p.x) / p.rx, dz = (z - p.z) / p.rz; if (dx * dx + dz * dz < 1) return true; } return false; }
+function inKoiPond(x,z) {
+  return z>183 && z<201 && x>-23 && x<1 && sakuraInside(SAKURA_POOL,x,z);
+}
 
 /* ---------- suburban house on its lot. face: '+z' / '-z' (the street side). Some are boarded up, some burnt out ---------- */
 const SIDING = [[0.3, 0.28, 0.24], [0.22, 0.26, 0.28], [0.3, 0.24, 0.2], [0.26, 0.26, 0.24], [0.2, 0.24, 0.2], [0.32, 0.3, 0.27]];
@@ -553,16 +542,6 @@ function propGasStation(g, x, z, solid) {
   WORLD.lights.push({ p: [x, 3.8, z], r: 12, c: [1.1, 1.4, 1.2], shop: true });
 }
 /* ---------- arched wooden footbridge over the stream ---------- */
-function propFootBridge(g, x, z, solid) {
-  const wood = [0.2, 0.12, 0.07], lac = [0.45, 0.07, 0.05];
-  const H = [0.14, 0.28, 0.38, 0.28, 0.14];
-  H.forEach((h, i) => { const zz = z - 2.5 + i + 0.5; g.box(M4.trs(PM.a, x, h / 2, zz, 0, 0, 0, 3.6, h, 1.02), wood, 0, 13); solid(x - 1.8, x + 1.8, 0, h, zz - 0.5, zz + 0.5, 'wood'); });
-  for (const s of [-1, 1]) {
-    for (let i = 0; i <= 5; i++) { const zz = z - 2.5 + i, h = (H[Math.min(i, 4)] + H[Math.max(i - 1, 0)]) / 2; g.box(M4.trs(PM.a, x + s * 1.75, h + 0.45, zz, 0, 0, 0, 0.14, 0.9, 0.14), lac, 0, 13); }
-    for (let i = 0; i < 5; i++) g.box(M4.trs(PM.a, x + s * 1.75, H[i] + 0.88, z - 2.5 + i + 0.5, 0, 0, 0, 0.1, 0.08, 1.05), lac, 0, 13);
-  }
-}
-
 /* ---------- walk-in shop interiors (local frame: a along the facade, d into the room) ---------- */
 function propShopInterior(L, type) {
   const { Bl, BlP, Sl, W, D, RH, R, light } = L;

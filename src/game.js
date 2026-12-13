@@ -544,6 +544,10 @@ const GAME = {
       const visit = new URLSearchParams(location.search).get('visit');
       if (visit === 'aurora') Object.assign(PLAYER, { x: 2, z: 132, yaw: 3.28, pitch: .239 });
       if (visit === 'petrochem') Object.assign(PLAYER, { x: 204, z: 123, yaw: -2.14, pitch: .15 });
+      if (visit === 'lake') Object.assign(PLAYER, { x: -16, z: 233.3, yaw: -2.70, pitch: .04 });
+      if (visit === 'pond') Object.assign(PLAYER, { x: -19.7, z: 198.9, yaw: -.886, pitch: -.279 });
+      if (visit === 'house') Object.assign(PLAYER, { x: 0, z: 210.6, yaw: Math.PI, pitch: .125 });
+      if (visit === 'river') Object.assign(PLAYER, { x: 0, z: 150, yaw: Math.PI, pitch: -.03 });
       if (visit === 'grove') Object.assign(PLAYER, { x: 54, z: 161.3, yaw: -1.63, pitch: .05 });
     }
     applyUpgrades(); PLAYER.hp = PLAYER.maxHp; PLAYER.lastHurt = -99; PLAYER.captor=null; PLAYER.fling = false; PLAYER.peakY = 0; HOOK.state = 'idle'; HOOK.cd = 0;
@@ -586,13 +590,19 @@ const GAME = {
     type = mutType(zMix(type,w));
     // pick a spawn out of sight but not far off (18-44 m of walking), so a wave is on top of the player quickly
     const s = navSpawnPoint(18, 44);
-    const z = spawnZombie(type, s[0] + rand(-0.4, 0.4), s[1] + rand(-0.4, 0.4), w);
+    const spawnOffset = (kind,r) => {
+      const x=s[0]+rand(-r,r), z=s[1]+rand(-r,r);
+      // Members of one pack can straddle a cell edge at the waterline.
+      if (z>225 && (!navOpen(x,z) || sakuraInside(SAKURA_DEEP,x,z))) return spawnZombie(kind,s[0],s[1],w);
+      return spawnZombie(kind,x,z,w);
+    };
+    const z = spawnOffset(type,.4);
     if (Math.random() < pElite) makeElite(z);
     mutSpawned(z);
     // from wave 6, runners sometimes come as a pack from the same spot
     if (type === 'runner' && w >= 6 && this.toSpawn > 2 && Math.random() < Math.min(0.35, 0.1 + (w - 6) * 0.03)) {
       const extra = Math.min(this.toSpawn - 1, w >= 14 ? 3 : 2);
-      for (let k = 0; k < extra; k++) { const pack=spawnZombie('runner', s[0] + rand(-1.2, 1.2), s[1] + rand(-1.2, 1.2), w);
+      for (let k = 0; k < extra; k++) { const pack=spawnOffset('runner',1.2);
         pack.flank=k%2?z.side:-z.side; pack.lane=pack.flank*.9; mutSpawned(pack); this.toSpawn--; }
     }
   },
@@ -623,9 +633,10 @@ const GAME = {
   },
   spawnBoss() {
     this.bossCount++;
-    // drop in front of the player, inside the plaza
+    // A point aimed across the lake can be deep inside blocked water.
+    // Use the local spawn ring when the projected position is unreachable.
     camBasis(); let [x, z] = navNearestPoint(PLAYER.x + _cf[0] * 18, PLAYER.z + _cf[2] * 18);
-    if (Math.hypot(x - PLAYER.x, z - PLAYER.z) < 8) [x, z] = navSpawnPoint(10, 24);
+    if (Math.hypot(x - PLAYER.x, z - PLAYER.z) < 8 || (PLAYER.z>210 && navDistAt(x,z)>45)) [x, z] = navSpawnPoint(10, 24);
     this.boss = spawnZombie('boss', x, z, this.wave);
     this.showBanner('THE WARDEN', 'AIM FOR THE GLOWING CORE', '#ff3df0');
     document.getElementById('bossbar').hidden = false;
@@ -942,7 +953,8 @@ function updatePlayer(dt) {
   P.x = clamp(P.x, WORLD_BOUNDS.x0, WORLD_BOUNDS.x1); P.z = clamp(P.z, WORLD_BOUNDS.z0, WORLD_BOUNDS.z1);
   if (P.x > 226.5) clampPortEdge(P);
   if (P.z < -140) P.x = clamp(P.x, -59.5, 59.5);
-  if (P.z > 165.5) P.x = clamp(P.x, -31, 31);   // the grove's treeline
+  if (P.z >= 226) P.x = clamp(P.x, -60, 60);    // lake and return trail
+  else if (P.z > 165.5) P.x = clamp(P.x, -31, 31);   // the grove's treeline
   else if (P.x < -58 && P.z <= 151) P.x = Math.max(P.x, -139.5);
   else if (P.z > 75.5 && !(P.x > 50 && P.z > 110.3 && P.z < 121.7)) {   // the suburbs' woods; east of them, the refinery road and the plant inside its fence
     if (P.x > 104) { P.x = Math.max(P.x, 108.4); P.z = Math.min(P.z, 143.6); } else P.x = clamp(P.x, -59, 59);
@@ -1228,6 +1240,7 @@ async function boot() {
 }
 /* ---------------- capture / debug API (used to render ad assets) ---------------- */
 window.NQ = {
+  sakura: {shore:SAKURA_SHORE, deep:SAKURA_DEEP, trail:SAKURA_TRAIL, links:SAKURA_LINKS, crosses:sakuraCrosses, inside:sakuraInside, limit:sakuraLimit, water:SAKURA_WATER, map:MINI},
   FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT,
   DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },
