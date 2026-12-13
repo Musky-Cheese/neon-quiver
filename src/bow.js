@@ -74,44 +74,141 @@ function updateBow(dt, input) {
 // ---- viewmodel rendering -------------------------------------------------
 const _bc = M4.create(), _bm = M4.create(), _lm = M4.create();
 function vm(mesh, local, col, emit, skin) { const m = poolM(); M4.mul(m, _bm, local); drawItem(mesh, m, col, emit, 0, VM_ITEMS, skin); return m; }
-const GAUNT_DARK = [0.075, 0.08, 0.095], GAUNT_PLATE = [0.2, 0.21, 0.24];
+const GAUNT_DARK = [.038,.044,.058], GAUNT_PLATE = [.27,.327,.392];
 function vmBox(x, y, z, sx, sy, sz, col, emit, rx = 0, ry = 0, rz = 0, mesh = MESH.box) { M4.trs(_lm, x, y, z, rx, ry, rz, sx, sy, sz); return vm(mesh, _lm, col, emit); }
 function vmSeg(a, b, w, t, col, emit, mesh = MESH.box, ref) { if (ref) M4.align(_lm, a[0], a[1], a[2], b[0], b[1], b[2], w, t, ref[0], ref[1], ref[2]); else M4.align(_lm, a[0], a[1], a[2], b[0], b[1], b[2], w, t, 1, 0, 0); return vm(mesh, _lm, col, emit); }
 
-function drawArrowModel(nock, dir, type, up, alpha = 1, emitBoost = 1) {
-  const A = ARROWS[type];
-  const tip = [nock[0] + dir[0] * ARROW_LEN, nock[1] + dir[1] * ARROW_LEN, nock[2] + dir[2] * ARROW_LEN];
-  const shaftCol = [0.13, 0.13, 0.16];
-  vmSeg(nock, tip, 0.011, 0.011, shaftCol, null, MESH.metal);
-  // glowing stripe near fletching
-  const s0 = [nock[0] + dir[0] * 0.13, nock[1] + dir[1] * 0.13, nock[2] + dir[2] * 0.13], s1 = [nock[0] + dir[0] * 0.17, nock[1] + dir[1] * 0.17, nock[2] + dir[2] * 0.17];
-  vmSeg(s0, s1, 0.011, 0.011, A.color, [A.glow[0] * 0.5 * emitBoost, A.glow[1] * 0.5 * emitBoost, A.glow[2] * 0.5 * emitBoost]);
-  // fletching: 3 vanes
-  const f0 = [nock[0] + dir[0] * 0.02, nock[1] + dir[1] * 0.02, nock[2] + dir[2] * 0.02], f1 = [nock[0] + dir[0] * 0.11, nock[1] + dir[1] * 0.11, nock[2] + dir[2] * 0.11];
-  for (let i = 0; i < 3; i++) {
-    const a = i / 3 * TAU + 0.5;
-    // perpendicular basis
-    const px = up[1] * dir[2] - up[2] * dir[1], py = up[2] * dir[0] - up[0] * dir[2], pz = up[0] * dir[1] - up[1] * dir[0];
-    const ox = (up[0] * Math.cos(a) + px * Math.sin(a)) * 0.011, oy = (up[1] * Math.cos(a) + py * Math.sin(a)) * 0.011, oz = (up[2] * Math.cos(a) + pz * Math.sin(a)) * 0.011;
-    vmSeg([f0[0] + ox, f0[1] + oy, f0[2] + oz], [f1[0] + ox * 0.6, f1[1] + oy * 0.6, f1[2] + oz * 0.6], 0.002, 0.018, i === 0 ? A.color : [0.15, 0.15, 0.18], i === 0 ? [A.glow[0] * 0.25, A.glow[1] * 0.25, A.glow[2] * 0.25] : null, MESH.box, [ox, oy, oz]);
+// The tip, the charge inside the field cartridge and its inventory colour
+// use a single profile. Parts are baked once in +Y space. Only the transform
+// and the pulse change per frame and use the existing instanced draw lists.
+const KIT = {
+  coal: [.026,.032,.044], slate: [.095,.13,.17], shell: [.28,.34,.40],
+  foil: [.62,.71,.75], brass: [.64,.265,.078], ivory: [.64,.66,.59],
+};
+const KIT_IDS = [null,null,'blast','piercer','cryo',null,'splitter','shock','tracer'];
+const KIT_HEADS = [], KIT_DROPS = [];
+function kitParts() {
+  const parts = [];
+  function add(mesh, x,y,z, w,h,d, c, powered=false, rx=0,ry=0,rz=0) {
+    parts.push({mesh, m:M4.trs(M4.create(), x,y,z, rx,ry,rz, w,h,d), c, powered});
   }
-  // nock
-  vmSeg([nock[0] - dir[0] * 0.012, nock[1] - dir[1] * 0.012, nock[2] - dir[2] * 0.012], nock, 0.013, 0.013, A.color, [A.glow[0] * 0.4, A.glow[1] * 0.4, A.glow[2] * 0.4]);
-  // head
-  const hb = [tip[0] - dir[0] * 0.05, tip[1] - dir[1] * 0.05, tip[2] - dir[2] * 0.05];
-  const pul = 0.75 + 0.25 * Math.sin(BOW.swayT * 9);
-  if (type === 0) { vmSeg(hb, tip, 0.02, 0.02, [0.7, 0.75, 0.8], [0.4, 0.5, 0.6], MESH.cone); }
-  else if (type === 2) { const c0 = [hb[0] - dir[0] * 0.06, hb[1] - dir[1] * 0.06, hb[2] - dir[2] * 0.06]; vmSeg(c0, hb, 0.03, 0.03, [0.2, 0.05, 0.2], null, MESH.cyl); vmSeg([c0[0] + dir[0] * 0.025, c0[1] + dir[1] * 0.025, c0[2] + dir[2] * 0.025], [c0[0] + dir[0] * 0.04, c0[1] + dir[1] * 0.04, c0[2] + dir[2] * 0.04], 0.034, 0.034, A.color, [A.glow[0] * pul * 1.4, A.glow[1] * pul * 1.4, A.glow[2] * pul * 1.4], MESH.cyl); vmSeg(hb, tip, 0.022, 0.022, [0.5, 0.5, 0.55], null, MESH.cone); }
-  else { const h2 = [tip[0] - dir[0] * 0.1, tip[1] - dir[1] * 0.1, tip[2] - dir[2] * 0.1]; vmSeg(h2, tip, 0.016, 0.016, A.color, [A.glow[0] * pul, A.glow[1] * pul, A.glow[2] * pul], MESH.cone); vmSeg([h2[0] - dir[0] * 0.02, h2[1] - dir[1] * 0.02, h2[2] - dir[2] * 0.02], h2, 0.026, 0.026, [0.1, 0.12, 0.14], [0.2, 1.2, 1.6], MESH.cyl); }
+  return {parts, add};
+}
+function kitDraw(parts, frame, glow, list) {
+  for (const it of parts)
+    drawItem(it.mesh, M4.mul(poolM(),frame,it.m), it.c, it.powered ? glow : null, 0, list);
+}
+function chargeProfile(type) {
+  if (KIT_HEADS[type]) return KIT_HEADS[type];
+  const {parts,add} = kitParts(), {slate,coal,brass,foil,shell} = KIT, c = ARROWS[type].color;
+  const band = (y,d,h,col,on=false) => add(MESH.cyl,0,y,0,d,h,d,col,on);
+  const tip = (y,d,h,col,on=false) => add(MESH.cone,0,y,0,d,h,d,col,on);
+  if (type === AT.STD) {
+    band(-.34,.14,.30,slate); band(-.21,.18,.042,brass);
+    tip(.145,.23,.71,foil);
+  } else {
+    band(-.425,.28,.15,slate); band(-.39,.285,.048,c,true);
+    if (type === AT.BLAST) { // vented magenta drum
+      band(-.08,.31,.54,c,true);
+      for (const h of [-.30,.15]) band(h,.41,.104,shell);
+      for (let i=0; i<5; i++) {
+        const a = TAU*i/5;
+        add(MESH.metal,.169*Math.sin(a),-.08,.169*Math.cos(a),.085,.43,.065,coal,false,0,a);
+      }
+      band(.212,.247,.06,brass); tip(.365,.246,.27,foil);
+    } else if (type === AT.PIERCE) { // split rails about a fine, continuous line
+      band(-.08,.102,.62,c,true); tip(.35,.104,.30,c,true);
+      for (const s of [-1,1]) {
+        add(MESH.metal,.102*s,-.08,0,.068,.61,.139,shell);
+        add(MESH.cone,.102*s,.307,0,.097,.21,.157,foil);
+      }
+    } else if (type === AT.FROST) { // staggered bank of pale crystals
+      band(-.24,.293,.28,foil); band(-.17,.31,.09,c,true);
+      tip(.125,.24,.75,c,true);
+      for (let j=0; j<5; j++) {
+        const a=TAU*j/5;
+        add(MESH.cone,.137*Math.sin(a),.08,.137*Math.cos(a),.137,.43+.095*(j%2),.15,
+            j%2 ? c : [.34,.63,.86], j%2, .24,a);
+      }
+    } else if (type === AT.SCATTER) { // three independently capped petals
+      band(-.272,.31,.21,brass);
+      for (let j=0; j<3; j++) {
+        const a=TAU*j/3, x=.13*Math.sin(a), z=.13*Math.cos(a);
+        add(MESH.cyl,x,-.05,z,.14,.43,.14,coal);
+        add(MESH.cyl,x,.12,z,.158,.09,.158,c,true);
+        add(MESH.cone,x,.332,z,.176,.336,.176,foil,false,0,a);
+      }
+    } else if (type === AT.SHOCK) { // copper ribs and two violet prongs
+      band(-.08,.17,.54,coal);
+      for (let i=0; i<4; i++) band(-.30+i*.11,.322,.052,i%2?c:brass,i%2);
+      for (const s of [-1,1]) {
+        add(MESH.metal,s*.101,.212,0,.066,.40,.064,foil);
+        add(MESH.cone,s*.101,.44,0,.088,.12,.088,c,true);
+      }
+    } else if (type === AT.TRACER) { // optical emitter in two crossed gimbals
+      band(-.248,.21,.217,shell);
+      add(MESH.sphere,0,.005,0,.264,.285,.264,c,true);
+      add(MESH.ring,0,.005,0,.212,.45,.212,slate,false,1.18);
+      add(MESH.ring,0,.005,0,.234,.44,.234,foil,false,-1.18,1.5);
+      band(.208,.152,.177,slate); tip(.385,.176,.23,c,true);
+    }
+  }
+  return KIT_HEADS[type] = parts;
+}
+
+function drawArrowModel(nock, dir, type, up, alpha = 1, emitBoost = 1) {
+  const A = ARROWS[type], level = type ? Math.max(1,upLv(KIT_IDS[type])) : 0;
+  const at = t => [nock[0]+dir[0]*t,nock[1]+dir[1]*t,nock[2]+dir[2]*t];
+  const tip = at(ARROW_LEN), front = at(ARROW_LEN-.10);
+  const cross = norm3([up[1]*dir[2]-up[2]*dir[1],up[2]*dir[0]-up[0]*dir[2],up[0]*dir[1]-up[1]*dir[0]]);
+  const glow = A.glow.map(v=>v*(.35+.07*Math.sin(BOW.swayT*5))*emitBoost);
+  vmSeg(nock, front, .010,.010, KIT.slate,null,MESH.cyl);
+  // Three swept sails and a copper end cap. Keep the centre of the sight clear.
+  for (let i=0; i<3; i++) {
+    const a = i/3*TAU+.52;
+    const radial = up.map((v,j)=>v*Math.cos(a)+cross[j]*Math.sin(a));
+    const vane = (t,r)=>at(t).map((v,j)=>v+radial[j]*r);
+    vmSeg(vane(.013,.012),vane(.084,.010),.0018,.014,i ? KIT.shell : A.color,
+          i ? null : glow,MESH.box,radial);
+    vmSeg(vane(.08,.010),vane(.116,.005),.0018,.009,KIT.coal,null,MESH.box,radial);
+  }
+  vmSeg(at(-.010),at(.011),.015,.015,KIT.brass,null,MESH.cyl);
+  vmSeg(at(.115),at(.154),.013,.013,KIT.shell,null,MESH.cyl);
+  vmSeg(at(.151),at(.161),.014,.014,A.color,glow,MESH.cyl);
+  // Rank teeth read at the near end, even with the far end foreshortened.
+  for (let i=0; i<level; i++) {
+    const t=.172+.014*i;
+    vmSeg(at(t),at(t+.006),.014,.014,A.color,glow,MESH.cyl);
+  }
+  const frame = M4.align(poolM(),...front,...tip,.104,.104,...up);
+  kitDraw(chargeProfile(type),M4.mul(poolM(),_bm,frame),glow,VM_ITEMS);
   return tip;
 }
 
-function drawHand(pos, carrying, col, led) {
+// Four small strips advance across the inset cut into the Blender wrist
+// shell. A collection briefly sweeps its colour through the same strips.
+const KIT_PULSE = { t:-10, colour:KIT.foil };
+function gearReceipt(colour) { KIT_PULSE.t = BOW.swayT; KIT_PULSE.colour = colour; }
+function drawSleeve(a,b,w,h,led) {
+  const arm = M4.align(poolM(),...a,...b,w,h,0,0,1);
+  const frame = vm(MODEL.g_forearm,arm,GAUNT_PLATE,led,GAUNT_DARK);
+  const elapsed = BOW.swayT - KIT_PULSE.t;
+  for (let i=0;i<4;i++) {
+    const k = elapsed>=0 && elapsed<.62 ? Math.max(0,1-Math.abs(elapsed-.10*i-.09)*4) : 0;
+    const energy = clamp(4*BOW.draw-i,0,1);
+    const light = led.map((v,j)=>v*(.10+.52*energy)*(1-k)+KIT_PULSE.colour[j]*k*.68);
+    const panel = M4.trs(_lm,0,-.345+i*.036,.568,0,0,0,.273-i*.036,.016,.008);
+    drawItem(MESH.box,M4.mul(poolM(),frame,panel),KIT.slate,light,0,VM_ITEMS);
+  }
+}
+
+function drawHand(pos, carrying, led) {
   // right cyber gauntlet, fingers hooked on the string at pos; armoured forearm runs back out of view
-  const S = 0.9, g = [led[0] * 1.6, led[1] * 1.6, led[2] * 1.6];
-  M4.trs(_lm, pos[0], pos[1], pos[2], 0, 0, 0, S, S, S); vm(MODEL.g_right, _lm, GAUNT_PLATE, g, GAUNT_DARK);
-  const wrist = [pos[0] + 0.045 * S, pos[1] - 0.03 * S, pos[2] + 0.075 * S], elbow = [pos[0] + 0.24, pos[1] - 0.22, pos[2] + 0.5];
-  M4.align(_lm, wrist[0], wrist[1], wrist[2], elbow[0], elbow[1], elbow[2], 0.078, 0.072, 0, 0, 1); vm(MODEL.g_forearm, _lm, GAUNT_PLATE, [led[0] * 1.3, led[1] * 1.3, led[2] * 1.3], GAUNT_DARK);
+  const S = .92, roll = carrying ? .24 * Math.sin(BOW.t*Math.PI) : -.14*BOW.kick;
+  M4.trs(_lm,...pos,0,0,roll,S,S,S);
+  const wrist = M4.pt(_lm,.05,-.03,.075,[]);
+  vm(MODEL.g_right,_lm,GAUNT_PLATE,led,GAUNT_DARK);
+  drawSleeve(wrist,[pos[0]+.24,pos[1]-.22,pos[2]+.50],.084,.078,led);
 }
 
 function drawBowViewmodel(camM, time, player) {
@@ -142,7 +239,8 @@ function drawBowViewmodel(camM, time, player) {
   // ---- limbs
   const tips = [];
   const glowK = 0.35 + d * 0.6 + (B.state === 'release' ? Math.exp(-B.t * 20) * 1.5 : 0);
-  const limbGlow = [A.glow[0] * glowK * 0.4, A.glow[1] * glowK * 0.4, A.glow[2] * glowK * 0.4];
+  const limbGlow = A.glow.map(v=>v*glowK*.36);
+  const led = A.glow.map(v=>v*(.27+.16*d));
   for (const s of [1, -1]) {
     let p = [0, s * 0.11, 0.008]; let camP = null;
     for (let i = 0; i < 6; i++) {
@@ -152,39 +250,60 @@ function drawBowViewmodel(camM, time, player) {
       const lw = LIMB_W[i], off = lw * 0.55;
       for (const sx of [-1, 1]) {
         const pa = [p[0] + sx * off, p[1], p[2]], qa = [q[0] + sx * off, q[1], q[2]];
-        vmSeg(pa, qa, lw * 0.55, 0.022, [0.05, 0.05, 0.062], null, i < 5 ? MESH.metal : MESH.box, [0, 0, 1]);
-        if (i < 5) vmSeg([pa[0], pa[1], pa[2] + 0.0115], [qa[0], qa[1], qa[2] + 0.0115], lw * 0.14, 0.002, A.color, limbGlow, MESH.box, [0, 0, 1]);
+        vmSeg(pa,qa,lw*.59,.022,KIT.coal,null,MESH.metal,[0,0,1]);
+        if (i < 5) {
+          const inset = t=>[pa[0],lerp(pa[1],qa[1],t)-s*Math.sin(th)*.0115,lerp(pa[2],qa[2],t)+Math.cos(th)*.0115];
+          vmSeg(inset(.095),inset(.91),lw*.117,.002,A.color,limbGlow,MESH.box,[0,0,1]);
+          vmSeg(inset(-.04),inset(.05),lw*.62,.003,i===0?KIT.brass:KIT.shell,null,MESH.metal,[0,0,1]);
+        }
       }
       if (i === 4) camP = q;
       p = q;
     }
-    // cam wheel
-    vmBox(camP[0], camP[1], camP[2], 0.085, 0.02, 0.085, [0.12, 0.12, 0.15], null, 0, 0, Math.PI / 2, MESH.cyl);
-    vmBox(camP[0], camP[1], camP[2], 0.036, 0.6, 0.036, A.color, limbGlow, 0, 0, Math.PI / 2, MESH.ring);
-    vmBox(camP[0], camP[1], camP[2], 0.02, 0.026, 0.02, [0.3, 0.3, 0.35], null, 0, 0, Math.PI / 2, MESH.cyl);
+    // Openwork wheels. The spokes follow the existing limb bend.
+    for (const side of [-1,1]) {
+      vmBox(side*.006,camP[1],camP[2],.04,.080,.04,KIT.shell,null,0,0,Math.PI/2,MESH.ring);
+      vmBox(side*.010,camP[1],camP[2],.039,.022,.039,A.color,limbGlow,0,0,Math.PI/2,MESH.ring);
+    }
+    for (let j=0;j<5;j++) {
+      const a=TAU*j/5-s*bend*2;
+      vmSeg(camP,[0,camP[1]+.04*Math.sin(a),camP[2]+.04*Math.cos(a)],.006,.016,
+            j===0?KIT.brass:KIT.slate,null,MESH.metal);
+    }
+    vmBox(...camP,.022,.031,.022,KIT.brass,null,0,0,Math.PI/2,MESH.cyl);
     tips.push([camP[0], camP[1] + s * 0.005, camP[2] + 0.027]);
   }
   // ---- riser
-  const rc = [0.12, 0.12, 0.14];
+  const rc = KIT.slate;
   vmBox(0, 0.1, -0.012, 0.03, 0.12, 0.05, rc, null, -0.25, 0, 0, MESH.metal);   // upper riser (sweeps forward)
   vmBox(0, -0.1, -0.012, 0.03, 0.12, 0.05, rc, null, 0.25, 0, 0, MESH.metal);   // lower riser
   vmBox(0, 0.01, -0.03, 0.026, 0.1, 0.03, rc, null, 0, 0, 0, MESH.metal);        // spine
   vmBox(0, 0.16, 0.004, 0.04, 0.03, 0.04, [0.08, 0.08, 0.1], null, 0, 0, 0, MESH.metal); // limb pockets
   vmBox(0, -0.16, 0.004, 0.04, 0.03, 0.04, [0.08, 0.08, 0.1], null, 0, 0, 0, MESH.metal);
   vmBox(0, -0.035, 0.012, 0.04, 0.1, 0.06, [0.05, 0.05, 0.06]);                   // grip
-  vmBox(0.016, 0.1, -0.012, 0.004, 0.1, 0.02, A.color, [A.glow[0] * 0.9, A.glow[1] * 0.9, A.glow[2] * 0.9], -0.25);  // accents
-  vmBox(0.016, -0.1, -0.012, 0.004, 0.1, 0.02, A.color, [A.glow[0] * 0.9, A.glow[1] * 0.9, A.glow[2] * 0.9], 0.25);
+  for (const s of [-1,1]) {
+    vmBox(.016,s*.105,-.012,.005,.085,.010,A.color,led,-s*.25);
+    vmBox(0,s*.158,.016,.060,.033,.027,KIT.shell,null,0,0,0,MESH.metal);
+    vmBox(0,s*.158,.030,.026,.016,.004,KIT.coal);
+    for (const side of [-1,1]) {
+      vmBox(.020*side,s*.158,.030,.010,.004,.010,KIT.brass,null,Math.PI/2,0,0,MESH.cyl);
+      vmBox(.020*side,s*.158,.032,.005,.001,.005,KIT.coal,null,Math.PI/2,0,0,MESH.cyl);
+    }
+    vmBox(0,s*.158,.033,.016,.004,.002,A.color,led);
+  }
   vmBox(0.012, 0.018, -0.004, 0.012, 0.008, 0.04, [0.2, 0.2, 0.22]);            // arrow shelf
   // sight
   vmBox(-0.035, 0.07, -0.03, 0.05, 0.012, 0.012, rc, null, 0, 0, 0, MESH.metal);
-  vmBox(-0.062, 0.07, -0.03, 0.022, 0.022, 0.022, rc, null, Math.PI / 2, 0, 0, MESH.ring);
-  vmBox(-0.062, 0.07, -0.03, 0.0035, 0.0035, 0.0035, [1, 0.3, 0.5], [4, 0.6, 1.6], 0, 0, 0, MESH.sphere);
+  vmBox(-.062,.07,-.03,.022,.11,.022,KIT.shell,null,Math.PI/2,0,0,MESH.ring);
+  vmBox(-.062,.07,-.025,.020,.023,.020,KIT.brass,null,Math.PI/2,0,0,MESH.ring);
+  vmBox(-.062,.059,-.03,.0018,.022,.0018,KIT.coal);
+  vmBox(-.062,.07,-.03,.0035,.0035,.0035,A.color,led,0,0,0,MESH.sphere);
   // stabilizer
   vmSeg([0, -0.07, -0.02], [0, -0.075, -0.3], 0.012, 0.012, [0.08, 0.08, 0.09], null, MESH.cyl, [1, 0, 0]);
   vmSeg([0, -0.075, -0.3], [0, -0.076, -0.34], 0.028, 0.028, [0.12, 0.12, 0.14], A.glow.map(v => v * 0.35), MESH.cyl, [1, 0, 0]);
   // ---- left cyber gauntlet wrapped round the grip
-  M4.trs(_lm, 0, -0.035, 0.012, 0, 0, 0, 1, 1, 1); vm(MODEL.g_left, _lm, GAUNT_PLATE, A.glow.map(v => v * 1.2), GAUNT_DARK);
-  M4.align(_lm, -0.006, -0.1, 0.035, -0.16, -0.34, 0.5, 0.08, 0.074, 0, 0, 1); vm(MODEL.g_forearm, _lm, GAUNT_PLATE, A.glow.map(v => v * 1.0), GAUNT_DARK);
+  M4.trs(_lm,0,-.035,.012,0,0,0,1,1,1); vm(MODEL.g_left,_lm,GAUNT_PLATE,led,GAUNT_DARK);
+  drawSleeve([-.006,-.101,.045],[-.16,-.34,.5],.086,.08,led);
 
   // ---- arrow + right hand
   const nock = [0.014, 0.02, nockZ];
@@ -211,7 +330,12 @@ function drawBowViewmodel(camM, time, player) {
   // string (two segments from cams to nock / hand)
   const sp = (B.state === 'ready' || B.state === 'drawing' || B.state === 'letdown') ? nock : [0.012, 0.02, nockZ];
   const strCol = [0.6, 0.65, 0.7], strE = [A.glow[0] * 0.2 * (0.5 + d), A.glow[1] * 0.2 * (0.5 + d), A.glow[2] * 0.2 * (0.5 + d)];
-  vmSeg(tips[0], sp, 0.0035, 0.0035, strCol, strE); vmSeg(tips[1], sp, 0.0035, 0.0035, strCol, strE);
+  for (const tip of tips) {
+    const flutter = B.state==='release' ? .010*Math.sin(B.t*168)*Math.exp(-B.t*24) : 0;
+    const mid = [(sp[0]+tip[0])*.5+flutter,(sp[1]+tip[1])*.5,(sp[2]+tip[2])*.5];
+    vmSeg(tip,mid,.00235,.00235,strCol,strE);
+    vmSeg(mid,sp,.00235,.00235,strCol,strE);
+  }
   // cable guard
   vmSeg([tips[0][0] + 0.004, tips[0][1], tips[0][2] - 0.02], [tips[1][0] + 0.004, tips[1][1], tips[1][2] - 0.02], 0.002, 0.002, [0.25, 0.25, 0.28], null);
   if (arrowNock) {
@@ -219,7 +343,7 @@ function drawBowViewmodel(camM, time, player) {
     vmToWorld(camM, tip, B.tipWorld);
     B.hasVisibleArrow = true;
   } else B.hasVisibleArrow = false;
-  drawHand(handPos, carrying, [0.09, 0.09, 0.1], A.color);
+  drawHand(handPos,carrying,led);
   vmToWorld(camM, handPos, B.handWorld);
 }
 

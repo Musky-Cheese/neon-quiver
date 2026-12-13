@@ -8,7 +8,7 @@ module.exports=async(p,save)=>{
   transition:[64,1,-Math.PI/2]};
  const report={};
  for(const name of process.env.ONLY?.split(',')||Object.keys(points)){
-   if(process.env.ORIGINAL&&['station','nexus'].includes(name))continue;
+   if(process.env.ORIGINAL&&!process.env.KEY_TRACE&&['station','nexus'].includes(name))continue;
    const result=await p.evaluate(async({name,point})=>{
      const N=NQ,R=N.renderer,dt=1/60;
      const sync=()=>R.backend.device?R.backend.device.queue.onSubmittedWorkDone():R.backend.gl.finish();
@@ -26,6 +26,12 @@ module.exports=async(p,save)=>{
      N.GPU_PROF.acc={};let prev=await frame();
      for(let i=0;i<120;i++){
        const start=performance.now();
+       if(name==='combustion' && i%24===0)N.explode((i/24-2)*2,1,19+i%7,6);
+       if(name==='combat' && i%12===0){
+         const type=[2,3,4,6,7,8][(i/12)%6];
+         N.spawnZombie('walker',0,21,6);
+         N.PLAYER.ammo[type]=9; N.fire(type);
+       }
        if(name==='transition')N.pose({x:point[0]+i*.165,z:1,yaw:point[2]});
        else N.pose({yaw:point[2]+.118*Math.sin(i/39)});
        N.step(dt);step.push(performance.now()-start);
@@ -40,7 +46,7 @@ module.exports=async(p,save)=>{
      return {prepareMs,fps:1000/stats(raf).mean,raf:stats(raf),cpu:stats(cpu),step:stats(step),draw:stats(draw).mean,
        tris:stats(triangles).mean,gpu,heap:performance.memory?.usedJSHeapSize,
        geo:R.info.memory.geometries,textures:R.info.memory.textures,actors:N.ZOMBIES.length};
-   },{name,point:points[name]});
+   },{name,point:points[name] || [0,30,0]});
    report[name]=result;console.log(name,result.fps.toFixed(1),result.raf.p95.toFixed(1),result.cpu.mean.toFixed(2),Math.round(result.tris));
    save('perf',report);
  }

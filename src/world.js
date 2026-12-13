@@ -187,38 +187,49 @@ function updateSupplies(dt) {
     if (GAME.state !== 'playing' || PLAYER.dead) continue;
     const d = Math.hypot(s.x - PLAYER.x, s.z - PLAYER.z, PLAYER.y);
     if (s.kind === 'cache' && s.cd <= 0 && d < 1.9) {
-      supplyRefill(); s.cd = 70; AUD.pickup();
-      GAME.toast('SUPPLY CACHE  +ARROWS  +15 HP', '#ffb52e');
-      burst(s.x, 1, s.z, 36, [2.4, 1.6, 0.5], 4, 0.6, 0.08, 0, 2);
+      const before = PLAYER.hp;
+      supplyRefill(); s.cd = 70; AUD.pickup('cache');
+      const heal = Math.ceil(PLAYER.hp-before);
+      GAME.toast('SUPPLY CACHE  +ARROWS'+(heal ? '  +'+heal+' HP' : ''), '#ffb52e');
+      gearReceipt([2.4,1.6,.5]);
+      burst(s.x,1,s.z,18,[2.4,1.6,.5],2.6,.5,.055,0,2,1);
     }
   }
   const t = nearestSupply('terminal', PLAYER.x, PLAYER.z);
   GAME.nearTerminal = GAME.intermission && GAME.wave > 0 && PLAYER.y < 2.2 && t && t.d < 2.6 ? t.s : null;
 }
-// burn barrels: a bright core and flickering tongues of flame above the rim (particles do the rest)
-function drawFires(time) {
-  for (const f of nearbyWorld('fires', PLAYER.x, PLAYER.z, 48)) {
-    if (Math.abs(f.x - PLAYER.x) > 45 || Math.abs(f.z - PLAYER.z) > 45) continue;
-    const s0 = f.x * 1.7 + f.z * 3.1, lean = (WX.wind + WX.gust) * 0.25;
-    for (let i = 0; i < 5; i++) {
-      const ph = time * (7 + i * 1.3) + s0 + i * 2.1, fl = 0.55 + 0.45 * Math.sin(ph) * Math.sin(ph * 0.53 + 1.7);
-      const a = i / 5 * TAU + time * 0.6, off = i === 0 ? 0 : 0.13, h = (i === 0 ? 0.62 : 0.4) * (0.6 + 0.6 * fl), w = (i === 0 ? 0.2 : 0.11) * (0.8 + 0.3 * fl);
-      const k = 0.6 + 0.6 * fl, col = i === 0 ? [1, 0.75, 0.35] : [1, 0.42, 0.08];
-      drawItem(MESH.cone, M4.trs(poolM(), f.x + Math.cos(a) * off + lean * h * 0.5, f.y - 0.02 + h * 0.5, f.z + Math.sin(a) * off, Math.sin(ph * 0.7) * 0.18, a, Math.sin(ph * 0.9) * 0.18 - lean, w, h, w), col, i === 0 ? [5 * k, 3.4 * k, 1.1 * k] : [4.2 * k, 1.5 * k, 0.25 * k]);
-    }
-  }
-}
 function drawSupplies(time) {
   for (const s of nearbyWorld('supplies', PLAYER.x, PLAYER.z, 92)) {
     if (Math.abs(s.x - PLAYER.x) > 90 || Math.abs(s.z - PLAYER.z) > 90) continue;
     if (s.kind === 'cache') {
-      const on = s.cd <= 0, k = on ? 0.6 + 0.4 * Math.sin(time * 4 + s.x) : 0.08;
-      drawItem(MESH.sphere, M4.trs(poolM(), s.x + 0.55, 1.8, s.z - 0.3, 0, 0, 0, 0.12, 0.12, 0.12), [1, 0.6, 0.2], [3 * k, 1.8 * k, 0.4 * k]);
-      if (on) drawItem(MESH.cyl, M4.trs(poolM(), s.x, 6, s.z, 0, 0, 0, 0.06, 12, 0.06), [1, 0.7, 0.3], [1.2 * k, 0.7 * k, 0.15 * k]);
+      const on = !s.cd, k = on ? .71+.17*Math.sin(time*3+s.x) : .055;
+      const d2 = (s.x-PLAYER.x)**2 + (s.z-PLAYER.z)**2;
+      const amber = [1,.52,.103];
+      drawItem(MESH.cyl,M4.trs(poolM(),s.x+.555,1.757,s.z-.31,0,0,0,.080,.148,.080),amber,[2.4*k,1.24*k,.24*k]);
+      if (d2<324) {
+        // The existing 70-second cooldown is the sole input to this gauge.
+        const fill = on ? 5 : 5*(1-s.cd/70);
+        for (let i=0;i<5;i++) {
+          const intensity = on ? k : .025+.34*clamp(fill-i,0,1);
+          for (const side of [-1,1])
+            drawItem(MESH.box,M4.trs(poolM(),s.x+(i-2)*side*.086,.791,s.z+side*.516,0,0,0,.069,.043,.008),
+                     on ? amber : KIT.coal,[2*intensity,1.1*intensity,.20*intensity]);
+        }
+      }
+      if (on && d2>36) drawItem(MESH.cyl,M4.trs(poolM(),s.x,6,s.z,0,0,0,.054,10,.054),amber,[1.25*k,.68*k,.15*k]);
     } else {
       const on = GAME.intermission, k = on ? 0.7 + 0.3 * Math.sin(time * 5) : 0.2;
-      drawItem(MESH.ring, M4.trs(poolM(), s.x, 3.1 + Math.sin(time * 2) * 0.1, s.z, 0, time, 0, 0.7, 1, 0.7), [0.06, 0.34, 0.48], [0.18 * k, 1.35 * k, 1.92 * k]);
-      if (on) drawItem(MESH.cyl, M4.trs(poolM(), s.x, 14, s.z, 0, 0, 0, 0.085, 24, 0.085), [0.06, 0.31, 0.4], [0.1, 1.03, 1.48]);
+      const d2 = (s.x-PLAYER.x)**2 + (s.z-PLAYER.z)**2;
+      const ry=s.ry||0;
+      if (d2<324) {
+        const y=1.539+.337*Math.sin(time*1.9+s.x);
+        drawItem(MESH.box,M4.trs(poolM(),s.x+Math.sin(ry)*.455,y,s.z+Math.cos(ry)*.455,0,ry,0,.843,.009,.004),
+                 NEON.cyan,[.18*k,1.35*k,1.92*k]);
+      }
+      if (on) {
+        drawItem(MESH.ring,M4.trs(poolM(),s.x,2.86+.055*Math.sin(time*2),s.z,0,time,0,.569,.225,.569),NEON.cyan,[.18*k,1.35*k,1.92*k]);
+        if (d2>36) drawItem(MESH.cyl,M4.trs(poolM(),s.x,14,s.z,0,0,0,.067,22,.067),[.06,.31,.4],[.1,1.03,1.48]);
+      }
     }
   }
 }
@@ -239,14 +250,8 @@ function updateAmbient(dt) {
     if (Math.random() < dt * 30 * pulse * cold) emit(s[0] + rand(-0.25, 0.25), s[1] + 0.05, s[2] + rand(-0.25, 0.25), rand(-0.3, 0.3) + wx * 0.3, rand(1.3, 2.4) * (0.7 + 0.4 * pulse), rand(-0.3, 0.3), rand(2.2, 3.6), stc, -rand(0.3, 0.55), -0.35, 0.55, 0.75 * cold, 0.2);
     if (Math.random() < dt * 5 * cold) emit(s[0] + rand(-1.2, 1.2), 0.12, s[2] + rand(-1.2, 1.2), rand(-0.3, 0.3) + wx * 0.5, rand(0.05, 0.25), rand(-0.3, 0.3), rand(3, 5), stc, -rand(0.7, 1.1), -0.02, 0.4, 0.35, 0.1);   // low mist pooling round the grate
   }
-  // burn barrels: licking flame, a bright core, embers that ride the heat, the odd crackle of sparks, and smoke that leans with the wind
-  for (const f of nearbyWorld('fires', px, pz, 52)) {
-    if (Math.abs(f.x - px) > 50 || Math.abs(f.z - pz) > 50) continue;
-    if (Math.random() < dt * 48) { const hot = Math.random(); emit(f.x + rand(-0.2, 0.2), f.y - 0.05, f.z + rand(-0.2, 0.2), rand(-0.18, 0.18) + wx * 0.15, rand(1.4, 2.6), rand(-0.18, 0.18), rand(0.28, 0.55), hot < 0.3 ? [3, 2.1, 0.7] : [2.8, 0.95 + hot * 0.6, 0.12], rand(0.22, 0.42), -1.2, 1.2, -0.35); }
-    if (Math.random() < dt * 9) emit(f.x + rand(-0.15, 0.15), f.y + 0.1, f.z + rand(-0.15, 0.15), rand(-0.6, 0.6) + wx * 0.4, rand(2, 4.2), rand(-0.6, 0.6), rand(1.2, 2.4), [3.2, 1.3, 0.25], rand(0.025, 0.045), -0.6, 0.35, 0);   // embers
-    if (Math.random() < dt * 0.6) for (let k = 0; k < 8; k++) emit(f.x, f.y + 0.1, f.z, rand(-1.8, 1.8), rand(2.5, 5), rand(-1.8, 1.8), rand(0.5, 1.1), [3.5, 2, 0.6], rand(0.02, 0.035), 6, 0.2, 0);   // crackle
-    if (Math.random() < dt * 6) emit(f.x + rand(-0.1, 0.1), f.y + 0.7, f.z + rand(-0.1, 0.1), rand(-0.2, 0.2) + wx * 0.6, rand(1, 1.7), rand(-0.2, 0.2), rand(2.6, 4.4), [0.045, 0.04, 0.04], -rand(0.35, 0.5), -0.25, 0.45, 0.95, 0.5);
-  }
+  // Persistent combustion is drawn in fxCombustion. Airborne particles follow gusts.
+  for (const f of nearbyWorld('fires', px, pz, 52)) fxFireAir(f.x, f.y, f.z, 1, dt);
   // cherry blossom petals drifting down from nearby canopies
   for (const t of nearbyWorld('petals', px, pz, 48)) {
     const dx = t[0] - px, dz = t[2] - pz; if (dx * dx + dz * dz > 45 * 45) continue;
@@ -261,8 +266,16 @@ function updateAmbient(dt) {
   for (let i = 0; i < n; i++) {
     if (Math.random() > n - i) break;
     const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * 14, x = px + Math.cos(a) * r, z = pz + Math.sin(a) * r;
-    const rc = THEME.rainCol;
-    for (let k = 0; k < 2; k++) emit(x, 0.04, z, rand(-0.6, 0.6), rand(0.8, 1.6), rand(-0.6, 0.6), 0.16, [rc[0] * 0.6, rc[1] * 0.6, rc[2] * 0.6], 0.035, 9, 0, 0, 0.8);
+    const rc = THEME.rainCol, wind=WX.wind+WX.gust;
+    const y=groundAt(x,z,PLAYER.y,.045);
+    let covered=false;
+    for (const q of WORLD.indoor) if (x>q.x0 && x<q.x1 && z>q.z0 && z<q.z1 && y<q.y1) {covered=true;break;}
+    for (let k=0;k<2;k++){
+      // Consume the same random draws for sheltered surfaces.
+      const vx=rand(-.6,.6), vy=rand(.8,1.6), vz=rand(-.6,.6);
+      if (!covered) emit(x,y+.028,z,vx+wind*.36,vy,vz,.115+vy*.046,
+        [rc[0]*.61,rc[1]*.64,rc[2]*.68],k?.024:.039,10,1.7,0,.75);
+    }
   }
 }
 
@@ -304,32 +317,60 @@ function drawMinimap(hx, W, H, time) {
     if (sp.kind === 'terminal') { hx.fillStyle = GAME.intermission ? '#29e7ff' : 'rgba(41,231,255,0.45)'; hx.fillRect(x - 3.5, y - 3.5, 7, 7); }
     else { hx.fillStyle = sp.cd > 0 ? 'rgba(255,181,46,0.3)' : '#ffb52e'; hx.beginPath(); hx.moveTo(x, y - 4); hx.lineTo(x + 4, y); hx.lineTo(x, y + 4); hx.lineTo(x - 4, y); hx.fill(); }
   }
-  for (const p of PICKUPS) { const [x, y] = map(p.x, p.z); hx.fillStyle = p.kind === 'health' ? '#6dff9a' : '#ffd23a'; hx.fillRect(x - 1.5, y - 1.5, 3, 3); }
+  for (const p of PICKUPS) {
+    const [x,y] = map(p.x,p.z);
+    if (p.kind === 'health') {
+      hx.fillStyle = '#6dff9a'; hx.fillRect(x-3,y-1,6,2); hx.fillRect(x-1,y-3,2,6);
+    } else {
+      hx.fillStyle = p.at ? rgbHex(ARROWS[p.at].color) : '#ffd23a'; hx.fillRect(x-1.5,y-1.5,3,3);
+    }
+  }
   for (const z of ZOMBIES) { if (z.dead || Math.abs(z.x - PLAYER.x) > cull || Math.abs(z.z - PLAYER.z) > cull) continue; const [x, y] = map(z.x, z.z); hx.fillStyle = z.type === 'boss' ? '#ff3df0' : z.type === 'brute' ? '#ff6b3d' : '#ff3040'; const r = z.type === 'boss' ? 4.5 : z.type === 'brute' ? 3 : 2.2; hx.beginPath(); hx.arc(x, y, r, 0, TAU); hx.fill(); }
   drawObjectiveMinimap(hx, map, cx, cy, R, time);
   hx.restore();
   // player + ring
   hx.fillStyle = '#ffffff'; hx.beginPath(); hx.moveTo(cx, cy - 6); hx.lineTo(cx + 4.5, cy + 5); hx.lineTo(cx, cy + 2.5); hx.lineTo(cx - 4.5, cy + 5); hx.fill();
-  hx.strokeStyle = 'rgba(160,200,230,0.35)'; hx.lineWidth = 1.5; hx.beginPath(); hx.arc(cx, cy, R, 0, TAU); hx.stroke();
-  hx.font = '700 11px "Quiver Cn", sans-serif'; hx.textAlign = 'center'; hx.fillStyle = 'rgba(200,220,240,0.85)'; hx.fillText(districtAt(PLAYER.x, PLAYER.z).name, cx, cy + R + 14);
+  hx.save();
+  hx.strokeStyle = '#8fc5d589'; hx.lineWidth = 1.5; hx.beginPath(); hx.arc(cx,cy,R,0,TAU); hx.stroke();
+  hx.strokeStyle = '#d9eff9'; hx.lineWidth = 2; hx.beginPath();
+  for (let i=0;i<4;i++) {
+    const a = i*Math.PI/2;
+    hx.moveTo(cx+Math.cos(a)*(R+1),cy+Math.sin(a)*(R+1));
+    hx.lineTo(cx+Math.cos(a)*(R+5),cy+Math.sin(a)*(R+5));
+  }
+  hx.stroke();
+  hx.font = '600 11px "IBM Plex Mono", monospace'; hx.textAlign = 'center'; hx.textBaseline = 'middle';
+  const label = districtAt(PLAYER.x,PLAYER.z).name, width = Math.min(R*2+12, hx.measureText(label).width+14);
+  hx.fillStyle = '#081526df'; hx.fillRect(cx-width/2,cy+R+9,width,19);
+  hx.fillStyle = '#deefff'; hx.fillText(label,cx,cy+R+18.5,width-10);
   // N marker
   const nx = cx + Math.sin(PLAYER.yaw) * (R - 8), ny = cy - Math.cos(PLAYER.yaw) * (R - 8);
-  hx.fillStyle = 'rgba(255,255,255,0.7)'; hx.font = '700 10px "Quiver Cn", sans-serif'; hx.fillText('N', nx, ny + 3);
+  hx.fillStyle = '#effaff'; hx.fillText('N', nx, ny);
+  hx.restore();
 }
 // on-screen pointer to the nearest armory terminal during an intermission
 function drawObjective(hx, W, H) {
-  if (!GAME.intermission || GAME.state !== 'playing') return;
+  if (!GAME.intermission || GAME.state !== 'playing' || GAME.wave < 1) return;
   const t = nearestSupply('terminal', PLAYER.x, PLAYER.z, 0); if (!t) return;
   const cx = W / 2, cy = H / 2;
   const ang = Math.atan2(t.s.x - PLAYER.x, t.s.z - PLAYER.z), fwd = Math.atan2(-Math.sin(PLAYER.yaw), -Math.cos(PLAYER.yaw));
   let rel = ang - fwd; rel = ((rel + Math.PI) % TAU + TAU) % TAU - Math.PI;
   const R = Math.min(W, H) * 0.3, a = -rel - Math.PI / 2;
   const x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R;
-  hx.save(); hx.translate(x, y); hx.rotate(a + Math.PI / 2);
-  hx.fillStyle = '#29e7ff'; hx.shadowColor = '#29e7ff'; hx.shadowBlur = 10;
-  hx.beginPath(); hx.moveTo(0, -12); hx.lineTo(9, 6); hx.lineTo(0, 1); hx.lineTo(-9, 6); hx.fill(); hx.restore();
-  hx.font = '700 13px "Quiver Cn", sans-serif'; hx.textAlign = 'center'; hx.fillStyle = '#bff6ff';
-  hx.fillText(`ARMORY ${Math.round(t.d)} m`, x, y + 24);
-  hx.font = '700 15px "Quiver Cn", sans-serif'; hx.fillStyle = '#e9ecff';
-  hx.fillText(GAME.nearTerminal ? 'PRESS E TO OPEN THE ARMORY' : `NEXT WAVE IN ${Math.ceil(GAME.interT)}s  ·  SPEND SCRAP AT AN ARMORY TERMINAL  ·  N TO START NOW`, cx, H - 64);
+  hx.save(); hx.textAlign = 'center'; hx.textBaseline = 'middle'; hx.font = '600 13px "IBM Plex Mono", monospace';
+  if (!GAME.nearTerminal) {
+    const upper = GAME.bannerT > 0 && y < H*.39 && Math.abs(x-cx) < W*.27;
+    const py = upper ? Math.max(104,H*.15) : y;
+    hx.save(); hx.translate(x,py); hx.rotate(a+Math.PI/2);
+    hx.fillStyle = '#29e7ff'; hx.strokeStyle = '#0a2133'; hx.lineWidth = 2;
+    hx.beginPath(); hx.moveTo(0,-12); hx.lineTo(9,6); hx.lineTo(0,1); hx.lineTo(-9,6); hx.closePath(); hx.stroke(); hx.fill(); hx.restore();
+    const ly = upper ? py - 20 : py + 22;
+    hx.fillStyle = '#081625da'; hx.fillRect(x-57,ly-10,114,20);
+    hx.fillStyle = '#92ecff'; hx.fillText(`ARMORY ${Math.round(t.d)} m`, x, ly);
+  }
+  const prompt = GAME.nearTerminal ? 'E · OPEN ARMORY' : 'SPEND SCRAP AT AN ARMORY TERMINAL';
+  const w = Math.min(W*.46,hx.measureText(prompt).width+26);
+  hx.fillStyle = '#081625da'; hx.fillRect(cx-w/2,H-58,w,28);
+  hx.fillStyle = GAME.nearTerminal ? '#71f4ff' : '#d9eefe'; hx.fillText(prompt,cx,H-44,w-20);
+  hx.restore();
 }

@@ -171,17 +171,60 @@ function drawObjectives(time) {
     const a = o.a; if (!a || a.dead) return; const k = 0.7 + 0.3 * Math.sin(time * 6);
     drawItem(MESH.ring, M4.trs(poolM(), a.head[0], a.head[1] + 0.4, a.head[2], 0, time * 1.5, 0, 0.32 * a.scale, 1, 0.32 * a.scale), [1, 0.8, 0.2], [3 * k, 2.1 * k, 0.3 * k]);
   } else {
-    // the crate: olive steel with amber light strips and a blinking beacon; a canopy above it while it falls
-    const y = o.y, bl = Math.sin(time * 9) > 0 ? 1 : 0.15, f = o.prog / o.need, sw = o.landed ? 0 : Math.sin(time * 1.3) * 0.08;
-    drawItem(MESH.metal, M4.trs(poolM(), o.x, y + 0.42, o.z, sw, 0.5, 0, 1.2, 0.84, 0.9), [0.17, 0.19, 0.15]);
-    for (const s of [-1, 1]) drawItem(MESH.box, M4.trs(poolM(), o.x, y + 0.42 + s * 0.24, o.z, sw, 0.5, 0, 1.22, 0.05, 0.92), [1, 0.55, 0.15], [2.4 * (0.5 + f), 1.2 * (0.5 + f), 0.25]);
-    drawItem(MESH.sphere, M4.trs(poolM(), o.x, y + 0.92, o.z, 0, 0, 0, 0.09, 0.09, 0.09), [1, 0.4, 0.1], [4 * bl, 1.4 * bl, 0.2 * bl]);
+    // Cargo shell and canopy share one moving frame, including all rigging
+    // attachment points. The lock strip displays the existing hold progress.
+    const f = o.prog/o.need, sw = o.landed ? 0 : Math.sin(time*1.3)*.08;
+    const frame = M4.trs(poolM(),o.x,o.y+.42,o.z,sw,.50,0,1,1,1);
+    const part = (mesh,x,y,z,w,h,d,c,e,rx=0,rz=0) => drawItem(mesh,M4.mul(poolM(),frame,
+        M4.trs(poolM(),x,y,z,rx,0,rz,w,h,d)),c,e);
+    const orange = [1,.40,.068], k = .60+.40*Math.sin(time*9);
+    part(MESH.metal,0,0,0,1.2,.84,.9,[.17,.19,.15]);
+    part(MESH.metal,0,.343,0,1.226,.142,.939,KIT.slate);
+    part(MESH.box,0,.252,0,1.224,.046,.926,orange,[1.96,.81,.16]);
+    part(MESH.cyl,0,.454,0,.176,.071,.176,KIT.coal);
+    part(MESH.sphere,0,.496,0,.105,.103,.105,orange,[3*k,1.04*k,.19*k]);
+    for (const side of [-1,1]) {
+      part(MESH.metal,side*.445,.014,0,.103,.858,.969,KIT.coal);
+      part(MESH.metal,0,-.047,.464*side,.695,.27,.050,KIT.slate);
+      part(MESH.box,0,-.060,.496*side,.563,.114,.028,KIT.coal);
+      for (let i=0;i<5;i++) {
+        const signal = clamp(f*5-i,.025,1);
+        part(MESH.box,(i-2)*.101*side,-.06,.516*side,.078,.061,.014,
+             KIT.slate,[2.63*signal,1.19*signal,.20*signal]);
+      }
+      for (const face of [-1,1]) {
+        part(MESH.box,side*.445,.196,face*.487,.129,.163,.048,KIT.brass);
+        part(MESH.metal,side*.576,-.323,face*.433,.122,.185,.124,KIT.coal);
+      }
+    }
     if (!o.landed) {
-      drawItem(MESH.sphere, M4.trs(poolM(), o.x, y + 4.2, o.z, sw, time * 0.3, 0, 2.3, 0.75, 2.3), [0.55, 0.22, 0.08]);
-      for (const [cx, cz] of [[1.6, 1.6], [-1.6, 1.6], [1.6, -1.6], [-1.6, -1.6]]) drawItem(MESH.box, M4.align(poolM(), o.x + cx * 0.32, y + 0.84, o.z + cz * 0.32, o.x + cx, y + 4, o.z + cz, 0.012, 0.012), [0.6, 0.6, 0.6]);
+      // Ribbed ram-air canopy with a shadowed mouth at the leading edge.
+      // The former suspension lines ended beyond its silhouette.
+      for (let j=-4;j<=4;j++) {
+        const a=Math.abs(j), x=j*.302, h=3.87-j*j*.031;
+        const fabric = a<2||a===4 ? [.92,.254,.048] : [.93,.74,.49];
+        part(MESH.cyl,x,h,0,.447,1.39,.42,fabric,null,Math.PI/2);
+        part(MESH.cyl,x,h,.705,.266,.034,.254,KIT.coal,null,Math.PI/2);
+        part(MESH.box,x,h-.19,0,.074,.057,1.39,KIT.ivory);
+      }
+      for (const sx of [-1,1]) for (const sz of [-1,1]) {
+        const a=M4.pt(frame,.445*sx,.437,.414*sz,[]);
+        const b=M4.pt(frame,.68*sx,1.07,.462*sz,[]);
+        drawItem(MESH.box,M4.align(poolM(),...a,...b,.032,.032),KIT.brass,[.32,.135,.047]);
+        for (const j of [1,2,4]) {
+          const c=M4.pt(frame,sx*j*.302,3.68-j*j*.031,.561*sz,[]);
+          drawItem(MESH.box,M4.align(poolM(),...b,...c,.018,.018),KIT.ivory,[.16,.122,.058]);
+        }
+      }
     } else {
-      drawItem(MESH.cyl, M4.trs(poolM(), o.x, 18, o.z, 0, 0, 0, 0.08 + f * 0.15, 34, 0.08 + f * 0.15), [1, 0.55, 0.2], [1.6, 0.8 * (0.4 + f), 0.15]);
-      for (let i = 0; i < 18; i++) { const a = i / 18 * TAU; drawItem(MESH.box, M4.trs(poolM(), o.x + Math.cos(a) * 2.4, 0.05, o.z + Math.sin(a) * 2.4, 0, -a, 0, 0.7, 0.05, 0.1), [1, 0.55, 0.2], i / 18 < f ? [2.8, 1.4, 0.3] : [0.4, 0.2, 0.05]); }
+      const width=.068*smooth((Math.hypot(o.x-PLAYER.x,o.z-PLAYER.z)-4)/5);
+      if (width>.005)
+        drawItem(MESH.cyl,M4.trs(poolM(),o.x,18,o.z,0,0,0,width,34,width),orange,[1.6,.64,.15]);
+      for (let i=0;i<18;i++) {
+        const a=i/18*TAU;
+        drawItem(MESH.box,M4.trs(poolM(),o.x+Math.cos(a)*2.4,.036,o.z+Math.sin(a)*2.4,
+                 0,-a,0,.235,.028,.064),orange,i/18<f ? [1.7,.76,.19] : [.38,.16,.037]);
+      }
     }
   }
 }
@@ -197,8 +240,10 @@ function drawFieldObjectiveHUD(hx, W, H) {
     const R = Math.min(W, H) * 0.26, a = -rel - Math.PI / 2, x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R;
     hx.save(); hx.translate(x, y); hx.rotate(a + Math.PI / 2); hx.fillStyle = col; hx.shadowColor = col; hx.shadowBlur = 10;
     hx.beginPath(); hx.moveTo(0, -12); hx.lineTo(9, 6); hx.lineTo(0, 1); hx.lineTo(-9, 6); hx.fill(); hx.restore();
-    hx.font = '700 13px "Quiver Cn", sans-serif'; hx.textAlign = 'center'; hx.fillStyle = col;
-    hx.fillText(`${OBJ_NAME[o.type]} ${Math.round(d)} m`, x, y + 24);
+    hx.font = '600 12px "IBM Plex Mono", monospace'; hx.textAlign = 'center';
+    const tag = `${OBJ_NAME[o.type]} ${Math.round(d)} m`, w = hx.measureText(tag).width+12;
+    hx.fillStyle = '#081625da'; hx.fillRect(x-w/2,y+14,w,20);
+    hx.fillStyle = col; hx.fillText(tag, x, y + 24);
   }
   // status line + bar under the wave counter
   const bw = 220, by = 96;
@@ -207,7 +252,10 @@ function drawFieldObjectiveHUD(hx, W, H) {
   else if (o.type === 'nest') { f = o.hp / o.maxHp; label = 'DESTROY THE HIVE NEST'; }
   else if (o.type === 'bounty') { f = o.a ? o.a.hp / o.a.maxHp : 0; label = `BOUNTY · ${o.a ? o.a.alpha : ''} · ${Math.max(0, Math.ceil(o.limit - o.t))}s`; }
   else { f = o.prog / o.need; label = !o.landed ? 'SUPPLY DROP INBOUND' : d < 2.4 ? (o.prog > 0 ? 'CRACKING THE CRATE · KEEP HOLDING E' : 'HOLD E TO CRACK THE CRATE') : `REACH THE DROP · ${Math.max(0, Math.ceil(o.limit - o.t))}s LEFT`; }
-  hx.font = '700 13px "Quiver Cn", sans-serif'; hx.textAlign = 'center'; hx.fillStyle = col; hx.fillText(label, cx, by);
+  hx.font = '600 12px "IBM Plex Mono", monospace'; hx.textAlign = 'center';
+  const width = Math.max(bw+2,hx.measureText(label).width+16);
+  hx.fillStyle = '#081625da'; hx.fillRect(cx-width/2,by-11,width,21);
+  hx.fillStyle = col; hx.fillText(label, cx, by);
   hx.fillStyle = 'rgba(8,6,16,0.7)'; hx.fillRect(cx - bw / 2 - 1, by + 10, bw + 2, 6); hx.fillStyle = col; hx.fillRect(cx - bw / 2, by + 11, bw * clamp(f, 0, 1), 4);
   if (o.type === 'drop' && o.landed && d < 2.4) {   // a big prompt by the crosshair while you're at the crate
     hx.font = '700 16px "Quiver Cn", sans-serif'; hx.fillStyle = '#ffe2c4'; hx.fillText(o.prog > 0 ? `${Math.round(f * 100)}%` : 'HOLD  E', cx, cy + 64);

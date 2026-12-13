@@ -118,13 +118,13 @@ const AUD = {
   // a 3D source at world point p {x, y, z}: HRTF panning (front / back / above), gentle distance falloff, and
   // air absorption so far-off sounds come in muffled
   // ref: the distance (m) the falloff starts at; big sounds (blasts, the Warden) pass a larger one so they carry
-  at(p, ref = 6) {
-    const c = this.ctx; if (!c.createPanner) return this.sfx;
+  at(p, ref = 6, bus = this.sfx) {
+    const c = this.ctx; if (!c.createPanner) return bus;
     const pn = c.createPanner(); pn.panningModel = 'HRTF'; pn.distanceModel = 'inverse'; pn.refDistance = ref; pn.rolloffFactor = 0.5; pn.maxDistance = 300;
     if (pn.positionX) { pn.positionX.value = p.x; pn.positionY.value = p.y; pn.positionZ.value = p.z; } else pn.setPosition(p.x, p.y, p.z);
     const L = this.lis, d = Math.hypot(p.x - L.x, p.y - L.y, p.z - L.z);
     const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = clamp(20000 / (1 + d / 10), 1500, 20000); lp.Q.value = 0.5;
-    lp.connect(pn); pn.connect(this.sfx); return lp;
+    lp.connect(pn); pn.connect(bus); return lp;
   },
   env(g, t, a, peak, dcy, end = 0.0001) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(end, t + a + dcy); },
   out(pan, ref) {   // pan: undefined (centred), a number -1..1 (stereo), or a world position {x, y, z} (3D)
@@ -184,6 +184,11 @@ const AUD = {
     const og = c.createGain(); og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.03, t + time); const lf = c.createBiquadFilter(); lf.type = 'lowpass'; lf.frequency.value = 500;
     s.connect(f); f.connect(g); g.connect(this.sfx); o.connect(lf); lf.connect(og); og.connect(this.sfx);
     s.start(t); o.start(t);
+    this.burst('bandpass',1180,620,2.8,.089,.102,this.sfx,t,.002);
+    // The tension layer is gated by drawStop, including a cancelled draw or pause.
+    f.frequency.linearRampToValueAtTime(1410,t+time+.15);
+    g.gain.linearRampToValueAtTime(.125,t+time+.022);
+    g.gain.exponentialRampToValueAtTime(.039,t+time+.48);
     this.drawNode = { s, o, g, og };
   },
   drawStop() {
@@ -198,6 +203,11 @@ const AUD = {
     this.tone('sine', 90, 45, 0.18, 0.35);
     this.burst('highpass', 3000, 1200, 0.7, 0.25, 0.18 + power * 0.2);
     this.burst('bandpass', 900, 3000, 1.5, 0.3, 0.12);
+    // A short attack and a pair of settling harmonics above the existing low body.
+    const ring = 258 + 103*power;
+    this.burst('bandpass',2400,755,2,.043,.17,this.sfx,t,.001);
+    this.tone('sine',ring,ring*.78,.23,.108,this.sfx,t+.012,.002);
+    this.tone('sine',ring*2.04,ring*1.68,.13,.058,this.sfx,t+.018,.002);
     if (type === 2) this.tone('square', 900, 300, 0.25, 0.05);
     if (type === 3) { this.tone('sawtooth', 2400, 600, 0.2, 0.06); this.tone('sine', 1200, 3000, 0.15, 0.05); }
     if (type === 4) { this.burst('highpass', 6000, 3000, 2, 0.35, 0.1); this.tone('sine', 1900, 2400, 0.25, 0.05); }
@@ -207,12 +217,75 @@ const AUD = {
   },
   nock() { if (!this.ctx) return; const t = this.now(); this.burst('bandpass', 2500, 2500, 6, 0.05, 0.12); this.tone('square', 1800, 1700, 0.03, 0.03, this.sfx, t + 0.02); },
   quiver() { if (!this.ctx) return; this.burst('bandpass', 1800, 900, 2, 0.18, 0.08); },
-  hit(head, pan) {
-    if (!this.ctx) return; const o = this.out(pan);
-    if (!this.sample('flesh', head ? 0.57 : 0.47, o, head ? 0.92 : 1)) this.burst('lowpass', 900, 200, 1, 0.14, 0.45, o);
-    this.tone('sine', 120, 50, 0.12, 0.35, o);
-    if (head) { this.tone('sine', 1650, 1600, 0.25, 0.14, o); this.tone('sine', 2475, 2450, 0.18, 0.06, o); } },
-  thunk(pan) { if (!this.ctx) return; const o = this.out(pan); if (this.sample('thunk', 0.29, o)) return; this.burst('bandpass', 1200, 500, 3, 0.08, 0.2, o); this.tone('triangle', 300, 120, 0.06, 0.1, o); },
+  hit(head, pan, armor = false) {
+    if (!this.ctx) return;
+    const o = this.out(pan), t = this.now();
+    if (armor) {
+      this.burst('bandpass',3100,950,1.4,.09,.22,o,t,.001);
+      this.tone('triangle',580,360,.13,.1,o,t+.008);
+      this.tone('sine',1770,1540,.19,.045,o,t+.01);
+    } else if (!this.sample('flesh',head ? .54 : .46,o,head ? .92 : 1)) {
+      this.burst('lowpass',900,200,1,.14,.45,o);
+    }
+    this.tone('sine',120,50,.12,armor ? .21 : .32,o);
+    if (head) {
+      this.tone('sine',1650,1600,.19,.11,o);
+      this.tone('sine',2475,2450,.13,.046,o,t+.016);
+    }
+  },
+  // One spatial destination per contact. Keep the recorded wood/target set off glass and water.
+  thunk(pan, surface = 'wood') {
+    if (!this.ctx) return;
+    const o = this.out(pan), t = this.now();
+    switch (surface) {
+      case 'metal':
+        this.burst('bandpass',3500,1250,1.3,.075,.22,o,t,.001);
+        this.tone('triangle',488,374,.16,.11,o,t,.002);
+        this.tone('sine',1544,1510,.36,.075,o,t+.004);
+        this.tone('sine',2711,2694,.23,.033,o,t+.011);
+        break;
+      case 'water':
+        this.burst('bandpass',850,230,1.1,.31,.2,o,t,.006);
+        this.burst('highpass',4300,1800,.7,.15,.083,o,t+.008);
+        this.tone('sine',410,780,.09,.034,o,t+.069);
+        this.tone('sine',630,1090,.08,.021,o,t+.136);
+        break;
+      case 'glass': case 'ice': {
+        const k = surface === 'ice' ? .68 : 1;
+        this.burst('highpass',3300*k,1900,.8,.115,.13,o,t,.001);
+        for (const [f,delay] of [[2270,0],[3780,.026],[3010,.064]]) {
+          this.tone('sine',f*k,f*k*.992,.28,.061/(1+delay*20),o,t+delay,.002);
+        }
+        break;
+      }
+      case 'concrete': case 'asphalt': {
+        const k = surface === 'concrete' ? 1 : .6;
+        this.burst('lowpass',1850*k,360,1.1,.13,.37,o,t,.001);
+        this.tone('triangle',240*k,83,.09,.13,o,t,.002);
+        this.burst('bandpass',3760*k,1120,1.7,.15,.11,o,t+.029);
+        this.burst('bandpass',2280*k,1720,3,.054,.07,o,t+.104);
+        break;
+      }
+      default:
+        if (!this.sample('thunk',.29,o)) this.burst('bandpass',1200,500,3,.08,.2,o);
+        this.tone('triangle',300,120,.07,.095,o,t);
+        this.burst('bandpass',1800,960,5,.05,.075,o,t+.03);
+    }
+  },
+  split(pan) {
+    if (!this.ctx) return;
+    const o = this.out(pan), t = this.now();
+    this.burst('bandpass',3900,880,1,.115,.19,o,t,.001);
+    this.tone('triangle',475,135,.115,.093,o,t);
+    for (let i=0;i<3;i++) this.burst('bandpass',1610+i*530,5100,4,.18,.072,o,t+.02+i*.023);
+  },
+  pierce(pan) {
+    if (!this.ctx) return;
+    const o = this.out(pan), t = this.now();
+    this.burst('bandpass',4100,1400,3,.12,.131,o,t,.001);
+    this.tone('sine',1870,660,.11,.063,o,t+.008);
+  },
+
   step(k = 1) { if (!this.ctx) return; if (!this.sample('step', 0.1 * k, this.sfx, 1, this.now(), 3)) this.burst('lowpass', 900, 260, 0.8, 0.05, 0.05 * k); this.tone('sine', 70, 50, 0.05, 0.03 * k); },
   land(k = 1) { if (!this.ctx) return; this.tone('sine', 95, 42, 0.13, 0.12 * k); if (!this.sample('step', 0.3 * k, this.sfx, 0.85)) this.burst('lowpass', 500, 180, 0.7, 0.07, 0.07 * k); },
   kill() { if (!this.ctx) return; this.tone('square', 660, 660, 0.05, 0.04, this.ui); this.tone('square', 990, 990, 0.08, 0.04, this.ui, this.now() + 0.05); },
@@ -223,6 +296,10 @@ const AUD = {
   explode(p, size = 1) {
     if (!this.ctx) return; const o = this.out(p, 10), v = 1.2 * (0.45 + 0.55 * size);
     this.burst('lowpass', 2400, 90, 0.8, 1.2, 0.9 * v, o); this.tone('sine', 110, 28, 0.9, 0.9 * v, o); this.burst('highpass', 4000, 2000, 0.5, 0.2, 0.2 * v, o);
+    const t = this.now();
+    this.burst('bandpass',1780,730,1,.071,.29*v,o,t,.001);  // contact
+    this.burst('lowpass',540,96,1.1,.93,.54*v,o,t+.148,.056); // return off the street
+    for (let i=0;i<3;i++) this.burst('bandpass',2550-380*i,780,3,.13,.102*v,o,t+[.19,.26,.43][i],.003);
     this.duck(9 * Math.min(1, size) * this.near(p, 50), 1.2);
   },
   // a Volatile body bursting: a wet crack and a low thump
@@ -246,18 +323,72 @@ const AUD = {
   roar(pan) { if (!this.ctx) return; this.groan(pan, 0.5, 0.45); this.groan(pan, 0.35, 0.6); this.burst('lowpass', 500, 120, 1, 1.3, 0.4, this.out(pan, 10)); this.duck(5 * this.near(pan, 60), 1); },
   slam(pan) { if (!this.ctx) return; const o = this.out(pan, 10); this.tone('sine', 70, 25, 0.8, 1.0, o); this.burst('lowpass', 900, 60, 0.7, 0.9, 0.8, o); this.duck(6 * this.near(pan, 40), 0.7); },
   hurt() { if (!this.ctx) return; this.tone('square', 160, 90, 0.12, 0.1); this.burst('lowpass', 600, 200, 1, 0.15, 0.3); this.tone('sine', 55, 40, 0.3, 0.4); this.duck(4, 0.5); },
-  pickup() { if (!this.ctx) return; const t = this.now(); [880, 1175, 1568].forEach((f, i) => this.tone('triangle', f, f, 0.12, 0.08, this.ui, t + i * 0.06)); },
-  heal() { if (!this.ctx) return; const t = this.now(); [523, 659, 784, 1047].forEach((f, i) => this.tone('sine', f, f, 0.2, 0.08, this.ui, t + i * 0.05)); },
-  click() { if (!this.ctx) return; this.tone('square', 1400, 1400, 0.03, 0.04, this.ui); },
-  buy() { if (!this.ctx) return; const t = this.now(); this.tone('square', 740, 740, 0.06, 0.05, this.ui); this.tone('square', 1480, 1480, 0.1, 0.05, this.ui, t + 0.06); },
-  deny() { if (!this.ctx) return; this.tone('square', 180, 140, 0.15, 0.06, this.ui); },
-  // Shock Arrow arc: a crackle that gets denser with every zombie in the chain
-  zap(pan, n = 1) { if (!this.ctx) return; const o = this.out(pan), t = this.now(); for (let i = 0; i < Math.min(5, n + 1); i++) { this.burst('highpass', 3500, 1800, 4, 0.08, 0.16, o, t + i * 0.045); this.tone('square', 90 + i * 25, 60, 0.07, 0.05, o, t + i * 0.045); } },
-  // Tracer tag: a short rising ping
-  tag(pan) { if (!this.ctx) return; const o = this.out(pan), t = this.now(); this.tone('sine', 1400, 2100, 0.09, 0.07, o); this.tone('sine', 2100, 2100, 0.12, 0.05, o, t + 0.08); },
-  // armory: purchase confirmation already exists (buy); a soft panel-open chirp
-  armory() { if (!this.ctx) return; const t = this.now(); [392, 523, 784].forEach((f, i) => this.tone('triangle', f, f, 0.14, 0.06, this.ui, t + i * 0.07)); },
-  swap() { if (!this.ctx) return; this.tone('triangle', 500, 900, 0.07, 0.06); },
+  // A physical latch under a dry, pitched confirmation. All UI events follow the Effects slider.
+  latch(t, weight = 1) {
+    this.burst('bandpass',3020,1280,2,.053,.105*weight,this.ui,t,.001);
+    this.tone('triangle',270,110,.075,.083*weight,this.ui,t+.012,.002);
+  },
+  pickup(kind = 0) {
+    if (!this.ctx) return;
+    const t = this.now();
+    this.latch(t,kind === 'cache' ? 1.6 : 1);
+    if (kind === 'cache') {
+      this.burst('lowpass',1200,190,.86,.26,.23,this.ui,t+.016);
+      this.latch(t+.093,.87);
+      this.tone('sine',523,523,.21,.071,this.ui,t+.112);
+      this.tone('sine',784,784,.32,.069,this.ui,t+.172);
+    } else {
+      const f = kind ? 880 : 660;
+      this.tone('sine',f*.96,f,.105,.077,this.ui,t+.025);
+      this.tone('sine',f*1.5,f*1.5,.18,.062,this.ui,t+.071);
+    }
+  },
+  heal() {
+    if (!this.ctx) return;
+    const t = this.now();
+    this.burst('highpass',5200,2600,.7,.29,.066,this.ui,t,.016);
+    this.tone('sine',390,523,.23,.082,this.ui,t+.015,.02);
+    this.tone('sine',659,784,.28,.061,this.ui,t+.084,.024);
+    this.tone('sine',1047,1047,.315,.033,this.ui,t+.147,.017);
+  },
+  click() {
+    if (!this.ctx) return;
+    this.burst('bandpass',3100,1840,3,.034,.048,this.ui);
+    this.tone('triangle',980,640,.044,.049,this.ui);
+  },
+  buy() {
+    if (!this.ctx) return;
+    const t = this.now();
+    this.latch(t,1.25);
+    this.tone('triangle',392,392,.18,.088,this.ui,t+.017);
+    this.tone('sine',587,587,.24,.068,this.ui,t+.077);
+    this.tone('sine',1175,1175,.35,.057,this.ui,t+.126);
+  },
+  deny() { if (this.ctx) this.tone('triangle',195,118,.14,.11,this.ui); },
+  zap(pan,n = 1) {
+    if (!this.ctx) return;
+    const o = this.out(pan), t = this.now();
+    this.tone('triangle',228,53,.24,.15,o,t,.002);
+    for (let i=0;i<Math.min(5,n+1);i++) {
+      const at = t+[0,.036,.064,.108,.163][i];
+      this.burst('highpass',3900,1600,1.7,.067,.132,o,at,.001);
+      this.tone('sawtooth',213+i*56,79,.072,.046,o,at+.002);
+    }
+  },
+  tag(pan) {
+    if (!this.ctx) return;
+    const o = this.out(pan), t = this.now();
+    this.tone('sine',1180,2100,.086,.071,o);
+    this.tone('sine',2100,2100,.13,.061,o,t+.082);
+    this.tone('sine',1575,1575,.22,.039,o,t+.132);
+  },
+  armory() {
+    if (!this.ctx) return;
+    const t = this.now(); this.latch(t,.73);
+    [392,523,784].forEach((f,i) => this.tone('triangle',f,f,.18,.065,this.ui,t+.022+i*.067));
+  },
+  swap() { if (this.ctx) { this.latch(this.now(),.64); this.tone('triangle',500,900,.07,.045,this.ui); } },
+
   waveHorn(boss) {
     if (!this.ctx) return; const c = this.ctx, t = this.now(), d = boss ? 3.2 : 2.2;
     [55, 55 * 1.5, 110.5].forEach((f, i) => {
@@ -299,9 +430,9 @@ const AUD = {
     const xf = Math.floor(sr * 0.6);   // crossfade the loop seam so the repeat can't be heard
     for (let i = 0; i < xf; i++) { const k = i / xf; d[i] = d[i] * k + d[len - xf + i] * (1 - k); }
     this.rainBuf = buf; this.rainLen = len - xf;
-    const master = c.createGain(); master.gain.value = 0.16; master.connect(this.amb); this.rainG = master;
+    const master = c.createGain(); master.gain.value = 0; master.connect(this.amb); this.rainG = master;
     const layer = (type, freq, q, gain, lfoRate, gainDepth, freqDepth) => {
-      const s = c.createBufferSource(); s.buffer = buf; s.loop = true; s.loopStart = 0; s.loopEnd = this.rainLen;
+      const s = c.createBufferSource(); s.buffer = buf; s.loop = true; s.loopStart = 0; s.loopEnd = this.rainLen / sr;  // buffer loop points are seconds
       const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
       const g = c.createGain(); g.gain.value = gain; s.connect(f); f.connect(g); g.connect(master);
       const l = c.createOscillator(); l.frequency.value = lfoRate;
@@ -321,13 +452,14 @@ const AUD = {
     if (!this.ctx || !this.rainG) return; const t = this.now(), L = this.rainL;
     // slow, uneven swelling like gusts pushing sheets of rain past
     const swell = 0.86 + 0.14 * Math.sin(t * 0.31) * Math.sin(t * 0.083 + 1.3) + 0.06 * Math.sin(t * 1.7 + Math.sin(t * 0.21) * 3);
-    paramTarget(this.rainG.gain, (0.02 + 0.24 * rain) * swell * (1 + 0.25 * wind), t, 0.5);
+    paramTarget(this.rainG.gain, (0.26 * rain) * swell * (1 + 0.25 * wind), t, 0.5);
     // light rain is soft and dull with a few sharp drops; heavy rain is fuller, lower and brighter
     paramTarget(L.wash.f.frequency, 1100 + 900 * rain, t, 1.5);
     paramTarget(L.wash.g.gain, L.wash.base * (0.6 + 0.6 * rain), t, 1.5);
     paramTarget(L.hiss.g.gain, L.hiss.base * (0.3 + 1.4 * rain * rain), t, 1.5);
     paramTarget(L.body.g.gain, L.body.base * rain * rain * 1.6, t, 1.5);
-    paramTarget(this.windG.gain, 0.015 + 0.09 * wind + 0.05 * snow, t, 1.2);
+    const gust = .84 + .16*Math.sin(.37*t + Math.sin(.17*t));
+    paramTarget(this.windG.gain, .015 + .105*wind*gust + .05*snow, t, .84);
     paramTarget(this.windF.frequency, 320 + 260 * wind + 120 * Math.sin(t * 0.4) + 90 * Math.sin(t * 1.3), t, 0.6);
     if (rain < 0.03) { this._dropT = t; this._plinkT = t; return; }
     // random droplets (poisson-ish spacing, clustered by the swell)
@@ -365,13 +497,70 @@ const AUD = {
     this.tone('sine', rand(45, 65), 28, 3.5, 0.25 * v, this.amb, t + 0.1, 0.2);
   },
   tick() { if (!this.ctx) return; const t = this.now(); this.tone('square', 880, 880, 0.06, 0.04, this.ui, t); },
-  frost(pan) { if (!this.ctx) return; const o = this.out(pan); this.burst('highpass', 5000, 2500, 3, 0.6, 0.25, o); this.tone('sine', 2600, 900, 0.5, 0.05, o); },
+  frost(pan) {
+    if (!this.ctx) return;
+    const o = this.out(pan), t = this.now();
+    this.burst('highpass',5000,2500,1.7,.58,.176,o,t,.018);
+    this.burst('bandpass',550,1140,1.4,.4,.121,o,t,.004);
+    for (const [f,delay] of [[1870,0],[2450,.034],[3100,.103],[2220,.183]]) {
+      this.tone('sine',f,f*1.02,.24,.047,o,t+delay,.002);
+    }
+  },
   spit(pan) { if (!this.ctx) return; const o = this.out(pan); this.burst('bandpass', 700, 1800, 2, 0.22, 0.22, o); this.tone('sawtooth', 240, 90, 0.2, 0.12, o); },
   scream(pan) { if (!this.ctx) return; const o = this.out(pan); this.groan(pan, 0.4, 1.3); this.burst('highpass', 2200, 4200, 3, 0.5, 0.22, o); },
   pounce(pan) { if (!this.ctx) return; const o = this.out(pan); this.burst('lowpass', 1400, 300, 1, 0.18, 0.3, o); this.tone('sine', 90, 45, 0.14, 0.2, o); },
   cleared() { if (!this.ctx) return; const t = this.now(); [392, 523, 659, 784].forEach((f, i) => this.tone('square', f, f, 0.25, 0.05, this.ui, t + i * 0.09)); },
   gameOver() { if (!this.ctx) return; const t = this.now(); [392, 330, 262, 196].forEach((f, i) => this.tone('sawtooth', f, f * 0.98, 0.5, 0.08, this.ui, t + i * 0.28)); },
   heartbeat() { if (!this.ctx) return; const t = this.now(); this.tone('sine', 60, 40, 0.12, 0.35, this.ui, t); this.tone('sine', 55, 38, 0.12, 0.25, this.ui, t + 0.18); },   // on the dry bus: it stays clear while danger muffles the world
+  // Use actual emitters. At most one fire and one pneumatic/electrical accent can be
+  // scheduled per poll. Each source stops on its own, with no per-prop loops to retire.
+  _detailAt: 0, _crackleAt: 0, _valveAt: 0, _relayAt: 0,
+  detailAmbience() {
+    if (!this.ctx || !this.vol.amb || !this.vol.master) return;
+    const t = this.now(); if (t < this._detailAt) return;
+    this._detailAt = t + .12;
+    const L = this.lis;
+    const nearest = (kind,radius) => {
+      let point, d = radius;
+      for (const src of nearbyWorld(kind,L.x,L.z,radius)) {
+        if (kind === 'supplies' && src.kind !== 'terminal') continue;
+        const x = src.x ?? src[0], y = src.y ?? src[1] ?? 1.6, z = src.z ?? src[2];
+        const dist = Math.hypot(L.x-x,L.y-y,L.z-z);
+        if (dist < d) { point = {x,y,z}; d = dist; }
+      }
+      if (point) return { out:this.at(point,3,this.amb), k:1-d/radius };
+    };
+    if (t >= this._crackleAt) {
+      const fire = nearest('fires',14);
+      if (fire) {
+        const {out:o,k} = fire;
+        this.burst('lowpass',850,300,.9,.58,.26*k,o,t,.062);
+        this.burst('bandpass',2650,1280,1.8,.057,.145*k,o,t+.051,.001);
+        if (Math.sin(31*t) > -.15) this.burst('highpass',4200,1850,1,.037,.077*k,o,t+.098,.001);
+        if (Math.cos(8*t) > 0) this.burst('bandpass',1210,540,1.3,.12,.123*k,o,t+.168,.003);
+        this._crackleAt = t+.17+.13*(1+Math.sin(41*t));
+      } else this._crackleAt = t+.35;
+    }
+    if (t >= this._valveAt) {
+      const vent = nearest('steam',9);
+      if (vent) {
+        const {out:o,k} = vent;
+        this.burst('bandpass',1250,2510,.68,1.32,.137*k,o,t,.27);
+        this.tone('sine',233,179,.31,.028*k,o,t+.096,.027);
+        this._valveAt = t+4.8+1.7*Math.sin(t*2.4);
+      } else this._valveAt = t+.5;
+    } else if (t >= this._relayAt) {
+      const kiosk = nearest('supplies',7);
+      if (kiosk) {
+        const {out:o,k} = kiosk;
+        this.burst('bandpass',1900,913,3,.062,.1*k,o,t,.001);
+        this.tone('triangle',121,118,.63,.066*k,o,t+.02,.032);
+        this.tone('sine',481,482,.48,.016*k,o,t+.017);
+        this._relayAt = t+5.6+1.2*Math.sin(t*3);
+      } else this._relayAt = t+.5;
+    }
+  },
+
   // ---------------- ambient ----------------
   startAmbient() {
     const c = this.ctx;
@@ -434,7 +623,7 @@ const AUD = {
 // [name, pitch spread, volume spread]; all layers of one play shift together.
 for (const [k, p, v] of [['release', 0.04, 0.1], ['nock', 0.06, 0.15], ['quiver', 0.08, 0.2], ['hit', 0.07, 0.15], ['thunk', 0.08, 0.2], ['pain', 0.04, 0.15], ['step', 0.1, 0.3], ['land', 0.08, 0.2],
   ['explode', 0.06, 0.1], ['fireIgnite', 0.08, 0.15], ['hurt', 0.06, 0.12], ['slam', 0.05, 0.1], ['spit', 0.08, 0.15], ['pounce', 0.08, 0.15], ['zap', 0.06, 0.15],
-  ['tag', 0.03, 0.1], ['frost', 0.05, 0.1], ['scream', 0.06, 0.1], ['hookFire', 0.06, 0.12], ['hookAttach', 0.07, 0.15], ['hookRelease', 0.06, 0.12], ['hookReel', 0.1, 0.25], ['swap', 0.05, 0.1]]) {
+  ['split', .06, .1], ['pierce', .04, .12], ['tag', 0.03, 0.1], ['frost', 0.05, 0.1], ['scream', 0.06, 0.1], ['hookFire', 0.06, 0.12], ['hookAttach', 0.07, 0.15], ['hookRelease', 0.06, 0.12], ['hookReel', 0.1, 0.25], ['swap', 0.05, 0.1]]) {
   const f = AUD[k];
   AUD[k] = function (...a) { this._pv = rand(1 - p, 1 + p); this._vv = rand(1 - v, 1 + v * 0.4); try { return f.apply(this, a); } finally { this._pv = this._vv = 1; } };
 }

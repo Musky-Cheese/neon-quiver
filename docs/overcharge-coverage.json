@@ -1,0 +1,936 @@
+{
+  "q1-webgpu": {
+    "before": 138,
+    "peak": 138,
+    "last": 138,
+    "late": 0,
+    "frames": 125,
+    "play": {
+      "shots": 2,
+      "wave": 1,
+      "zombies": 5
+    },
+    "readyMs": 17806,
+    "warm": {
+      "ms": 11264,
+      "programs": 138,
+      "prepareMs": 11185,
+      "replayMs": 60,
+      "latePrograms": 0
+    },
+    "quality": 1,
+    "api": "webgpu",
+    "newRawKeys": {
+      "vertex": 0,
+      "fragment": 0
+    },
+    "passes": {
+      "sun": [
+        18,
+        9,
+        18
+      ],
+      "spot": [
+        17,
+        8,
+        17
+      ],
+      "cube": [
+        23,
+        16,
+        24
+      ],
+      "post": [
+        8,
+        18,
+        18
+      ],
+      "mirror": [
+        31,
+        16,
+        32
+      ],
+      "world": [
+        35,
+        20,
+        36
+      ],
+      "bow": [
+        5,
+        1,
+        5
+      ]
+    },
+    "events": [
+      [
+        "play",
+        138
+      ],
+      [
+        "plaza",
+        138
+      ],
+      [
+        "breeds",
+        138
+      ],
+      [
+        "standard draw",
+        138
+      ],
+      [
+        "standard hit",
+        138
+      ],
+      [
+        "blast draw",
+        138
+      ],
+      [
+        "blast hit",
+        138
+      ],
+      [
+        "piercer draw",
+        138
+      ],
+      [
+        "piercer hit",
+        138
+      ],
+      [
+        "cryo draw",
+        138
+      ],
+      [
+        "cryo hit",
+        138
+      ],
+      [
+        "splitter draw",
+        138
+      ],
+      [
+        "splitter hit",
+        138
+      ],
+      [
+        "shock draw",
+        138
+      ],
+      [
+        "shock hit",
+        138
+      ],
+      [
+        "tracer draw",
+        138
+      ],
+      [
+        "tracer hit",
+        138
+      ],
+      [
+        "blast",
+        138
+      ],
+      [
+        "district -86",
+        138
+      ],
+      [
+        "district 0",
+        138
+      ],
+      [
+        "district 168",
+        138
+      ],
+      [
+        "district 16",
+        138
+      ]
+    ],
+    "errors": []
+  },
+  "q1-webgl": {
+    "before": 110,
+    "peak": 110,
+    "last": 110,
+    "late": 0,
+    "frames": 125,
+    "play": {
+      "shots": 2,
+      "wave": 1,
+      "zombies": 5
+    },
+    "readyMs": 23708,
+    "warm": {
+      "ms": 17261,
+      "programs": 110,
+      "prepareMs": 16165,
+      "replayMs": 213,
+      "latePrograms": 0
+    },
+    "quality": 1,
+    "api": "webgl2",
+    "newRawKeys": {
+      "vertex": 0,
+      "fragment": 0
+    },
+    "passes": {
+      "sun": [
+        17,
+        8,
+        17
+      ],
+      "spot": [
+        17,
+        8,
+        17
+      ],
+      "cube": [
+        23,
+        16,
+        24
+      ],
+      "post": [
+        9,
+        18,
+        18
+      ],
+      "mirror": [
+        31,
+        16,
+        32
+      ],
+      "world": [
+        35,
+        20,
+        36
+      ],
+      "bow": [
+        5,
+        1,
+        5
+      ]
+    },
+    "events": [
+      [
+        "play",
+        110
+      ],
+      [
+        "plaza",
+        110
+      ],
+      [
+        "breeds",
+        110
+      ],
+      [
+        "standard draw",
+        110
+      ],
+      [
+        "standard hit",
+        110
+      ],
+      [
+        "blast draw",
+        110
+      ],
+      [
+        "blast hit",
+        110
+      ],
+      [
+        "piercer draw",
+        110
+      ],
+      [
+        "piercer hit",
+        110
+      ],
+      [
+        "cryo draw",
+        110
+      ],
+      [
+        "cryo hit",
+        110
+      ],
+      [
+        "splitter draw",
+        110
+      ],
+      [
+        "splitter hit",
+        110
+      ],
+      [
+        "shock draw",
+        110
+      ],
+      [
+        "shock hit",
+        110
+      ],
+      [
+        "tracer draw",
+        110
+      ],
+      [
+        "tracer hit",
+        110
+      ],
+      [
+        "blast",
+        110
+      ],
+      [
+        "district -86",
+        110
+      ],
+      [
+        "district 0",
+        110
+      ],
+      [
+        "district 168",
+        110
+      ],
+      [
+        "district 16",
+        110
+      ]
+    ],
+    "errors": []
+  },
+  "q2-webgpu": {
+    "before": 139,
+    "peak": 139,
+    "last": 139,
+    "late": 0,
+    "frames": 125,
+    "play": {
+      "shots": 2,
+      "wave": 1,
+      "zombies": 6
+    },
+    "readyMs": 18324,
+    "warm": {
+      "ms": 11725,
+      "programs": 139,
+      "prepareMs": 11639,
+      "replayMs": 67,
+      "latePrograms": 0
+    },
+    "quality": 2,
+    "api": "webgpu",
+    "newRawKeys": {
+      "vertex": 0,
+      "fragment": 0
+    },
+    "passes": {
+      "sun": [
+        18,
+        9,
+        18
+      ],
+      "spot": [
+        18,
+        9,
+        18
+      ],
+      "cube": [
+        23,
+        16,
+        24
+      ],
+      "post": [
+        9,
+        18,
+        18
+      ],
+      "mirror": [
+        31,
+        16,
+        32
+      ],
+      "world": [
+        35,
+        20,
+        36
+      ],
+      "bow": [
+        5,
+        1,
+        5
+      ]
+    },
+    "events": [
+      [
+        "play",
+        139
+      ],
+      [
+        "plaza",
+        139
+      ],
+      [
+        "breeds",
+        139
+      ],
+      [
+        "standard draw",
+        139
+      ],
+      [
+        "standard hit",
+        139
+      ],
+      [
+        "blast draw",
+        139
+      ],
+      [
+        "blast hit",
+        139
+      ],
+      [
+        "piercer draw",
+        139
+      ],
+      [
+        "piercer hit",
+        139
+      ],
+      [
+        "cryo draw",
+        139
+      ],
+      [
+        "cryo hit",
+        139
+      ],
+      [
+        "splitter draw",
+        139
+      ],
+      [
+        "splitter hit",
+        139
+      ],
+      [
+        "shock draw",
+        139
+      ],
+      [
+        "shock hit",
+        139
+      ],
+      [
+        "tracer draw",
+        139
+      ],
+      [
+        "tracer hit",
+        139
+      ],
+      [
+        "blast",
+        139
+      ],
+      [
+        "district -86",
+        139
+      ],
+      [
+        "district 0",
+        139
+      ],
+      [
+        "district 168",
+        139
+      ],
+      [
+        "district 16",
+        139
+      ]
+    ],
+    "errors": []
+  },
+  "q2-webgl": {
+    "before": 112,
+    "peak": 112,
+    "last": 112,
+    "late": 0,
+    "frames": 125,
+    "play": {
+      "shots": 2,
+      "wave": 1,
+      "zombies": 5
+    },
+    "readyMs": 24080,
+    "warm": {
+      "ms": 17891,
+      "programs": 112,
+      "prepareMs": 17097,
+      "replayMs": 142,
+      "latePrograms": 0
+    },
+    "quality": 2,
+    "api": "webgl2",
+    "newRawKeys": {
+      "vertex": 0,
+      "fragment": 0
+    },
+    "passes": {
+      "sun": [
+        18,
+        9,
+        18
+      ],
+      "spot": [
+        18,
+        9,
+        18
+      ],
+      "cube": [
+        23,
+        16,
+        24
+      ],
+      "post": [
+        9,
+        18,
+        18
+      ],
+      "mirror": [
+        31,
+        16,
+        32
+      ],
+      "world": [
+        35,
+        20,
+        36
+      ],
+      "bow": [
+        5,
+        1,
+        5
+      ]
+    },
+    "events": [
+      [
+        "play",
+        112
+      ],
+      [
+        "plaza",
+        112
+      ],
+      [
+        "breeds",
+        112
+      ],
+      [
+        "standard draw",
+        112
+      ],
+      [
+        "standard hit",
+        112
+      ],
+      [
+        "blast draw",
+        112
+      ],
+      [
+        "blast hit",
+        112
+      ],
+      [
+        "piercer draw",
+        112
+      ],
+      [
+        "piercer hit",
+        112
+      ],
+      [
+        "cryo draw",
+        112
+      ],
+      [
+        "cryo hit",
+        112
+      ],
+      [
+        "splitter draw",
+        112
+      ],
+      [
+        "splitter hit",
+        112
+      ],
+      [
+        "shock draw",
+        112
+      ],
+      [
+        "shock hit",
+        112
+      ],
+      [
+        "tracer draw",
+        112
+      ],
+      [
+        "tracer hit",
+        112
+      ],
+      [
+        "blast",
+        112
+      ],
+      [
+        "district -86",
+        112
+      ],
+      [
+        "district 0",
+        112
+      ],
+      [
+        "district 168",
+        112
+      ],
+      [
+        "district 16",
+        112
+      ]
+    ],
+    "errors": []
+  },
+  "q3-webgpu": {
+    "before": 193,
+    "peak": 193,
+    "last": 193,
+    "late": 0,
+    "frames": 125,
+    "play": {
+      "shots": 2,
+      "wave": 1,
+      "zombies": 5
+    },
+    "readyMs": 19355,
+    "warm": {
+      "ms": 12886,
+      "programs": 193,
+      "prepareMs": 12789,
+      "replayMs": 76,
+      "latePrograms": 0
+    },
+    "quality": 3,
+    "api": "webgpu",
+    "newRawKeys": {
+      "vertex": 0,
+      "fragment": 0
+    },
+    "passes": {
+      "sun": [
+        18,
+        9,
+        18
+      ],
+      "spot": [
+        18,
+        9,
+        18
+      ],
+      "cube": [
+        23,
+        16,
+        24
+      ],
+      "post": [
+        12,
+        21,
+        21
+      ],
+      "mirror": [
+        31,
+        16,
+        32
+      ],
+      "world": [
+        42,
+        21,
+        43
+      ],
+      "ao": [
+        22,
+        3,
+        22
+      ],
+      "bow": [
+        5,
+        1,
+        5
+      ]
+    },
+    "events": [
+      [
+        "play",
+        193
+      ],
+      [
+        "plaza",
+        193
+      ],
+      [
+        "breeds",
+        193
+      ],
+      [
+        "standard draw",
+        193
+      ],
+      [
+        "standard hit",
+        193
+      ],
+      [
+        "blast draw",
+        193
+      ],
+      [
+        "blast hit",
+        193
+      ],
+      [
+        "piercer draw",
+        193
+      ],
+      [
+        "piercer hit",
+        193
+      ],
+      [
+        "cryo draw",
+        193
+      ],
+      [
+        "cryo hit",
+        193
+      ],
+      [
+        "splitter draw",
+        193
+      ],
+      [
+        "splitter hit",
+        193
+      ],
+      [
+        "shock draw",
+        193
+      ],
+      [
+        "shock hit",
+        193
+      ],
+      [
+        "tracer draw",
+        193
+      ],
+      [
+        "tracer hit",
+        193
+      ],
+      [
+        "blast",
+        193
+      ],
+      [
+        "district -86",
+        193
+      ],
+      [
+        "district 0",
+        193
+      ],
+      [
+        "district 168",
+        193
+      ],
+      [
+        "district 16",
+        193
+      ]
+    ],
+    "errors": []
+  },
+  "q3-webgl": {
+    "before": 192,
+    "peak": 192,
+    "last": 192,
+    "late": 0,
+    "frames": 125,
+    "play": {
+      "shots": 2,
+      "wave": 1,
+      "zombies": 5
+    },
+    "readyMs": 98266,
+    "warm": {
+      "ms": 91925,
+      "programs": 192,
+      "prepareMs": 28974,
+      "replayMs": 62922,
+      "latePrograms": 0
+    },
+    "quality": 3,
+    "api": "webgl2",
+    "newRawKeys": {
+      "vertex": 0,
+      "fragment": 0
+    },
+    "passes": {
+      "sun": [
+        18,
+        9,
+        18
+      ],
+      "spot": [
+        18,
+        9,
+        18
+      ],
+      "cube": [
+        23,
+        16,
+        24
+      ],
+      "post": [
+        12,
+        21,
+        21
+      ],
+      "mirror": [
+        31,
+        16,
+        32
+      ],
+      "world": [
+        42,
+        21,
+        43
+      ],
+      "ao": [
+        22,
+        3,
+        22
+      ],
+      "bow": [
+        5,
+        1,
+        5
+      ]
+    },
+    "events": [
+      [
+        "play",
+        192
+      ],
+      [
+        "plaza",
+        192
+      ],
+      [
+        "breeds",
+        192
+      ],
+      [
+        "standard draw",
+        192
+      ],
+      [
+        "standard hit",
+        192
+      ],
+      [
+        "blast draw",
+        192
+      ],
+      [
+        "blast hit",
+        192
+      ],
+      [
+        "piercer draw",
+        192
+      ],
+      [
+        "piercer hit",
+        192
+      ],
+      [
+        "cryo draw",
+        192
+      ],
+      [
+        "cryo hit",
+        192
+      ],
+      [
+        "splitter draw",
+        192
+      ],
+      [
+        "splitter hit",
+        192
+      ],
+      [
+        "shock draw",
+        192
+      ],
+      [
+        "shock hit",
+        192
+      ],
+      [
+        "tracer draw",
+        192
+      ],
+      [
+        "tracer hit",
+        192
+      ],
+      [
+        "blast",
+        192
+      ],
+      [
+        "district -86",
+        192
+      ],
+      [
+        "district 0",
+        192
+      ],
+      [
+        "district 168",
+        192
+      ],
+      [
+        "district 16",
+        192
+      ]
+    ],
+    "errors": []
+  }
+}

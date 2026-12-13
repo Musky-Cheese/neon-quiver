@@ -539,7 +539,8 @@ function drawZombieRig(z, time) {
   const e = z.eyes || z.T.eyes, vk = (T === 'boss' ? 1.35 : z.elite ? 0.9 : 0.34) * (dying ? 0.1 : 0.7 + 0.3 * Math.sin(time * 3 + z.seed));
   const vein = _vein; vein[0] = e[0] * vk; vein[1] = e[1] * vk; vein[2] = e[2] * vk;
   const eyeGlow = dying ? 0.0 : T === 'boss' ? 1.75 : z.elite ? 0.8 : 0.42, pul = 0.6 + 0.4 * Math.sin(time * 6);
-  const ice = z.chill > 0 ? Math.min(1, z.chill / 1.5) * (z.chillK <= 0 ? 0.9 : 0.55) : 0;   // frosted over by a Cryo Burst
+  const ice = fxFrostAmount(z,time);
+  u.uFrost.value = ice;
   const skin = icy(_skin, _cSkin, ice), cloth = icy(_cloth, _cCloth, ice), pants = icy(_pants, _cPants, ice);
   const skinK = T === 'walker' ? 1.38 : T === 'runner' ? 1.22 : 1;
   for (let i = 0; i < ZPARTS; i++) setV(u.uPS.value[i], skin, skinK);
@@ -562,7 +563,7 @@ function drawZombieRig(z, time) {
     for (let i = 0; i < ZPARTS; i++) { u.uPT.value[i].set(k * (0.96 + 0.08 * h2), k, k * (1.04 - 0.08 * h2)); u.uPS.value[i].set(ice, 0, 0); }
   }
   u.uHide.value[5] = z.headless ? 1 : 0; u.uHide.value[6] = z.headless || z.jawGone ? 1 : 0; u.uHide.value[8] = z.headless || z.helmetGone ? 1 : 0;
-  u.uFlash.value = fl; u.uSeed.value = z.seed;
+  u.uFlash.value = fl*Math.min(1,z.flash*12); u.uSeed.value = z.seed;
   r.mesh.visible = true;
   // ---------- rigid extras attached to bones ----------
   const neck = B.neck.matrixWorld.elements, spine = B.spine.matrixWorld.elements;

@@ -56,8 +56,33 @@ function interiorKit(L, type) {
   K.sph = (a, dd, y, r, c, e = 0, mat = 4, seg = 8) => g.sphere(MS(a, dd, y, 0, r * 2, r * 2, r * 2), c, e, mat, seg, 5);
   K.blob = (a, dd, y, rx, ry, rz, c, e = 0) => g.blob(M(a, dd, y, R() * 6), rx, ry, rz, 0.25, Math.floor(R() * 999), c, e, 14, 10, 7);
   const PK = [[0.8, 0.1, 0.08], [0.1, 0.32, 0.8], [0.95, 0.72, 0.1], [0.1, 0.52, 0.25], [0.88, 0.88, 0.84], [0.5, 0.1, 0.52], [0.95, 0.42, 0.1], [0.16, 0.16, 0.18], [0.25, 0.72, 0.85], [0.95, 0.5, 0.62]];
-  K.pack = (a, dd, y, w, d, h, ry = 0) => { const c = pk(PK); K.box(a, dd, y + h / 2, w, d, h, c, 0, 15, ry); if (h > 0.12 && R() < 0.7) K.box(a, dd, y + h * 0.62, w * 1.02, d * 1.02, h * 0.22, pk(PK), 0, 15, ry); };
-  K.can = (a, dd, y, h = 0.12, c = pk(PK)) => K.cyl(a, dd, y + h / 2, h * 0.28, h, c, 0, 4, 7);
+  K.pack = (a, dd, y, w, d, h, ry = 0) => { const c = pk(PK);
+    if (type==='conbini') {
+      const seam=[.73,.64,.47], ink=[.038,.032,.043];
+      const finish=c.map(v=>v*.46);
+      if (h>.21) {
+        // Pinched snack pouches. Silhouettes are deliberately irregular
+        // between the sealed edges. Extrude along the shelf's short axis.
+        const a0=d*.41;
+        g.extrude(M(a,dd,y,ry+Math.PI/2),[[-a0,0],[a0,0],[d*.52,h*.32],[a0,h*.84],[d*.49,h],[-d*.49,h],[-a0,h*.84],[-d*.52,h*.32]],w*.82,finish,0,15);
+        K.box(a,dd,y+.96*h,w*.87,d,.036*h,seam,0,15,ry);
+      } else {
+        K.box(a,dd,y+h*.445,w*.84,d,h*.89,finish,0,15,ry);
+        K.box(a,dd,y+h*.924,w*.62,d*.94,h*.145,finish,0,15,ry);
+      }
+      K.box(a,dd,y+h*.18,w*.89,d*.93,.066*h,seam,0,15,ry);
+      // Contrasting seal and two offset strokes on the customer-facing sides.
+      K.box(a,dd,y+h*.55,w*.88,d*.54,h*.33,seam,0,15,ry);
+      K.box(a,dd,y+h*.56,w*.92,d*.33,h*.084,ink,0,15,ry);
+      K.box(a,dd,y+h*.46,w*.92,d*.19,h*.034,ink,0,15,ry);
+      return;
+    }
+    K.box(a, dd, y + h / 2, w, d, h, c, 0, 15, ry); if (h > 0.12 && R() < 0.7) K.box(a, dd, y + h * 0.62, w * 1.02, d * 1.02, h * 0.22, pk(PK), 0, 15, ry); };
+  K.can = (a, dd, y, h = 0.12, c = pk(PK)) => {
+    if (type!=='conbini') return K.cyl(a,dd,y+h/2,h*.28,h,c,0,4,7);
+    const r=h*.268, tin=[.47,.49,.52], lacquer=c.map(v=>v*.43);
+    K.lat(a,dd,y,[[r*.89,0,tin],[r,h*.06,lacquer],[r,h*.4,lacquer],[r,h*.44,tin],[r,h*.56,tin],[r,h*.59,lacquer],[r,h*.87,lacquer],[r*.82,h*.93,tin],[r*.9,h,tin]],tin,0,4,7);
+  };
   K.bottle = (a, dd, y, h, c, e = 0.25) => { const r = h * 0.13, n = h * 0.045; K.lat(a, dd, y, [[0, 0], [r, 0], [r, h * 0.6], [n * 1.15, h * 0.78], [n, h * 0.94], [n * 1.3, h * 0.95], [n * 1.3, h]], c, e, 10, 8); };
   K.cup = (a, dd, y, h = 0.1, c = [0.85, 0.85, 0.82]) => K.lat(a, dd, y, [[0, 0], [h * 0.3, 0], [h * 0.42, h], [h * 0.38, h], [h * 0.26, h * 0.1]], c, 0, 15, 8);
   K.chair = (a, dd, ry, c, legC = [0.08, 0.08, 0.09]) => {
@@ -68,7 +93,7 @@ function interiorKit(L, type) {
   K.stool = (a, dd, h, c) => { K.cyl(a, dd, 0.02, 0.18, 0.04, [0.1, 0.1, 0.11], 0, 4, 12); K.cyl(a, dd, h / 2, 0.025, h, [0.5, 0.5, 0.52], 0, 4, 6); K.lat(a, dd, h, [[0, 0], [0.19, 0], [0.2, 0.05], [0.17, 0.08], [0, 0.085]], c, 0, 15, 12); };
   K.table = (a, dd, r, h, top, legC = [0.1, 0.1, 0.11]) => { K.cyl(a, dd, h - 0.02, r, 0.04, top, 0, 13, 16); K.cyl(a, dd, h / 2, 0.035, h, legC, 0, 4, 6); K.cyl(a, dd, 0.015, r * 0.55, 0.03, legC, 0, 4, 12); };
   K.plant = (a, dd, s = 1) => { K.lat(a, dd, 0, [[0, 0], [0.16 * s, 0], [0.22 * s, 0.42 * s], [0.24 * s, 0.44 * s], [0.2 * s, 0.44 * s]], [0.16, 0.14, 0.13], 0, 16, 10); K.blob(a, dd, 0.6 * s + 0.25 * s, 0.34 * s, 0.5 * s, 0.34 * s, [0.12, 0.32, 0.1]); Sl(a - 0.25 * s, a + 0.25 * s, dd - 0.25 * s, dd + 0.25 * s, 0, 1.2 * s); };
-  K.screen = (a, dd, y, w, h, c, ry = 0, e = 1.6) => { K.box(a, dd, y, w + 0.06, 0.05, h + 0.06, [0.03, 0.03, 0.035], 0, 15, ry); K.box(a, dd - 0.03 * Math.cos(ry), y, w, 0.01, h, c, e, 0, ry); };
+  K.screen = (a, dd, y, w, h, c, ry = 0, e = 1.6) => { K.box(a, dd, y, w + 0.06, 0.05, h + 0.06, [0.03, 0.03, 0.035], 0, 15, ry); K.box(a - 0.031 * Math.sin(ry), dd - 0.031 * Math.cos(ry), y, w, 0.01, h, c, e, 0, ry); };
   K.pendant = (a, dd, y, c) => { K.cyl(a, dd, (RH + y) / 2, 0.006, RH - y, [0.05, 0.05, 0.05], 0, 4, 4); K.lat(a, dd, y - 0.18, [[0.05, 0.19], [0.22, 0], [0.2, 0], [0.04, 0.17]], [0.08, 0.08, 0.09], 0, 4, 12); K.sph(a, dd, y - 0.12, 0.06, c, 4, 0, 6); halo(a, dd, y - 0.14, 0.9, [c[0] * 0.4, c[1] * 0.4, c[2] * 0.4]); };
   K.tube = (a0, d0, y0, a1, d1, y1, r, c, e = 0) => { const p0 = L.wp(a0, d0), p1 = L.wp(a1, d1); g.tube([[p0[0], y0, p0[1]], [p1[0], y1, p1[1]]], [r, r], c, e, 4, 5, false); };
   K.booth = (a, dd, len, side, c) => {   // bench seat + back against a wall on 'side' (+1 = back toward +dd)
@@ -89,8 +114,8 @@ function interiorKit(L, type) {
     }
     Sl(ca - sa / 2, ca + sa / 2, cd - sd / 2, cd + sd / 2, 0, h);
   };
-  K.scatter = (n, c = null) => { for (let i = 0; i < n; i++) { const a = rr(-W / 2 + 0.6, W / 2 - 0.6), dd = rr(0.8, D - 1); K.box(a, dd, 0.004, rr(0.15, 0.3), rr(0.2, 0.3), 0.004, c || [0.7, 0.68, 0.6], 0, 15, rr(0, 6)); } };
-  K.fluor = (a, dd, len, axis = 'd', c = [0.9, 0.97, 1]) => { K.box(a, dd, RH - 0.14, axis === 'a' ? len : 0.22, axis === 'a' ? 0.22 : len, 0.05, [0.2, 0.2, 0.22], 0, 4); K.box(a, dd, RH - 0.17, axis === 'a' ? len - 0.1 : 0.12, axis === 'a' ? 0.12 : len - 0.1, 0.02, c, 3.2, 0); };
+  K.scatter = (n, c = null) => { for (let i = 0; i < n; i++) { const a = rr(-W / 2 + 0.6, W / 2 - 0.6), dd = rr(0.8, D - 1); K.box(a, dd, 0.064, rr(0.15, 0.3), rr(0.2, 0.3), 0.004, c || [0.7, 0.68, 0.6], 0, 15, rr(0, 6)); } };
+  K.fluor = (a, dd, len, axis = 'd', c = [0.9, 0.97, 1]) => { K.box(a, dd, RH - 0.14, axis === 'a' ? len : 0.22, axis === 'a' ? 0.22 : len, 0.05, [0.2, 0.2, 0.22], 0, 4); K.box(a, dd, RH - 0.17, axis === 'a' ? len - 0.1 : 0.12, axis === 'a' ? 0.12 : len - 0.1, 0.02, c, SHOP_LIGHT[type] ? 1.33 : 3.2, 0); };
 
   /* ---- shell detail common to every room: baseboards, ceiling grid, exit sign, posters, vents, door frame, dust ---- */
   const trim = [T.wall[0] * 0.45, T.wall[1] * 0.45, T.wall[2] * 0.45];
@@ -101,7 +126,7 @@ function interiorKit(L, type) {
   K.box(0, 0.08, 3.25, 2.76, 0.14, 0.1, [0.1, 0.1, 0.11], 0, 4);
   K.box(0, 0.3, 3.05, 0.34, 0.03, 0.14, [0.1, 0.9, 0.3], 2.4, 0);                          // exit sign over the door
   K.box(-W / 2 + 1.2, D - 0.2, RH - 0.35, 0.7, 0.2, 0.3, [0.2, 0.2, 0.21], 0, 8);          // AC vent
-  K.box(0, 0.5, 0.004, 1.4, 0.8, 0.008, [0.08, 0.07, 0.06], 0, 15);                        // entry mat
+  K.box(0, 0.5, 0.065, 1.4, 0.8, 0.008, [0.08, 0.07, 0.06], 0, 15);                        // entry mat
   if (R() < 0.8) K.box(-W / 2 + 0.035, rr(1.5, 2.5), 1.7, 0.012, 0.6, 0.85, pk(PK), 0.25, 15);   // faded poster
   K.scatter(3 + Math.floor(R() * 4));
 
@@ -115,14 +140,30 @@ const INTERIORS = {
     const nf = Math.floor((W - 0.8) / 1.25), fw = (W - 0.8) / nf;
     for (let i = 0; i < nf; i++) {
       const a = -W / 2 + 0.4 + fw * (i + 0.5);
-      K.box(a, D - 0.45, 1.15, fw, 0.8, 2.3, [0.15, 0.15, 0.16], 0, 4);
-      K.box(a, D - 0.83, 1.15, fw - 0.12, 0.02, 2.0, [0.75, 0.88, 1], 1.5, 0);           // lit back of the cooler
-      K.box(a, D - 0.1, 2.38, fw, 0.2, 0.14, T.glow, 1.8, 0);
-      for (let y = 0.3; y < 2.0; y += 0.42) {
-        K.box(a, D - 0.5, y - 0.02, fw - 0.1, 0.62, 0.015, [0.5, 0.52, 0.55], 0.2, 4);
-        for (let k = 0; k < 5; k++) { const pa = a - fw / 2 + 0.14 + k * (fw - 0.28) / 4, c = pk(PK); if (R() < 0.12) continue; R() < 0.5 ? K.bottle(pa, D - 0.25, y, 0.3, c, 0.3) : K.can(pa, D - 0.25, y, 0.13, c); }
+      const metal=[.087,.102,.116], face=D-.86;
+      // The original front plate occluded both the stock and the shelves.
+      K.box(a,D-.108,1.18,fw,.08,2.28,[.39,.55,.65],.43,15);
+      for (const h of [.144,2.29]) K.box(a,D-.485,h,fw,.79,.152,metal,0,4);
+      for(const s of [-1,1]){
+        K.box(a+s*(fw/2-.023),D-.482,1.195,.043,.76,2.068,metal,0,4);
+        K.box(a+s*(fw/2-.06),face+.08,1.195,.021,.032,2.028,[.56,.86,1],1.26,0);
       }
-      K.box(a - fw / 2 + 0.02, D - 0.06, 1.15, 0.05, 0.05, 2.2, [0.6, 0.62, 0.65], 0, 4);
+      K.box(a,face,2.29,fw-.11,.022,.034,i%2?[.12,.85,.67]:[.22,.63,.97],.72,0);
+      K.cyl(a+fw*.39,face-.039,1.22,.019,.67,[.45,.51,.58],0,4,6);
+      for(const y of [.92,1.51])K.box(a+fw*.39,face,y,.034,.11,.034,metal,0,4);
+      for(let k=0;k<5;k++){
+        const y=.281+.39*k;
+        K.box(a,D-.508,y-.013,fw-.071,.619,.025,[.29,.32,.35],0,4);
+        const c=PK[(i*3+k)%PK.length];
+        for(let j=0;j<6;j++){
+          if(R()<.11)continue;
+          const pa=a+fw*((j+.5)/6-.5)*.89;
+          if((i+k)%3!==1) K.bottle(pa,D-.65,y,.29,c,.095);
+          else K.can(pa,D-.65,y,.172,c);
+          if((i+k)%3!==1)K.cyl(pa,D-.65,y+.105,.041,.059,[.58,.54,.43],.06,15,7);
+        }
+      }
+      L.glass(a,face+.006,1.21,fw-.095,.014,1.95,[.22,.51,.6]);
     }
     Sl(-W / 2, W / 2, D - 0.9, D, 0, 2.4);
     const goods = (a, dd, y, clear, ax, side) => { if (R() < 0.1) return; const h = rr(0.12, Math.min(clear, 0.3)); if (R() < 0.3) { K.can(a, dd, y, 0.12); K.can(a + 0.07 * (ax === 'd'), dd + 0.07 * (ax === 'a'), y, 0.12); } else K.pack(a, dd, y, ax === 'a' ? 0.16 : 0.12, ax === 'a' ? 0.12 : 0.16, h); };
@@ -142,7 +183,7 @@ const INTERIORS = {
     for (let a = -W / 2 + 0.85; a < -W / 2 + 3.2; a += 0.24) K.box(a, 0.62, 0.95, 0.2, 0.02, 0.28, pk(PK), 0.15, 15, 0, -0.3);
     for (const a of [-2.6, 0, 2.6]) K.fluor(a, D / 2, D - 1.2);
     light(0, D * 0.35, RH - 0.5, 9, [1.5, 1.6, 1.7]); light(0, D * 0.8, RH - 0.5, 8, [1.2, 1.4, 1.6]);
-    for (let i = 0; i < 6; i++) K.pack(rr(-2, 2), rr(1.5, D - 2), 0, 0.16, 0.12, 0.2, rr(0, 6));   // knocked off the shelves
+    for (let i = 0; i < 6; i++) K.pack(rr(-1, 1), rr(1.5, D - 2), .062, 0.16, 0.12, 0.2, rr(0, 6));   // knocked off the shelves
     K.box(rr(-1, 1), rr(2, 4), 0.14, 0.45, 0.3, 0.28, [0.8, 0.1, 0.1], 0, 15, 0.4, 0, 1.4);            // dropped basket
   },
 
@@ -161,7 +202,7 @@ const INTERIORS = {
     const ba = W / 2 - 0.25;
     K.box(ba, dm, 0.5, 0.45, len, 1.0, wood, 0, 13); K.box(ba + 0.2, dm, 1.95, 0.02, len - 0.2, 1.5, [0.5, 0.52, 0.55], 0, 10);
     for (const y of [1.3, 1.75, 2.2]) {
-      K.box(ba, dm, y, 0.3, len - 0.3, 0.02, [0.6, 0.7, 0.75], 0.4, 10); K.box(ba + 0.12, dm, y + 0.02, 0.02, len - 0.3, 0.02, T.glow, 2.4, 0);
+      K.box(ba, dm, y, 0.3, len - 0.3, 0.02, [0.6, 0.7, 0.75], 0.4, 10); K.box(ba + 0.12, dm, y + 0.02, 0.02, len - 0.3, 0.02, T.glow, 1.1, 0);
       for (let dd = d0 + 0.3; dd < d1 - 0.2; dd += rr(0.12, 0.18)) K.bottle(ba + rr(-0.06, 0.06), dd, y + 0.01, rr(0.26, 0.36), pk([[0.5, 0.25, 0.05], [0.1, 0.4, 0.15], [0.7, 0.7, 0.72], [0.35, 0.05, 0.05], [0.8, 0.6, 0.2], [0.1, 0.2, 0.5]]), 0.45);
     }
     Sl(ba - 0.25, W / 2, d0, d1, 0, 2.6);
@@ -173,8 +214,17 @@ const INTERIORS = {
       K.cup(a + 0.2, dd, 0.745, 0.11, [0.7, 0.8, 0.85]); K.bottle(a - 0.2, dd + 0.1, 0.745, 0.28, [0.4, 0.2, 0.05]);
       K.pendant(a, dd, 1.9, [1, 0.6, 0.3]);
     }
-    K.box(-0.5, D - 0.06, 2.4, 2.6, 0.04, 0.6, T.glow, 2.6, 0);                                   // neon script on the back wall
-    K.rb(-1.2, D - 0.5, 0.85, 0.9, 0.6, 1.7, 0.12, [0.3, 0.05, 0.1], 0.2, 15); K.box(-1.2, D - 0.81, 1.2, 0.7, 0.02, 0.6, [1, 0.55, 0.2], 2, 0); Sl(-1.65, -0.75, D - 0.8, D, 0, 1.7);   // jukebox
+    K.box(-.5,D-.065,2.4,2.69,.075,.74,[.05,.019,.045],0,4);
+    shopBoard(L,-.5,D-.109,2.4,2.6,shopPanel('radio','SYNTH'),'bar');
+    K.rb(-1.2,D-.5,.85,.9,.6,1.7,.12,[.21,.032,.065],.04,15);
+    K.box(-1.2,D-.81,1.2,.71,.034,.63,[.038,.016,.034],0,4);
+    for(let j=0;j<9;j++){
+      const x=-1.49+j*.072, h=.16+.28*Math.pow(Math.sin(j*1.23),2);
+      K.box(x,D-.836,1+h*.5,.045,.012,h,j<6?T.glow:[.26,.86,.91],.68,0);
+      K.box(x,D-.811,.52,.028,.038,.55,[.13,.085,.055],0,4);
+    }
+    for(const y of [.9,1.5])K.box(-1.2,D-.84,y,.68,.018,.022,[1,.62,.2],.88,0);
+    Sl(-1.65, -0.75, D - 0.8, D, 0, 1.7);   // jukebox
     for (let dd = d0 + 0.6; dd < d1; dd += 1.6) K.pendant(ca, dd, 2.1, [1, 0.7, 0.4]);
     light(ca, dm, 2.4, 9, [2.2, 1.2, 0.65]); light(-W / 2 + 1.5, D / 2, 2.2, 8, [T.glow[0] * 1.3, T.glow[1] * 1.3, T.glow[2] * 1.3]);
   },
@@ -207,8 +257,9 @@ const INTERIORS = {
     for (let k = 0; k < 4; k++) K.cup(cm + 0.1 + k * 0.08, cd + 0.1, 1.085 + k * 0.001, 0.09);
     K.box(cm - 0.9, cd, 1.3, 1.3, 0.6, 0.45, [0.6, 0.7, 0.72], 0.25, 10); K.box(cm - 0.9, cd, 1.1, 1.25, 0.55, 0.03, [1, 0.85, 0.6], 1.2, 0);   // pastry case
     for (let k = 0; k < 6; k++) K.sph(cm - 1.4 + k * 0.2, cd + rr(-0.12, 0.12), 1.16, 0.06, pk([[0.7, 0.45, 0.2], [0.5, 0.25, 0.1], [0.9, 0.8, 0.6]]), 0, 15, 6);
-    for (let k = 0; k < 3; k++) K.screen(cm - 1.2 + k * 1.3, D - 0.08, 2.6, 1.1, 0.7, [0.06, 0.05, 0.04], 0, 0.5);   // menu boards
-    for (let k = 0; k < 3; k++) for (let j = 0; j < 5; j++) K.box(cm - 1.2 + k * 1.3, D - 0.11, 2.85 - j * 0.12, 0.8 * rr(0.6, 1), 0.005, 0.03, [1, 0.9, 0.75], 1.2, 0);
+    K.box(cm,D-.085,2.6,3.71,.075,.99,[.115,.072,.049],0,13);
+    shopBoard(L,cm,D-.139,2.6,3.6,shopPanel('coffee','DATA'),'cafe');
+    for(let i=0;i<15;i++)rr(.6,1); // retain the seed of the following shelf props
     for (let y = 1.2; y < 2.4; y += 0.45) { K.box(-W / 2 + 0.3, D - 1.3, y, 0.4, 1.8, 0.03, [0.3, 0.18, 0.08], 0, 13); for (let dd = D - 2.1; dd < D - 0.5; dd += 0.18) R() < 0.5 ? K.lat(-W / 2 + 0.3, dd, y + 0.015, [[0.05, 0], [0.05, 0.16], [0.03, 0.18], [0.035, 0.2]], pk([[0.6, 0.4, 0.2], [0.3, 0.2, 0.1], [0.5, 0.5, 0.5]]), 0, 10, 8) : K.pack(-W / 2 + 0.3, dd, y + 0.015, 0.13, 0.08, 0.2); }
     Sl(-W / 2, -W / 2 + 0.55, D - 2.3, D - 0.3, 0, 2.4);
     for (const [a, dd] of [[-2.3, 2.3], [2.3, 2.3], [-2.3, 4.3], [0.4, 3.4]]) {
@@ -455,17 +506,31 @@ const INTERIORS = {
     Sl(-W / 2 + 1.55, -W / 2 + 3.55, 0.6, 1.2, 0, 1.1);
     for (let a = -(W - 3) / 2 + 0.3; a < (W - 3) / 2 - 0.2; a += 0.22) K.cyl(a, D - 2.6 + rr(-0.2, 0.2), 1.12, 0.03, 0.01, pk([[0.9, 0.75, 0.3], [0.8, 0.8, 0.82]]), 0.4, 4, 8);
     K.rb(W / 2 - 1.8, D - 0.6, 0.6, 0.9, 0.8, 1.2, 0.04, [0.2, 0.22, 0.2], 0, 4); K.cyl(W / 2 - 1.8, D - 1.02, 0.7, 0.12, 0.03, [0.7, 0.6, 0.3], 0, 4, 12, Math.PI / 2); Sl(W / 2 - 2.25, W / 2 - 1.35, D - 1, D - 0.2, 0, 1.2);
-    K.fluor(0, D / 2, D - 2, 'd', [1, 0.9, 0.7]);
+    pawnBench(L,K);
+    for (const a of [-2.68,2.68]) K.fluor(a,D/2,D-2,'d',[1,.87,.61]);
+    light(0,D*.61,RH-.89,9,[1.56,1.21,.8]);
   },
 
   /* ---- ramen (extras): menu boards, sake on a shelf, condiments, a beckoning cat ---- */
   ramen(L, T, K, rr, pk, PK) {
     const { W, D, RH, Sl, light, halo, R } = L;
-    for (let k = 0; k < 4; k++) { K.box(-W / 2 + 1.5 + k * ((W - 3) / 3), D - 0.08, 3.0, 1.0, 0.03, 0.6, [0.95, 0.88, 0.7], 0.9, 0); for (let j = 0; j < 4; j++) K.box(-W / 2 + 1.5 + k * ((W - 3) / 3), D - 0.1, 3.18 - j * 0.12, 0.7, 0.005, 0.04, [0.2, 0.05, 0.03], 0, 0); }
+    ramenCounter(L,K);
+    light(0,D*.62,RH-.98,9,[1.7,.92,.43]);
+    for(const a of [-2.65,2.65]) light(a,2.48,2.75,4.1,[.7,.24,.076]);
     K.box(-W / 2 + 0.2, D / 2, 2.2, 0.3, 2.5, 0.03, [0.3, 0.18, 0.08], 0, 13);
     for (let dd = D / 2 - 1.1; dd < D / 2 + 1.2; dd += 0.18) K.bottle(-W / 2 + 0.2, dd, 2.215, 0.3, pk([[0.85, 0.85, 0.8], [0.2, 0.35, 0.15], [0.35, 0.2, 0.08]]), 0.2);
     for (let a = -W / 2 + 1.7; a < W / 2 - 1.5; a += 1.3) { K.cyl(a + 0.3, D - 2.3, 1.22, 0.03, 0.1, [0.6, 0.1, 0.05], 0, 15, 6); K.cyl(a + 0.38, D - 2.3, 1.22, 0.03, 0.12, [0.1, 0.08, 0.05], 0, 15, 6); K.box(a + 0.5, D - 2.3, 1.24, 0.06, 0.06, 0.14, [0.45, 0.3, 0.15], 0, 13); }
-    K.sph(W / 2 - 1.2, D - 2.3, 1.3, 0.1, [0.95, 0.92, 0.85], 0.2, 15, 8); K.sph(W / 2 - 1.2, D - 2.32, 1.44, 0.07, [0.95, 0.92, 0.85], 0.2, 15, 8); K.box(W / 2 - 1.2, D - 2.38, 1.3, 0.05, 0.01, 0.05, [1, 0.8, 0.2], 1.5, 0);
+    const a=W/2-1.25, d=D-2.39, ivory=[.54,.47,.34],red=[.54,.039,.019];
+    K.cyl(a,d,1.189,.164,.056,red,0,15,12);
+    K.lat(a,d,1.215,[[.109,0],[.118,.082],[.075,.166],[.088,.183,red]],ivory,0,15,12);
+    K.sph(a,d,1.483,.115,ivory,0,15,12);
+    for(const s of [-1,1]){
+      K.sph(a+s*.045,d-.104,1.49,.013,[.009,.008,.009],0,15);
+      K.lat(a+s*.071,d,1.546,[[.047,0],[.009,.078]],red,0,15);
+    }
+    K.cyl(a,d-.117,1.305,.056,.019,[.77,.42,.086],.37,4,10,Math.PI/2);
+    K.cyl(a-.131,d,1.422,.038,.239,ivory,0,15);
+    K.sph(a-.131,d,1.533,.048,ivory,0,15);
   },
 
   /* ---- tattoo parlour: a chair and lamp, walls of flash art, a mirror and binders ---- */

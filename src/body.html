@@ -9,14 +9,14 @@
       <div id="remain"></div>
       <div id="bossbar" hidden><div class="bossname">THE WARDEN</div><div class="bosstrack"><div id="bossFill"></div></div></div>
     </div>
-    <div class="hud-tr"><div class="lbl">Scrap</div><div id="scrap" class="num">0</div></div>
-    <div class="hud-bl"><div id="hp"><div class="lbl">Vitals</div><div class="hprow"><span id="hpText">100</span><span id="hpMax">/ 100</span></div><div class="hptrack"><div id="hpFill"></div></div><div id="stam" class="full"><div class="sttrack"><div id="stFill"></div></div><span class="lbl">Stamina</span></div></div></div>
-    <div class="hud-br"><div id="quiver"></div><div class="hint">1–3 special · press again or ` for standard · wheel · X last · C crouch · hold Q grapple</div></div>
+    <div class="hud-tr"><div class="lbl"><span id="scrapGlyph"></span>Scrap</div><div id="scrap" class="num">0</div></div>
+    <div class="hud-bl"><div id="hp"><div class="hprow"><span id="hpGlyph" aria-label="Health"></span><span id="hpText">100</span><span id="hpMax">/ 100</span></div><div class="hptrack"><div id="hpFill"></div></div><div id="stam" class="full"><div class="sttrack"><div id="stFill"></div></div><span class="lbl">Stamina</span></div></div></div>
+    <div class="hud-br"><div id="quiver"></div><div class="hint">Wheel · Cycle &nbsp; X · Last &nbsp; Q · Grapple</div></div>
   </div>
 
   <section id="scr-title" class="screen">
     <div class="t-main">
-      <div class="eyebrow">Rebirth · Sector 7 · Quarantine day 41</div>
+      <div class="eyebrow">Overcharge · Sector 7 · Quarantine day 41</div>
       <canvas id="logo" aria-label="Neon Quiver"></canvas>
       <p class="tagline">The last train never left. The hospital has gone quiet. <b>Survive the infected</b> across twelve districts of Sector 7.</p>
       <div class="row">
@@ -51,8 +51,8 @@
           <kbd>Release</kbd><span>Loose the arrow</span>
           <kbd>Right click</kbd><span>Let the string down</span>
           <kbd>W A S D</kbd><span>Move · <kbd>Shift</kbd> sprint (until you're winded) · <kbd>Space</kbd> jump · hold <kbd>C</kbd> crouch</span>
-          <kbd>1 – 3</kbd><span>The special arrows in your quiver; press the same key again, or <kbd>`</kbd>, for standard arrows (or mouse wheel) · <kbd>X</kbd> last arrow</span>
-          <kbd>Q</kbd><span>Grappling hook: tap to fire, or hold to preview where it grabs and what the fall will cost, then release. High anchors mean long falls, and falls hurt</span>
+          <kbd>1 – 3</kbd><span>Select a special arrow. Press again for standard · Wheel to cycle · <kbd>X</kbd> last arrow</span>
+          <kbd>Q</kbd><span>Tap to grapple. Hold to preview the anchor and fall damage, then release.</span>
           <kbd>E</kbd><span>Open the Armory at a terminal between waves · <kbd>N</kbd> start the next wave early</span>
           <kbd>P / Esc</kbd><span>Pause</span>
         </div>
@@ -61,7 +61,7 @@
         <h3>Quiver</h3>
         <div class="arrows-legend">
           <div style="--c:#dff3ff"><i></i><p style="margin:0"><b>Standard</b><span>20 per wave, more with Quiver Size. Spent arrows can be picked up again.</span></p></div>
-          <div style="--c:#38e1f2"><i></i><p style="margin:0"><b>Armory</b><span>Clear a wave, spend scrap: unlock Piercer, Blast, Shock, Cryo, Splitter and Tracer arrows and carry up to three.</span></p></div>
+          <div style="--c:#38e1f2"><i></i><p style="margin:0"><b>Armory</b><span>Clear a wave and spend scrap to unlock Piercer, Blast, Shock, Cryo, Splitter and Tracer arrows and carry up to three.</span></p></div>
         </div>
       </div>
     </div>
@@ -70,7 +70,7 @@
   <section id="scr-pause" class="screen" hidden>
     <div class="center-panel">
       <canvas id="pauseLogo" class="big-canvas"></canvas>
-      <p class="muted">The infected are waiting.</p>
+      <p class="muted">Sector 7 · Simulation paused</p>
       <div class="row" style="justify-content:center">
         <button class="btn primary" id="resumeBtn" type="button">Resume</button>
         <button class="btn ghost" id="quitBtn" type="button">Quit to title</button>
@@ -111,7 +111,7 @@
         <nav class="aq-nav" aria-label="Shop categories">
           <div class="aq-tabs" id="aqTabs"></div>
           <a class="aq-spon" id="aqSpon" aria-label="Sponsored slot"><div class="aq-sponlbl">SPONSORED</div><div class="aq-sponart"><span>PUT YOUR COMPANY</span><span>AD HERE</span></div></a>
-          <div class="aq-hint">Esc · back to the street<br>E at a terminal · open again</div>
+          <div class="aq-hint"><kbd>Esc</kbd> Back to street<br><kbd>↑↓</kbd> Browse<br><kbd>Tab</kbd> Next control</div>
         </nav>
         <section class="aq-main">
           <div class="aq-tabhead"><h2 id="aqTabTitle">Special arrows</h2><p id="aqTabBlurb"></p></div>
@@ -121,7 +121,7 @@
             <div class="aq-slots" id="aqSlots"></div>
           </div>
         </section>
-        <aside class="aq-detail" aria-label="Selected upgrade" id="aqDetail"></aside>
+        <aside class="aq-detail" aria-label="Selected upgrade" aria-live="polite" id="aqDetail"></aside>
       </div>
     </div>
   </section>
@@ -141,7 +141,7 @@
   <!-- boot (game.js) moves the bar and names each step; the sweep runs on the compositor, so it keeps moving while the page is busy -->
   <div id="loading" role="status">
     <div class="ld">
-      <div class="ld-title">Unsealing Sector 7…</div>
+      <div class="ld-title">Neon Quiver <b>Overcharge</b></div>
       <div class="ld-track"><div id="ldFill"></div><div class="ld-sweep"></div></div>
       <div id="ldStep" class="ld-step">Loading the game</div>
     </div>

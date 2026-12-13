@@ -114,7 +114,7 @@ function syncSigns(time, T) {
     const m = b.mesh, g = m.geometry, M = m.instanceMatrix.array, C = g.attributes.iCol.array, S = g.attributes.iSign.array; let n = 0;
     for (const { s, layer, vis } of b.list) {   // dead city: some signs are out; the rest hold steady (the sputtering third read as flicker)
       if (!vis || (s.tank && !s.tank.alive)) continue;
-      const f = s.seed % 1, k = f < 0.08 ? 0.06 : 1;
+      const f = s.seed % 1, k = (f < 0.08 ? 0.06 : 1)*shopGain(T,s,'sign');
       M.set(s.m, n * 16);
       C[n * 3] = s.col[0] * T.sign * k; C[n * 3 + 1] = s.col[1] * T.sign * k; C[n * 3 + 2] = s.col[2] * T.sign * k;
       S[n * 3] = s.seed; S[n * 3 + 1] = s.mode; S[n * 3 + 2] = layer; n++;
@@ -263,12 +263,25 @@ function updateLights3(cam) {
   }
   _dyn.length = 0; _dynN = 0;
   for (const d of DLIGHTS) { const k = d.life / d.max; dynL(d.p, d.r, d.c[0] * k, d.c[1] * k, d.c[2] * k); }
-  for (const a of PROJ) if (!a.stuck && a.type !== 0) { const g = ARROWS[a.type].glow; dynP(a.x, a.y, a.z, 7, g[0] * 0.5, g[1] * 0.5, g[2] * 0.5); }
-  for (const f of FIRES) dynP(f.x, 0.6, f.z, 6, 2.2, 0.9, 0.2);
+  for (const a of PROJ) if (!a.stuck && a.type !== 0) {
+    const g = ARROWS[a.type].glow, k = a.type===AT.SCATTER && !a.split ? .14 : .5;
+    dynP(a.x,a.y,a.z,7,g[0]*k,g[1]*k,g[2]*k);
+  }
+  for (const f of FIRES) {
+    const k = Math.min(1,f.t*1.5) * (.72+.12*Math.sin(f.x+f.t*9.7)+.07*Math.sin(f.t*25+f.z));
+    dynP(f.x,.52,f.z,5.5,2.1*k,.69*k,.134*k);
+  }
+  for (const t of WORLD.tanks) if (!t.alive && t.burnT>0) {
+    const k = Math.min(1,t.burnT/6) * (.87+.12*Math.sin(t.burnT*13.1+t.z));
+    dynP(t.x,2.26,t.z,11,2.9*k,.98*k,.15*k);
+  }
   for (const f of nearbyWorld('fires', cam[0], cam[2], 42)) if ((f.x - cam[0]) * (f.x - cam[0]) + (f.z - cam[2]) * (f.z - cam[2]) < 40 * 40) { const tt = NQU.uTime.value, fl = 0.72 + 0.18 * Math.sin(tt * 17 + f.x) * Math.sin(tt * 7.3 + f.z) + 0.1 * Math.sin(tt * 31 + f.z * 3); dynP(f.x, f.y + 0.6, f.z, 9, 2.2 * fl, 0.95 * fl, 0.25 * fl); }
-  for (const z of ZOMBIES) if (z.burn > 0) dynP(z.x, 1.2 * z.scale, z.z, 6, 2, 0.8, 0.15);
+  for (const z of ZOMBIES) if (z.burn > 0) dynP(z.x, z.y + 1.2 * z.scale, z.z, 5, 1.55, .54, .106);
   if (GAME.boss && !GAME.boss.dead) dynL(GAME.boss.core, 9, 2.4, 0.4, 2.2);
-  for (const p of PICKUPS) { if (p.kind === 'health') dynP(p.x, 1, p.z, 4, 0.3, 1.4, 0.6); else { const g = ARROWS[p.at].glow; dynP(p.x, 1, p.z, 4, g[0] * 0.4, g[1] * 0.4, g[2] * 0.4); } }
+  for (const p of PICKUPS) {
+    const g = p.kind === 'health' ? MED_GLOW : ARROWS[p.at].glow;
+    dynP(p.x, (p.floor || 0)+.94, p.z, 3.3, g[0]*.29, g[1]*.29, g[2]*.29);
+  }
   for (let i = 0; i < _dynN; i++) { const e = _dynPool[i]; e.d = d2c(e.p, cam); _dyn.push(e); }
   _dyn.sort(byD);
   let n = 0;
@@ -278,7 +291,7 @@ function updateLights3(cam) {
   const statCap = lightCap - DYN_MIN;
   for (const l of _statLit) {
     if (n >= statCap) { l.fw = 0; continue; }
-    const c = l.kind === 'fountain' ? T.fountain : l.shop ? [l.c[0] * T.shop, l.c[1] * T.shop, l.c[2] * T.shop] : l.c;
+    const c = fixtureColour(T,l);
     const pl = PL[n++]; setPL(pl, l.p, c, l.r); pl.intensity *= l.fw;
   }
   for (const d of _dyn) { if (n >= lightCap) break; setPL(PL[n++], d.p, d.c, d.r); }
@@ -323,7 +336,7 @@ function buildNeonLights() {
     for (let i = 0; i < n; i++) {
       const t = (i + 0.5) / n - 0.5, y = m[13] + d[1] * t;
       // a slab glowing on two long sides (a roof trim, a lit window) shows its light along a band, not its whole face
-      neonPush(m[12] + d[0] * t, y, m[14] + d[2] * t, e.c, seg * Math.min(1, Math.max(wide, 0.15)), Math.max(0.35, Math.min(1.6, seg * 0.45)), 'neon', null);
+      neonPush(m[12] + d[0] * t, y, m[14] + d[2] * t, e.c, seg * Math.min(1, Math.max(wide, 0.15)), Math.max(0.35, Math.min(1.6, seg * 0.45)), 'neon', e.room || e.canopy ? e : null);
     }
   }
   // signs: each canvas's mean colour, once per texture
@@ -355,8 +368,13 @@ function updateNeonLights(cam, fdt) {
       const dx = s.p[0] - cam[0], dy = s.p[1] - cam[1], dz = s.p[2] - cam[2], d = Math.sqrt(dx * dx + dy * dy + dz * dz);
       if (d > R + NEON_L.rMax) continue;
       let k = s.kind === 'sign' ? (s.ref.vis && (s.ref.s.seed % 1) >= 0.08 ? T.sign * NEON_L.kSign : 0) : T.neon * NEON_L.kNeon;
+      if (s.ref) k *= s.kind==='sign' ? shopGain(T,s.ref.s,'spill') : shopGain(T,s.ref,'bounce');
       if (k <= 0) continue;
       s.r = Math.min(NEON_L.rMax, Math.max(2, Math.sqrt(s.lum * k / NEON_L.eps)));   // reach: where it falls under eps (a dim Look's neon reaches less far)
+      // A rack or fluorescent tube cannot illuminate through the party wall
+      // of the next shop. Long 18 m bounds used to saturate the cluster list
+      // and make square holes in the light on the white OPEN 25H ceiling.
+      if (T===THEMES.neon && s.ref?.room) s.r=Math.min(s.r,5.6);
       if (d > R + s.r) continue;
       s.k = k * Math.min(1, Math.max(0, (R + s.r - d) / 12)); s.pri = s.k * (s.c[0] + s.c[1] + s.c[2]) / Math.max(1, d * d) * s.r; near.push(s);
     }
@@ -366,7 +384,7 @@ function updateNeonLights(cam, fdt) {
     if (l.kind === 'lamp') continue;
     const w = 1 - (l.fw || 0); if (w <= 0.001) continue;
     const dx = l.p[0] - cam[0], dz = l.p[2] - cam[2], d = Math.sqrt(dx * dx + dz * dz); if (d > R) continue;
-    const c = l.kind === 'fountain' ? T.fountain : l.shop ? [l.c[0] * T.shop, l.c[1] * T.shop, l.c[2] * T.shop] : l.c;
+    const c = fixtureColour(T,l);
     const e = l._nq || (l._nq = { p: l.p, c: [0, 0, 0], rad: 0, r: l.r, kind: 'stat' });
     e.c[0] = c[0]; e.c[1] = c[1]; e.c[2] = c[2]; e.k = w * Math.min(1, (R - d) / 12) * PL_K * l.r; e.pri = 1e3 / Math.max(1, d * d); near.push(e);
   }
@@ -1085,7 +1103,7 @@ function renderReflection(r) {
   const cadence = SETTINGS.quality >= 3 ? 1 : SETTINGS.quality === 1 ? 4 : PERF.pressure > 0.55 ? 3 : 2;
   const stale = R3.tick - REFL_CACHE.frame >= cadence;
   const mode = SETTINGS.quality;
-  const refresh = !REFL_CACHE.valid || REFL_CACHE.quality !== mode || movedFar || turnedFar || stale;
+  const refresh = R3.warming || !REFL_CACHE.valid || REFL_CACHE.quality !== mode || movedFar || turnedFar || stale;
   if (!refresh) { NQU.uReflOn.value = 1;
     TEXN.refl.value = reflRT.texture;
     return; }
@@ -1102,7 +1120,7 @@ function renderReflection(r) {
   // apart in a rippled puddle, so the mirror leaves those chunks out past MIRROR_NEAR (buildings,
   // signs, the skyline and anything nearby still reflect)
   const mirrorOff = _mirrorOff; mirrorOff.length = 0;
-  for (const m of WORLD_MESHES) if (m.visible && MIRROR_SMALL.test(m.name)) { const c = m.geometry.boundingSphere; if (c && (c.center.x - PLAYER.x) ** 2 + (c.center.z - PLAYER.z) ** 2 > (MIRROR_NEAR + c.radius) ** 2) { m.visible = false; mirrorOff.push(m); } }
+  for (const m of WORLD_MESHES) if (!R3.warming && m.visible && MIRROR_SMALL.test(m.name)) { const c = m.geometry.boundingSphere; if (c && (c.center.x - PLAYER.x) ** 2 + (c.center.z - PLAYER.z) ** 2 > (MIRROR_NEAR + c.radius) ** 2) { m.visible = false; mirrorOff.push(m); } }
   r.render(scene, reflCam);
   for (const m of mirrorOff) m.visible = true;
   for (const m of hiddenRigs) m.visible = true; for (let i = 0; i < DECAL_POOL.length; i++) DECAL_POOL[i].visible = decalVis[i];
@@ -1166,7 +1184,8 @@ function loadUltraTextures() {
   }).catch((e) => { ULTRA.state = 'failed'; console.warn('surface textures failed to load', e); });
 }
 function applyQuality3(q) {
-  loadUltraTextures(); NQU.uTexOn.value = NQU.uTexA.value ? 1 : 0;
+  if (!R3.prime) loadUltraTextures();
+  NQU.uTexOn.value = NQU.uTexA.value ? 1 : 0;
   // Ultra shadows: the moon/sun map at 4x the texels over a wider box; lamp shadows at 2x, all six lamps casting
   const U = q >= 3, sm = U ? 4096 : q === 1 ? 1024 : 2048, box = U ? 80 : q === 1 ? 36 : 52;
   // The renderer resizes its targets from mapSize on the next shadow update.
@@ -1205,11 +1224,15 @@ function warmShaders() {
   // then entered. The bow's batches are built the same way by drawing it once now.
   // Reserve busy-wave capacity so a resize cannot invalidate the warmed passes.
   for (const [geo, cap] of [[MESH.box, 256], [MESH.cyl, 192], [MESH.sphere, 128], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MODEL.jaw, 16], [MODEL.brute_helmet, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
+  // Reserve for the most detailed special and both wrist panels before the first swap.
+  for (const [geo, cap] of [[MESH.box,96], [MESH.metal,80], [MESH.cyl,64], [MESH.cone,12], [MESH.ring,12], [MESH.sphere,8]]) growBatch(batchFor(geo, true), cap);
   const showBow = GAME.showBowInTitle; GAME.showBowInTitle = true;
   // a stand-in Meshy zombie, so the textured-body program is built now and not on the first spawn
   const wz = typeof MZ !== 'undefined' && Object.keys(MZ).length ? { type: 'walker', seed: 0.5, warm: true } : null;
   if (wz) { makeRig(wz); wz.rig.mesh.position.set(0, -60, 0); wz.rig.mesh.frustumCulled = false; wz.rig.mesh.updateMatrixWorld(true); }
-  const batches = WORLD_MESHES.filter(m => m.isBatchedMesh); for (const b of batches) { b.frustumCulled = false; b.perObjectFrustumCulled = false; }   // the trees stand far from the title camera: draw them once so their program exists before the suburbs come into view
+  const batches = WORLD_MESHES.filter(m => m.isBatchedMesh);
+  const visibility = batches.map(b => b.visible);
+  for (const b of batches) { b.visible = true; b.frustumCulled = false; b.perObjectFrustumCulled = false; }   // the trees stand far from the title camera: draw them once so their program exists before the suburbs come into view
   const prev = renderer.getRenderTarget();
   try {
     // the renderer builds a pipeline per pass (mirror, world, bow, shadows, AO prepass) the first time it draws a material:
@@ -1217,7 +1240,7 @@ function warmShaders() {
     emit(0, -60, 0, 0, 0, 0, 0.05, [0, 0, 0], 0.1); emit(0, -60, 0, 0, 0, 0, 0.05, [0, 0, 0], -0.1); updateParticles(0.001);
     R3.warming = true; warmShadows(); render(GAME.time);
   } catch (e) { console.warn('shader warm-up', e); }
-  finally { R3.warming = false; GAME.showBowInTitle = showBow; renderer.setRenderTarget(prev); for (const m of stand) scene.remove(m); g.dispose(); if (wz) { wz.rig.mesh.frustumCulled = true; releaseRig(wz); } for (const b of batches) { b.frustumCulled = true; b.perObjectFrustumCulled = true; } }
+  finally { R3.warming = false; GAME.showBowInTitle = showBow; renderer.setRenderTarget(prev); for (const m of stand) scene.remove(m); g.dispose(); if (wz) { wz.rig.mesh.frustumCulled = true; releaseRig(wz); } for (const [i,b] of batches.entries()) { b.visible = visibility[i]; b.frustumCulled = true; b.perObjectFrustumCulled = true; } }
   warmMeshyZombies();   // every breed and outfit that has landed so far
   R3.warm = { programs: progs() - before, ms: Math.round(performance.now() - t0) };
 }
@@ -1287,14 +1310,15 @@ function render3(time, W, H, fov, cam) {
   updateLights3(cam);
   // dynamic geometry
   flushList(WORLD_ITEMS, false); flushList(VM_ITEMS, true);
-  partBuf.needsUpdate = true; partBuf.updateRanges.length = 0; partBuf.addUpdateRange(0, Math.max(1, PART.n) * 8);
-  partGeo.instanceCount = PART.n;   // 0 skips the draw
+  const count = fxCombustion(time, cam, fov, W/H);
+  partBuf.needsUpdate = true; partBuf.updateRanges.length = 0; partBuf.addUpdateRange(0, Math.max(1, count) * FX_STRIDE);
+  partGeo.instanceCount = count;   // 0 skips the draw
   partMat.uniforms.uH.value = H / (2 * Math.tan(fov * Math.PI / 360));
   syncDecals();
   GPU_PROF.tag = 'env map';
   updateEnv(cam);
   GPU_PROF.tag = null;
-  renderGPU(T, W, H, time);
+  if (R3.prime !== 'cube') renderGPU(T, W, H, time);
 }
 /* ---- weather on the lens (gpu.js grade): water builds up while rain or snow reaches the camera, dries off under cover ----
    Covered means indoors or under anything solid overhead (an awning, a bridge, a roof), checked a few times a second. Drops
@@ -1315,7 +1339,8 @@ function updateLens(T, time) {
   LENS.run = ease(LENS.run, open * clamp((rk - 0.35) * 1.6, 0, 1), 6, 2.5);
   LENS.frost = ease(LENS.frost, open * sk, 30, LENS.cover ? 7 : 18);
   const U = GRADE_U;
-  U.uLensDrop.value = LENS.wet; U.uLensRun.value = LENS.run * Math.min(1, LENS.wet * 1.5); U.uLensFog.value = LENS.wet * 0.14; U.uLensFrost.value = LENS.frost;
+  U.uLensWind.value = (WX.wind+WX.gust)*Math.cos(PLAYER.yaw);
+  U.uLensDrop.value = LENS.wet; U.uLensRun.value = LENS.run * Math.min(1, LENS.wet * 1.5); U.uLensFog.value = LENS.wet * .093; U.uLensFrost.value = LENS.frost;
 }
 /* ---- the frame: wet-street mirror, then the RenderPipeline (gpu.js buildPostGPU) ---- */
 const _clr = new THREE.Color();
@@ -1337,7 +1362,7 @@ function renderGPU(T, W, H, time) {
     if (THEME.wet > 0.2) renderReflection(renderer); else { NQU.uReflOn.value = 0; TEXN.refl.value = GPU_BLACK; }
     GPU_PROF.tag = null; renderer.setRenderTarget(null);
     const f = T.fog; renderer.setClearColor(_clr.setRGB(f[0], f[1], f[2]), 0);   // alpha 0: the bow pass lays over the world by its alpha
-    GPOST.pipe.render();
+    if (R3.prime !== 'mirror') GPOST.pipe.render();
   } finally { scene.matrixWorldAutoUpdate = true; }
   if (PROF.ts) gpuProfPoll();
 }

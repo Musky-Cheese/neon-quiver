@@ -1,0 +1,4798 @@
+{
+  "Aurora": {
+    "webgpu": {
+      "api": "webgpu",
+      "device": [
+        "amd",
+        "rdna-3"
+      ],
+      "warm": {
+        "programs": 86,
+        "ms": 2365
+      },
+      "quality": 2,
+      "look": "neon",
+      "boxes": 3849,
+      "walk": 24148,
+      "ads": 17,
+      "browser": "158.0.8127.108",
+      "width": 1280,
+      "height": 720,
+      "ready": 17930,
+      "bytes": 61716307,
+      "errors": [],
+      "timings": [
+        {
+          "name": "loadModels",
+          "start": 931.3,
+          "ms": 18.6,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadStreetAssets",
+          "start": 942.2,
+          "ms": 318.6,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "buildCity",
+          "start": 1263.1,
+          "ms": 1932.4,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "buildNav",
+          "start": 3196.7,
+          "ms": 147.4,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "buildWorld3",
+          "start": 3416.6,
+          "ms": 2447.8,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadZombieRig",
+          "start": 5866.4,
+          "ms": 95.2,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadMeshyCars",
+          "start": 5866.9,
+          "ms": 175.9,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadMeshyProps",
+          "start": 5867.6,
+          "ms": 240.3,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadMeshyTrees",
+          "start": 5867.3,
+          "ms": 266,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "buildStreetAssets",
+          "start": 6133.3,
+          "ms": 9.1,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadMeshyZombies",
+          "start": 6142.4,
+          "ms": 52.2,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "toTitle",
+          "start": 6196.9,
+          "ms": 1.4,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "render",
+          "start": 6198.3,
+          "ms": 9322.7,
+          "from": 0,
+          "to": 158
+        },
+        {
+          "name": "render",
+          "start": 15521.9,
+          "ms": 1889.8,
+          "from": 129,
+          "to": 196
+        },
+        {
+          "name": "render",
+          "start": 17412.3,
+          "ms": 473.9,
+          "from": 196,
+          "to": 244
+        },
+        {
+          "name": "warmMeshyZombies",
+          "start": 17411.9,
+          "ms": 474.3,
+          "from": 196,
+          "to": 244
+        },
+        {
+          "name": "warmShaders",
+          "start": 15521,
+          "ms": 2365.2,
+          "from": 158,
+          "to": 244
+        },
+        {
+          "name": "boot",
+          "start": 931.1,
+          "ms": 16955.3,
+          "from": 0,
+          "to": 244
+        },
+        {
+          "name": "render",
+          "start": 17890.6,
+          "ms": 18.3,
+          "from": 244,
+          "to": 244
+        },
+        {
+          "name": "firstFrame",
+          "start": 17886.8,
+          "ms": 22.6,
+          "from": 244,
+          "to": 244
+        },
+        {
+          "name": "loadMeshyZombies",
+          "start": 6194.6,
+          "ms": 12043.3,
+          "from": 0,
+          "to": 244
+        },
+        {
+          "name": "render",
+          "start": 18244.4,
+          "ms": 10876.9,
+          "from": 244,
+          "to": 244
+        },
+        {
+          "name": "warmMeshyZombies",
+          "start": 18238,
+          "ms": 10883.4,
+          "from": 244,
+          "to": 244
+        },
+        {
+          "name": "render",
+          "start": 29122.2,
+          "ms": 6.6,
+          "from": 244,
+          "to": 244
+        }
+      ],
+      "uploads": {
+        "createTexture": {
+          "n": 165,
+          "ms": 2.1
+        },
+        "updateTexture": {
+          "n": 522,
+          "ms": 5691.5
+        },
+        "createIndexAttribute": {
+          "n": 355,
+          "ms": 17.1
+        },
+        "createAttribute": {
+          "n": 1561,
+          "ms": 35.8
+        },
+        "updateAttribute": {
+          "n": 277,
+          "ms": 0.4
+        }
+      },
+      "glCalls": {},
+      "passes": {
+        "sun": [
+          29,
+          9,
+          29
+        ],
+        "spot": [
+          89,
+          9,
+          89
+        ],
+        "cube": [
+          31,
+          18,
+          32
+        ],
+        "post": [
+          8,
+          18,
+          18
+        ],
+        "mirror": [
+          39,
+          16,
+          40
+        ],
+        "world": [
+          47,
+          20,
+          48
+        ],
+        "bow": [
+          9,
+          1,
+          9
+        ]
+      },
+      "live": [
+        [
+          "play",
+          244
+        ],
+        [
+          "plaza",
+          246
+        ],
+        [
+          "breeds",
+          246
+        ],
+        [
+          "standard draw",
+          246
+        ],
+        [
+          "standard hit",
+          246
+        ],
+        [
+          "blast draw",
+          246
+        ],
+        [
+          "blast hit",
+          246
+        ],
+        [
+          "piercer draw",
+          246
+        ],
+        [
+          "piercer hit",
+          246
+        ],
+        [
+          "cryo draw",
+          246
+        ],
+        [
+          "cryo hit",
+          246
+        ],
+        [
+          "splitter draw",
+          246
+        ],
+        [
+          "splitter hit",
+          246
+        ],
+        [
+          "shock draw",
+          246
+        ],
+        [
+          "shock hit",
+          246
+        ],
+        [
+          "tracer draw",
+          246
+        ],
+        [
+          "tracer hit",
+          246
+        ],
+        [
+          "blast",
+          246
+        ],
+        [
+          "district -86",
+          248
+        ],
+        [
+          "district 0",
+          243
+        ],
+        [
+          "district 168",
+          243
+        ],
+        [
+          "district 16",
+          243
+        ]
+      ],
+      "perf": {
+        "plaza": {
+          "prepareMs": 218.7,
+          "fps": 59.877,
+          "raf": {
+            "mean": 16.701,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 5.476,
+            "p50": 5,
+            "p95": 7.4,
+            "p99": 8.4,
+            "max": 8.7
+          },
+          "step": {
+            "mean": 0.071,
+            "p50": 0.1,
+            "p95": 0.1,
+            "p99": 0.2,
+            "max": 0.8
+          },
+          "draw": 25.333,
+          "tris": 1684632.325,
+          "gpu": {
+            "grade": 0.103,
+            "post": 0.265,
+            "world": 4.586,
+            "shadows": 0.105,
+            "bow": 0.206,
+            "bloom": 0.086,
+            "reflection": 2.246
+          },
+          "heap": 583255683,
+          "geo": 413,
+          "textures": 182,
+          "actors": 0
+        },
+        "market": {
+          "prepareMs": 180.9,
+          "fps": 59.877,
+          "raf": {
+            "mean": 16.701,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.9
+          },
+          "cpu": {
+            "mean": 4.862,
+            "p50": 4.9,
+            "p95": 6.6,
+            "p99": 9,
+            "max": 14.2
+          },
+          "step": {
+            "mean": 0.093,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.3,
+            "max": 0.7
+          },
+          "draw": 25.333,
+          "tris": 1537514.458,
+          "gpu": {
+            "env map": 0.688,
+            "shadows": 0.112,
+            "grade": 0.104,
+            "post": 0.277,
+            "world": 4.505,
+            "bow": 0.122,
+            "bloom": 0.09,
+            "reflection": 2.392
+          },
+          "heap": 597747387,
+          "geo": 423,
+          "textures": 183,
+          "actors": 0
+        },
+        "suburbs": {
+          "prepareMs": 164.5,
+          "fps": 59.88,
+          "raf": {
+            "mean": 16.7,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 5.998,
+            "p50": 5.6,
+            "p95": 8.6,
+            "p99": 9,
+            "max": 9.1
+          },
+          "step": {
+            "mean": 0.095,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.8
+          },
+          "draw": 25.333,
+          "tris": 3033835.508,
+          "gpu": {
+            "env map": 0.721,
+            "shadows": 0.22,
+            "grade": 0.097,
+            "post": 0.279,
+            "world": 2.571,
+            "bow": 0.121,
+            "bloom": 0.09,
+            "reflection": 1.695
+          },
+          "heap": 597017510,
+          "geo": 424,
+          "textures": 184,
+          "actors": 0
+        },
+        "refinery": {
+          "prepareMs": 147.8,
+          "fps": 59.877,
+          "raf": {
+            "mean": 16.701,
+            "p50": 16.7,
+            "p95": 16.9,
+            "p99": 16.9,
+            "max": 16.9
+          },
+          "cpu": {
+            "mean": 3.279,
+            "p50": 3.3,
+            "p95": 4.4,
+            "p99": 5.2,
+            "max": 5.3
+          },
+          "step": {
+            "mean": 0.088,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.2
+          },
+          "draw": 25.333,
+          "tris": 826686.283,
+          "gpu": {
+            "env map": 0.524,
+            "shadows": 0.106,
+            "grade": 0.104,
+            "post": 0.266,
+            "world": 2.35,
+            "bow": 0.212,
+            "bloom": 0.085,
+            "reflection": 0.936
+          },
+          "heap": 593266934,
+          "geo": 424,
+          "textures": 185,
+          "actors": 0
+        },
+        "garden": {
+          "prepareMs": 214.5,
+          "fps": 59.88,
+          "raf": {
+            "mean": 16.7,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.9
+          },
+          "cpu": {
+            "mean": 5.862,
+            "p50": 5.8,
+            "p95": 7.8,
+            "p99": 8.3,
+            "max": 9.8
+          },
+          "step": {
+            "mean": 0.071,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.2
+          },
+          "draw": 25.333,
+          "tris": 5558160.558,
+          "gpu": {
+            "env map": 0.623,
+            "shadows": 0.291,
+            "grade": 0.093,
+            "post": 0.254,
+            "world": 6.317,
+            "bow": 0.109,
+            "bloom": 0.096,
+            "reflection": 3.609
+          },
+          "heap": 602279554,
+          "geo": 424,
+          "textures": 186,
+          "actors": 0
+        },
+        "horde": {
+          "prepareMs": 246.7,
+          "fps": 59.88,
+          "raf": {
+            "mean": 16.7,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 7.237,
+            "p50": 7.6,
+            "p95": 9.8,
+            "p99": 11,
+            "max": 13.9
+          },
+          "step": {
+            "mean": 0.78,
+            "p50": 0.7,
+            "p95": 1.2,
+            "p99": 1.5,
+            "max": 1.9
+          },
+          "draw": 25.333,
+          "tris": 2999455.158,
+          "gpu": {
+            "grade": 0.095,
+            "post": 0.255,
+            "world": 5.839,
+            "shadows": 0.146,
+            "bow": 0.281,
+            "bloom": 0.083,
+            "reflection": 3.074
+          },
+          "heap": 624789898,
+          "geo": 424,
+          "textures": 186,
+          "actors": 36
+        },
+        "transition": {
+          "prepareMs": 147.6,
+          "fps": 59.883,
+          "raf": {
+            "mean": 16.699,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 4.474,
+            "p50": 4.5,
+            "p95": 5.6,
+            "p99": 6,
+            "max": 6.8
+          },
+          "step": {
+            "mean": 0.097,
+            "p50": 0.1,
+            "p95": 0.4,
+            "p99": 0.5,
+            "max": 0.7
+          },
+          "draw": 25.35,
+          "tris": 1617350.742,
+          "gpu": {
+            "grade": 0.099,
+            "post": 0.263,
+            "world": 4.096,
+            "shadows": 0.103,
+            "bow": 0.131,
+            "bloom": 0.091,
+            "reflection": 2.155
+          },
+          "heap": 624783538,
+          "geo": 424,
+          "textures": 186,
+          "actors": 0
+        },
+        "combustion": {
+          "prepareMs": 181.3,
+          "fps": 59.88,
+          "raf": {
+            "mean": 16.7,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 6.215,
+            "p50": 6.1,
+            "p95": 9.7,
+            "p99": 10.9,
+            "max": 12
+          },
+          "step": {
+            "mean": 0.098,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.4,
+            "max": 0.6
+          },
+          "draw": 25.333,
+          "tris": 1785756.383,
+          "gpu": {
+            "grade": 0.099,
+            "post": 0.27,
+            "world": 4.745,
+            "shadows": 0.099,
+            "bow": 0.289,
+            "bloom": 0.103,
+            "reflection": 2.352
+          },
+          "heap": 630061558,
+          "geo": 424,
+          "textures": 186,
+          "actors": 0
+        },
+        "combat": {
+          "prepareMs": 181,
+          "fps": 59.874,
+          "raf": {
+            "mean": 16.702,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.9
+          },
+          "cpu": {
+            "mean": 7.291,
+            "p50": 7.2,
+            "p95": 10,
+            "p99": 13.4,
+            "max": 13.4
+          },
+          "step": {
+            "mean": 0.4,
+            "p50": 0.4,
+            "p95": 0.7,
+            "p99": 1,
+            "max": 1
+          },
+          "draw": 25.333,
+          "tris": 1935747.483,
+          "gpu": {
+            "grade": 0.099,
+            "post": 0.273,
+            "world": 4.743,
+            "shadows": 0.098,
+            "bow": 0.29,
+            "bloom": 0.079,
+            "reflection": 2.469
+          },
+          "heap": 625517377,
+          "geo": 424,
+          "textures": 186,
+          "actors": 10
+        }
+      },
+      "progress": [
+        [
+          "Loading the game",
+          70.5
+        ],
+        [
+          "Building the city",
+          1261.9
+        ],
+        [
+          "Wiring the neon",
+          3344.3
+        ],
+        [
+          "Loading models",
+          5864.5
+        ],
+        [
+          "Preparing graphics · a few seconds",
+          6195.3
+        ]
+      ],
+      "vertex": {
+        "ready": 183,
+        "played": 183,
+        "newKeysAfterReady": 3
+      },
+      "fragment": {
+        "ready": 60,
+        "played": 59,
+        "newKeysAfterReady": 1
+      }
+    },
+    "webgl2": {
+      "api": "webgl2",
+      "device": "ANGLE (AMD, AMD Radeon RX 7900 GRE (0x0000744C) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "warm": {
+        "programs": 98,
+        "ms": 73523
+      },
+      "quality": 2,
+      "look": "neon",
+      "boxes": 3849,
+      "walk": 24148,
+      "ads": 17,
+      "browser": "158.0.8127.108",
+      "width": 1280,
+      "height": 720,
+      "ready": 168018,
+      "bytes": 61716307,
+      "errors": [],
+      "timings": [
+        {
+          "name": "loadModels",
+          "start": 490,
+          "ms": 15.3,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadStreetAssets",
+          "start": 497.3,
+          "ms": 312.5,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "buildCity",
+          "start": 811.8,
+          "ms": 1709,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "buildNav",
+          "start": 2522,
+          "ms": 195.5,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "buildWorld3",
+          "start": 2815.2,
+          "ms": 2457.3,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadMeshyCars",
+          "start": 5349,
+          "ms": 180.9,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadZombieRig",
+          "start": 5348.4,
+          "ms": 193.4,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadMeshyProps",
+          "start": 5349.8,
+          "ms": 270,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadMeshyTrees",
+          "start": 5349.5,
+          "ms": 279.6,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "buildStreetAssets",
+          "start": 5629.1,
+          "ms": 10.1,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadMeshyZombies",
+          "start": 5639.2,
+          "ms": 59.1,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "toTitle",
+          "start": 5705.1,
+          "ms": 1.8,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "render",
+          "start": 5707,
+          "ms": 88643.5,
+          "from": 0,
+          "to": 153
+        },
+        {
+          "name": "render",
+          "start": 94353.2,
+          "ms": 49543.7,
+          "from": 124,
+          "to": 200
+        },
+        {
+          "name": "render",
+          "start": 143897.7,
+          "ms": 23976.2,
+          "from": 200,
+          "to": 251
+        },
+        {
+          "name": "warmMeshyZombies",
+          "start": 143897.1,
+          "ms": 23976.8,
+          "from": 200,
+          "to": 251
+        },
+        {
+          "name": "warmShaders",
+          "start": 94350.5,
+          "ms": 73523.4,
+          "from": 153,
+          "to": 251
+        },
+        {
+          "name": "boot",
+          "start": 489.6,
+          "ms": 167384.6,
+          "from": 0,
+          "to": 251
+        },
+        {
+          "name": "render",
+          "start": 167879.4,
+          "ms": 117.5,
+          "from": 251,
+          "to": 252
+        },
+        {
+          "name": "firstFrame",
+          "start": 167874.7,
+          "ms": 122.6,
+          "from": 251,
+          "to": 252
+        },
+        {
+          "name": "render",
+          "start": 168010,
+          "ms": 31.4,
+          "from": 252,
+          "to": 252
+        },
+        {
+          "name": "render",
+          "start": 168273.3,
+          "ms": 12.4,
+          "from": 252,
+          "to": 252
+        },
+        {
+          "name": "loadMeshyZombies",
+          "start": 5698.3,
+          "ms": 162792.4,
+          "from": 0,
+          "to": 253
+        },
+        {
+          "name": "warmMeshyZombies",
+          "start": 168490.8,
+          "ms": 660.8,
+          "from": 253,
+          "to": 260
+        }
+      ],
+      "uploads": {
+        "createTexture": {
+          "n": 163,
+          "ms": 13.8
+        },
+        "updateTexture": {
+          "n": 496,
+          "ms": 690.0
+        },
+        "createIndexAttribute": {
+          "n": 353,
+          "ms": 5.9
+        },
+        "createAttribute": {
+          "n": 1549,
+          "ms": 408.5
+        },
+        "updateAttribute": {
+          "n": 277,
+          "ms": 0.9
+        }
+      },
+      "glCalls": {
+        "bufferData": {
+          "n": 7892,
+          "ms": 416.2,
+          "max": 345.5
+        },
+        "shaderSource": {
+          "n": 318,
+          "ms": 20.7,
+          "max": 1.2
+        },
+        "compileShader": {
+          "n": 318,
+          "ms": 0.1,
+          "max": 0.1
+        },
+        "linkProgram": {
+          "n": 264,
+          "ms": 1.1,
+          "max": 0.1
+        },
+        "getProgramParameter": {
+          "n": 264,
+          "ms": 153815.7,
+          "max": 4645.3
+        },
+        "useProgram": {
+          "n": 868,
+          "ms": 1.0,
+          "max": 0.1
+        },
+        "drawElements": {
+          "n": 1626,
+          "ms": 1.4,
+          "max": 0.1
+        },
+        "getUniformLocation": {
+          "n": 685,
+          "ms": 0.7,
+          "max": 0.1
+        },
+        "drawElementsInstanced": {
+          "n": 218,
+          "ms": 0.3,
+          "max": 0.1
+        },
+        "drawArrays": {
+          "n": 104,
+          "ms": 0.2,
+          "max": 0.1
+        }
+      },
+      "passes": {
+        "sun": [
+          57,
+          9,
+          57
+        ],
+        "spot": [
+          106,
+          9,
+          106
+        ],
+        "cube": [
+          33,
+          18,
+          34
+        ],
+        "post": [
+          9,
+          18,
+          18
+        ],
+        "mirror": [
+          39,
+          16,
+          40
+        ],
+        "world": [
+          47,
+          20,
+          48
+        ],
+        "bow": [
+          9,
+          1,
+          9
+        ]
+      },
+      "live": [
+        [
+          "play",
+          260
+        ],
+        [
+          "plaza",
+          260
+        ],
+        [
+          "breeds",
+          260
+        ],
+        [
+          "standard draw",
+          265
+        ],
+        [
+          "standard hit",
+          265
+        ],
+        [
+          "blast draw",
+          265
+        ],
+        [
+          "blast hit",
+          265
+        ],
+        [
+          "piercer draw",
+          265
+        ],
+        [
+          "piercer hit",
+          265
+        ],
+        [
+          "cryo draw",
+          265
+        ],
+        [
+          "cryo hit",
+          265
+        ],
+        [
+          "splitter draw",
+          265
+        ],
+        [
+          "splitter hit",
+          265
+        ],
+        [
+          "shock draw",
+          265
+        ],
+        [
+          "shock hit",
+          265
+        ],
+        [
+          "tracer draw",
+          265
+        ],
+        [
+          "tracer hit",
+          265
+        ],
+        [
+          "blast",
+          265
+        ],
+        [
+          "district -86",
+          266
+        ],
+        [
+          "district 0",
+          266
+        ],
+        [
+          "district 168",
+          266
+        ],
+        [
+          "district 16",
+          264
+        ]
+      ],
+      "perf": {
+        "plaza": {
+          "prepareMs": 206.9,
+          "fps": 59.883,
+          "raf": {
+            "mean": 16.699,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 9.145,
+            "p50": 8.9,
+            "p95": 15,
+            "p99": 15.9,
+            "max": 17.4
+          },
+          "step": {
+            "mean": 0.071,
+            "p50": 0.1,
+            "p95": 0.1,
+            "p99": 0.2,
+            "max": 0.6
+          },
+          "draw": 25.333,
+          "tris": 1684619.225,
+          "gpu": {},
+          "heap": 570665785,
+          "geo": 411,
+          "textures": 180,
+          "actors": 0
+        },
+        "market": {
+          "prepareMs": 147.5,
+          "fps": 59.877,
+          "raf": {
+            "mean": 16.701,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 5.813,
+            "p50": 5.9,
+            "p95": 7.9,
+            "p99": 8.3,
+            "max": 10
+          },
+          "step": {
+            "mean": 0.088,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.3,
+            "max": 0.5
+          },
+          "draw": 25.333,
+          "tris": 1537529.258,
+          "gpu": {},
+          "heap": 566417963,
+          "geo": 421,
+          "textures": 181,
+          "actors": 0
+        },
+        "suburbs": {
+          "prepareMs": 231.4,
+          "fps": 59.871,
+          "raf": {
+            "mean": 16.703,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.9
+          },
+          "cpu": {
+            "mean": 11.504,
+            "p50": 11,
+            "p95": 18.5,
+            "p99": 20,
+            "max": 20.1
+          },
+          "step": {
+            "mean": 0.093,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.7
+          },
+          "draw": 25.333,
+          "tris": 3033875.642,
+          "gpu": {},
+          "heap": 592206046,
+          "geo": 422,
+          "textures": 182,
+          "actors": 0
+        },
+        "refinery": {
+          "prepareMs": 97.1,
+          "fps": 59.877,
+          "raf": {
+            "mean": 16.701,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.9,
+            "max": 16.9
+          },
+          "cpu": {
+            "mean": 4.134,
+            "p50": 4.3,
+            "p95": 5.8,
+            "p99": 7,
+            "max": 7.3
+          },
+          "step": {
+            "mean": 0.092,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.2
+          },
+          "draw": 25.333,
+          "tris": 826682.367,
+          "gpu": {},
+          "heap": 578047366,
+          "geo": 422,
+          "textures": 183,
+          "actors": 0
+        },
+        "garden": {
+          "prepareMs": 314.4,
+          "fps": 59.382,
+          "raf": {
+            "mean": 16.84,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 33.4
+          },
+          "cpu": {
+            "mean": 12.079,
+            "p50": 12.5,
+            "p95": 20.6,
+            "p99": 21.8,
+            "max": 22.1
+          },
+          "step": {
+            "mean": 0.079,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.3
+          },
+          "draw": 25.333,
+          "tris": 5558111.975,
+          "gpu": {},
+          "heap": 585030010,
+          "geo": 422,
+          "textures": 184,
+          "actors": 0
+        },
+        "horde": {
+          "prepareMs": 2367.9,
+          "fps": 59.874,
+          "raf": {
+            "mean": 16.702,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 10.348,
+            "p50": 9,
+            "p95": 13.5,
+            "p99": 14.3,
+            "max": 18.7
+          },
+          "step": {
+            "mean": 0.878,
+            "p50": 0.8,
+            "p95": 1.3,
+            "p99": 2.2,
+            "max": 2.7
+          },
+          "draw": 25.333,
+          "tris": 3005840.692,
+          "gpu": {},
+          "heap": 607355908,
+          "geo": 422,
+          "textures": 184,
+          "actors": 36
+        },
+        "transition": {
+          "prepareMs": 114.2,
+          "fps": 59.874,
+          "raf": {
+            "mean": 16.702,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.9,
+            "max": 16.9
+          },
+          "cpu": {
+            "mean": 5.748,
+            "p50": 5.8,
+            "p95": 7.7,
+            "p99": 7.8,
+            "max": 8
+          },
+          "step": {
+            "mean": 0.106,
+            "p50": 0.1,
+            "p95": 0.4,
+            "p99": 0.5,
+            "max": 0.7
+          },
+          "draw": 25.35,
+          "tris": 1617491.058,
+          "gpu": {},
+          "heap": 595421984,
+          "geo": 422,
+          "textures": 184,
+          "actors": 0
+        },
+        "combustion": {
+          "prepareMs": 148,
+          "fps": 59.877,
+          "raf": {
+            "mean": 16.701,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.9
+          },
+          "cpu": {
+            "mean": 10.108,
+            "p50": 9.5,
+            "p95": 15.8,
+            "p99": 16.5,
+            "max": 16.8
+          },
+          "step": {
+            "mean": 0.13,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.4,
+            "max": 0.8
+          },
+          "draw": 25.333,
+          "tris": 1784741.1,
+          "gpu": {},
+          "heap": 596114616,
+          "geo": 422,
+          "textures": 184,
+          "actors": 0
+        },
+        "combat": {
+          "prepareMs": 181.1,
+          "fps": 59.874,
+          "raf": {
+            "mean": 16.702,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 10.525,
+            "p50": 10.2,
+            "p95": 15.9,
+            "p99": 16.9,
+            "max": 17.6
+          },
+          "step": {
+            "mean": 0.446,
+            "p50": 0.4,
+            "p95": 0.8,
+            "p99": 1,
+            "max": 1.1
+          },
+          "draw": 25.333,
+          "tris": 1934896.217,
+          "gpu": {},
+          "heap": 614877236,
+          "geo": 422,
+          "textures": 184,
+          "actors": 10
+        }
+      },
+      "progress": [
+        [
+          "Loading the game",
+          69.9
+        ],
+        [
+          "Building the city",
+          811.1
+        ],
+        [
+          "Wiring the neon",
+          2717.5
+        ],
+        [
+          "Loading models",
+          5272.6
+        ],
+        [
+          "Preparing graphics · a few seconds",
+          5699.2
+        ],
+        [
+          "Preparing graphics · a few seconds",
+          167874
+        ]
+      ],
+      "vertex": {
+        "ready": 198,
+        "played": 212,
+        "newKeysAfterReady": 17
+      },
+      "fragment": {
+        "ready": 54,
+        "played": 52,
+        "newKeysAfterReady": 0
+      }
+    }
+  },
+  "StartupOnly": {
+    "webgpu": {
+      "api": "webgpu",
+      "device": [
+        "amd",
+        "rdna-3"
+      ],
+      "warm": {
+        "ms": 64,
+        "programs": 0
+      },
+      "quality": 2,
+      "look": "neon",
+      "boxes": 3849,
+      "walk": 24148,
+      "ads": 17,
+      "browser": "158.0.8127.108",
+      "width": 1280,
+      "height": 720,
+      "ready": 18460,
+      "bytes": 61703685,
+      "errors": [],
+      "timings": [
+        {
+          "name": "loadModels",
+          "start": 819.9,
+          "ms": 13.1,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadZombieRig",
+          "start": 817,
+          "ms": 56.2,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadStreetAssets",
+          "start": 826.7,
+          "ms": 309.6,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "buildCity",
+          "start": 1139.9,
+          "ms": 1911.7,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "buildNav",
+          "start": 3053.2,
+          "ms": 195.6,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "buildWorld3",
+          "start": 3352.9,
+          "ms": 2803.8,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadMeshyZombies",
+          "start": 3248.8,
+          "ms": 2945.8,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadMeshyCars",
+          "start": 6165.4,
+          "ms": 189.8,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadMeshyProps",
+          "start": 6166.4,
+          "ms": 280.5,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadMeshyTrees",
+          "start": 6166,
+          "ms": 290.4,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "buildStreetAssets",
+          "start": 6456.4,
+          "ms": 9.3,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "toTitle",
+          "start": 6468.5,
+          "ms": 1.6,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "render",
+          "start": 6470.3,
+          "ms": 6110.1,
+          "from": 0,
+          "to": 116
+        },
+        {
+          "name": "render",
+          "start": 12582,
+          "ms": 4918.1,
+          "from": 111,
+          "to": 140
+        },
+        {
+          "name": "render",
+          "start": 17500.8,
+          "ms": 32.7,
+          "from": 140,
+          "to": 140
+        },
+        {
+          "name": "warmMeshyZombies",
+          "start": 17500.3,
+          "ms": 33.2,
+          "from": 140,
+          "to": 140
+        },
+        {
+          "name": "warmShaders",
+          "start": 12580.4,
+          "ms": 4953.1,
+          "from": 116,
+          "to": 140
+        },
+        {
+          "name": "loadMeshyZombies",
+          "start": 6465.7,
+          "ms": 11480.4,
+          "from": 0,
+          "to": 140
+        },
+        {
+          "name": "render",
+          "start": 18351.8,
+          "ms": 16.4,
+          "from": 136,
+          "to": 136
+        },
+        {
+          "name": "render",
+          "start": 18368.4,
+          "ms": 18.2,
+          "from": 136,
+          "to": 136
+        },
+        {
+          "name": "render",
+          "start": 18393.4,
+          "ms": 38.7,
+          "from": 136,
+          "to": 136
+        },
+        {
+          "name": "warmMeshyZombies",
+          "start": 18386.7,
+          "ms": 45.4,
+          "from": 136,
+          "to": 136
+        },
+        {
+          "name": "warmShaders",
+          "start": 18368.2,
+          "ms": 63.9,
+          "from": 136,
+          "to": 136
+        },
+        {
+          "name": "warmMeshyZombies",
+          "start": 18433.4,
+          "ms": 0,
+          "from": 136,
+          "to": 136
+        },
+        {
+          "name": "boot",
+          "start": 816.9,
+          "ms": 17616.5,
+          "from": 0,
+          "to": 136
+        },
+        {
+          "name": "firstFrame",
+          "start": 18433.5,
+          "ms": 19.2,
+          "from": 136,
+          "to": 136
+        }
+      ],
+      "uploads": {
+        "createTexture": {
+          "n": 182,
+          "ms": 2.5
+        },
+        "updateTexture": {
+          "n": 946,
+          "ms": 305.1
+        },
+        "createIndexAttribute": {
+          "n": 363,
+          "ms": 24.8
+        },
+        "createAttribute": {
+          "n": 1614,
+          "ms": 45.8
+        },
+        "updateAttribute": {
+          "n": 760,
+          "ms": 1.5
+        }
+      },
+      "glCalls": {},
+      "passes": {
+        "sun": [
+          18,
+          9,
+          18
+        ],
+        "spot": [
+          18,
+          9,
+          18
+        ],
+        "cube": [
+          23,
+          16,
+          24
+        ],
+        "post": [
+          8,
+          18,
+          18
+        ],
+        "mirror": [
+          31,
+          16,
+          32
+        ],
+        "world": [
+          35,
+          20,
+          36
+        ],
+        "bow": [
+          3,
+          1,
+          3
+        ]
+      },
+      "live": [
+        [
+          "play",
+          136
+        ],
+        [
+          "plaza",
+          136
+        ],
+        [
+          "breeds",
+          136
+        ],
+        [
+          "standard draw",
+          136
+        ],
+        [
+          "standard hit",
+          136
+        ],
+        [
+          "blast draw",
+          136
+        ],
+        [
+          "blast hit",
+          136
+        ],
+        [
+          "piercer draw",
+          136
+        ],
+        [
+          "piercer hit",
+          136
+        ],
+        [
+          "cryo draw",
+          136
+        ],
+        [
+          "cryo hit",
+          136
+        ],
+        [
+          "splitter draw",
+          136
+        ],
+        [
+          "splitter hit",
+          136
+        ],
+        [
+          "shock draw",
+          136
+        ],
+        [
+          "shock hit",
+          136
+        ],
+        [
+          "tracer draw",
+          136
+        ],
+        [
+          "tracer hit",
+          136
+        ],
+        [
+          "blast",
+          136
+        ],
+        [
+          "district -86",
+          136
+        ],
+        [
+          "district 0",
+          136
+        ],
+        [
+          "district 168",
+          136
+        ],
+        [
+          "district 16",
+          136
+        ]
+      ],
+      "perf": {
+        "plaza": {
+          "prepareMs": 210.8,
+          "fps": 59.883,
+          "raf": {
+            "mean": 16.699,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.9,
+            "max": 16.9
+          },
+          "cpu": {
+            "mean": 6.552,
+            "p50": 6.2,
+            "p95": 9.3,
+            "p99": 10.5,
+            "max": 11.4
+          },
+          "step": {
+            "mean": 0.072,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.6
+          },
+          "draw": 25.333,
+          "tris": 1684614.542,
+          "gpu": {
+            "grade": 0.101,
+            "post": 0.275,
+            "world": 4.664,
+            "shadows": 0.1,
+            "bow": 0.208,
+            "bloom": 0.088,
+            "reflection": 2.267
+          },
+          "heap": 644542274,
+          "geo": 413,
+          "textures": 182,
+          "actors": 0
+        },
+        "market": {
+          "prepareMs": 197,
+          "fps": 59.874,
+          "raf": {
+            "mean": 16.702,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 5.435,
+            "p50": 5.1,
+            "p95": 7.2,
+            "p99": 7.5,
+            "max": 8
+          },
+          "step": {
+            "mean": 0.088,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.4
+          },
+          "draw": 25.333,
+          "tris": 1537497.408,
+          "gpu": {
+            "env map": 0.655,
+            "shadows": 0.108,
+            "grade": 0.107,
+            "post": 0.271,
+            "world": 4.486,
+            "bow": 0.123,
+            "bloom": 0.095,
+            "reflection": 2.371
+          },
+          "heap": 659870722,
+          "geo": 423,
+          "textures": 183,
+          "actors": 0
+        },
+        "suburbs": {
+          "prepareMs": 198,
+          "fps": 59.88,
+          "raf": {
+            "mean": 16.7,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.9
+          },
+          "cpu": {
+            "mean": 6.74,
+            "p50": 6.3,
+            "p95": 9.1,
+            "p99": 10.1,
+            "max": 10.8
+          },
+          "step": {
+            "mean": 0.083,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.6
+          },
+          "draw": 25.333,
+          "tris": 3033824.692,
+          "gpu": {
+            "env map": 0.721,
+            "shadows": 0.228,
+            "grade": 0.102,
+            "post": 0.274,
+            "world": 2.514,
+            "bow": 0.125,
+            "bloom": 0.09,
+            "reflection": 1.739
+          },
+          "heap": 654150401,
+          "geo": 424,
+          "textures": 184,
+          "actors": 0
+        },
+        "refinery": {
+          "prepareMs": 147.4,
+          "fps": 59.88,
+          "raf": {
+            "mean": 16.7,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.9,
+            "max": 16.9
+          },
+          "cpu": {
+            "mean": 3.984,
+            "p50": 3.9,
+            "p95": 5.2,
+            "p99": 5.5,
+            "max": 5.6
+          },
+          "step": {
+            "mean": 0.093,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.2
+          },
+          "draw": 25.333,
+          "tris": 826689.283,
+          "gpu": {
+            "env map": 0.579,
+            "shadows": 0.103,
+            "grade": 0.099,
+            "post": 0.268,
+            "world": 2.348,
+            "bow": 0.209,
+            "bloom": 0.09,
+            "reflection": 0.935
+          },
+          "heap": 678532689,
+          "geo": 424,
+          "textures": 185,
+          "actors": 0
+        },
+        "garden": {
+          "prepareMs": 214.2,
+          "fps": 59.88,
+          "raf": {
+            "mean": 16.7,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 7.112,
+            "p50": 7.4,
+            "p95": 9.8,
+            "p99": 10.7,
+            "max": 11.3
+          },
+          "step": {
+            "mean": 0.075,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.2
+          },
+          "draw": 25.333,
+          "tris": 5558178.542,
+          "gpu": {
+            "env map": 0.634,
+            "shadows": 0.296,
+            "grade": 0.095,
+            "post": 0.262,
+            "world": 6.411,
+            "bow": 0.109,
+            "bloom": 0.086,
+            "reflection": 3.592
+          },
+          "heap": 681434121,
+          "geo": 424,
+          "textures": 186,
+          "actors": 0
+        },
+        "horde": {
+          "prepareMs": 246.2,
+          "fps": 59.877,
+          "raf": {
+            "mean": 16.701,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 8.38,
+            "p50": 8.7,
+            "p95": 11.5,
+            "p99": 12.7,
+            "max": 13.3
+          },
+          "step": {
+            "mean": 0.807,
+            "p50": 0.8,
+            "p95": 1.2,
+            "p99": 1.8,
+            "max": 1.9
+          },
+          "draw": 25.333,
+          "tris": 2993019.725,
+          "gpu": {
+            "grade": 0.103,
+            "post": 0.263,
+            "world": 5.858,
+            "shadows": 0.15,
+            "bow": 0.282,
+            "bloom": 0.085,
+            "reflection": 2.953
+          },
+          "heap": 666063357,
+          "geo": 424,
+          "textures": 186,
+          "actors": 36
+        },
+        "transition": {
+          "prepareMs": 164.2,
+          "fps": 59.883,
+          "raf": {
+            "mean": 16.699,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.9
+          },
+          "cpu": {
+            "mean": 6.735,
+            "p50": 6.6,
+            "p95": 9.4,
+            "p99": 11.8,
+            "max": 18
+          },
+          "step": {
+            "mean": 0.135,
+            "p50": 0.1,
+            "p95": 0.5,
+            "p99": 0.8,
+            "max": 0.8
+          },
+          "draw": 25.35,
+          "tris": 1617447.742,
+          "gpu": {
+            "grade": 0.107,
+            "post": 0.289,
+            "world": 3.932,
+            "shadows": 0.107,
+            "bow": 0.131,
+            "bloom": 0.096,
+            "reflection": 2.15
+          },
+          "heap": 675637037,
+          "geo": 424,
+          "textures": 186,
+          "actors": 0
+        },
+        "combustion": {
+          "prepareMs": 197.5,
+          "fps": 59.877,
+          "raf": {
+            "mean": 16.701,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.9,
+            "max": 16.9
+          },
+          "cpu": {
+            "mean": 7.072,
+            "p50": 7,
+            "p95": 10.5,
+            "p99": 10.9,
+            "max": 11.1
+          },
+          "step": {
+            "mean": 0.102,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.5,
+            "max": 0.8
+          },
+          "draw": 25.333,
+          "tris": 1790296.35,
+          "gpu": {
+            "grade": 0.105,
+            "post": 0.266,
+            "world": 4.671,
+            "shadows": 0.09,
+            "bow": 0.293,
+            "bloom": 0.088,
+            "reflection": 2.38
+          },
+          "heap": 682685577,
+          "geo": 424,
+          "textures": 186,
+          "actors": 0
+        },
+        "combat": {
+          "prepareMs": 182.2,
+          "fps": 59.877,
+          "raf": {
+            "mean": 16.701,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 7.255,
+            "p50": 7.7,
+            "p95": 11,
+            "p99": 12.2,
+            "max": 13.4
+          },
+          "step": {
+            "mean": 0.292,
+            "p50": 0.3,
+            "p95": 0.5,
+            "p99": 0.7,
+            "max": 0.8
+          },
+          "draw": 25.333,
+          "tris": 1932313.458,
+          "gpu": {
+            "grade": 0.1,
+            "post": 0.264,
+            "world": 4.933,
+            "shadows": 0.096,
+            "bow": 0.292,
+            "bloom": 0.093,
+            "reflection": 2.454
+          },
+          "heap": 671861670,
+          "geo": 424,
+          "textures": 186,
+          "actors": 10
+        }
+      },
+      "progress": [
+        [
+          "Loading the game",
+          18.5
+        ],
+        [
+          "Building the city",
+          1137.6
+        ],
+        [
+          "Wiring the neon",
+          3250.1
+        ],
+        [
+          "Loading models",
+          6156.9
+        ],
+        [
+          "Preparing graphics",
+          6466.6
+        ],
+        [
+          "City and effects · 144 / 151",
+          17593.1
+        ],
+        [
+          "City and effects · 148 / 151",
+          17906.3
+        ],
+        [
+          "City and effects · 151 / 151",
+          18241
+        ],
+        [
+          "Plaza reflections · 1 / 6",
+          18247.4
+        ],
+        [
+          "Plaza reflections · 2 / 6",
+          18284.4
+        ],
+        [
+          "Plaza reflections · 3 / 6",
+          18293.4
+        ],
+        [
+          "Plaza reflections · 4 / 6",
+          18299.3
+        ],
+        [
+          "Plaza reflections · 5 / 6",
+          18315.8
+        ],
+        [
+          "Plaza reflections · 6 / 6",
+          18339
+        ],
+        [
+          "Finishing character uploads",
+          18432.2
+        ]
+      ],
+      "vertex": {
+        "ready": 78,
+        "played": 78,
+        "newKeysAfterReady": 0
+      },
+      "fragment": {
+        "ready": 57,
+        "played": 57,
+        "newKeysAfterReady": 0
+      }
+    },
+    "webgl2": {
+      "api": "webgl2",
+      "device": "ANGLE (AMD, AMD Radeon RX 7900 GRE (0x0000744C) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "warm": {
+        "ms": 19585,
+        "programs": 110,
+        "prepareMs": 18422,
+        "replayMs": 325,
+        "latePrograms": 0
+      },
+      "quality": 2,
+      "look": "neon",
+      "boxes": 3849,
+      "walk": 24148,
+      "ads": 17,
+      "browser": "158.0.8127.108",
+      "width": 1280,
+      "height": 720,
+      "ready": 25880,
+      "bytes": 61704591,
+      "errors": [],
+      "timings": [
+        {
+          "name": "loadModels",
+          "start": 803.1,
+          "ms": 13.9,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadZombieRig",
+          "start": 788.1,
+          "ms": 73.8,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadStreetAssets",
+          "start": 810.1,
+          "ms": 321.4,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "buildCity",
+          "start": 1133.4,
+          "ms": 1845.4,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "buildNav",
+          "start": 2980.3,
+          "ms": 203.4,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "buildWorld3",
+          "start": 3275.4,
+          "ms": 2609.7,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadMeshyZombies",
+          "start": 3183.7,
+          "ms": 2791.5,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadMeshyCars",
+          "start": 5894.3,
+          "ms": 242.5,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadMeshyProps",
+          "start": 5895.2,
+          "ms": 324.2,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadMeshyTrees",
+          "start": 5894.9,
+          "ms": 351.5,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "buildStreetAssets",
+          "start": 6246.4,
+          "ms": 13.3,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "toTitle",
+          "start": 6262.8,
+          "ms": 1.6,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "render",
+          "start": 6268.5,
+          "ms": 2510.1,
+          "from": 0,
+          "to": 50
+        },
+        {
+          "name": "render",
+          "start": 8783.8,
+          "ms": 4399.4,
+          "from": 50,
+          "to": 99
+        },
+        {
+          "name": "render",
+          "start": 13223.9,
+          "ms": 2719.3,
+          "from": 95,
+          "to": 108
+        },
+        {
+          "name": "render",
+          "start": 15944.4,
+          "ms": 31.4,
+          "from": 108,
+          "to": 108
+        },
+        {
+          "name": "warmMeshyZombies",
+          "start": 15943.6,
+          "ms": 32.2,
+          "from": 108,
+          "to": 108
+        },
+        {
+          "name": "warmShaders",
+          "start": 13220.3,
+          "ms": 2755.5,
+          "from": 99,
+          "to": 108
+        },
+        {
+          "name": "render",
+          "start": 16014.4,
+          "ms": 4425,
+          "from": 108,
+          "to": 114
+        },
+        {
+          "name": "warmMeshyZombies",
+          "start": 20439.5,
+          "ms": 0,
+          "from": 114,
+          "to": 114
+        },
+        {
+          "name": "warmShaders",
+          "start": 16014.3,
+          "ms": 4425.2,
+          "from": 108,
+          "to": 114
+        },
+        {
+          "name": "loadMeshyZombies",
+          "start": 6259.7,
+          "ms": 14250.5,
+          "from": 0,
+          "to": 114
+        },
+        {
+          "name": "prepareTitle",
+          "start": 6268.2,
+          "ms": 18421.6,
+          "from": 0,
+          "to": 110
+        },
+        {
+          "name": "render",
+          "start": 24689.8,
+          "ms": 838.4,
+          "from": 110,
+          "to": 110
+        },
+        {
+          "name": "warmMeshyZombies",
+          "start": 25774.8,
+          "ms": 77.5,
+          "from": 110,
+          "to": 110
+        },
+        {
+          "name": "warmShaders",
+          "start": 25528.2,
+          "ms": 324.1,
+          "from": 110,
+          "to": 110
+        },
+        {
+          "name": "warmMeshyZombies",
+          "start": 25853.2,
+          "ms": 0.1,
+          "from": 110,
+          "to": 110
+        },
+        {
+          "name": "boot",
+          "start": 788.1,
+          "ms": 25065.2,
+          "from": 0,
+          "to": 110
+        },
+        {
+          "name": "firstFrame",
+          "start": 25853.3,
+          "ms": 23.6,
+          "from": 110,
+          "to": 110
+        }
+      ],
+      "uploads": {
+        "createTexture": {
+          "n": 180,
+          "ms": 10.1
+        },
+        "updateTexture": {
+          "n": 1021,
+          "ms": 249.9
+        },
+        "createIndexAttribute": {
+          "n": 362,
+          "ms": 8.3
+        },
+        "createAttribute": {
+          "n": 1606,
+          "ms": 51.9
+        },
+        "updateAttribute": {
+          "n": 728,
+          "ms": 2.1
+        }
+      },
+      "glCalls": {
+        "bufferData": {
+          "n": 10651,
+          "ms": 68.0,
+          "max": 3
+        },
+        "shaderSource": {
+          "n": 159,
+          "ms": 18.1,
+          "max": 1.2
+        },
+        "compileShader": {
+          "n": 159,
+          "ms": 0,
+          "max": 0
+        },
+        "linkProgram": {
+          "n": 104,
+          "ms": 0.5,
+          "max": 0.1
+        },
+        "getProgramParameter": {
+          "n": 1538,
+          "ms": 1029.2,
+          "max": 792.9
+        },
+        "useProgram": {
+          "n": 875,
+          "ms": 0.2,
+          "max": 0.1
+        },
+        "getUniformLocation": {
+          "n": 390,
+          "ms": 6.2,
+          "max": 2.1
+        },
+        "drawElements": {
+          "n": 1838,
+          "ms": 0.4,
+          "max": 0.1
+        },
+        "drawElementsInstanced": {
+          "n": 227,
+          "ms": 0,
+          "max": 0
+        },
+        "drawArrays": {
+          "n": 85,
+          "ms": 0,
+          "max": 0
+        }
+      },
+      "passes": {
+        "sun": [
+          18,
+          9,
+          18
+        ],
+        "spot": [
+          18,
+          9,
+          18
+        ],
+        "cube": [
+          23,
+          16,
+          24
+        ],
+        "post": [
+          9,
+          18,
+          18
+        ],
+        "mirror": [
+          31,
+          16,
+          32
+        ],
+        "world": [
+          35,
+          20,
+          36
+        ],
+        "bow": [
+          3,
+          1,
+          3
+        ]
+      },
+      "live": [
+        [
+          "play",
+          110
+        ],
+        [
+          "plaza",
+          110
+        ],
+        [
+          "breeds",
+          110
+        ],
+        [
+          "standard draw",
+          110
+        ],
+        [
+          "standard hit",
+          110
+        ],
+        [
+          "blast draw",
+          110
+        ],
+        [
+          "blast hit",
+          110
+        ],
+        [
+          "piercer draw",
+          110
+        ],
+        [
+          "piercer hit",
+          110
+        ],
+        [
+          "cryo draw",
+          110
+        ],
+        [
+          "cryo hit",
+          110
+        ],
+        [
+          "splitter draw",
+          110
+        ],
+        [
+          "splitter hit",
+          110
+        ],
+        [
+          "shock draw",
+          110
+        ],
+        [
+          "shock hit",
+          110
+        ],
+        [
+          "tracer draw",
+          110
+        ],
+        [
+          "tracer hit",
+          110
+        ],
+        [
+          "blast",
+          110
+        ],
+        [
+          "district -86",
+          110
+        ],
+        [
+          "district 0",
+          110
+        ],
+        [
+          "district 168",
+          110
+        ],
+        [
+          "district 16",
+          110
+        ]
+      ],
+      "perf": {
+        "plaza": {
+          "prepareMs": 175.9,
+          "fps": 59.874,
+          "raf": {
+            "mean": 16.702,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 8.44,
+            "p50": 9,
+            "p95": 11.4,
+            "p99": 16.9,
+            "max": 17.4
+          },
+          "step": {
+            "mean": 0.074,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.7
+          },
+          "draw": 25.333,
+          "tris": 1684619.225,
+          "gpu": {},
+          "heap": 569623219,
+          "geo": 411,
+          "textures": 180,
+          "actors": 0
+        },
+        "market": {
+          "prepareMs": 146.8,
+          "fps": 58.417,
+          "raf": {
+            "mean": 17.118,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.9,
+            "max": 66.7
+          },
+          "cpu": {
+            "mean": 5.932,
+            "p50": 6.1,
+            "p95": 8.6,
+            "p99": 10,
+            "max": 10.9
+          },
+          "step": {
+            "mean": 0.087,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.5
+          },
+          "draw": 25.333,
+          "tris": 1537529.258,
+          "gpu": {},
+          "heap": 593270117,
+          "geo": 421,
+          "textures": 181,
+          "actors": 0
+        },
+        "suburbs": {
+          "prepareMs": 247.8,
+          "fps": 59.877,
+          "raf": {
+            "mean": 16.701,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 9.266,
+            "p50": 8.7,
+            "p95": 12.6,
+            "p99": 13.1,
+            "max": 13.8
+          },
+          "step": {
+            "mean": 0.09,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.7
+          },
+          "draw": 25.333,
+          "tris": 3033875.642,
+          "gpu": {},
+          "heap": 583974048,
+          "geo": 422,
+          "textures": 182,
+          "actors": 0
+        },
+        "refinery": {
+          "prepareMs": 96.9,
+          "fps": 59.874,
+          "raf": {
+            "mean": 16.702,
+            "p50": 16.7,
+            "p95": 16.9,
+            "p99": 16.9,
+            "max": 17
+          },
+          "cpu": {
+            "mean": 3.985,
+            "p50": 3.9,
+            "p95": 5.5,
+            "p99": 5.9,
+            "max": 7
+          },
+          "step": {
+            "mean": 0.077,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.2
+          },
+          "draw": 25.333,
+          "tris": 826682.367,
+          "gpu": {},
+          "heap": 603671120,
+          "geo": 422,
+          "textures": 183,
+          "actors": 0
+        },
+        "garden": {
+          "prepareMs": 247.3,
+          "fps": 59.877,
+          "raf": {
+            "mean": 16.701,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 10.744,
+            "p50": 10.1,
+            "p95": 14.4,
+            "p99": 15.4,
+            "max": 18.6
+          },
+          "step": {
+            "mean": 0.078,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.2
+          },
+          "draw": 25.333,
+          "tris": 5558111.975,
+          "gpu": {},
+          "heap": 578607118,
+          "geo": 422,
+          "textures": 184,
+          "actors": 0
+        },
+        "horde": {
+          "prepareMs": 230.7,
+          "fps": 59.877,
+          "raf": {
+            "mean": 16.701,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 13.281,
+            "p50": 12.1,
+            "p95": 19.7,
+            "p99": 20.8,
+            "max": 21.5
+          },
+          "step": {
+            "mean": 1.03,
+            "p50": 1,
+            "p95": 1.5,
+            "p99": 1.8,
+            "max": 2
+          },
+          "draw": 25.333,
+          "tris": 3005840.692,
+          "gpu": {},
+          "heap": 579617370,
+          "geo": 422,
+          "textures": 184,
+          "actors": 36
+        },
+        "transition": {
+          "prepareMs": 113.5,
+          "fps": 59.874,
+          "raf": {
+            "mean": 16.702,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.9,
+            "max": 17
+          },
+          "cpu": {
+            "mean": 5.801,
+            "p50": 5.9,
+            "p95": 7.6,
+            "p99": 8.3,
+            "max": 17.7
+          },
+          "step": {
+            "mean": 0.092,
+            "p50": 0.1,
+            "p95": 0.4,
+            "p99": 0.6,
+            "max": 0.6
+          },
+          "draw": 25.35,
+          "tris": 1617339.275,
+          "gpu": {},
+          "heap": 571047442,
+          "geo": 422,
+          "textures": 184,
+          "actors": 0
+        },
+        "combustion": {
+          "prepareMs": 147.5,
+          "fps": 59.874,
+          "raf": {
+            "mean": 16.702,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 7.717,
+            "p50": 6.7,
+            "p95": 10.4,
+            "p99": 11.6,
+            "max": 12.7
+          },
+          "step": {
+            "mean": 0.093,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.8
+          },
+          "draw": 25.333,
+          "tris": 1784741.1,
+          "gpu": {},
+          "heap": 569134254,
+          "geo": 422,
+          "textures": 184,
+          "actors": 0
+        },
+        "combat": {
+          "prepareMs": 147.4,
+          "fps": 59.874,
+          "raf": {
+            "mean": 16.702,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 8.567,
+            "p50": 9.4,
+            "p95": 11.4,
+            "p99": 12.7,
+            "max": 13
+          },
+          "step": {
+            "mean": 0.359,
+            "p50": 0.4,
+            "p95": 0.6,
+            "p99": 0.8,
+            "max": 0.8
+          },
+          "draw": 25.333,
+          "tris": 1934905.017,
+          "gpu": {},
+          "heap": 584610289,
+          "geo": 422,
+          "textures": 184,
+          "actors": 10
+        }
+      },
+      "progress": [
+        [
+          "Loading the game",
+          17.6
+        ],
+        [
+          "Building the city",
+          1132.8
+        ],
+        [
+          "Wiring the neon",
+          3184.7
+        ],
+        [
+          "Loading models",
+          5885.2
+        ],
+        [
+          "Preparing graphics",
+          6260.6
+        ],
+        [
+          "Preparing city lighting",
+          6264.5
+        ],
+        [
+          "Building plaza materials",
+          8778.7
+        ],
+        [
+          "Building reflections",
+          13183.4
+        ],
+        [
+          "Building characters and bow",
+          15976
+        ],
+        [
+          "Linking programs · 83 / 97 · 0 s",
+          20448.4
+        ],
+        [
+          "Linking programs · 85 / 97 · 0 s",
+          20453
+        ],
+        [
+          "Linking programs · 86 / 97 · 0 s",
+          20876.9
+        ],
+        [
+          "Linking programs · 87 / 97 · 0 s",
+          21316
+        ],
+        [
+          "Linking programs · 87 / 97 · 1 s",
+          21449.5
+        ],
+        [
+          "Linking programs · 88 / 97 · 1 s",
+          21683.2
+        ],
+        [
+          "Linking programs · 89 / 97 · 1 s",
+          21833.3
+        ],
+        [
+          "Linking programs · 90 / 97 · 1 s",
+          22217.3
+        ],
+        [
+          "Linking programs · 90 / 97 · 2 s",
+          22451.1
+        ],
+        [
+          "Linking programs · 91 / 97 · 2 s",
+          22567.8
+        ],
+        [
+          "Linking programs · 92 / 97 · 2 s",
+          22718.5
+        ],
+        [
+          "Linking programs · 93 / 97 · 2 s",
+          23152.5
+        ],
+        [
+          "Linking programs · 94 / 97 · 2 s",
+          23285.9
+        ],
+        [
+          "Linking programs · 95 / 97 · 2 s",
+          23319.3
+        ],
+        [
+          "Linking programs · 96 / 97 · 2 s",
+          23436.1
+        ],
+        [
+          "Linking programs · 96 / 97 · 3 s",
+          23452.7
+        ],
+        [
+          "Linking programs · 96 / 97 · 4 s",
+          24454.8
+        ],
+        [
+          "Linking programs · 97 / 97",
+          24538.3
+        ],
+        [
+          "Plaza reflections · 1 / 6",
+          24555.2
+        ],
+        [
+          "Plaza reflections · 2 / 6",
+          24596.4
+        ],
+        [
+          "Plaza reflections · 3 / 6",
+          24606
+        ],
+        [
+          "Plaza reflections · 4 / 6",
+          24609.4
+        ],
+        [
+          "Plaza reflections · 5 / 6",
+          24623.3
+        ],
+        [
+          "Plaza reflections · 6 / 6",
+          24647.9
+        ],
+        [
+          "Finishing character uploads",
+          25852.4
+        ]
+      ],
+      "vertex": {
+        "ready": 62,
+        "played": 62,
+        "newKeysAfterReady": 0
+      },
+      "fragment": {
+        "ready": 48,
+        "played": 48,
+        "newKeysAfterReady": 0
+      }
+    }
+  },
+  "Overcharge": {
+    "webgpu": {
+      "api": "webgpu",
+      "device": [
+        "amd",
+        "rdna-3"
+      ],
+      "warm": {
+        "ms": 11861,
+        "programs": 139,
+        "prepareMs": 11781,
+        "replayMs": 60,
+        "latePrograms": 0
+      },
+      "quality": 2,
+      "look": "neon",
+      "boxes": 3849,
+      "walk": 24130,
+      "ads": 17,
+      "browser": "158.0.8127.108",
+      "width": 1280,
+      "height": 720,
+      "ready": 18277,
+      "bytes": 61796682,
+      "errors": [],
+      "timings": [
+        {
+          "name": "loadModels",
+          "start": 621.9,
+          "ms": 15.1,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadZombieRig",
+          "start": 619.1,
+          "ms": 56,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadStreetAssets",
+          "start": 630.1,
+          "ms": 326.8,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "buildCity",
+          "start": 959.3,
+          "ms": 1856.2,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "buildNav",
+          "start": 2816.6,
+          "ms": 197.3,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "buildWorld3",
+          "start": 3250.1,
+          "ms": 2818.3,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadMeshyZombies",
+          "start": 3013.9,
+          "ms": 3092.6,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadMeshyCars",
+          "start": 6076.6,
+          "ms": 187.8,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadMeshyProps",
+          "start": 6077.6,
+          "ms": 288.5,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadMeshyTrees",
+          "start": 6077.2,
+          "ms": 299,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "buildStreetAssets",
+          "start": 6376.2,
+          "ms": 9.6,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "toTitle",
+          "start": 6388.9,
+          "ms": 2,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "render",
+          "start": 6391,
+          "ms": 5940.1,
+          "from": 0,
+          "to": 117
+        },
+        {
+          "name": "render",
+          "start": 12332.7,
+          "ms": 4819,
+          "from": 112,
+          "to": 143
+        },
+        {
+          "name": "render",
+          "start": 17154.5,
+          "ms": 36.9,
+          "from": 143,
+          "to": 143
+        },
+        {
+          "name": "warmMeshyZombies",
+          "start": 17151.9,
+          "ms": 39.6,
+          "from": 143,
+          "to": 143
+        },
+        {
+          "name": "warmShaders",
+          "start": 12331.1,
+          "ms": 4860.5,
+          "from": 117,
+          "to": 143
+        },
+        {
+          "name": "loadMeshyZombies",
+          "start": 6385.8,
+          "ms": 11215.4,
+          "from": 0,
+          "to": 143
+        },
+        {
+          "name": "prepareTitle",
+          "start": 6390.9,
+          "ms": 11781.2,
+          "from": 0,
+          "to": 139
+        },
+        {
+          "name": "render",
+          "start": 18172.1,
+          "ms": 19.6,
+          "from": 139,
+          "to": 139
+        },
+        {
+          "name": "render",
+          "start": 18191.8,
+          "ms": 18.8,
+          "from": 139,
+          "to": 139
+        },
+        {
+          "name": "render",
+          "start": 18215.1,
+          "ms": 35.5,
+          "from": 139,
+          "to": 139
+        },
+        {
+          "name": "warmMeshyZombies",
+          "start": 18210.6,
+          "ms": 40.1,
+          "from": 139,
+          "to": 139
+        },
+        {
+          "name": "warmShaders",
+          "start": 18191.7,
+          "ms": 59,
+          "from": 139,
+          "to": 139
+        },
+        {
+          "name": "warmMeshyZombies",
+          "start": 18251.9,
+          "ms": 0,
+          "from": 139,
+          "to": 139
+        },
+        {
+          "name": "boot",
+          "start": 618.9,
+          "ms": 17633,
+          "from": 0,
+          "to": 139
+        },
+        {
+          "name": "firstFrame",
+          "start": 18252,
+          "ms": 19.9,
+          "from": 139,
+          "to": 139
+        }
+      ],
+      "uploads": {
+        "createTexture": {
+          "n": 182,
+          "ms": 2.7
+        },
+        "updateTexture": {
+          "n": 946,
+          "ms": 240.7
+        },
+        "createIndexAttribute": {
+          "n": 362,
+          "ms": 27.8
+        },
+        "createAttribute": {
+          "n": 1608,
+          "ms": 45
+        },
+        "updateAttribute": {
+          "n": 751,
+          "ms": 2.3
+        }
+      },
+      "glCalls": {},
+      "passes": {
+        "sun": [
+          18,
+          9,
+          18
+        ],
+        "spot": [
+          18,
+          9,
+          18
+        ],
+        "cube": [
+          23,
+          16,
+          24
+        ],
+        "post": [
+          9,
+          18,
+          18
+        ],
+        "mirror": [
+          31,
+          16,
+          32
+        ],
+        "world": [
+          35,
+          20,
+          36
+        ],
+        "bow": [
+          5,
+          1,
+          5
+        ]
+      },
+      "live": [
+        [
+          "play",
+          139
+        ],
+        [
+          "plaza",
+          139
+        ],
+        [
+          "breeds",
+          139
+        ],
+        [
+          "standard draw",
+          139
+        ],
+        [
+          "standard hit",
+          139
+        ],
+        [
+          "blast draw",
+          139
+        ],
+        [
+          "blast hit",
+          139
+        ],
+        [
+          "piercer draw",
+          139
+        ],
+        [
+          "piercer hit",
+          139
+        ],
+        [
+          "cryo draw",
+          139
+        ],
+        [
+          "cryo hit",
+          139
+        ],
+        [
+          "splitter draw",
+          139
+        ],
+        [
+          "splitter hit",
+          139
+        ],
+        [
+          "shock draw",
+          139
+        ],
+        [
+          "shock hit",
+          139
+        ],
+        [
+          "tracer draw",
+          139
+        ],
+        [
+          "tracer hit",
+          139
+        ],
+        [
+          "blast",
+          139
+        ],
+        [
+          "district -86",
+          139
+        ],
+        [
+          "district 0",
+          139
+        ],
+        [
+          "district 168",
+          139
+        ],
+        [
+          "district 16",
+          139
+        ]
+      ],
+      "perf": {
+        "plaza": {
+          "prepareMs": 186,
+          "fps": 59.88,
+          "raf": {
+            "mean": 16.7,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.9
+          },
+          "cpu": {
+            "mean": 6.987,
+            "p50": 7.1,
+            "p95": 10.3,
+            "p99": 11.3,
+            "max": 11.8
+          },
+          "step": {
+            "mean": 0.068,
+            "p50": 0.1,
+            "p95": 0.1,
+            "p99": 0.2,
+            "max": 0.8
+          },
+          "draw": 25.333,
+          "tris": 2007729.242,
+          "gpu": {
+            "grade": 0.1,
+            "post": 0.253,
+            "world": 4.745,
+            "shadows": 0.099,
+            "bow": 0.32,
+            "bloom": 0.091,
+            "reflection": 2.582
+          },
+          "heap": 607390878,
+          "geo": 411,
+          "textures": 182,
+          "actors": 0
+        },
+        "market": {
+          "prepareMs": 197.6,
+          "fps": 59.877,
+          "raf": {
+            "mean": 16.701,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 5.413,
+            "p50": 5.4,
+            "p95": 7.1,
+            "p99": 8.1,
+            "max": 8.6
+          },
+          "step": {
+            "mean": 0.095,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.5
+          },
+          "draw": 25.333,
+          "tris": 1649579.125,
+          "gpu": {
+            "env map": 0.699,
+            "shadows": 0.107,
+            "grade": 0.106,
+            "post": 0.273,
+            "world": 4.51,
+            "bow": 0.214,
+            "bloom": 0.084,
+            "reflection": 2.455
+          },
+          "heap": 621601506,
+          "geo": 421,
+          "textures": 183,
+          "actors": 0
+        },
+        "suburbs": {
+          "prepareMs": 198,
+          "fps": 59.877,
+          "raf": {
+            "mean": 16.701,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 6.861,
+            "p50": 7.1,
+            "p95": 9.6,
+            "p99": 10.6,
+            "max": 11.9
+          },
+          "step": {
+            "mean": 0.098,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.7
+          },
+          "draw": 25.333,
+          "tris": 3435581.008,
+          "gpu": {
+            "env map": 0.71,
+            "shadows": 0.229,
+            "grade": 0.109,
+            "post": 0.289,
+            "world": 2.433,
+            "bow": 0.193,
+            "bloom": 0.075,
+            "reflection": 1.785
+          },
+          "heap": 622076885,
+          "geo": 422,
+          "textures": 184,
+          "actors": 0
+        },
+        "refinery": {
+          "prepareMs": 147.3,
+          "fps": 59.871,
+          "raf": {
+            "mean": 16.702,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.9,
+            "max": 17
+          },
+          "cpu": {
+            "mean": 4.333,
+            "p50": 4.1,
+            "p95": 6,
+            "p99": 6.4,
+            "max": 6.5
+          },
+          "step": {
+            "mean": 0.088,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.3
+          },
+          "draw": 25.333,
+          "tris": 831355.95,
+          "gpu": {
+            "env map": 0.535,
+            "shadows": 0.099,
+            "grade": 0.106,
+            "post": 0.273,
+            "world": 2.361,
+            "bow": 0.354,
+            "bloom": 0.091,
+            "reflection": 0.94
+          },
+          "heap": 616731933,
+          "geo": 422,
+          "textures": 185,
+          "actors": 0
+        },
+        "garden": {
+          "prepareMs": 230,
+          "fps": 59.88,
+          "raf": {
+            "mean": 16.7,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.9
+          },
+          "cpu": {
+            "mean": 7.532,
+            "p50": 7.7,
+            "p95": 11.7,
+            "p99": 12.2,
+            "max": 12.6
+          },
+          "step": {
+            "mean": 0.083,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.3
+          },
+          "draw": 25.333,
+          "tris": 5930937.875,
+          "gpu": {
+            "env map": 0.634,
+            "shadows": 0.293,
+            "grade": 0.106,
+            "post": 0.256,
+            "world": 6.605,
+            "bow": 0.179,
+            "bloom": 0.077,
+            "reflection": 3.656
+          },
+          "heap": 626635265,
+          "geo": 422,
+          "textures": 186,
+          "actors": 0
+        },
+        "horde": {
+          "prepareMs": 247.3,
+          "fps": 59.877,
+          "raf": {
+            "mean": 16.701,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 9.151,
+            "p50": 9.3,
+            "p95": 14.1,
+            "p99": 15.4,
+            "max": 16
+          },
+          "step": {
+            "mean": 0.914,
+            "p50": 0.9,
+            "p95": 1.4,
+            "p99": 1.8,
+            "max": 2.2
+          },
+          "draw": 25.333,
+          "tris": 3335101.192,
+          "gpu": {
+            "grade": 0.105,
+            "post": 0.263,
+            "world": 6.442,
+            "shadows": 0.147,
+            "bow": 0.421,
+            "bloom": 0.085,
+            "reflection": 3.271
+          },
+          "heap": 623325529,
+          "geo": 422,
+          "textures": 186,
+          "actors": 36
+        },
+        "transition": {
+          "prepareMs": 164.4,
+          "fps": 59.88,
+          "raf": {
+            "mean": 16.7,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 5.495,
+            "p50": 5.5,
+            "p95": 7,
+            "p99": 7.6,
+            "max": 11.6
+          },
+          "step": {
+            "mean": 0.118,
+            "p50": 0.1,
+            "p95": 0.5,
+            "p99": 0.7,
+            "max": 0.7
+          },
+          "draw": 25.35,
+          "tris": 1800664.958,
+          "gpu": {
+            "grade": 0.105,
+            "post": 0.261,
+            "world": 4.052,
+            "shadows": 0.105,
+            "bow": 0.232,
+            "bloom": 0.09,
+            "reflection": 2.168
+          },
+          "heap": 637368709,
+          "geo": 422,
+          "textures": 186,
+          "actors": 0
+        },
+        "combustion": {
+          "prepareMs": 181.2,
+          "fps": 59.877,
+          "raf": {
+            "mean": 16.701,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.9
+          },
+          "cpu": {
+            "mean": 6.227,
+            "p50": 6.2,
+            "p95": 8.6,
+            "p99": 9.1,
+            "max": 9.5
+          },
+          "step": {
+            "mean": 0.112,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.7,
+            "max": 1
+          },
+          "draw": 25.333,
+          "tris": 2121480.758,
+          "gpu": {
+            "grade": 0.101,
+            "post": 0.266,
+            "world": 5.274,
+            "shadows": 0.095,
+            "bow": 0.434,
+            "bloom": 0.097,
+            "reflection": 2.673
+          },
+          "heap": 645310845,
+          "geo": 422,
+          "textures": 186,
+          "actors": 0
+        },
+        "combat": {
+          "prepareMs": 181.2,
+          "fps": 59.877,
+          "raf": {
+            "mean": 16.701,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 6.931,
+            "p50": 7.2,
+            "p95": 9.4,
+            "p99": 9.7,
+            "max": 9.7
+          },
+          "step": {
+            "mean": 0.328,
+            "p50": 0.3,
+            "p95": 0.6,
+            "p99": 0.7,
+            "max": 0.9
+          },
+          "draw": 25.333,
+          "tris": 2264791.533,
+          "gpu": {
+            "grade": 0.101,
+            "post": 0.265,
+            "world": 5.628,
+            "shadows": 0.102,
+            "bow": 0.424,
+            "bloom": 0.081,
+            "reflection": 2.762
+          },
+          "heap": 640849313,
+          "geo": 422,
+          "textures": 186,
+          "actors": 10
+        }
+      },
+      "progress": [
+        [
+          "Loading the game",
+          84.8
+        ],
+        [
+          "Building the city",
+          958.5
+        ],
+        [
+          "Wiring the neon",
+          3014.9
+        ],
+        [
+          "Loading models",
+          6068.6
+        ],
+        [
+          "Preparing graphics",
+          6386.8
+        ],
+        [
+          "City and effects · 144 / 153",
+          17250
+        ],
+        [
+          "City and effects · 148 / 153",
+          17920.3
+        ],
+        [
+          "City and effects · 152 / 153",
+          18064.7
+        ],
+        [
+          "City and effects · 153 / 153",
+          18065.3
+        ],
+        [
+          "Plaza reflections · 1 / 6",
+          18067.3
+        ],
+        [
+          "Plaza reflections · 2 / 6",
+          18102.3
+        ],
+        [
+          "Plaza reflections · 3 / 6",
+          18111.2
+        ],
+        [
+          "Plaza reflections · 4 / 6",
+          18119.9
+        ],
+        [
+          "Plaza reflections · 5 / 6",
+          18135.4
+        ],
+        [
+          "Plaza reflections · 6 / 6",
+          18158.7
+        ],
+        [
+          "Finishing character uploads",
+          18250.7
+        ]
+      ],
+      "vertex": {
+        "ready": 81,
+        "played": 81,
+        "newKeysAfterReady": 0
+      },
+      "fragment": {
+        "ready": 57,
+        "played": 57,
+        "newKeysAfterReady": 0
+      }
+    },
+    "webgl2": {
+      "api": "webgl2",
+      "device": "ANGLE (AMD, AMD Radeon RX 7900 GRE (0x0000744C) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "warm": {
+        "ms": 18805,
+        "programs": 112,
+        "prepareMs": 17507,
+        "replayMs": 294,
+        "latePrograms": 0
+      },
+      "quality": 2,
+      "look": "neon",
+      "boxes": 3849,
+      "walk": 24130,
+      "ads": 17,
+      "browser": "158.0.8127.108",
+      "width": 1280,
+      "height": 720,
+      "ready": 25449,
+      "bytes": 61798193,
+      "errors": [],
+      "timings": [
+        {
+          "name": "loadModels",
+          "start": 837.3,
+          "ms": 16.3,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadZombieRig",
+          "start": 821,
+          "ms": 69.6,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadStreetAssets",
+          "start": 845.4,
+          "ms": 341.4,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "buildCity",
+          "start": 1188.7,
+          "ms": 1869,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "buildNav",
+          "start": 3058.8,
+          "ms": 190.8,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "buildWorld3",
+          "start": 3339.9,
+          "ms": 2931.1,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadMeshyZombies",
+          "start": 3249.6,
+          "ms": 3062.9,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadMeshyCars",
+          "start": 6282.2,
+          "ms": 183,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadMeshyProps",
+          "start": 6283.3,
+          "ms": 277.3,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "loadMeshyTrees",
+          "start": 6283,
+          "ms": 292.7,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "buildStreetAssets",
+          "start": 6575.7,
+          "ms": 8.8,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "toTitle",
+          "start": 6587.5,
+          "ms": 1.6,
+          "from": 0,
+          "to": 0
+        },
+        {
+          "name": "render",
+          "start": 6595.1,
+          "ms": 2539.1,
+          "from": 0,
+          "to": 50
+        },
+        {
+          "name": "render",
+          "start": 9140.3,
+          "ms": 4970.1,
+          "from": 50,
+          "to": 99
+        },
+        {
+          "name": "render",
+          "start": 14177,
+          "ms": 2719.1,
+          "from": 95,
+          "to": 108
+        },
+        {
+          "name": "render",
+          "start": 16897.2,
+          "ms": 22.8,
+          "from": 108,
+          "to": 108
+        },
+        {
+          "name": "warmMeshyZombies",
+          "start": 16896.5,
+          "ms": 23.6,
+          "from": 108,
+          "to": 108
+        },
+        {
+          "name": "warmShaders",
+          "start": 14171.1,
+          "ms": 2749,
+          "from": 99,
+          "to": 108
+        },
+        {
+          "name": "render",
+          "start": 16955.6,
+          "ms": 3617.5,
+          "from": 108,
+          "to": 116
+        },
+        {
+          "name": "warmMeshyZombies",
+          "start": 20573.2,
+          "ms": 0,
+          "from": 116,
+          "to": 116
+        },
+        {
+          "name": "warmShaders",
+          "start": 16955.4,
+          "ms": 3617.8,
+          "from": 108,
+          "to": 116
+        },
+        {
+          "name": "loadMeshyZombies",
+          "start": 6584.5,
+          "ms": 14075.8,
+          "from": 0,
+          "to": 116
+        },
+        {
+          "name": "prepareTitle",
+          "start": 6594.8,
+          "ms": 17507,
+          "from": 0,
+          "to": 112
+        },
+        {
+          "name": "render",
+          "start": 24101.8,
+          "ms": 1004.1,
+          "from": 112,
+          "to": 112
+        },
+        {
+          "name": "warmMeshyZombies",
+          "start": 25291.5,
+          "ms": 88.6,
+          "from": 112,
+          "to": 112
+        },
+        {
+          "name": "warmShaders",
+          "start": 25105.9,
+          "ms": 274.2,
+          "from": 112,
+          "to": 112
+        },
+        {
+          "name": "warmMeshyZombies",
+          "start": 25380.9,
+          "ms": 0.1,
+          "from": 112,
+          "to": 112
+        },
+        {
+          "name": "boot",
+          "start": 820.8,
+          "ms": 24578.8,
+          "from": 0,
+          "to": 112
+        },
+        {
+          "name": "firstFrame",
+          "start": 25415.9,
+          "ms": 28.5,
+          "from": 112,
+          "to": 112
+        }
+      ],
+      "uploads": {
+        "createTexture": {
+          "n": 180,
+          "ms": 12.9
+        },
+        "updateTexture": {
+          "n": 1021,
+          "ms": 261.7
+        },
+        "createIndexAttribute": {
+          "n": 360,
+          "ms": 11.4
+        },
+        "createAttribute": {
+          "n": 1594,
+          "ms": 60.8
+        },
+        "updateAttribute": {
+          "n": 719,
+          "ms": 2.6
+        }
+      },
+      "glCalls": {
+        "bufferData": {
+          "n": 10646,
+          "ms": 76.7,
+          "max": 8.4
+        },
+        "shaderSource": {
+          "n": 161,
+          "ms": 23.4,
+          "max": 4.8
+        },
+        "compileShader": {
+          "n": 161,
+          "ms": 0,
+          "max": 0
+        },
+        "linkProgram": {
+          "n": 106,
+          "ms": 1,
+          "max": 0.1
+        },
+        "getProgramParameter": {
+          "n": 1674,
+          "ms": 1132.4,
+          "max": 955
+        },
+        "useProgram": {
+          "n": 894,
+          "ms": 0.3,
+          "max": 0.1
+        },
+        "getUniformLocation": {
+          "n": 394,
+          "ms": 4.8,
+          "max": 2.7
+        },
+        "drawElements": {
+          "n": 1857,
+          "ms": 0.8,
+          "max": 0.1
+        },
+        "drawElementsInstanced": {
+          "n": 209,
+          "ms": 0,
+          "max": 0
+        },
+        "drawArrays": {
+          "n": 85,
+          "ms": 0.1,
+          "max": 0.1
+        }
+      },
+      "passes": {
+        "sun": [
+          18,
+          9,
+          18
+        ],
+        "spot": [
+          18,
+          9,
+          18
+        ],
+        "cube": [
+          23,
+          16,
+          24
+        ],
+        "post": [
+          9,
+          18,
+          18
+        ],
+        "mirror": [
+          31,
+          16,
+          32
+        ],
+        "world": [
+          35,
+          20,
+          36
+        ],
+        "bow": [
+          5,
+          1,
+          5
+        ]
+      },
+      "live": [
+        [
+          "play",
+          112
+        ],
+        [
+          "plaza",
+          112
+        ],
+        [
+          "breeds",
+          112
+        ],
+        [
+          "standard draw",
+          112
+        ],
+        [
+          "standard hit",
+          112
+        ],
+        [
+          "blast draw",
+          112
+        ],
+        [
+          "blast hit",
+          112
+        ],
+        [
+          "piercer draw",
+          112
+        ],
+        [
+          "piercer hit",
+          112
+        ],
+        [
+          "cryo draw",
+          112
+        ],
+        [
+          "cryo hit",
+          112
+        ],
+        [
+          "splitter draw",
+          112
+        ],
+        [
+          "splitter hit",
+          112
+        ],
+        [
+          "shock draw",
+          112
+        ],
+        [
+          "shock hit",
+          112
+        ],
+        [
+          "tracer draw",
+          112
+        ],
+        [
+          "tracer hit",
+          112
+        ],
+        [
+          "blast",
+          112
+        ],
+        [
+          "district -86",
+          112
+        ],
+        [
+          "district 0",
+          112
+        ],
+        [
+          "district 168",
+          112
+        ],
+        [
+          "district 16",
+          112
+        ]
+      ],
+      "perf": {
+        "plaza": {
+          "prepareMs": 216.4,
+          "fps": 59.874,
+          "raf": {
+            "mean": 16.702,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 9.082,
+            "p50": 8.2,
+            "p95": 12.2,
+            "p99": 14.3,
+            "max": 14.4
+          },
+          "step": {
+            "mean": 0.098,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.7
+          },
+          "draw": 25.333,
+          "tris": 2007720.158,
+          "gpu": {},
+          "heap": 612204771,
+          "geo": 408,
+          "textures": 180,
+          "actors": 0
+        },
+        "market": {
+          "prepareMs": 147.1,
+          "fps": 59.877,
+          "raf": {
+            "mean": 16.701,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 8.247,
+            "p50": 7.9,
+            "p95": 12.5,
+            "p99": 13.4,
+            "max": 13.7
+          },
+          "step": {
+            "mean": 0.148,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.3,
+            "max": 0.7
+          },
+          "draw": 25.333,
+          "tris": 1649553.525,
+          "gpu": {},
+          "heap": 604258277,
+          "geo": 418,
+          "textures": 181,
+          "actors": 0
+        },
+        "suburbs": {
+          "prepareMs": 264.3,
+          "fps": 59.874,
+          "raf": {
+            "mean": 16.702,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.9
+          },
+          "cpu": {
+            "mean": 11.262,
+            "p50": 11.5,
+            "p95": 15.5,
+            "p99": 21.1,
+            "max": 21.7
+          },
+          "step": {
+            "mean": 0.137,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.9
+          },
+          "draw": 25.333,
+          "tris": 3435531.142,
+          "gpu": {},
+          "heap": 595449680,
+          "geo": 419,
+          "textures": 182,
+          "actors": 0
+        },
+        "refinery": {
+          "prepareMs": 96.9,
+          "fps": 59.874,
+          "raf": {
+            "mean": 16.702,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.9
+          },
+          "cpu": {
+            "mean": 4.637,
+            "p50": 4.4,
+            "p95": 6.1,
+            "p99": 7,
+            "max": 7
+          },
+          "step": {
+            "mean": 0.112,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.2
+          },
+          "draw": 25.333,
+          "tris": 831373.267,
+          "gpu": {},
+          "heap": 615145612,
+          "geo": 419,
+          "textures": 183,
+          "actors": 0
+        },
+        "garden": {
+          "prepareMs": 297.4,
+          "fps": 59.877,
+          "raf": {
+            "mean": 16.701,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 12.494,
+            "p50": 12.2,
+            "p95": 17.5,
+            "p99": 18.9,
+            "max": 20.2
+          },
+          "step": {
+            "mean": 0.114,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.3
+          },
+          "draw": 25.333,
+          "tris": 5930922.392,
+          "gpu": {},
+          "heap": 620974984,
+          "geo": 419,
+          "textures": 184,
+          "actors": 0
+        },
+        "horde": {
+          "prepareMs": 262,
+          "fps": 59.379,
+          "raf": {
+            "mean": 16.841,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 33.5
+          },
+          "cpu": {
+            "mean": 11.77,
+            "p50": 10.9,
+            "p95": 15.8,
+            "p99": 18,
+            "max": 19.8
+          },
+          "step": {
+            "mean": 0.944,
+            "p50": 0.9,
+            "p95": 1.3,
+            "p99": 2.1,
+            "max": 2.2
+          },
+          "draw": 25.333,
+          "tris": 3343488.642,
+          "gpu": {},
+          "heap": 629378216,
+          "geo": 419,
+          "textures": 184,
+          "actors": 36
+        },
+        "transition": {
+          "prepareMs": 130.6,
+          "fps": 59.874,
+          "raf": {
+            "mean": 16.702,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 6.822,
+            "p50": 7.1,
+            "p95": 8.9,
+            "p99": 9.8,
+            "max": 13.7
+          },
+          "step": {
+            "mean": 0.142,
+            "p50": 0.1,
+            "p95": 0.5,
+            "p99": 0.6,
+            "max": 0.6
+          },
+          "draw": 25.35,
+          "tris": 1800338.208,
+          "gpu": {},
+          "heap": 624252184,
+          "geo": 419,
+          "textures": 184,
+          "actors": 0
+        },
+        "combustion": {
+          "prepareMs": 164.1,
+          "fps": 59.877,
+          "raf": {
+            "mean": 16.701,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 9.078,
+            "p50": 9.8,
+            "p95": 12.5,
+            "p99": 15,
+            "max": 16.5
+          },
+          "step": {
+            "mean": 0.158,
+            "p50": 0.1,
+            "p95": 0.3,
+            "p99": 1,
+            "max": 1.3
+          },
+          "draw": 25.333,
+          "tris": 2120832.883,
+          "gpu": {},
+          "heap": 625666500,
+          "geo": 419,
+          "textures": 184,
+          "actors": 0
+        },
+        "combat": {
+          "prepareMs": 164.1,
+          "fps": 59.877,
+          "raf": {
+            "mean": 16.701,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "mean": 10.142,
+            "p50": 9.9,
+            "p95": 13.7,
+            "p99": 14.7,
+            "max": 16.7
+          },
+          "step": {
+            "mean": 0.421,
+            "p50": 0.4,
+            "p95": 0.6,
+            "p99": 0.9,
+            "max": 0.9
+          },
+          "draw": 25.333,
+          "tris": 2290171.942,
+          "gpu": {},
+          "heap": 642749299,
+          "geo": 419,
+          "textures": 184,
+          "actors": 10
+        }
+      },
+      "progress": [
+        [
+          "Loading the game",
+          21.1
+        ],
+        [
+          "Building the city",
+          1188
+        ],
+        [
+          "Wiring the neon",
+          3250.6
+        ],
+        [
+          "Loading models",
+          6271.1
+        ],
+        [
+          "Preparing graphics",
+          6585.4
+        ],
+        [
+          "Preparing city lighting",
+          6589.2
+        ],
+        [
+          "Building plaza materials",
+          9134.2
+        ],
+        [
+          "Building reflections",
+          14110.6
+        ],
+        [
+          "Building characters and bow",
+          16920.2
+        ],
+        [
+          "Linking programs · 83 / 99 · 0 s",
+          20581.5
+        ],
+        [
+          "Linking programs · 87 / 99 · 0 s",
+          20587.6
+        ],
+        [
+          "Linking programs · 87 / 99 · 1 s",
+          21575.8
+        ],
+        [
+          "Linking programs · 88 / 99 · 1 s",
+          21743.1
+        ],
+        [
+          "Linking programs · 89 / 99 · 1 s",
+          22244.8
+        ],
+        [
+          "Linking programs · 90 / 99 · 1 s",
+          22293.6
+        ],
+        [
+          "Linking programs · 91 / 99 · 1 s",
+          22377.4
+        ],
+        [
+          "Linking programs · 91 / 99 · 2 s",
+          22577.5
+        ],
+        [
+          "Linking programs · 92 / 99 · 2 s",
+          22694.4
+        ],
+        [
+          "Linking programs · 93 / 99 · 2 s",
+          22727.7
+        ],
+        [
+          "Linking programs · 94 / 99 · 2 s",
+          22928.1
+        ],
+        [
+          "Linking programs · 94 / 99 · 3 s",
+          23579.4
+        ],
+        [
+          "Linking programs · 95 / 99 · 3 s",
+          23596.1
+        ],
+        [
+          "Linking programs · 96 / 99 · 3 s",
+          23612.8
+        ],
+        [
+          "Linking programs · 97 / 99 · 3 s",
+          23779.4
+        ],
+        [
+          "Linking programs · 98 / 99 · 3 s",
+          23796.2
+        ],
+        [
+          "Linking programs · 99 / 99",
+          23963.2
+        ],
+        [
+          "Plaza reflections · 1 / 6",
+          23979.9
+        ],
+        [
+          "Plaza reflections · 2 / 6",
+          24022.6
+        ],
+        [
+          "Plaza reflections · 3 / 6",
+          24034.5
+        ],
+        [
+          "Plaza reflections · 4 / 6",
+          24037.5
+        ],
+        [
+          "Plaza reflections · 5 / 6",
+          24048.5
+        ],
+        [
+          "Plaza reflections · 6 / 6",
+          24075.3
+        ],
+        [
+          "Finishing character uploads",
+          25380.1
+        ],
+        [
+          "Rendering the plaza · 0 s",
+          25381.2
+        ]
+      ],
+      "vertex": {
+        "ready": 64,
+        "played": 64,
+        "newKeysAfterReady": 0
+      },
+      "fragment": {
+        "ready": 48,
+        "played": 48,
+        "newKeysAfterReady": 0
+      }
+    }
+  }
+}

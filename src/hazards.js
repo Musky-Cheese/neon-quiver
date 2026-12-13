@@ -56,11 +56,9 @@ function tankBlast(t) {
   t.alive = false; t.fuse = 0; t.cook = null; t.burnT = TANK_BURN; t.deadWave = GAME.wave; t.circle.h = 1.6;
   explode(x, 1.8, z);   // the blast core: flash, sound, the inner ring of damage, the hive nest
   AUD.tankBoom(PLAYER.at(x, z, 1.8)); shake(clamp(1.5 - pd / 26, 0.15, 1.1));
-  flashLight(x, 5, z, [9, 3.6, 0.9], 42, 0.9);
-  burst(x, 2.6, z, 150, [3, 1.25, 0.22], 12, 0.9, 0.5, -2, 3.5);
-  burst(x, 3.5, z, 60, [3.2, 2.2, 0.8], 7, 0.5, 0.7, 0, 5);
-  burst(x, 2.2, z, 36, [0.09, 0.085, 0.08], 17, 1.5, 0.1, 9.8, 0.3);   // shrapnel
-  for (let k = 0; k < 40; k++) emit(x + rand(-1.5, 1.5), rand(1.5, 5), z + rand(-1.5, 1.5), rand(-2, 2), rand(2, 6), rand(-2, 2), rand(2.5, 4.5), [0.05, 0.045, 0.04], -rand(1, 1.8), -0.5, 0.6, 1.1, 0.8);
+  // The gameplay core already emitted pressure, light and the first fireball.
+  // This second, taller lobe is the fuel column above the tank.
+  fxDetonate(x,4.1,z,R*.69,true);
   for (const zz of zombieCandidates(x - R, x + R, z - R, z + R)) {
     if (zz.dead) continue; const d = Math.hypot(zz.x - x, zz.z - z); if (d > R) continue;
     const k = 1 - d / R, dir = [(zz.x - x) / (d || 1), 0, (zz.z - z) / (d || 1)];
@@ -95,11 +93,7 @@ function updateHazards(dt) {
     } else {
       if (t.burnT > 0) {
         t.burnT -= dt;
-        if (d2 < 70 * 70) {
-          const k = clamp(t.burnT / 8, 0.25, 1);
-          if (Math.random() < dt * 40 * k) emit(t.x + rand(-1, 1), 1.7, t.z + rand(-1, 1), rand(-0.3, 0.3), rand(1.8, 3.5), rand(-0.3, 0.3), rand(0.35, 0.7), [2.8, 1 + Math.random() * 0.5, 0.15], rand(0.3, 0.6), -1.2, 1.2, -0.3);
-          if (Math.random() < dt * 7 * k) emit(t.x + rand(-0.5, 0.5), 2.8, t.z + rand(-0.5, 0.5), rand(-0.2, 0.2) + (WX.wind + WX.gust) * 0.6, rand(1.4, 2.4), rand(-0.2, 0.2), rand(3, 5), [0.045, 0.04, 0.04], -rand(0.6, 0.9), -0.3, 0.45, 1.1, 0.6);
-        }
+        if (d2 < 90**2) fxFireAir(t.x,1.44,t.z,3.2,dt*Math.min(1,t.burnT/6),true);
       } else if (slow && GAME.wave >= t.deadWave + TANK_RESPAWN_WAVES && d2 > 30 * 30) { t.alive = true; t.circle.h = t.h; }
     }
   }
@@ -116,7 +110,7 @@ function updateHazards(dt) {
   const hs = Math.hypot(PLAYER.vx, PLAYER.vz);
   if (GAME.state === 'playing' && PLAYER.wading && PLAYER.grounded && hs > 1) { HAZ.wadeT -= dt * hs / 5.4; if (HAZ.wadeT <= 0) { HAZ.wadeT = 0.42; AUD.wade(clamp(hs / 5.4, 0.5, 1.3)); } }
   // the flare stack and the cooling towers, seen from across the city
-  for (const f of WORLD.flares) { const d2 = (f[0] - px) ** 2 + (f[2] - pz) ** 2; if (d2 < 260 * 260 && Math.random() < dt * 14) emit(f[0] + rand(-0.8, 0.8), f[1] + 3.5, f[2] + rand(-0.8, 0.8), rand(-0.4, 0.4) + (WX.wind + WX.gust) * 1.2, rand(2, 3.5), rand(-0.4, 0.4), rand(3, 5), [0.05, 0.045, 0.04], -rand(1.4, 2.2), -0.3, 0.3, 1.2, 0.55); }
+  for (const f of WORLD.flares) fxFireAir(f[0], f[1], f[2], 6.4, dt, true);
   for (const p of WORLD.plumes) { const d2 = (p[0] - px) ** 2 + (p[2] - pz) ** 2; if (d2 < 280 * 280 && Math.random() < dt * 5) { const a = Math.random() * TAU, r = Math.random() * p[3] * 0.8, fc = THEME.fog; emit(p[0] + Math.cos(a) * r, p[1], p[2] + Math.sin(a) * r, rand(-0.3, 0.3) + (WX.wind + WX.gust) * 1.5, rand(1.8, 3.2), rand(-0.3, 0.3), rand(7, 11), [fc[0] * 1.4 + 0.08, fc[1] * 1.4 + 0.08, fc[2] * 1.4 + 0.09], -rand(3.5, 5.5), -0.1, 0.2, 0.9, 0.3); } }
   // first time in: what's different here
   const d = PLAYER.district;
@@ -145,28 +139,9 @@ function drawHazards(time) {
         [1, .15, .1], on ? [4, .4, .3] : [.3, .02, .02]);
     } else {
       drawItem(MESH.cyl, M4.trs(poolM(), t.x, 0.018, t.z, 0, 0, 0, 9, 0.01, 9), [0.012, 0.01, 0.009]);   // scorched ground
-      if (t.burnT > 0) {
-        const k = clamp(t.burnT / 8, 0.3, 1);
-        for (let i = 0; i < 5; i++) {
-          const ph = time * (6 + i * 1.3) + t.x + i * 2.1, fl = 0.55 + 0.45 * Math.sin(ph) * Math.sin(ph * 0.53 + 1.7), a = i / 5 * TAU + time * 0.5;
-          const h = (i === 0 ? 2.6 : 1.6) * (0.6 + 0.6 * fl) * k, w = (i === 0 ? 0.9 : 0.5) * (0.8 + 0.3 * fl) * k, off = i === 0 ? 0 : 0.7;
-          drawItem(MESH.cone, M4.trs(poolM(), t.x + Math.cos(a) * off, 1.55 + h * 0.5, t.z + Math.sin(a) * off, Math.sin(ph * 0.7) * 0.15, a, Math.sin(ph * 0.9) * 0.15, w, h, w), i === 0 ? [1, 0.75, 0.35] : [1, 0.42, 0.08], i === 0 ? [5 * fl, 3.3 * fl, 1] : [4.2 * fl, 1.5 * fl, 0.25]);
-        }
-      }
     }
   }
-  for (const c of HAZ.ice) {   // a skin of ice over the flood
-    if ((c.x - px) ** 2 + (c.z - pz) ** 2 > 80 * 80) continue;
-    drawItem(MESH.cyl, M4.trs(poolM(), c.x, 0.05, c.z, 0, 0, 0, c.r * 2, 0.03, c.r * 2), [0.55, 0.7, 0.8], [0.06, 0.16, 0.24]);
-    drawItem(MESH.cyl, M4.trs(poolM(), c.x, 0.06, c.z, 0, 0, 0, c.r * 1.3, 0.03, c.r * 1.3), [0.75, 0.88, 0.95], [0.1, 0.22, 0.32]);
-  }
-  for (const f of WORLD.flares) {   // the flare: a ragged flame that never goes out
-    for (let i = 0; i < 4; i++) {
-      const ph = time * (5 + i * 1.7) + i * 2.3, fl = 0.6 + 0.4 * Math.sin(ph) * Math.sin(ph * 0.61 + 0.9), lean = (WX.wind + WX.gust) * 0.3;
-      const h = (i === 0 ? 7 : 4.5) * (0.7 + 0.5 * fl), w = (i === 0 ? 2.2 : 1.4) * (0.8 + 0.3 * fl), a = i / 4 * TAU + time;
-      drawItem(MESH.cone, M4.trs(poolM(), f[0] + Math.cos(a) * (i ? 0.5 : 0) + lean * h * 0.4, f[1] + h * 0.5, f[2] + Math.sin(a) * (i ? 0.5 : 0), Math.sin(ph * 0.8) * 0.12, a, -lean, w, h, w), i === 0 ? [1, 0.75, 0.35] : [1, 0.45, 0.1], i === 0 ? [7 * fl, 4.5 * fl, 1.4] : [5.5 * fl, 2 * fl, 0.35]);
-    }
-  }
+  // Ice, flares and burning hulls share the particle batch in fxCombustion.
 }
 
 /* ---------------- sound ---------------- */

@@ -181,7 +181,7 @@ def rib_bone(anchor, aim, length, r0=0.009, r1=0.003, curve=0.0, seed=0, segs=4)
     return me
 
 # ---------- masks + export ----------
-def export(name, me, maskfn, ao_dist=0.06, ao_strength=0.75, rays=12, emissive_parts=None):
+def export(name, me, maskfn, ao_dist=0.06, ao_strength=0.75, rays=12, emissive_parts=None, finishes=None):
     """maskfn(p, n) -> (cloth, blood, emissive, bright). emissive_parts: list of (mesh, emissive_value) appended unlit."""
     bm = bmesh.new(); bm.from_mesh(me)
     bmesh.ops.triangulate(bm, faces=bm.faces[:])
@@ -205,7 +205,7 @@ def export(name, me, maskfn, ao_dist=0.06, ao_strength=0.75, rays=12, emissive_p
             h = bvh.ray_cast(p + n * 0.0015, w, ao_dist)
             if h[0] is not None: hits += 1
         ao = 1.0 - ao_strength * hits / rays
-        cloth, blood, em, bright = maskfn(p, n)
+        cloth, blood, em, bright = finishes[v.link_faces[0].material_index] if finishes else maskfn(p, n)
         ao = clamp(ao * bright, 0, 1)
         pos += [round(p.x, 4), round(p.y, 4), round(p.z, 4)]
         nor += [round(n.x, 3), round(n.y, 3), round(n.z, 3)]
@@ -774,86 +774,142 @@ def build_brute_breach():
     export('brute_breach', me, lambda p, n: (0.0, 0.8, 0.15, 0.75), ao_dist=0.035)
 
 # ================= CYBER GAUNTLETS (bow-local space, metres) =================
-def plate_mask(p, n, seam_scale):
-    band = (p.y * seam_scale) % 1.0
-    seam = 1.0 if band < 0.06 else 0.0
-    return seam
+# Every shell stays in its original Blender mesh until the AO bake. Material
+# indices identify finish, independent of how the bevel has been triangulated.
+class Glove:
+    def __init__(self):
+        self.pieces = []
+        self.finishes = []
+    def add(self, me, plate=0, copper=0, glow=0, value=1):
+        for face in me.polygons:
+            face.material_index = len(self.finishes)
+        self.finishes.append((plate, copper, glow, value))
+        self.pieces.append(me)
+    def loft(self, a, b, rings, finish, sides=12, ref=(0, 0, 1), span=None):
+        """Elliptical sections along a segment. Partial sweeps make open shell plates."""
+        a, b = V(a), V(b)
+        axis = (b - a).normalized()
+        u = axis.cross(V(ref)).normalized()
+        v = u.cross(axis).normalized()
+        assert u.length > .9
+        start, stop = span or (0, math.tau)
+        n = sides + 1 if span else sides
+        coords, faces = [], []
+        for k, row in enumerate(rings):
+            t, radius, depth = row[:3]
+            pivot = a.lerp(b, t)
+            for j in range(n):
+                theta = start + (stop - start) * j / sides
+                pt = pivot + u * (radius * math.sin(theta)) + v * (depth * math.cos(theta))
+                if len(row) > 3: pt += axis * row[3] * math.cos(theta)
+                coords.append(pt)
+        for k in range(len(rings) if span else len(rings) - 1):
+            p, q = k * n, (k + 1) % len(rings) * n
+            for j in range(sides):
+                jj = (j + 1) % n
+                faces.append((p+j, p+jj, q+jj, q+j))
+        if span:
+            for j in (0, n-1):
+                faces.append(tuple(k*n + j for k in range(len(rings))))
+        else:
+            faces.extend((tuple(range(n)), tuple(range(len(coords)-n, len(coords)))))
+        me = bpy.data.meshes.new('nq_shell')
+        me.from_pydata(coords, [], faces)
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+        bm.to_mesh(me)
+        bm.free()
+        self.add(me, *finish)
+    def collar(self, a, b, r, finish, ref=(0,0,1), sides=10):
+        self.loft(a, b, [(0,.86*r,.86*r), (.1,r,r), (.88,r,r), (1,.86*r,.86*r)], finish, sides, ref)
+    def save(self, name, ao):
+        me = join_meshes(name, self.pieces)
+        export(name, me, None, ao_dist=ao, ao_strength=.6, rays=24, finishes=self.finishes)
 
-def build_gauntlet_right():
-    # origin = the nocking point on the string; fingers hook around it from +x/+z
-    verts = [(0.05, -0.03, 0.075), (0.046, -0.012, 0.047)]   # wrist, palm centre
-    edges = [(0, 1)]; radii = [0.024, (0.031)]
-    for i in range(3):
-        y = 0.012 - i * 0.02
+def glove_hand(left):
+    # Knit underglove. Slightly staggered fingers with independent pads and
+    # shells over the proximal and intermediate phalanges. Pose stays rigid.
+    g = Glove()
+    if left:
+        wrist = (-.006, -.066, .033)
+        palm = (-.003, -.022, .046)
+        fingers = [[(-.024, y, .037), (-.035, y-.002, .005), (-.025, y-.004, -.031),
+                    (.006-i*.002, y-.006, -.037)] for i, y in enumerate([.021,.0005,-.020,-.039])]
+        fingers.append([(.020,-.012,.044), (.032,.013,.031), (.034,.027,.007), (.027,.029,-.009)])
+        ridge = ((-.015,-.061,.04), (-.011,.012,.053))
+        ref = (-.36, 0, 1)
+    else:
+        wrist = (.050, -.030, .075)
+        palm = (.041, -.013, .043)
+        fingers = [[(.033,y,.038), (.011,y,.008), (-.004,y,-.006), (-.010,y,.008)]
+                   for y in [.013,-.008,-.028]]
+        fingers.append([(.035,-.043,.035), (.020,-.049,.016), (.011,-.047,.008), (.005,-.043,.016)])
+        fingers.append([(.054,.001,.051), (.055,.021,.033), (.051,.033,.016), (.040,.036,.004)])
+        ridge = ((.049,-.031,.069), (.036,-.006,.032))
+        ref = (1, .08, .2)
+    verts, edges, radii = [wrist, palm], [(0,1)], [.028,.032]
+    for i, finger in enumerate(fingers):
         k = len(verts)
-        verts += [(0.03, y, 0.032), (0.011, y, 0.004), (-0.004, y, -0.006), (-0.009, y, 0.01)]
-        edges += [(1, k), (k, k + 1), (k + 1, k + 2), (k + 2, k + 3)]; radii += [0.0105, 0.0095, 0.0085, 0.0075]
-    k = len(verts)
-    verts += [(0.036, -0.058, 0.03), (0.02, -0.06, 0.012)]   # pinky tucked
-    edges += [(1, k), (k, k + 1)]; radii += [0.009, 0.008]
-    k = len(verts)
-    verts += [(0.056, 0.012, 0.04), (0.05, 0.03, 0.02), (0.04, 0.036, 0.004)]   # thumb
-    edges += [(1, k), (k, k + 1), (k + 1, k + 2)]; radii += [0.011, 0.0095, 0.0085]
-    ob = skin_obj('gr', verts, edges, radii, 2, 0.0022, 3)
-    me = evaluated_mesh(ob)
-    # armour plates: raise knuckle + back-of-hand plates, carve seams
-    def sculpt(p, n):
-        o = 0.0
-        back = smooth01((p.x - 0.035) / 0.02) * smooth01((p.z - 0.03) / 0.02)
-        o += 0.0035 * back
-        o -= 0.0014 * (1.0 if (p.x * 180) % 1.0 < 0.12 else 0.0) * back
-        return o
-    displace(me, sculpt)
-    me = decimate('gr', me, 3000)
-    def mask(p, n):
-        back = smooth01((p.x - 0.035) / 0.015) * smooth01((p.z - 0.03) / 0.015)
-        seam = 1.0 if (p.x * 180) % 1.0 < 0.12 and back > 0.5 else 0.0
-        knuckle = 1.0 if 0.02 < p.x < 0.036 and p.z > 0.02 else 0.0
-        return max(back, knuckle) * 0.9, 0.0, seam, 1.0
-    export('g_right', me, mask, ao_dist=0.02, ao_strength=0.6)
+        verts += finger
+        edges += [(1,k), (k,k+1), (k+1,k+2), (k+2,k+3)]
+        r = [.0104, .010, .0095, .0082, .012][i]
+        radii += [1.14*r, r, .88*r, .77*r]
+        # Alternate small ferrules with broad, chamfered ceramic sleeves.
+        for j in range(2):
+            a, b = map(V, finger[j:j+2])
+            direction = (b-a).normalized()
+            side = (1,0,0) if abs(direction.x) < .86 else (0,1,0)
+            g.collar(a.lerp(b,.06), a.lerp(b,.84), r*(1.20-j*.15),
+                     (.62 + .24*(j == 0), 0, 0, 1), side, 9)
+            if j == 0:
+                g.collar(a.lerp(b,.67), a.lerp(b,.755), r*1.24,
+                         (.32, .8 if i in (0,4) else 0, .0, 1), side, 9)
+    base = evaluated_mesh(skin_obj('inner', verts, edges, radii, 2, .0020, 4))
+    g.add(decimate('inner', base, 2600))
+    for seg, (u, v) in enumerate([(.03,.55),(.58,.98)]):
+        r = .034 if left else .036
+        a, b = map(V, ridge)
+        # Dorsal plates overlap the palm and curve around it. Their floating
+        # bevels have a dark break at the wrist crease.
+        g.loft(a.lerp(b,u), a.lerp(b,v), [
+            (0,.022,.020), (0,.030,r-.003), (.11,.034,r),
+            (.83,.033,r+.001), (1,.030,r-.001), (1,.023,.018)],
+            (.90-seg*.30,), 11, ref, (-1.32,1.32))
+        for lane in [-.46, .46]:
+            g.loft(a.lerp(b,u), a.lerp(b,v), [
+                (.2,.032,r-.003), (.2,.035,r+.001), (.72,.035,r+.002), (.72,.032,r-.003)],
+                (.1,0,.72), 2, ref, (lane-.052,lane+.052))
+    g.save('g_left' if left else 'g_right', .022)
 
-def build_gauntlet_left():
-    # origin = grip centre; the grip runs along y; palm on +z, fingers wrap round -x to the front
-    verts = [(-0.004, -0.075, 0.035), (0.0, -0.035, 0.042)]
-    edges = [(0, 1)]; radii = [0.026, (0.034)]
-    for i in range(4):
-        y = 0.018 - i * 0.022
-        k = len(verts)
-        verts += [(-0.03, y, 0.034), (-0.037, y, 0.0), (-0.024, y, -0.036), (0.004, y, -0.041)]
-        edges += [(1, k), (k, k + 1), (k + 1, k + 2), (k + 2, k + 3)]; radii += [0.011, 0.0105, 0.0095, 0.0085]
-    k = len(verts)
-    verts += [(0.028, 0.0, 0.04), (0.034, 0.028, 0.012), (0.024, 0.036, -0.02)]
-    edges += [(1, k), (k, k + 1), (k + 1, k + 2)]; radii += [0.013, 0.011, 0.009]
-    ob = skin_obj('gl', verts, edges, radii, 2, 0.0024, 3)
-    me = evaluated_mesh(ob)
-    displace(me, lambda p, n: 0.003 * smooth01((-p.x - 0.03) / 0.01) * smooth01((p.z + 0.02) / 0.03))
-    me = decimate('gl', me, 3000)
-    def mask(p, n):
-        plate = smooth01((-p.x - 0.028) / 0.01)
-        seam = 1.0 if plate > 0.5 and (p.y * 45 + 0.5) % 1.0 < 0.1 else 0.0
-        return plate * 0.9, 0.0, seam, 1.0
-    export('g_left', me, mask, ao_dist=0.02, ao_strength=0.6)
+def build_gauntlet_left(): glove_hand(True)
+def build_gauntlet_right(): glove_hand(False)
 
 def build_gauntlet_forearm():
-    # unit-sized: y from -0.5 (wrist) to 0.5 (elbow), radius ~0.5; drawn with M4.align
-    verts = [(0, -0.5, 0), (0, -0.15, 0), (0, 0.2, 0), (0, 0.5, 0)]
-    ob = skin_obj('gf', verts, [(0, 1), (1, 2), (2, 3)], [0.4, 0.5, 0.52, 0.47], 2, 0.03, 3)
-    me = evaluated_mesh(ob)
-    def sculpt(p, n):
-        band = ((p.y + 0.5) * 4.0) % 1.0
-        o = -0.035 if band < 0.07 else 0.0                        # grooves between plates
-        o += 0.05 * smooth01((p.z - 0.25) / 0.1) * gauss(p.y + 0.25, 0.12)   # wrist display housing
-        o += 0.02 * gauss(p.x, 0.12) * smooth01(-p.z / 0.2)        # dorsal ridge
-        return o
-    displace(me, sculpt)
-    me = decimate('gf', me, 1800)
-    def mask(p, n):
-        band = ((p.y + 0.5) * 4.0) % 1.0
-        seam = 1.0 if band < 0.07 else 0.0
-        display = 1.0 if (p.z > 0.4 and abs(p.y + 0.25) < 0.1 and abs(p.x) < 0.2) else 0.0
-        accent = 1.0 if int((p.y + 0.5) * 4.0) % 2 == 0 else 0.0
-        return accent * 0.9, 0.0, max(seam, display), 1.0
-    export('g_forearm', me, mask, ao_dist=0.2, ao_strength=0.5)
+    # M4.align maps exactly [-.5,+.5] on Y to the visual arm. A voxel-remeshed
+    # capsule used to overshoot this interval by almost half the arm's length.
+    g = Glove()
+    a, b = (0,-.5,0), (0,.5,0)
+    g.loft(a, b, [(0,.30,.31), (.02,.38,.38), (.18,.40,.40), (.42,.49,.48),
+                  (.62,.53,.51), (.96,.49,.48), (1,.44,.44)], (0,), 16)
+    for t, width, rad, finish in [
+        (.012,.038,.475,(.54,)), (.055,.010,.46,(.3,.86)), (.071,.025,.476,(.15,)),
+        (.37,.025,.519,(.27,)), (.64,.02,.565,(.34,)), (.93,.036,.55,(.28,))]:
+        g.collar((0,t-.5,0), (0,t+width-.5,0), rad, finish, sides=16)
+    for i, (lo, hi, r0, r1) in enumerate([(.11,.35,.48,.546),(.418,.61,.55,.584),(.68,.90,.59,.55)]):
+        for j in range(4):
+            phi = j * math.pi / 2
+            g.loft(a,b,[(lo,r0-.09,r0-.09), (lo,r0-.03,r0-.03),
+                        (lo+.009,r0,r0), (hi-.01,r1,r1,-.019), (hi,r1-.03,r1-.03,-.019),
+                        (hi,r1-.12,r1-.12,-.019)],
+                   (.87 if j % 2 == 0 else .41,), 6, span=(phi-.74,phi+.74))
+    for phi in (-.63,.63):
+        g.loft(a,b,[(.12,.463,.463), (.12,.493,.493), (.31,.548,.548), (.31,.528,.528)],
+               (.2,0,.52), 2, span=(phi-.032,phi+.032))
+    # An inset telemetry panel. The animated bars are instanced in bow.js.
+    g.add(box_mesh((0,-.29,.496),(.49,.183,.107),.035,2), .38)
+    g.add(box_mesh((0,-.29,.55),(.414,.157,.033),.014,1), .01,0,0,.42)
+    g.save('g_forearm', .12)
 
 # ================= RUN =================
 def run():

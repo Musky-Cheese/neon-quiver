@@ -28,6 +28,7 @@ const tours={
  try{
  const errors=[],height=+(process.env.H||720),width=Math.round(height*16/9);
  const p=await b.newPage({viewport:{width,height}});
+ if(process.env.BOOT_TRACE)await p.addInitScript(require('./overcharge-profile.cjs'));
  if(process.env.DIAG)p.on('console',m=>console.log(m.type(),m.text().slice(0,180)));
  p.on('pageerror',e=>{errors.push(e.message);console.log(e.stack?.slice(0,500))});
  p.on('console',m=>{if(m.type()==='error'||/Using original street/.test(m.text())){errors.push(m.text().slice(0,300));console.error(errors.at(-1))}});
@@ -36,6 +37,10 @@ const tours={
   const u=new URL(r.request().url()),fn=path.resolve(root,'.'+u.pathname);
   if(u.hostname!=='localhost'||!fn.startsWith(root+path.sep)||!fs.existsSync(fn)) return r.abort();
   bytes+=fs.statSync(fn).size;
+  if(process.env.KEY_TRACE&&u.pathname==='/game.js')
+    return r.fulfill({contentType:'text/javascript',body:require('./overcharge-trace.cjs').instrument(fs.readFileSync(fn,'utf8'))});
+  if(process.env.SURVEY&&u.pathname==='/game.js')
+    return r.fulfill({contentType:'text/javascript',body:require('./overcharge-survey.cjs').instrument(fs.readFileSync(fn,'utf8'))});
   return r.fulfill({path:fn});
  });
  await p.addInitScript(({look,q})=>{
@@ -48,9 +53,21 @@ const tours={
  },{look:process.env.LOOK||'neon',q:+(process.env.Q||2)});
  const t0=Date.now();
  await p.goto('http://localhost/index.html?gpu='+api+(process.env.PROFILE?'&prof=1':''));
+ if(process.env.TEST_TITLE){
+   await p.waitForFunction(()=>document.querySelector('#playBtn:disabled')&&document.querySelector('#loading').hidden,null,{timeout:90000});
+   await p.locator('#sens').press('ArrowRight');
+   const state=await p.evaluate(()=>({locked:document.querySelector('#playBtn').disabled,label:document.querySelector('#playBtn').textContent,
+      sens:NQ.SETTINGS.sens,ready:!!window.NQ_READY}));
+   if(state.ready||!state.locked||state.sens!==1.05)throw Error(JSON.stringify(state));
+   save('interactive',state);
+   await p.screenshot({path:path.join(out,'loading.jpg'),type:'jpeg',quality:92});
+ }
  await p.waitForFunction(()=>window.NQ_READY||document.querySelector('#sysErr:not([hidden]),#nogl:not([hidden])'),null,{timeout:480000});
  if(!await p.evaluate(()=>window.NQ_READY))throw Error(await p.locator('#sysErr:visible,#nogl:visible').first().innerText());
  const ready=Date.now()-t0;
+ if(process.env.TEST_TITLE&&await p.locator('#playBtn').isDisabled())throw Error('Play stayed disabled');
+ if(process.env.KEY_TRACE)save('ready-keys',await p.evaluate(()=>Object.fromEntries(['vertex','fragment'].map(k=>[k,[...NQ.renderer._pipelines.programs[k].keys()]]))));
+ if(process.env.BOOT_TRACE)save('startup',await p.evaluate(()=>bootReport()));
  await p.waitForFunction(()=>NQ.ULTRA.state==='ready'&&window.NQ_MZ_READY,null,{timeout:240000});
  const meta=await p.evaluate(snow=>{
   const N=NQ, {device,gl}=N.renderer.backend;

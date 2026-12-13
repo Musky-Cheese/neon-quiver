@@ -1,0 +1,140 @@
+// Headless tests for mesh data, visual transforms and unmodified rewards.
+// Run from the repository root with node test/overcharge-art.cjs.
+const fs=require('node:fs'), assert=require('node:assert/strict'), zlib=require('node:zlib');
+const src=k=>fs.readFileSync('src/'+k+'.js','utf8').replaceAll('\r','');
+function block(k,a,b){
+  const s=src(k), i=s.indexOf(a), j=s.indexOf(b,i+a.length);
+  assert.ok(i>=0 && j>i, 'missing fixture boundary '+a);
+  return s.slice(i,j);
+}
+// Optional comparison when the production commit is available locally.
+if(process.argv.includes('--compare')){
+  const old=require('node:child_process').execFileSync('git',['show','0f2cc8c:src/bow.js'],{encoding:'utf8'});
+  const anchors=bow=>new Function(block('engine',"'use strict';",'/* ---------------- renderer')+'\n'+bow+'\n'+`
+    const MESH={},MODEL={},drawItem=()=>{},poolM=()=>M4.create(),VM_ITEMS={},upLv=()=>3,PLAYER={vmIn:1,fov:70};
+    const cam=M4.trs(M4.create(),-4,2,13,.01,2,.32,1,1,1),output=[];
+    for(const type of [0,2,3,4,6,7,8]) for(const state of ['ready','drawing','release','reload','letdown']){
+      for(const t of [0,.12,.44,.58,.9,1]){
+        Object.assign(BOW,{type,state,t,draw:t,relFrom:.85,carryOld:t<.45});
+        drawBowViewmodel(cam,7,PLAYER);
+        output.push([BOW.hasVisibleArrow,...BOW.tipWorld,...BOW.handWorld]);
+      }
+    }
+    return output;
+  `)();
+  assert.deepEqual(anchors(src('bow')),anchors(old));
+  console.log('210 hand/tip samples match production.');
+}
+const {manifest,blob}=new Function(src('models')+';return {manifest:MODEL_MANIFEST,blob:MODEL_BLOB}')();
+const packed=zlib.gunzipSync(Buffer.from(blob,'base64'));
+for (const name of ['g_right','g_left','g_forearm']){
+  const m=manifest[name];
+  const mesh=JSON.parse(fs.readFileSync('tools/sculpts/'+name+'.json','utf8'));
+  const pos=mesh.pos;
+  assert.equal(m.vc,pos.length/3);
+  assert.equal(m.ic,mesh.idx.length);
+  assert.ok(!m.i32 && m.ic/3<5000);
+  assert.ok(pos.every(Number.isFinite) && mesh.nor.every(Number.isFinite));
+  assert.ok(mesh.emi.some(e=>e>0) && mesh.emi.some(e=>e===0));
+  for(let k=0;k<pos.length;k++) {
+    const v=m.min[k%3]+packed.readUInt16LE(m.p+k*2)*m.sc[k%3]/65535;
+    assert.ok(Math.abs(pos[k]-v)<.00002);
+    if(name==='g_forearm' && k%3===1) assert.ok(Math.abs(v)<=.50001);
+  }
+  for(let i=0;i<m.ic;i+=3) {
+    const [a,b,c]=mesh.idx.slice(i,i+3).map((v,k)=>{
+      assert.equal(v,packed.readUInt16LE(m.i+2*(i+k)));
+      assert.ok(v<m.vc);
+      return pos.slice(v*3,v*3+3);
+    });
+    const [u,v,w]=b.map((x,i)=>x-a[i]), [x,y,z]=c.map((x,i)=>x-a[i]);
+    assert.ok(Math.hypot(v*z-w*y,w*x-u*z,u*y-v*x)>1e-10,'degenerate face in '+name);
+  }
+}
+const code=[
+  block('engine',"'use strict';",'/* ---------------- renderer'),
+  block('engine','let GEO_EMIT','  build() {')+'}',
+  block('game','const MPOOL','/* ---------------- settings'),
+  src('bow'),
+  block('game','function supplyRefill','/* ---------------- input'),
+  block('game','const PICKUPS =','function drawProjectiles'),
+  block('districts','function supplyProp','function buildDistricts'),
+  block('world','function nearestSupply','function updateSupplies'),
+  block('world','function updateSupplies','\n}')+'}',
+  block('world','function drawSupplies','\n}')+'}',
+  block('objectives','function drawObjectives','function drawFieldObjectiveHUD'),
+  `const MESH={box:'box',metal:'metal',cyl:'cyl',ring:'ring',cone:'cone',sphere:'sphere'};
+   const MODEL={g_left:'left',g_right:'right',g_forearm:'sleeve'}, NEON={amber:[1,.55,.11],cyan:[.1,.8,.93]};
+   const WORLD={lights:[],boxes:[],supplies:[]}, OBJ={}, SETTINGS={quality:2}, counts={};
+   const PLAYER={x:0,z:30,y:0,maxHp:100,hp:97,ammo:Array(9).fill(0),quiverMax:20,vmIn:1,fov:70};
+   const noop=()=>{}, nearbyWorld=()=>WORLD.supplies, availTypes=()=>[0,2], ALLOT={2:2};
+   const drawMutators=noop, updateQuiverHUD=noop, burst=noop, groundAt=(x,z,y)=>y, rgbHex=noop, upLv=()=>3;
+   const AUD={pickup(t){this.last=t},heal(){this.last='heal'}};
+   const GAME={state:'playing',toast(v){this.last=v}};
+   const poses=[0,2,3,4,6,7,8], cam=M4.trs(M4.create(),123,5,-43,.01,.17,.015,1,1,1);
+   function reset(){mpi=VM_ITEMS.n=WORLD_ITEMS.n=0}
+   function check(list){
+     const totals={};
+     for(const {m,emit,col,mesh} of list.a.slice(0,list.n)){
+       assert.ok(m.every(Number.isFinite) && emit.every(Number.isFinite) && col.every(Number.isFinite));
+       if(list===VM_ITEMS){
+         assert.ok(Math.hypot(m[12]-123,m[13]-5,m[14]+43)<2,'viewmodel escaped camera');
+         totals[mesh]=(totals[mesh]||0)+1;
+         counts[mesh]=Math.max(counts[mesh]||0,totals[mesh]);
+       }
+     }
+   }
+   const signatures=new Set();
+   for(const type of [...poses,-1]){
+     reset();
+     const p={kind:type===-1?'health':'ammo',at:Math.max(type,0),x:0,z:28.12,t:1.27};
+     PICKUPS.push(p);
+     drawPickups(7);check(WORLD_ITEMS);
+     const items=WORLD_ITEMS.a.slice(0,WORLD_ITEMS.n);
+     assert.ok(items.length>=10 && items.some(it=>it.emit.some(v=>v>.1)));
+     assert.ok(items.every(it=>Math.abs(it.m[12])<.5 && Math.abs(it.m[14]-p.z)<.5));
+     signatures.add(JSON.stringify(items.map(it=>[it.mesh,...it.m])));
+     updatePickups(.01); assert.equal(PICKUPS.length,1);
+     p.z=29;updatePickups(.01); assert.equal(PICKUPS.length,0);
+     if(type===-1){assert.equal(PLAYER.hp,100);assert.equal(GAME.last,'+3 HEALTH');assert.equal(AUD.last,'heal');}
+     else {
+       assert.equal(AUD.last,type);
+       assert.equal(PLAYER.ammo[type],type===0?6:[2,4,7].includes(type)?2:3);
+     }
+   }
+   assert.equal(signatures.size,8);
+   dropPickup(0,30,'health',false,4.2);updatePickups(.01);
+   assert.equal(PICKUPS.length,1);assert.equal(PICKUPS[0].floor,4.2);
+   updatePickups(25);assert.equal(PICKUPS.length,0);
+   for(const type of poses) for(const state of ['ready','drawing','letdown','release','reload']){
+     for(const t of [0,.12,.44,.58,.9,1]){
+       reset();Object.assign(BOW,{type,state,t,draw:t,relFrom:.85,carryOld:t<.45});
+       drawBowViewmodel(cam,7,PLAYER);check(VM_ITEMS);
+       assert.ok(BOW.tipWorld.every(Number.isFinite) && BOW.handWorld.every(Number.isFinite));
+     }
+   }
+   for(const [mesh,cap] of Object.entries({box:96,metal:80,cyl:64,cone:12,ring:12,sphere:8}))
+     assert.ok(counts[mesh]<=cap,'unwarmed '+mesh);
+   GEO_EMIT=[];
+   const g=new Geo();
+   const cache={kind:'cache',x:-33,z:34},terminal={kind:'terminal',x:9.5,z:4.5,ry:-.6};
+   WORLD.supplies.push(cache,terminal);
+   supplyProp(g,cache);supplyProp(g,terminal);
+   assert.equal(WORLD.lights.length,1);assert.equal(GEO_EMIT.length,0);
+   assert.equal(WORLD.boxes.length,2);assert.ok(g.v.every(Number.isFinite));
+   assert.ok(g.i.every(i=>i>=0&&i<g.n));
+   Object.assign(PLAYER,{x:-33,z:37,hp:72});updateSupplies(.1);drawSupplies(7);check(WORLD_ITEMS);
+   assert.equal(cache.cd,0);PLAYER.z=35;updateSupplies(.1);
+   assert.equal(cache.cd,70);assert.equal(PLAYER.ammo[0],16);assert.equal(PLAYER.ammo[2],3);assert.equal(PLAYER.hp,87);
+   assert.equal(AUD.last,'cache');updateSupplies(.1);assert.equal(PLAYER.hp,87);
+   Object.assign(PLAYER,{x:8.6,z:6});Object.assign(GAME,{wave:2,intermission:true});
+   updateSupplies(.1);assert.equal(GAME.nearTerminal,terminal);
+   reset();drawSupplies(7);check(WORLD_ITEMS);assert.ok(WORLD_ITEMS.n>2);
+   for(const landed of [false,true]){
+     reset();OBJ.cur={type:'drop',x:0,z:10,y:landed?0:4,prog:1.4,need:4,landed};
+     drawObjectives(2);check(WORLD_ITEMS);assert.ok(WORLD_ITEMS.n>20);
+   }
+   return {counts,staticTriangles:g.i.length/3};`
+].join('\n');
+console.log('Art checks passed. Three packed meshes, eight pickup profiles, 210 held poses, supplies and drop.',
+            new Function('assert',code)(assert));

@@ -268,11 +268,15 @@ function updateZombies(dt, time) {
       if (!z.dead) z.y = fy > z.y ? Math.min(fy, z.y + dt * 3) : Math.max(fy, z.y - dt * 5); }
     { const wet = z.y < 0.05 && waterAt(z.x, z.z) > 0; z.wade = wet && !z.dead ? 0.7 : 1;   // wading slows them; the rig sinks to the knees (bodies slip under)
       z.sink = lerp(z.sink || 0, wet ? (z.dead ? 0.5 : z.crawl ? 0.08 : 0.3) : 0, Math.min(1, dt * (z.dead ? 0.6 : 5))); }
-    if (z.chill > 0 && !z.dead && Math.random() < dt * 14) emit(z.x + rand(-0.3, 0.3) * z.scale, z.y + rand(0.2, 1.7) * z.scale, z.z + rand(-0.3, 0.3) * z.scale, rand(-0.2, 0.2), rand(-0.4, 0.1), rand(-0.2, 0.2), rand(0.4, 0.8), [0.8, 1.6, 2.4], rand(0.04, 0.09), 0.3, 1, 0.2);
+    if (z.chill>0 && !z.dead && z.b) {
+      if (fxRand()<dt*5*fxBudget()) fxSmoke(z.b[0]+fxRange(-.25,.25),z.b[1],z.b[2]+fxRange(-.25,.25),
+        fxRange(-.24,.24),-.51,fxRange(-.24,.24),.86,.15,.61,FX_COLD,.43);
+      if (z.chill<=dt) fxCrystalBurst(z.b[0],z.b[1],z.b[2],z.chillK<=0?19:7);
+    }
     if (z.burn > 0) {
       z.burn -= dt;
       if (!z.dead) damageZombie(z, 14 * PLAYER.dmgMult * dt * (z.type === 'boss' ? 2 : 1), 'body', null, null, 1);
-      if (Math.random() < dt * 40) emit(z.x + rand(-0.3, 0.3) * z.scale, z.y + rand(0.3, 1.7) * z.scale * (z.crawl ? 0.3 : 1), z.z + rand(-0.3, 0.3) * z.scale, rand(-0.3, 0.3), rand(1.5, 3), rand(-0.3, 0.3), rand(0.3, 0.6), [2.4, 0.9 + Math.random() * 0.5, 0.15], rand(0.18, 0.35) * z.scale, -1, 1, -0.3);
+      if (z.b) fxFireAir(z.b[0], z.b[1], z.b[2], .68*z.scale, dt*.55);
     }
     if (z.state === 'dying') {
       updateDying(z, dt);
@@ -540,10 +544,11 @@ function cryoHit(x, y, z, target, slowK, dur) {
     const d = o.type === 'boss' ? dur * 0.5 : dur;
     if (o.chill <= 0 || slowK <= o.chillK || d > o.chill) { o.chillK = slowK; o.chill = Math.max(o.chill, d); }
     o.burn = 0;
+    o.frostStart = GAME.time;
   };
   if (target) hitOne(target);
   for (const o of zombieCandidates(x - 1.4, x + 1.4, z - 1.4, z + 1.4)) if (o !== target && Math.hypot(o.x - x, o.z - z) < 1.3) hitOne(o);
-  for (let k = 0; k < 26; k++) { const a = Math.random() * TAU, v = rand(1, 4); emit(x, y, z, Math.cos(a) * v, rand(0.5, 2.5), Math.sin(a) * v, rand(0.4, 0.8), [1.2, 2.4, 3.6], rand(0.04, 0.1), 2, 2, 0.1); }
+  fxCrystalBurst(x,y,z,slowK<=0 ? 32 : 18);
   flashLight(x, Math.max(0.6, y), z, [1.4, 2.8, 4], 7, 0.35);
   for (const f of FIRES) if (Math.hypot(f.x - x, f.z - z) < 2) f.t = 0;
   AUD.frost(PLAYER.at(x, z));
@@ -566,29 +571,52 @@ function shockChain(x, y, z, first, hops, dmg, stun) {
     hit.push(best);
     const ty = best.y + 1.1 * best.scale;
     ARCS.push({ x0: fx, y0: fy, z0: fz, x1: best.x, y1: ty, z1: best.z, t: 0.22 });
+    fxDischarge(best.x,ty,best.z);
+    if (n<2) flashLight(best.x,ty,best.z,[.65,.98,3.2],4.5,.137);
     damageZombie(best, dmg, 'body', [best.x, ty, best.z], null, AT.SHOCK, 0.6);
     if (stun > 0 && !best.dead) { best.stun = Math.max(best.stun, best.type === 'boss' ? stun * 0.3 : stun); if (best.state === 'attack') best.state = 'walk'; }
     else best.flinch = 1;
     fx = best.x; fy = ty; fz = best.z;
   }
   if (ARCS.length > 24) ARCS.splice(0, ARCS.length - 24);
+  fxDischarge(x,y,z);
   flashLight(x, Math.max(0.8, y), z, [1.6, 2, 5], 9, 0.25);
   AUD.zap(PLAYER.at(x, z), hit.length);
 }
-// arcs are drawn as a few jittered glowing segments for a fraction of a second (no extra lights, no geometry)
+// The hit endpoints remain the ones chosen by shockChain. All side branches are cosmetic.
 function updateArcs(dt) {
   for (let i = ARCS.length - 1; i >= 0; i--) { ARCS[i].t -= dt; if (ARCS[i].t <= 0) ARCS.splice(i, 1); }
 }
-const _arcP = [0, 0, 0];
 function drawArcs() {
-  const C = ARROWS[AT.SHOCK].color, G = ARROWS[AT.SHOCK].glow;
   for (const a of ARCS) {
-    const k = a.t / 0.22, SEG = 5; let px = a.x0, py = a.y0, pz = a.z0;
-    for (let s = 1; s <= SEG; s++) {
-      const u = s / SEG, j = s === SEG ? 0 : 0.35;
-      const qx = lerp(a.x0, a.x1, u) + rand(-j, j), qy = lerp(a.y0, a.y1, u) + rand(-j, j) * 0.6, qz = lerp(a.z0, a.z1, u) + rand(-j, j);
-      drawItem(MESH.box, M4.align(poolM(), px, py, pz, qx, qy, qz, 0.022, 0.022), C, [G[0] * k * 1.6, G[1] * k * 1.6, G[2] * k * 1.6]);
-      px = qx; py = qy; pz = qz;
+    const k=a.t/.22, L=upLv('shock'), thin=SETTINGS.quality===1;
+    const dx=a.x1-a.x0, dy=a.y1-a.y0, dz=a.z1-a.z0;
+    const length=Math.hypot(dx,dy,dz);
+    if (length<.01) continue;
+    // Keep the channel stable between restrikes, even while the game is paused.
+    const rng=mulberry(Math.round(a.x0*517+a.z1*328)+101*Math.floor(a.t*24));
+    const depth=clamp(length*.079,.07,.25), segments=Math.min(thin?8:15,4+Math.ceil(length*2.1));
+    const flicker=(.71+.29*Math.sin(a.t*91)**2)*Math.min(1,k*2.8);
+    const color=[.26,.43,.91];
+    const filament=(x,y,z,X,Y,Z,w,brightness)=>{
+      const m=M4.align(poolM(),x,y,z,X,Y,Z,w,w);
+      const b=flicker*brightness;
+      drawItem(MESH.box,m,color,[2.18*b,3.04*b,6.1*b]);
+    };
+    let x=a.x0,y=a.y0,z=a.z0;
+    for (let i=1;i<=segments;i++) {
+      const t=i/segments, j=i===segments?0:depth;
+      const X=a.x0+dx*t+j*(rng()*2-1), Y=a.y0+dy*t+j*(rng()*2-1), Z=a.z0+dz*t+j*(rng()*2-1);
+      filament(x,y,z,X,Y,Z,.012+k*.018,1);
+      if (i<segments && i%(L>1&&!thin?3:5)===2) {
+        const bx=dx*.045+(rng()-.5)*.56, by=(rng()-.5)*.63, bz=dz*.045+(rng()-.5)*.56;
+        filament(X,Y,Z,X+bx,Y+by,Z+bz,.014,.7);
+        if (!thin) {
+          filament(X+bx,Y+by,Z+bz,X+bx*1.67,Y+by*1.52+.071,Z+bz*2,.009,.51);
+          if (L>=3) filament(X+bx,Y+by,Z+bz,X+bx*1.3+.08,Y+by*2-.14,Z+bz*1.27,.007,.35);
+        }
+      }
+      x=X; y=Y; z=Z;
     }
   }
 }
@@ -600,7 +628,14 @@ function tracerMark(x, z, target, dur, radius) {
     if (o === target || o.dead || Math.hypot(o.x - x, o.z - z) > radius) continue;
     o.markT = Math.max(o.markT, dur); n++;
   }
-  burst(x, 1, z, 14, ARROWS[AT.TRACER].glow, 3, 0.4, 0.05, 0, 2);
+  const y=target ? target.y : groundAt(x,z,PLAYER.y,.06);
+  const color=ARROWS[AT.TRACER].glow;
+  // A short fan of survey ticks sweeps out from the contact. The HUD shows actual marks only.
+  for (let i=0;i<20;i++) {
+    const a=TAU*i/20, u=Math.sin(a),v=Math.cos(a);
+    const p=emit(x,y+.13,z,u*radius*2.41,.27,v*radius*2.41,.41,color,.022,0,0,0,.76);
+    p.mode=FX_BEAM; p.dx=0; p.dy=i%5===0 ? .42 : .14; p.dz=0;
+  }
   AUD.tag(PLAYER.at(x, z));
   return n;
 }
@@ -895,6 +930,7 @@ function zPose(z, time) {
   return P;
 }
 function drawZombie(z, time) {
+  if (z.chill>0) fxFrostShards(z,time);
   if (ZRIG.ready) return drawZombieRig(z, time);
   z._ps = STEPN.n;
   const s = z.scale, T = z.type, fl = z.flash > 0 ? 0.55 : 0;

@@ -35,29 +35,96 @@ const WORLD_BOUNDS = { x0: -140, x1: 250, z0: -216.5, z1: 226 };
 
 // terminals and ammo caches: static base geometry (the glow is drawn per frame in world.js)
 function supplyProp(g, sp) {
-  const M = M4.create();
-  const box = (x, y, z, sx, sy, sz, c, e = 0, mat = 0, ry = 0) => g.box(M4.trs(M, x, y, z, 0, ry, 0, sx, sy, sz), c, e, mat);
+  const ry = sp.ry || 0, fx = Math.sin(ry), fz = Math.cos(ry);
+  const m = M4.create();
+  const pose = (x,y,z,w,h,d,roll) => M4.trs(m,sp.x + fx*z + fz*x,y,sp.z + fz*z - fx*x,0,ry,roll,w,h,d);
+  const panel = (x,y,z,w,h,d,c,e=0,mat=4,roll=0) => g.box(pose(x,y,z,w,h,d,roll),c,e,mat);
+  const shell = (x,y,z,w,h,d,r,c) => g.rbox(pose(x,y,z,1,1,1,0),w,h,d,r,c,0,4,1);
+  const dark = [.031,.044,.055], steel = [.165,.205,.238], trim = [.38,.44,.47], rubber = [.022,.027,.033];
   if (sp.kind === 'terminal') {
-    const ry = sp.ry || 0, fx = Math.sin(ry), fz = Math.cos(ry);
-    box(sp.x, 1.2, sp.z, 1.3, 2.4, 0.8, [0.12, 0.12, 0.15], 0, 4, ry);
-    // Smoked glass with an inset status display. The fixture below supplies
-    // the spill, so each strip stays below the 0.8 automatic light cutoff.
-    box(sp.x + fx * 0.41, 1.5, sp.z + fz * 0.41, 1.0, 0.9, 0.04, [0.015, 0.07, 0.095], 0.35, 0, ry);
-    const strip = (x, y, w, h, c) => box(sp.x + fx * 0.435 + fz * x, y, sp.z + fz * 0.435 - fx * x, w, h, 0.008, c, 0.72, 0, ry);
-    strip(0, 1.83, 0.86, 0.046, NEON.cyan);
-    for (let i = 0; i < 3; i++) {
-      strip(-0.35, 1.63 - i * 0.17, 0.1, 0.1, i ? NEON.cyan : NEON.amber);
-      strip(0.05 - i * 0.04, 1.63 - i * 0.17, 0.54 - i * 0.08, 0.045, NEON.cyan);
+    // Recessed monitor flanked by impact guards. The flyer bracket attaches
+    // to this cap at y=2.33. One existing light provides the whole spill.
+    shell(0,1.18,0,1.25,2.34,.775,.065,dark);
+    shell(0,.089,0,1.35,.178,.9,.042,steel);
+    shell(0,2.34,.015,1.355,.16,.895,.037,steel);
+    panel(0,2.343,.47,1.13,.044,.022,NEON.cyan,.74,0);
+    panel(0,1.55,.396,1.10,1.12,.05,rubber);
+    panel(0,1.55,.426,.967,.939,.024,[.014,.065,.089],.27,0);
+    const line = (x,y,w,h,c=NEON.cyan,roll=0) => panel(x,y,.444,w,h,.008,c,.73,0,roll);
+    line(0,1.942,.847,.017);
+    // Etched type on the underside of the glass, sharing the static
+    // geometry batch. No new texture, extracted area lights or ad slots.
+    const font = {
+      A: [[0,0,0,.74,.5,1,1,.74,1,0],[0,.42,1,.42]],
+      R: [[0,0,0,1,.8,1,1,.82,1,.63,.8,.48,0,.48],[.48,.48,1,0]],
+      M: [[0,0,0,1,.5,.49,1,1,1,0]],
+      O: [[0,.14,0,.86,.20,1,.80,1,1,.86,1,.14,.80,0,.20,0,0,.14]],
+      Y: [[0,1,.5,.52,1,1],[.5,.52,.5,0]]
+    };
+    const stroke = (x,y,u,v) => {
+      const a = Math.atan2(v-y,u-x);
+      g.quad(pose((x+u)*.5,(y+v)*.5,.445,Math.hypot(u-x,v-y)+.008,.014,1,a),
+             [-.5,-.5,0],[.5,-.5,0],[.5,.5,0],[-.5,.5,0],[0,0,1],[.63,.93,1],.72);
+    };
+    for (const [i,letter] of Array.from('ARMORY').entries()) for (const p of font[letter]) {
+      const x = -.414+i*.096;
+      for (let j=2;j<p.length;j+=2)
+        stroke(x+p[j-2]*.063,1.804+p[j-1]*.088,x+p[j]*.063,1.804+p[j+1]*.088);
     }
-    box(sp.x + fx * 0.5, 0.85, sp.z + fz * 0.5, 1.1, 0.12, 0.35, [0.1, 0.1, 0.12], 0, 4, ry);
-    box(sp.x, 2.45, sp.z, 1.4, 0.1, 0.9, NEON.cyan, 0.75, 0, ry);
-    WORLD.boxes.push({ x0: sp.x - 0.75, x1: sp.x + 0.75, y0: 0, y1: 2.4, z0: sp.z - 0.75, z1: sp.z + 0.75 });
-    WORLD.lights.push({ p: [sp.x + fx * 1.5, 2.2, sp.z + fz * 1.5], r: 5.5, c: [0.12, 0.68, 0.98], shop: true });
+    for (let i=0;i<4;i++) line(.241+i*.05,1.847,.027,.068,i===3?NEON.amber:NEON.cyan,-.38);
+    // Cartridge schematic on the left and three diagnostic rows at right.
+    for (let i=0; i<3; i++) {
+      const x = -.266+(i-1)*.087, y = 1.702-i*.151;
+      line(x,i===1?1.462:1.441,.016,i===1?.32:.277);
+      for (const s of [-1,1]) line(x+s*.014,1.589+(i===1?.049:0),.016,.071,NEON.cyan,s*.47);
+      panel(.183,y,.441,.407,.057,.004,[.023,.122,.162],.48,0);
+      line(.103-.033*i,y,.246-.066*i,.028,i===0?NEON.amber:NEON.cyan);
+      line(.05,y-.058,.135,.009,trim);
+    }
+    line(0,1.178,.85,.016);
+    for (const s of [-1,1]) {
+      panel(s*.592,1.27,.369,.09,2.09,.14,steel);
+      panel(s*.593,2.135,.444,.038,.192,.017,NEON.cyan,.54,0);
+      panel(s*.598,.458,.445,.047,.418,.018,trim);
+      panel(s*.57,1.31,-.375,.062,2.17,.054,steel);
+    }
+    // Input deck with a horizontal encoder and two banks of keys.
+    shell(0,.889,.488,1.10,.125,.359,.021,steel);
+    panel(0,.954,.534,.973,.013,.181,rubber);
+    for (let i=0;i<6;i++) panel(-.365+i*.111,.966,.536,.086,.016,.092,i===0?NEON.amber:trim,i===0?.62:0,0);
+    panel(.313,.968,.536,.198,.023,.095,NEON.cyan,.54,0);
+    panel(0,.530,.392,.874,.432,.047,steel);
+    for (let i=0;i<4;i++) panel(0,.403+i*.074,.42,.690,.032,.019,rubber);
+    WORLD.boxes.push({ x0: sp.x-.75, x1: sp.x+.75, y0: 0, y1: 2.4, z0: sp.z-.75, z1: sp.z+.75 });
+    WORLD.lights.push({ p: [sp.x+fx*1.5,2.2,sp.z+fz*1.5], r: 5.5, c: [.12,.68,.98], shop: true });
   } else {
-    box(sp.x, 0.45, sp.z, 1.5, 0.9, 1.0, [0.16, 0.15, 0.13], 0, 8);
-    box(sp.x, 0.62, sp.z, 1.54, 0.1, 1.04, NEON.amber, 1.8);
-    box(sp.x + 0.55, 1.3, sp.z - 0.3, 0.05, 0.9, 0.05, [0.1, 0.1, 0.1], 0, 4);
-    WORLD.boxes.push({ x0: sp.x - 0.78, x1: sp.x + 0.78, y0: 0, y1: 0.9, z0: sp.z - 0.55, z1: sp.z + 0.55 });
+    const amber = [.66,.288,.069];
+    shell(0,.402,0,1.46,.797,.969,.058,dark);
+    shell(0,.785,0,1.49,.176,.988,.038,steel);
+    panel(0,.678,0,1.485,.044,.992,NEON.amber,.68,0);
+    panel(0,.408,0,1.461,.347,.976,steel);
+    panel(0,.858,0,1.032,.039,.751,rubber);
+    // Two recessed trays. The rails, latches and carry handles remain inside
+    // the original collision envelope and can be approached from either side.
+    for (const s of [-1,1]) {
+      panel(s*.248,.873,0,.449,.021,.688,dark);
+      panel(s*.248,.886,0,.223,.012,.052,trim);
+      panel(s*.617,.804,0,.093,.192,.991,amber);
+      for (let i=0;i<4;i++) panel(s*(.256+i*.049),.46,s*.501,.024,.093,.018,amber,0,4,-.38*s);
+      for (const face of [-1,1]) {
+        panel(s*.640,.379,face*.466,.14,.717,.108,dark);
+        panel(s*.639,.417,face*.523,.077,.409,.021,amber);
+        panel(s*.424,.686,face*.501,.118,.254,.068,trim);
+        panel(s*.424,.675,face*.538,.068,.132,.019,rubber);
+        panel(s*.128,.420,face*.510,.044,.097,.053,trim);
+      }
+      panel(0,.385,s*.530,.288,.049,.032,rubber);
+      panel(0,.79,s*.503,.482,.094,.021,rubber);
+    }
+    panel(.555,1.274,-.31,.045,.802,.045,steel);
+    panel(.555,1.661,-.31,.095,.059,.095,rubber);
+    panel(.555,1.844,-.31,.095,.042,.095,steel);
+    WORLD.boxes.push({ x0: sp.x-.78, x1: sp.x+.78, y0: 0, y1: .9, z0: sp.z-.55, z1: sp.z+.55 });
   }
 }
 
@@ -262,7 +329,37 @@ function buildDistricts(C) {
       } else propHouse(SG,R,x,hz,face,solid);
     }
   for (const [x, z] of [[-10, 104], [10, 128], [-10, 148], [10, 104]]) lamp(x, z);
-  for (let i = 0; i < 14; i++) { const x = (R() < 0.5 ? -1 : 1) * (9.5 + R() * 50), z = 118 + (R() < 0.5 ? 0 : 26) + (R() - 0.5) * 4; if (Math.abs(x) > 12) { const tz = z + (R() < 0.5 ? -9 : 9), sc = 0.8 + R() * 0.3; if (R() < 0.3) propSakura(SG, R, x, tz, sc, false, null, 1, true); else propTreeSpot(x, tz, sc, true); } }   // yard trees: most plain, some cherry
+  // The old +/-9 m offsets landed in the middle of the residential rows.
+  // Reserve grass beds on the avenue, side verges and north lawn. Check the
+  // entire crown against real footprints (including garages, eaves and open
+  // cottages). Moving the original draws keeps the following district seed.
+  const beds = [], planted = [];
+  for (const side of [-1,1]) {
+    for (const tz of [105,111,124,129,134,150,154]) beds.push([side*10.6,tz,.59]);
+    for (const tz of [100,106,125,132,151]) beds.push([side*60,tz,.83]);
+    for (const tx of [31,39,48,55]) beds.push([side*tx,95.8,1.05]);
+  }
+  const buildings = WORLD.boxes.filter(b => (b.y0||0)<4 && b.y1>1.2 && b.z1>88 && b.z0<160);
+  const fitsBed = (x,z,r) => !buildings.some(b =>
+    x+r+.46>b.x0 && x-r-.46<b.x1 && z+r+.65>b.z0 && z-r-.65<b.z1) &&
+    !planted.some(([a,d,s]) => Math.hypot(x-a,z-d)<r+s+.2) &&
+    ![[-10,104],[10,128],[-10,148],[10,104],[8.5,108]].some(([a,d])=>Math.hypot(x-a,z-d)<r+.6);
+  for (let i = 0; i < 14; i++) {
+    const x = (R()<.5?-1:1)*(9.5+R()*50), z = 118+(R()<.5?0:26)+(R()-.5)*4;
+    if (Math.abs(x)<=12) continue;
+    const tz=z+(R()<.5?-9:9), sc=.8+R()*.3, cherry=R()<.3;
+    const cost = ([a,d]) => (a-x)**2+(d-tz)**2;
+    const reach = scale => (cherry ? 4.7 : 2.12)*Math.min(sc,scale);
+    const bed = beds.sort((a,b)=>cost(a)-cost(b)).find(([a,d,s])=>fitsBed(a,d,reach(s)));
+    if (!bed) {
+      if (cherry) C.ghost(g=>propSakura(g,R,x,tz,sc,false,null,1,true));
+      continue;
+    }
+    const [a,d,limit]=bed, size=Math.min(sc,limit);
+    planted.push([a,d,reach(size)]);
+    if (cherry) propSakura(SG,R,a,d,size,false,null,1,true);
+    else propTreeSpot(a,d,size,true);
+  }
   // the edges: dark woods you can't enter
   for (let fz = 78; fz < 168; fz += 8) for (const sgn of [-1, 1]) for (let k = 0; k < 4; k++) {
     const x = sgn * (66 + k * 8 + (R() - 0.5) * 4), z = fz + (R() - 0.5) * 5, s = 1 + R() * 0.4;
@@ -273,7 +370,7 @@ function buildDistricts(C) {
         let k = 0;
         propSakura(C.getForest(), () => pHash(x,z,++k), x,z,s,false,null,Math.abs(x) < 72 ? 2 : 1,false);
       }
-    } else if (sgn > 0 && (z <= 105 || z >= 127)) propTreeSpot(x, z, s);
+    } else if (sgn > 0 && (z <= 105 || z >= 127)) propTreeSpot(x, Math.max(z,79.5), s);
   }
   propHighway(SG, R, 80, solid);                                                     // the freeway: city behind, suburbs ahead
   propGasStation(SG, 16, 95, solid);

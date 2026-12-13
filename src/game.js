@@ -182,7 +182,8 @@ function splitArrow(a) {
     const jx = d[0] + rx * off, jy = d[1] + up, jz = d[2] + rz * off, jl = Math.hypot(jx, jy, jz);
     PROJ.push({ x: a.x, y: a.y, z: a.z, vx: jx / jl * sp, vy: jy / jl * sp, vz: jz / jl * sp, type: AT.SCATTER, power: a.power, hits: [], age: 0, stuck: false, stuckT: 0, dir: [jx / jl, jy / jl, jz / jl], stuckZ: null, life: 1.2, pierce: 0, split: 0, tok: null });
   }
-  burst(a.x, a.y, a.z, 10, ARROWS[AT.SCATTER].glow, 3, 0.2, 0.04, 0, 2);
+  fxFan(a,rx,rz);
+  AUD.split(PLAYER.at(a.x,a.z,a.y));
 }
 // level-aware special effects (armory.js UPG); a locked arrow never reaches these, but Lv 1 is the floor anyway
 function arrowDamage(a, A) { return 52 * (0.3 + 0.7 * a.power) * A.dmg * (1 + (PLAYER.powerMult - 1) * a.power) * PLAYER.dmgMult; }
@@ -224,12 +225,11 @@ function updateRecovery() {
     else if (k.proj) { const j = PROJ.indexOf(k.proj); if (j >= 0) PROJ.splice(j, 1); }
   }
   if (got || back) {
-    P.ammo[0] += got + back; AUD.quiver(); updateQuiverHUD();
+    P.ammo[0] += got + back; AUD.quiver(); updateQuiverHUD(); gearReceipt(ARROWS[0].glow);
     GAME.toast(got && back ? `+${got + back} ARROWS` : got ? `+${got} ARROW${got > 1 ? 'S' : ''}` : `+${back} ARROW${back > 1 ? 'S' : ''} RETURNED`, '#dff3ff');
   }
 }
 const _seg0 = [0, 0, 0], _seg1 = [0, 0, 0], _so = { s: 0 };
-const _trailC = [0, 0, 0];
 const LEG_SEGS = ['hipL', 'knL', 'knL', 'ftL', 'hipR', 'knR', 'knR', 'ftR'];
 function updateProjectiles(dt) {
   for (let i = PROJ.length - 1; i >= 0; i--) {
@@ -242,9 +242,8 @@ function updateProjectiles(dt) {
     const nx = a.x + a.vx * dt, ny = a.y + a.vy * dt, nz = a.z + a.vz * dt;
     _seg1[0] = nx; _seg1[1] = ny; _seg1[2] = nz;
     const sl = Math.hypot(a.vx, a.vy, a.vz); a.dir[0] = a.vx / sl; a.dir[1] = a.vy / sl; a.dir[2] = a.vz / sl;
-    // trail
-    const A = ARROWS[a.type]; const tc = A.glow, trc = _trailC; trc[0] = tc[0] * 0.5; trc[1] = tc[1] * 0.5; trc[2] = tc[2] * 0.5;   // emit copies the colour
-    for (let k = 0; k < (a.type === 0 ? 1 : 3); k++) { const t = Math.random(); emit(lerp(a.x, nx, t), lerp(a.y, ny, t), lerp(a.z, nz, t), rand(-0.2, 0.2), rand(-0.1, 0.3), rand(-0.2, 0.2), a.type === 0 ? 0.25 : 0.5, trc, a.type === 0 ? 0.05 : 0.12, 0, 2, a.type === 1 ? 0.3 : 0.05, a.type === 0 ? 0.5 : 1); }
+    const A = ARROWS[a.type];
+    let hitSurface = null;
     // --- find earliest hit
     let best = 1.01, hitKind = null, hitZ = null, hitPart = null; const segL = Math.hypot(nx - a.x, ny - a.y, nz - a.z) || 1e-3;
     // zombies
@@ -272,16 +271,17 @@ function updateProjectiles(dt) {
     for (const b of nearBoxes) {
       let t0 = 0, t1 = 1; const d = [nx - a.x, ny - a.y, nz - a.z], o = [a.x, a.y, a.z], mn = [b.x0, b.y0, b.z0], mx = [b.x1, b.y1, b.z1]; let ok = true;
       for (let ax = 0; ax < 3 && ok; ax++) { if (Math.abs(d[ax]) < 1e-9) { if (o[ax] < mn[ax] || o[ax] > mx[ax]) ok = false; } else { let ta = (mn[ax] - o[ax]) / d[ax], tb = (mx[ax] - o[ax]) / d[ax]; if (ta > tb) { const q = ta; ta = tb; tb = q; } t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) ok = false; } }
-      if (ok && t0 < best) { best = t0; hitKind = 'w'; }
+      if (ok && t0 < best) { best = t0; hitKind = 'w'; hitSurface = b; }
     }
     // circles (vertical cylinders)
     for (const c of nearCircles) {
       const ox = a.x - c.x, oz = a.z - c.z, dx = nx - a.x, dz = nz - a.z; const A2 = dx * dx + dz * dz; if (A2 < 1e-9) continue;
       const Bq = 2 * (ox * dx + oz * dz), C = ox * ox + oz * oz - c.r * c.r; const disc = Bq * Bq - 4 * A2 * C; if (disc < 0) continue;
-      const t = (-Bq - Math.sqrt(disc)) / (2 * A2); if (t < 0 || t > best) continue; const y = a.y + (ny - a.y) * t; if (y > c.h) continue; best = t; hitKind = 'w';
+      const t = (-Bq - Math.sqrt(disc)) / (2 * A2); if (t < 0 || t > best) continue; const y = a.y + (ny - a.y) * t; if (y > c.h) continue; best = t; hitKind = 'w'; hitSurface = c;
     }
-    if (!hitKind) { a.x = nx; a.y = ny; a.z = nz; continue; }
+    if (!hitKind) { fxTrail(a,nx,ny,nz); a.x = nx; a.y = ny; a.z = nz; continue; }
     const hx = a.x + (nx - a.x) * best, hy = a.y + (ny - a.y) * best, hz = a.z + (nz - a.z) * best;
+    fxTrail(a,hx,hy,hz);
     if (hitKind === 'n') {
       const nd = arrowDamage(a, A); objNestDamage(nd, hx, hy, hz); GAME.hits++; AUD.hit(false, PLAYER.at(hx, hz, hy));
       if (a.type === AT.BLAST) blastAt(hx, hy, hz); else if (a.type === AT.FROST) cryoAt(hx, hy, hz, null); else if (a.type === AT.SHOCK) shockAt(hx, hy, hz, null, nd); else if (a.type === AT.TRACER) tracerAt(hx, hz, null);
@@ -294,6 +294,7 @@ function updateProjectiles(dt) {
       const dmg = dmgBase * mult;
       const dir = a.dir.slice();
       const wasAlive = !z.dead;
+      const armor = z.type==='brute' && (hitPart==='body' || hitPart==='head' && !z.helmetGone);
       if (hitPart === 'head' || hitPart === 'core') GAME.hitMarker(true);
       else GAME.hitMarker(false);
       GAME.hits++;
@@ -302,27 +303,32 @@ function updateProjectiles(dt) {
       if (a.tok) { a.tok.proj = null; a.tok.z = z; z.quiver++; (z.toks || (z.toks = [])).push(a.tok); a.tok = null; }   // carried until it drops
       const killed = damageZombie(z, dmg, hitPart, [hx, hy, hz], dir, a.type, a.power);
       floatText(hx, hy + 0.2, hz, Math.round(dmg).toString(), hitPart !== 'body' ? '#ffd23a' : '#ffffff', hitPart !== 'body' ? 1.3 : 1);
-      burst(hx, hy, hz, hitPart === 'head' ? 10 : 5, [0.45, 1.3, 0.25], 3, 0.4, 0.05, 10, 1.2);
-      burst(hx, hy, hz, 8, A.glow, 6, 0.25, 0.05, 0, 3);
-      AUD.hit(hitPart !== 'body', PLAYER.at(hx, hz, hy));
+      if (armor) fxSurfaceHit(hx,hy,hz,dir,'metal');
+      if (z.chill>0 && a.type!==AT.FROST) fxCrystalBurst(hx,hy,hz,9);
+      if (a.type===AT.PIERCE) fxPierce(hx,hy,hz,dir,a.pierce>0);
+      if (a.type===AT.SCATTER) fxChip(hx,hy,hz,-dir[0]*2,1,-dir[2]*2,A.glow,.098,.28);
+      AUD.hit(hitPart !== 'body', PLAYER.at(hx, hz, hy), armor);
       if (killed) { GAME.hitMarker(true, true); } else if (wasAlive && !z.dead && Math.random() < 0.6) AUD.pain(PLAYER.at(z.x, z.z, (z.y || 0) + 1.6), zVoice(z));
       if (a.type === AT.FROST) { cryoAt(hx, hy, hz, z); PROJ.splice(i, 1); continue; }
       if (a.type === AT.SHOCK) { shockAt(hx, hy, hz, z, dmg); PROJ.splice(i, 1); continue; }
       if (a.type === AT.TRACER) { tracerAt(hx, hz, z); PROJ.splice(i, 1); continue; }
       if (a.type === AT.BLAST) { blastAt(hx, hy, hz); PROJ.splice(i, 1); continue; }
-      if (a.type === 3 && a.pierce > 0) { a.pierce--; a.x = hx + a.dir[0] * 0.05; a.y = hy + a.dir[1] * 0.05; a.z = hz + a.dir[2] * 0.05; continue; }
+      if (a.type === 3 && a.pierce > 0) { AUD.pierce(PLAYER.at(hx,hz,hy)); a.pierce--; a.x = hx + a.dir[0] * 0.05; a.y = hy + a.dir[1] * 0.05; a.z = hz + a.dir[2] * 0.05; continue; }
       PROJ.splice(i, 1); continue; // arrow now drawn as stuck on zombie
     } else {
       a.x = hx - a.dir[0] * 0.05; a.y = hy - a.dir[1] * 0.05; a.z = hz - a.dir[2] * 0.05;
       a.stuck = true; a.stuckT = 0;
-      burst(hx, hy, hz, 10, [1.5, 1.4, 1.2], 4, 0.3, 0.04, 8, 2);
+      const material = fxSurface(hitSurface,hx,hy,hz);
+      fxSurfaceHit(hx,hy,hz,a.dir,material);
+      if (a.type===AT.PIERCE) fxPierce(hx,hy,hz,a.dir,false);
+      if (a.type===AT.SCATTER) fxChip(hx,hy,hz,-a.dir[0]*2,1,-a.dir[2]*2,A.glow,.098,.29);
       if (a.type === AT.BLAST) { blastAt(hx, hy + 0.2, hz); PROJ.splice(i, 1); continue; }
       if (a.type === AT.FROST) { cryoAt(hx, hy + 0.2, hz, null); PROJ.splice(i, 1); continue; }
       if (a.type === AT.SHOCK) shockAt(hx, hy + 0.2, hz, null, arrowDamage(a, A));
       if (a.type === AT.TRACER) tracerAt(hx, hz, null);
       if (a.type === AT.SCATTER) { PROJ.splice(i, 1); continue; }   // shards shatter on walls
       zNoise(hx,hz,14);
-      AUD.thunk(PLAYER.at(hx, hz, hy));
+      AUD.thunk(PLAYER.at(hx, hz, hy), material);
       let nst = 0; for (const p of PROJ) if (p.stuck) nst++;
       if (nst > 60) {   // too many in the walls: drop the oldest one that can't be picked up again, else the oldest
         let k = PROJ.findIndex(p => p.stuck && p !== a && (!p.tok || p.tok.done)); if (k < 0) k = PROJ.findIndex(p => p.stuck && p !== a);
@@ -371,7 +377,7 @@ const FIRES = [];
 function updateFires(dt) {
   for (let i = FIRES.length - 1; i >= 0; i--) {
     const f = FIRES[i]; f.t -= dt; if (f.t <= 0) { FIRES.splice(i, 1); continue; }
-    if (Math.random() < dt * 30) emit(f.x + rand(-0.6, 0.6), 0.1, f.z + rand(-0.6, 0.6), rand(-0.2, 0.2), rand(1.5, 3), rand(-0.2, 0.2), rand(0.4, 0.8), [2.6, 1 + Math.random() * 0.4, 0.15], rand(0.25, 0.5), -1, 1, -0.3);
+    fxFireAir(f.x, .04, f.z, 1.12, dt * .7 * Math.min(1,f.t));
     for (const z of zombieCandidates(f.x - 1.8, f.x + 1.8, f.z - 1.8, f.z + 1.8)) if (!z.dead && Math.hypot(z.x - f.x, z.z - f.z) < 1.8) z.burn = Math.max(z.burn, 2);
   }
 }
@@ -381,11 +387,7 @@ function explode(x, y, z, R = 6, knock = true) {
   zNoise(x,z,28);
   objBlast(x, y, z, R, 160 * PLAYER.dmgMult);
   AUD.explode(PLAYER.at(x, z, y), q); shake(clamp(1.2 - Math.hypot(x - PLAYER.x, z - PLAYER.z) / 30, 0.15, 0.9) * (0.5 + 0.5 * q));
-  flashLight(x, y + 1, z, [6, 1.2, 5.5], 26 * (0.4 + 0.6 * q), 0.55);
-  burst(x, y, z, Math.round(120 * q), [2.8, 0.5, 2.6], 14 * q, 0.7, 0.3, 2, 2.5);
-  burst(x, y, z, Math.round(60 * q), [3, 2.2, 3], 8 * q, 0.35, 0.45, 0, 4);
-  burst(x, y, z, Math.round(50 * q), [0.25, 0.18, 0.3], 5, 1.6, 0.9, -0.5, 1.2, 1);
-  const ring = Math.round(48 * q); for (let k = 0; k < ring; k++) { const a = k / ring * TAU; emit(x, Math.max(0.2, y * 0.3), z, Math.cos(a) * 18 * q, 0.3, Math.sin(a) * 18 * q, 0.4, [2.5, 0.6, 2.4], 0.3, 0, 4); }
+  fxDetonate(x,y,z,R);
   for (const zz of zombieCandidates(x - R * 1.4, x + R * 1.4, z - R * 1.4, z + R * 1.4)) {
     if (zz.dead) continue; const d = Math.hypot(zz.x - x, (zz.y + 1) - y, zz.z - z);
     if (d < R * (zz.type === 'boss' ? 1.4 : 1)) { const k = 1 - d / (R * 1.4); const dir = [(zz.x - x) / (d || 1), 0, (zz.z - z) / (d || 1)];
@@ -399,36 +401,120 @@ function explode(x, y, z, R = 6, knock = true) {
 
 /* ---------------- pickups ---------------- */
 const PICKUPS = [];
-function dropPickup(x, z, forceType, std = false) {
+function dropPickup(x, z, forceType, std = false, dropY = 0) {
   const r = Math.random();
   const kind = forceType || (r < 0.55 ? 'ammo' : 'health');
   // arrow drops: standard arrows, or one of the specials you have equipped
   const sp = availTypes().slice(1), at = kind === 'ammo' && !std && sp.length && Math.random() < 0.45 ? pick(sp) : 0;
-  PICKUPS.push({ x, z, kind, at, t: 0 });
+  // Visual floor only. Preserve the existing horizontal collection radius.
+  PICKUPS.push({ x, z, kind, at, t: 0, floor: groundAt(x,z,dropY,.09) });
 }
 function updatePickups(dt) {
   for (let i = PICKUPS.length - 1; i >= 0; i--) {
     const p = PICKUPS[i]; p.t += dt;
     if (p.t > 25) { PICKUPS.splice(i, 1); continue; }
     if (GAME.state === 'playing' && Math.hypot(p.x - PLAYER.x, p.z - PLAYER.z) < 1.7) {
-      if (p.kind === 'health') { if (PLAYER.hp >= PLAYER.maxHp) continue; const h = Math.round(Math.max(25, PLAYER.maxHp * 0.25)); PLAYER.hp = Math.min(PLAYER.maxHp, PLAYER.hp + h); AUD.heal(); GAME.toast(`+${h} HEALTH`, '#6dff9a'); }
-      else if (p.at === 0) { const n = Math.min(6, PLAYER.quiverMax - PLAYER.ammo[0]); if (n <= 0) continue; PLAYER.ammo[0] += n; AUD.pickup(); GAME.toast(`+${n} ARROWS`, '#dff3ff'); updateQuiverHUD(); }
-      else { const n = p.at === AT.BLAST || p.at === AT.FROST || p.at === AT.SHOCK ? 2 : 3; PLAYER.ammo[p.at] += n; AUD.pickup(); GAME.toast(`+${n} ${ARROWS[p.at].name.toUpperCase()}`, rgbHex(ARROWS[p.at].color)); updateQuiverHUD(); }
-      burst(p.x, 1, p.z, 30, p.kind === 'health' ? [0.4, 2.4, 0.9] : ARROWS[p.at].glow, 4, 0.5, 0.08, 0, 2);
+      if (p.kind === 'health') {
+        if (PLAYER.hp >= PLAYER.maxHp) continue;
+        const before = PLAYER.hp, h = Math.round(Math.max(25, PLAYER.maxHp * .25));
+        PLAYER.hp = Math.min(PLAYER.maxHp, PLAYER.hp+h);
+        AUD.heal(); GAME.toast(`+${Math.ceil(PLAYER.hp-before)} HEALTH`, '#6dff9a');
+      } else if (p.at === 0) {
+        const n = Math.min(6, PLAYER.quiverMax - PLAYER.ammo[0]);
+        if (n <= 0) continue;
+        PLAYER.ammo[0] += n; AUD.pickup(p.at); GAME.toast(`+${n} ARROWS`, '#dff3ff'); updateQuiverHUD();
+      } else {
+        const n = p.at === AT.BLAST || p.at === AT.FROST || p.at === AT.SHOCK ? 2 : 3;
+        PLAYER.ammo[p.at] += n; AUD.pickup(p.at);
+        GAME.toast(`+${n} ${ARROWS[p.at].name.toUpperCase()}`, rgbHex(ARROWS[p.at].color)); updateQuiverHUD();
+      }
+      const light = p.kind === 'health' ? MED_GLOW : ARROWS[p.at].glow;
+      gearReceipt(light);
+      burst(p.x, (p.floor || 0)+.9, p.z, 15, light, 2.2, .36, .046, 0, 2.6, 1.05);
       PICKUPS.splice(i, 1);
     }
   }
 }
+const MED_GLOW = [.22,2.4,.83], MED_LABEL = [.16,.97,.49];
+function dropProfile(type) {
+  if (KIT_DROPS[type]) return KIT_DROPS[type];
+  const {parts,add} = kitParts(), {slate,coal,foil,ivory,brass,shell} = KIT;
+  const c = type < 0 ? MED_LABEL : ARROWS[type].color;
+  const cylinder = (x,y,z,r,h,col,on=false)=>add(MESH.cyl,x,y,z,r,h,r,col,on);
+  if (type < 0) {
+    // Wide thumb pad, gauge window and capped injector. The raised cross
+    // faces the player instead of vanishing edge-on during the idle motion.
+    cylinder(0,-.25,0,.09,.106,slate);
+    cylinder(0,-.207,0,.16,.042,ivory);
+    cylinder(0,-.139,0,.137,.099,c,true);
+    cylinder(0,.017,0,.199,.24,ivory);
+    cylinder(0,.143,0,.221,.034,slate);
+    cylinder(0,.205,0,.07,.113,foil);
+    cylinder(0,.262,0,.184,.045,c);
+    add(MESH.metal,0,.016,.093,.155,.172,.029,coal);
+    add(MESH.box,0,.016,.11,.137,.041,.008,c,true);
+    add(MESH.box,0,.016,.11,.041,.137,.009,c,true);
+    for (const side of [-1,1]) {
+      add(MESH.metal,side*.084,-.144,0,.031,.134,.049,shell);
+      add(MESH.box,side*.111,.134,0,.132,.039,.097,ivory);
+    }
+  } else if (type === AT.STD) {
+    // Soft-sided quiver with a fan of three vanes above the metal buckle.
+    add(MESH.metal,0,-.104,0,.266,.287,.131,slate);
+    for (const side of [-1,1]) {
+      add(MESH.metal,.134*side,-.106,0,.028,.30,.15,shell);
+      add(MESH.box,side*.039,-.105,.075,.096,.027,.014,c,true,0,0,-side*.57);
+    }
+    for (const y of [-.239,.018]) add(MESH.box,0,y,0,.316,.047,.171,brass);
+    for (let j=-1;j<=1;j++) {
+      const r=-j*.18, tip=j ? .238 : .298;
+      add(MESH.cyl,j*.092,.103,0,.028,tip,.028,foil,false,0,0,r);
+      add(MESH.metal,j*.11,tip-.084,0,.061,.104,.024,shell,false,0,0,r);
+      add(MESH.box,j*.11,tip-.081,.014,.027,.091,.008,c,true,0,0,r);
+      add(MESH.cyl,j*.121,tip-.017,0,.04,.029,.04,c,true,0,0,r);
+    }
+  } else {
+    // The lower cassette and copper contacts repeat across the special
+    // family. The upper module is the specific head also seen in the hand.
+    cylinder(0,-.135,0,.273,.22,slate);
+    cylinder(0,-.241,0,.30,.052,shell);
+    cylinder(0,-.20,0,.283,.021,c,true);
+    cylinder(0,-.075,0,.307,.083,coal);
+    cylinder(0,-.044,0,.312,.028,brass);
+    for (const side of [-1,1]) add(MESH.metal,side*.127,-.14,.076,.062,.179,.061,foil);
+    for (let j=-1;j<=1;j++) add(MESH.box,j*.042,-.116,.152,.026,.08,.015,c,true);
+    const seat = M4.trs(M4.create(),0,.132,0,0,0,0,.856,.40,.856);
+    for (const part of chargeProfile(type))
+      parts.push({...part,m:M4.mul(M4.create(),seat,part.m)});
+  }
+  return KIT_DROPS[type] = parts;
+}
+
 function drawPickups(time) {
   for (const p of PICKUPS) {
-    const c = p.kind === 'health' ? [0.3, 1, 0.55] : ARROWS[p.at].color, g = p.kind === 'health' ? [0.6, 2.6, 1.1] : ARROWS[p.at].glow;
-    const blink = p.t > 20 ? (Math.sin(time * 20) > 0 ? 1 : 0.2) : 1;
-    const y = 0.9 + Math.sin(time * 3 + p.x) * 0.12;
-    drawItem(MESH.metal, M4.trs(poolM(), p.x, y, p.z, 0.3, time * 2, 0, 0.28, 0.5, 0.28), [0.15, 0.15, 0.18]);
-    drawItem(MESH.cyl, M4.trs(poolM(), p.x, y, p.z, 0.3, time * 2, 0, 0.3, 0.3, 0.3), c, [g[0] * blink, g[1] * blink, g[2] * blink]);
-    drawItem(MESH.ring, M4.trs(poolM(), p.x, 0.06, p.z, 0, time, 0, 0.9, 1, 0.9), c, [g[0] * 0.8 * blink, g[1] * 0.8 * blink, g[2] * 0.8 * blink]);
-    drawItem(MESH.cyl, M4.trs(poolM(), p.x, 2.5, p.z, 0, 0, 0, 0.05, 5, 0.05), c, [g[0] * 0.5 * blink, g[1] * 0.5 * blink, g[2] * 0.5 * blink]);
-    if (p.kind === 'health') { drawItem(MESH.box, M4.trs(poolM(), p.x, y + 0.45, p.z, 0, time * 2, 0, 0.3, 0.09, 0.09), c, g); drawItem(MESH.box, M4.trs(poolM(), p.x, y + 0.45, p.z, 0, time * 2, 0, 0.09, 0.3, 0.09), c, g); }
+    const type = p.kind === 'health' ? -1 : p.at;
+    const c = type<0 ? MED_LABEL : ARROWS[type].color, g = type<0 ? MED_GLOW : ARROWS[type].glow;
+    const dx = PLAYER.x-p.x, dz = PLAYER.z-p.z, d2 = dx*dx+dz*dz, floor = p.floor || 0;
+    const phase = time*(type<0 ? 2.45 : 2.04)+p.x+p.z*.26;
+    const strength = p.t>20 ? .49+.31*Math.sin(time*13) : .55+.065*Math.sin(phase);
+    // Limit close-up bloom while retaining colour separation at a distance.
+    const near = 1-smooth((d2-9)/48);
+    const light = g.map(v=>v*strength*(1-near*(type<0 ? .05 : .38)));
+    const y = floor+.91+.057*Math.sin(phase), yaw = Math.atan2(dx,dz)+.34*Math.sin(phase*.64);
+    if (d2 < (SETTINGS.quality===1 ? 225 : 484)) {
+      const pose = M4.trs(poolM(),p.x,y,p.z,.072,yaw,type<0 ? -.25 : .083,1,1,1);
+      kitDraw(dropProfile(type),pose,light,WORLD_ITEMS);
+      drawItem(MESH.ring,M4.trs(poolM(),p.x,floor+.042,p.z,0,0,0,.302,.11,.302),KIT.slate,light.map(v=>v*.46));
+    } else {
+      drawItem(MESH.cyl,M4.trs(poolM(),p.x,y,p.z,0,yaw,0,.24,.47,.24),KIT.slate);
+      drawItem(MESH.cyl,M4.trs(poolM(),p.x,y+.107,p.z,0,yaw,0,.27,.129,.27),c,light);
+    }
+    // A fine, long-range beacon leaves the close-up unobstructed.
+    const reach = smooth((d2-8)/64);
+    if (reach>0) {
+      const h = .30+3.3*reach;
+      drawItem(MESH.cyl,M4.trs(poolM(),p.x,y+.39+h*.5,p.z,0,0,0,.034,h,.034),c,light);
+    }
   }
 }
 function drawProjectiles() {
@@ -463,9 +549,9 @@ const GAME = {
     applyUpgrades(); PLAYER.hp = PLAYER.maxHp; PLAYER.lastHurt = -99; PLAYER.captor=null; PLAYER.fling = false; PLAYER.peakY = 0; HOOK.state = 'idle'; HOOK.cd = 0;
     PLAYER.ammo = newAmmo(); PLAYER.ammo[0] = PLAYER.quiverMax; Object.assign(PLAYER, { stam: PLAYER.stamMax, stamT: 0, winded: false, crouch: 0, eyeH: EYE, swayX: 0, swayY: 0 });
     Object.assign(BOW, { draw: 0, state: 'ready', t: 0, type: 0, nextType: -1, hold: 0 });
-    this.state = 'playing'; this.startT = this.time; setScreen(null); updateQuiverHUD();
+    this.state = 'playing'; this.startT = this.time; setScreen(null); updateQuiverHUD(); hudScore(); hudWave();
     objReset(); wxReset(); hazReset(); PLAYER.sink = 0;
-    this.intermission = true; this.interT = 8; this.showBanner('GET READY', 'FIRST WAVE INBOUND · PRESS N TO START NOW', '#29e7ff');
+    this.intermission = true; this.interT = 8; this.showBanner('GET READY', 'FIRST WAVE INBOUND', '#29e7ff');
   },
   startWave() {
     if (this.state !== 'playing') return;
@@ -557,9 +643,9 @@ const GAME = {
     if (head) this.toast(`HEADSHOT  +${pts}`, '#ffd23a'); else if (z.elite) this.toast(`ELITE DOWN  +${pts}`, '#f4f0ff'); else if (z.type === 'brute') this.toast(`BRUTE DOWN  +${pts}`, '#ff2e88');
     // drops
     const r = Math.random();
-    if (z.type === 'boss') { for (let k = 0; k < 6; k++) dropPickup(z.x + rand(-3, 3), z.z + rand(-3, 3), k < 4 ? 'ammo' : 'health'); explode(z.x, 2, z.z); this.showBanner('WARDEN DOWN', `+${pts}`, '#ffd23a'); this.boss = null; document.getElementById('bossbar').hidden = true; shake(1.2); }
-    else if (z.type === 'brute' ? r < 0.75 : r < 0.16) dropPickup(z.x, z.z);
-    else if (PLAYER.ammo[0] < PLAYER.quiverMax * 0.3 && Math.random() < 0.3) dropPickup(z.x, z.z, 'ammo', true);   // running dry: the dead give back arrows
+    if (z.type === 'boss') { for (let k = 0; k < 6; k++) dropPickup(z.x + rand(-3, 3), z.z + rand(-3, 3), k < 4 ? 'ammo' : 'health', false, z.y); explode(z.x, 2, z.z); this.showBanner('WARDEN DOWN', `+${pts}`, '#ffd23a'); this.boss = null; document.getElementById('bossbar').hidden = true; shake(1.2); }
+    else if (z.type === 'brute' ? r < 0.75 : r < 0.16) dropPickup(z.x, z.z, undefined, false, z.y);
+    else if (PLAYER.ammo[0] < PLAYER.quiverMax * 0.3 && Math.random() < 0.3) dropPickup(z.x, z.z, 'ammo', true, z.y);   // running dry: the dead give back arrows
     hudScore();
   },
   hitMarker(head, kill) { this.hm.t = 0.18; this.hm.head = !!head; this.hm.kill = !!kill; },
@@ -597,14 +683,22 @@ const GAME = {
 const $ = (id) => document.getElementById(id);
 function rgbHex(c) { return '#' + c.map(v => Math.round(clamp(v, 0, 1) * 255).toString(16).padStart(2, '0')).join(''); }
 function hudScore() { $('score').textContent = GAME.score.toLocaleString(); $('scrap').textContent = GAME.scrap.toLocaleString(); const m = 1 + Math.min(8, Math.floor(GAME.combo / 3)) * 0.25; $('combo').textContent = GAME.combo >= 3 ? `×${m.toFixed(2)} COMBO` : ''; }
-function hudWave() { $('waveNum').textContent = GAME.wave; }
+function hudWave() { $('waveNum').textContent = Math.max(1,GAME.wave); } // show the upcoming first wave during its countdown
 // bottom-right quiver: standard arrows (` key) and the three loadout slots (1–3); rebuilt only when the loadout changes
 let _qSig = '';
 function updateQuiverHUD() {
   const el = $('quiver'), sig = LOADOUT.equipped.join(',');
   if (sig !== _qSig || !el.children.length) {
     _qSig = sig;
-    const row = (id, key, A, empty) => `<div class="slot${empty ? ' none' : ''}" id="${id}" style="--c:${A ? rgbHex(A.color) : '#5b6078'}"><span class="k">${key}</span><span class="nm">${A ? A.name : 'Empty slot'}</span><span class="ct"></span><span class="bar"></span></div>`;
+    if (!$('hpGlyph').firstChild) {
+      $('hpGlyph').innerHTML = aqIcon(AQ_SIGNS.health, 22, 2.4);
+      $('scrapGlyph').innerHTML = aqIcon(AQ_SIGNS.scrap, 16);
+    }
+    const row = (id, key, A, empty) => {
+      const item = key === '`' ? null : aqItem(LOADOUT.equipped[key - 1]);
+      const glyph = empty ? AQ_SIGNS.empty : item ? item.icon : AQ_SIGNS.arrows;
+      return `<div class="slot${empty ? ' none' : ''}" id="${id}" style="--c:${A ? rgbHex(A.color) : '#a8bdd6'}"><span class="k">${key}</span>${aqIcon(glyph, empty ? 14 : 19)}<span class="nm">${A ? A.name : 'Empty slot'}</span><span class="ct"></span></div>`;
+    };
     let h = row('slot0', '`', ARROWS[0]);
     for (let n = 0; n < SLOT_COUNT; n++) { const t = slotType(n); h += t >= 0 ? row('slot' + t, n + 1, ARROWS[t]) : row('slote' + n, n + 1, null, true); }
     el.innerHTML = h;
@@ -623,7 +717,7 @@ function hudFrame() {
   hudSet('hpFill', 's', `scaleX(${clamp(hpK, 0, 1)})`); hudSet('hpText', 't', String(Math.ceil(PLAYER.hp))); hudSet('hpMax', 't', '/ ' + PLAYER.maxHp);
   hudCls('hp', 'low', hpK < 0.3);
   let alive = 0; for (const z of ZOMBIES) if (!z.dead) alive++;
-  if (GAME.intermission) { const t = Math.max(0, Math.ceil(GAME.interT)); hudSet('remain', 't', `NEXT WAVE IN ${t}s · N TO START NOW`); hudCls('remain', 'soon', t <= 5); hudCls('remain', 'count', true); }
+  if (GAME.intermission) { const t = Math.max(0, Math.ceil(GAME.interT)); hudSet('remain', 't', `${GAME.wave ? 'NEXT WAVE' : 'STARTS'} IN ${t}s · N TO START NOW`); hudCls('remain', 'soon', t <= 5); hudCls('remain', 'count', true); }
   else { hudSet('remain', 't', GAME.wave ? `${alive + GAME.toSpawn} INFECTED` : ''); hudCls('remain', 'soon', false); hudCls('remain', 'count', false); }
   hudCls('hp', 'regen', !!PLAYER.regen);
   hudSet('stFill', 's', `scaleX(${clamp(PLAYER.stam / PLAYER.stamMax, 0, 1).toFixed(3)})`); hudCls('stam', 'winded', PLAYER.winded); hudCls('stam', 'full', PLAYER.stam >= PLAYER.stamMax);
@@ -691,41 +785,82 @@ function drawHUD2D(time) {
     if (GAME.hm.t > 0) { const k = GAME.hm.t / 0.18, r0 = 8 + (1 - k) * 4, r1 = r0 + 7; hx.strokeStyle = GAME.hm.kill ? '#ff3040' : GAME.hm.head ? '#ffd23a' : '#ffffff'; hx.lineWidth = GAME.hm.kill ? 3 : 2; hx.globalAlpha = k;
       hx.beginPath(); for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { hx.moveTo(cx + sx * r0, cy + sy * r0); hx.lineTo(cx + sx * r1, cy + sy * r1); } hx.stroke(); hx.globalAlpha = 1; }
     // damage direction arcs
-    for (const h of PLAYER.hurtDirs) { const rel = h.ang - Math.atan2(-Math.sin(PLAYER.yaw), -Math.cos(PLAYER.yaw)); const a = -rel - Math.PI / 2; hx.strokeStyle = `rgba(255,40,70,${clamp(h.t, 0, 1)})`; hx.lineWidth = 6; hx.beginPath(); hx.arc(cx, cy, 120, a - 0.35, a + 0.35); hx.stroke(); }
+    for (const h of PLAYER.hurtDirs) {
+      const rel = h.ang - Math.atan2(-Math.sin(PLAYER.yaw), -Math.cos(PLAYER.yaw)), a = -rel - Math.PI / 2;
+      const r = clamp(H * .15, 70, 130);
+      hx.save(); hx.translate(cx,cy); hx.rotate(a); hx.globalAlpha = clamp(h.t,0,1);
+      hx.strokeStyle = '#480b21'; hx.lineWidth = 7; hx.beginPath(); hx.arc(0,0,r,-.32,.32); hx.stroke();
+      hx.strokeStyle = '#ff546b'; hx.lineWidth = 3; hx.stroke();
+      hx.fillStyle = '#ffd0d5'; hx.beginPath(); hx.moveTo(r+9,0); hx.lineTo(r-3,7); hx.lineTo(r-3,-7); hx.fill();
+      hx.restore();
+    }
     drawHookHUD(hx, W / 2, H / 2, W, H);
     // toasts
-    hx.font = '700 15px "Quiver Cn", "TeX Gyre Heros Cn", sans-serif';
-    GAME.toasts.forEach((t, i) => { hx.globalAlpha = Math.min(1, t.t * 2) * (1 - i * 0.2); hx.fillStyle = t.color; hx.fillText(t.text, W / 2, H / 2 + 78 + i * 20); });
+    hx.font = '600 13px "IBM Plex Mono", monospace';
+    GAME.toasts.forEach((t,i) => {
+      const w = Math.min(W*.78, hx.measureText(t.text).width + 22);
+      const y = H / 2 + 84 + i * 25 + Math.max(0,t.t-1.45)*30;
+      hx.globalAlpha = Math.min(1,t.t*3) * (1-i*.12);
+      hx.fillStyle = '#071220d9'; hx.fillRect(cx-w/2,y-11,w,22);
+      hx.fillStyle = t.color; hx.fillRect(cx-w/2,y-11,2,22); hx.fillText(t.text,cx,y,w-14);
+    });
     hx.globalAlpha = 1;
   }
   drawMinimap(hx, W, H, time); drawObjective(hx, W, H); drawFieldObjectiveHUD(hx, W, H);
   // banners
   if (GAME.bannerT > 0 && GAME.banner) {
     const t = 3 - GAME.bannerT; const a = Math.min(1, t * 4, GAME.bannerT * 2);
-    const h = clamp(W / 14, 40, 96);
-    hx.globalAlpha = a;
-    segText(hx, GAME.banner.title, cx, H * 0.3, h, { color: GAME.banner.color, align: 'center', flicker: (i) => t < 0.6 ? (Math.random() < t / 0.6 + 0.2 ? 1 : 0.1) : 1 });
-    if (GAME.banner.sub) { hx.font = `700 ${Math.round(h * 0.26)}px "Quiver Cn", "TeX Gyre Heros Cn", sans-serif`; hx.fillStyle = '#e9ecff'; hx.letterSpacing = '4px'; hx.fillText(GAME.banner.sub, cx, H * 0.3 + h * 0.95); hx.letterSpacing = '0px'; }
-    hx.globalAlpha = 1;
+    const h = clamp(H*.055,25,62), y = Math.max(137,H*.265);
+    hx.save(); hx.globalAlpha = a; hx.textAlign = 'center'; hx.textBaseline = 'middle';
+    hx.font = `700 ${Math.round(h)}px "Chakra Petch", sans-serif`;
+    const edge = Math.min(W*.29,hx.measureText(GAME.banner.title).width/2)+14;
+    hx.fillStyle = GAME.banner.color;
+    for (const side of [-1,1]) hx.fillRect(cx+side*edge,y-1,side*h*.84*a,2);
+    hx.shadowColor = '#030b13'; hx.shadowBlur = 6; hx.lineWidth = 3; hx.strokeStyle = '#071321de';
+    hx.strokeText(GAME.banner.title,cx,y,W*.58); hx.fillText(GAME.banner.title,cx,y,W*.58);
+    if (GAME.banner.sub) {
+      hx.font = `600 ${Math.max(12,Math.round(h*.31))}px "IBM Plex Mono", monospace`;
+      const width = Math.min(W*.67,hx.measureText(GAME.banner.sub).width+22), sy = y+h*.63+10;
+      hx.shadowBlur = 0; hx.fillStyle = '#081321d6'; hx.fillRect(cx-width/2,sy-h*.17-5,width,h*.34+10);
+      hx.fillStyle = '#e9f6ff'; hx.fillText(GAME.banner.sub,cx,sy,width-14);
+    }
+    hx.restore();
   }
 }
-// Tracer marks: a neon diamond over every tagged zombie, drawn on the HUD layer so walls never hide it
-function drawMarks(W, H) {
-  let any = false; for (const z of ZOMBIES) if (z.markT > 0 && !z.dead) { any = true; break; }
-  if (!any) return;
-  const col = rgbHex(ARROWS[AT.TRACER].color);
-  hx.strokeStyle = col; hx.fillStyle = col; hx.lineWidth = 2; hx.textAlign = 'center'; hx.font = '700 11px "Quiver Cn", sans-serif';
+// Tracer brackets stay on the tagged torso through cover. Always draw each lock,
+// then place labels nearest-first so a crowd does not turn into stacked text.
+function drawMarks(W,H) {
+  let tags;
   for (const z of ZOMBIES) {
-    if (z.dead || z.markT <= 0) continue;
-    const p = toScreen(z.x, z.y + 1.25 * z.scale * (z.crawl ? 0.35 : 1), z.z, W, H); if (!p) continue;
-    const r = clamp(220 / p[2], 7, 22) * (z.alpha ? 1.3 : 1), a = Math.min(1, z.markT / 0.6);
-    const c = z.alpha ? OBJ_COL.bounty : col; hx.strokeStyle = c; hx.fillStyle = c;   // the bounty's Alpha wears gold
-    hx.globalAlpha = a * (0.65 + 0.35 * Math.sin(GAME.time * 8 + z.seed));
-    hx.beginPath(); hx.moveTo(p[0], p[1] - r); hx.lineTo(p[0] + r * 0.7, p[1]); hx.lineTo(p[0], p[1] + r); hx.lineTo(p[0] - r * 0.7, p[1]); hx.closePath(); hx.stroke();
-    if (z.alpha) { hx.globalAlpha = a * 0.95; hx.fillText(`${z.alpha} · ${Math.round(p[2])} m`, p[0], p[1] - r - 6); }
-    else if (p[2] > 14) { hx.globalAlpha = a * 0.8; hx.fillText(Math.round(p[2]) + ' m', p[0], p[1] - r - 6); }
+    if (z.dead || !(z.markT>0)) continue;
+    const p=toScreen(z.x,z.y+1.25*z.scale*(z.crawl ? .35 : 1),z.z,W,H);
+    if (!p || p[0]<-24 || p[0]>W+24 || p[1]<-24 || p[1]>H+24) continue;
+    (tags ||= []).push({z,p});
   }
-  hx.globalAlpha = 1;
+  if (!tags) return;
+  tags.sort((a,b)=>Number(!!b.z.alpha)-Number(!!a.z.alpha) || a.p[2]-b.p[2]);
+  const labels=[], level=upLv('tracer'), tone=rgbHex(ARROWS[AT.TRACER].color);
+  hx.save(); hx.font='600 10px "IBM Plex Mono", monospace'; hx.textAlign='center'; hx.textBaseline='middle';
+  for (const {z,p:[x,y,d]} of tags) {
+    const r=clamp(158/d,6,20)*(z.alpha ? 1.19 : 1), fade=Math.min(1,z.markT/.56);
+    const c=z.alpha ? OBJ_COL.bounty : tone, sweep=(GAME.time*1.44+z.seed*.1)%1;
+    hx.beginPath();
+    for (const i of [-1,1]) for (const j of [-1,1]) {
+      hx.moveTo(x+i*r*.44,y+j*r); hx.lineTo(x+i*r*.78,y+j*r); hx.lineTo(x+i*r*.78,y+j*r*.56);
+    }
+    hx.globalAlpha=fade; hx.lineWidth=3.5; hx.strokeStyle='#05131dca'; hx.stroke();
+    hx.lineWidth=1.45; hx.strokeStyle=c; hx.stroke(); hx.fillStyle=c;
+    hx.globalAlpha=fade*Math.sin(Math.PI*sweep)*.76;
+    hx.fillRect(x-r*.68,y+(sweep*2-1)*r,r*1.36,1.4);
+    if (labels.length>=6 || (!z.alpha && d<4)) continue;
+    const text=(z.alpha || (level>=2 || d<16 ? z.type.toUpperCase() : ''))+' '+Math.round(d)+'m';
+    const w=hx.measureText(text).width+9, ty=y-r-11;
+    if (!z.alpha && labels.some(b=>Math.abs(b.y-ty)<17 && Math.abs(b.x-x)<(b.w+w)*.5+4)) continue;
+    labels.push({x,y:ty,w}); hx.globalAlpha=fade; hx.fillStyle='#05131ed8';
+    hx.fillRect(x-w*.5,ty-7,w,14); hx.fillStyle=c; hx.fillText(text.trim(),x,ty);
+    if (level>=3 && !z.alpha) hx.fillRect(x-w*.5,ty+7,w*clamp(z.markT/UPG.tracer[3],0,1),1);
+  }
+  hx.restore();
 }
 const HUDVIS = { on: true };
 const DBG = {};
@@ -742,7 +877,7 @@ function drawLogo(cv, text = 'NEON QUIVER', color = '#ff2e88', sub = true, left 
     segText(x, words[1], ax, H * 0.66, h, { color, align: al, glow: 1.1 });
   } else {
     const h = Math.min(H * 0.6, W / (text.length * 0.5 * 1.42 + 1));
-    segText(x, text, W / 2, H / 2, h, { color, align: 'center', glow: 1.1 });
+    segText(x, text, W / 2, H / 2, h, { color, align: 'center', glow: .47 });
   }
 }
 
@@ -839,6 +974,7 @@ function updatePlayer(dt) {
 // so one that hasn't changed isn't re-sent to the audio thread.
 function audioFrame() {
   const P = PLAYER, rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw), q = x => Math.round(x * 50) / 50;
+  if (GAME.state === 'playing') AUD.detailAmbience();
   let W = 0, side = 0, near = 0;
   if (GAME.state === 'playing') for (const z of ZOMBIES) {
     if (z.dead || z.type === 'boss') continue;
@@ -958,7 +1094,7 @@ function render(time) {
   drawCityDynamic(time);
   for (const z of ZOMBIES) drawZombie(z, time);
   drawDebris();
-  drawProjectiles(); drawArcs(); drawZProj(); drawPickups(time); drawSupplies(time); drawFires(time); drawObjectives(time); drawHazards(time); drawHook();
+  drawProjectiles(); drawArcs(); drawZProj(); drawPickups(time); drawSupplies(time); drawObjectives(time); drawHazards(time); drawHook();
   if (GAME.state === 'playing' || GAME.state === 'paused' || GAME.state === 'shop' || (GAME.state === 'over' && PLAYER.deathT < 0.6) || GAME.showBowInTitle) drawBowViewmodel(camM, time, PLAYER);
   render3(time, W, H, fov, cam);
 }
@@ -1026,35 +1162,66 @@ const GPU = { name: '', soft: false, lost: false };
 // the new label and start the transition first. A hidden tab skips the wait: nothing would paint, and rAF never fires there
 function bootStep(label, to, secs) {
   $('ldStep').textContent = label;
+  if ($('playBtn').disabled) $('playBtn').textContent=label;
   const f = $('ldFill'); f.style.transitionDuration = secs + 's'; f.style.transform = 'scaleX(' + to + ')';
   if (document.hidden) return Promise.resolve();
   return new Promise(r => { let done = false; const go = () => { if (!done) { done = true; setTimeout(r, 0); } }; requestAnimationFrame(go); setTimeout(go, 100); });
 }
 async function boot() {
+  // Decode the actor rig while the street GLBs and title fonts are loading.
+  // Keep walker selection in its original phase, after the rig is available.
+  const rigReady=loadZombieRig(window.__NQ_RIG_URL || 'models/zombie.glb?v=' + (typeof RIG_VER === 'string' ? RIG_VER : '0'));
+  const firstAssets=Promise.all([loadModels(), loadAdArt(), loadStreetAssets(), rigReady]);
   try { await Promise.race([Promise.all([document.fonts.load('700 40px "Quiver Cn"'), document.fonts.load('400 40px "Quiver Cn"')]), new Promise(r => setTimeout(r, 1500))]); } catch (e) { }
-  await Promise.all([loadModels(), loadAdArt(), loadStreetAssets()]); makeDecalTextures();
+  await firstAssets; makeDecalTextures();
   await bootStep('Building the city', 0.16, 1.5);
   buildCity(); lightCheckpoints(); buildWorldSpatialIndex(); buildNav();
+  const walkers=loadMeshyZombies(t => t.startsWith('walker'));
   await bootStep('Wiring the neon', 0.34, 4.5);
   buildWorld3();
   await bootStep('Loading models', 0.44, 1.5);
   await Promise.all([
-    loadZombieRig(window.__NQ_RIG_URL || 'models/zombie.glb?v=' + (typeof RIG_VER === 'string' ? RIG_VER : '0')),
+    walkers,
     loadMeshyCars(),
     loadMeshyTrees(),
     loadMeshyProps(),
   ]);
   buildStreetAssets();
-  await loadMeshyZombies(t => t.startsWith('walker'));   // after the rig: the Meshy breeds borrow its clips. Walkers first (the title crowd),
-  loadMeshyZombies().then(() => { if (window.NQ_READY) warmMeshyZombies(); window.NQ_MZ_READY = true; });   // boot's warmShaders covers whatever landed before it   // the other breeds stream in behind; until theirs lands a body uses the sculpt
-  await bootStep('Preparing graphics · a few seconds', 0.95, 8);
+  const breeds=loadMeshyZombies();
+  await bootStep('Preparing graphics', .50, 3);
   gpuCheck();
   wireUI(); adsInit();
   // the Armory's faces are only used on that screen: fetch them in the background so it never opens in a fallback font
   try { for (const f of ['400 20px "Chakra Petch"', '500 20px "Chakra Petch"', '600 20px "Chakra Petch"', '700 20px "Chakra Petch"', '400 20px "IBM Plex Mono"', '500 20px "IBM Plex Mono"', '600 20px "IBM Plex Mono"']) document.fonts.load(f).catch(() => { }); } catch (e) { }
   toTitle();
   if (new URLSearchParams(location.search).has('tree')) { GAME.newGame(); PLAYER.x = -18; PLAYER.z = 166; PLAYER.yaw = -2.2; PLAYER.pitch = 0.02; }
-  render(GAME.time); warmShaders();   // build the post chain, then compile everything before the first real frame
+  const compat=NQ_BACKEND==='webgl2', playLabel=$('playBtn').textContent;
+  if (compat) {
+    // Sensitivity, music and volume are live during the compile. Keep the
+    // render graph fixed until all of its targets and programs are ready.
+    for (const id of ['playBtn','quality','look','res']) $(id).disabled=true;
+    $('loading').hidden=true;
+    await bootStep('Preparing city lighting',.5,.1);
+  }
+  const warmStart=performance.now(), initialPrograms=renderer.info.memory.programs;
+  await prepareTitle();
+  const prepared=performance.now(), preparedPrograms=renderer.info.memory.programs;
+  render(GAME.time);
+  const replay=performance.now();
+  warmShaders();
+  await bootStep('Finishing character uploads',.97,.18);
+  await breeds;
+  warmMeshyZombies();
+  if (compat) await waitForPlazaGL();
+  R3.warm={ms:Math.round(performance.now()-warmStart),programs:renderer.info.memory.programs-initialPrograms,
+    prepareMs:Math.round(prepared-warmStart),replayMs:Math.round(performance.now()-replay),
+    latePrograms:renderer.info.memory.programs-preparedPrograms};
+  REFL_CACHE.valid=false; warmShadows();
+  window.NQ_MZ_READY=true;
+  if (compat) {
+    $('playBtn').textContent=playLabel;
+    for (const id of ['playBtn','quality','look','res']) $(id).disabled=false;
+  }
   $('loading').hidden = true;
   requestAnimationFrame(frame);
   window.NQ_READY = true;

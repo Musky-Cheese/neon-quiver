@@ -96,7 +96,7 @@ function buildCity() {
   const gNear = new Geo(), gFar = new Geo(), gProps = new Geo(), gGarden = new Geo(), gForest = new Geo(), gSub = new Geo(); let g = gNear;   // near: facades + ground (receive shadows); props: cast shadows too; far: skyline
   const M = M4.create();
   const B = (x, y, z, sx, sy, sz, c, e = 0, mat = 0, ry = 0) => g.box(M4.trs(M, x, y, z, 0, ry, 0, sx, sy, sz), c, e, mat);
-  const solid = (x0, x1, y0, y1, z0, z1) => WORLD.boxes.push({ x0, x1, y0, y1, z0, z1 });
+  const solid = (x0, x1, y0, y1, z0, z1, surface) => WORLD.boxes.push({ x0, x1, y0, y1, z0, z1, surface });
   const addSign = (tex, x, y, z, ry, w, h, col, mode = 0, add = true) => WORLD.signs.push({ tex, m: M4.trs(M4.create(), x, y, z, 0, ry, 0, w, h, 1), col, mode, seed: R() * 100, add });
 
   // ---------- ground ----------
@@ -145,8 +145,10 @@ function buildCity() {
     Bl(0, DF / 2, (h + RH) / 2, span, DF, h - RH, col, 0, smat); Sl(-span / 2, span / 2, 0, DF, RH, h);
     Bl(0, D + (DF - D) / 2, RH / 2, span, DF - D, RH, col, 0, smat); Sl(-span / 2, span / 2, D, DF, 0, RH);
     for (const s of [-1, 1]) { Bl(s * (W / 2 + span / 2) / 2, D / 2, RH / 2, span / 2 - W / 2, D, RH, col, 0, smat); Sl(s * W / 2, s * span / 2, 0, D, 0, RH); }
+    const start = GEO_EMIT?.length;
     propShopInterior({ g, Bl, BlP, Sl, W, D, RH, R: mulberry(1000 + shopN++ * 97), M: Mr, MS, wp, glass, halo,
-      light: (a, dd, y, r, c) => { const [x, z] = wp(a, dd); WORLD.lights.push({ p: [x, y, z], r, c, shop: true }); } }, type);
+      light: (a, dd, y, r, c) => { const [x, z] = wp(a, dd); WORLD.lights.push({ p: [x, y, z], r, c, shop: true, room:type }); } }, type);
+    if (GEO_EMIT) for (let j=start;j<GEO_EMIT.length;j++) GEO_EMIT[j].room=type;
   }
   // real depth on the street face, following the building's facade style (the window openings the facade shader paints, on
   // its 2.4 m bays and 3.3 m floors, world-aligned): stone sills and lintels round punched and paired windows, a continuous
@@ -380,13 +382,15 @@ function buildCity() {
     }
     // storefront: glowing window + awning
     const sc = neonPick();
+    const trimStart = GEO_EMIT?.length;
     const pw = P(0, 1.8, 0.05); if (!opt.shop) B(pw[0], 1.8, pw[2], tx ? span * 0.8 : 0.1, 2.6, tz ? span * 0.8 : 0.1, [sc[0] * 0.3 + 0.1, sc[1] * 0.3 + 0.1, sc[2] * 0.3 + 0.1], 0.9);
     const pa = P(0, 3.6, 0.9); B(pa[0], 3.6, pa[2], tx ? span * 0.85 : 1.8, 0.2, tz ? span * 0.85 : 1.8, [0.05, 0.05, 0.07]);
     const pe = P(0, 3.5, 1.8); B(pe[0], 3.5, pe[2], tx ? span * 0.85 : 0.1, 0.12, tz ? span * 0.85 : 0.1, sc, 2.5);
     // a downlight in the awning's underside, and the light it throws: the light used to hang a metre past the awning with
     // nothing drawn there, so on the wet street its reflection was a bright spot floating in front of the shop
     const pl = P(0, 3.42, 1.2); B(pl[0], 3.42, pl[2], tx ? 0.7 : 0.3, 0.1, tz ? 0.7 : 0.3, sc, 2.4);
-    WORLD.lights.push({ p: P(0, 3.25, 1.2), r: 12, c: [sc[0] * 1.6, sc[1] * 1.6, sc[2] * 1.6], shop: true });
+    WORLD.lights.push({ p: P(0, 3.25, 1.2), r: 12, c: [sc[0] * 1.6, sc[1] * 1.6, sc[2] * 1.6], shop: true, canopy:opt.shop });
+    if (GEO_EMIT && SHOP_LIGHT[opt.shop]) for (let j=trimStart;j<GEO_EMIT.length;j++) GEO_EMIT[j].canopy=opt.shop;
     // Rolled-down security shutters on sealed shops. Open shops retain their full entrances.
     if (!opt.shop && span > 7) {
       const width = span * .81, side = Math.sin(fx * 4.9 + fz) < 0 ? -1 : 1;
@@ -406,7 +410,10 @@ function buildCity() {
     // horizontal sign above storefront
     const [txt, st] = opt.shop ? [SHOP_DEFS[opt.shop].sign, SHOP_DEFS[opt.shop].st] : signWords[sw++ % signWords.length];
     const signW = Math.min(span * 0.7, 11), sp = P(r(-span * 0.1, span * 0.1), 5.2, 0.15);
-    addSign(signTexture(txt, rgbHex([nc, sc, NEON.amber][sw % 3]), st), sp[0], sp[1], sp[2], ry, signW, signW / 4, [1.6, 1.6, 1.6], 0, st !== 'panel');
+    const branded=SHOP_LIGHT[opt.shop];
+    const faceMap=branded ? shopPanel(opt.shop,txt) : signTexture(txt, rgbHex([nc, sc, NEON.amber][sw % 3]), st);
+    addSign(faceMap, sp[0], sp[1], sp[2], ry, signW, signW / 4, [1.6, 1.6, 1.6], 0, !branded && st !== 'panel');
+    if (branded) WORLD.signs.at(-1).store=opt.shop;
     // vertical blade sign
     if (R() < 0.75) {
       const along = (R() < 0.5 ? -1 : 1) * (span / 2 - 2.5), vh = r(7, 12), vy = r(9, 16);

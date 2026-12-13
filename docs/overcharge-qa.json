@@ -1,0 +1,1868 @@
+{
+  "webgl2": {
+    "routes": {
+      "control": {
+        "complete": true,
+        "final": [
+          221.55848522278626,
+          122.53340794954977,
+          0
+        ],
+        "peak": 0.09,
+        "tick": 663
+      },
+      "opsLoop": {
+        "complete": true,
+        "final": [
+          209.49774836237947,
+          128.51039937788104,
+          0
+        ],
+        "peak": 0.09,
+        "tick": 747
+      },
+      "haul": {
+        "complete": true,
+        "final": [
+          205.99999930949363,
+          51.51274072763641,
+          0
+        ],
+        "peak": 0,
+        "tick": 2189
+      },
+      "plant": {
+        "complete": true,
+        "final": [
+          154.50003672045247,
+          75.55238527474272,
+          0
+        ],
+        "peak": 0,
+        "tick": 671
+      },
+      "pier": {
+        "complete": true,
+        "final": [
+          212.39492922828376,
+          115.49375750240358,
+          0
+        ],
+        "peak": 0,
+        "tick": 545
+      },
+      "delivery": {
+        "complete": true,
+        "final": [
+          124.69746449062163,
+          117.52626868767075,
+          0
+        ],
+        "peak": 0,
+        "tick": 916
+      },
+      "stair126": {
+        "complete": true,
+        "final": [
+          126.00567831541846,
+          87.48335403965243,
+          11.632
+        ],
+        "peak": 11.632,
+        "tick": 363
+      },
+      "stair153": {
+        "complete": true,
+        "final": [
+          153.00567831541846,
+          87.48335403965243,
+          11.632
+        ],
+        "peak": 11.632,
+        "tick": 363
+      },
+      "station": {
+        "complete": true,
+        "final": [
+          -4.755299437044785,
+          -153.53221078131503,
+          0.44
+        ],
+        "peak": 0.44,
+        "tick": 1655
+      },
+      "overpass": {
+        "complete": true,
+        "final": [
+          -15.25,
+          -188.83999999999997,
+          0.4897222222222226
+        ],
+        "peak": 5.4,
+        "tick": 1037
+      },
+      "warrens": {
+        "complete": true,
+        "final": [
+          -108.83965585607473,
+          6.81736580421932,
+          6.6
+        ],
+        "peak": 6.6,
+        "tick": 978
+      },
+      "market": {
+        "complete": true,
+        "final": [
+          159.50267617536227,
+          2.9920751359591207,
+          0
+        ],
+        "peak": 0,
+        "tick": 1133
+      },
+      "port": {
+        "complete": true,
+        "final": [
+          239.4743978088072,
+          8.947076448387398e-08,
+          0.36
+        ],
+        "peak": 0.36,
+        "tick": 1272
+      },
+      "ship": {
+        "complete": true,
+        "final": [
+          217.53559544629755,
+          -34.00001679964255,
+          0
+        ],
+        "peak": 0.36,
+        "tick": 990
+      },
+      "nexus": {
+        "complete": true,
+        "final": [
+          -55.51274500874263,
+          115.99999912047203,
+          0
+        ],
+        "peak": 0,
+        "tick": 2146
+      },
+      "hospital": {
+        "complete": true,
+        "final": [
+          -110.36307605366444,
+          132.3378092525268,
+          12.600000000000001
+        ],
+        "peak": 12.600000000000001,
+        "tick": 870
+      },
+      "bridge": {
+        "complete": true,
+        "final": [
+          -108.98255213379184,
+          11.482621771475381,
+          6.6
+        ],
+        "peak": 6.6,
+        "tick": 256
+      },
+      "theatre": {
+        "complete": true,
+        "final": [
+          -119.51509849349124,
+          108.98787300846638,
+          4.2
+        ],
+        "peak": 4.2,
+        "tick": 211
+      },
+      "research": {
+        "complete": true,
+        "final": [
+          -103.9977680954331,
+          123.49251844455748,
+          8.4
+        ],
+        "peak": 8.4,
+        "tick": 677
+      },
+      "suburbs": {
+        "complete": true,
+        "final": [
+          3.548276496150907e-19,
+          174.47499999999354,
+          0
+        ],
+        "peak": 0.38,
+        "tick": 998
+      },
+      "metro": {
+        "complete": true,
+        "final": [
+          -90.00303836867806,
+          -68.4961814302499,
+          0
+        ],
+        "peak": 0,
+        "tick": 919
+      },
+      "metroCar": {
+        "complete": true,
+        "final": [
+          -107.53188691355813,
+          -97.74863665075642,
+          0.44
+        ],
+        "peak": 0.44,
+        "tick": 384
+      },
+      "garden": {
+        "complete": true,
+        "final": [
+          2.718369212175e-18,
+          187.49999999999838,
+          0
+        ],
+        "peak": 0,
+        "tick": 305
+      },
+      "freight": {
+        "complete": true,
+        "final": [
+          153.47499999999863,
+          -98,
+          0
+        ],
+        "peak": 0,
+        "tick": 1398
+      },
+      "refinery": {
+        "complete": true,
+        "final": [
+          109.51092439882483,
+          115.94424179375932,
+          0
+        ],
+        "peak": 0,
+        "tick": 815
+      },
+      "spawn": {
+        "complete": true,
+        "final": [
+          0,
+          6.499999998180299,
+          0
+        ],
+        "peak": 0,
+        "tick": 105
+      },
+      "northAvenue": {
+        "complete": true,
+        "final": [
+          0,
+          -64.50000000000092,
+          0
+        ],
+        "peak": 0,
+        "tick": 505
+      },
+      "westAvenue": {
+        "complete": true,
+        "final": [
+          -76.47500000000142,
+          -2.7284368787172733e-17,
+          0
+        ],
+        "peak": 0,
+        "tick": 678
+      },
+      "southAvenue": {
+        "complete": true,
+        "final": [
+          -1.7485565394014842e-17,
+          91.50000000000195,
+          0
+        ],
+        "peak": 0,
+        "tick": 865
+      },
+      "eastAvenue": {
+        "complete": true,
+        "final": [
+          77.52500000000134,
+          -2.447618303685705e-17,
+          0
+        ],
+        "peak": 0,
+        "tick": 652
+      },
+      "metroYard": {
+        "complete": true,
+        "final": [
+          -25.47499999999826,
+          -96,
+          0
+        ],
+        "peak": 0,
+        "tick": 892
+      },
+      "yardFreight": {
+        "complete": true,
+        "final": [
+          62.50000000000103,
+          -97,
+          0
+        ],
+        "peak": 0,
+        "tick": 545
+      },
+      "freightPort": {
+        "complete": true,
+        "final": [
+          201.99990672325293,
+          -28.487738894559953,
+          0
+        ],
+        "peak": 0,
+        "tick": 1588
+      },
+      "portRefinery": {
+        "complete": true,
+        "final": [
+          208,
+          88.52500000000201,
+          0
+        ],
+        "peak": 0,
+        "tick": 892
+      },
+      "cottage": {
+        "complete": true,
+        "final": [
+          -40,
+          103.52499999999989,
+          0
+        ],
+        "peak": 0,
+        "tick": 158
+      }
+    },
+    "game": {
+      "pursuit": {
+        "ok": true,
+        "stats": {
+          "nexus": {
+            "connected": true,
+            "highest": 4.2,
+            "min": 1.22,
+            "sec": 8.07,
+            "damage": 6.5,
+            "relocations": 0
+          },
+          "wards": {
+            "connected": true,
+            "highest": 8.4,
+            "min": 1.11,
+            "sec": 14.65,
+            "damage": 6.5,
+            "relocations": 0
+          },
+          "roof": {
+            "connected": true,
+            "highest": 12.6,
+            "min": 1.15,
+            "sec": 23.7,
+            "damage": 10,
+            "relocations": 0
+          },
+          "warrens": {
+            "connected": true,
+            "highest": 3.3,
+            "min": 1.29,
+            "sec": 6.77,
+            "damage": 10,
+            "relocations": 0
+          },
+          "bridge": {
+            "connected": true,
+            "highest": 6.6,
+            "min": 1.2,
+            "sec": 18.9,
+            "damage": 10,
+            "relocations": 0
+          }
+        }
+      },
+      "movement": {
+        "ok": true,
+        "walk": 5.040000551698391,
+        "sprint": 7.812000855132524,
+        "duck": 0.9993196221632034,
+        "outside": {
+          "rise": 1.0344444444444447,
+          "drift": 4.668265773943858e-12,
+          "grounded": true
+        },
+        "train": {
+          "rise": 0.07899999761581394,
+          "drift": 0,
+          "grounded": true
+        },
+        "anchor": 32.718802154659436,
+        "phases": [
+          "fly",
+          "reel",
+          "idle"
+        ],
+        "travelled": 35.21488303127658
+      },
+      "supplies": {
+        "ok": true,
+        "sites": 34,
+        "terminals": 11,
+        "failed": [],
+        "streetSlots": 16,
+        "unplaced": []
+      },
+      "arrows": {
+        "ok": true,
+        "results": {
+          "standard": {
+            "ok": true,
+            "fired": 0,
+            "a": 52,
+            "b": 0,
+            "count": 1,
+            "arc": false,
+            "chill": 0,
+            "mark": 0
+          },
+          "blast": {
+            "ok": true,
+            "fired": 2,
+            "a": 193.04120699608512,
+            "b": 106.97853093208369,
+            "count": 1,
+            "arc": false,
+            "chill": 0,
+            "mark": 0
+          },
+          "piercer": {
+            "ok": true,
+            "fired": 3,
+            "a": 65,
+            "b": 65,
+            "count": 1,
+            "arc": false,
+            "chill": 0,
+            "mark": 0
+          },
+          "cryo": {
+            "ok": true,
+            "fired": 4,
+            "a": 26,
+            "b": 0,
+            "count": 1,
+            "arc": false,
+            "chill": 1.7166666666666677,
+            "mark": 0
+          },
+          "splitter": {
+            "ok": true,
+            "fired": 6,
+            "a": 85.80000000000007,
+            "b": 0,
+            "count": 3,
+            "arc": false,
+            "chill": 0,
+            "mark": 0
+          },
+          "shock": {
+            "ok": true,
+            "fired": 7,
+            "a": 41.60000000000002,
+            "b": 18.720000000000027,
+            "count": 1,
+            "arc": true,
+            "chill": 0,
+            "mark": 0
+          },
+          "tracer": {
+            "ok": true,
+            "fired": 8,
+            "a": 31.19999999999999,
+            "b": 0,
+            "count": 1,
+            "arc": false,
+            "chill": 0,
+            "mark": 3.7166666666666677
+          }
+        }
+      },
+      "objectives": {
+        "ok": true,
+        "results": {
+          "uplink": {
+            "ok": true,
+            "walkable": true,
+            "earned": 58,
+            "district": "nexus",
+            "position": [
+              -85.75,
+              71.75
+            ],
+            "progress": 20.000000000000146,
+            "dead": false,
+            "player": [
+              -85.75,
+              0,
+              71.75
+            ]
+          },
+          "drop": {
+            "ok": true,
+            "walkable": true,
+            "earned": 53,
+            "district": "nexus",
+            "position": [
+              -124.75,
+              65.75
+            ],
+            "progress": 4.016666666666658,
+            "dead": false,
+            "player": [
+              -124.75,
+              0,
+              65.75
+            ]
+          },
+          "bounty": {
+            "ok": true,
+            "walkable": true,
+            "earned": 102,
+            "district": "nexus",
+            "position": [
+              -85.74937734924349,
+              113.74912051594934
+            ],
+            "dead": false,
+            "player": [
+              -104,
+              0,
+              96
+            ]
+          },
+          "nest": {
+            "ok": true,
+            "walkable": true,
+            "earned": 68,
+            "district": "nexus",
+            "position": [
+              -126.25,
+              62.75
+            ],
+            "dead": false,
+            "player": [
+              -126.25,
+              0,
+              66.75
+            ]
+          }
+        }
+      },
+      "waves": {
+        "ok": true,
+        "steps": 27204,
+        "seconds": 453.4,
+        "cleared": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "types": [
+          "walker",
+          "runner",
+          "brute",
+          "boss"
+        ],
+        "landed": true,
+        "damage": true,
+        "kills": 110,
+        "peak": 9,
+        "score": 37012,
+        "remainingHP": 100
+      },
+      "minimap": {
+        "ok": true,
+        "markers": 22,
+        "missing": [],
+        "upper": {
+          "nexus": 2392,
+          "warrens": 1286
+        }
+      }
+    },
+    "ui": {
+      "layouts": [
+        {
+          "width": 1920,
+          "height": 1080,
+          "ad": [
+            250.515625,
+            125.25
+          ],
+          "overlap": []
+        },
+        {
+          "width": 1440,
+          "height": 688,
+          "ad": [
+            196.546875,
+            98.265625
+          ],
+          "overlap": []
+        },
+        {
+          "width": 1366,
+          "height": 768,
+          "ad": [
+            178.234375,
+            89.109375
+          ],
+          "overlap": []
+        },
+        {
+          "width": 1280,
+          "height": 720,
+          "ad": [
+            167.015625,
+            83.5
+          ],
+          "overlap": []
+        },
+        {
+          "width": 1024,
+          "height": 640,
+          "ad": [
+            138.3125,
+            69.15625
+          ],
+          "overlap": []
+        },
+        {
+          "width": 960,
+          "height": 540,
+          "ad": [
+            130.1875,
+            65.09375
+          ],
+          "overlap": []
+        },
+        {
+          "width": 800,
+          "height": 600,
+          "ad": [
+            120,
+            60
+          ],
+          "overlap": []
+        },
+        {
+          "width": 375,
+          "height": 750,
+          "ad": [
+            110,
+            55
+          ],
+          "overlap": []
+        }
+      ],
+      "audio": {
+        "wood": {
+          "peak": 0.0564485639333725,
+          "rms": 0.003484286302989788
+        },
+        "metal": {
+          "peak": 0.09168483316898346,
+          "rms": 0.010132697170644304
+        },
+        "asphalt": {
+          "peak": 0.09200514107942581,
+          "rms": 0.0061689620846867846
+        },
+        "concrete": {
+          "peak": 0.11667855083942413,
+          "rms": 0.008966029591865259
+        },
+        "glass": {
+          "peak": 0.11359895765781403,
+          "rms": 0.008222802239075918
+        },
+        "ice": {
+          "peak": 0.11866649985313416,
+          "rms": 0.008668714321802619
+        },
+        "water": {
+          "peak": 0.09638100862503052,
+          "rms": 0.007144857443025368
+        },
+        "head": {
+          "peak": 0.28081828355789185,
+          "rms": 0.020093071953370175
+        },
+        "armor": {
+          "peak": 0.1616118848323822,
+          "rms": 0.014018260768034444
+        },
+        "body": {
+          "peak": 0.19925740361213684,
+          "rms": 0.01800697767170551
+        },
+        "split": {
+          "peak": 0.08424524962902069,
+          "rms": 0.00585545542097871
+        },
+        "pierce": {
+          "peak": 0.04266072064638138,
+          "rms": 0.004012341193320833
+        },
+        "shock": {
+          "peak": 0.1445823758840561,
+          "rms": 0.013324927004544214
+        },
+        "blast": {
+          "peak": 0.827344536781311,
+          "rms": 0.152445556930918
+        },
+        "frost": {
+          "peak": 0.19434396922588348,
+          "rms": 0.022083992509665
+        },
+        "tracer": {
+          "peak": 0.04638417065143585,
+          "rms": 0.006802965799513148
+        },
+        "draw": {
+          "peak": 0.026644941419363022,
+          "rms": 0.006054732866345618
+        },
+        "release": {
+          "peak": 0.775244951248169,
+          "rms": 0.05042611900572742
+        },
+        "health": {
+          "peak": 0.09253236651420593,
+          "rms": 0.011877828713232272
+        },
+        "cache": {
+          "peak": 0.0832907035946846,
+          "rms": 0.012330133038084414
+        },
+        "ammo": {
+          "peak": 0.05468624085187912,
+          "rms": 0.007802196078444272
+        },
+        "special": {
+          "peak": 0.05630069971084595,
+          "rms": 0.00782544552108943
+        },
+        "armory": {
+          "peak": 0.04666268080472946,
+          "rms": 0.00789733790976617
+        },
+        "buy": {
+          "peak": 0.06732177734375,
+          "rms": 0.01145783212052797
+        },
+        "click": {
+          "peak": 0.033109284937381744,
+          "rms": 0.0017314522792195909
+        },
+        "fire": {
+          "peak": 0.023762747645378113,
+          "rms": 0.0029131074715284637
+        },
+        "steam": {
+          "peak": 0.01882348209619522,
+          "rms": 0.003518689381199713
+        },
+        "terminal": {
+          "peak": 0.01890556514263153,
+          "rms": 0.004130969738160504
+        },
+        "muted-amb": {
+          "peak": 0,
+          "rms": 0
+        },
+        "muted-sfx": {
+          "peak": 0,
+          "rms": 0
+        },
+        "muted-master": {
+          "peak": 0,
+          "rms": 0
+        }
+      },
+      "progress": {
+        "purchases": 40,
+        "values": [
+          0.6,
+          42,
+          150,
+          0.3,
+          9,
+          2.5,
+          6
+        ]
+      }
+    },
+    "aurora": {
+      "clear": 13.768878205128205,
+      "frameChange": 0.25608974358974357,
+      "drift": 6.217451923076923,
+      "storm": 2.5125160256410255,
+      "visibility": {
+        "noir": false,
+        "neon": true,
+        "smog": false,
+        "amber": false,
+        "dawn": false,
+        "blackout": false
+      }
+    },
+    "petrochem": {
+      "models": true,
+      "original": [
+        10,
+        176
+      ],
+      "removed": [
+        0,
+        156
+      ],
+      "restored": [
+        10,
+        176
+      ],
+      "paths": {
+        "west": {
+          "connected": true,
+          "nearest": 1.2408264806468694,
+          "peak": 0.09,
+          "jumps": 0,
+          "damage": 6.5,
+          "last": [
+            217.22526958207047,
+            132.71711054237818
+          ]
+        },
+        "north": {
+          "connected": true,
+          "nearest": 1.2434820730407272,
+          "peak": 0.09,
+          "jumps": 0,
+          "damage": 10,
+          "last": [
+            223.312794887134,
+            134.77069047360297
+          ]
+        },
+        "T101": {
+          "connected": true,
+          "nearest": 1.229289357382146,
+          "peak": 11.474,
+          "jumps": 0,
+          "damage": 10,
+          "last": [
+            125.75917876739287,
+            88.16331485767981
+          ]
+        },
+        "T102": {
+          "connected": true,
+          "nearest": 1.3349251023253463,
+          "peak": 11.474,
+          "jumps": 0,
+          "damage": 10,
+          "last": [
+            153.14921512183028,
+            88.2883725688773
+          ]
+        }
+      }
+    },
+    "ads": 17,
+    "errors": []
+  },
+  "webgpu": {
+    "routes": {
+      "control": {
+        "complete": true,
+        "final": [
+          221.55848522278626,
+          122.53340794954977,
+          0
+        ],
+        "peak": 0.09,
+        "tick": 663
+      },
+      "opsLoop": {
+        "complete": true,
+        "final": [
+          209.49774836237947,
+          128.51039937788104,
+          0
+        ],
+        "peak": 0.09,
+        "tick": 747
+      },
+      "haul": {
+        "complete": true,
+        "final": [
+          205.99999930949363,
+          51.51274072763641,
+          0
+        ],
+        "peak": 0,
+        "tick": 2189
+      },
+      "plant": {
+        "complete": true,
+        "final": [
+          154.50003672045247,
+          75.55238527474272,
+          0
+        ],
+        "peak": 0,
+        "tick": 671
+      },
+      "pier": {
+        "complete": true,
+        "final": [
+          212.39492922828376,
+          115.49375750240358,
+          0
+        ],
+        "peak": 0,
+        "tick": 545
+      },
+      "delivery": {
+        "complete": true,
+        "final": [
+          124.69746449062163,
+          117.52626868767075,
+          0
+        ],
+        "peak": 0,
+        "tick": 916
+      },
+      "stair126": {
+        "complete": true,
+        "final": [
+          126.00567831541846,
+          87.48335403965243,
+          11.632
+        ],
+        "peak": 11.632,
+        "tick": 363
+      },
+      "stair153": {
+        "complete": true,
+        "final": [
+          153.00567831541846,
+          87.48335403965243,
+          11.632
+        ],
+        "peak": 11.632,
+        "tick": 363
+      },
+      "station": {
+        "complete": true,
+        "final": [
+          -4.755299437044785,
+          -153.53221078131503,
+          0.44
+        ],
+        "peak": 0.44,
+        "tick": 1655
+      },
+      "overpass": {
+        "complete": true,
+        "final": [
+          -15.25,
+          -188.83999999999997,
+          0.4897222222222226
+        ],
+        "peak": 5.4,
+        "tick": 1037
+      },
+      "warrens": {
+        "complete": true,
+        "final": [
+          -108.83965585607473,
+          6.81736580421932,
+          6.6
+        ],
+        "peak": 6.6,
+        "tick": 978
+      },
+      "market": {
+        "complete": true,
+        "final": [
+          159.50267617536227,
+          2.9920751359591207,
+          0
+        ],
+        "peak": 0,
+        "tick": 1133
+      },
+      "port": {
+        "complete": true,
+        "final": [
+          239.4743978088072,
+          8.947076448387398e-08,
+          0.36
+        ],
+        "peak": 0.36,
+        "tick": 1272
+      },
+      "ship": {
+        "complete": true,
+        "final": [
+          217.53559544629755,
+          -34.00001679964255,
+          0
+        ],
+        "peak": 0.36,
+        "tick": 990
+      },
+      "nexus": {
+        "complete": true,
+        "final": [
+          -55.51274500874263,
+          115.99999912047203,
+          0
+        ],
+        "peak": 0,
+        "tick": 2146
+      },
+      "hospital": {
+        "complete": true,
+        "final": [
+          -110.36307605366444,
+          132.3378092525268,
+          12.600000000000001
+        ],
+        "peak": 12.600000000000001,
+        "tick": 870
+      },
+      "bridge": {
+        "complete": true,
+        "final": [
+          -108.98255213379184,
+          11.482621771475381,
+          6.6
+        ],
+        "peak": 6.6,
+        "tick": 256
+      },
+      "theatre": {
+        "complete": true,
+        "final": [
+          -119.51509849349124,
+          108.98787300846638,
+          4.2
+        ],
+        "peak": 4.2,
+        "tick": 211
+      },
+      "research": {
+        "complete": true,
+        "final": [
+          -103.9977680954331,
+          123.49251844455748,
+          8.4
+        ],
+        "peak": 8.4,
+        "tick": 677
+      },
+      "suburbs": {
+        "complete": true,
+        "final": [
+          3.548276496150907e-19,
+          174.47499999999354,
+          0
+        ],
+        "peak": 0.38,
+        "tick": 998
+      },
+      "metro": {
+        "complete": true,
+        "final": [
+          -90.00303836867806,
+          -68.4961814302499,
+          0
+        ],
+        "peak": 0,
+        "tick": 919
+      },
+      "metroCar": {
+        "complete": true,
+        "final": [
+          -107.53188691355813,
+          -97.74863665075642,
+          0.44
+        ],
+        "peak": 0.44,
+        "tick": 384
+      },
+      "garden": {
+        "complete": true,
+        "final": [
+          2.718369212175e-18,
+          187.49999999999838,
+          0
+        ],
+        "peak": 0,
+        "tick": 305
+      },
+      "freight": {
+        "complete": true,
+        "final": [
+          153.47499999999863,
+          -98,
+          0
+        ],
+        "peak": 0,
+        "tick": 1398
+      },
+      "refinery": {
+        "complete": true,
+        "final": [
+          109.51092439882483,
+          115.94424179375932,
+          0
+        ],
+        "peak": 0,
+        "tick": 815
+      },
+      "spawn": {
+        "complete": true,
+        "final": [
+          0,
+          6.499999998180299,
+          0
+        ],
+        "peak": 0,
+        "tick": 105
+      },
+      "northAvenue": {
+        "complete": true,
+        "final": [
+          0,
+          -64.50000000000092,
+          0
+        ],
+        "peak": 0,
+        "tick": 505
+      },
+      "westAvenue": {
+        "complete": true,
+        "final": [
+          -76.47500000000142,
+          -2.7284368787172733e-17,
+          0
+        ],
+        "peak": 0,
+        "tick": 678
+      },
+      "southAvenue": {
+        "complete": true,
+        "final": [
+          -1.7485565394014842e-17,
+          91.50000000000195,
+          0
+        ],
+        "peak": 0,
+        "tick": 865
+      },
+      "eastAvenue": {
+        "complete": true,
+        "final": [
+          77.52500000000134,
+          -2.447618303685705e-17,
+          0
+        ],
+        "peak": 0,
+        "tick": 652
+      },
+      "metroYard": {
+        "complete": true,
+        "final": [
+          -25.47499999999826,
+          -96,
+          0
+        ],
+        "peak": 0,
+        "tick": 892
+      },
+      "yardFreight": {
+        "complete": true,
+        "final": [
+          62.50000000000103,
+          -97,
+          0
+        ],
+        "peak": 0,
+        "tick": 545
+      },
+      "freightPort": {
+        "complete": true,
+        "final": [
+          201.99990672325293,
+          -28.487738894559953,
+          0
+        ],
+        "peak": 0,
+        "tick": 1588
+      },
+      "portRefinery": {
+        "complete": true,
+        "final": [
+          208,
+          88.52500000000201,
+          0
+        ],
+        "peak": 0,
+        "tick": 892
+      },
+      "cottage": {
+        "complete": true,
+        "final": [
+          -40,
+          103.52499999999989,
+          0
+        ],
+        "peak": 0,
+        "tick": 158
+      }
+    },
+    "game": {
+      "pursuit": {
+        "ok": true,
+        "stats": {
+          "nexus": {
+            "connected": true,
+            "highest": 4.2,
+            "min": 1.27,
+            "sec": 8.92,
+            "damage": 10,
+            "relocations": 0
+          },
+          "wards": {
+            "connected": true,
+            "highest": 8.4,
+            "min": 1.21,
+            "sec": 21.8,
+            "damage": 10,
+            "relocations": 0
+          },
+          "roof": {
+            "connected": true,
+            "highest": 12.6,
+            "min": 1.2,
+            "sec": 28.38,
+            "damage": 6.5,
+            "relocations": 0
+          },
+          "warrens": {
+            "connected": true,
+            "highest": 3.3,
+            "min": 1.25,
+            "sec": 9.8,
+            "damage": 10,
+            "relocations": 0
+          },
+          "bridge": {
+            "connected": true,
+            "highest": 6.6,
+            "min": 1.15,
+            "sec": 17.53,
+            "damage": 10,
+            "relocations": 0
+          }
+        }
+      },
+      "movement": {
+        "ok": true,
+        "walk": 5.040000551698391,
+        "sprint": 7.812000855132524,
+        "duck": 0.9993196221632034,
+        "outside": {
+          "rise": 1.0344444444444447,
+          "drift": 4.668265773943858e-12,
+          "grounded": true
+        },
+        "train": {
+          "rise": 0.07899999761581394,
+          "drift": 0,
+          "grounded": true
+        },
+        "anchor": 32.718802154659436,
+        "phases": [
+          "fly",
+          "reel",
+          "idle"
+        ],
+        "travelled": 35.21488303127658
+      },
+      "supplies": {
+        "ok": true,
+        "sites": 34,
+        "terminals": 11,
+        "failed": [],
+        "streetSlots": 16,
+        "unplaced": []
+      },
+      "arrows": {
+        "ok": true,
+        "results": {
+          "standard": {
+            "ok": true,
+            "fired": 0,
+            "a": 52,
+            "b": 0,
+            "count": 1,
+            "arc": false,
+            "chill": 0,
+            "mark": 0
+          },
+          "blast": {
+            "ok": true,
+            "fired": 2,
+            "a": 193.0406932511686,
+            "b": 106.95270295695434,
+            "count": 1,
+            "arc": false,
+            "chill": 0,
+            "mark": 0
+          },
+          "piercer": {
+            "ok": true,
+            "fired": 3,
+            "a": 65,
+            "b": 65,
+            "count": 1,
+            "arc": false,
+            "chill": 0,
+            "mark": 0
+          },
+          "cryo": {
+            "ok": true,
+            "fired": 4,
+            "a": 26,
+            "b": 0,
+            "count": 1,
+            "arc": false,
+            "chill": 1.7166666666666677,
+            "mark": 0
+          },
+          "splitter": {
+            "ok": true,
+            "fired": 6,
+            "a": 85.80000000000007,
+            "b": 0,
+            "count": 3,
+            "arc": false,
+            "chill": 0,
+            "mark": 0
+          },
+          "shock": {
+            "ok": true,
+            "fired": 7,
+            "a": 41.60000000000002,
+            "b": 18.720000000000027,
+            "count": 1,
+            "arc": true,
+            "chill": 0,
+            "mark": 0
+          },
+          "tracer": {
+            "ok": true,
+            "fired": 8,
+            "a": 31.19999999999999,
+            "b": 0,
+            "count": 1,
+            "arc": false,
+            "chill": 0,
+            "mark": 3.7166666666666677
+          }
+        }
+      },
+      "objectives": {
+        "ok": true,
+        "results": {
+          "uplink": {
+            "ok": true,
+            "walkable": true,
+            "earned": 58,
+            "district": "nexus",
+            "position": [
+              -69.25,
+              91.25
+            ],
+            "progress": 20.000000000000146,
+            "dead": false,
+            "player": [
+              -69.25,
+              0,
+              91.25
+            ]
+          },
+          "drop": {
+            "ok": true,
+            "walkable": true,
+            "earned": 53,
+            "district": "nexus",
+            "position": [
+              -88.75,
+              67.25
+            ],
+            "progress": 4.016666666666658,
+            "dead": false,
+            "player": [
+              -88.75,
+              0,
+              67.25
+            ]
+          },
+          "bounty": {
+            "ok": true,
+            "walkable": true,
+            "earned": 102,
+            "district": "nexus",
+            "position": [
+              -111.24854979228724,
+              133.24834661112806
+            ],
+            "dead": false,
+            "player": [
+              -104,
+              0,
+              96
+            ]
+          },
+          "nest": {
+            "ok": true,
+            "walkable": true,
+            "earned": 68,
+            "district": "nexus",
+            "position": [
+              -79.75,
+              115.25
+            ],
+            "dead": false,
+            "player": [
+              -79.75,
+              0,
+              119.25
+            ]
+          }
+        }
+      },
+      "waves": {
+        "ok": true,
+        "steps": 26544,
+        "seconds": 442.4,
+        "cleared": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "types": [
+          "walker",
+          "runner",
+          "brute",
+          "boss"
+        ],
+        "landed": true,
+        "damage": true,
+        "kills": 101,
+        "peak": 9,
+        "score": 39375,
+        "remainingHP": 100
+      },
+      "minimap": {
+        "ok": true,
+        "markers": 22,
+        "missing": [],
+        "upper": {
+          "nexus": 2392,
+          "warrens": 1286
+        }
+      }
+    },
+    "ui": {
+      "layouts": [
+        {
+          "width": 1920,
+          "height": 1080,
+          "ad": [
+            250.515625,
+            125.25
+          ],
+          "overlap": []
+        },
+        {
+          "width": 1440,
+          "height": 688,
+          "ad": [
+            196.546875,
+            98.265625
+          ],
+          "overlap": []
+        },
+        {
+          "width": 1366,
+          "height": 768,
+          "ad": [
+            178.234375,
+            89.109375
+          ],
+          "overlap": []
+        },
+        {
+          "width": 1280,
+          "height": 720,
+          "ad": [
+            167.015625,
+            83.5
+          ],
+          "overlap": []
+        },
+        {
+          "width": 1024,
+          "height": 640,
+          "ad": [
+            138.3125,
+            69.15625
+          ],
+          "overlap": []
+        },
+        {
+          "width": 960,
+          "height": 540,
+          "ad": [
+            130.1875,
+            65.09375
+          ],
+          "overlap": []
+        },
+        {
+          "width": 800,
+          "height": 600,
+          "ad": [
+            120,
+            60
+          ],
+          "overlap": []
+        },
+        {
+          "width": 375,
+          "height": 750,
+          "ad": [
+            110,
+            55
+          ],
+          "overlap": []
+        }
+      ],
+      "audio": {
+        "wood": {
+          "peak": 0.061773352324962616,
+          "rms": 0.003887557995719984
+        },
+        "metal": {
+          "peak": 0.11104106903076172,
+          "rms": 0.012174370125856997
+        },
+        "asphalt": {
+          "peak": 0.141442209482193,
+          "rms": 0.009053829146845433
+        },
+        "concrete": {
+          "peak": 0.14948152005672455,
+          "rms": 0.008969787177672372
+        },
+        "glass": {
+          "peak": 0.12671883404254913,
+          "rms": 0.009396892710323576
+        },
+        "ice": {
+          "peak": 0.11628392338752747,
+          "rms": 0.008589123438678046
+        },
+        "water": {
+          "peak": 0.10916650295257568,
+          "rms": 0.0072775433574696555
+        },
+        "head": {
+          "peak": 0.2037508338689804,
+          "rms": 0.0182118379291425
+        },
+        "armor": {
+          "peak": 0.18210120499134064,
+          "rms": 0.014747833780206235
+        },
+        "body": {
+          "peak": 0.19828280806541443,
+          "rms": 0.017333693416956092
+        },
+        "split": {
+          "peak": 0.10788146406412125,
+          "rms": 0.006280607236906408
+        },
+        "pierce": {
+          "peak": 0.05420023202896118,
+          "rms": 0.004202603582385349
+        },
+        "shock": {
+          "peak": 0.1684350222349167,
+          "rms": 0.01471419796130818
+        },
+        "blast": {
+          "peak": 0.7746230363845825,
+          "rms": 0.14289295212782924
+        },
+        "frost": {
+          "peak": 0.16848577558994293,
+          "rms": 0.020556419098607906
+        },
+        "tracer": {
+          "peak": 0.043741654604673386,
+          "rms": 0.006378761381890959
+        },
+        "draw": {
+          "peak": 0.029372170567512512,
+          "rms": 0.006094126543018435
+        },
+        "release": {
+          "peak": 0.8431218266487122,
+          "rms": 0.049921375781353236
+        },
+        "health": {
+          "peak": 0.09402928501367569,
+          "rms": 0.011852305351726307
+        },
+        "cache": {
+          "peak": 0.08351995050907135,
+          "rms": 0.012429215354000206
+        },
+        "ammo": {
+          "peak": 0.05480580776929855,
+          "rms": 0.007775750267654088
+        },
+        "special": {
+          "peak": 0.05659189820289612,
+          "rms": 0.00781724184827495
+        },
+        "armory": {
+          "peak": 0.04661004990339279,
+          "rms": 0.007898608840250926
+        },
+        "buy": {
+          "peak": 0.07048959285020828,
+          "rms": 0.011460678545154748
+        },
+        "click": {
+          "peak": 0.031111963093280792,
+          "rms": 0.0017319156521584211
+        },
+        "fire": {
+          "peak": 0.029263202100992203,
+          "rms": 0.003159481943836807
+        },
+        "steam": {
+          "peak": 0.020166032016277313,
+          "rms": 0.003553266542325166
+        },
+        "terminal": {
+          "peak": 0.01890518143773079,
+          "rms": 0.004129144498435265
+        },
+        "muted-amb": {
+          "peak": 0,
+          "rms": 0
+        },
+        "muted-sfx": {
+          "peak": 0,
+          "rms": 0
+        },
+        "muted-master": {
+          "peak": 0,
+          "rms": 0
+        }
+      },
+      "progress": {
+        "purchases": 40,
+        "values": [
+          0.6,
+          42,
+          150,
+          0.3,
+          9,
+          2.5,
+          6
+        ]
+      }
+    },
+    "aurora": {
+      "clear": 13.760160256410256,
+      "frameChange": 0.2582852564102564,
+      "drift": 6.207580128205128,
+      "storm": 2.509503205128205,
+      "visibility": {
+        "noir": false,
+        "neon": true,
+        "smog": false,
+        "amber": false,
+        "dawn": false,
+        "blackout": false
+      }
+    },
+    "petrochem": {
+      "models": true,
+      "original": [
+        10,
+        176
+      ],
+      "removed": [
+        0,
+        156
+      ],
+      "restored": [
+        10,
+        176
+      ],
+      "paths": {
+        "west": {
+          "connected": true,
+          "nearest": 1.2255474221738838,
+          "peak": 0.09,
+          "jumps": 0,
+          "damage": 10,
+          "last": [
+            217.2234716214516,
+            132.73372693414245
+          ]
+        },
+        "north": {
+          "connected": true,
+          "nearest": 1.2630256229876666,
+          "peak": 0.09,
+          "jumps": 0,
+          "damage": 6.5,
+          "last": [
+            223.31897458848917,
+            134.75001459020086
+          ]
+        },
+        "T101": {
+          "connected": true,
+          "nearest": 1.2401074433027692,
+          "peak": 11.474,
+          "jumps": 0,
+          "damage": 6.5,
+          "last": [
+            125.75641812341067,
+            88.17417134198215
+          ]
+        },
+        "T102": {
+          "connected": true,
+          "nearest": 1.2426134973670793,
+          "peak": 11.474,
+          "jumps": 0,
+          "damage": 10,
+          "last": [
+            152.80678808474866,
+            88.18612877026221
+          ]
+        }
+      }
+    },
+    "ads": 17,
+    "errors": []
+  },
+  "title": {
+    "locked": true,
+    "label": "Linking programs · 87 / 99 · 0 s",
+    "sens": 1.05,
+    "ready": false
+  },
+  "lab": [
+    "BOOT Same camera and simulation steps · independent particles",
+    "barrel [[\"webgpu\",0,0,0,0,0,null],[\"webgpu\",0,0,0,0,0,null]]",
+    "flare [[\"webgpu\",0,0,0,0,0,null],[\"webgpu\",0,0,0,0,0,null]]",
+    "explosion [[\"webgpu\",0,0,0,0,0,null],[\"webgpu\",0,0,0,0,0,null]]",
+    "ignition [[\"webgpu\",0,0,0,0,0,null],[\"webgpu\",0,0,0,0,0,null]]",
+    "piercer [[\"webgpu\",1,1,0,0,0,0.4642356322948001],[\"webgpu\",1,1,0,0,0,0.4642393987332101]]",
+    "blast [[\"webgpu\",1,1,0,0,0,null],[\"webgpu\",1,1,0,0,0,null]]",
+    "shock [[\"webgpu\",1,1,4,0,0,null],[\"webgpu\",1,1,4,0,0,null]]",
+    "cryo [[\"webgpu\",1,1,0,0,0,null],[\"webgpu\",1,1,0,0,0,null]]",
+    "splitter [[\"webgpu\",5,1,0,0,0,null],[\"webgpu\",5,1,0,0,0,null]]",
+    "tracer [[\"webgpu\",1,1,0,0,0,null],[\"webgpu\",1,1,0,0,0,null]]",
+    "asphalt [[\"webgpu\",0,1,0,0,0,0.03724133612035101],[\"webgpu\",0,1,0,0,0,0.03724133612035101]]",
+    "metal [[\"webgpu\",0,1,0,0,0,0.5983926950471884],[\"webgpu\",0,1,0,0,0,0.5983926950471884]]",
+    "wood [[\"webgpu\",0,1,0,0,0,1.0267675028850642],[\"webgpu\",0,1,0,0,0,1.0267675028850642]]",
+    "water [[\"webgpu\",0,1,0,0,0,0.033245759762741585],[\"webgpu\",0,1,0,0,0,0.033245759762741585]]",
+    "ice [[\"webgpu\",0,1,0,1,0,null],[\"webgpu\",0,1,0,1,0,null]]",
+    "drops [[\"webgpu\",0,0,0,0,8,null],[\"webgpu\",0,0,0,0,8,null]]",
+    "cache [[\"webgpu\",0,0,0,0,0,null],[\"webgpu\",0,0,0,0,0,null]]",
+    "terminal [[\"webgpu\",0,0,0,0,0,null],[\"webgpu\",0,0,0,0,0,null]]",
+    "viewmodel [[\"webgpu\",0,0,0,0,0,null],[\"webgpu\",0,0,0,0,0,null]]",
+    "sky [[\"webgpu\",0,0,0,0,0,null],[\"webgpu\",0,0,0,0,0,null]]",
+    "DONE 0.017 s 0"
+  ],
+  "wave-before": [
+    287,
+    "playing",
+    1,
+    -8.5,
+    7.8,
+    6,
+    4,
+    2,
+    9
+  ],
+  "wave-after": [
+    287,
+    "playing",
+    1,
+    3.6,
+    8.2,
+    6,
+    5,
+    3,
+    9
+  ],
+  "purchase-Production": {
+    "level": 2,
+    "balance": 430,
+    "screen": "shop"
+  },
+  "purchase-Overcharge": {
+    "level": 2,
+    "balance": 430,
+    "screen": "shop"
+  }
+}
