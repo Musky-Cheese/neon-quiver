@@ -1288,17 +1288,111 @@ function skyMaterialGPU(U) {
     const q = d.xz.div(max(h.add(0.08), 0.02));
     const cl = vn(q.mul(0.9).add(vec2(T.mul(0.01), 0))).mul(vn(q.mul(2.3).sub(vec2(T.mul(0.02), T.mul(0.01))))).toVar();
     cl.assign(smoothstep(0.15, 0.6, cl).mul(smoothstep(0.02, 0.25, h)).mul(smoothstep(0.5, 0.9, h).oneMinus()));
-    // cloud undersides catch the city's glow: warmest low over the horizon, fading up into the dark
+    // Keep luminous clouds near the horizon and leave the upper sky clear
+    // for the ribbons. In a storm they fill in again as the aurora dims.
+    const mode = R(U.uAurora, 'float');
+    If(mode.greaterThan(0), () => {
+      const air = vn(q.mul(5.3).add(vec2(T.mul(.032), 1))).mul(.55)
+        .add(vn(q.mul(12.7).add(vec2(T.mul(.073), .5))).mul(.3))
+        .add(vn(q.mul(31).add(vec2(T.mul(.18), 2))).mul(.15));
+      cl.mulAssign(mix(1, smoothstep(.15, .54, h).oneMinus().mul(air.mul(.78).add(.23)), mode));
+      c.mulAssign(mix(vec3(1), vec3(.48,.68,.89), smoothstep(.1, .55, h).mul(mode)));
+    });
     c.assign(mix(c, R(U.uCloud, 'color').add(glow.mul(smoothstep(0.03, 0.45, h).oneMinus().mul(0.95).add(0.25))), cl.mul(0.75)));
-    const sp = floor(vec2(atan(d.z, d.x).mul(180), h.mul(180)));
-    const st = stepT(0.9975, h21(sp)).mul(smoothstep(0.25, 0.6, h)).mul(cl.oneMinus());
-    c.addAssign(vec3(0.8, 0.85, 1).mul(st).mul(R(U.uStars, 'float')).mul(sin(T.mul(3).add(sp.x)).mul(0.5).add(0.5)));
+    const stars = R(U.uStars, 'float').mul(cl.oneMinus());
+    If(mode.greaterThan(0), () => {
+      // Stereographic star field. The poles and the join at north stay smooth.
+      const st = d.xz.div(max(h,0).add(1)).mul(168).toVar();
+      const cell = floor(st), seed = h21(cell).toVar();
+      const delta = fract(st).sub(vec2(h21(cell.add(14)), h21(cell.sub(7))).mul(.68).add(.16));
+      const r2 = dot(delta,delta).toVar();
+      const sparkle = sin(T.mul(.74).add(seed.mul(175))).mul(.16).add(.84);
+      const light = exp(r2.mul(-238)).add(exp(r2.mul(-47)).mul(.084))
+        .mul(smoothstep(.966,1,seed)).mul(smoothstep(.13,.55,h));
+      c.addAssign(vec3(.57,.71,1).mul(light).mul(stars).mul(sparkle));
+    }).Else(() => {
+      const sp = floor(vec2(atan(d.z, d.x).mul(180), h.mul(180)));
+      const st = stepT(0.9975, h21(sp)).mul(smoothstep(0.25, 0.6, h));
+      c.addAssign(vec3(0.8, 0.85, 1).mul(st).mul(stars).mul(sin(T.mul(3).add(sp.x)).mul(0.5).add(0.5)));
+    });
     const md = normalize(R(U.uDiscDir, 'vec3')), mm = dot(d, md);
     c.addAssign(disc.mul(smoothstep(0.9993, 0.9996, mm)).mul(1.6));
     c.addAssign(disc.mul(0.4).mul(pow(max(mm, 0), 220)).mul(0.8).add(disc.mul(0.08).mul(pow(max(mm, 0), 8))));
     return vec4(c, 1);
   })();
   return m;
+}
+// Two curtains wrap around the horizon. The strip coordinates are angle along
+// the curtain, height above its lower edge, and layer. As the strip doubles
+// back, several folds share a bearing and their light adds up.
+function auroraGPU(U) {
+  const segments = 1536, vertices = [], indices = [];
+  for (let layer = 0; layer < 2; layer++) {
+    for (let i = 0; i <= segments; i++) {
+      const angle = i * TAU / segments, j = vertices.length / 3;
+      vertices.push(angle, -.28, layer, angle, 1.65, layer);
+      if (i < segments) indices.push(j, j+1, j+2, j+1, j+3, j+2);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geo.setIndex(indices);
+  const mat = basicGPU({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+  mat.forceSinglePass = true;
+  mat.vertexNode = Fn(() => {
+    const a = positionLocal.x, y = positionLocal.y, layer = positionLocal.z;
+    const t = NQN.uTime.mul(mix(.8, -.56, layer)).toVar();
+    // Integer spatial harmonics close the loop. The broad folds and the
+    // smaller ripples along their edges travel in opposite directions.
+    const u = a.add(layer.mul(1.83)).toVar();
+    const swell = u.mul(3).add(t.mul(.076)).toVar();
+    const fold = u.mul(7).sub(t.mul(.098)).add(sin(swell).mul(1.28)).add(sin(u.add(t.mul(.04))).mul(2.2)).toVar();
+    const ripple = u.mul(19).add(t.mul(.16)).add(sin(fold).mul(1.24)).toVar();
+    const az = a.add(sin(swell).mul(.135)).add(sin(fold).mul(.111))
+      .add(sin(ripple).mul(.016)).add(sin(t.mul(.046)).mul(.055)).toVar();
+    const radius = float(2.52).add(layer.mul(1.58)).add(sin(u.mul(2).sub(t.mul(.042)).add(.74)).mul(.69))
+      .add(cos(fold).mul(.37)).add(cos(ripple).mul(.071)).add(sin(u.sub(.26).add(t.mul(.063))).mul(.49)).toVar();
+    const foot = float(.99).add(cos(swell).mul(.085)).add(sin(fold).mul(.054)).add(sin(ripple).mul(.016));
+    // Near-parallel rays lean towards a magnetic pole. Only camera rotation
+    // affects the view. Place the light at the sky's depth behind the city.
+    const ray = vec3(sin(az).mul(radius), foot, cos(az).mul(radius)).add(vec3(.18, 1, -.09).mul(y));
+    const clip = cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(ray, 0))).toVar();
+    return vec4(clip.xy, clip.w.mul(.9999998), clip.w);
+  })();
+  mat.outputNode = Fn(() => {
+    const v = varying(positionLocal), layer = v.z, t = NQN.uTime;
+    const a = v.x.add(layer.mul(1.83)).toVar();
+    const u = a.add(t.mul(.005)).add(sin(a.mul(7).sub(t.mul(.13))).mul(.021)).toVar();
+    const p = vec2(sin(u), cos(u)).toVar();
+    // Average filaments that would alias at a tight fold or low resolution.
+    const footprint = fwidth(u).toVar();
+    const rayNoise = (scale, drift) => mix(vn(p.mul(scale).add(drift)), .5, smoothstep(.37, 1.5, footprint.mul(scale)));
+    const soft = vn(p.mul(5).add(vec2(t.mul(.074), 3))).toVar();
+    const tuft = vn(p.mul(17).add(vec2(t.mul(.052), 5))).toVar();
+    const grain = rayNoise(63, vec2(0, t.mul(-.204))).toVar();
+    const fine = rayNoise(258, vec2(t.mul(.19), 2)).toVar();
+    const y = v.y.add(grain.sub(.5).mul(.018)).add(tuft.sub(.5).mul(.049)).toVar();
+    const rayLength = soft.mul(.7).add(grain.mul(.38)).add(tuft.mul(.55)).add(.3);
+    const height = max(y, 0).div(rayLength).toVar();
+    const streak = grain.mul(.43).add(fine.mul(.68)).add(.18);
+    const veil = smoothstep(-.046, .065, y).mul(exp(height.mul(-3.27)))
+      .mul(smoothstep(1, 1.64, y).oneMinus()).mul(streak);
+    const hem = exp(y.mul(y).mul(-235)).mul(grain.mul(.27).add(.47));
+    const halo = exp(y.mul(y).mul(-32)).mul(.24).mul(smoothstep(-.28, -.14, y));
+    const activity = smoothstep(.155, .79, soft).mul(.88).add(.095)
+      .mul(sin(a.mul(4).add(t.mul(.12))).mul(.21).add(.79)).mul(tuft.mul(.67).add(.57));
+    const green = mix(vec3(.04, .19, .38), vec3(.07, .59, .345), soft);
+    const edge = mix(green, vec3(.26, .077, .51), layer);
+    const colour = mix(edge, vec3(.125, .095, .52), smoothstep(.018, .23, height))
+      .add(vec3(.46, .015, .014).mul(smoothstep(.16, .52, height)));
+    const light = colour.mul(veil).add(edge.mul(hem)).add(vec3(.12, .18, .32).mul(halo));
+    const brightness = reference('value', 'float', U.uAurora).mul(mix(1, .74, layer));
+    return vec4(light.mul(activity).mul(brightness), 1);
+  })();
+  const mesh = new THREE.Mesh(geo, mat);
+  // Behind the glass, weather and other transparent objects.
+  mesh.name = 'aurora'; mesh.frustumCulled = false; mesh.renderOrder = -1;
+  return mesh;
 }
 /* ---------------- light cones under the lamps (additive, order-free) ---------------- */
 function coneMaterialGPU(U) {
@@ -3580,6 +3674,7 @@ const THEMES = {
   },
   neon: {
     name: 'Full Neon',
+    aurora: 1,
     fog: [0.078, 0.042, 0.108], fogDen: 0.0085,
     zen: [0.012, 0.008, 0.03], mid: [0.09, 0.025, 0.12], glow: [0.35, 0.08, 0.25], cloud: [0.16, 0.05, 0.2], stars: 1, disc: [0.75, 0.9, 1.0], discDir: [-0.55, 0.42, -0.72],
     ambLo: [0.03, 0.02, 0.05], ambHi: [0.06, 0.07, 0.14], sun: [0.1, 0.12, 0.22], sunDir: [-0.35, 0.75, 0.25], rim: [0.3, 0.16, 0.42],
@@ -15187,13 +15282,15 @@ function flushList(list, vm) {
 
 /* ---------------- sky dome ---------------- */
 const SKY_U = { uZen: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uCloud: { value: new THREE.Color() }, uDiscCol: { value: new THREE.Color() }, uDiscDir: { value: new THREE.Vector3() }, uStars: { value: 1 } };
+SKY_U.uAurora = { value: 0 };
 const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(1000, 48, 24),
   skyMaterialGPU(SKY_U)
 );
 // drawn after every other opaque surface, at the far plane (gpu.js skyMaterialGPU): only the pixels the city leaves open run the
 // sky shader, where before the whole screen did and was then painted over
 skyMesh.frustumCulled = false; skyMesh.renderOrder = 1000; skyMesh.matrixAutoUpdate = true;
-scene.add(skyMesh);
+const auroraMesh = auroraGPU(SKY_U);
+scene.add(skyMesh, auroraMesh);
 
 /* ---------------- signs + decals (textured quads) ---------------- */
 const PLANE = new THREE.PlaneGeometry(1, 1);
@@ -16392,6 +16489,8 @@ function render3(time, W, H, fov, cam) {
   applyThemeUniforms(); colourStreetAir(cam[0], cam[2], THEME); NQU.uTime.value = time;
   const T = THEME;
   SKY_U.uZen.value.setRGB(...T.zen); SKY_U.uMid.value.setRGB(...T.mid); SKY_U.uGlow.value.setRGB(...T.glow); SKY_U.uCloud.value.setRGB(...T.cloud); SKY_U.uDiscCol.value.setRGB(...T.disc); SKY_U.uDiscDir.value.set(...T.discDir); SKY_U.uStars.value = T.stars;
+  SKY_U.uAurora.value = (T.aurora || 0) * (1 - 0.68 * WX.storm - 0.16 * WX.precip);
+  auroraMesh.visible = SKY_U.uAurora.value > 0;
   syncSigns(time, T);
   // weather (weather.js) on top of the Look: how much falls, rain or snow, wind, how wet or white the streets are, lightning
   const rk = wxRainK(), sk = wxSnowK(), wetK = T.rain > 0.2 ? 1 : 0.5;
@@ -17326,6 +17425,7 @@ const GAME = {
     // Local review links use normal Play, input and wave timing.
     if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
       const visit = new URLSearchParams(location.search).get('visit');
+      if (visit === 'aurora') Object.assign(PLAYER, { x: 2, z: 132, yaw: 3.28, pitch: .239 });
       if (visit === 'petrochem') Object.assign(PLAYER, { x: 204, z: 123, yaw: -2.14, pitch: .15 });
       if (visit === 'grove') Object.assign(PLAYER, { x: 54, z: 161.3, yaw: -1.63, pitch: .05 });
     }

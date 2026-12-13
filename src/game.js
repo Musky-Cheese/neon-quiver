@@ -456,6 +456,7 @@ const GAME = {
     // Local review links use normal Play, input and wave timing.
     if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
       const visit = new URLSearchParams(location.search).get('visit');
+      if (visit === 'aurora') Object.assign(PLAYER, { x: 2, z: 132, yaw: 3.28, pitch: .239 });
       if (visit === 'petrochem') Object.assign(PLAYER, { x: 204, z: 123, yaw: -2.14, pitch: .15 });
       if (visit === 'grove') Object.assign(PLAYER, { x: 54, z: 161.3, yaw: -1.63, pitch: .05 });
     }

@@ -64,13 +64,15 @@ function flushList(list, vm) {
 
 /* ---------------- sky dome ---------------- */
 const SKY_U = { uZen: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uCloud: { value: new THREE.Color() }, uDiscCol: { value: new THREE.Color() }, uDiscDir: { value: new THREE.Vector3() }, uStars: { value: 1 } };
+SKY_U.uAurora = { value: 0 };
 const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(1000, 48, 24),
   skyMaterialGPU(SKY_U)
 );
 // drawn after every other opaque surface, at the far plane (gpu.js skyMaterialGPU): only the pixels the city leaves open run the
 // sky shader, where before the whole screen did and was then painted over
 skyMesh.frustumCulled = false; skyMesh.renderOrder = 1000; skyMesh.matrixAutoUpdate = true;
-scene.add(skyMesh);
+const auroraMesh = auroraGPU(SKY_U);
+scene.add(skyMesh, auroraMesh);
 
 /* ---------------- signs + decals (textured quads) ---------------- */
 const PLANE = new THREE.PlaneGeometry(1, 1);
@@ -1269,6 +1271,8 @@ function render3(time, W, H, fov, cam) {
   applyThemeUniforms(); colourStreetAir(cam[0], cam[2], THEME); NQU.uTime.value = time;
   const T = THEME;
   SKY_U.uZen.value.setRGB(...T.zen); SKY_U.uMid.value.setRGB(...T.mid); SKY_U.uGlow.value.setRGB(...T.glow); SKY_U.uCloud.value.setRGB(...T.cloud); SKY_U.uDiscCol.value.setRGB(...T.disc); SKY_U.uDiscDir.value.set(...T.discDir); SKY_U.uStars.value = T.stars;
+  SKY_U.uAurora.value = (T.aurora || 0) * (1 - 0.68 * WX.storm - 0.16 * WX.precip);
+  auroraMesh.visible = SKY_U.uAurora.value > 0;
   syncSigns(time, T);
   // weather (weather.js) on top of the Look: how much falls, rain or snow, wind, how wet or white the streets are, lightning
   const rk = wxRainK(), sk = wxSnowK(), wetK = T.rain > 0.2 ? 1 : 0.5;

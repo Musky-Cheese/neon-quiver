@@ -14,6 +14,10 @@ Run `python tools/review.py` from the root of the checked-out branch, then open 
 | Refinery | Take the east access road from the suburbs or cross the south gate from the port. |
 | Nexus Biomedical Complex | Travel south from the Warrens or west from the suburbs. Walk through admissions, follow either stairwell through surgery and quarantine and climb the rear flight for the helipad. |
 
+### Full Neon sky
+
+Open [Sakura Gardens at night](http://127.0.0.1:59827/?look=neon&visit=aurora) on the local preview and press Play. Watch the line of light above the gate for a few seconds. The two curtains drift independently and fade as storm clouds build. The [aurora check](test/rebirth-aurora.cjs) measures the motion and checks that the other five looks keep their own skies.
+
 ### Petrochem 7 and the creek
 
 On the local preview, open [Petrochem 7](http://127.0.0.1:59827/?look=neon&visit=petrochem) or [the creek](http://127.0.0.1:59827/?look=neon&visit=grove) and press Play. The preview links change the starting position on loopback only. A normal game still starts in the plaza.
