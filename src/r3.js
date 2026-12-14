@@ -591,10 +591,14 @@ function blossomAtlas() {
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.generateMipmaps = true;
   tex.minFilter = THREE.LinearMipmapLinearFilter; return tex;
 }
+function canopyMaterial(atlas) {
+  const mat = nqMaterial('static'); mat.map = atlas; gpuCutout(mat, 0.42); mat.alphaToCoverage = true; mat.side = THREE.DoubleSide;
+  mat.defines.NQ_CARDS = 1; mat.needsUpdate = true;
+  return mat;
+}
 function buildBlossoms() {
   const B = WORLD.blossoms, N = B.length / 12; if (!N) return;
-  const mat = nqMaterial('static'); mat.map = blossomAtlas(); gpuCutout(mat, 0.42); mat.alphaToCoverage = true; mat.side = THREE.DoubleSide;
-  mat.defines.NQ_CARDS = 1; mat.needsUpdate = true;
+  const mat = canopyMaterial(blossomAtlas());
   const cells = new Map(), CELL = 64;
   for (let i = 0; i < N; i++) { const k = Math.floor(B[i * 12] / CELL) + ',' + Math.floor(B[i * 12 + 2] / CELL); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i); }
   const t = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3(), up = new THREE.Vector3();
@@ -749,7 +753,7 @@ async function loadMeshyCars() {
    (models/tree.glb from tools/meshy_tree.py: colour and normal maps, COLOR_0.r marking the leaves) in one BatchedMesh,
    culled tree by tree, each a shade lighter or darker. */
 async function loadMeshyTrees() {
-  const spots = WORLD.treeSpots || []; if (!spots.length) return;
+  const spots = (WORLD.treeSpots || []).filter(s => !s.lakeMaple); if (!spots.length) return;
   try {
     const gltf = await new GLBLoader().loadAsync('models/tree.glb?v=' + (typeof TREE_VER === 'string' ? TREE_VER : '0'));
     let srcMesh = null; gltf.scene.traverse(o => { if (!srcMesh && o.isMesh) srcMesh = o; });
@@ -869,6 +873,7 @@ function buildWorld3() {
   installSakuraWater();
   buildCommerceBatches();
   buildBlossoms();
+  buildLakeFoliage();
   if (window.DBG_OCC) console.log('world chunks ms', (performance.now() - t0).toFixed(0));
   buildSigns(); buildDecalPool(); buildLights(); buildNeonLights(); buildVolumes(); buildOcclusion(); buildGlass();
   updateWorldStreaming([PLAYER.x, PLAYER.y, PLAYER.z], true);
@@ -1246,6 +1251,11 @@ function warmShaders() {
   const wz = typeof MZ !== 'undefined' && Object.keys(MZ).length ? { type: 'walker', seed: 0.5, warm: true } : null;
   if (wz) { makeRig(wz); wz.rig.mesh.position.set(0, -60, 0); wz.rig.mesh.frustumCulled = false; wz.rig.mesh.updateMatrixWorld(true); }
   const batches = WORLD_MESHES.filter(m => m.isBatchedMesh || m.layers.isEnabled(8));
+  // Warm the masked Ultra normals pass even when the lake is out of view.
+  if (GPOST.pre) {
+    const ridge = WORLD_MESHES.find(m => m.name === 'forest-needles');
+    if (ridge) batches.push(ridge);
+  }
   const visibility = batches.map(b => b.visible);
   for (const b of batches) { b.visible = true; b.frustumCulled = false; b.perObjectFrustumCulled = false; }   // the trees stand far from the title camera: draw them once so their program exists before the suburbs come into view
   const prev = renderer.getRenderTarget();

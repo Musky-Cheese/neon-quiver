@@ -298,45 +298,20 @@ function buildSakuraLake(C) {
     solid(cx-1.155,cx+1.155,.265,.699,299.96,300.48);
   }
 
-  // Foreground maritime pines lean over the water. Alternating pads leave
-  // gaps for the lake and sky to show through from either direction.
-  function pine(x,z,s,heading) {
-    const R = mulberry(Math.round(x*211+z*361)), bark = [.09,.059,.049];
-    const dx = Math.cos(heading), dz = Math.sin(heading);
-    const point = (a,b,h) => [x+s*(dx*a-dz*b), h*s, z+s*(dz*a+dx*b)];
-    const trunk = [point(0,0,-.1),point(.05,0,.81),point(.44,.13,1.77),point(.94,.06,2.73),
-      point(1.29,.17,3.31),point(1.13,.23,4.08),point(1.68,.17,4.94),point(2.06,.19,5.73)];
-    g.tube(trunk,[.44,.32,.296,.248,.214,.183,.128,.073].map(d=>d*s),bark,0,12,8);
-    WORLD.circles.push({x,z,r:.39*s,h:4*s,surface:'wood'});
-    for (let k=0;k<5;k++) {
-      const a = TAU*(k+.35*R())/5, u=Math.cos(a), v=Math.sin(a);
-      g.tube([trunk[1],point(u*.52,v*.52,.14),point(u*1.18,v*1.18,-.035)],
-        [.17*s,.11*s,.035*s],bark,0,12,5,false);
-    }
-    for (let k=0;k<9;k++) {
-      const a = k*2.4+heading+.6*R(), side = Math.cos(a), forward = Math.sin(a);
-      const L = s*(2.94-.17*k)*(.8+.51*R()), stem = trunk[3+Math.floor(k/2)];
-      const crotch = [stem[0]+side*L*.55,stem[1]+s*.38,stem[2]+forward*L*.55];
-      const top = [stem[0]+side*L,stem[1]+s*(.39+.71*R()),stem[2]+forward*L];
-      g.tube([stem,crotch,top],[.14*s,.093*s,.052*s],bark,0,12,6);
-      for (let j=-1;j<=1;j++) {
-        const ox = top[0]+s*(side*R()*.35-forward*j*.68);
-        const oz = top[2]+s*(forward*R()*.35+side*j*.68);
-        const h = top[1]+s*(R()*.51+.06), width = s*(.65+.63*R());
-        if (j) g.tube([crotch,[ox,h,oz]],[.068*s,.028*s],bark,0,12,4,false);
-        g.blob(pT(PM.a,ox,h,oz,R()*TAU),width,width*(.41+R()*.29),width*.87,.36,R()*97,
-          tint([.044,.137,.076],.78+R()*.57),0,14,8,5);
-      }
-    }
-  }
+  // Lean the shoreline pines out over the water.
   for (const t of [[-19.68,236.79,1.14,1.07],[25,236.7,1.06,1.93],[44.6,256.1,1.41,2.88],
-      [36,291.64,1.22,3.66],[-9.9,298.9,1.38,-1.09],[-40.7,284,1.02,-.39],[-41.7,248.1,1.16,.61]]) pine(...t);
+      [36,291.64,1.22,3.66],[-9.9,298.9,1.38,-1.09],[-40.7,284,1.02,-.39],[-41.7,248.1,1.16,.61]]) lakePine(g,...t);
   // Let the garden's existing cherries thin out into a cooler mix of woods.
   for (const [x,z,s] of [[-10.2,229,1.21],[9.2,230.1,1.19],[-34,236.1,1.32],[34,235,1.35],
       [-3,309.6,1.42],[27,309.9,1.49]]) propSakura(g,mulberry(Math.round(z*147+x)),x,z,s,false,null,1,true);
   for (const [x,z,s] of [[-25.6,230.5,2.04],[22,229.6,2.25],[-37,231,1.91],[44,242.6,1.85],
       [-51,247,2.12],[-45.4,272.2,1.76],[39,298.7,1.87],[-31,306.6,2.19],
-      [23.5,303.3,1.86],[-22.6,301.51,1.52],[52.5,261.9,2.47],[-50.7,287.4,2.09]]) propTreeSpot(x,z,s,true);
+      [23.5,303.3,1.86],[-22.6,301.51,1.52],[52.5,261.9,2.47],[-50.7,287.4,2.09]]) {
+    // Keep the ground litter and trunk collider registered with the city.
+    const spot = propTreeSpot(x,z,s,true);
+    spot.lakeMaple = true;
+    lakeMaple(g,spot);
+  }
 
   // The occasional stone lantern marks turns rather than spacing a row of
   // identical points along the loop. Their light gives the nearby gravel form.
@@ -384,34 +359,12 @@ function buildSakuraLake(C) {
   ridge(-108,-60,225,315);
   ridge(60,108,225,315);
 
-  // The background forests use ragged radial sprays and clustered trunks
-  // in the existing non-shadow-casting forest chunks. No per-tree draws.
   function sugi(x,z,h,near) {
-    const y = hill(x,z), a = R()*TAU, w = r(.134,.247)*h;
-    const tipX = x+r(-.08,.08)*h, tipZ = z+r(-.065,.065)*h;
-    const col = tint(R()<.62 ? [.031,.084,.079] : [.042,.087,.053],r(.48,1.13));
-    const trunk = .021*h;
-    f.cyl(M4.align(PM.a,x,y-1.82,z,tipX,y+h*.91,tipZ,trunk*2,trunk*2),tint(cedar,.59),0,12,near?7:4,.162,.59,false);
-    if (near) WORLD.circles.push({x,z,r:trunk,h:h*.72,surface:'wood'});
-    const count = near ? 11 : 7;
-    const layers = near ? 5 : 3, skirt = r(.19,.48);
-    const crown = pHash(x,z,73) < .38;
-    for (let k=0;k<layers;k++) {
-      const tier = k/layers, lift = lerp(skirt,.93,tier), b = f.n;
-      const cx = lerp(x,tipX,lift), cz = lerp(z,tipZ,lift);
-      const level = y+h*lift, reach = w*(crown ? .91+.166*Math.sin(tier*4) : 1-.73*tier);
-      f._vert(null,cx,level+(1-lift)*h*.13,cz,0,-1,0,tint(col,.36),0,14);
-      f._vert(null,lerp(cx,tipX,.48),Math.min(y+h,level+h*r(.246,.39)),lerp(cz,tipZ,.48),
-        0,1,0,tint(col,1.14),0,14);
-      for (let j=0;j<count;j++) {
-        const theta = a + k*2.16 + j*TAU/count;
-        const dx = Math.cos(theta), dz = Math.sin(theta), span=reach*r(.45,1.4);
-        const n = norm3([dx,.56,dz]);
-        f._vert(null,cx+span*dx,level+h*r(-.119,.13),cz+span*dz,...n,tint(col,r(.46,1)),0,14);
-        const u = b+j+2, v = b+(j+1)%count+2;
-        f.i.push(b,u,v,b+1,v,u);
-      }
-    }
+    // Keep the lake layout seed stable. Each original crown sampled seven
+    // traits and one phase plus three samples per branch at each tier.
+    const samples = 7 + (near ? 5*(1+3*11) : 3*(1+3*7));
+    for (let i=0;i<samples;i++) R();
+    lakeCedar(f,x,hill(x,z),z,h,near);
   }
   for (let z=229;z<315;z+=4.8) for (const s of [-1,1]) {
     const x = s*r(55.8,59.52), v = z+r(-1.62,1.62);
