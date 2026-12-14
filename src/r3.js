@@ -438,7 +438,7 @@ function weldVerts(geo) {
   }
   return canon;
 }
-function spatialChunks(geo, size = WORLD_CHUNK_SIZE) {
+function spatialChunks(geo, size = WORLD_CHUNK_SIZE, occluders = false) {
   if (!geo || !geo.index || !geo.attributes.position) return geo ? [geo] : [];
   for (const k in geo.attributes) { const a = geo.attributes[k].array; if (a.BYTES_PER_ELEMENT !== 4) throw new Error('spatialChunks: 32-bit attributes only'); }
   const pos = geo.attributes.position, src = geo.index.array, buckets = new Map();
@@ -450,6 +450,11 @@ function spatialChunks(geo, size = WORLD_CHUNK_SIZE) {
     const key = (Math.floor(cx / size) << 16) | (Math.floor(cz / size) & 65535);
     let out = buckets.get(key); if (!out) { out = []; buckets.set(key, out); }
     out.push(a, b, c);
+    // occlusion.js: a Geo.quad is (a, b, c)(a, c, d); its second triangle may land in the neighbouring chunk
+    if (occluders && i + 5 < src.length && src[i + 3] === a && src[i + 4] === c) {
+      const d = src[i + 5], dx = (pos.getX(a) + pos.getX(c) + pos.getX(d)) / 3, dz = (pos.getZ(a) + pos.getZ(c) + pos.getZ(d)) / 3;
+      occCollect(pos, geo.attributes.nqm, a, b, c, d, key, (Math.floor(dx / size) << 16) | (Math.floor(dz / size) & 65535), geo);
+    }
   }
   const canon = weldVerts(geo), P = new Uint32Array(pos.array.buffer, pos.array.byteOffset, pos.array.length);
   const same = (a, b) => P[a * 3] === P[b * 3] && P[a * 3 + 1] === P[b * 3 + 1] && P[a * 3 + 2] === P[b * 3 + 2];
@@ -527,6 +532,12 @@ const _cullBoxW = new THREE.Box3();
 {
   const F = THREE.Frustum.prototype, sphereTest = F.intersectsObject;
   F.intersectsObject = function (object) {
+    // a registered static chunk (fastdraw.js) sits at the identity: its sphere and box are already in world space, and
+    // transforming them by the identity returns the same numbers, so test them as they are
+    if (object.userData.nqFast !== undefined) {
+      const g = object.geometry, c = g.userData.cullBox;
+      if (g.boundingSphere !== null && c) return this.intersectsSphere(g.boundingSphere) && this.intersectsBox(c) && !(this.nqMain === true && OCC.on && occHidden(object, c));
+    }
     if (!sphereTest.call(this, object)) return false;
     const b = object.geometry && object.geometry.userData.cullBox;
     return !b || this.intersectsBox(_cullBoxW.copy(b).applyMatrix4(object.matrixWorld));
@@ -541,15 +552,19 @@ function addWorldChunks(geo, castShadow, receiveShadow, name) {
   // WORLD_FAR_CHUNK: the far skyline's cell size. At 168 m it is 90 fewer draw calls a frame, but the triangles then
   // reach the depth test in a different order, and where skyline faces overlap that moves a few distant pixels (0.03% of
   // the Sakura Gardens view). So it stays at the common size unless asked for: docs/horde-cost.md has the numbers.
-  const chunks = spatialChunks(geo, name === 'props' ? 36 : name === 'far' ? WORLD_FAR_CHUNK : WORLD_CHUNK_SIZE);
+  const occ = OCC.on && MAT.static.side === THREE.FrontSide && !MAT.static.transparent;
+  const chunks = spatialChunks(geo, name === 'props' ? 36 : name === 'far' ? WORLD_FAR_CHUNK : WORLD_CHUNK_SIZE, occ);
+  const byKey = occ ? new Map() : null;
   // the chunks own compact copies of everything now: keep only the source's index (triangle counts for tests)
   for (const k of Object.keys(geo.attributes)) geo.deleteAttribute(k);
   for (let i = 0; i < chunks.length; i++) {
     const mesh = new THREE.Mesh(chunks[i], MAT.static);
     mesh.name = name + '-' + i; mesh.castShadow = castShadow; mesh.receiveShadow = receiveShadow;
     mesh.userData.streamRadius = streamRadius;
-    mesh.matrixAutoUpdate = false; mesh.frustumCulled = true; scene.add(mesh); WORLD_MESHES.push(mesh);
+    mesh.matrixAutoUpdate = false; mesh.frustumCulled = true; scene.add(mesh); WORLD_MESHES.push(mesh); fastDrawRegister(mesh);
+    if (occ) byKey.set((chunks[i].userData.chunkX << 16) | (chunks[i].userData.chunkZ & 65535), mesh);
   }
+  if (occ) occResolve(byKey, geo);
 }
 
 /* ---------------- sakura flower cards ----------------
@@ -623,7 +638,7 @@ function buildBlossoms() {
     geo.setIndex(new THREE.BufferAttribute(I, 1)); geo.computeBoundingBox(); geo.computeBoundingSphere();
     const mesh = new THREE.Mesh(geo, mat); mesh.name = 'blossoms'; mesh.castShadow = true; mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = false; mesh.frustumCulled = true; mesh.userData.streamRadius = 300;
-    scene.add(mesh); WORLD_MESHES.push(mesh);
+    scene.add(mesh); WORLD_MESHES.push(mesh); fastDrawRegister(mesh);
   }
 }
 
@@ -882,7 +897,7 @@ function buildGlass() {
   const chunks = spatialChunks(gg.build());
   for (let i = 0; i < chunks.length; i++) {
     const m = new THREE.Mesh(chunks[i], mat); m.name = 'glass-' + i; m.matrixAutoUpdate = false; m.renderOrder = 3; m.frustumCulled = true; m.userData.streamRadius = 185;
-    scene.add(m); WORLD_MESHES.push(m);
+    scene.add(m); WORLD_MESHES.push(m); fastDrawRegister(m);
   }
 }
 
@@ -1323,6 +1338,7 @@ function render3(time, W, H, fov, cam) {
   VOL_U.uLamp.value.setRGB(T.lamp[0], T.lamp[1], T.lamp[2]); VOL_U.uVolK.value = 0.35 + T.rain * (0.3 + rk + sk * 0.8);
   if (WX.flash > 0) { const f = WX.flash * (0.6 + 0.4 * Math.random()); SKY_U.uCloud.value.setRGB(T.cloud[0] + f * 0.6, T.cloud[1] + f * 0.62, T.cloud[2] + f * 0.75); SKY_U.uMid.value.setRGB(T.mid[0] + f * 0.25, T.mid[1] + f * 0.26, T.mid[2] + f * 0.32); }
   updateLights3(cam);
+  if (OCC.on) occBegin(camera, H);
   // dynamic geometry
   flushList(WORLD_ITEMS, false); flushList(VM_ITEMS, true);
   const count = fxCombustion(time, cam, fov, W/H);

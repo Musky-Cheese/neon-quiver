@@ -468,6 +468,287 @@ async function loadModels() {
   return true;
 }
 
+/* ============================================================
+   Draw submission: static world chunks skip three.js's per-object refresh when nothing they read has changed
+
+   Every draw goes through Renderer._renderObjectDirect, and because the game's materials are node materials three gives
+   every object a FULL refresh in every pass, every frame: about 110 node updates and 40 binding checks per chunk, for a
+   chunk that never moves and whose uniforms are the same as its neighbour's. This file keeps that path for one chunk of
+   each family per render call (the leader) and lets the others (the followers) go straight to the draw call while the
+   leader shows that nothing they depend on has changed.
+
+   What is the same, by construction: the render list, its order, every draw call and its arguments, every pipeline, every
+   bind group's contents. What is skipped: work whose result is already in place.
+
+   A family is the set of registered meshes that share a node builder state (one compiled program), a material, a render
+   context, a lights node and a pass id. Its members differ only in geometry: registered meshes are plain Meshes whose
+   world matrix is the identity and never changes. So after a full refresh, a member's own uniform buffer and its own
+   texture, sampler and storage bindings hold what the leader's hold. Each render call the leader's are read back after
+   its refresh (the signature: the buffer's bits, and for each texture, sampler and storage buffer the object and its GPU
+   handle). A follower skips its refresh only when:
+     - a leader has already had its full refresh in this render call (so every per-render node, shared uniform buffer,
+       shadow map and texture upload has run, exactly when it ran before),
+     - the signature has not changed since the follower's own last full refresh,
+     - the follower's render object is the one three would still hand back (same material version, same dynamic cache
+       key, same geometry and clipping context, not disposed),
+     - its shared bindings are the very objects the leader's are.
+   Anything else falls through to three's own path, which is also what ?fastdraw=0 does for every draw.
+   Families whose program has per-object before/after nodes (velocity for temporal AA, say) are never fast.
+   ============================================================ */
+const FASTDRAW = { on: true, serial: 0, cur: 0, fast: 0, full: 0, lead: 0, bump: 0, groups: 0, installed: false, why: null };
+try { if (new URLSearchParams(location.search).get('fastdraw') === '0') FASTDRAW.on = false; } catch (e) { }
+/* The same meshes keep a second copy of their vertices and indices in JavaScript after the upload (about 180 MB across
+   the city) that nothing reads again: the game reads chunk geometry only while it builds it, three.js only re-reads an
+   attribute whose version moves, and a lost device ends in a page reload. Once three has uploaded an attribute marked
+   here, its array is swapped for an empty one of the same type, which is all three still asks of it (the element type,
+   for vertex formats and the index format). Counts, bounds and draw ranges are stored on their own. ?keepgeo=1 keeps
+   the copies. */
+const GEOFREE = { on: true, bytes: 0, n: 0 };
+try { if (new URLSearchParams(location.search).get('keepgeo') === '1') GEOFREE.on = false; } catch (e) { }
+// a static world mesh: its matrix is the identity for good, its geometry and material are never swapped
+function fastDrawRegister(mesh) {
+  if (!mesh.isMesh || mesh.isBatchedMesh || mesh.isInstancedMesh || mesh.isSkinnedMesh || mesh.morphTargetInfluences) return;
+  mesh.updateMatrixWorld(true);
+  const e = mesh.matrixWorld.elements;
+  for (let i = 0; i < 16; i++) if (e[i] !== (i % 5 === 0 ? 1 : 0)) return;
+  if (mesh.matrixAutoUpdate || mesh.parent !== scene) return;
+  mesh.userData.nqFast = [];
+  const g = mesh.geometry;
+  if (GEOFREE.on && g.boundingSphere !== null && g.boundingBox !== null && !g.isInstancedBufferGeometry && Object.keys(g.morphAttributes).length === 0)
+    for (const a of [g.index, ...Object.values(g.attributes)]) if (a && a.isBufferAttribute && !a.isInterleavedBufferAttribute && !a.isInstancedBufferAttribute && a.usage === THREE.StaticDrawUsage) a.nqFree = true;
+}
+function installFastDraw() {
+  if (FASTDRAW.installed) return; FASTDRAW.installed = true;
+  const R = renderer, direct = R._renderObjectDirect, renderScene = R._renderScene, B = R.backend;
+  // three records an attribute's size right after its backend has created the GPU buffer: the copy can go at that point
+  for (const k of ['createAttribute', 'createIndexAttribute']) {
+    const made = R.info && R.info[k]; if (typeof made !== 'function') continue;
+    R.info[k] = function (attribute) {
+      made.call(this, attribute);
+      if (attribute.nqFree === true && attribute.array && attribute.array.length) { attribute.nqFree = false; GEOFREE.bytes += attribute.array.byteLength; GEOFREE.n++; attribute.array = new attribute.array.constructor(0); }
+    };
+  }
+  if (typeof direct !== 'function' || typeof renderScene !== 'function' || !R._objects || !R._pipelines) { FASTDRAW.on = false; return; }   // a different three.js: leave everything to it
+  // one serial per render call, nested calls (shadow maps drawn from inside a pass) included; never reused
+  R._renderScene = function (scene_, camera_, useFrameBufferTarget) {
+    const prev = FASTDRAW.cur; FASTDRAW.cur = ++FASTDRAW.serial;
+    try { return renderScene.call(this, scene_, camera_, useFrameBufferTarget); } finally { FASTDRAW.cur = prev; }
+  };
+  // ?fastdraw=why style debugging: set NQ.FASTDRAW.why = {} and it fills with what changed, per family
+  const why = (G, b, what) => { const k = G.name + ' ' + (b.constructor ? b.constructor.name : '') + ':' + b.name + ' ' + what; FASTDRAW.why[k] = (FASTDRAW.why[k] || 0) + 1; };
+  const shared = (b) => b.groupNode !== undefined && b.groupNode !== null && b.groupNode.shared === true;
+  // the leader's own (non-shared) bindings, read back after its full refresh; true when anything differs from last time
+  const readSignature = (G, ro) => {
+    const sig = G.sig, bufs = G.bufs; let n = 0, k = 0, changed = false;
+    const groups = ro.getBindings();
+    for (let gi = 0; gi < groups.length; gi++) {
+      const list = groups[gi].bindings;
+      for (let bi = 0; bi < list.length; bi++) {
+        const b = list[bi];
+        if (shared(b)) continue;
+        let a0, a1, a2 = null;
+        if (b.isSampledTexture === true) { const t = b.texture, d = t ? B.get(t) : null; a0 = t; a1 = d ? (d.texture || d.textureGPU || null) : null; a2 = b.generation; }
+        else if (b.isSampler === true) { a0 = b.texture || null; a1 = b.samplerKey; }
+        else if (b.isStorageBuffer === true) { a0 = b.attribute; a1 = B.get(b.attribute).buffer || B.get(b.attribute).bufferGPU || null; }
+        else if (b.isUniformsGroup === true || b.isUniformBuffer === true) {
+          const f = b.buffer;
+          if (!f || !f.buffer || f.byteLength > 16384 || f.byteLength % 4) { G.bad = true; return true; }
+          const w = new Uint32Array(f.buffer, f.byteOffset, f.byteLength >> 2); let s = bufs[k];
+          if (s === undefined || s.length !== w.length) { s = bufs[k] = new Uint32Array(w.length); s.fill(0xdeadbeef); changed = true; }
+          for (let i = 0; i < w.length; i++) if (s[i] !== w[i]) { if (FASTDRAW.why) why(G, b, 'word' + i); s.set(w); changed = true; break; }
+          k++; a0 = b; a1 = f.byteLength;
+        } else { G.bad = true; return true; }   // a kind of binding this file does not know: never fast
+        if (sig[n] !== a0 || sig[n + 1] !== a1 || sig[n + 2] !== a2) { if (FASTDRAW.why) why(G, b, sig[n] !== a0 ? 0 : sig[n + 1] !== a1 ? 1 : 2); sig[n] = a0; sig[n + 1] = a1; sig[n + 2] = a2; changed = true; }
+        n += 3;
+      }
+    }
+    if (sig.length !== n) { sig.length = n; changed = true; }
+    const p = R._pipelines.get(ro).pipeline || null;   // the family's pipeline: a new one means material or target state moved
+    if (G.pipeline !== p) { if (FASTDRAW.why) why(G, { name: 'pipeline' }, 0); G.pipeline = p; changed = true; }
+    return changed;
+  };
+  // a member's shared bindings must be the leader's own objects: then the leader's refresh is the member's too
+  const sharesWith = (ro, leader) => {
+    if (ro === leader) return true;
+    const a = ro.getBindings(), b = leader.getBindings();
+    if (a.length !== b.length) return false;
+    for (let gi = 0; gi < a.length; gi++) {
+      const x = a[gi].bindings, y = b[gi].bindings;
+      if (x.length !== y.length) return false;
+      for (let bi = 0; bi < x.length; bi++) { const s = shared(x[bi]); if (s !== shared(y[bi]) || (s && x[bi] !== y[bi])) return false; }
+    }
+    return true;
+  };
+  const families = new WeakMap(); let lightIds = new WeakMap(), nextId = 1;
+  const idOf = (o) => { if (o === null || o === undefined) return 0; let v = lightIds.get(o); if (v === undefined) lightIds.set(o, v = nextId++); return v; };
+  const familyOf = (ro, material, ctx, lightsNode, passId) => {
+    const st = ro.getNodeBuilderState();
+    for (const nd of st.updateBeforeNodes) if (nd.updateBeforeType === 'object') return null;
+    for (const nd of st.updateAfterNodes) if (nd.updateAfterType !== 'none') return null;
+    let m = families.get(st); if (m === undefined) families.set(st, m = new Map());
+    const key = idOf(material) + ':' + idOf(ctx) + ':' + idOf(lightsNode) + ':' + (passId === undefined ? '' : passId);
+    let G = m.get(key);
+    if (G === undefined) { m.set(key, G = { call: 0, epoch: 1, sig: [], bufs: [], pipeline: null, dynKey: 0, leader: null, bad: false, name: (ro.object.name || '').replace(/-\d+$/, '') + '/' + key }); FASTDRAW.groups++; }
+    return G;
+  };
+  const fast = function (object, material, scene_, camera_, lightsNode, group, clippingContext, passId) {
+    const list = object.userData.nqFast;
+    if (list === undefined || FASTDRAW.on === false || this._currentRenderBundle !== null || FASTDRAW.cur === 0)
+      return direct.call(this, object, material, scene_, camera_, lightsNode, group, clippingContext, passId);
+    const ctx = this._currentRenderContext;
+    let E = null;
+    for (let i = 0; i < list.length; i++) { const e = list[i]; if (e.material === material && e.ctx === ctx && e.lightsNode === lightsNode && e.passId === passId) { E = e; break; } }
+    if (E !== null) {
+      const G = E.G, ro = E.ro;
+      if (G !== null && G.call === FASTDRAW.cur && E.epoch === G.epoch && G.bad === false && ro.nqDead !== true
+        && ro.version === material.version && ro.initialNodesCacheKey === G.dynKey && ro.geometry === object.geometry
+        && ro.clippingContext === clippingContext && (clippingContext === null || clippingContext.cacheKey === ro.clippingContextCacheKey)) {
+        // the tail of Renderer._renderObjectDirect, with a NONE refresh
+        // (its pipeline needs no second look either: the pipeline is a function of the family's material and target
+        // state and of this mesh's fixed vertex layout, and the leader's pipeline is part of the signature)
+        ro.camera = camera_; ro.drawRange = object.geometry.drawRange; ro.group = group;
+        if (this._pipelines.isReady(ro)) this.backend.draw(ro, this.info);
+        FASTDRAW.fast++; return;
+      }
+    }
+    direct.call(this, object, material, scene_, camera_, lightsNode, group, clippingContext, passId);
+    FASTDRAW.full++;
+    // the render object three just used (this second look-up finds it; it was brought up to date a moment ago)
+    const ro = this._objects.get(object, material, scene_, camera_, lightsNode, ctx, clippingContext, passId);
+    if (E === null) { E = { material, ctx, lightsNode, passId, ro: null, G: null, epoch: 0 }; list.push(E); if (list.length > 48) list.shift(); }
+    if (E.ro !== ro) {
+      E.ro = ro; E.epoch = 0; E.G = familyOf(ro, material, ctx, lightsNode, passId);
+      const od = ro.onDispose; ro.onDispose = function () { ro.nqDead = true; if (od) od.call(this); };
+    }
+    const G = E.G; if (G === null || G.bad) return;
+    if (G.call !== FASTDRAW.cur) {   // first member of its family in this render call: the leader
+      G.call = FASTDRAW.cur; G.leader = ro; G.dynKey = ro.getDynamicCacheKey(); FASTDRAW.lead++;
+      if (readSignature(G, ro)) { G.epoch++; FASTDRAW.bump++; }
+    }
+    E.epoch = !G.bad && sharesWith(ro, G.leader) ? G.epoch : 0;
+  };
+  R._renderObjectDirect = fast;
+  if (R._handleObjectFunction === direct) R._handleObjectFunction = fast;
+}
+installFastDraw();
+
+/* ============================================================
+   Occlusion culling for the main view: a static chunk that is entirely behind one solid wall is not submitted
+
+   Off unless ?occ=1 (see docs/zero-diff-performance.md for why). The claim it makes is narrow so that it can be exact:
+   it only ever removes a chunk from the main camera's render list when no sample of any of its triangles could have
+   passed the depth test.
+
+   Occluders are large rectangles the city generator emitted as one quad (two triangles) of the opaque world material:
+   building faces, mostly. Foliage and cloth (the only materials the vertex shader moves, and the only one that discards)
+   are never occluders. A rectangle only counts while both chunks holding its two triangles are resident, and only from
+   its front side (the world material is single-sided).
+
+   A chunk is hidden by a rectangle when all eight corners of its bounding box, grown by 1 m on every side for wind sway,
+   are behind the rectangle's plane and the eight rays from the eye to them cross the rectangle inside its border, the
+   border being pulled in by 0.25 m plus four pixels at that distance, more at grazing angles. The set of points hidden
+   behind a convex shape from one eye is convex, so the whole box is then hidden, with pixels to spare for multisampling
+   and sub-pixel jitter. The eye has to stand at least 1 m in front of the plane, so the near plane cannot cut a hole in
+   the rectangle anywhere inside the view.
+
+   Shadow maps, the puddle mirror and the sky cube use their own cameras and are not touched: the test only answers for
+   a frustum built from the main camera's own matrices (the world pass and Ultra's depth pre-pass).
+   ============================================================ */
+const OCC = { on: false, list: [], pending: [], cand: [], cx: NaN, cy: NaN, cz: NaN, frame: 0, ex: 0, ey: 0, ez: 0, px: 0,
+  hidden: 0, tests: 0, tris: 0, K: 40, PAD: 1, MIN: 6 };
+try { if (new URLSearchParams(location.search).get('occ') === '1') OCC.on = true; } catch (e) { }
+// spatialChunks (r3.js) hands over every index triple pair that came from one Geo.quad, with the chunk key of each triangle
+function occCollect(pos, nqm, ia, ib, ic, id, k1, k2, chunkOf) {
+  const m = nqm ? nqm.getY(ia) : 0;
+  if (m > 13.5 && m < 14.5 || m > 34.5 && m < 35.5) return;   // foliage sways and has holes; cloth billows
+  if (nqm && (nqm.getY(ib) !== m || nqm.getY(ic) !== m || nqm.getY(id) !== m)) return;
+  const ax = pos.getX(ia), ay = pos.getY(ia), az = pos.getZ(ia);
+  const ux = pos.getX(ib) - ax, uy = pos.getY(ib) - ay, uz = pos.getZ(ib) - az, vx = pos.getX(id) - ax, vy = pos.getY(id) - ay, vz = pos.getZ(id) - az;
+  const lu = Math.hypot(ux, uy, uz), lv = Math.hypot(vx, vy, vz);
+  if (!(lu >= OCC.MIN && lv >= OCC.MIN)) return;
+  if (Math.abs(ux * vx + uy * vy + uz * vz) > 1e-4 * lu * lv) return;   // rectangles only
+  // the fourth corner must close the rectangle: c = b + d - a
+  if (Math.abs(pos.getX(ic) - (ax + ux + vx)) > 1e-3 || Math.abs(pos.getY(ic) - (ay + uy + vy)) > 1e-3 || Math.abs(pos.getZ(ic) - (az + uz + vz)) > 1e-3) return;
+  // front side by winding (a, b, c counter-clockwise): n = u x v
+  let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
+  OCC.pending.push({ ax, ay, az, ux: ux / lu, uy: uy / lu, uz: uz / lu, vx: vx / lv, vy: vy / lv, vz: vz / lv, nx, ny, nz, lu, lv,
+    mx: ax + (ux + vx) / 2, my: ay + (uy + vy) / 2, mz: az + (uz + vz) / 2, area: lu * lv, k1, k2, chunkOf, m1: null, m2: null });
+}
+// addWorldChunks: the meshes now exist, so each rectangle learns which two it lives in
+function occResolve(meshByKey, chunkOf) {
+  for (const o of OCC.pending) if (o.chunkOf === chunkOf) {
+    o.m1 = meshByKey.get(o.k1) || null; o.m2 = meshByKey.get(o.k2) || null; o.chunkOf = null;
+    if (o.m1 && o.m2) OCC.list.push(o);
+  }
+  OCC.pending = OCC.pending.filter(o => o.chunkOf !== null);
+}
+// the rectangles that cover the most of the view from here, front side only; refreshed when the eye has moved 1.5 m
+function occCandidates(x, y, z) {
+  OCC.cx = x; OCC.cy = y; OCC.cz = z;
+  const K = OCC.K, best = OCC.cand, score = OCC._score || (OCC._score = new Float64Array(K)); best.length = 0;
+  for (const o of OCC.list) {
+    const dn = (x - o.ax) * o.nx + (y - o.ay) * o.ny + (z - o.az) * o.nz;
+    if (dn < 1) continue;
+    const dx = o.mx - x, dy = o.my - y, dz = o.mz - z, d2 = dx * dx + dy * dy + dz * dz;
+    const s = o.area * dn / (d2 * Math.sqrt(d2));
+    let n = best.length;
+    if (n === K) { if (s <= score[K - 1]) continue; n = K - 1; }
+    while (n > 0 && score[n - 1] < s) { score[n] = score[n - 1]; best[n] = best[n - 1]; n--; }
+    score[n] = s; best[n] = o;
+  }
+}
+// is the grown box entirely behind rectangle o, as seen from the eye?
+function occBehind(o, b) {
+  if (o.m1.visible === false || o.m2.visible === false) return false;
+  const ex = OCC.ex, ey = OCC.ey, ez = OCC.ez;
+  const dn = (ex - o.ax) * o.nx + (ey - o.ay) * o.ny + (ez - o.az) * o.nz;
+  if (dn < 1) return false;
+  const P = OCC.PAD, x0 = b.min.x - P, y0 = b.min.y - P, z0 = b.min.z - P, x1 = b.max.x + P, y1 = b.max.y + P, z1 = b.max.z + P, px4 = OCC.px * 4;
+  for (let i = 0; i < 8; i++) {
+    const x = i & 1 ? x1 : x0, y = i & 2 ? y1 : y0, z = i & 4 ? z1 : z0;
+    const dp = (x - o.ax) * o.nx + (y - o.ay) * o.ny + (z - o.az) * o.nz;
+    if (dp > -0.1) return false;   // not strictly behind the wall
+    const t = dn / (dn - dp), hx = ex + (x - ex) * t, hy = ey + (y - ey) * t, hz = ez + (z - ez) * t;   // where the ray meets the plane
+    const L = Math.hypot(hx - ex, hy - ey, hz - ez), mg = (0.25 + px4 * L) * L / dn;   // border, widened by 1 / cos of the angle the ray meets the wall at
+    const rx = hx - o.ax, ry = hy - o.ay, rz = hz - o.az, s = rx * o.ux + ry * o.uy + rz * o.uz, r = rx * o.vx + ry * o.vy + rz * o.vz;
+    if (!(s >= mg && s <= o.lu - mg && r >= mg && r <= o.lv - mg)) return false;
+  }
+  return true;
+}
+// called from the frustum test (r3.js) for a registered static chunk that is inside the main camera's frustum
+function occHidden(object, box) {
+  let st = object.userData.occ;
+  if (st === undefined) st = object.userData.occ = { by: null, next: 0, frame: -1, hid: false, phase: (object.id * 7) % 6 };
+  if (st.frame === OCC.frame) return st.hid;   // the depth pre-pass asks again in the same frame
+  st.frame = OCC.frame; OCC.tests++;
+  if (st.by !== null) { if (occBehind(st.by, box)) { OCC.hidden++; return st.hid = true; } st.by = null; st.next = 0; }
+  if (OCC.frame >= st.next) {
+    const c = OCC.cand;
+    for (let i = 0; i < c.length; i++) if (c[i].m1 !== object && c[i].m2 !== object && occBehind(c[i], box)) { st.by = c[i]; OCC.hidden++; return st.hid = true; }
+    st.next = OCC.frame + 3 + st.phase;   // looked at everything and it shows: look again in a few frames
+  }
+  return st.hid = false;
+}
+// once per frame, before the passes (r3.js render3): where the eye is, how big a pixel is
+function occBegin(cam, H) {
+  OCC.frame++; OCC.hidden = 0; OCC.tests = 0;
+  const e = cam.matrixWorld.elements; OCC.ex = e[12]; OCC.ey = e[13]; OCC.ez = e[14];
+  OCC.px = 2 / (cam.projectionMatrix.elements[5] * Math.max(H, 1));
+  if (!((OCC.ex - OCC.cx) ** 2 + (OCC.ey - OCC.cy) ** 2 + (OCC.ez - OCC.cz) ** 2 < 2.25)) occCandidates(OCC.ex, OCC.ey, OCC.ez);
+}
+// a frustum built from the main camera's own matrices is the main view; anything else (shadows, mirror, sky cube, bow) is not
+{
+  const F = THREE.Frustum.prototype, set = F.setFromProjectionMatrix, M = new THREE.Matrix4();
+  F.setFromProjectionMatrix = function (m, a, b) {
+    if (OCC.on) {
+      const x = M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements, y = m.elements; let same = true;
+      for (let i = 0; i < 16; i++) if (x[i] !== y[i]) { same = false; break; }
+      this.nqMain = same;
+    }
+    return set.call(this, m, a, b);
+  };
+}
+
 // Three r186 identifies generated instance-matrix buffer blocks by node ID.
 // A mesh still owns its data. Only the name in the shader and its matching
 // binding are shared. Different array sizes remain different programs.
@@ -18473,7 +18754,7 @@ function weldVerts(geo) {
   }
   return canon;
 }
-function spatialChunks(geo, size = WORLD_CHUNK_SIZE) {
+function spatialChunks(geo, size = WORLD_CHUNK_SIZE, occluders = false) {
   if (!geo || !geo.index || !geo.attributes.position) return geo ? [geo] : [];
   for (const k in geo.attributes) { const a = geo.attributes[k].array; if (a.BYTES_PER_ELEMENT !== 4) throw new Error('spatialChunks: 32-bit attributes only'); }
   const pos = geo.attributes.position, src = geo.index.array, buckets = new Map();
@@ -18485,6 +18766,11 @@ function spatialChunks(geo, size = WORLD_CHUNK_SIZE) {
     const key = (Math.floor(cx / size) << 16) | (Math.floor(cz / size) & 65535);
     let out = buckets.get(key); if (!out) { out = []; buckets.set(key, out); }
     out.push(a, b, c);
+    // occlusion.js: a Geo.quad is (a, b, c)(a, c, d); its second triangle may land in the neighbouring chunk
+    if (occluders && i + 5 < src.length && src[i + 3] === a && src[i + 4] === c) {
+      const d = src[i + 5], dx = (pos.getX(a) + pos.getX(c) + pos.getX(d)) / 3, dz = (pos.getZ(a) + pos.getZ(c) + pos.getZ(d)) / 3;
+      occCollect(pos, geo.attributes.nqm, a, b, c, d, key, (Math.floor(dx / size) << 16) | (Math.floor(dz / size) & 65535), geo);
+    }
   }
   const canon = weldVerts(geo), P = new Uint32Array(pos.array.buffer, pos.array.byteOffset, pos.array.length);
   const same = (a, b) => P[a * 3] === P[b * 3] && P[a * 3 + 1] === P[b * 3 + 1] && P[a * 3 + 2] === P[b * 3 + 2];
@@ -18562,6 +18848,12 @@ const _cullBoxW = new THREE.Box3();
 {
   const F = THREE.Frustum.prototype, sphereTest = F.intersectsObject;
   F.intersectsObject = function (object) {
+    // a registered static chunk (fastdraw.js) sits at the identity: its sphere and box are already in world space, and
+    // transforming them by the identity returns the same numbers, so test them as they are
+    if (object.userData.nqFast !== undefined) {
+      const g = object.geometry, c = g.userData.cullBox;
+      if (g.boundingSphere !== null && c) return this.intersectsSphere(g.boundingSphere) && this.intersectsBox(c) && !(this.nqMain === true && OCC.on && occHidden(object, c));
+    }
     if (!sphereTest.call(this, object)) return false;
     const b = object.geometry && object.geometry.userData.cullBox;
     return !b || this.intersectsBox(_cullBoxW.copy(b).applyMatrix4(object.matrixWorld));
@@ -18576,15 +18868,19 @@ function addWorldChunks(geo, castShadow, receiveShadow, name) {
   // WORLD_FAR_CHUNK: the far skyline's cell size. At 168 m it is 90 fewer draw calls a frame, but the triangles then
   // reach the depth test in a different order, and where skyline faces overlap that moves a few distant pixels (0.03% of
   // the Sakura Gardens view). So it stays at the common size unless asked for: docs/horde-cost.md has the numbers.
-  const chunks = spatialChunks(geo, name === 'props' ? 36 : name === 'far' ? WORLD_FAR_CHUNK : WORLD_CHUNK_SIZE);
+  const occ = OCC.on && MAT.static.side === THREE.FrontSide && !MAT.static.transparent;
+  const chunks = spatialChunks(geo, name === 'props' ? 36 : name === 'far' ? WORLD_FAR_CHUNK : WORLD_CHUNK_SIZE, occ);
+  const byKey = occ ? new Map() : null;
   // the chunks own compact copies of everything now: keep only the source's index (triangle counts for tests)
   for (const k of Object.keys(geo.attributes)) geo.deleteAttribute(k);
   for (let i = 0; i < chunks.length; i++) {
     const mesh = new THREE.Mesh(chunks[i], MAT.static);
     mesh.name = name + '-' + i; mesh.castShadow = castShadow; mesh.receiveShadow = receiveShadow;
     mesh.userData.streamRadius = streamRadius;
-    mesh.matrixAutoUpdate = false; mesh.frustumCulled = true; scene.add(mesh); WORLD_MESHES.push(mesh);
+    mesh.matrixAutoUpdate = false; mesh.frustumCulled = true; scene.add(mesh); WORLD_MESHES.push(mesh); fastDrawRegister(mesh);
+    if (occ) byKey.set((chunks[i].userData.chunkX << 16) | (chunks[i].userData.chunkZ & 65535), mesh);
   }
+  if (occ) occResolve(byKey, geo);
 }
 
 /* ---------------- sakura flower cards ----------------
@@ -18658,7 +18954,7 @@ function buildBlossoms() {
     geo.setIndex(new THREE.BufferAttribute(I, 1)); geo.computeBoundingBox(); geo.computeBoundingSphere();
     const mesh = new THREE.Mesh(geo, mat); mesh.name = 'blossoms'; mesh.castShadow = true; mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = false; mesh.frustumCulled = true; mesh.userData.streamRadius = 300;
-    scene.add(mesh); WORLD_MESHES.push(mesh);
+    scene.add(mesh); WORLD_MESHES.push(mesh); fastDrawRegister(mesh);
   }
 }
 
@@ -18917,7 +19213,7 @@ function buildGlass() {
   const chunks = spatialChunks(gg.build());
   for (let i = 0; i < chunks.length; i++) {
     const m = new THREE.Mesh(chunks[i], mat); m.name = 'glass-' + i; m.matrixAutoUpdate = false; m.renderOrder = 3; m.frustumCulled = true; m.userData.streamRadius = 185;
-    scene.add(m); WORLD_MESHES.push(m);
+    scene.add(m); WORLD_MESHES.push(m); fastDrawRegister(m);
   }
 }
 
@@ -19358,6 +19654,7 @@ function render3(time, W, H, fov, cam) {
   VOL_U.uLamp.value.setRGB(T.lamp[0], T.lamp[1], T.lamp[2]); VOL_U.uVolK.value = 0.35 + T.rain * (0.3 + rk + sk * 0.8);
   if (WX.flash > 0) { const f = WX.flash * (0.6 + 0.4 * Math.random()); SKY_U.uCloud.value.setRGB(T.cloud[0] + f * 0.6, T.cloud[1] + f * 0.62, T.cloud[2] + f * 0.75); SKY_U.uMid.value.setRGB(T.mid[0] + f * 0.25, T.mid[1] + f * 0.26, T.mid[2] + f * 0.32); }
   updateLights3(cam);
+  if (OCC.on) occBegin(camera, H);
   // dynamic geometry
   flushList(WORLD_ITEMS, false); flushList(VM_ITEMS, true);
   const count = fxCombustion(time, cam, fov, W/H);
@@ -21183,7 +21480,7 @@ window.NQ = {
   pose(o) { Object.assign(PLAYER, o); },
   occMap() { return NQU.uOcc.value; },
   bow(state, draw, type) { Object.assign(BOW, { state, draw, type, nextType: -1, t: 0, hold: 0 }); },
-  GPOST, GRADE_U, NEON_L, CL, TEXN, NQP, NQN, GPU_PROF, TSL: THREE.TSL, buildPostGPU, BLACK_TEX: () => GPU_BLACK,
+  GPOST, GRADE_U, NEON_L, CL, TEXN, NQP, NQN, GPU_PROF, FASTDRAW, GEOFREE, OCC, TSL: THREE.TSL, buildPostGPU, BLACK_TEX: () => GPU_BLACK,
   clear() { ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; },
   shootAt(x, y, z, type = 0, power = 1) { const d = [x - PLAYER.x, y - (PLAYER.y + PLAYER.eyeH), z - PLAYER.z]; const L = Math.hypot(...d); const spd = (40 + 64 * power) * ARROWS[type].speed; PROJ.push({ x: PLAYER.x + d[0] / L * 2, y: PLAYER.y + 1.5 + d[1] / L * 2, z: PLAYER.z + d[2] / L * 2, vx: d[0] / L * spd, vy: d[1] / L * spd, vz: d[2] / L * spd, type, power, pierce: 5, hits: [], age: 0, stuck: false, stuckT: 0, dir: [d[0] / L, d[1] / L, d[2] / L] }); },
 };
