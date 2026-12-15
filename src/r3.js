@@ -527,6 +527,12 @@ const _cullBoxW = new THREE.Box3();
 {
   const F = THREE.Frustum.prototype, sphereTest = F.intersectsObject;
   F.intersectsObject = function (object) {
+    // a registered static chunk (fastdraw.js) sits at the identity: its sphere and box are already in world space, and
+    // transforming them by the identity returns the same numbers, so test them as they are
+    if (object.userData.nqFast !== undefined) {
+      const g = object.geometry, c = g.userData.cullBox;
+      if (g.boundingSphere !== null && c) return this.intersectsSphere(g.boundingSphere) && this.intersectsBox(c);
+    }
     if (!sphereTest.call(this, object)) return false;
     const b = object.geometry && object.geometry.userData.cullBox;
     return !b || this.intersectsBox(_cullBoxW.copy(b).applyMatrix4(object.matrixWorld));
@@ -548,7 +554,7 @@ function addWorldChunks(geo, castShadow, receiveShadow, name) {
     const mesh = new THREE.Mesh(chunks[i], MAT.static);
     mesh.name = name + '-' + i; mesh.castShadow = castShadow; mesh.receiveShadow = receiveShadow;
     mesh.userData.streamRadius = streamRadius;
-    mesh.matrixAutoUpdate = false; mesh.frustumCulled = true; scene.add(mesh); WORLD_MESHES.push(mesh);
+    mesh.matrixAutoUpdate = false; mesh.frustumCulled = true; scene.add(mesh); WORLD_MESHES.push(mesh); fastDrawRegister(mesh);
   }
 }
 
@@ -627,7 +633,7 @@ function buildBlossoms() {
     geo.setIndex(new THREE.BufferAttribute(I, 1)); geo.computeBoundingBox(); geo.computeBoundingSphere();
     const mesh = new THREE.Mesh(geo, mat); mesh.name = 'blossoms'; mesh.castShadow = true; mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = false; mesh.frustumCulled = true; mesh.userData.streamRadius = 300;
-    scene.add(mesh); WORLD_MESHES.push(mesh);
+    scene.add(mesh); WORLD_MESHES.push(mesh); fastDrawRegister(mesh);
   }
 }
 
@@ -887,7 +893,7 @@ function buildGlass() {
   const chunks = spatialChunks(gg.build());
   for (let i = 0; i < chunks.length; i++) {
     const m = new THREE.Mesh(chunks[i], mat); m.name = 'glass-' + i; m.matrixAutoUpdate = false; m.renderOrder = 3; m.frustumCulled = true; m.userData.streamRadius = 185;
-    scene.add(m); WORLD_MESHES.push(m);
+    scene.add(m); WORLD_MESHES.push(m); fastDrawRegister(m);
   }
 }
 
