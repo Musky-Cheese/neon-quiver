@@ -1524,7 +1524,15 @@ function nqSurface(material, builder) {
   }).ElseIf(M(4.5, 5.5), () => {      // hologram
     const sl = sin(W.y.mul(60).add(T.mul(8))).mul(0.35).add(0.65);
     emis.addAssign(base.mul(sl).mul(1.6)); base.assign(vec3(0));
-  }).Else(() => { rimK.assign(1); });
+  }).Else(() => {
+    // The green canopy uses soft, upward normals on both sides of the
+    // folded sprays. A full grazing rim would light entire back faces.
+    if (D.NQ_CARDS) {
+      const foliage = mat.greaterThan(35.5);
+      rimK.assign(select(foliage, float(.035), float(1)));
+      rough.assign(select(foliage, float(.94), float(.72)));
+    } else rimK.assign(1);
+  });
   if (D.NQ_STREET) {
     // glTF roughness is green, metallic blue. Rain polishes exposed surfaces.
     const mr = materialReference('roughnessMap', 'texture').rgb;
@@ -2904,8 +2912,10 @@ function propTreeSpot(x, z, s = 1, solidTree = false) {
   let seed = ((Math.floor(x * 131.7) * 73856093) ^ (Math.floor(z * 97.3) * 19349663)) >>> 0 || 1;
   const CR = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const h = 4.4 * s * (0.9 + CR() * 0.25);
-  WORLD.treeSpots.push({ x, z, h, ry: CR() * TAU, tint: 0.72 + CR() * 0.36 });
+  const spot = { x, z, h, ry: CR() * TAU, tint: 0.72 + CR() * 0.36 };
+  WORLD.treeSpots.push(spot);
   if (solidTree) WORLD.circles.push({ x, z, r: 0.065 * h, h: 4, surface:'wood' });
+  return spot;
 }
 /* ---------- Meshy props: bushes, hedges and stone lanterns ----------
    Textured Meshy models (models/prop_<kind>.glb from tools/meshy_prop.py) that r3.js loadMeshyProps draws from
@@ -4474,6 +4484,292 @@ function propFootBridge(g,x,z,solid){
   }
 }
 
+/* Lake woodland. All branches are fixed in world space, including on the
+   distant ridges. The reflective camera and the walking player see the same
+   silhouette. Use the blossom material's existing alpha and wind path. */
+const LAKE_BOUGHS = [];
+function lakeSprigAtlas() {
+  const canvas=document.createElement('canvas'), c=canvas.getContext('2d');
+  canvas.width=1024; canvas.height=512;
+  const random=mulberry(617214), r=(a,b)=>a+(b-a)*random();
+  const tone=(k,warm=0)=>{
+    const g=Math.max(0,Math.min(255,k|0));
+    return 'rgb('+Math.min(255,g+warm)+','+g+','+Math.max(0,g-warm)+')';
+  };
+  function stem(x,y,u,v,width,value){
+    c.beginPath();c.moveTo(x,y);c.lineTo(u,v);
+    c.lineWidth=width;c.strokeStyle=tone(value,14);c.stroke();
+  }
+  // A fan of fine needles or a palmately lobed maple leaf. Grouping the
+  // needles in one fill gives the mips a dense core and a fine fringe.
+  function tuft(x,y,a,l,value,maple){
+    c.beginPath();c.moveTo(x,y);
+    const n=maple?7:13;
+    for(let i=0;i<n;i++){
+      const t=i/(n-1)-.5,b=a+t*(maple?2.83:1.92);
+      const len=l*r(.74,1.2)*(1-t*t*(maple?1.65:.96));
+      c.lineTo(x+Math.cos(b)*len,y+Math.sin(b)*len);
+      c.lineTo(x+Math.cos(b+.092)*len*.49,y+Math.sin(b+.092)*len*.49);
+    }
+    c.closePath();c.fillStyle=tone(value);c.fill();
+  }
+  function spray(x,y,a,l,value,maple){
+    const u=Math.cos(a),v=Math.sin(a),b=l*.71;
+    stem(x,y,x+u*b,y+v*b,l*.056,value*.66);
+    for(let i=0;i<8;i++){
+      const d=i*.085*l,side=(i%2?1:-1)*r(.13,.25)*l;
+      tuft(x+u*d-v*side*.46,y+v*d+u*side*.46,a+Math.sign(side)*r(.25,1.12),
+        l*r(.31,.49),value*r(.76,1.12),maple);
+    }
+    tuft(x+u*b,y+v*b,a,l*.35,value*1.14,maple);
+  }
+  // Two pine fans, two tapering cedar sprays and two maple branches.
+  for(let tile=0;tile<6;tile++){
+    c.save();c.translate(tile%4*256,(tile>>2)*256);
+    c.beginPath();c.rect(3,3,250,250);c.clip();
+    const maple=tile>=4, pine=tile<2, lean=tile%2?15:-12;
+    const axis=t=>128+lean*Math.sin(t*2.12)+5*Math.sin(t*5);
+    c.lineCap='round';
+    for(let j=0;j<10;j++){
+      const t=j*.1;
+      stem(axis(t),247-199*t,axis(t+.1),227-199*t,6-4.8*t,96);
+    }
+    const count=maple?19:pine?17:23;
+    for(let j=0;j<count;j++){
+      const t=(j+r(.2,.65))/count,f=(j%2?1:-1),x=axis(t),y=228-t*166;
+      const width=pine?Math.sin(.5+t*2.38):maple?.7+.28*Math.sin(t*4):1-.93*t;
+      const dx=f*width*r(41,70),dy=-r(12,32),v=140+68*t+r(-19,22);
+      stem(x,y,x+dx,y+dy,2.9-1.31*t,92);
+      spray(x+dx*.26,y+dy*.26,-1.57+f*r(.28,1),r(32,51),v*.85,maple);
+      spray(x+dx*.86,y+dy*.86,-1.57+f*r(.46,1.33),r(26,39),v,maple);
+    }
+    spray(axis(.93),64,-1.57,46,215,maple);
+    c.restore();
+  }
+  // Far trees get two irregular profiles. Paint actual lateral boughs and
+  // skip a few whole forks so slivers of sky survive the lower mip levels.
+  for(let k=0;k<2;k++){
+    c.save();c.translate(512+256*k,256);
+    c.beginPath();c.rect(3,3,250,250);c.clip();
+    const axis=t=>128+(k?8:-6)*Math.sin(t*4);
+    for(let i=0;i<25;i++)stem(axis(i/25),248-i*9.4,axis((i+1)/25),248-(i+1)*9.4,5-i*.152,108);
+    for(let i=0;i<52;i++){
+      const t=i/52,side=i%2?1:-1;
+      if(i%9===k&&t<.82)continue;
+      const x=axis(t),y=204-t*183;
+      const reach=(1-t)**(k?.87:.58)*r(61,116);
+      const drop=(k?1.1:.71)*(.19*reach+r(4,19));
+      const value=111+75*t+r(-30,31);
+      stem(x,y,x+side*reach,y+drop,3,value);
+      for(let j=0;j<=8;j++){
+        const s=j/8,dy=y+s*drop+Math.sin(s*3.14)*6;
+        const len=r(10,21)*(1-.54*t)*(1.17-.45*s);
+        tuft(x+reach*s*side,dy,-1.57+side*r(.01,.84),len,value*r(.83,1.15),false);
+        tuft(x+reach*s*side,dy,1.57-side*.48,len*.68,value*.81,false);
+      }
+    }
+    tuft(axis(1),26,-1.57,19,214,false);
+    c.restore();
+  }
+  const tex=new THREE.CanvasTexture(canvas);
+  tex.colorSpace=THREE.SRGBColorSpace;
+  tex.anisotropy=4;
+  return tex;
+}
+
+// A branch runs from the base at the lower centre of its tile up to the
+// tip. Fold about the midrib so flat sprays retain volume at grazing angles.
+function lakeBough(origin,end,width,azimuth,roll,tile,tint) {
+  const dx=Math.cos(azimuth),dz=Math.sin(azimuth),s=Math.sin(roll),c=Math.cos(roll);
+  const u=[-dz*c,s,dx*c];
+  LAKE_BOUGHS.push({origin,end,u,width,tile,tint});
+}
+function buildLakeFoliage(){
+  if(!LAKE_BOUGHS.length)return;
+  const mat=canopyMaterial(lakeSprigAtlas());
+  // The generic Ultra normals pass would write solid rectangles into
+  // GTAO. Use the same atlas cutoff as the shadow pass for these draws.
+  let normals;
+  function beforeCanopy(renderer,world) {
+    if (!world.overrideMaterial || world.overrideMaterial!==GPOST.pre?.overrideMaterial) return;
+    if (!normals) {
+      normals=new THREE.NodeMaterial();
+      normals.side=THREE.DoubleSide;
+      normals.fragmentNode=Fn(()=>{
+        Discard(texture(mat.map).a.lessThanEqual(mat.nqAlphaTest));
+        return vec4(normalView,1);
+      })();
+    }
+    world.overrideMaterial=normals;
+  }
+  function afterCanopy(renderer,world) {
+    if (normals && world.overrideMaterial===normals) world.overrideMaterial=GPOST.pre.overrideMaterial;
+  }
+  const cells=new Map();
+  for(const b of LAKE_BOUGHS){
+    // Four quadrants around the lake avoid tiny cells along the trail.
+    // Keep the ridge separate for its longer streaming range and shadows.
+    const key=(b.tile>=6?'ridge':'shore')+(b.origin[0]<0?'W':'E')+(b.origin[2]<269?'S':'N');
+    if(!cells.has(key))cells.set(key,[]);
+    cells.get(key).push(b);
+  }
+  for(const cards of cells.values()){
+    const far=cards[0].tile>=6,verts=cards.length*6;
+    const pos=new Float32Array(verts*3),nor=new Float32Array(verts*3),uv=new Float32Array(verts*2);
+    const col=new Float32Array(verts*3),q=new Float32Array(verts*2),ix=new Uint32Array(cards.length*12);
+    let v=0,i=0;
+    for(const b of cards){
+      const {origin,end,u,width,tile,tint}=b;
+      const tu=tile%4,tv=1-(tile>>2),bend=width*(far?.092:.107);
+      const ux=end[0]-origin[0],uy=end[1]-origin[1],uz=end[2]-origin[2];
+      const len=Math.hypot(ux,uz)||1;
+      const lift=far?.28:.86, nx=far?u[2]:ux/len*.42,nz=far?-u[0]:uz/len*.42;
+      const start=v;
+      for(let j=0;j<2;j++)for(let k=-1;k<=1;k++,v++){
+        // Trim empty upper corners of tapered profiles. Match UV and
+        // position so trimming leaves the painted branch undistorted.
+        const span=j && far ? .42 : j && tile>=2 && tile<4 ? .73 : 1;
+        const d=k*width*.5*span,mid=k===0 && j?bend:0, p=j?end:origin;
+        pos[v*3]=p[0]+u[0]*d+mid*nx;
+        pos[v*3+1]=p[1]+u[1]*d+mid*lift;
+        pos[v*3+2]=p[2]+u[2]*d+mid*nz;
+        const n=norm3([nx+u[0]*k*.52,lift+.14*j,nz+u[2]*k*.52]);
+        nor.set(n,v*3);
+        uv.set([(tu+.50+.485*k*span)/4,(tv+.016+.968*j)/2],v*2);
+        const f=(j?1.19:.74)*(k===0?1.07:.97);
+        col.set([tint[0]*f,tint[1]*f,tint[2]*f],v*3);
+        q[v*2]=.143;
+        q[v*2+1]=36;
+      }
+      for(let k=start;k<start+2;k++){
+        ix.set([k,k+1,k+3,k+1,k+4,k+3],i); i+=6;
+      }
+    }
+    const geo=new THREE.BufferGeometry();
+    for(const [name,arr,dim] of [['position',pos,3],['normal',nor,3],['uv',uv,2],['color',col,3],['nqm',q,2]])
+      geo.setAttribute(name,new THREE.BufferAttribute(arr,dim));
+    geo.setIndex(new THREE.BufferAttribute(ix,1));geo.computeBoundingBox();geo.computeBoundingSphere();
+    geo.userData.cullBox=geo.boundingBox;
+    const mesh=new THREE.Mesh(geo,mat);
+    mesh.onBeforeRender=beforeCanopy;
+    mesh.onAfterRender=afterCanopy;
+    mesh.name=far?'forest-needles':'garden-boughs';
+    mesh.matrixAutoUpdate=false;mesh.castShadow=!far;mesh.receiveShadow=true;
+    mesh.userData.streamRadius=far?240:175;
+    scene.add(mesh);WORLD_MESHES.push(mesh);
+  }
+  LAKE_BOUGHS.length=0;
+}
+
+function lakeTint(rgb,value) { return rgb.map(c=>c*value); }
+function lakeTip(p,a,length,rise) {
+  return [p[0]+Math.cos(a)*length,p[1]+rise,p[2]+Math.sin(a)*length];
+}
+
+// Wind-trained black pine. The low leader follows the shore normal while
+// the higher forks turn independently into the open space above the water.
+function lakePine(g,x,z,s,heading) {
+  const R=mulberry(Math.round(x*211+z*361)), bark=[.121,.074,.049];
+  const tip=(p,a,d,h)=>lakeTip(p,a,d*s,h*s);
+  const wood=(points,radii,n=5)=>g.tube(points,radii.map(v=>s*v),bark,0,12,n,false);
+  const lean=.76+.62*R(), twist=R()-.5, height=.93+.16*R();
+  const trunk=[[x,-.14*s,z]];
+  for(const [d,h,b] of [[.04,.31,0],[.09,.95,-.04],[.41,1.84,.04],[.85,2.63,.08],
+    [1.19,3.22,-.05],[1.12,3.81,.06],[1.45,4.49,.21],[1.94,5.14,.12],[2.02,5.64,.01],[2.46,6.17,-.05]]) {
+    trunk.push(tip([x,0,z],heading+b+twist*h*.12,d*lean,h*height));
+  }
+  wood(trunk,[.52,.394,.326,.298,.251,.219,.185,.15,.108,.075,.027],11);
+  WORLD.circles.push({x,z,r:.39*s,h:4*s,surface:'wood'});
+  for(let j=0;j<7;j++){
+    const a=(j+R()*.49)*TAU/7;
+    wood([trunk[2],tip(trunk[1],a,.42,-.18),tip(trunk[1],a,.84+R()*.42,-.38)],[.125,.142,.021]);
+  }
+  const phase=heading+twist*2;
+  for(let i=0;i<11;i++){
+    const p=trunk[4+Math.floor(i*.6)],a=phase+i*2.39+R()*.65;
+    const l=(3.06-.171*i)*(.72+R()*.55)*(1+twist*.42*Math.cos(a-heading)),bend=(R()-.5)*.99;
+    const elbow=tip(p,a,l*.36,.12+R()*.36);
+    const knee=tip(elbow,a+bend,l*.39,R()*.36-.19);
+    const end=tip(knee,a-bend*.4,l*.25,.28+R()*.45);
+    const r=.125-.007*i;
+    wood([p,elbow,knee,end],[r,r*.76,r*.44,.019],6);
+    if(i%2===0){
+      const stub=tip(elbow,a+1.3,.35,.12);
+      wood([elbow,stub,tip(stub,a+.72,.27,.22)],[.043,.026,.004],4);
+    }
+    for(let j=-2;j<=2;j++){
+      const base=j===0?end:Math.abs(j)===2?elbow:knee;
+      const dir=a+j*.66+R()*.4-.2;
+      const fork=tip(base,dir,(j?.54:.13)+R()*.37,.13+R()*.44);
+      wood([base,tip(base,dir+.25,.24,.09),fork],[.04,.025,.008],4);
+      const green=lakeTint([.111,.374,.159],.74+.51*R());
+      for(let k=-2;k<=2;k++){
+        const az=dir+k*.69+R()*.29;
+        lakeBough(fork,tip(fork,az,.49+R()*.68,.11+R()*.31),s*(.74+R()*.63),az,R()*1.14-.57,R()<.5?0:1,green);
+      }
+    }
+  }
+}
+
+function lakeMaple(g,{x,z,h,ry}) {
+  const R=mulberry(Math.round(x*729+z*411)),bark=[.112,.081,.064];
+  const tip=(p,a,d,r)=>lakeTip(p,a,d*h,r*h);
+  const wood=(points,radii,n=5)=>g.tube(points,radii.map(v=>v*h),bark,0,12,n,false);
+  const root=[x,-.14,z],base=[x,.06*h,z],crotch=tip(base,ry,.021,.206);
+  const leader=tip(crotch,ry+.7,.044,.23);
+  wood([root,base,crotch,leader],[.078,.055,.04,.022],9);
+  for(let i=0;i<10;i++){
+    const a=ry+i*2.4+R()*.48, p=i<5?crotch:leader;
+    const mid=tip(p,a,.08+R()*.066,.129+R()*.113);
+    const top=tip(mid,a+.55*R(),.067+R()*.095,.114+R()*.087);
+    wood([p,mid,top],[.023,.016,.006]);
+    for(let j=-2;j<=2;j++){
+      const b=a+j*.85, start=Math.abs(j)===2?mid:top;
+      const node=tip(start,b,.078+R()*.078,.036+R()*.087);
+      wood([start,tip(start,b-.3,.053,.032),node],[.008,.005,.001],4);
+      const green=lakeTint([.208,.41,.117],.61+R()*.58);
+      for(let k=-1;k<=2;k++){
+        const dir=b+(k-.5)*1.23;
+        lakeBough(node,tip(node,dir,.101+R()*.079,R()*.147-.051),h*(.12+R()*.087),dir,R()*1.5-.75,4+(R()<.5?0:1),green);
+      }
+    }
+  }
+}
+
+function lakeCedar(f,x,y,z,h,near) {
+  const R=mulberry(Math.round(x*961+z*317)),phase=R()*TAU;
+  const green=lakeTint([.106,.321,.253],.68+R()*.61);
+  const width=h*(.132+.094*R());
+  const lean=h*(near?.048:.098)*R();
+  const at=t=>lakeTip([x,y,z],phase,lean*t*t,h*t);
+  const bark=[.091,.053,.039];
+  if(!near){
+    // Paired, uneven, folded profiles stay world-locked in reflections.
+    const top=.91+.15*Math.sin(x*.24+z*.16)+.18*R();
+    f.tube([at(-.16),at(.67*top)],[.017*h,.005*h],bark,0,12,4,false);
+    for(let j=0;j<2;j++)lakeBough(at(-.035),at(top-j*.046),width*(2.56+.61*R()),phase+j*1.53,0,6+(R()<.5?0:1),green);
+    return;
+  }
+  WORLD.circles.push({x,z,r:.021*h,h:h*.72,surface:'wood'});
+  f.tube([at(-.043),at(.04),at(.41),at(.76),at(1)],[.032,.021,.015,.009,.001].map(r=>r*h),bark,0,12,8,false);
+  const skirt=.29+.185*R();
+  for(let i=0;i<39;i++){
+    const t=(i+R())/39,level=lerp(skirt,.988,t);
+    const a=phase+i*2.4+R()*.42, p=at(level);
+    const reach=width*(.68+.59*R())*(1-t**1.4);
+    const knee=lakeTip(p,a,reach*.52,-reach*.225);
+    const end=lakeTip(knee,a+.14,reach*.48,reach*.062);
+    if(i<25)f.tube([p,knee,end],[.004*h,.002*h,.005],bark,0,12,3,false);
+    const col=lakeTint(green,.72+.48*R());
+    for(let j=-1;j<=1;j++){
+      const dir=a+j*.66, start=j?knee:p;
+      const len=reach*(j?.59:1.11);
+      lakeBough(start,lakeTip(start,dir,len,h*(.009+.029*t)-len*(j?.45:.21)),.16+len*.91,dir,j*.69+R()*.63-.31,2+(R()<.5?0:1),col);
+    }
+  }
+  for(let j=0;j<4;j++)lakeBough(at(.83),lakeTip(at(1.029-j*.028),phase+j*2.4,(.009+j*.009)*h,0),.058*h,phase+j*2.4,0,2+j%2,green);
+}
+
 /* The far shore of Sakura. The water mesh, its deep-water exclusion, the map
    and the two approach tracks all come from the same surveying points. Closed
    loops omit the repeated first point. All scenery uses private random streams. */
@@ -4774,45 +5070,20 @@ function buildSakuraLake(C) {
     solid(cx-1.155,cx+1.155,.265,.699,299.96,300.48);
   }
 
-  // Foreground maritime pines lean over the water. Alternating pads leave
-  // gaps for the lake and sky to show through from either direction.
-  function pine(x,z,s,heading) {
-    const R = mulberry(Math.round(x*211+z*361)), bark = [.09,.059,.049];
-    const dx = Math.cos(heading), dz = Math.sin(heading);
-    const point = (a,b,h) => [x+s*(dx*a-dz*b), h*s, z+s*(dz*a+dx*b)];
-    const trunk = [point(0,0,-.1),point(.05,0,.81),point(.44,.13,1.77),point(.94,.06,2.73),
-      point(1.29,.17,3.31),point(1.13,.23,4.08),point(1.68,.17,4.94),point(2.06,.19,5.73)];
-    g.tube(trunk,[.44,.32,.296,.248,.214,.183,.128,.073].map(d=>d*s),bark,0,12,8);
-    WORLD.circles.push({x,z,r:.39*s,h:4*s,surface:'wood'});
-    for (let k=0;k<5;k++) {
-      const a = TAU*(k+.35*R())/5, u=Math.cos(a), v=Math.sin(a);
-      g.tube([trunk[1],point(u*.52,v*.52,.14),point(u*1.18,v*1.18,-.035)],
-        [.17*s,.11*s,.035*s],bark,0,12,5,false);
-    }
-    for (let k=0;k<9;k++) {
-      const a = k*2.4+heading+.6*R(), side = Math.cos(a), forward = Math.sin(a);
-      const L = s*(2.94-.17*k)*(.8+.51*R()), stem = trunk[3+Math.floor(k/2)];
-      const crotch = [stem[0]+side*L*.55,stem[1]+s*.38,stem[2]+forward*L*.55];
-      const top = [stem[0]+side*L,stem[1]+s*(.39+.71*R()),stem[2]+forward*L];
-      g.tube([stem,crotch,top],[.14*s,.093*s,.052*s],bark,0,12,6);
-      for (let j=-1;j<=1;j++) {
-        const ox = top[0]+s*(side*R()*.35-forward*j*.68);
-        const oz = top[2]+s*(forward*R()*.35+side*j*.68);
-        const h = top[1]+s*(R()*.51+.06), width = s*(.65+.63*R());
-        if (j) g.tube([crotch,[ox,h,oz]],[.068*s,.028*s],bark,0,12,4,false);
-        g.blob(pT(PM.a,ox,h,oz,R()*TAU),width,width*(.41+R()*.29),width*.87,.36,R()*97,
-          tint([.044,.137,.076],.78+R()*.57),0,14,8,5);
-      }
-    }
-  }
+  // Lean the shoreline pines out over the water.
   for (const t of [[-19.68,236.79,1.14,1.07],[25,236.7,1.06,1.93],[44.6,256.1,1.41,2.88],
-      [36,291.64,1.22,3.66],[-9.9,298.9,1.38,-1.09],[-40.7,284,1.02,-.39],[-41.7,248.1,1.16,.61]]) pine(...t);
+      [36,291.64,1.22,3.66],[-9.9,298.9,1.38,-1.09],[-40.7,284,1.02,-.39],[-41.7,248.1,1.16,.61]]) lakePine(g,...t);
   // Let the garden's existing cherries thin out into a cooler mix of woods.
   for (const [x,z,s] of [[-10.2,229,1.21],[9.2,230.1,1.19],[-34,236.1,1.32],[34,235,1.35],
       [-3,309.6,1.42],[27,309.9,1.49]]) propSakura(g,mulberry(Math.round(z*147+x)),x,z,s,false,null,1,true);
   for (const [x,z,s] of [[-25.6,230.5,2.04],[22,229.6,2.25],[-37,231,1.91],[44,242.6,1.85],
       [-51,247,2.12],[-45.4,272.2,1.76],[39,298.7,1.87],[-31,306.6,2.19],
-      [23.5,303.3,1.86],[-22.6,301.51,1.52],[52.5,261.9,2.47],[-50.7,287.4,2.09]]) propTreeSpot(x,z,s,true);
+      [23.5,303.3,1.86],[-22.6,301.51,1.52],[52.5,261.9,2.47],[-50.7,287.4,2.09]]) {
+    // Keep the ground litter and trunk collider registered with the city.
+    const spot = propTreeSpot(x,z,s,true);
+    spot.lakeMaple = true;
+    lakeMaple(g,spot);
+  }
 
   // The occasional stone lantern marks turns rather than spacing a row of
   // identical points along the loop. Their light gives the nearby gravel form.
@@ -4860,34 +5131,12 @@ function buildSakuraLake(C) {
   ridge(-108,-60,225,315);
   ridge(60,108,225,315);
 
-  // The background forests use ragged radial sprays and clustered trunks
-  // in the existing non-shadow-casting forest chunks. No per-tree draws.
   function sugi(x,z,h,near) {
-    const y = hill(x,z), a = R()*TAU, w = r(.134,.247)*h;
-    const tipX = x+r(-.08,.08)*h, tipZ = z+r(-.065,.065)*h;
-    const col = tint(R()<.62 ? [.031,.084,.079] : [.042,.087,.053],r(.48,1.13));
-    const trunk = .021*h;
-    f.cyl(M4.align(PM.a,x,y-1.82,z,tipX,y+h*.91,tipZ,trunk*2,trunk*2),tint(cedar,.59),0,12,near?7:4,.162,.59,false);
-    if (near) WORLD.circles.push({x,z,r:trunk,h:h*.72,surface:'wood'});
-    const count = near ? 11 : 7;
-    const layers = near ? 5 : 3, skirt = r(.19,.48);
-    const crown = pHash(x,z,73) < .38;
-    for (let k=0;k<layers;k++) {
-      const tier = k/layers, lift = lerp(skirt,.93,tier), b = f.n;
-      const cx = lerp(x,tipX,lift), cz = lerp(z,tipZ,lift);
-      const level = y+h*lift, reach = w*(crown ? .91+.166*Math.sin(tier*4) : 1-.73*tier);
-      f._vert(null,cx,level+(1-lift)*h*.13,cz,0,-1,0,tint(col,.36),0,14);
-      f._vert(null,lerp(cx,tipX,.48),Math.min(y+h,level+h*r(.246,.39)),lerp(cz,tipZ,.48),
-        0,1,0,tint(col,1.14),0,14);
-      for (let j=0;j<count;j++) {
-        const theta = a + k*2.16 + j*TAU/count;
-        const dx = Math.cos(theta), dz = Math.sin(theta), span=reach*r(.45,1.4);
-        const n = norm3([dx,.56,dz]);
-        f._vert(null,cx+span*dx,level+h*r(-.119,.13),cz+span*dz,...n,tint(col,r(.46,1)),0,14);
-        const u = b+j+2, v = b+(j+1)%count+2;
-        f.i.push(b,u,v,b+1,v,u);
-      }
-    }
+    // Keep the lake layout seed stable. Each original crown sampled seven
+    // traits and one phase plus three samples per branch at each tier.
+    const samples = 7 + (near ? 5*(1+3*11) : 3*(1+3*7));
+    for (let i=0;i<samples;i++) R();
+    lakeCedar(f,x,hill(x,z),z,h,near);
   }
   for (let z=229;z<315;z+=4.8) for (const s of [-1,1]) {
     const x = s*r(55.8,59.52), v = z+r(-1.62,1.62);
@@ -18796,10 +19045,14 @@ function blossomAtlas() {
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.generateMipmaps = true;
   tex.minFilter = THREE.LinearMipmapLinearFilter; return tex;
 }
+function canopyMaterial(atlas) {
+  const mat = nqMaterial('static'); mat.map = atlas; gpuCutout(mat, 0.42); mat.alphaToCoverage = true; mat.side = THREE.DoubleSide;
+  mat.defines.NQ_CARDS = 1; mat.needsUpdate = true;
+  return mat;
+}
 function buildBlossoms() {
   const B = WORLD.blossoms, N = B.length / 12; if (!N) return;
-  const mat = nqMaterial('static'); mat.map = blossomAtlas(); gpuCutout(mat, 0.42); mat.alphaToCoverage = true; mat.side = THREE.DoubleSide;
-  mat.defines.NQ_CARDS = 1; mat.needsUpdate = true;
+  const mat = canopyMaterial(blossomAtlas());
   const cells = new Map(), CELL = 64;
   for (let i = 0; i < N; i++) { const k = Math.floor(B[i * 12] / CELL) + ',' + Math.floor(B[i * 12 + 2] / CELL); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i); }
   const t = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3(), up = new THREE.Vector3();
@@ -18954,7 +19207,7 @@ async function loadMeshyCars() {
    (models/tree.glb from tools/meshy_tree.py: colour and normal maps, COLOR_0.r marking the leaves) in one BatchedMesh,
    culled tree by tree, each a shade lighter or darker. */
 async function loadMeshyTrees() {
-  const spots = WORLD.treeSpots || []; if (!spots.length) return;
+  const spots = (WORLD.treeSpots || []).filter(s => !s.lakeMaple); if (!spots.length) return;
   try {
     const gltf = await new GLBLoader().loadAsync('models/tree.glb?v=' + (typeof TREE_VER === 'string' ? TREE_VER : '0'));
     let srcMesh = null; gltf.scene.traverse(o => { if (!srcMesh && o.isMesh) srcMesh = o; });
@@ -19074,6 +19327,7 @@ function buildWorld3() {
   installSakuraWater();
   buildCommerceBatches();
   buildBlossoms();
+  buildLakeFoliage();
   if (window.DBG_OCC) console.log('world chunks ms', (performance.now() - t0).toFixed(0));
   buildSigns(); buildDecalPool(); buildLights(); buildNeonLights(); buildVolumes(); buildOcclusion(); buildGlass();
   updateWorldStreaming([PLAYER.x, PLAYER.y, PLAYER.z], true);
@@ -19451,6 +19705,11 @@ function warmShaders() {
   const wz = typeof MZ !== 'undefined' && Object.keys(MZ).length ? { type: 'walker', seed: 0.5, warm: true } : null;
   if (wz) { makeRig(wz); wz.rig.mesh.position.set(0, -60, 0); wz.rig.mesh.frustumCulled = false; wz.rig.mesh.updateMatrixWorld(true); }
   const batches = WORLD_MESHES.filter(m => m.isBatchedMesh || m.layers.isEnabled(8));
+  // Warm the masked Ultra normals pass even when the lake is out of view.
+  if (GPOST.pre) {
+    const ridge = WORLD_MESHES.find(m => m.name === 'forest-needles');
+    if (ridge) batches.push(ridge);
+  }
   const visibility = batches.map(b => b.visible);
   for (const b of batches) { b.visible = true; b.frustumCulled = false; b.perObjectFrustumCulled = false; }   // the trees stand far from the title camera: draw them once so their program exists before the suburbs come into view
   const prev = renderer.getRenderTarget();

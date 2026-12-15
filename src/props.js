@@ -298,8 +298,10 @@ function propTreeSpot(x, z, s = 1, solidTree = false) {
   let seed = ((Math.floor(x * 131.7) * 73856093) ^ (Math.floor(z * 97.3) * 19349663)) >>> 0 || 1;
   const CR = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const h = 4.4 * s * (0.9 + CR() * 0.25);
-  WORLD.treeSpots.push({ x, z, h, ry: CR() * TAU, tint: 0.72 + CR() * 0.36 });
+  const spot = { x, z, h, ry: CR() * TAU, tint: 0.72 + CR() * 0.36 };
+  WORLD.treeSpots.push(spot);
   if (solidTree) WORLD.circles.push({ x, z, r: 0.065 * h, h: 4, surface:'wood' });
+  return spot;
 }
 /* ---------- Meshy props: bushes, hedges and stone lanterns ----------
    Textured Meshy models (models/prop_<kind>.glb from tools/meshy_prop.py) that r3.js loadMeshyProps draws from

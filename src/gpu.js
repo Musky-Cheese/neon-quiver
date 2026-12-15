@@ -732,7 +732,15 @@ function nqSurface(material, builder) {
   }).ElseIf(M(4.5, 5.5), () => {      // hologram
     const sl = sin(W.y.mul(60).add(T.mul(8))).mul(0.35).add(0.65);
     emis.addAssign(base.mul(sl).mul(1.6)); base.assign(vec3(0));
-  }).Else(() => { rimK.assign(1); });
+  }).Else(() => {
+    // The green canopy uses soft, upward normals on both sides of the
+    // folded sprays. A full grazing rim would light entire back faces.
+    if (D.NQ_CARDS) {
+      const foliage = mat.greaterThan(35.5);
+      rimK.assign(select(foliage, float(.035), float(1)));
+      rough.assign(select(foliage, float(.94), float(.72)));
+    } else rimK.assign(1);
+  });
   if (D.NQ_STREET) {
     // glTF roughness is green, metallic blue. Rain polishes exposed surfaces.
     const mr = materialReference('roughnessMap', 'texture').rgb;
