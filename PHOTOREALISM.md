@@ -1,0 +1,201 @@
+# Neon Quiver • Photorealism Look: plan
+
+Status: **plan only, nothing implemented.** Branch `photorealism-overhaul`, based on `ebf4605`. The only code on the branch is `test/photoreal-baseline.cjs`, the benchmark used for the baseline below.
+
+Scope: a seventh Look, key `photo`, name "Photorealism". Full treatment for one section: the Sakura Gardens grove from the torii to the manor gate, the walled manor court, and the manor interior (x −36…36, z 160…228). The six existing Looks, the world and the mechanics do not change.
+
+## 1. Decisions I need from you
+
+1. **Where bakes run.** Blender is not installed in my cloud workspace and I cannot install it there, so every bake has to run on your machine: one command, then you push the output (or connect the repo folder so I can pick it up). If you would rather I iterate unattended, the alternative is a small custom CPU baker that runs in my workspace. I recommend Blender (section 4); this only affects how fast we can loop.
+2. **Frame-time baseline.** My workspace has no GPU and no WebGPU adapter, so I measured draw calls and triangles but not frame time (section 2). Please run the one command in section 2 on your desktop before I start Phase 1.
+3. **Screenshots.** For the same reason I can render the WebGL2 fallback here (slowly, in software) but not WebGPU. Matched WebGPU screenshots after each phase come from the same script on your machine, or you connect the folder and I drive it.
+4. **The lake.** Sakura Lake (z 228…315) is part of the district but outside the bake. In this Look it gets sun, sky light and the existing occlusion map, with no bounce. Say so if you want it included; it roughly doubles the exterior bake area.
+5. **Weather.** The Look has one locked lighting setup, so I plan to lock the weather visuals with it: no falling rain, snow or lightning while Photorealism is selected, ground left damp with puddles. Weather has no gameplay coupling in the code, so mechanics are unaffected.
+6. **Sun direction** (section 3). The manor's only opening faces −z, so the sun has to sit on that side to reach the interior at all.
+
+## 2. Baseline
+
+Measured on `ebf4605`, High, Rain Noir, forced rain (the harness default), 1280 × 720, WebGL2 backend, headless Chrome 158 on a software renderer. Counts are exact; they match the triangle mean stored in `docs/sakura-bench.json` (8.34 M) within 1.3%.
+
+| Scene | Draw calls, mean | Draw calls, plain / refresh frame | Triangles, mean | Triangles, plain / refresh frame |
+|---|---:|---:|---:|---:|
+| Garden horde, 36 infected, camera (−11, 201) looking across the pond | 488 | 317–348 / 643–670 | 8.23 M | 4.70–5.50 M / 11.4–12.2 M |
+| Manor interior, hearth view, no infected | 150 | 93–123 / 184–213 | 2.27 M | 0.85–1.60 M / 3.2–3.9 M |
+| Garden path from the torii, no infected | 182 | 136 / 228 | 3.59 M | 1.95 M / 5.24 M |
+| Manor hall from the entry, 12 infected | 200 | 161 / 239 | 3.42 M | 2.37 M / 4.47 M |
+
+The first two rows are six to eight frames each; the last two are one plain and one refresh frame, enough to confirm the scenes run. On High the wet-street mirror and the sun shadow map redraw every second frame, which is why each scene alternates between two costs. Every figure in this plan is therefore taken over an even number of frames.
+
+**Frame time: not measured yet.** The only numbers I have are the repo's own, from an older commit on `sakura-water-overhaul` (Full Neon, 720p, RX 7900 GRE, same horde block): WebGPU High 8.09 ms CPU and 10.65 ms GPU mean (p95 13.5 ms); WebGL2 High 11.8 ms CPU and 21.0 ms GPU. If those still hold, 15% is about 1.6 ms of GPU time on WebGPU. They are a reference, not the baseline.
+
+To record the real baseline (Node, Playwright and Chrome as for the other tests):
+
+```
+python build.py
+PROFILE=1 Q=2 LOOK=noir H=1080 node test/rebirth.cjs test/out/photoreal-baseline webgpu test test/photoreal-baseline.cjs
+PROFILE=1 Q=2 LOOK=noir H=1080 node test/rebirth.cjs test/out/photoreal-baseline-gl webgl test test/photoreal-baseline.cjs
+```
+
+It reports CPU ms, GPU ms, draw calls and triangles (mean, p50, p95, min, max over 120 frames) for three scenes: `garden-horde` (the gate), `garden-path` (same section, no infected) and `manor-horde` (12 infected in the hall). The gate for every phase is **`garden-horde` and `manor-horde` total frame time (CPU + GPU mean) within 15% of this run, same machine, same session.** The repo's own notes say timings taken minutes apart drift, so each phase is compared with `test/horde-ab.cjs`, which interleaves the baseline build and the new build in one Chrome.
+
+## 3. Lighting scenario
+
+**Late afternoon, about an hour before sunset, the first clear light after a shower.**
+
+- **Key light:** the sun, elevation about 21°, coming from the −z side and about 34° off the manor's axis toward −x. Start value `sunDir ≈ (−0.52, 0.36, −0.78)`. Warm (about 4300 K), hard-edged.
+- **Fill:** sky light only, cool, roughly 4–5 stops under the sun on a lit surface. From a Poly Haven CC0 "pure sky" HDRI with its sun painted out, so the bake's sun and the runtime sun are the same analytic light. The same HDRI becomes the runtime sky dome.
+- **Secondary:** the hearth inside the manor, warm, baked as a static light with a small real-time flicker on top. Garden lanterns are unlit paper in daylight.
+- **Air:** light haze, enough to show shafts under the blossom canopy and through the manor door.
+
+Why this one:
+
+- It fixes the largest gap you listed. One low sun gives every wall, post and tree a lit side and a shadow side, long shadows across the path, and warm bounce off timber, tatami and stone.
+- It is the only direction that lights the interior. The hall is closed on three sides; the 3.5 m entry faces −z. At 21° the sun passes under the eave and lays a door-shaped patch about 9 m deep diagonally across the floor, which is the Afterlight situation: a dark room, one hard patch, everything else lit by its bounce.
+- Both walking directions work. Toward the manor the facade is front-lit and raked. Back toward the torii the blossoms are backlit and the shafts point at the camera.
+- Damp ground after rain justifies puddles (Phase 2) without rain falling through hard sunlight.
+- Amber Haze and Cold Dawn already put their sun on the −z side, so this matches how the district has been lit before.
+
+**Check before the first bake.** Direct sun stays real-time (below), and the real-time shadow map only covers 52 m around the player. A tower 250 m away that blocks a 21° sun would shadow the garden in the bake but not in the game. Before baking I scan `WORLD.boxes` along five azimuths (±45° around the door axis) and elevations 18–28°, and pick the one whose path clears the skyline for the whole section and gives the best door patch. The numbers above may move by 10° as a result.
+
+**What is baked and what stays live.** Afterlight stores direct sun and sky separately from bounced light and draws sun shadows from a shadow map. Same split here:
+
+| Term | Static geometry | Moving objects |
+|---|---|---|
+| Direct sun | Real-time, existing shadow map, box fitted to the section in this Look | Real-time, same map |
+| Sky light, all bounces, hearth and its bounce | Baked lightmap | Baked probe grid |
+| Arrow glows, fire, explosions | Existing 16-light pool, unchanged | Same |
+
+Keeping the sun out of the lightmap is what makes the size budget work: the lightmap holds only soft light, so it can be coarse, while shadow edges stay sharp and infected cast shadows on baked surfaces.
+
+In this Look the 640-light clustered neon pool, the six lamp spotlights with their four shadow maps and the hemisphere light are switched off inside the section; their light is in the bake. That is the main source of headroom for the later phases.
+
+## 4. Bake tool: Blender Cycles
+
+Blender can do the whole job. No custom baker is needed.
+
+- **Lightmaps:** Cycles bake, pass Diffuse with Direct + Indirect and Colour off, so the result is irradiance. Sky HDRI, hearth and sun all on; 8 diffuse bounces; 256 samples to start, then OpenImageDenoise and a 4-texel dilate. Afterlight used 768 samples and five bounces in its own tracer with direct light included; soft light only needs fewer.
+- **Sun bounce without sun direct:** the sun's first hit is drawn live, so it must not be in the lightmap, but its bounce must be. Two bakes and a subtraction: everything, minus a Direct-only bake with only the sun lamp on. Both are standard passes.
+- **Probes:** one mesh of tiny six-faced cubes, one per probe position, with ray visibility off so they shadow nothing, UV-packed into one small image. A single bake fills every probe with irradiance in six directions (an ambient cube). No per-probe renders.
+- **Materials for bounce colour:** the exporter writes each triangle's base colour and material id; the bake script builds one diffuse material per id from a table of average albedos taken from the game's shader constants. Shoji paper is translucent so the sun side glows through.
+- **Occluders outside the section:** the cherry forest ring, the hedge, and box stand-ins for the skyline are exported as shadow-only meshes.
+
+Pipeline, three commands:
+
+1. `node tools/photoreal/export_section.cjs`: Playwright loads the game, takes the built chunks that intersect the section, and writes `build/photoreal/section.glb` plus a manifest with a content hash per chunk.
+2. `blender --background --python tools/photoreal/bake.py`: unwrap, bake, denoise, write EXR atlases, probe image and per-corner UVs. Needs Blender 4.2 LTS or later. The repo's existing `bpy` scripts already run this way.
+3. `python tools/photoreal/pack.py`: encode to the shipped files in `baked/garden/` and print the size report.
+
+Any change to section geometry or the sun needs a re-bake; Afterlight reports the same, at about 41 minutes for its pool on a Mac. I expect minutes here because the maps are small, but that is a guess until the first bake.
+
+## 5. Lightmap UVs
+
+Measured in the section: the merged `garden` chunks hold 203,001 triangles and 8,363 m² of surface with no `uv` attribute. Only 7,481 of those triangles are larger than 0.125 m², and they carry 6,107 m² (73% of the area). The interior alone is 30,174 triangles and 2,790 m², much of it hidden faces between stacked boards. So most of the area is a few large flat faces and most of the triangle count is small detail. Three treatments:
+
+- **Ground: no UVs.** One top-down lightmap addressed by world x, z, the same way the existing occlusion map is. 1024 × 1024 over 80 × 80 m, 7.8 cm per texel.
+- **Large flat faces (walls, floors, ceilings, beams, platform stone, gate, compound wall, torii, shrine): a second UV set generated in Blender.** Smart UV Project per chunk, islands scaled to a fixed density per class (exterior 12–16 texels/m, interior 20 texels/m), packed with 4-texel padding into two 1024 × 1024 atlases. Faces that the bake finds fully enclosed are collapsed onto one shared black texel so they take no atlas space. If Smart UV Project leaves visible seams on the long beams, xatlas is the fallback.
+- **Everything small or organic (tubes, blobs, rounded boxes under about 0.1 m², trunks, blossom cards, the Meshy bushes, lanterns and trees): no lightmap.** Lit per pixel from the probe grid, like moving objects.
+
+Getting the UVs back into a procedural world: the game rebuilds its geometry at every load, so the bake output is a sidecar of UVs per index-buffer corner, per chunk, 16-bit, keyed by the chunk's content hash. At load, in this Look only, the chunk gets a `uv1` attribute (vertices are split where two corners disagree). Probe-lit triangles get `uv1 = (−1, −1)`, so one material and one draw serve both kinds and the draw-call count does not rise. If a chunk's hash does not match (the world changed since the bake), that chunk falls back to probe lighting and the console says so.
+
+## 6. Runtime design and isolation
+
+- New file `src/photoreal.js`: loader, `uv1` injection, probe and lightmap nodes, reflection probe capture, exposure.
+- **Materials:** a `NQ_PR` define on `NQMaterial`, added to `customProgramCacheKey`. Photorealism meshes use separate compiled programs; the six Looks' shader graphs are not touched and compile to the same code as today. In the variant, `NQLighting.indirect` takes irradiance from the lightmap or probes instead of the hemisphere light and occlusion map.
+- **Post:** `buildPostGPU` is keyed by quality today; the key gains the Look, and Photorealism builds its own grade graph. The shared graph keeps its split tone, S-curve, shadow crush and vignette untouched.
+- **Shared code edits are limited to:** the `THEMES.photo` entry and `THEME_ORDER`, the cache-key suffix, the post key, and one branch in `updateLights3` and `renderGPU`. Baked files are fetched only when the active Look is `photo`.
+- **Sampler budget.** WebGPU allows 16 sampled textures per stage and the repo has already hit 17 once (the batched trees on Ultra). The Photorealism variant adds four (lightmap array, probe volume, two reflection probes) and drops the four lamp shadow maps. I will count bindings per variant in Phase 1 before anything else.
+- **Outside the section** the Look renders with sun, sky and the existing occlusion map. It will look plainer than the baked section; that is expected.
+
+## 7. Size budget and streaming
+
+Current full download is about 34.6 MB. Cap for everything this Look adds: **8 MB**, target 6 MB.
+
+| Data | Format | Budget |
+|---|---|---:|
+| Lightmaps: ground, exterior, interior, 1024² each | RGB, square-root encoded over a fixed range, lossy WebP (16-bit PNG if banding shows) | 1.0 MB |
+| Optional dominant-direction maps, 512² each | RGB8 WebP | 0.3 MB |
+| Probe grids: exterior 2 m × 2 m × 1.25 m (about 12,800 probes), interior 0.5 m (about 4,200) | Six RGB values per probe, RGBE in 8-bit PNG, expanded to a half-float 3D texture at load | 0.4 MB |
+| `uv1` sidecar | 16-bit per corner, meshopt codec (already vendored) | 0.3 MB |
+| Sky HDRI, 2k | RGBM WebP | 0.5 MB |
+| Phase 2 PBR sets, up to 8 new 1k layers | Same packed strips as `textures/`, WebP | 3.0 MB |
+| Phase 3 clutter and facade pieces | GLB through `tools/compress_glb.cjs` | 1.5 MB |
+| Reflection probes | Captured at load with the existing cube camera | 0 |
+| **Total** | | **7.0 MB** |
+
+Lossy WebP is safe here only because the lightmap is soft and low-range. No new decoder or WASM is added; images decode in the browser like the existing JPEG strips, geometry through the vendored meshopt decoder.
+
+Streaming, only when the Look is `photo`:
+
+1. Title screen: nothing extra. The game boots as today.
+2. After the title, when the world is ready: fetch `baked/garden/manifest.json`, then probes (smallest, lights moving objects first), ground lightmap, the two atlases with the UV sidecar, then material layers. Textures are uploaded with `renderer.initTexture` outside a frame, as `loadUltraTextures` does.
+3. The Photorealism programs compile in one warm-up frame when the data lands, reusing the `warmShaders` approach, so nothing compiles mid-fight.
+4. Until the data lands, and if any file fails, the section renders with sun, sky and the occlusion map and fades to the baked result over about a second. Selecting the Look mid-game triggers the same sequence.
+
+## 8. WebGL2 fallback
+
+| Keeps | Drops or simplifies |
+|---|---|
+| Lightmaps (ground, both atlases) | Volumetric shafts: replaced by height fog with an unshadowed sun glow |
+| Probe grids (3D textures and half-float filtering are core WebGL2) | Box-projected reflection probes: one probe per zone, no parallax correction |
+| Real-time sun shadow | Dominant-direction maps, if they ship |
+| PBR sets, puddle mask, weathering, set dressing | Auto-exposure metering: two fixed exposures, switched by the indoor mask |
+| Neutral grade, restrained bloom | Temporal AA (already Ultra and WebGPU only) |
+
+The fallback already loses the clustered lights; in this Look they are off on both backends, so the two should match more closely than they do today.
+
+## 9. Phases
+
+Each phase ends with the matched screenshot set, the horde benchmark and a stop.
+
+**Phase 1. Baked light.** Export, bake and pack tools. Lightmaps on ground and large faces, probe grid on everything else, including infected, bow and arrows. Look entry with the locked sun and sky. Temporary neutral exposure so the result can be judged.
+Accept: shadowed surfaces show bounce colour from nearby lit ones; the door patch lights the hall; an infected walking from sun into shade and through the door changes tone smoothly; no light leaking through the hall walls. Expected cost: about neutral or better, because the lamp shadows and neon pool go away.
+
+**Phase 2. Materials.** Poly Haven 1k sets for timber, planks, plaster, roof tile, flagstone, gravel, moss and rock, added as layers to the existing triplanar path; tatami stays procedural. Ground roughness mask: puddles from low spots in the baked height and occlusion data, mirror only there, rough elsewhere, no visible grid. Weathering placed by rule: streaks under eaves, sills and beam ends, moss on north-facing stone and at wall feet, darker wear where the path is walked, verdigris below bronze fittings. Bow: chamfered unit meshes for the viewmodel batch and edge wear computed from distance to the box edge.
+Accept: ground reads as damp stone with separate puddles; no two wall bays look identical; bow edges catch a highlight. Expected cost: +0.2–0.4 ms GPU (estimate).
+
+**Phase 3. Set dressing and facade depth.** Clutter where ground meets walls (leaf drift, stones, pots, buckets, tools, firewood, a broom), in batched meshes. Depth on the nearest facades: the manor front, gate and compound wall get recessed shoji frames, ledges, rain chains and downpipes as real geometry. These are scenery with no collision, added only in this Look so the other six and the nav mesh are unchanged. Re-bake.
+Budget: at most +60,000 triangles in any view and +8 draw calls. Accept: no bare line where ground meets wall in the eight views.
+
+**Phase 4. Reflection probes.** Three interior (tatami room, pantry, entry) and three exterior (court, manor front, path) cubes, captured once at load, box-projected, two nearest blended. Specular occluded by the lightmap so dark corners do not shine.
+Accept: lacquer, bronze and wet stone reflect the room they are in. Expected cost: +0.2 ms GPU (estimate).
+
+**Phase 5. Volumetrics, exposure, grade.** Half-resolution ray march of the sun shadow map with dithering and depth-aware upsample. Light ratios in physical proportion with one exposure value; metered auto-exposure from the bloom chain's smallest level, clamped and slow, fixed in capture mode. AgX-style tone curve, no split tone, no shadow crush, bloom well below any current Look, no streaks or halation.
+Accept: shafts under the canopy and through the door; walking through the door adapts over about a second without blowing out; white plaster in shade reads neutral, not tinted. Expected cost: +0.6–1.0 ms GPU (estimate). If the total passes 15%, the first lever is skipping the mirror pass while the camera is indoors, where nothing is wet.
+
+## 10. Verification
+
+**Fixed camera list.** `[x, z, yaw, pitch, feetY]`, 1920 × 1080, High, bow hidden except B1.
+
+| Id | Pose | Shows |
+|---|---|---|
+| E1 | 0, 170, π, −0.03 | Path from the torii to the manor |
+| E2 | −19.7, 198.9, −0.886, −0.279 | Pond and stones |
+| E3 | 0, 202.5, π, 0.05 | Gate and compound wall |
+| E4 | −11, 201, 0, −0.12 | Across the pond with the 36-infected block |
+| E5 | 5.5, 210.6, 2.6, 0.08 | Manor front, raking |
+| I1 | 0, 213.92, π, −0.14, 1.16 | Hall from the entry |
+| I2 | 2.85, 216.25, 2.395, −0.29, 1.16 | Hearth |
+| I3 | −3.18, 221.36, −0.96, −0.23, 1.16 | Back toward the door from inside |
+| B1 | as E1, bow drawn | Viewmodel |
+
+I rendered E1–E5, I1 and I2 on the current build to confirm the poses frame what they should. A new `test/photoreal-views.cjs` captures all nine with seeded randomness, fixed game time, grain off, camera bob and shake off, lens water off, and fixed exposure. The game has no motion blur pass, so there is nothing to disable there. "Before" is the same list in Rain Noir, dry.
+
+**Per phase:**
+
+- Screenshots on WebGPU High and WebGL2 High, before and after side by side.
+- `test/horde-ab.cjs` against the baseline build; report CPU, GPU, draw calls, triangles. Over 15%: stop, report, propose a fix.
+- The six existing Looks: `test/looks.cjs` on both backends against a capture from `ebf4605`, expecting zero differing pixels on views with no particles, plus the existing `KEY_TRACE` dump to show their set of compiled programs is unchanged.
+- Network log with a non-`photo` Look shows no request under `baked/`.
+- A flicker check borrowed from Afterlight: two frames from cameras a hair apart must not differ by more than noise, to catch lightmap seams and probe popping.
+
+**Final report:** what changed, measured cost per phase, bytes added per file, and what still looks wrong.
+
+## 11. What will probably still look wrong
+
+- **Blossom canopies.** 88,499 flat cards with a hand-drawn atlas. Probe lighting and backlight will help; they will not look like photographed foliage.
+- **The infected and the Meshy props.** Their textures and proportions are stylised; correct lighting makes that more visible, not less.
+- **Flat detail in shade.** A plain irradiance lightmap gives normal maps nothing to respond to away from the sun. The dominant-direction maps in the budget are the fix if Phase 1 screenshots show it.
+- **Feet in shade.** With no sun shadow there, moving objects have no contact shadow below Ultra (GTAO is Ultra only). A blob shadow per infected is the cheap fix if it reads as floating.
+- **The edge of the bake.** Looking out of the section to the lake or the suburbs shows unbaked ground next to baked ground. Fog and the forest ring hide most of it.
+- **Shadow softness indoors.** One 2048 map over the section is about 3.5 cm per texel; the door patch edge will be softer than Afterlight's.
+- **Fidelity ceiling.** Afterlight is a small enclosed room built for this. A garden with a horde, in the same frame budget as today, will get closer in the interior than outdoors.
