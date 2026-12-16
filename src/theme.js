@@ -66,7 +66,19 @@ const THEMES = {
     rain: 0.45, rainCol: [0.45, 0.5, 0.6], lamp: [2.4, 0.12, 0.08], fountain: [0, 0, 0], shop: 0.04,
   },
 };
-const THEME_ORDER = ['noir', 'smog', 'amber', 'dawn', 'blackout', 'neon'];
+// Photorealism (PHOTOREALISM.md): one locked lighting setup, late afternoon after a shower. `pr` switches on the Look's
+// own material variant, post grade and baked data (src/photoreal.js); no other Look sets it, so none of them changes.
+THEMES.photo = {
+  name: 'Photorealism', pr: 1,
+  fog: [0.5, 0.53, 0.56], fogDen: 0.0032,
+  zen: [0.17, 0.3, 0.56], mid: [0.6, 0.66, 0.74], glow: [0.05, 0.045, 0.04], cloud: [0.9, 0.84, 0.76], stars: 0, disc: [9, 7.2, 5], discDir: [0.83, 0.342, -0.441],
+  ambLo: [0.2, 0.17, 0.14], ambHi: [0.42, 0.52, 0.7], sun: [3.3, 2.5, 1.65], sunDir: [0.83, 0.342, -0.441], rim: [0, 0, 0],
+  neon: 0.02, win: 0.03, winWarm: 1, grid: 0, dyn: 0.5, sign: 0.12, wet: 1, zFill: 0, zRim: 0,
+  streak: 0, streakThr: 9, halation: 0, white: 0, airK: 0.3,
+  bloom: 0.07, thr: 1.6, expo: 0.52, sat: 1, grade: [1, 1, 1], lift: [0, 0, 0],
+  rain: 0, rainCol: [0.6, 0.62, 0.68], lamp: [0, 0, 0], fountain: [0.15, 0.3, 0.4], shop: 0.05,
+};
+const THEME_ORDER = ['noir', 'smog', 'amber', 'dawn', 'blackout', 'neon', 'photo'];
 let THEME = THEMES.noir;
 function setTheme(k) { const prev = THEME; THEME = THEMES[k] || THEMES.noir; if (prev !== THEME && typeof onThemeChanged === 'function') onThemeChanged(); }
 // pushes the current look into the shared shader uniforms (lights, sky and post are handled in r3.js)

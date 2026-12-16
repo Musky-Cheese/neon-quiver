@@ -241,6 +241,7 @@ function updateLights3(cam) {
   }
   for (let i = 0; i < SPOTS.length; i++) {
     const sp = SPOTS[i], s = sp.s, l = _lampsNear[i];
+    if (T.pr) { sp.lamp = null; s.intensity = 0; continue; }   // Photorealism: daylight, the lamps are off and their shadow maps idle
     if (sp.lamp !== l) { sp.lamp = l; s.shadow.needsUpdate = true; }
     // Ultra keeps shadows fresh (3 of every 4 lamps refresh each frame) without forcing every shadow map to redraw
     // in the same frame every frame — that all-at-once cost was compounding with heavy single-frame spikes (e.g. a
@@ -292,7 +293,7 @@ function updateLights3(cam) {
   for (const l of _statLit) {
     if (n >= statCap) { l.fw = 0; continue; }
     const c = fixtureColour(T,l);
-    const pl = PL[n++]; setPL(pl, l.p, c, l.r); pl.intensity *= l.fw;
+    const pl = PL[n++]; setPL(pl, l.p, c, l.r); pl.intensity *= T.pr ? l.fw * 0.12 : l.fw;   // (Photorealism: fixtures barely register against the sun)
   }
   for (const d of _dyn) { if (n >= lightCap) break; setPL(PL[n++], d.p, d.c, d.r); }
   for (; n < MAX_PL; n++) PL[n].intensity = 0;
@@ -1317,6 +1318,7 @@ function render3(time, W, H, fov, cam) {
   skyMesh.position.set(cam[0], cam[1], cam[2]);
   // theme + shared uniforms
   applyThemeUniforms(); colourStreetAir(cam[0], cam[2], THEME); NQU.uTime.value = time;
+  if (THEME.pr || PR.on) prFrame();   // Photorealism only (photoreal.js)
   const T = THEME;
   SKY_U.uZen.value.setRGB(...T.zen); SKY_U.uMid.value.setRGB(...T.mid); SKY_U.uGlow.value.setRGB(...T.glow); SKY_U.uCloud.value.setRGB(...T.cloud); SKY_U.uDiscCol.value.setRGB(...T.disc); SKY_U.uDiscDir.value.set(...T.discDir); SKY_U.uStars.value = T.stars;
   SKY_U.uAurora.value = (T.aurora || 0) * (1 - 0.68 * WX.storm - 0.16 * WX.precip);
@@ -1370,7 +1372,7 @@ function updateLens(T, time) {
 /* ---- the frame: wet-street mirror, then the RenderPipeline (gpu.js buildPostGPU) ---- */
 const _clr = new THREE.Color();
 function renderGPU(T, W, H, time) {
-  if (!GPOST.pipe || GPOST.key !== SETTINGS.quality) buildPostGPU(SETTINGS.quality);
+  if (!GPOST.pipe || GPOST.key !== postKey(SETTINGS.quality)) buildPostGPU(SETTINGS.quality);
   gpuSyncTextures();
   const nf = renderer._nodes.nodeFrame; nf.update(); renderer.info.frame = nf.frameId;   // one node frame per game frame: every pass redraws
   const U = GRADE_U;

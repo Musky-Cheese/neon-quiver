@@ -34,6 +34,10 @@ function wxReset() { wxSet('rain'); WX.precip = 0.68; WX.snow = 0; WX.wind = 0.4
 
 function updateWeather(dt) {
   WX.t += dt;
+  if (THEME.pr) {   // Photorealism has one locked lighting setup: clear air, damp ground, a light breeze. Other Looks never get here.
+    WX.precip = WX.snow = WX.storm = WX.cover = WX.flash = WX.gust = 0; WX.wind = 0.15; WX.wet = 0.45; WX.thunder.length = 0;
+    NQU.uWind.value = WX.wind * 0.7; AUD.weather(0, 0, WX.wind); return;
+  }
   if (!WX.forced && WX.t > WX.dur) wxSet(wxPick());
   const S = WX_STATES[WX.forced || WX.state], ease = (cur, want, tau) => cur + (want - cur) * (1 - Math.exp(-dt / tau));
   WX.precip = ease(WX.precip, S.p, 14); WX.snow = ease(WX.snow, S.s, 12); WX.wind = ease(WX.wind, S.w, 8); WX.storm = ease(WX.storm, S.st, 6);

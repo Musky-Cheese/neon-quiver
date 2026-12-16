@@ -107,11 +107,46 @@ const nqTri = (L, W, N, sc) => {
 const NQP = {
   base: property('vec3', 'nqBase'), emis: property('vec3', 'nqEmis'), rough: property('float', 'nqRough'), metal: property('float', 'nqMetal'),
   rimK: property('float', 'nqRimK'), envK: property('float', 'nqEnvK'), bump: property('float', 'nqBump'), wetRefl: property('float', 'nqWetRefl'),
-  occ: property('float', 'nqOcc'), texN: property('vec3', 'nqTexN'), texK: property('float', 'nqTexK'), flash: property('float', 'nqFlash'), N0: property('vec3', 'nqN0'),
+  occ: property('float', 'nqOcc'), gi: property('vec3', 'nqGI'), texN: property('vec3', 'nqTexN'), texK: property('float', 'nqTexK'), flash: property('float', 'nqFlash'), N0: property('vec3', 'nqN0'),
+};
+/* ---- Photorealism Look: baked light (PHOTOREALISM.md, src/photoreal.js). Only a material carrying the NQ_PR define
+   builds any of this into its shader, and only that Look sets the define, so the other Looks' programs are untouched.
+   One 2D texture holds the lightmap (ground, top-down, in its lower-left quarter; wall, floor and beam charts in the
+   rest); one 3D texture holds both probe grids as ambient cubes (six faces side by side along x, the interior grid in
+   the rows after the exterior one). Both store sqrt(value / range). ---- */
+let NQ_PR_ON = false;                  // photoreal.js sets it: materials made while the Look is on start in the variant
+const NQ_MATS = new Set();             // every live NQMaterial, so the Look can switch them all
+const PR_PROBE0 = new THREE.Data3DTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, 1); PR_PROBE0.needsUpdate = true;
+const PRT = { lm: texture(GPU_BLACK), probe: THREE.TSL.texture3D(PR_PROBE0) };
+const PRU = {
+  on: uniform(0),                                         // 0: sun + sky only; 1: baked light inside the section
+  box: uniform(new THREE.Vector4(0, 0, 1, 1)),            // the baked section: x0, z0, x1, z1
+  ambHi: uniform(new THREE.Color()), ambLo: uniform(new THREE.Color()),   // sky and ground-bounce irradiance for everything unbaked
+  lmRange: uniform(1), pRange: uniform(1),
+  gB: uniform(new THREE.Vector4(0, 0, 1, 0)),             // ground map: x0, z0, 1 / size
+  pInv: uniform(new THREE.Vector3(1, 1, 1)),              // 1 / the probe texture's width, height, depth
+  eO: uniform(new THREE.Vector3()), eC: uniform(new THREE.Vector3(1, 1, 1)), eD: uniform(new THREE.Vector3(1, 1, 1)),   // exterior grid: origin, 1 / cell, counts (x, y, z)
+  iO: uniform(new THREE.Vector3()), iC: uniform(new THREE.Vector3(1, 1, 1)), iD: uniform(new THREE.Vector3(1, 1, 1)), iRow: uniform(0),
+};
+for (const k in PRU) PRU[k].setGroup(renderGroup);
+// irradiance from the probe grid at P for a surface facing N: the three cube faces N points into, weighted by N squared
+const prCube = (P, N, inK) => {
+  const o = mix(PRU.eO, PRU.iO, inK), ic = mix(PRU.eC, PRU.iC, inK), dm = mix(PRU.eD, PRU.iD, inK);
+  const q = clampT(P.sub(o).mul(ic), vec3(0), dm.sub(1)).toVar();
+  const v = q.z.add(PRU.iRow.mul(inK)).add(0.5).mul(PRU.pInv.y), w = q.y.add(0.5).mul(PRU.pInv.z);
+  const face = f => { const t = PRT.probe.sample(vec3(q.x.add(0.5).add(dm.x.mul(f)).mul(PRU.pInv.x), v, w)).level(0).rgb; return t.mul(t); };
+  const n2 = N.mul(N);
+  return face(select(N.x.greaterThanEqual(0), float(0), float(1))).mul(n2.x).add(face(select(N.y.greaterThanEqual(0), float(2), float(3))).mul(n2.y))
+    .add(face(select(N.z.greaterThanEqual(0), float(4), float(5))).mul(n2.z)).mul(PRU.pRange);
 };
 class NQLighting extends THREE.PhysicalLightingModel {
   indirect(builder) {   // sky visibility and envK scale the ambient and the env map
     const c = builder.context;
+    if (builder.material.defines && builder.material.defines.NQ_PR) {   // Photorealism: the diffuse ambient is the baked irradiance, nothing else
+      const lum = dot(NQP.gi, vec3(0.3, 0.59, 0.11)), sky = dot(PRU.ambHi, vec3(0.3, 0.59, 0.11));
+      c.irradiance.assign(NQP.gi); c.iblIrradiance.assign(vec3(0)); c.radiance.mulAssign(NQP.envK.mul(clampT(lum.div(max(sky, 1e-4)), 0.04, 1)));
+      super.indirect(builder); return;
+    }
     c.iblIrradiance.mulAssign(NQP.envK.mul(0.25).mul(NQP.occ)); c.radiance.mulAssign(NQP.envK.mul(mix(1, NQP.occ, 0.6))); c.irradiance.mulAssign(NQP.occ);
     super.indirect(builder);
   }
@@ -130,6 +165,7 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
   constructor(kind) {
     super({ roughness: 0.7, metalness: 0 });
     this.nqKind = kind; this.defines = {}; this.fog = false; this.lights = true;
+    NQ_MATS.add(this); if (NQ_PR_ON) this.defines.NQ_PR = 1;
     this.roughnessNode = NQP.rough; this.metalnessNode = NQP.metal;
     const zp = kind === 'zombie', inst = kind === 'inst' || kind === 'vm';
     // One position node for every infected body (rig.js makes a material per body). The shadow pass borrows each object's
@@ -189,7 +225,8 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
       return tot;
     })();
   }
-  customProgramCacheKey() { const d = this.defines; return 'nqg-' + this.nqKind + (d.NQ_STREET ? '-street' : '') + (d.NQ_ZTEX ? '-tex' : '') + (d.NQ_CARDS ? '-cards' : '') + (d.NQ_TREE ? '-tree' : '') + (d.NQ_MAPGLOW ? '-glow' + d.NQ_MAPGLOW : ''); }
+  customProgramCacheKey() { const d = this.defines; return 'nqg-' + this.nqKind + (d.NQ_STREET ? '-street' : '') + (d.NQ_ZTEX ? '-tex' : '') + (d.NQ_CARDS ? '-cards' : '') + (d.NQ_TREE ? '-tree' : '') + (d.NQ_MAPGLOW ? '-glow' + d.NQ_MAPGLOW : '') + (d.NQ_PR ? '-pr' : '') + (d.NQ_LM ? '-lm' : ''); }
+  dispose() { NQ_MATS.delete(this); super.dispose(); }
   setupLightingModel() { return new NQLighting(); }
   setupDiffuseColor(builder) { nqSurface(this, builder); }
   setupOutput(builder, out) { return super.setupOutput(builder, nqFog(this, out)); }
@@ -240,6 +277,18 @@ function nqSurface(material, builder) {
       nqOcc.assign(mix(nqOcc, 0.82, nqIn));
       lit.assign(TEXN.litter.sample(W.xz.sub(B.xy).mul(B.zw)));
     });
+  }
+  if (D.NQ_PR) {   // Photorealism: the baked irradiance here (lightmap chart, ground map or probe grid), sky light where nothing is baked
+    const inK = city ? nqIn : indoorAt(W.x, W.z, W.y), P = vm ? cameraPosition : W;
+    const baked = prCube(P.add(N0.mul(0.3)), N0, inK).toVar();
+    if (city) {
+      If(N0.y.greaterThan(0.6).and(W.y.lessThan(0.12)).and(nqIn.lessThan(0.5)), () => {
+        const t = PRT.lm.sample(W.xz.sub(PRU.gB.xy).mul(PRU.gB.z).mul(0.5)).level(0).rgb; baked.assign(t.mul(t).mul(PRU.lmRange));
+      });
+      if (D.NQ_LM) { const u1 = attribute('uv1', 'vec2'); If(u1.x.greaterThanEqual(0), () => { const t = PRT.lm.sample(u1).level(0).rgb; baked.assign(t.mul(t).mul(PRU.lmRange)); }); }
+    }
+    const B = PRU.box, edge = smoothstep(0, 5, min(min(W.x.sub(B.x), B.z.sub(W.x)), min(W.z.sub(B.y), B.w.sub(W.z))));
+    NQP.gi.assign(mix(mix(PRU.ambLo, PRU.ambHi, N0.y.mul(0.5).add(0.5)).mul(nqOcc), baked, edge.mul(PRU.on)));
   }
   const wetK = NQN.uWet.mul(nqIn.oneMinus()).toVar(), wet1 = clampT(wetK, 0, 1);
   const fcW = select(abs(N0.x).greaterThan(0.5), vec2(W.z, W.y), vec2(W.x, W.y)).toVar();
@@ -1316,7 +1365,10 @@ const fxHeatUV = Fn(() => {
   });
   return coord;
 });
+// The post graph is built per quality, and separately for the Photorealism Look, whose grade is neutral.
+const postKey = q => THEME.pr ? 'pr' + q : q;
 function buildPostGPU(q) {
+  const PR = !!THEME.pr;
   if (GPOST.pipe) { GPOST.pipe.dispose(); for (const k of ['world', 'vm', 'bloom', 'ao', 'pre', 'comb', 'taa', 'san']) if (GPOST[k]) GPOST[k].dispose(); if (GPOST.streak) for (const n of GPOST.streak) n.dispose(); }
   const useTAA = q >= 3 && !TAA_OFF && !GPOST.noTAA;   // (GPOST.noTAA + GPOST.key = -1 swaps at runtime, for A/B)
   const world = pass(scene, camera, { samples: useTAA || q === 1 ? 0 : 4 }), vmP = pass(scene, vmCamera, { samples: 4 });
@@ -1499,13 +1551,15 @@ function buildPostGPU(q) {
     const lum = dot(c, vec3(0.3, 0.59, 0.11));
     c.assign(mix(c, vec3(lum).mul(vec3(1.1, 0.9, 0.9)), U.uLow.mul(0.55)));
     // Split tone in scene space ahead of the shoulder. Keep the hottest signs neutral.
-    c.mulAssign(mix(vec3(0.85, 1.035, 1.09), vec3(1.06, 1.01, 0.94), smoothstep(0.025, 0.29, lum)));
+    if (!PR) c.mulAssign(mix(vec3(0.85, 1.035, 1.09), vec3(1.06, 1.01, 0.94), smoothstep(0.025, 0.29, lum)));
     c.assign(aces(c));
     c.mulAssign(U.uGrade); const lm = dot(c, vec3(0.3, 0.59, 0.11)); c.assign(mix(vec3(lm), c, U.uSat)); c.addAssign(U.uLift.mul(c.oneMinus()));
     c.assign(pow(clampT(c, 0, 1), vec3(1 / 2.2)));
+    if (!PR) {   // Photorealism (PR) keeps a neutral grade: no S-curve, no crushed shadows, a much lighter vignette
     c.assign(mix(c, c.mul(c).mul(c.mul(-2).add(3)), 0.42));   // S-curve: deeper blacks, punchier neon
     const l2 = dot(c, vec3(0.3, 0.59, 0.11)).toVar(); c.assign(max(mix(vec3(l2), c, 1.11), vec3(0))); c.mulAssign(smoothstep(0.12, 0, l2).mul(-0.35).add(1));   // richer colour, crushed shadows
-    const vig = smoothstep(0.85, 0.2, sqrt(r2).mul(1.25)); c.mulAssign(mix(0.72, 1, vig));
+    }
+    const vig = smoothstep(0.85, 0.2, sqrt(r2).mul(1.25)); c.mulAssign(mix(PR ? 0.93 : 0.72, 1, vig));
     const edge = smoothstep(0.25, 0.75, sqrt(r2).mul(1.4));
     c.assign(mix(c, vec3(0.75, 0.02, 0.08), edge.mul(clampT(U.uDmg, 0, 1)).mul(0.75)));
     c.assign(mix(c, vec3(0.5, 0, 0.05), edge.mul(U.uLow).mul(sin(U.uTime.mul(6)).mul(0.2).add(0.25))));
@@ -1517,7 +1571,7 @@ function buildPostGPU(q) {
   });
   const pipe = new THREE.RenderPipeline(renderer, grade());
   pipe.outputColorTransform = false;   // the grade does its own tone curve + gamma
-  Object.assign(GPOST, { pipe, world, vm: vmP, bloom: bl, ao: aoN, pre, comb, streak: [st1, st2, st3], key: q, taa: taaN, san });
+  Object.assign(GPOST, { pipe, world, vm: vmP, bloom: bl, ao: aoN, pre, comb, streak: [st1, st2, st3], key: postKey(q), taa: taaN, san });
 }
 
 /* ---------------- GPU timing per pass (?prof=1): WebGPU timestamp queries, one per render call ----------------

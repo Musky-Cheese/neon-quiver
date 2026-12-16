@@ -1249,7 +1249,7 @@ window.NQ = {
   killTest(z, part, dir, hit, power, ex) { killZombie(z, part, dir, 0, hit, power, ex); },
   dmgTest(z, d, part, hit, dir) { return damageZombie(z, d, part, hit, dir, 0, 1); },
   decalCount() { return DECALS.length; },
-  setTheme, THEMES,
+  setTheme, THEMES, PR, PRU, PRT, prLayout, prExportList, prExportMesh, prSetLightmap, prSetProbes, prUseCharts, prProbeDims, PR_PROBES, PR_SECTION, PR_GROUND, PR_HALL,
   renderOnce() { render(GAME.time); drawHUD2D(GAME.time); if (GAME.state !== 'title') hudFrame(); },
   noLoop(b) { GAME.noLoop = b; },
   particles(dt = 0.001) { updateParticles(dt); },

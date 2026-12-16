@@ -1,6 +1,6 @@
 # Neon Quiver • Photorealism Look: plan
 
-Status: **plan only, nothing implemented.** Branch `photorealism-overhaul`, based on `ebf4605`. The only code on the branch is `test/photoreal-baseline.cjs`, the benchmark used for the baseline below.
+Status: **Phase 1 in progress.** See "Phase 1 status" at the end for what is built, what changed from this plan, and what is still open.
 
 Scope: a seventh Look, key `photo`, name "Photorealism". Full treatment for one section: the Sakura Gardens grove from the torii to the manor gate, the walled manor court, and the manor interior (x −36…36, z 160…228). The six existing Looks, the world and the mechanics do not change.
 
@@ -74,7 +74,7 @@ In this Look the 640-light clustered neon pool, the six lamp spotlights with the
 Blender can do the whole job. No custom baker is needed.
 
 - **Lightmaps:** Cycles bake, pass Diffuse with Direct + Indirect and Colour off, so the result is irradiance. Sky HDRI, hearth and sun all on; 8 diffuse bounces; 256 samples to start, then OpenImageDenoise and a 4-texel dilate. Afterlight used 768 samples and five bounces in its own tracer with direct light included; soft light only needs fewer.
-- **Sun bounce without sun direct:** the sun's first hit is drawn live, so it must not be in the lightmap, but its bounce must be. Two bakes and a subtraction: everything, minus a Direct-only bake with only the sun lamp on. Both are standard passes.
+- **Sun bounce without sun direct:** the sun's first hit is drawn live, so it must not be in the lightmap, but its bounce must be. That is the Indirect pass of a bake with only the sun lamp on.
 - **Probes:** one mesh of tiny six-faced cubes, one per probe position, with ray visibility off so they shadow nothing, UV-packed into one small image. A single bake fills every probe with irradiance in six directions (an ambient cube). No per-probe renders.
 - **Materials for bounce colour:** the exporter writes each triangle's base colour and material id; the bake script builds one diffuse material per id from a table of average albedos taken from the game's shader constants. Shoji paper is translucent so the sun side glows through.
 - **Occluders outside the section:** the cherry forest ring, the hedge, and box stand-ins for the skyline are exported as shadow-only meshes.
@@ -199,3 +199,46 @@ I rendered E1–E5, I1 and I2 on the current build to confirm the poses frame wh
 - **The edge of the bake.** Looking out of the section to the lake or the suburbs shows unbaked ground next to baked ground. Fog and the forest ring hide most of it.
 - **Shadow softness indoors.** One 2048 map over the section is about 3.5 cm per texel; the door patch edge will be softer than Afterlight's.
 - **Fidelity ceiling.** Afterlight is a small enclosed room built for this. A garden with a horde, in the same frame budget as today, will get closer in the interior than outdoors.
+
+## Phase 1 status (16 Dec 2026)
+
+Built and checked on the WebGL2 fallback in a software renderer (no GPU in the build workspace):
+
+- **The Look.** `THEMES.photo`, seventh in the menu. Own material variant (`NQ_PR` in the program key), own post graph (no split tone, S-curve or shadow crush), weather locked to clear and damp, lamp spotlights off.
+- **Runtime.** `src/photoreal.js` and the `NQ_PR` blocks in `src/gpu.js`: lightmap and probe sampling, the stream after the title screen, a one-second fade, and a fallback to sun and sky light when files are missing or were baked for a different world.
+- **Tools.** `tools/photoreal/export_section.cjs` (run), `bake.py` for Blender (written, **not yet run**: there is no Blender in the build workspace), `pack.py`.
+- **Tests.** `test/photoreal-views.cjs` (the nine fixed views) and `test/photoreal-baseline.cjs`.
+
+Changes from the plan above, and why:
+
+1. **Sun direction.** Section 3 put the sun on the -z side at 21 degrees. The horizon scan it called for shows the city skyline standing 33 to 54 degrees high across that whole side, so that sun would be behind towers. The only low, clear arcs are to the east (azimuth 56 to 80 degrees from -z, horizon under 17 degrees) and due west. The Look now uses the east arc: `sunDir = (0.83, 0.342, -0.441)`, 20 degrees up, 62 degrees round from the door axis. It still reaches the door, at a slant: the patch inside is about 2 m deep instead of 9 m, and the east veranda and shoji wall take the sun.
+2. **Lightmap UVs come from the game, not from Blender.** Section 5 planned a Blender unwrap and a UV sidecar matched to the game's vertices by hash. Instead `prLayout()` gives every flat rectangular face of at least 0.05 m2 its own rectangle, packed by a fixed rule, and the same code runs in the game and in the export. Nothing is stored, nothing has to be matched vertex for vertex, and the bake receives geometry that already carries its UVs. A hash of the rectangles ties a bake to the world it was made for. Cost: faces do not share charts, so there is a seam at every face edge (hidden by a one-texel border filled at pack time), and faces buried inside other geometry still take atlas space.
+3. **One 2048 x 2048 lightmap and one 3D probe texture** instead of three atlases and two probe textures, to stay inside the 16-texture limit. Measured on WebGL2: the variant's largest fragment shader binds 12 textures with the lamp shadow maps released (16 before that).
+4. **The bake is split by light and combined at pack time** (sky, sun after first bounce, manor lights). Changing the sun colour or the sky level is a re-pack, not a re-bake.
+5. **Probes are ambient cubes in 8-bit**, square-root encoded like the lightmap, not half-float.
+
+Checked so far (WebGL2, software renderer, 1280 x 720, High):
+
+- The layout gives 6,536 charts at 14.4 texels/m outdoors and 28.8 in the manor; they fill the atlas outside the ground quarter.
+- The stream works end to end with a placeholder bake (flat light, made only to test the path, not committed): manifest, probes, lightmap, then the fade.
+- Garden horde in the new Look, unbaked: 476 draw calls and 8.36 M triangles a frame (mean of four frames), against 488 and 8.23 M in Rain Noir. Frame time is not measurable here.
+- With no files under `baked/`, the Look reports the miss in the console and renders with sun and sky light.
+- Rain Noir before and after: all 64 vertex programs identical; 47 of 48 fragment programs identical, and the last differs only in the auto-generated name of one uniform buffer. Two fixed frames differ from the base build by 15 raindrop-sized pixels in the garden view; a base-against-base control shows none there, so the particle random stream has shifted and I have not traced why. The hall view differs less between base and new than between two base runs (the hearth flickers).
+
+How to run the first bake (Windows PowerShell, from the repo root, on this branch):
+
+```
+$env:LOOK='photo'; $env:Q='2'; node test/rebirth.cjs build/photoreal webgpu test tools/photoreal/export_section.cjs
+blender --background --python tools/photoreal/bake.py -- --quick     # a few minutes; drop --quick for the real one
+python tools/photoreal/pack.py                                       # needs numpy and Pillow
+```
+
+`--quick` bakes at 32 samples to prove the script runs on your Blender before spending time on 256. The result lands in `baked/garden/`; open the game with `?look=photo` to see it.
+
+Still open in Phase 1:
+
+- The first real bake. Everything on screen so far is the unbaked fallback or a debug atlas.
+- WebGPU has not been run at all. First checks there: the variant compiles, texture bindings are within 16, and the benchmark.
+- Batched Meshy trees, shrubs and lanterns are not in the export, so they neither block nor bounce light in the bake.
+- Shoji paper is opaque in the bake. Making the sunlit screens glow into the hall needs a transmission pass for those faces.
+- `section.glb` is about 70 MB (1.1 M occluder triangles); it stays in `build/`, which is not committed.
