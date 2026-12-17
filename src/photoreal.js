@@ -234,7 +234,7 @@ function prExportList() {
   return out.map(o => o.m.name + ':' + o.role);
 }
 function prExportMesh(i) {
-  const { m, role, transform } = PR._exp[i], g = transform ? m.geometry.clone().applyMatrix4(transform) : m.geometry, b64 = a => { const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let s = ''; for (let k = 0; k < u.length; k += 32768) s += String.fromCharCode.apply(null, u.subarray(k, k + 32768)); return btoa(s); };
+  const { m, role, transform } = PR._exp[i], g = transform ? (m.nqSource || m.geometry).clone().applyMatrix4(transform) : m.geometry, b64 = a => { const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let s = ''; for (let k = 0; k < u.length; k += 32768) s += String.fromCharCode.apply(null, u.subarray(k, k + 32768)); return btoa(s); };
   const pos = g.attributes.position.array.slice(), nor = g.attributes.normal ? g.attributes.normal.array.slice() : null, e = (transform ? new THREE.Matrix4() : m.matrixWorld).elements;
   for (let k = 0; k < pos.length; k += 3) { const x = pos[k], y = pos[k + 1], z = pos[k + 2]; pos[k] = e[0] * x + e[4] * y + e[8] * z + e[12]; pos[k + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; pos[k + 2] = e[2] * x + e[6] * y + e[10] * z + e[14]; }
   const col = !transform && g.attributes.color && g.attributes.color.itemSize === 3 && g.attributes.color.array instanceof Float32Array ? g.attributes.color.array : null;

@@ -403,7 +403,7 @@ function updateNeonLights(cam, fdt) {
 
 /* ---------------- world meshes ---------------- */
 const WORLD_CHUNK_SIZE = 56;
-let WORLD_FAR_CHUNK = WORLD_CHUNK_SIZE;   // ?farchunk=168 to try the coarser skyline (see addWorldChunks)
+let WORLD_FAR_CHUNK = 168;   // ?farchunk=56 to try the original skyline (see addWorldChunks)
 try { const v = +new URLSearchParams(location.search).get('farchunk'); if (v >= WORLD_CHUNK_SIZE && v <= 448) WORLD_FAR_CHUNK = v; } catch (e) { }
 const WORLD_MESHES = [];
 const WORLD_STREAM = { x: Infinity, z: Infinity, active: 0 };
@@ -541,14 +541,16 @@ function addWorldChunks(geo, castShadow, receiveShadow, name) {
   // beyond the rain haze, with a whole chunk radius of overlap for streaming.
   const streamRadius = name === 'far' ? 900 : name === 'near' ? 420 :
     name === 'forest' ? 240 : name === 'garden' ? 175 : 150;
-  // WORLD_FAR_CHUNK: the far skyline's cell size. At 168 m it is 90 fewer draw calls a frame, but the triangles then
+  // The coarser skyline saves draw calls. Its triangles
   // reach the depth test in a different order, and where skyline faces overlap that moves a few distant pixels (0.03% of
-  // the Sakura Gardens view). So it stays at the common size unless asked for: docs/horde-cost.md has the numbers.
+  // the Sakura Gardens view). Use ?farchunk=56 to compare the previous grouping.
   const chunks = spatialChunks(geo, name === 'props' ? 36 : name === 'far' ? WORLD_FAR_CHUNK : WORLD_CHUNK_SIZE);
   // the chunks own compact copies of everything now: keep only the source's index (triangle counts for tests)
   for (const k of Object.keys(geo.attributes)) geo.deleteAttribute(k);
   for (let i = 0; i < chunks.length; i++) {
     const mesh = new THREE.Mesh(chunks[i], MAT.static);
+    // Opaque skyline last, after nearby geometry has populated the depth buffer.
+    if (name === 'far') mesh.renderOrder = 1;
     mesh.name = name + '-' + i; mesh.castShadow = castShadow; mesh.receiveShadow = receiveShadow;
     mesh.userData.streamRadius = streamRadius;
     mesh.matrixAutoUpdate = false; mesh.frustumCulled = true; scene.add(mesh); WORLD_MESHES.push(mesh);
@@ -755,6 +757,36 @@ async function loadMeshyCars() {
    (WORLD.treeSpots, placed by props.js propTreeSpot: x, z, height, yaw, tint). One textured Meshy model
    (models/tree.glb from tools/meshy_tree.py: colour and normal maps, COLOR_0.r marking the leaves) in one BatchedMesh,
    culled tree by tree, each a shade lighter or darker. */
+// Reuse the original vertex attributes and material. Indices are keyed by
+// the GLB content hash so replacing an asset automatically falls back to full detail.
+const sceneryBatches = [];
+function sceneryBatch(geo, mat, spots, version, range) {
+  const level = SCENERY_LOD[version];
+  const batch = new THREE.BatchedMesh(spots.length, geo.attributes.position.count * (level ? 2 : 1),
+    geo.index.count + (level ? level[0] : 0), mat);
+  const gid = batch.addGeometry(geo);
+  if (level) {
+    const [count, encoded] = level, index = new Uint32Array(count);
+    MeshoptDecoder.decodeIndexBuffer(new Uint8Array(index.buffer), count, 4, Uint8Array.from(atob(encoded), c => c.charCodeAt(0)));
+    const coarse = new THREE.BufferGeometry();
+    for (const [k, attr] of Object.entries(geo.attributes)) coarse.setAttribute(k, attr);
+    coarse.setIndex(new THREE.BufferAttribute(index, 1));
+    batch.nqSource = geo;
+    sceneryBatches.push({batch, spots, gid, far:batch.addGeometry(coarse), range, state:new Uint8Array(spots.length)});
+  }
+  return {batch,gid};
+}
+function updateSceneryLODs(x,z) {
+  for (const {batch,spots,gid,far,range,state} of sceneryBatches) {
+    for (let i=0; i<spots.length; i++) {
+      const s=spots[i], d2=(s.x-x)**2+(s.z-z)**2;
+      // Revisit only after streaming moves 12 m. Leave a band to avoid toggling.
+      const limit = range + (state[i] ? -7 : 7);
+      const next = SETTINGS.quality < 3 && d2 > limit*limit ? 1 : 0;
+      if (next !== state[i]) { batch.setGeometryIdAt(i,next ? far : gid); state[i]=next; }
+    }
+  }
+}
 async function loadMeshyTrees() {
   const spots = (WORLD.treeSpots || []).filter(s => !s.lakeMaple); if (!spots.length) return;
   try {
@@ -780,7 +812,7 @@ async function loadMeshyTrees() {
     if (tex) { mat.map = tex; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; }
     if (sm.normalMap) { mat.normalMap = sm.normalMap; mat.normalScale.set(1, 1); }
     mat.defines.NQ_TREE = 1; mat.needsUpdate = true;
-    const batch = new THREE.BatchedMesh(spots.length, n, geo.index.count, mat), gid = batch.addGeometry(geo);
+    const {batch,gid} = sceneryBatch(geo,mat,spots,TREE_VER,78);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
     for (const s of spots) {
       const id = batch.addInstance(gid);
@@ -833,7 +865,7 @@ async function loadMeshyProps() {
       if (mid === 26) mat.defines.NQ_TREE = 1;
       mat.needsUpdate = true;
       const list = spots.filter(s => s.kind === kind);
-      const batch = new THREE.BatchedMesh(list.length, n, geo.index.count, mat), gid = batch.addGeometry(geo);
+      const {batch,gid} = sceneryBatch(geo,mat,list,MODEL_VER['prop_' + kind],mid === 26 ? 39 : 48);
       const m = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
       for (const s of list) {
         const id = batch.addInstance(gid);
@@ -850,7 +882,8 @@ async function loadMeshyProps() {
 
 function updateWorldStreaming(cam, force = false) {
   const x = cam[0], z = cam[2];
-  if (!force && (x - WORLD_STREAM.x) ** 2 + (z - WORLD_STREAM.z) ** 2 < 12 * 12) return;
+  if (!force && WORLD_STREAM.quality === SETTINGS.quality && (x - WORLD_STREAM.x) ** 2 + (z - WORLD_STREAM.z) ** 2 < 12 * 12) return;
+  WORLD_STREAM.quality = SETTINGS.quality; updateSceneryLODs(x,z);
   WORLD_STREAM.x = x; WORLD_STREAM.z = z; let active = 0;
   for (const m of WORLD_MESHES) {
     const s = m.geometry.boundingSphere; if (!s) { m.visible = true; active++; continue; } const r = m.userData.streamRadius;
@@ -1106,7 +1139,7 @@ const _S = new THREE.Matrix4().makeScale(1, -1, 1);
 const REFL_CACHE = { valid: false, frame: 0, matrix: new THREE.Matrix4(), quality: -1 };
 const MIRROR_NEAR = 70, MIRROR_SMALL = /^(props|garden|forest|suburbs|glass|blossoms)/, _mirrorOff = [];
 function renderReflection(r) {
-  const scale = SETTINGS.quality === 1 ? 0.5 : SETTINGS.quality === 2 ? 0.8125 : 1;
+  const scale = SETTINGS.quality === 1 ? 0.5 : SETTINGS.quality === 2 ? 0.625 : 1;
   const W = Math.max(4, Math.round(R3.W * scale)), H = Math.max(4, Math.round(R3.H * scale));
   const resized = reflRT.width !== W || reflRT.height !== H;
   if (resized) { reflRT.setSize(W, H); REFL_CACHE.valid = false; }

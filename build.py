@@ -40,6 +40,7 @@ CONSTS = 'const RIG_VER = "%s";   // content hash: a new model always busts the 
 CONSTS += 'const SND_SETS = %s;   // takes per recorded sound set\nconst SND_VER = "%s";\n' % (json.dumps(SND_SETS), SND_VER)
 CONSTS += '// Adapted from The 100STYLE Dataset by Ian Mason https://www.ianxmason.com/100style/ CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ See MOTION-CREDITS.md\n'
 CONSTS += 'const CAPTURE_DATA = ' + open(os.path.join(root, 'models', 'gaits.json'), encoding='utf8').read().strip() + ';\n'
+CONSTS += 'const SCENERY_LOD = ' + open(os.path.join(root, 'models', 'scenery-lod.json'), encoding='utf8').read().strip() + ';\n'
 js = IMPORTS + CONSTS + '\n'.join(S(f) for f in SRC)
 open(os.path.join(root, 'game.js'), 'w', encoding='utf-8', newline='\n').write(js)   # LF + UTF-8 on every OS, so a Windows build and a cloud build are byte-identical
 boot = S('boot.js').replace('/*__GAME__*/""', json.dumps('game.js?v=' + hashlib.sha1(js.encode()).hexdigest()[:10]))
