@@ -13,6 +13,7 @@ const MODEL_VER = {"car_sedan": "0e9bc6a2db", "car_van": "f512e336b8", "prop_aza
 const PROP_MODELS = ["azalea", "boxwood", "hedge", "hydrangea", "kasuga", "shrub", "yukimi"];
 const MZ_TYPES = ["alpha", "boss", "brute", "climber", "runner", "screamer", "spitter", "walker", "walker_dock", "walker_vendor"];
 const TEX_VER = "8d3e6fd902";   // same for the Ultra texture strips
+const DERMIS_VER = {"alpha": "69b57c4719", "boss": "e53ead1173", "brute": "9b7ee7ec7d", "climber": "35487e9694", "runner": "c7a09326d4", "screamer": "a7b5efff32", "spitter": "61fac045b7", "walker": "551c420666", "walker_dock": "7fe56aadea", "walker_vendor": "74ac4f60cb"};
 const SND_SETS = {"flesh": 10, "horde": 1, "infected": 1, "step": 5, "thunk": 12, "zgroan": 10, "zpain": 8};   // takes per recorded sound set
 const SND_VER = "c9e136f725";
 // Adapted from The 100STYLE Dataset by Ian Mason https://www.ianxmason.com/100style/ CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ See MOTION-CREDITS.md
@@ -1288,11 +1289,25 @@ function nqSurface(material, builder) {
       base.assign(mix(base, lum.mul(1.5).add(0.06).mul(vec3(0.42, 0.62, 0.8)), skin.x.mul(.42)));
       // Object-space nap and damp patches follow the animated mesh.
       const nap = vn(q.xy.mul(7.5).add(q.z.mul(3.2)));
+      const tissue=materialReference('dermis','texture').rgb;
+      const wound=clampT(tissue.b.mul(skin.y).add(bl.mul(.72)),0,1);
+      const face=smoothstep(1.39,1.55,L.y);
+      const vein=smoothstep(.01,.055,abs(vn(q.xy.mul(1.84).add(q.z.mul(2.4))).sub(.51))).oneMinus()
+        .mul(smoothstep(.32,.77,nap)).mul(face);
+      const rot=vn(q.zy.mul(2.6).add(q.x)).mul(skin.z);
+      const stain=mix(vec3(.035,.004,.006),vec3(.22,.027,.017),nap);
+      base.mulAssign(mix(vec3(1),vec3(.65,.83,.61),rot.mul(face)));
+      base.mulAssign(mix(vec3(1),vec3(.38,.39,.46),vein));
+      base.assign(mix(base,stain,wound.mul(.88)));
+      base.mulAssign(mix(vec3(.65,.78,.84),vec3(1.24,1.06,.84),skin.z).mul(face.oneMinus()).add(face));
+      nqOcc.assign(tissue.r);
       const soaked = smoothstep(0.3, 0.8, vn(q.yz.add(q.x)));
-      bumpH.assign(nap.mul(0.0017).sub(bl.mul(0.003)));
-      rough.assign(mix(nap.mul(0.16).add(0.67).sub(soaked.mul(wet1).mul(0.17)), 0.18, bl)); metal.assign(0); rimK.assign(mix(0.6, 1.35, bl));
+      bumpH.assign(nap.mul(.0012).sub(wound.mul(.0035)).add(vein.mul(.0009)).add(tissue.g.mul(.0016)));
+      rough.assign(mix(tissue.g.sub(soaked.mul(wet1).mul(.09)), .24, wound)); metal.assign(0); rimK.assign(mix(0.6, 1.35, bl));
       rough.assign(mix(rough, rough.mul(0.7), wet1)); base.mulAssign(wet1.mul(-0.15).add(1));
-      emis.assign(vec3(0.5, 0.07, 0.045).mul(bl).mul(bl).mul(vn(q.xy.mul(5).add(q.z)).mul(0.14).add(0.22)).mul(skin.x.oneMinus()));   // wounds glow faintly
+      // Warm diffuse wrap at grazing angles approximates transmission through thin tissue.
+      const wrap=abs(dot(N0,normalize(cameraPosition.sub(W)))).oneMinus();
+      emis.assign(vec3(.048,.013,.008).mul(wrap).mul(face).mul(tissue.r).mul(skin.x.oneMinus()));
     } else {                  // wreck paint (Meshy cars): faded on top, rusting at the arches and sills (nqm.x is the baked wear mask)
       const wear = mx; emis.assign(iemit.mul(dynK));
       const n1 = vn(W.xz.mul(2.3).add(W.y.mul(1.7))), n2 = vn(fcW.mul(7.3).add(N0.xz.mul(3.1)));
@@ -7559,6 +7574,7 @@ function infectedSound(z, kind, level, rate, priority, floor = null) {
   src.connect(g); g.connect(out);
   src.onended = () => { pool.delete(v); g.disconnect(); };
   v.end = t + duration / rate;
+  if (!floor) voiceShape(v,buffer,offset,duration,rate);
   pool.add(v);
   src.start(t, offset, duration);
   return true;
@@ -18765,6 +18781,116 @@ function collapsedPose(z, r) {
   }
 }
 
+// Neck-relative landmarks in mm, sampled from the front depth buffer of each
+// bind pose (tools/dermis.py --inspect). The scans are not centred on the bones.
+// Centre, half spacing, eye height, left/right depth, lip height, lip depth.
+const LANDMARKS = {
+  walker:[-28,31,203,99,99,142,122], runner:[-21,33,215,117,116,151,128],
+  walker_dock:[-13,33,203,140,141,136,155], walker_vendor:[-19,32,209,86,88,149,100],
+  brute:[-8,37,225,139,137,160,180], climber:[-24,29,212,90,91,142,108],
+  spitter:[-16,29,217,134,136,150,156], screamer:[-15,30,223,105,107,160,119],
+  boss:[-15,27,135,361,373,77,362], alpha:[-4,39,212,134,145,136,152]
+};
+function sculptFace(name,geo,skel) {
+  if(!LANDMARKS[name])return null;
+  const f=LANDMARKS[name].map(x=>x*.001), [cx,spacing,ey,zl,zr,my,mz]=f;
+  const jaw=skel.bones.findIndex(b=>b.name==='jaw'), neck=skel.bones.findIndex(b=>b.name==='neck');
+  if(jaw<0||neck<0)return null;
+  const origin=new THREE.Vector3().setFromMatrixPosition(skel.bones[neck].matrixWorld);
+  const {position:p,skinWeight:w,skinIndex:id}=geo.attributes;
+  for(let i=0;i<p.count;i++){
+    const x=Math.abs(p.getX(i)-origin.x-cx),y=p.getY(i)-origin.y,z=p.getZ(i)-origin.z;
+    if(x>.088||y<my-.06||y>ey+.044||z<Math.min(zl,zr)-.04)continue;
+    // Hollow the cheek under the zygoma and raise the supraorbital ridge.
+    const arch=Math.exp(-(((x-spacing)/.036)**2+((y-ey-.018)/.013)**2));
+    const hollow=Math.exp(-(((x-.052)/.019)**2+((y-ey+.039)/.022)**2));
+    p.setZ(i,p.getZ(i)+.004*arch-.008*hollow);
+    if(name==='brute')continue; // the respirator is rigid
+    const a=zEase(my+.009-y,0,.028)*zEase(.071-x,0,.036)*zEase(z-mz+.061,0,.042)*zEase(y-my+.060,0,.023);
+    if(a>0){id.setXYZW(i,neck,jaw,0,0);w.setXYZW(i,1-a,a,0,0)}
+  }
+  return f;
+}
+// Measure the actual waveform once per decoded take. Use the same audio
+// clock and playback rate as the spatial source, including a stolen voice.
+const vocalShapes=new Map();
+function voiceShape(v,buffer,offset,duration,rate) {
+  let env=vocalShapes.get(offset);
+  if(!env){
+    const samples=buffer.getChannelData(0), n=Math.ceil(duration*50);
+    env=new Float32Array(n);
+    let peak=.00001;
+    for(let i=0;i<n;i++){
+      let sum=0;
+      const lo=Math.floor((offset+i/50)*buffer.sampleRate),hi=Math.min(samples.length,lo+Math.floor(buffer.sampleRate/50));
+      for(let j=lo;j<hi;j+=4)sum+=samples[j]*samples[j];
+      env[i]=Math.sqrt(sum);peak=Math.max(peak,env[i]);
+    }
+    for(let i=0;i<n;i++)env[i]=Math.sqrt(env[i]/peak);
+    vocalShapes.set(offset,env);
+  }
+  v.env=env;v.rate=rate;v.z.voice=v;
+}
+function animateFace(z,r,time,dt) {
+  const f=r.mz.face, B=r.B;
+  const v=z.voice, speaking=v&&v.pool.has(v);
+  const voice=speaking?v.env[Math.floor((AUD.now()-v.start)*v.rate*50)]||0:0;
+  const breath=.5+.5*Math.sin(time*z.breath*3.2+z.seed);
+  const tension=Math.max(voice,(z.jaw||0)*.58,z.moveName?.46:0);
+  const want=z.dead?.42:.045+.067*breath+.31*tension;
+  r.open=lerp(r.open??want,want,1-Math.exp(-dt*27));
+  const a=r.open*(r.mz.name==='screamer'?.59:1);
+  // The imported jaw pivot sits below the chin. Rotate about the ear instead.
+  const h=f[5]+.046-r.mz.jaw.y,d=f[6]-.081-r.mz.jaw.z;
+  B.jaw.position.set(r.mz.jaw.x,r.mz.jaw.y+h*(1-Math.cos(a))+d*Math.sin(a),r.mz.jaw.z+d*(1-Math.cos(a))-h*Math.sin(a));
+  B.jaw.quaternion.copy(qEuler(a,0,0));
+  if(!z.dead){
+    addRot(B.neck,-.042*tension,0,.025*tension*Math.sin(z.seed));
+    B.neck.scale.y*=1+.015*tension;
+  }
+}
+function drawFeatures(z,r,time,eyes,dying) {
+  const [x,s,y,l,d,m,h]=r.mz.face,F=r.B.neck.matrixWorld.elements;
+  const k=r.mz.name,t=z.seed,dist=(z.x-PLAYER.x)**2+(z.z-PLAYER.z)**2;
+  const near=dist<(SETTINGS.quality===1?10:36),boss=k==='boss';
+  const gaze=Math.atan2(PLAYER.x-z.x,PLAYER.z-z.z)-z.yaw;
+  const track=dying||!z.los?0:clamp(Math.sin(gaze)*.006,-.004,.004);
+  const eyeK=dying?.015:boss?2.4:z.elite?.84:.24;
+  for(const side of [-1,1]){
+    const ex=x+s*side,ez=side<0?l:d;
+    const cloud=side===1&&Math.sin(t)>.1;
+    part(F,ex,y,ez-.002,.019,.010,.010,cloud?[.54,.59,.53]:[.19,.16,.14],
+      [eyes[0]*eyeK,eyes[1]*eyeK,eyes[2]*eyeK],0,MESH.sphere);
+    if(!near)continue;
+    part(F,ex+track,y,ez+.0031,.006,.007,.002,cloud?[.23,.32,.33]:[.038,.052,.044],null,0,MESH.sphere);
+    part(F,ex+track-.002,y+.002,ez+.004,.0028,.0024,.0017,[.8,.85,.86],dying?null:[.6,.7,.75],0,MESH.sphere);
+  }
+  if(!near)return;
+  if(k!=='brute'&&!z.jawGone){
+    const gap=.006+.067*r.open;
+    part(F,x,m-gap*.42,h+.001,.045,gap,.009,[.033,.004,.006],null,0,MESH.sphere);
+    for(let j=-3;j<=3;j++){
+      if(Math.sin(j*7+t)<-.72)continue;
+      const length=.005+.006*(.5+.5*Math.sin(j*4.3+t));
+      part(F,x+j*.0069,m+.004-length*.5,h+.006-j*j*.00059,.006,length,.006,
+        [.44,.35,.21],null,0,MESH.box,.08,j*.12,.15*Math.sin(j+t));
+    }
+  }
+  // Wind catches wet locks at the temples, the hood cords and torn seams.
+  const gust=Math.sin(time*3.7+t)*(.09+WX.wind*.08)+clamp(z.mv||0,0,6)*.044;
+  if(['walker','walker_vendor','screamer'].includes(k))for(let j=0;j<5;j++){
+    const side=j%2?1:-1, len=(k==='screamer'?.145:.035)+.024*Math.sin(j+t);
+    const px=x+side*(.062+j*.002);
+    part(F,px,y+.062-len*.5,l-.022,len*.075+.004,len,.009,z.hair,null,0,MESH.sphere,gust,.1,side*(.16+gust*.4));
+  }
+  const spine=r.B.spine.matrixWorld.elements;
+  for(let j=0;j<3;j++){
+    const side=Math.sin(t)>0?1:-1;
+    part(spine,side*(.147-j*.014),.108-j*.009,.084,.019,.119-j*.014,.008,
+      j===0?[.095,.015,.012]:[.049,.029,.031],null,0,MESH.box,-.24-gust,side*.44,side*(.17+j*.12));
+  }
+}
+
 /* ============================================================
    Rigged infected: one skinned mesh per zombie, built from the Blender
    armature + clips (tools/make_rig.py -> models/zombie.glb).
@@ -18875,7 +19001,10 @@ async function loadMeshyZombies(pick) {   // pick(name) -> bool: load a subset (
       }
       const m = sm.material, nq = (g.parser.json.extras || {}).nq || {};
       for (const tx of [m.map, m.normalMap]) if (tx) { tx.anisotropy = 4; tx.needsUpdate = true; }
-      MZ[t] = { geo, rootTemplate: root, boneNames: skel.bones.map(b => b.name), inverses: skel.boneInverses.map(x => x.clone()), bindMatrix: sm.bindMatrix.clone(),
+      const face=sculptFace(t,geo,skel);
+      const dermis=await new THREE.TextureLoader().loadAsync('textures/mz_'+t+'.webp?v='+DERMIS_VER[t]).catch(()=>null);
+      if(dermis){dermis.flipY=false;dermis.anisotropy=2;dermis.needsUpdate=true}
+      MZ[t] = { face, jaw:newRest.jaw, dermis, geo, rootTemplate: root, boneNames: skel.bones.map(b => b.name), inverses: skel.boneInverses.map(x => x.clone()), bindMatrix: sm.bindMatrix.clone(),
         name: t, logicalOf: Object.fromEntries(skel.bones.map(b => [b.name, logical(b.name)])), map: m.map, normalMap: m.normalMap, nq, clips, hipD: (newRest.pelvis ? newRest.pelvis.y : 0.95) - 0.95 };
     } catch (e) { console.warn('meshy zombie unavailable:', t, e); }
   }));
@@ -18892,7 +19021,7 @@ function makeRig(z) {
   let r = pool.pop();
   if (!r) {
     const mat = nqMaterial('zombie');
-    if (mz) { mat.defines.NQ_ZTEX = 1; mat.map = mz.map; mat.normalMap = mz.normalMap; mat.normalScale.set(1, 1); mat.customProgramCacheKey = () => 'nq-zombie-tex'; }
+    if (mz) { mat.defines.NQ_ZTEX = 1; mat.map = mz.map; mat.dermis = mz.dermis || mz.map; mat.normalMap = mz.normalMap; mat.normalScale.set(1, 1); mat.customProgramCacheKey = () => 'nq-zombie-tex'; }
     const mesh = new THREE.SkinnedMesh(mz ? mz.geo : zGeometry(key), mat);
     mesh.name = 'zmesh'; mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 2.2); mesh.castShadow = true; mesh.receiveShadow = true;
     mesh.userData.u = mat.userData.u;   // gpu.js reads each body's tints, flash and hidden parts off the mesh (shadow pass included)
@@ -18920,7 +19049,7 @@ function makeRig(z) {
     // The bones only move in poseZombieRig, so recompute them only when a new pose has been made since the last time.
     const rr = r; mesh.skeleton.update = function () { if (rr.skelN === rr.poseN) return; rr.skelN = rr.poseN; THREE.Skeleton.prototype.update.call(this); };
   }
-  r.mixer.stopAllAction(); r.sampleValid=false;r.mode=null;if(r.fade)r.fade.t=r.fade.duration;r.driven=false; r.cur = null; r.procW = 0;
+  r.open=undefined; r.mixer.stopAllAction(); r.sampleValid=false;r.mode=null;if(r.fade)r.fade.t=r.fade.duration;r.driven=false; r.cur = null; r.procW = 0;
   scene.add(r.mesh);
   z.rig = r; ZRIG.live.add(z);
   return r;
@@ -19113,6 +19242,9 @@ function poseZombieRig(z, dt, time) {
   B.elbowL.scale.setScalar(1);
   B.elbowR.scale.setScalar(1);
   if (r.mz) {
+    const width=.998+.065*Math.sin(z.seed*7);
+    B.spine.scale.set(width,1,1+.073*Math.sin(z.seed*3));
+    B.neck.scale.set((1+.069*Math.cos(z.seed*4))/width,1,1);
   } else if (z.type === 'brute') {
     B.pelvis.scale.set(1.28, 1, 1.28);
     B.spine.scale.set(1.18, 1, 1.18);
@@ -19197,6 +19329,7 @@ function poseZombieRig(z, dt, time) {
     blendRot(B.kneeL, w, P.knLa, 0, 0);
     blendRot(B.kneeR, w, P.knRa, 0, 0);
   }
+  if(r.mz?.face&&!z.labClip)animateFace(z,r,time,dt);
   decayTransition(r, dt);
   // ---------- root transform ----------
   const m = r.mesh;
@@ -19331,14 +19464,15 @@ function drawZombieRig(z, time) {
   else { u.uPT.value[9].set(0.28, 0.025, 0.035); u.uPS.value[9].set(0.12, 0.018, 0.025); u.uPE.value[9].set(0.18, 0.012, 0.02); }
   if (r.mz) {   // textured scans: a per-body tone (no two shades of rot alike) and the Cryo frost, read by the NQ_ZTEX shader branch
     const h1 = (z.seed * 13.71) % 1, h2 = (z.seed * 7.13 + 0.37) % 1, k = 0.88 + 0.2 * h1;
-    for (let i = 0; i < ZPARTS; i++) { u.uPT.value[i].set(k * (0.96 + 0.08 * h2), k, k * (1.04 - 0.08 * h2)); u.uPS.value[i].set(ice, 0, 0); }
+    for (let i = 0; i < ZPARTS; i++) { u.uPT.value[i].set(k * (0.96 + 0.08 * h2), k, k * (1.04 - 0.08 * h2)); u.uPS.value[i].set(ice, .37+.87*h2, z.crawl?1:h1); }
   }
   u.uHide.value[5] = z.headless ? 1 : 0; u.uHide.value[6] = z.headless || z.jawGone ? 1 : 0; u.uHide.value[8] = z.headless || z.helmetGone ? 1 : 0;
   u.uFlash.value = fl*Math.min(1,z.flash*12); u.uSeed.value = z.seed;
   r.mesh.visible = true;
   // ---------- rigid extras attached to bones ----------
   const neck = B.neck.matrixWorld.elements, spine = B.spine.matrixWorld.elements;
-  if (r.mz && r.mz.nq.eyes && !z.headless) {
+  if(r.mz?.face&&!z.headless)drawFeatures(z,r,time,e,dying);
+  else if (r.mz && r.mz.nq.eyes && !z.headless) {
     const E = r.mz.nq.eyes, g = (dying ? 0.15 : 1) * (T === 'boss' ? 2.2 : z.elite ? 1.5 : 1.1);
     for (const sx of [-1, 1]) part(neck, E[0] * sx, E[1], E[2], 0.0105, 0.0075, 0.006, [0.05, 0.02, 0.01], [e[0] * 3.2 * g, e[1] * 3.2 * g, e[2] * 3.2 * g], 0, MESH.sphere);
   }

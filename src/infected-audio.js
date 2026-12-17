@@ -94,6 +94,7 @@ function infectedSound(z, kind, level, rate, priority, floor = null) {
   src.connect(g); g.connect(out);
   src.onended = () => { pool.delete(v); g.disconnect(); };
   v.end = t + duration / rate;
+  if (!floor) voiceShape(v,buffer,offset,duration,rate);
   pool.add(v);
   src.start(t, offset, duration);
   return true;

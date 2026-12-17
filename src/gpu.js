@@ -651,11 +651,25 @@ function nqSurface(material, builder) {
       base.assign(mix(base, lum.mul(1.5).add(0.06).mul(vec3(0.42, 0.62, 0.8)), skin.x.mul(.42)));
       // Object-space nap and damp patches follow the animated mesh.
       const nap = vn(q.xy.mul(7.5).add(q.z.mul(3.2)));
+      const tissue=materialReference('dermis','texture').rgb;
+      const wound=clampT(tissue.b.mul(skin.y).add(bl.mul(.72)),0,1);
+      const face=smoothstep(1.39,1.55,L.y);
+      const vein=smoothstep(.01,.055,abs(vn(q.xy.mul(1.84).add(q.z.mul(2.4))).sub(.51))).oneMinus()
+        .mul(smoothstep(.32,.77,nap)).mul(face);
+      const rot=vn(q.zy.mul(2.6).add(q.x)).mul(skin.z);
+      const stain=mix(vec3(.035,.004,.006),vec3(.22,.027,.017),nap);
+      base.mulAssign(mix(vec3(1),vec3(.65,.83,.61),rot.mul(face)));
+      base.mulAssign(mix(vec3(1),vec3(.38,.39,.46),vein));
+      base.assign(mix(base,stain,wound.mul(.88)));
+      base.mulAssign(mix(vec3(.65,.78,.84),vec3(1.24,1.06,.84),skin.z).mul(face.oneMinus()).add(face));
+      nqOcc.assign(tissue.r);
       const soaked = smoothstep(0.3, 0.8, vn(q.yz.add(q.x)));
-      bumpH.assign(nap.mul(0.0017).sub(bl.mul(0.003)));
-      rough.assign(mix(nap.mul(0.16).add(0.67).sub(soaked.mul(wet1).mul(0.17)), 0.18, bl)); metal.assign(0); rimK.assign(mix(0.6, 1.35, bl));
+      bumpH.assign(nap.mul(.0012).sub(wound.mul(.0035)).add(vein.mul(.0009)).add(tissue.g.mul(.0016)));
+      rough.assign(mix(tissue.g.sub(soaked.mul(wet1).mul(.09)), .24, wound)); metal.assign(0); rimK.assign(mix(0.6, 1.35, bl));
       rough.assign(mix(rough, rough.mul(0.7), wet1)); base.mulAssign(wet1.mul(-0.15).add(1));
-      emis.assign(vec3(0.5, 0.07, 0.045).mul(bl).mul(bl).mul(vn(q.xy.mul(5).add(q.z)).mul(0.14).add(0.22)).mul(skin.x.oneMinus()));   // wounds glow faintly
+      // Warm diffuse wrap at grazing angles approximates transmission through thin tissue.
+      const wrap=abs(dot(N0,normalize(cameraPosition.sub(W)))).oneMinus();
+      emis.assign(vec3(.048,.013,.008).mul(wrap).mul(face).mul(tissue.r).mul(skin.x.oneMinus()));
     } else {                  // wreck paint (Meshy cars): faded on top, rusting at the arches and sills (nqm.x is the baked wear mask)
       const wear = mx; emis.assign(iemit.mul(dynK));
       const n1 = vn(W.xz.mul(2.3).add(W.y.mul(1.7))), n2 = vn(fcW.mul(7.3).add(N0.xz.mul(3.1)));
