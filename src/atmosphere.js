@@ -27,11 +27,13 @@ function readMeter() {
   ADAPT.running=true;
   renderer.readRenderTargetPixelsAsync(m.target,0,0,12,8).then(data=>{
     if(GPOST.meter!==m||THEME!==look)return;
-    // Padded WebGPU rows and tightly packed WebGL rows are both legal.
+    // WebGPU aligns row starts to 256 bytes but the last row ends at pixel 12.
+    // WebGL uses 48 bytes per row. Dividing buffer length by 8 reads padding.
+    const stride=data.length===12*8*4?48:256;
     let sum=0,total=0;
     for(let y=0;y<8;y++)for(let x=0;x<12;x++){
       const weight=(x>=3&&x<9&&y>=2&&y<6)?3:1;
-      const logY=data[y*(data.length/8)+x*4]/25.5-10;
+      const logY=data[y*stride+x*4]/25.5-10;
       sum+=weight*clamp(logY,-8.5,-.85);total+=weight;
     }
     const lum=2**(sum/total);

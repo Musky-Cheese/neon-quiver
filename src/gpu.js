@@ -20,11 +20,22 @@ NQN.uTexM = uniformArray(NQU.uTexM.value, 'vec4').setGroup(renderGroup); NQN.uTe
 // textures: one node each, pointed at whatever NQU holds (gpuSyncTextures, every frame)
 const GPU_BLACK = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); GPU_BLACK.needsUpdate = true;
 const GPU_WHITE = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); GPU_WHITE.needsUpdate = true;
-const GPU_ARR = new THREE.DataArrayTexture(new Uint8Array(4 * 8).fill(128), 1, 1, 8); GPU_ARR.needsUpdate = true;
-const TEXN = { occ: texture(GPU_WHITE), indoor: texture(GPU_BLACK), litter: texture(GPU_BLACK), refl: texture(GPU_BLACK), texA: texture(GPU_ARR), texN: texture(GPU_ARR), texR: texture(GPU_ARR) };
+// Initial texture identity and filter state determine the compiled shader.
+// Each streamed layer needs its own binding even before loading finishes.
+function surfaceStandIn(){
+  const t=new THREE.DataArrayTexture(new Uint8Array(4*16).fill(128),1,1,16);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;
+  t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps=true;t.needsUpdate=true;return t;
+}
+function filteredPlaceholder(t){
+  t.minFilter=t.magFilter=THREE.LinearFilter;t.needsUpdate=true;return t;
+}
+const GPU_ALBEDO=surfaceStandIn(),GPU_NORMAL=surfaceStandIn(),GPU_ORM=surfaceStandIn();
+const TEXN = { occ: texture(GPU_WHITE), indoor: texture(GPU_BLACK), litter: texture(GPU_BLACK), refl: texture(GPU_BLACK), texA: texture(GPU_ALBEDO), texN: texture(GPU_NORMAL), texR: texture(GPU_ORM) };
 function gpuSyncTextures() {
   TEXN.occ.value = NQU.uOcc.value || GPU_WHITE; TEXN.indoor.value = NQU.uIndoor.value || GPU_BLACK; TEXN.litter.value = NQU.uLitter.value || GPU_BLACK;
-  TEXN.texA.value = NQU.uTexA.value || GPU_ARR; TEXN.texN.value = NQU.uTexN.value || GPU_ARR; TEXN.texR.value = NQU.uTexR.value || GPU_ARR;
+  TEXN.texA.value = NQU.uTexA.value || GPU_ALBEDO; TEXN.texN.value = NQU.uTexN.value || GPU_NORMAL; TEXN.texR.value = NQU.uTexR.value || GPU_ORM;
 }
 // point lights for the glowing air (world position + range, colour x intensity): r3.js updateLights3 fills them
 const AIR = { pos: Array.from({ length: MAX_PL }, () => new THREE.Vector4()), col: Array.from({ length: MAX_PL }, () => new THREE.Vector4()) };
@@ -117,7 +128,7 @@ const NQP = {
 let NQ_PR_ON = false;                  // photoreal.js sets it: materials made while the Look is on start in the variant
 const NQ_MATS = new Set();             // every live NQMaterial, so the Look can switch them all
 const PR_PROBE0 = new THREE.Data3DTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, 1); PR_PROBE0.needsUpdate = true;
-const PRT = { lm: texture(GPU_BLACK), probe: THREE.TSL.texture3D(PR_PROBE0) };
+const PRT = { lm: texture(filteredPlaceholder(GPU_BLACK.clone())), probe: THREE.TSL.texture3D(filteredPlaceholder(PR_PROBE0)) };
 const PRU = {
   on: uniform(0),                                         // 0: sun + sky only; 1: baked light inside the section
   box: uniform(new THREE.Vector4(0, 0, 1, 1)),            // the baked section: x0, z0, x1, z1
@@ -1486,6 +1497,13 @@ const fxHeatUV = Fn(() => {
 // Only quality changes require a new post graph. Each Look drives the same grade uniforms.
 const postKey = q => q;
 function buildPostGPU(q) {
+  // A resolve leaves the previous MSAA source in WebGL's separate read cache.
+  // Release it before retiring those targets or the next copy restores a dead FBO.
+  if (GPOST.pipe && renderer.backend.gl) {
+    const {gl,state}=renderer.backend;
+    state.bindFramebuffer(gl.READ_FRAMEBUFFER,null);
+    state.bindFramebuffer(gl.DRAW_FRAMEBUFFER,null);
+  }
   GPOST.shaft?.light.dispose(); GPOST.meter?.dispose();
   if (GPOST.pipe) { GPOST.pipe.dispose(); for (const k of ['world', 'vm', 'bloom', 'ao', 'pre', 'comb', 'taa', 'san']) if (GPOST[k]) GPOST[k].dispose(); if (GPOST.streak) for (const n of GPOST.streak) n.dispose(); }
   const useTAA = q >= 3 && !TAA_OFF && !GPOST.noTAA;   // (GPOST.noTAA + GPOST.key = -1 swaps at runtime, for A/B)

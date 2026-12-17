@@ -56,7 +56,7 @@ module.exports=async(p,save)=>{
     outside.push([N.EYE.luminance,N.EYE.meter,N.GRADE_U.uExpo.value]);
   }
   N.EYE.live=false;
-  if(outside.at(-1)[2]>=ramp.at(-1)[1]*.87)throw Error('Exposure did not recover');
+  if(outside.at(-1)[0]<.012||outside.at(-1)[2]>=ramp.at(-1)[1]*.87)throw Error('Exposure did not recover');
   return {chart:chart(),floor,lit,ramp,outside};
  });save('lighting',report);console.log(report.lit,report.ramp[44],report.ramp.at(-1));
  const seq=[];

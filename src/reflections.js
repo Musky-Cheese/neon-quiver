@@ -18,7 +18,7 @@ const REF_BOXES=[
 const REFLECT = {
   centres:uniformArray(REF_CENTRES.map((v,i)=>new THREE.Vector4(...v,i)),'vec4').setGroup(renderGroup),
   boxes:uniformArray(REF_BOXES.map(v=>new THREE.Vector4(...v,0)),'vec4').setGroup(renderGroup),
-  tex:texture(GPU_BLACK.clone()), gain:uniform(0), key:'', ready:false, cache:new Map(), fade:0,
+  tex:texture(filteredPlaceholder(GPU_BLACK.clone())), gain:uniform(0), key:'', ready:false, cache:new Map(), fade:0,
   mirror:uniform(new THREE.Matrix4(),'mat4').setGroup(renderGroup)
 };
 function syncProbes() {
