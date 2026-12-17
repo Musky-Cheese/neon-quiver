@@ -13,6 +13,8 @@ function slice(src, first, last) {
   return src.slice(a, b);
 }
 const fixture = [
+  // The isolated district has no lake. Load the same navigation helpers as build.py.
+  'const SAKURA_DEEP=[];', source('sakura-nav'),
   slice(engine, "'use strict';", '/* ---------------- renderer'),
   slice(engine, 'let GEO_EMIT', '  build() {') + 'build() { return this; }}',
   source('props'), source('rebirth-market'), source('rebirth-port'), source('rebirth-nav'),
