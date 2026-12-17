@@ -303,7 +303,9 @@ const note = (e) => {
         };
         resetScene(0);
         N.run(3);
-        check('ads', N.ADS.slots.filter((s) => s.sign?.m).length === 14);
+        // Station and Nexus added terminal slots after the original 14 placements.
+        const worldSlots = N.ADS.slots.filter((s) => s.kind !== 'ui');
+        check('ads', worldSlots.length === 16 && worldSlots.every((s) => s.sign?.m));
         // Full connected component. The live pursuit field stops at 135 metres.
         const { w, h, block, free, x0, z0, cell } = N.NAV;
         const at = (x, z) => free[Math.floor((z - z0) / cell) * w + Math.floor((x - x0) / cell)];

@@ -21,7 +21,7 @@ function crawlPose(z, r) {
   p.quaternion.copy(qEuler(1.397 - grade, -0.13 * weight, 0.1 * weight));
   B.spine.quaternion.copy(qEuler(-0.09 - 0.08 * pull - 0.16 * effort, 0.18 * weight, -0.24 * weight));
   B.neck.quaternion.copy(qEuler(-0.89 + 0.05 * pull - 0.1 * effort, 0.084 * weight, 0.07 * weight));
-  B.jaw.quaternion.copy(qEuler(0.31 + 0.12 * pull + 0.37 * effort, 0, 0));
+  B.jaw.quaternion.copy(qEuler(0.31 + 0.12 * pull + 0.37 * effort + .28 * z.jaw, 0, 0));
   for (const k of LEG_SIDES) {
     const side = k === 'L' ? -1 : 1;
     const weak = side === (z.lame || z.side) ? injury : 0;
@@ -34,6 +34,7 @@ function crawlPose(z, r) {
       const ahead = (lead - a * stride) * s;
       palm.anchor.set(cx + sy * ahead, 0, cz + cy * ahead);
       palm.anchor.y = surfaceAt(z, palm.anchor.x, palm.anchor.z);
+      if (palm.ready && r.lastDt > 0 && d > 0) infectedStep(z, side, palm.anchor);
       palm.ready = true;
     }
     palm.locked = a < duty;

@@ -1,5 +1,7 @@
 # Sound credits
 
+`infected_1` is a mono reel of 30 edited takes built from the CC0 `zgroan`, `zpain`, `flesh` and `step` recordings listed below. The generator in [tools/make_infected.py](../tools/make_infected.py) layers pitch curves, filtered breath, clicks and impact transients. The Ogg and MP3 versions contain the same cues.
+
 Every recording here is CC0 1.0 (public domain); credit is not required but given anyway. Each source page's license was checked on 2026-10-10. Freesound files are its HQ previews. They were processed (trimmed, levelled, split into takes) by tools/make_sounds.py.
 
 | Sets | Source | Author | Link |

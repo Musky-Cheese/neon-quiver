@@ -54,6 +54,8 @@ function zSense(z, p, dt, dist) {
   if (z.los) {
     if (z.mode !== 'pursue' && z.alertCd <= 0) {
       z.alertCd = 4;
+      if (dist < 16 && !z.moveName && z.type !== 'brute' && z.hunt?.style !== 'watch')
+        infectedCall(z, z.crawl || z.type === 'climber' ? 'rattle' : 'inhale', 1);
       zNoise(p.x, p.z, 8, z);
     }
     z.mode = 'pursue';

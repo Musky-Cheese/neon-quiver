@@ -109,6 +109,7 @@ function stepTarget(z, m, r, k, dt, detail) {
     foot.anchor.set(foot.stopping ? foot.restX : centerX + forward * offset, 0,
       foot.stopping ? foot.restZ : centerZ + along * offset);
     foot.anchor.y = detail ? surfaceAt(z, foot.anchor.x, foot.anchor.z) : z.y;
+    if (dt > 0 && moving) infectedStep(z, side, foot.anchor);
     foot.early = 0;
     foot.yaw = z.yaw + m.offset * 0.5;
     foot.locked = true;

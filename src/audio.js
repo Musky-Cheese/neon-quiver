@@ -118,12 +118,13 @@ const AUD = {
   // a 3D source at world point p {x, y, z}: HRTF panning (front / back / above), gentle distance falloff, and
   // air absorption so far-off sounds come in muffled
   // ref: the distance (m) the falloff starts at; big sounds (blasts, the Warden) pass a larger one so they carry
-  at(p, ref = 6, bus = this.sfx) {
+  at(p, ref = 6, bus = this.sfx, follow = null) {
     const c = this.ctx; if (!c.createPanner) return bus;
     const pn = c.createPanner(); pn.panningModel = 'HRTF'; pn.distanceModel = 'inverse'; pn.refDistance = ref; pn.rolloffFactor = 0.5; pn.maxDistance = 300;
     if (pn.positionX) { pn.positionX.value = p.x; pn.positionY.value = p.y; pn.positionZ.value = p.z; } else pn.setPosition(p.x, p.y, p.z);
     const L = this.lis, d = Math.hypot(p.x - L.x, p.y - L.y, p.z - L.z);
     const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = clamp(20000 / (1 + d / 10), 1500, 20000); lp.Q.value = 0.5;
+    if (follow) follow.pn = pn;
     lp.connect(pn); pn.connect(bus); return lp;
   },
   env(g, t, a, peak, dcy, end = 0.0001) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(end, t + a + dcy); },
@@ -507,7 +508,7 @@ const AUD = {
     }
   },
   spit(pan) { if (!this.ctx) return; const o = this.out(pan); this.burst('bandpass', 700, 1800, 2, 0.22, 0.22, o); this.tone('sawtooth', 240, 90, 0.2, 0.12, o); },
-  scream(pan) { if (!this.ctx) return; const o = this.out(pan); this.groan(pan, 0.4, 1.3); this.burst('highpass', 2200, 4200, 3, 0.5, 0.22, o); },
+  scream(pan) { if (!this.ctx) return; const o = this.out(pan); this.burst('highpass', 2200, 4200, 3, 0.5, 0.16, o); },
   pounce(pan) { if (!this.ctx) return; const o = this.out(pan); this.burst('lowpass', 1400, 300, 1, 0.18, 0.3, o); this.tone('sine', 90, 45, 0.14, 0.2, o); },
   cleared() { if (!this.ctx) return; const t = this.now(); [392, 523, 659, 784].forEach((f, i) => this.tone('square', f, f, 0.25, 0.05, this.ui, t + i * 0.09)); },
   gameOver() { if (!this.ctx) return; const t = this.now(); [392, 330, 262, 196].forEach((f, i) => this.tone('sawtooth', f, f * 0.98, 0.5, 0.08, this.ui, t + i * 0.28)); },

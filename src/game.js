@@ -308,7 +308,7 @@ function updateProjectiles(dt) {
       if (a.type===AT.PIERCE) fxPierce(hx,hy,hz,dir,a.pierce>0);
       if (a.type===AT.SCATTER) fxChip(hx,hy,hz,-dir[0]*2,1,-dir[2]*2,A.glow,.098,.28);
       AUD.hit(hitPart !== 'body', PLAYER.at(hx, hz, hy), armor);
-      if (killed) { GAME.hitMarker(true, true); } else if (wasAlive && !z.dead && Math.random() < 0.6) AUD.pain(PLAYER.at(z.x, z.z, (z.y || 0) + 1.6), zVoice(z));
+      if (killed) { GAME.hitMarker(true, true); } else if (wasAlive && !z.dead && Math.random() < 0.6) infectedCall(z, z.type === 'brute' || z.type === 'boss' ? 'bellow' : 'choke', 2);
       if (a.type === AT.FROST) { cryoAt(hx, hy, hz, z); PROJ.splice(i, 1); continue; }
       if (a.type === AT.SHOCK) { shockAt(hx, hy, hz, z, dmg); PROJ.splice(i, 1); continue; }
       if (a.type === AT.TRACER) { tracerAt(hx, hz, z); PROJ.splice(i, 1); continue; }
@@ -534,6 +534,7 @@ const GAME = {
   best: loadLS('nq_best', 0), bestWave: loadLS('nq_bestwave', 0), time: 0, playT: 0, bossCount: 0, clearT: 0, bannerT: 0, banner: null, lastType: 0, frozen: false,
   boss: null, bossPending: 0, hm: { t: 0, head: false, kill: false }, startT: 0, toasts: [],
   newGame() {
+    infectedReset();
     AUD.setMusicScreen(false);
     for (const k of ['wave', 'score', 'scrap', 'kills', 'headshots', 'shots', 'hits', 'combo', 'comboT', 'bossCount']) this[k] = 0;
     loadoutReset(); RECQ.length = 0; ARCS.length = 0; this.lastType = 0;
@@ -985,11 +986,12 @@ function updatePlayer(dt) {
 // in, and leans to the side the weight is on (right = forward turned a quarter clockwise). Levels move in 1/50 steps,
 // so one that hasn't changed isn't re-sent to the audio thread.
 function audioFrame() {
+  infectedTrack();
   const P = PLAYER, rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw), q = x => Math.round(x * 50) / 50;
   if (GAME.state === 'playing') AUD.detailAmbience();
   let W = 0, side = 0, near = 0;
   if (GAME.state === 'playing') for (const z of ZOMBIES) {
-    if (z.dead || z.type === 'boss') continue;
+    if (infectedQuiet(z) || z.type === 'boss') continue;
     const dx = z.x - P.x, dz = z.z - P.z, d = Math.hypot(dx, dz); if (d > 45) continue;
     const w = (1 - d / 45) ** 2; W += w; side += w * (dx * rx + dz * rz) / (d + 1e-3); near = Math.max(near, w);
   }

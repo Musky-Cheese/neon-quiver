@@ -1,5 +1,40 @@
 # Neon Quiver / Infected review
 
+## Hunting and sound update
+
+Watch the shoulders. A walker that straightens, cocks its head and takes a short breath is about to rush. Turning away after making eye contact releases the hold early. It will also move on its own. Other walkers drag one foot, veer off line or reach forward without stopping. Runners either cut to one side or dip low before accelerating. A brute plants its weight before pushing forward. Crawlers pull in uneven pairs.
+
+Each individual keeps its own approach and vocal pitch. The extra steering requires sight, ground support and space outside attack range. The diversion checks the local navigation map, ground and a clearance ray. A freeze, stun, knockdown or hit interrupts the approach. The existing collision solver, attack slots, locked swing direction, damage values and spawn budget remain in force. Changes to arrival times can still change a fight.
+
+Listen for a short intake from behind, a wet rattle as a spitter winds up and a sharp cry at the start of a runner tackle. Shoes and dragging hands make sound when the animation plants them. World geometry muffles voices at onset. Calls follow the infected while impacts stay on the ground. The mixer allows up to four recorded voices plus four foot or hand contacts at a time, with attack sounds taking priority over background calls. The existing SFX and master sliders apply.
+
+The 30 edited takes share a single mono file per codec, about 182 KiB in Ogg or 378 KiB in MP3. A browser loads one version. Rebuild with the bundled audio as described in [the credits](sounds/CREDITS.md). Run `python tools/make_infected.py` with NumPy and FFmpeg installed, then `python build.py`. The game includes the finished audio.
+
+### Checks for this update
+
+From the game root, with Chrome and Playwright installed, run the following commands. Replace `webgpu` with `webgl` to check the compatibility renderer.
+
+```sh
+node test/infected.cjs build/contact webgpu 2 check
+node test/rebirth.cjs build/hunt webgpu test test/hunt.cjs
+```
+
+The second suite records approach speeds, lateral movement, turns, interruption and recovery, attack commitments, cue cadence, muting and a stereo offline mix. The older combat test now checks all 16 in-world sign placements, including the two added with Station and Nexus.
+
+### Short combat timing
+
+Chrome 159 on an AMD RDNA 3 adapter, WebGPU, 1920 × 1080 High, Rain Noir. The baseline was `fbac5ee`. After 126 warm frames, each plaza run measured 360 browser frame intervals with the audio context running, music off and health replenished. Each frame advances the simulation by 1/60 s. The view turns through the group. These are brief checks on a display limited to about 60 Hz. They do not measure input latency, long sessions or slower hardware.
+
+| Infected | Original FPS | Updated FPS | Original step | Updated step | Updated worst frame |
+|---|---:|---:|---:|---:|---:|
+| 36 | 59.88 | 59.88 | 0.75 ms | 0.82 ms | 16.9 ms |
+| 48 | 59.88 | 59.88 | 0.85 ms | 0.85 ms | 16.9 ms |
+
+To repeat in PowerShell, use `$env:H='1080'`, `$env:LOOK='noir'`, then `node test/rebirth.cjs build/audio-perf webgpu test test/hunt-perf.cjs`. Set `ORIGINAL` to the older game folder to run the same harness against it.
+
+## Previous infected review
+
+
 The local zombie-overhaul branch starts at graphics-overhaul commit 74aa89a. The production entry points are index.html and game.js. Run `python -m http.server 8000` here and open [the local game](http://localhost:8000/). Rebuild from src with `python build.py`.
 
 ## What changed in play

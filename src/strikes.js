@@ -77,6 +77,9 @@ function zStrike(z, dt, p, reach) {
     z.mvz *= 0.2;
     z.sp *= 0.2;
     z.jaw = 1;
+    const cue = z.crawl ? 'rattle' : z.moveName === 'maul' ? 'bellow' :
+      z.moveName === 'drive' ? 'shriek' : z.moveName === 'snare' ? 'inhale' : 'snarl';
+    infectedCall(z, cue, 3);
   }
   if (!z.moveName) return;
   z.atkT += (dt * zAtkK(z)) / z.duration;

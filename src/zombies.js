@@ -12,9 +12,6 @@ const ZTYPES = {
   screamer: { hp: 48, hpW: 6, speed: [1.7, 2.1], dmg: 6, scale: 1, score: 200, scrap: 11, eyes: [0.85, 0.25, 1], reach: 1.3, atk: 0.85 },
   climber: { hp: 38, hpW: 5, speed: [3.4, 4.2], dmg: 16, scale: 0.92, score: 220, scrap: 11, eyes: [0.6, 1, 0.15], reach: 1.4, atk: 0.6 },
 };
-// the pitch of a zombie's voice: big throats lower, the lean fast ones higher (see AUD.groan)
-const ZVOICE = { runner: 1.3, climber: 1.2, brute: 0.7, boss: 0.5 };
-function zVoice(z) { return ZVOICE[z.type] || 1; }
 // how long a corpse holds before it starts sinking, and before it's finally removed (blood pools use DECAL_LIFE/DECAL_CAP in fx.js)
 const CORPSE_SETTLE = 14, CORPSE_LIFE = 24, CORPSE_CAP = 26;
 // dead skin across every complexion: pallid, ashen, olive, brown, deep brown, sallow, livid, jaundiced
@@ -51,7 +48,6 @@ function zombieCandidates(x0, x1, z0, z1) {
   return out;
 }
 function ensurePose(z) { if (z._ps !== STEPN.n) { if (ZRIG.ready) poseZombieRig(z, 0, GAME.time); else drawZombieFramesOnly(z); } }
-let groanCd = 0;
 const V0 = () => [0, 0, 0];
 
 function spawnZombie(type, x, z, wave) {
@@ -96,6 +92,7 @@ function spawnZombie(type, x, z, wave) {
   if (zz.headVar === 'c') zz.hair = pick([HAIRS[0], HAIRS[1], HAIRS[3], HAIRS[4]]);   // long hair reads as hair, not a grey cap
   if (type === 'boss') { zz.y = 40; zz.state = 'drop'; zz.bare = true; zz.top = 'bare'; zz.headVar = 'a'; }
   zOrigin(zz);
+  initHunt(zz);
   ZOMBIES.push(zz);
   return zz;
 }
@@ -242,7 +239,6 @@ function shakeNear(z, a) { const d = Math.hypot(z.x - PLAYER.x, z.z - PLAYER.z);
 /* -------- update -------- */
 function updateZombies(dt, time) {
   const P = PLAYER;
-  groanCd -= dt;
   rebuildZombieGrid();
   if (GAME.state !== 'title') meleeAssign(dt, P);
   // corpse cap: if too many bodies are lying around, retire the oldest one (past its death flail) a little early
@@ -258,6 +254,7 @@ function updateZombies(dt, time) {
     z.buffT = Math.max(0, (z.buffT || 0) - dt);
     updateReact(z, dt);
     z.down=Math.max(0,z.down-dt*zSlowK(z)); z.vaultCd-=dt;
+    z.jaw = Math.max(0, z.jaw - dt * 1.4);
     z.fury=Math.max(0,z.fury-dt); if(z.spark>0)z.spark-=dt;
     z.chill = Math.max(0, z.chill - dt); z.stun = Math.max(0, z.stun - dt); z.markT = Math.max(0, z.markT - dt);
     // stand on low things they walk over (the Metro's island platform, steps, kerbs) instead of wading through them
@@ -301,15 +298,23 @@ function updateZombies(dt, time) {
     const reach = z.crawl ? 1.25 : z.T.reach * (z.type === 'boss' ? 1 : z.type === 'brute' ? z.scale*.72 : z.scale) + 0.35;
     const slow = z.state === 'attack' || z.state === 'slam' || z.state === 'roar' ? 0 : 1;
     let spd = z.speed * slow * zSlowK(z) * z.wade * (z.burn > 0 ? 1.08 : 1) * (1 - z.flinch * 0.6) * (z.stumble > 0 ? 0.35 : 1) * (z.buffT > 0 ? 1.22 : 1);
-    if (z.crawl) spd *= z.crawlT < 0.8 ? 0 : (0.6 + 0.4 * Math.max(0, Math.sin(z.phase)));  // lurching pulls
+    if (z.crawl) {
+      // A short recovery between pulls, with a stronger push on the sound side.
+      const pull = z.phase * (1 + .12 * Math.sin(z.seed));
+      spd *= z.crawlT < .8 ? 0 : .72 + .31 * Math.sin(pull * 2) + .13 * z.side * Math.sin(pull);
+    }
     let dist, face = null;
     if (GAME.state === 'title') {
       if (!z.wt || Math.hypot(z.wt[0] - z.x, z.wt[1] - z.z) < 2) z.wt = [rand(-30, 30), rand(-30, 30)];
       _rt[0] = z.wt[0]; _rt[1] = z.wt[1]; dist = Math.hypot(_rt[0] - z.x, _rt[1] - z.z) || 1e-3;
     } else {
       dist = Math.hypot(P.x - z.x, P.z - z.z) || 1e-3;
-      if(zMantle(z,P,dt,dist))continue;
+      if (zMantle(z, P, dt, dist)) {
+        z.hunt.time = z.hunt.load = z.hunt.push = z.hunt.bank = 0;
+        continue;
+      }
       spd *= zRoute(z, dt, P, dist, reach, true);
+      spd *= huntApproach(z, P, dist, reach, dt);
       if(z.down)spd=0;
       else if(!z.crawl)spd*=(1-.68*z.legDmg/z.maxHp)*(z.fury>0?1.16:1);
       if (dist < reach + 1.8 || _rt[2]) face = P;   // close in (or holding at the ring): keep the eyes on the player
@@ -317,13 +322,11 @@ function updateZombies(dt, time) {
     zLocomote(z, dt, _rt[0], _rt[1], spd, face, 0.9, GAME.state === 'title' ? Infinity : _rt[3]);
     z.phase += dt * (z.crawl ? 3.2 : z.type === 'runner' ? 11 : z.type === 'brute' ? 4.2 : z.type === 'boss' ? 3.2 : 5.2) * (z.mv > 0.1 || z.crawl ? 1 : 0.15);
     if (z.type !== 'boss') zStallCheck(z, dt, dist, z.los && dist < 10);   // waiting its turn in sight of the player is progress
-    z.groan -= dt;
-    if (z.groan <= 0 && groanCd <= 0 && dist < 38) { z.groan = rand(4, 9); groanCd = 0.6; AUD.groan(PLAYER.at(z.x, z.z), clamp(0.16 - dist / 300, 0.03, 0.16), zVoice(z)); z.jaw = 1; }
-    z.jaw = Math.max(0, z.jaw - dt * 1.2);
     z.atkCd -= dt;
     if (z.type === 'boss') { updateBoss(z, dt, dist); continue; }
     zStrike(z, dt, P, reach);
   }
+  infectedMurmur(dt);
 }
 /* -------- locomotion -------- */
 // per breed: acc / brk = forward speed gained / shed per second; grip = how fast sideways momentum dies (low: the runner
@@ -498,7 +501,7 @@ function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
   let tgt = spd;
   if (!facing && spd > 0) { const off = Math.abs(wrapA(Math.atan2(dx, dz) - z.yaw)); tgt *= 1 - .98*zEase(off,.35,1.88); }
   if (rem < 40) tgt = Math.min(tgt, Math.sqrt(2 * L.brk * 0.8 * Math.max(0, rem)) + 0.1);
-  z.sp = Math.max(0, z.sp + clamp(tgt - z.sp, -L.brk * dt, L.acc * dt));
+  z.sp = Math.max(0, z.sp + clamp(tgt - z.sp, -L.brk * dt, L.acc * dt * (1 + (z.type === 'brute' ? 1.06 : .74) * (z.hunt?.push || 0))));
   const hx = facing ? dx : Math.sin(z.yaw), hz = facing ? dz : Math.cos(z.yaw), g = 1 - Math.exp(-Math.max(L.grip, tgt < z.sp ? 9 : 5.8) * dt);
   z.mvx += (hx * z.sp - z.mvx) * g; z.mvz += (hz * z.sp - z.mvz) * g;
 
@@ -720,17 +723,15 @@ function updateSpitter(z, dt, P) {
   zLocomote(z, dt, _rt[0], _rt[1], spd, dist >= 6 && dist <= 18 ? P : null, 2.2);
   z.phase += dt * 5.2 * (z.mv > 0.1 ? 1 : 0.2);
   z.spitCd -= dt;
-  if (z.state === 'walk' && dist >= 6 && dist <= 18 && z.spitCd <= 0 && GAME.state === 'playing' && hasLineOfSight(z, P)) { z.spitAim={x:P.x,y:P.y,z:P.z}; z.state = 'attack'; z.atkT = 0; z.hitDone = false; }
+  if (z.state === 'walk' && dist >= 6 && dist <= 18 && z.spitCd <= 0 && GAME.state === 'playing' && hasLineOfSight(z, P)) { infectedCall(z, 'rattle', 3); z.spitAim={x:P.x,y:P.y,z:P.z}; z.state = 'attack'; z.atkT = 0; z.hitDone = false; }
   if (z.state === 'attack') {
     z.atkT += dt / 1.1 * zAtkK(z);
     if (!z.hitDone && z.atkT > 0.5) { z.hitDone = true; spitAt(z, z.spitAim); z.spitCd = rand(2.6, 4.2); }
     if (z.atkT >= 1) z.state = 'walk';
   }
-  z.groan -= dt; if (z.groan <= 0 && groanCd <= 0 && dist < 38) { z.groan = rand(4, 9); groanCd = 0.6; AUD.groan(PLAYER.at(z.x, z.z), clamp(0.14 - dist / 300, 0.03, 0.14), 1.05); z.jaw = 1; }
-  z.jaw = Math.max(0, z.jaw - dt * 1.2);
 }
 function screamPulse(z) {
-  AUD.scream(PLAYER.at(z.x, z.z)); shakeNear(z, 0.15); flashLight(z.x, 1.6, z.z, [1.3, 0.4, 1.6], 12, 0.5);
+  infectedCall(z, 'shriek', 3); AUD.scream(PLAYER.at(z.x, z.z, infectedHeight(z))); shakeNear(z, 0.15); flashLight(z.x, 1.6, z.z, [1.3, 0.4, 1.6], 12, 0.5);
   for (const o of zombieCandidates(z.x - 9, z.x + 9, z.z - 9, z.z + 9)) { if (o === z || o.dead || o.state === 'drop' || o.type === 'boss') continue; if (Math.hypot(o.x - z.x, o.z - z.z) < 9) o.buffT = Math.max(o.buffT, 6); }
   for (let k = 0; k < 40; k++) { const a = Math.random() * TAU, v = rand(2, 6); emit(z.x, 1.4 * z.scale, z.z, Math.cos(a) * v, rand(0.5, 2), Math.sin(a) * v, 0.6, [0.9, 0.25, 1], 0.06, 1, 2, 0.2); }
 }
@@ -748,8 +749,6 @@ function updateScreamer(z, dt, P) {
   if (z.state === 'roar') { z.roarT += dt; z.jaw = 1; if (z.roarT > 0.15 && !z.screamed) { screamPulse(z); z.screamed = true; } if (z.roarT > 1.1) z.state = 'walk'; }
   z.atkCd -= dt;
   zStrike(z, dt, P, reach);
-  z.groan -= dt; if (z.groan <= 0 && groanCd <= 0 && dist < 40) { z.groan = rand(5, 9); groanCd = 0.6; AUD.groan(PLAYER.at(z.x, z.z), clamp(0.14 - dist / 300, 0.03, 0.14), 1.15); z.jaw = Math.max(z.jaw, 0.6); }
-  z.jaw = Math.max(0, z.jaw - dt * 1.2);
 }
 function findClimbWall(z) {
   let best = null, bestD = 2.4;
@@ -775,7 +774,7 @@ function updateClimber(z, dt, P) {
       const wall = findClimbWall(z);
       if (wall && zSlowK(z)>0) {
         z.lipX=clamp(z.x,wall.x0,wall.x1); z.lipZ=clamp(z.z,wall.z0,wall.z1);
-        z.wallHeight = wall.y1; z.climbState = 'climb'; z.climbT = 0; z.sp = z.mvx = z.mvz = 0; z.climbFrom = z.y; z.climbTo = Math.min(wall.y1 - 0.4, 6); AUD.groan(PLAYER.at(z.x, z.z), 0.12, 1.3); }
+        z.wallHeight = wall.y1; z.climbState = 'climb'; z.climbT = 0; z.sp = z.mvx = z.mvz = 0; z.climbFrom = z.y; z.climbTo = Math.min(wall.y1 - 0.4, 6); infectedCall(z, 'rattle', 2); }
       else z.climbCd = rand(2, 4);
     }
     zStrike(z, dt, P, reach);
@@ -800,7 +799,8 @@ function updateClimber(z, dt, P) {
       const flight=(3.5+Math.sqrt(12.25+32*Math.max(0,z.y-P.y)))/16;
       const spd = Math.min(d / flight, 14);
       z.dvx = dx / d * spd; z.dvz = dz / d * spd; z.dvy = 3.5;
-      AUD.pounce(PLAYER.at(z.x, z.z));
+      infectedCall(z, 'shriek', 3);
+      AUD.pounce(PLAYER.at(z.x, z.z, z.y + .6));
     }
   } else if (z.climbState === 'pounce') {
     z.pounceT += dt; z.dvy -= 16 * dt;
@@ -833,8 +833,6 @@ function updateClimber(z, dt, P) {
       z.atkCd=.8;
     }
   }
-  z.groan -= dt; if (z.groan <= 0 && groanCd <= 0 && dist < 38) { z.groan = rand(4, 8); groanCd = 0.6; AUD.groan(PLAYER.at(z.x, z.z), clamp(0.15 - dist / 300, 0.03, 0.15), 1.25); z.jaw = 1; }
-  z.jaw = Math.max(0, z.jaw - dt * 1.2);
 }
 
 /* -------- pose + draw -------- */

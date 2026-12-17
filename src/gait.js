@@ -169,7 +169,7 @@ function gatherStride(z, m, dt) {
   m.lean += k * (clamp((v - prev) * 0.13, -0.11, 0.12) - m.lean);
   m.bank += k * (clamp(-omega * m.speed * 0.021, -0.18, 0.18) - m.bank);
   const limp = clamp((z.legDmg / z.maxHp) * 2.5, 0, 1);
-  const drag = Math.max(limp, z.gait === 'walk_b' ? 0.36 : 0);
+  const drag = Math.max(limp, z.hunt?.style === 'drag' ? .58 : z.gait === 'walk_b' ? .36 : 0);
   m.injury = lerp(m.injury ?? drag, drag, k);
   const run = zEase(m.speed, 1.95, 3.65);
   m.run += k * (run - m.run);
