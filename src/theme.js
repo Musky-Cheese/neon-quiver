@@ -78,6 +78,10 @@ THEMES.photo = {
   bloom: 0.07, thr: 1.6, expo: 0.52, sat: 1, grade: [1, 1, 1], lift: [0, 0, 0],
   rain: 0, rainCol: [0.6, 0.62, 0.68], lamp: [0, 0, 0], fountain: [0.15, 0.3, 0.4], shop: 0.05,
 };
+for(const [key,reflection,envK] of [
+  ['photo',1,.49],['neon',1,.61],['noir',.98,.55],['blackout',.88,.33],
+  ['dawn',.91,.48],['amber',.88,.47],['smog',.76,.38]
+])Object.assign(THEMES[key],{reflection,envK});
 const THEME_ORDER = ['noir', 'smog', 'amber', 'dawn', 'blackout', 'neon', 'photo'];
 let THEME = THEMES.noir;
 function setTheme(k) { const prev = THEME; THEME = THEMES[k] || THEMES.noir; if (prev !== THEME && typeof onThemeChanged === 'function') onThemeChanged(); }

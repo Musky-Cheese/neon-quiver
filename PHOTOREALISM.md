@@ -1,6 +1,6 @@
 # Neon Quiver • Photorealism Look: plan
 
-**Phase 3 covers all seven Looks.** The implementation notes at the end supersede the original single-Look proposal. The early measurements remain as historical records.
+**Phases 3 and 4 cover all seven Looks.** The implementation notes at the end supersede the original single-Look proposal. The early measurements remain as historical records.
 
 Original scope: a seventh Look, key `photo`, name "Photorealism". Full treatment for one section: the Sakura Gardens grove from the torii to the manor gate, the walled manor court, and the manor interior (x −36…36, z 160…228). The six existing Looks, the world and the mechanics do not change.
 
@@ -310,4 +310,23 @@ The pond missed the 60 FPS target with 36 infected. The slowest 1% was particula
 The procedural dressing in `src/dressing.js` uses a separate seed. The renderer adds no collision, wet areas, path blockers, pickups or light emitters. Each garden detail receives local lighting. Blender sees the group as occluders and bounce surfaces while the original 6,814 lightmap charts keep their coordinates. The updated 256-sample bake includes the new geometry. To limit Cycles to one matching GPU, add `--device 7900` after the Blender argument separator.
 
 The garden group includes 47,586 triangles after welding. City hardware shares 46 m blocks, with an eight-draw and 60,000-triangle limit on the resident detail set. The planar mirror and dynamic shadows omit this fine layer. See `test/cinema-views.cjs` and `test/cinema-combat.cjs` for matched cameras and independent pacing and timestamp runs.
+
+
+## Phase 4 • Local reflections and contact
+
+Each Look has 16 offline, scene-rendered HDR captures. The first six cover the tatami room, entrance, pantry, veranda, court and garden. Ten more cover the plaza, station approach, rail yard, market, Warrens, metro and Nexus. The ray intersects a proxy box at each endpoint of an overlapping pair. The shader interpolates spatially and across four prefiltered roughness levels. Unsupported areas and missing atlases retain the district environment. Reflections on passing actors and weather come from direct lights and the live planar pass. Static captures cannot show moving actors.
+
+One 768 × 1024 WebP per Look uses cube-root encoding over 0–6 linear radiance. The shader shares the existing occlusion and roof channels to fit the extra sampler. The loaded texture cache costs 3 MiB per visited Look. Regenerate the atlases from the built game with Playwright, Chrome and sharp available, then rebuild to refresh the cache key.
+
+~~~powershell
+$env:PROBE_BAKE=1
+$env:LOOK='photo'
+$env:H=432
+$env:Q=2
+node test/rebirth.cjs build/env webgpu test tools/photoreal/reflections.cjs
+Remove-Item Env:PROBE_BAKE
+python build.py
+~~~
+
+The shared cube camera now clears its reused depth buffer per face. Mirrored pavement uses the cached camera matrix like the pond, with soft clipping at the screen edges. A pooled instanced footprint darkens the ground beneath infected on every preset. High and Performance retain the original reflection resolutions.
 

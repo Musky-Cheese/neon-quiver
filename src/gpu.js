@@ -141,10 +141,17 @@ const prCube = (P, N, inK) => {
 };
 class NQLighting extends THREE.PhysicalLightingModel {
   indirect(builder) {   // sky visibility and envK scale the ambient and the env map
-    const c = builder.context;
+    const c = builder.context, mat=builder.material;
+    // Rough, occluded surfaces should never inherit a bright sky from across a wall.
+    const cavity=smoothstep(.03,.81,NQP.occ).mul(.86).add(.14);
+    if (!mat.map && (mat.nqKind==='static'||mat.nqKind==='vm')) {
+      const ray=normalize(cameraWorldMatrix.mul(vec4(THREE.TSL.reflect(positionViewDirection.negate(),normalView),0)).xyz);
+      c.radiance.assign(localRadiance(positionWorld,ray,NQP.rough,c.radiance));
+    }
+    c.radiance.mulAssign(cavity);
     if (builder.material.defines && builder.material.defines.NQ_PR) {   // Photorealism: the diffuse ambient is the baked irradiance, nothing else
       const lum = dot(NQP.gi, vec3(0.3, 0.59, 0.11)), sky = dot(PRU.ambHi, vec3(0.3, 0.59, 0.11));
-      c.irradiance.assign(NQP.gi); c.iblIrradiance.assign(vec3(0)); c.radiance.mulAssign(NQP.envK.mul(clampT(lum.div(max(sky, 1e-4)), 0.04, 1)));
+      c.irradiance.assign(NQP.gi); c.iblIrradiance.assign(vec3(0)); c.radiance.mulAssign(NQP.envK.mul(clampT(lum.div(max(sky, 1e-4)), 0.018, 1)));
       super.indirect(builder); return;
     }
     c.iblIrradiance.mulAssign(NQP.envK.mul(0.25).mul(NQP.occ)); c.radiance.mulAssign(NQP.envK.mul(mix(1, NQP.occ, 0.6))); c.irradiance.mulAssign(NQP.occ);
@@ -213,14 +220,20 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
       if (kind !== 'vm') If(NQP.wetRefl.greaterThan(0).and(NQN.uReflOn.greaterThan(0.5)), () => {
         // the street mirrored (r3.js renderReflection), rippled by the bumped normal; rows run top-down here, so v offsets flip
         const wn = normalize(cameraWorldMatrix.mul(vec4(N, 0)).xyz);
-        const suv = vec2(screenUV.x, screenUV.y.oneMinus()).add(wn.xz.mul(vec2(0.013, 0.028))).toVar();
+        // Reproject the actual world point through the last mirror pose.
+        const clip = REFLECT.mirror.mul(vec4(positionWorld.x,0,positionWorld.z,1));
+        const suv = clip.xy.div(max(clip.w,.01)).mul(vec2(.5,-.5)).add(.5).add(wn.xz.mul(vec2(.012,.021))).toVar();
+        const border=min(suv,suv.oneMinus());
+        const visible=smoothstep(.003,.046,min(border.x,border.y)).mul(stepT(.01,clip.w));
         const fres = pow(ndv.oneMinus(), 5).mul(0.96).add(0.04);
         const str = clampT(NQP.wetRefl, 0, 1).oneMinus().mul(0.026).add(0.003);   // wet asphalt stretches lights into streaks
         const rc = TEXN.refl.sample(suv).rgb.mul(0.34).add(TEXN.refl.sample(suv.sub(vec2(0, str))).rgb.mul(0.26))
           .add(TEXN.refl.sample(suv.sub(vec2(0, str.mul(2.2)))).rgb.mul(0.22)).add(TEXN.refl.sample(suv.add(vec2(0, str))).rgb.mul(0.18));
         // kept faint, and the mirrored lights capped below the lens streak threshold: the street should hint at what stands
         // on it, not lay a second row of lamps across the floor
-        tot.addAssign(min(rc, vec3(0.8)).mul(NQP.wetRefl).mul(mix(0.12, 0.45, fres)));
+        const shoulder=rc.div(max(max(rc.r,max(rc.g,rc.b)).sub(.48),0).mul(.62).add(1));
+        const contact=smoothstep(.02,.58,NQP.occ).mul(.78).add(.22);
+        tot.addAssign(shoulder.mul(visible).mul(contact).mul(NQP.wetRefl).mul(mix(.135,.61,fres)));
       });
       return tot;
     })();
@@ -272,9 +285,14 @@ function nqSurface(material, builder) {
       const a = TEXN.occ.sample(W.xz.add(N0.xz.mul(0.4)).sub(B.xy).mul(B.zw)).r.toVar();
       a.assign(mix(a, 1, smoothstep(0, 14, W.y).mul(a)));
       nqOcc.assign(mix(a, 1, stepT(0.5, N0.y).mul(stepT(1.2, W.y))));
-      const roof = TEXN.indoor.sample(W.xz.add(N0.xz.mul(0.3)).sub(B.xy).mul(B.zw)).r.mul(25.5);
+      const roof = TEXN.occ.sample(W.xz.add(N0.xz.mul(0.3)).sub(B.xy).mul(B.zw)).g.mul(25.5);
       nqIn.assign(stepT(max(W.y.add(.05),float(.1)), roof));
-      nqOcc.assign(mix(nqOcc, 0.82, nqIn));
+      // A ceiling alone says little about a corner. Modulate covered fill by
+      // distance from the shoji, the sill and the floor-to-wall joint.
+      const hallEdge=min(float(7.5).sub(abs(W.x)),float(4).sub(abs(W.z.sub(219))));
+      const edgeAO=smoothstep(-.12,.012,hallEdge).mul(smoothstep(.012,.66,hallEdge).oneMinus())
+        .mul(smoothstep(1.14,1.92,W.y).oneMinus()).mul(smoothstep(1,1.16,W.y));
+      nqOcc.assign(mix(nqOcc,edgeAO.mul(-.39).add(.82),nqIn));
       lit.assign(TEXN.litter.sample(W.xz.sub(B.xy).mul(B.zw)));
     });
   }
@@ -486,7 +504,8 @@ function nqSurface(material, builder) {
     wetRefl.assign(mix(0.025, 0.94, pud).mul(wet1));   // the whole wet surface mirrors a little, puddles fully
     nqTL.assign(5); nqTS.assign(pud.mul(-0.7).add(1).mul(0.75));
   }).ElseIf(M(2.5, 3.5), () => {      // asphalt
-    const pud = pud2(0.12, 0.8, [0.5, 0.7]).mul(wet1).toVar();   // gutters stay wet
+    const hollow=vn(W.xz.mul(.52).add(vn(W.xz.mul(2.22)).mul(.29))).mul(.26);
+    const pud = smoothstep(.39,.69,pud2(.194,.8,[.28,.88]).mul(.74).add(hollow)).mul(wet1).toVar();   // gutters stay wet
     const lane = stepT(abs(W.x), 0.12).mul(stepT(0.5, fract(W.z.div(6)))).mul(stepT(abs(W.x), 6));
     const lane2 = stepT(abs(W.z), 0.12).mul(stepT(0.5, fract(W.x.div(6)))).mul(stepT(abs(W.z), 6));
     emis.addAssign(vec3(1.0, 0.75, 0.3).mul(lane.add(lane2)).mul(NQN.uGrid).mul(0.55).mul(stepT(40.5, max(abs(W.x), abs(W.z)))));
@@ -511,7 +530,7 @@ function nqSurface(material, builder) {
     nqTL.assign(0); nqTS.assign(pud.mul(-0.75).add(1).mul(0.9));
   }).ElseIf(M(3.5, 4.5), () => {      // brushed metal
     const br = vn(vec2(fcW.x.mul(60), fcW.y.mul(1.5)));
-    rough.assign(br.mul(0.15).add(0.3)); metal.assign(0.65); rimK.assign(1); bumpH.assign(br.mul(0.0015));
+    rough.assign(br.mul(.174).add(.268).sub(wet1.mul(.052))); metal.assign(.72); rimK.assign(1); bumpH.assign(br.mul(0.0015));
     base.mulAssign(vn(W.xz.mul(2.1).add(W.y)).mul(0.2).add(0.9));
   }).ElseIf(M(7.5, 8.5), () => {      // corrugated / painted steel: ribs, rust, scratches
     const along = select(abs(N0.y).greaterThan(0.5), W.x, fcW.x), rib = sin(along.mul(25.1));
@@ -857,7 +876,8 @@ function nqSurface(material, builder) {
         const runoff = smoothstep(.12,.14,post).oneMinus().mul(smoothstep(3.52,3.88,W.y)).mul(stepT(W.y,3.88)).mul(grain);
         base.assign(mix(base,vec3(.052,.116,.089),runoff.mul(.66)));
         const sheen = smoothstep(.8,1,abs(N0.y)).mul(smoothstep(.01,.08,abs(W.y.sub(1.16))).oneMinus());
-        rough.assign(mix(rough,.39,sheen.mul(.8)));
+        rough.assign(mix(rough,.321,sheen.mul(.91)));
+        envK.mulAssign(sheen.mul(.48).add(1));
       });
     });
     If(garden, () => {
@@ -901,7 +921,8 @@ function nqSurface(material, builder) {
       const tr = nqTri(li, W, N0, sc.x);
       const det = pow(tr.a, vec3(2.2)).div(max(mean.rgb, vec3(0.02)));          // photo detail relative to the layer's average colour
       base.mulAssign(mix(vec3(1), clampT(det, 0, 3), nqTS));
-      base.mulAssign(mix(1, tr.ro.x, nqTS.mul(0.8)));                              // baked cavity occlusion
+      nqOcc.mulAssign(mix(1,tr.ro.x,nqTS.mul(.38)));
+      base.mulAssign(mix(1, tr.ro.x, nqTS.mul(0.59)));                              // baked cavity occlusion
       rough.assign(clampT(mix(rough, rough.mul(tr.ro.y).div(max(mean.a, 0.05)), nqTS.mul(0.7)), 0.03, 1));
       texN.assign(tr.n); texK.assign(nqTS.mul(sc.y));
       if (facadeOn) If(nqTL.equal(12), () => {
@@ -931,7 +952,7 @@ function nqSurface(material, builder) {
     // Preserve the colour of concrete, cloth and metal under the bounced light.
     const spill = vec3(.98,.41,.135).mul(lit.b).add(vec3(.14,.66,1).mul(lit.a));
     const gain = smoothstep(0,5,W.y).oneMinus().mul(nqOcc).mul(nqIn.mul(-.6).add(1));
-    emis.addAssign(spill.mul(base.add(.035)).mul(gain).mul(.55));
+    emis.addAssign(spill.mul(base.add(.022)).mul(gain).mul(NQN.uNeon.mul(.82).add(.22)));
   }
   if (zp) {
     const ice=zRef('uFrost','float');
@@ -1402,9 +1423,10 @@ function glassMaterialGPU() {
     const beads = smoothstep(0.8, 0.95, vn(fc.mul(vec2(26, 14)))).mul(R.mul(0.6).add(0.3));
     const runs = smoothstep(0.6, 0.95, vn(vec2(fc.x.mul(11), fc.y.mul(0.6).add(T.mul(0.25))))).mul(R);
     const grime = smoothstep(1.1, 0, W.y).mul(0.5).add(smoothstep(0.55, 0.8, vn(fc.mul(1.3))).mul(0.25));
-    const refl = NQN.uFogCol.mul(2.2).add(NQN.uRimCol.mul(0.2)).add(0.02);
+    const baseSky=NQN.uFogCol.mul(1.26).add(NQN.uRimCol.mul(.15)).add(.011);
+    const refl=localRadiance(W,THREE.TSL.reflect(V.negate(),N),runs.mul(.16).add(.128),baseSky);
     const col = attribute('color', 'vec3').mul(0.04).add(refl.mul(fr.add(0.08))).add(vec3(0.55, 0.6, 0.7).mul(beads.mul(0.07).add(runs.mul(0.06)))).add(vec3(0.05, 0.045, 0.04).mul(grime));
-    const a = clampT(fr.mul(0.75).add(0.07).add(grime.mul(0.25)).add(beads.mul(0.06)).add(runs.mul(0.06)), 0, 0.9);
+    const a = clampT(fr.mul(0.79).add(0.119).add(grime.mul(0.25)).add(beads.mul(0.06)).add(runs.mul(0.06)), 0, 0.9);
     return vec4(fogMix(col, length(W.sub(cameraPosition))), a);
   })();
   return m;

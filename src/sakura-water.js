@@ -188,7 +188,7 @@ function sakuraWaterMaterial() {
       const vis = close.mul(.69).mul(smoothstep(.26, .59, depth));
       body.assign(mix(mix(body, k1.rgb, k1.a.mul(vis)), k2.rgb, k2.a.mul(vis)));
     });
-    const ambient = NQN.uFogCol.mul(1.55).add(NQN.uRimCol.mul(.35)).add(vec3(.52, .65, .78));
+    const ambient = NQN.uFogCol.mul(1.55).add(NQN.uRimCol.mul(.35)).add(vec3(.26, .348, .424).mul(NQN.uNeon.mul(.83).add(.9)));
     const indirect = vec3(.058, .026, .013).mul(light.b).add(vec3(.006, .03, .07).mul(light.a));
     body.mulAssign(ambient.mul(sky.mul(.59).add(.41)).mul(open.mul(.55).add(.45)));
     body.addAssign(indirect.mul(bank.mul(.44).add(.32)));
@@ -206,7 +206,8 @@ function sakuraWaterMaterial() {
     const rc = reflected.div(max(peak.sub(.18), 0).mul(.45).add(1));
     const margin = min(coord, coord.oneMinus());
     const valid = smoothstep(0, .02, min(margin.x, margin.y)).mul(stepT(.01, clip.w)).mul(NQN.uReflOn);
-    const reflection = mix(NQN.uFogCol.mul(.78), rc, valid);
+    const horizon=localRadiance(w,normal.mul(ndv.mul(2)).sub(v),float(.24),NQN.uFogCol.mul(.78));
+    const reflection = mix(horizon,rc,valid.mul(.93));
     const sunlight = max(0, dot(normal.mul(ndv.mul(2)).sub(v), normalize(discDir)));
     const glint = disc.mul(pow(sunlight, 325)).mul(.24).mul(open).mul(sky);
     const amount = fresnel.mul(.69).add(.105).mul(bank.mul(-.22).add(1));

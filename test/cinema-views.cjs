@@ -9,6 +9,7 @@ module.exports=async(p,save)=>{
  for(const look of (process.env.LOOKS||'photo,neon,noir,blackout,dawn,amber,smog').split(',')){
   await p.evaluate(k=>{NQ.SETTINGS.look=k;NQ.setTheme(k);resetScene([0,170,Math.PI]);NQ.renderOnce()},look);
   if(look==='photo')await p.waitForFunction(()=>NQ.PR.state==='ready');
+  await p.waitForFunction(()=>!NQ.REFLECT||NQ.REFLECT.ready);
   report[look]={};
   for(const name of (process.env.VIEWS||Object.keys(views).join(',')).split(',')){
    const item=await p.evaluate(({name,at,look})=>{

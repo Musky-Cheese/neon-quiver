@@ -143,6 +143,9 @@ function prLayout() {
 function prApply() {
   const on = !!THEME.pr;
   if (on === PR.on) return;
+  // The node builder caches per InstancedMesh and pass. Touch dormant
+  // batches while switching, including the mirror, before a projectile needs one.
+  R3.primeBatches = true;
   PR.on = on; NQ_PR_ON = on;
   for (const m of NQ_MATS) { if (on) m.defines.NQ_PR = 1; else delete m.defines.NQ_PR; m.needsUpdate = true; }
   if (!on) { for (const m of PR.meshes) m.material = MAT.static; PRU.on.value = PR.k = 0; }

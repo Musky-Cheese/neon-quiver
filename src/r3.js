@@ -6,7 +6,11 @@ const R3 = { W: 0, H: 0, quality: -1, tick: 0, mirrorRigs: 100 };   // mirrorRig
 var ENV_DIRTY = true;
 scene.matrixAutoUpdate = false;   // the root stays at the origin: don't force a full-scene matrix refresh every render
 let SIGNS_DIRTY = true;   // the sign buffers are repacked only when a sign's visibility or the Look changes
-function onThemeChanged() { ENV_DIRTY = true; SIGNS_DIRTY = true; }
+function onThemeChanged() {
+  ENV_DIRTY = SIGNS_DIRTY = true;
+  REFL_CACHE.valid=false;
+  SHADOW_CACHE.sunX=Infinity;
+}
 
 /* ---------------- instanced draw batches (world + viewmodel) ---------------- */
 const BATCHES = [new Map(), new Map()];
@@ -53,7 +57,7 @@ function flushList(list, vm) {
     if (b.n) {   // upload only the instances in use, not the whole (up to 2x) capacity
       const g = b.im.geometry, n = b.n;
       upRange(b.im.instanceMatrix, n * 16); upRange(g.attributes.iTint, n * 4); upRange(g.attributes.iEmit, n * 3); upRange(g.attributes.iSkin, n * 3);
-    } else if (R3.warming) {
+    } else if (R3.warming || R3.primeBatches) {
       // warm-up frame: one all-zero instance (every vertex at the origin, no pixels) so each pass builds and compiles
       // this batch's render state now rather than the first time an arrow, pickup or flame appears in it
       const g = b.im.geometry;
@@ -913,7 +917,7 @@ function buildWorld3() {
   buildBlossoms();
   buildLakeFoliage();
   if (window.DBG_OCC) console.log('world chunks ms', (performance.now() - t0).toFixed(0));
-  buildSigns(); buildDecalPool(); buildLights(); buildNeonLights(); buildVolumes(); buildOcclusion(); buildGlass();
+  buildSigns(); buildDecalPool(); buildFootShade(); buildLights(); buildNeonLights(); buildVolumes(); buildOcclusion(); buildGlass();
   updateWorldStreaming([PLAYER.x, PLAYER.y, PLAYER.z], true);
 }
 
@@ -978,7 +982,9 @@ function buildOcclusion() {
   const px = new Uint8Array(W * H);
   for (let k = 0; k < W * H; k++) px[k] = Math.round(Math.min(1, occ[k]) * 255);
   if (window.DBG_OCC) console.log('occlusion map ms', (performance.now() - t0).toFixed(0));
-  const tex = new THREE.DataTexture(px, W, H, THREE.RedFormat, THREE.UnsignedByteType);
+  // One RG allocation leaves a sampler free for the local reflection atlas.
+  const packed = new Uint8Array(W*H*2);
+  const tex = new THREE.DataTexture(packed, W, H, THREE.RGFormat, THREE.UnsignedByteType);
   tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
   NQU.uOcc.value = tex; NQU.uOccB.value.set(X0, Z0, 1 / (W * C), 1 / (H * C));
   const inn = new Uint8Array(W * H);
@@ -1052,6 +1058,7 @@ function buildOcclusion() {
     px[k] = Math.round(px[k] * (1 - contact[k]));
     lpx[k * 4 + 1] = Math.round(Math.min(1, leaf[k] * 1.1) * 255);
   }
+  for(let i=0;i<px.length;i++){packed[i*2]=px[i];packed[i*2+1]=inn[i]}
   const tl = new THREE.DataTexture(lpx, W, H, THREE.RGBAFormat, THREE.UnsignedByteType); tl.magFilter = tl.minFilter = THREE.LinearFilter; tl.needsUpdate = true;
   NQU.uLitter.value = tl;
 }
@@ -1071,6 +1078,7 @@ const faceCam = new THREE.PerspectiveCamera(90, 1, 0.5, 1200); faceCam.matrixAut
 function envHide(on) {
   if (on) { ENV.vis = partPoints.visible; partPoints.visible = false; rainLines.visible = false; snowPts.visible = false; ENV.refl = NQU.uReflOn.value; NQU.uReflOn.value = 0; }
   else { partPoints.visible = ENV.vis; rainLines.visible = true; snowPts.visible = true; NQU.uReflOn.value = ENV.refl; }
+  if(footShade)footShade.visible=!on&&footShade.count>0;
   for (const z of ZRIG.live) if (z.rig) z.rig.mesh.visible = !on;
   for (const m of BATCHES[0].values()) if (m.im) m.im.visible = on ? false : m.n > 0;
 }
@@ -1083,7 +1091,11 @@ function envFace(face) {   // one cube face, as CubeCamera.update renders it, th
   faceCam.matrixWorld.copy(c.matrixWorld); faceCam.matrixWorldInverse.copy(c.matrixWorldInverse); faceCam.projectionMatrix.copy(c.projectionMatrix); faceCam.projectionMatrixInverse.copy(c.projectionMatrixInverse);
   envHide(true); if (face === 0) renderer.shadowMap.needsUpdate = true;
   const gm = capRT.texture.generateMipmaps; if (face < 5) capRT.texture.generateMipmaps = false;   // mips build on the last face
-  renderer.setRenderTarget(capRT, face); renderer.render(scene, faceCam);
+  // autoClear is off. A previous district's depth would otherwise reject the
+  // walls of a more distant room and stamp the old image into every new probe.
+  renderer.setRenderTarget(capRT, face);
+  renderer.clear(true, true, false);
+  renderer.render(scene, faceCam);
   envHide(false); capRT.texture.generateMipmaps = gm; renderer.setRenderTarget(prevT); NQU.uEnvK.value = ek;
 }
 function envFinish(id) {   // the captured cube -> this district's PMREM (and, the first time, the scene's)
@@ -1157,12 +1169,13 @@ function renderReflection(r) {
   const overlap = SETTINGS.quality === 2 && SHADOW_CACHE.frame === R3.tick;
   const stale = age >= cadence && (!overlap || age > cadence);
   const mode = SETTINGS.quality;
-  const refresh = R3.warming || !REFL_CACHE.valid || REFL_CACHE.quality !== mode || movedFar || turnedFar || stale;
+  const refresh = R3.warming || R3.primeBatches || !REFL_CACHE.valid || REFL_CACHE.quality !== mode || movedFar || turnedFar || stale;
   if (!refresh) { NQU.uReflOn.value = 1;
     TEXN.refl.value = reflRT.texture;
     return; }
   reflCam.projectionMatrix.copy(camera.projectionMatrix); reflCam.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
   reflCam.matrixWorld.copy(_S).multiply(camera.matrixWorld).multiply(_S); reflCam.matrixWorldInverse.copy(reflCam.matrixWorld).invert();
+  REFLECT.mirror.value.multiplyMatrices(reflCam.projectionMatrix,reflCam.matrixWorldInverse);
   NQU.uReflOn.value = 0; TEXN.refl.value = GPU_BLACK;   // a pass can't sample the target it draws into
   const f = THEME.fog; r.setRenderTarget(reflRT); r.setClearColor(new THREE.Color(f[0], f[1], f[2]), 1); r.clear(true, true, false);
   renderer.shadowMap.needsUpdate = false;
@@ -1184,8 +1197,13 @@ function renderReflection(r) {
       mirrorOff.push(m);
     }
   }
+  if(footShade?.visible){footShade.visible=false;mirrorOff.push(footShade)}
   for(const m of DRESS.groups)if(m.visible){m.visible=false;mirrorOff.push(m)}
+  const localGain=REFLECT.gain.value;
+  // The planar buffer should not contain a second order of local specular.
+  REFLECT.gain.value=0;
   r.render(scene, reflCam);
+  REFLECT.gain.value=localGain;
   for (const m of mirrorOff) m.visible = true;
   for (const m of hiddenRigs) m.visible = true; for (let i = 0; i < DECAL_POOL.length; i++) DECAL_POOL[i].visible = decalVis[i];
   partPoints.visible = true; rainLines.visible = true; snowPts.visible = true;
@@ -1366,7 +1384,7 @@ function colourStreetAir(x, z, T) {
   NQU.uFogDen.value = T.fogDen * lerp(1,a[3],k);
 }
 function render3(time, W, H, fov, cam) {
-  if (R3.quality !== SETTINGS.quality) { applyQuality3(SETTINGS.quality); R3.quality = SETTINGS.quality; }
+  if (R3.quality !== SETTINGS.quality) { R3.primeBatches=true; applyQuality3(SETTINGS.quality); R3.quality = SETTINGS.quality; }
   if (R3.W !== W || R3.H !== H) { renderer.setSize(W, H, false); R3.W = W; R3.H = H; }
   if (canvas.width !== W || canvas.height !== H) renderer.setSize(W, H, false);
   // cameras
@@ -1395,18 +1413,21 @@ function render3(time, W, H, fov, cam) {
   NQU.uAirK.value = 0.0078 * (0.6 + T.rain * (0.3 + rk + sk * 1.2)) * (T.airK !== undefined ? T.airK : 1);
   VOL_U.uLamp.value.setRGB(T.lamp[0], T.lamp[1], T.lamp[2]); VOL_U.uVolK.value = 0.35 + T.rain * (0.3 + rk + sk * 0.8);
   if (WX.flash > 0) { const f = WX.flash * (0.6 + 0.4 * Math.random()); SKY_U.uCloud.value.setRGB(T.cloud[0] + f * 0.6, T.cloud[1] + f * 0.62, T.cloud[2] + f * 0.75); SKY_U.uMid.value.setRGB(T.mid[0] + f * 0.25, T.mid[1] + f * 0.26, T.mid[2] + f * 0.32); }
-  updateLights3(cam);
+  syncProbes(); updateLights3(cam);
   // dynamic geometry
   flushList(WORLD_ITEMS, false); flushList(VM_ITEMS, true);
   const count = fxCombustion(time, cam, fov, W/H);
   partBuf.needsUpdate = true; partBuf.updateRanges.length = 0; partBuf.addUpdateRange(0, Math.max(1, count) * FX_STRIDE);
   partGeo.instanceCount = count;   // 0 skips the draw
   partMat.uniforms.uH.value = H / (2 * Math.tan(fov * Math.PI / 360));
-  syncDecals();
+  syncDecals(); updateFootShade();
   GPU_PROF.tag = 'env map';
   updateEnv(cam);
   GPU_PROF.tag = null;
-  if (R3.prime !== 'cube') renderGPU(T, W, H, time);
+  if (R3.prime !== 'cube') {
+    renderGPU(T, W, H, time);
+    R3.primeBatches=false;
+  }
 }
 /* ---- weather on the lens (gpu.js grade): water builds up while rain or snow reaches the camera, dries off under cover ----
    Covered means indoors or under anything solid overhead (an awning, a bridge, a roof), checked a few times a second. Drops
@@ -1443,11 +1464,13 @@ function renderGPU(T, W, H, time) {
   U.uHal.value = T.halation; U.uWhite.value = T.white;
   updateLens(T, time);
   const B = GPOST.bloom; B.strength.value = T.bloom * (T.bloomK || 0.32) * 1.2; B.threshold.value = T.thr; B.radius.value = T.bloomR || 0.3;
-  vmCamera.layers.set((VM_ITEMS.n > 0 && !DBG.noVM) || R3.warming ? LAYER_VM : 30);
+  vmCamera.layers.set((VM_ITEMS.n > 0 && !DBG.noVM) || R3.warming || R3.primeBatches ? LAYER_VM : 30);
   scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false;
   try {
     GPU_PROF.tag = 'reflection';
-    if (THEME.wet > 0.2) renderReflection(renderer); else { NQU.uReflOn.value = 0; TEXN.refl.value = GPU_BLACK; }
+    const view=camera.matrixWorld.elements;
+    const closedHall=Math.abs(view[12])<7.41&&view[14]>213.12&&view[14]<222.94&&view[13]<4.42&&view[10]<-.72;
+    if (THEME.wet > 0.2 && (!closedHall||R3.warming||R3.primeBatches)) renderReflection(renderer); else { NQU.uReflOn.value = 0; TEXN.refl.value = GPU_BLACK; }
     GPU_PROF.tag = null; renderer.setRenderTarget(null);
     const f = T.fog; renderer.setClearColor(_clr.setRGB(f[0], f[1], f[2]), 0);   // alpha 0: the bow pass lays over the world by its alpha
     if (R3.prime !== 'mirror') GPOST.pipe.render();
