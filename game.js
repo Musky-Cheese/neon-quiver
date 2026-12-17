@@ -13,6 +13,7 @@ const MODEL_VER = {"car_sedan": "0e9bc6a2db", "car_van": "f512e336b8", "prop_aza
 const PROP_MODELS = ["azalea", "boxwood", "hedge", "hydrangea", "kasuga", "shrub", "yukimi"];
 const MZ_TYPES = ["alpha", "boss", "brute", "climber", "runner", "screamer", "spitter", "walker", "walker_dock", "walker_vendor"];
 const TEX_VER = "8d3e6fd902";   // same for the Ultra texture strips
+const BODY_VER = {"alpha": "2b71b7b5e3", "boss": "d6cf4020bd", "brute": "72a5708824", "climber": "3c43d21fab", "runner": "bb9a872c29", "screamer": "c4387b7604", "spitter": "4d26d1bf3c", "walker": "d2df8c6206", "walker_dock": "c265644c0b", "walker_vendor": "d43c0c5c2b"};
 const DERMIS_VER = {"alpha": "69b57c4719", "boss": "e53ead1173", "brute": "9b7ee7ec7d", "climber": "35487e9694", "runner": "c7a09326d4", "screamer": "a7b5efff32", "spitter": "61fac045b7", "walker": "551c420666", "walker_dock": "7fe56aadea", "walker_vendor": "74ac4f60cb"};
 const SND_SETS = {"flesh": 10, "horde": 1, "infected": 1, "step": 5, "thunk": 12, "zgroan": 10, "zpain": 8};   // takes per recorded sound set
 const SND_VER = "c9e136f725";
@@ -19252,6 +19253,68 @@ function drawFeatures(z,r,time,eyes,dying) {
   }
 }
 
+// Index-only LOD shares skinning, normals, UVs and animation history.
+async function streamBodyLOD(t,geo){
+  const res=await fetch('models/mz_'+t+'.lod?v='+BODY_VER[t]);
+  if(!res.ok)throw Error('missing LOD '+t);
+  const buf=await res.arrayBuffer(),n=new DataView(buf).getUint32(0,true);
+  if(n%3||n>geo.index.count||!n)throw Error('invalid LOD '+t);
+  const dst=new Uint16Array(n);
+  await MeshoptDecoder.ready;
+  MeshoptDecoder.decodeIndexBuffer(new Uint8Array(dst.buffer),n,2,new Uint8Array(buf,4));
+  const far=new THREE.BufferGeometry();
+  for(const k in geo.attributes)far.setAttribute(k,geo.attributes[k]);
+  far.setIndex(new THREE.BufferAttribute(dst,1));
+  far.boundingSphere=geo.boundingSphere;
+  return far;
+}
+// Only a tall slab covering the whole projected body qualifies. Keep
+// processing AI and skeletal hit volumes irrespective of visibility.
+function behindSlab(z,cam){
+  const [x,y,p]=cam,dx=z.x-x,dz=z.z-p,r=1.23*z.scale;
+  const [blocks]=worldCandidates(Math.min(x,z.x),Math.max(x,z.x),Math.min(p,z.z),Math.max(p,z.z));
+  for(const b of blocks){
+    if(b.y1-b.y0<4||b.y0>.15)continue;
+    const onX=b.x1-b.x0<b.z1-b.z0,d=onX?dx:dz;
+    if(Math.abs(d)<4)continue;
+    const plane=onX?(b.x1+b.x0)*.5:(b.z1+b.z0)*.5;
+    const t=(plane-(onX?x:p))/d;
+    if(t<.035||t>.9)continue;
+    const width=r*(1+Math.abs((onX?dz:dx)/d));
+    const mid=onX?p+dz*t:x+dx*t;
+    if(mid-width<(onX?b.z0:b.x0)||mid+width>(onX?b.z1:b.x1))continue;
+    if(y+(z.y+2.7*z.scale-y)*t<b.y1-.5&&y+(z.y-y)*t>b.y0+.01)return true;
+  }
+  return false;
+}
+function bodyLOD(z,cam){
+  const r=z.rig;if(!r)return true;
+  const d2=(z.x-cam[0])**2+(z.z-cam[2])**2,q=SETTINGS.quality;
+  const far=q===3?27:q===2?15:9;
+  r.mesh.castShadow=d2<(q===1?13:q===2?29:50)**2||z.type==='boss';
+  if(r.mz?.far){
+    const threshold=far*z.scale+(r.mesh.geometry===r.mz.far?-1:1);
+    r.mesh.geometry=d2>threshold**2?r.mz.far:r.mz.geo;
+  }
+  if(d2>28**2&&!z.los&&z.type!=='boss'&&GAME.state==='playing'){
+    if(!z.slab||R3.tick-z.slab.tick>=5||Math.abs(z.slab.x-cam[0])+Math.abs(z.slab.z-cam[2])>.7){
+      z.slab={tick:R3.tick,x:cam[0],z:cam[2],hidden:behindSlab(z,cam)};
+    }
+    if(z.slab.hidden){r.mesh.visible=false;return false}
+  }
+  return true;
+}
+function adaptPasses(){
+  // Hysteresis keeps target reallocations away from short combat spikes.
+  if(PERF.pressure>.55)PERF.reduced=true;
+  if(PERF.pressure<.21)PERF.reduced=false;
+  const shaft=GPOST.shaft?.light;
+  if(shaft){
+    const scale=PERF.reduced?.33:SETTINGS.quality===3?.625:.5;
+    if(shaft.nqScale!==scale){shaft.setResolutionScale(scale);shaft.nqScale=scale}
+  }
+}
+
 /* ============================================================
    Rigged infected: one skinned mesh per zombie, built from the Blender
    armature + clips (tools/make_rig.py -> models/zombie.glb).
@@ -19363,9 +19426,10 @@ async function loadMeshyZombies(pick) {   // pick(name) -> bool: load a subset (
       const m = sm.material, nq = (g.parser.json.extras || {}).nq || {};
       for (const tx of [m.map, m.normalMap]) if (tx) { tx.anisotropy = 4; tx.needsUpdate = true; }
       const face=sculptFace(t,geo,skel);
+      const far=streamBodyLOD(t,geo).catch(e=>{console.warn(e);return null});
       const dermis=await new THREE.TextureLoader().loadAsync('textures/mz_'+t+'.webp?v='+DERMIS_VER[t]).catch(()=>null);
       if(dermis){dermis.flipY=false;dermis.anisotropy=2;dermis.needsUpdate=true}
-      MZ[t] = { face, jaw:newRest.jaw, dermis, geo, rootTemplate: root, boneNames: skel.bones.map(b => b.name), inverses: skel.boneInverses.map(x => x.clone()), bindMatrix: sm.bindMatrix.clone(),
+      MZ[t] = { far:await far, face, jaw:newRest.jaw, dermis, geo, rootTemplate: root, boneNames: skel.bones.map(b => b.name), inverses: skel.boneInverses.map(x => x.clone()), bindMatrix: sm.bindMatrix.clone(),
         name: t, logicalOf: Object.fromEntries(skel.bones.map(b => [b.name, logical(b.name)])), map: m.map, normalMap: m.normalMap, nq, clips, hipD: (newRest.pelvis ? newRest.pelvis.y : 0.95) - 0.95 };
     } catch (e) { console.warn('meshy zombie unavailable:', t, e); }
   }));
@@ -19410,6 +19474,7 @@ function makeRig(z) {
     // The bones only move in poseZombieRig, so recompute them only when a new pose has been made since the last time.
     const rr = r; mesh.skeleton.update = function () { if (rr.skelN === rr.poseN) return; rr.skelN = rr.poseN; THREE.Skeleton.prototype.update.call(this); };
   }
+  r.mesh.castShadow=true;if(r.mz)r.mesh.geometry=r.mz.geo;
   r.open=undefined; r.mixer.stopAllAction(); r.sampleValid=false;r.mode=null;if(r.fade)r.fade.t=r.fade.duration;r.driven=false; r.cur = null; r.procW = 0;
   scene.add(r.mesh);
   z.rig = r; ZRIG.live.add(z);
@@ -19417,7 +19482,9 @@ function makeRig(z) {
 }
 function releaseRig(z) {
   const r = z.rig; if (!r) return;
-  scene.remove(r.mesh); r.mixer.stopAllAction(); (ZRIG.pool[r.key] || (ZRIG.pool[r.key] = [])).push(r);
+  scene.remove(r.mesh); r.mixer.stopAllAction(); const pool=ZRIG.pool[r.key];
+  if(pool.length<(r.key.includes('walker')?28:16))pool.push(r);
+  else {r.mixer.uncacheRoot(r.mesh);r.mesh.skeleton.dispose();r.mat.dispose()}
   z.rig = null; ZRIG.live.delete(z);
 }
 // called once per frame: drop rigs whose zombie left the list
@@ -19838,7 +19905,7 @@ function drawZombieRig(z, time) {
   r.mesh.visible = true;
   // ---------- rigid extras attached to bones ----------
   const neck = B.neck.matrixWorld.elements, spine = B.spine.matrixWorld.elements;
-  if(r.mz?.face&&!z.headless)drawFeatures(z,r,time,e,dying);
+  if(r.mz?.face&&!z.headless){if((z.x-PLAYER.x)**2+(z.z-PLAYER.z)**2<19**2||T==='boss')drawFeatures(z,r,time,e,dying);}
   else if (r.mz && r.mz.nq.eyes && !z.headless) {
     const E = r.mz.nq.eyes, g = (dying ? 0.15 : 1) * (T === 'boss' ? 2.2 : z.elite ? 1.5 : 1.1);
     for (const sx of [-1, 1]) part(neck, E[0] * sx, E[1], E[2], 0.0105, 0.0075, 0.006, [0.05, 0.02, 0.01], [e[0] * 3.2 * g, e[1] * 3.2 * g, e[2] * 3.2 * g], 0, MESH.sphere);
@@ -19902,7 +19969,7 @@ function growBatch(b, need) {
   im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   im.frustumCulled = false; im.castShadow = !b.vm && b.geo !== MESH.holoRing && b.geo !== MESH.holoCore; im.receiveShadow = !b.vm; im.matrixAutoUpdate = false;   // identity, never moves
   if (b.vm) im.layers.set(LAYER_VM);
-  if (b.im) { scene.remove(b.im); b.im.dispose(); }
+  if (b.im) { scene.remove(b.im); b.im.dispose(); b.im.geometry.dispose(); }
   scene.add(im); b.im = im; b.cap = cap;
 }
 function upRange(a, count) { a.clearUpdateRanges(); a.addUpdateRange(0, count); a.needsUpdate = true; }
@@ -21071,7 +21138,7 @@ const _S = new THREE.Matrix4().makeScale(1, -1, 1);
 const REFL_CACHE = { valid: false, frame: 0, matrix: new THREE.Matrix4(), quality: -1 };
 const MIRROR_NEAR = 70, MIRROR_SMALL = /^(props|garden|forest|suburbs|glass|blossoms)/, _mirrorOff = [];
 function renderReflection(r) {
-  const scale = SETTINGS.quality === 1 ? 0.5 : SETTINGS.quality === 2 ? 0.8125 : 1;
+  const scale = (SETTINGS.quality === 1 ? 0.5 : SETTINGS.quality === 2 ? 0.8125 : 1)*(PERF.reduced?.77:1);
   const W = Math.max(4, Math.round(R3.W * scale)), H = Math.max(4, Math.round(R3.H * scale));
   const resized = reflRT.width !== W || reflRT.height !== H;
   if (resized) { reflRT.setSize(W, H); REFL_CACHE.valid = false; }
@@ -21240,7 +21307,7 @@ function warmShaders() {
   // regrown mid-game (the first flame, the first helmet knocked off, a crowded blast) used to stall the frame for every pass it
   // then entered. The bow's batches are built the same way by drawing it once now.
   // Reserve busy-wave capacity so a resize cannot invalidate the warmed passes.
-  for (const [geo, cap] of [[MESH.box, 256], [MESH.cyl, 192], [MESH.sphere, 128], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MODEL.jaw, 16], [MODEL.brute_helmet, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
+  for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MODEL.jaw, 16], [MODEL.brute_helmet, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
   // Reserve for the most detailed special and both wrist panels before the first swap.
   for (const [geo, cap] of [[MESH.box,96], [MESH.metal,80], [MESH.cyl,64], [MESH.cone,12], [MESH.ring,12], [MESH.sphere,8]]) growBatch(batchFor(geo, true), cap);
   const showBow = GAME.showBowInTitle; GAME.showBowInTitle = true;
@@ -21378,8 +21445,9 @@ function renderGPU(T, W, H, time) {
   U.uTime.value = time; U.uDmg.value = PLAYER.dmgFlash; U.uLow.value = GAME.state === 'playing' || GAME.state === 'over' ? clamp(1 - PLAYER.hp / PLAYER.maxHp / 0.35, 0, 1) : 0;
   U.uVig.value=T.pr?.942:.835;
   U.uExpo.value = T.expo * updateEye(T) * (1 + WX.flash * .64);
+  adaptPasses();
   if(GPOST.shaft && sun.shadow.map)GPOST.shaft.map.value=sun.shadow.map.depthTexture;
-  U.uSat.value = T.sat; U.uGrade.value.set(...T.grade); U.uLift.value.set(...T.lift); U.uAberr.value = BOW.state === 'drawing' ? BOW.draw * 0.002 : 0; U.uFocus.value = GAME.state === 'playing' && BOW.state === 'drawing' ? easeOut(BOW.draw) : 0; U.uRes.value.set(W, H); U.uSharp.value = 0.45;
+  U.uSat.value = T.sat; U.uGrade.value.set(...T.grade); U.uLift.value.set(...T.lift); U.uAberr.value = 0; U.uFocus.value = GAME.state === 'playing' && BOW.state === 'drawing' ? easeOut(BOW.draw) : 0; U.uRes.value.set(W, H); U.uSharp.value = 0.45;
   U.uStreak.value = T.streak; U.uStreakThr.value = T.streakThr;
   U.uHal.value = T.halation; U.uWhite.value = T.white;
   updateLens(T, time);
@@ -23169,7 +23237,7 @@ function step(dt) {
       if (z.rig && z.state === 'dying' && z.dieT > 4 && z.dieT < CORPSE_SETTLE && phase % 12) continue;
       if(z.rig && zd2>144 && phase%2 && z.state==='walk' &&
         (z.x-PLAYER.x)*Math.sin(PLAYER.yaw)+(z.z-PLAYER.z)*Math.cos(PLAYER.yaw)>3) continue;
-      if (z.rig && z.state !== 'dying' && ((zd2 > 8100 && phase % 4) || (zd2 > 2025 && phase % 2))) continue;   // half rate past 45 m, quarter past 90 m
+      if (z.rig && z.state !== 'dying' && ((zd2 > 8100 && phase % 4) || (zd2 > (SETTINGS.quality===1?625:2025) && phase % 2))) continue;   // half rate past 45 m, quarter past 90 m
       poseZombieRig(z, z.chill > 0 && z.chillK <= 0 && !z.dead ? 0 : z._pdt, t); z._pdt = 0; } }
     for (const z of ZOMBIES) if (z.moveName) zContact(z,PLAYER);
     updateProjectiles(dt); updateArcs(dt); updateZProj(dt); updateFires(dt); updatePickups(dt); updateDebris(dt);
@@ -23259,7 +23327,7 @@ function render(time) {
   const fov = GAME.state === 'title' ? 70 : PLAYER.fov;
   // ---- collect draws (rigs of zombies that left the list were released in step's syncRigs)
   drawCityDynamic(time);
-  for (const z of ZOMBIES) drawZombie(z, time);
+  for (const z of ZOMBIES) if(bodyLOD(z,cam))drawZombie(z, time);
   drawDebris();
   drawProjectiles(); drawArcs(); drawZProj(); drawPickups(time); drawSupplies(time); drawObjectives(time); drawHazards(time); drawHook();
   if (GAME.state === 'playing' || GAME.state === 'paused' || GAME.state === 'shop' || (GAME.state === 'over' && PLAYER.deathT < 0.6) || GAME.showBowInTitle) drawBowViewmodel(camM, time, PLAYER);

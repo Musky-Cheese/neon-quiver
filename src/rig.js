@@ -109,9 +109,10 @@ async function loadMeshyZombies(pick) {   // pick(name) -> bool: load a subset (
       const m = sm.material, nq = (g.parser.json.extras || {}).nq || {};
       for (const tx of [m.map, m.normalMap]) if (tx) { tx.anisotropy = 4; tx.needsUpdate = true; }
       const face=sculptFace(t,geo,skel);
+      const far=streamBodyLOD(t,geo).catch(e=>{console.warn(e);return null});
       const dermis=await new THREE.TextureLoader().loadAsync('textures/mz_'+t+'.webp?v='+DERMIS_VER[t]).catch(()=>null);
       if(dermis){dermis.flipY=false;dermis.anisotropy=2;dermis.needsUpdate=true}
-      MZ[t] = { face, jaw:newRest.jaw, dermis, geo, rootTemplate: root, boneNames: skel.bones.map(b => b.name), inverses: skel.boneInverses.map(x => x.clone()), bindMatrix: sm.bindMatrix.clone(),
+      MZ[t] = { far:await far, face, jaw:newRest.jaw, dermis, geo, rootTemplate: root, boneNames: skel.bones.map(b => b.name), inverses: skel.boneInverses.map(x => x.clone()), bindMatrix: sm.bindMatrix.clone(),
         name: t, logicalOf: Object.fromEntries(skel.bones.map(b => [b.name, logical(b.name)])), map: m.map, normalMap: m.normalMap, nq, clips, hipD: (newRest.pelvis ? newRest.pelvis.y : 0.95) - 0.95 };
     } catch (e) { console.warn('meshy zombie unavailable:', t, e); }
   }));
@@ -156,6 +157,7 @@ function makeRig(z) {
     // The bones only move in poseZombieRig, so recompute them only when a new pose has been made since the last time.
     const rr = r; mesh.skeleton.update = function () { if (rr.skelN === rr.poseN) return; rr.skelN = rr.poseN; THREE.Skeleton.prototype.update.call(this); };
   }
+  r.mesh.castShadow=true;if(r.mz)r.mesh.geometry=r.mz.geo;
   r.open=undefined; r.mixer.stopAllAction(); r.sampleValid=false;r.mode=null;if(r.fade)r.fade.t=r.fade.duration;r.driven=false; r.cur = null; r.procW = 0;
   scene.add(r.mesh);
   z.rig = r; ZRIG.live.add(z);
@@ -163,7 +165,9 @@ function makeRig(z) {
 }
 function releaseRig(z) {
   const r = z.rig; if (!r) return;
-  scene.remove(r.mesh); r.mixer.stopAllAction(); (ZRIG.pool[r.key] || (ZRIG.pool[r.key] = [])).push(r);
+  scene.remove(r.mesh); r.mixer.stopAllAction(); const pool=ZRIG.pool[r.key];
+  if(pool.length<(r.key.includes('walker')?28:16))pool.push(r);
+  else {r.mixer.uncacheRoot(r.mesh);r.mesh.skeleton.dispose();r.mat.dispose()}
   z.rig = null; ZRIG.live.delete(z);
 }
 // called once per frame: drop rigs whose zombie left the list
@@ -584,7 +588,7 @@ function drawZombieRig(z, time) {
   r.mesh.visible = true;
   // ---------- rigid extras attached to bones ----------
   const neck = B.neck.matrixWorld.elements, spine = B.spine.matrixWorld.elements;
-  if(r.mz?.face&&!z.headless)drawFeatures(z,r,time,e,dying);
+  if(r.mz?.face&&!z.headless){if((z.x-PLAYER.x)**2+(z.z-PLAYER.z)**2<19**2||T==='boss')drawFeatures(z,r,time,e,dying);}
   else if (r.mz && r.mz.nq.eyes && !z.headless) {
     const E = r.mz.nq.eyes, g = (dying ? 0.15 : 1) * (T === 'boss' ? 2.2 : z.elite ? 1.5 : 1.1);
     for (const sx of [-1, 1]) part(neck, E[0] * sx, E[1], E[2], 0.0105, 0.0075, 0.006, [0.05, 0.02, 0.01], [e[0] * 3.2 * g, e[1] * 3.2 * g, e[2] * 3.2 * g], 0, MESH.sphere);

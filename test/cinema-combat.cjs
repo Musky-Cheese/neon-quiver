@@ -1,12 +1,13 @@
 // Pacing and serialized GPU timing must run separately. PROFILE=1 enables the latter.
 module.exports=async (p,save)=>{
+ const crowds=!!process.env.CROWDS;
  const rows=[],profile=!!process.env.PROFILE,frames=+(process.env.FRAMES||(profile?120:300));
  await p.evaluate(()=>{resetScene([0,170,Math.PI]);NQ.renderOnce()});
  if(await p.evaluate(()=>NQ.SETTINGS.look==='photo'))await p.waitForFunction(()=>NQ.PR.state==='ready');
- for(const look of (process.env.LOOKS||'photo,neon,noir,blackout,dawn,amber,smog').split(','))
- for(const scene of (process.env.SCENES||'pond,hall').split(',')){
+ for(const look of (process.env.LOOKS||(crowds?'neon':'photo,neon,noir,blackout,dawn,amber,smog')).split(','))
+ for(const scene of (process.env.SCENES||(crowds?'10,25,36,48':'pond,hall')).split(',')){
   const result=await p.evaluate(async({look,scene,frames,profile})=>{
-   const N=NQ,R=N.renderer,P=N.GPU_PROF,dev=R.backend.device,hall=scene==='hall',count=hall?12:36;
+   const N=NQ,R=N.renderer,P=N.GPU_PROF,dev=R.backend.device,hall=scene==='hall',count=Number(scene)||(hall?12:36);
    if(profile&&(!dev||!R.backend.trackTimestamp))throw Error('Missing WebGPU timestamps');
    if(N.EYE)N.EYE.live=true;
    const frame=()=>new Promise(r=>requestAnimationFrame(()=>r()));
@@ -16,6 +17,7 @@ module.exports=async (p,save)=>{
     resetScene(hall?[0,213.92,Math.PI,-.14,1.16]:[-11,201,0,-.12]);
     for(let i=0;i<count;i++)N.spawnZombie(i%4?'walker':'runner',hall?-4.5+(i%4)*3:-11+(i%9-4)*1.62,hall?217.5+Math.floor(i/4)*1.9:178+Math.floor(i/9)*2.21,5);
    };
+   if(N.DREAD)N.DREAD.on=!!window.lamp;
    N.SETTINGS.look=look;N.setTheme(look);N.renderOnce();
    if(N.PR.on!==(look==='photo'))throw Error('stale GI');
    const rows=[];
