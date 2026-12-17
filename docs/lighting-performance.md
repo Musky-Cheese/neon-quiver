@@ -80,9 +80,25 @@ The two game builds alternate inside one Chrome instance with the first page rot
 
 The earlier Full Neon trace placed two roughly 63 ms render-graph builds in the same pond frame. A second trace linked the late instanced draw to the detachable jaw. Cubemap capture had hidden the zero-area warm-up instance. Restoring the original per-batch visibility lets the existing warm-up cover that draw. Rain Noir showed the same pattern. A short repeat cannot rule out unrelated future shader stalls.
 
-High retains full display resolution and 62.5% planar reflection dimensions. Skipping the mirror inside the enclosed manor saves a pass. Coarser far street geometry and distant vehicle culling reduce pond triangles. The garden dressing has 47,586 triangles. All streamed detail together is capped at 60,000 triangles and eight draws. Local probes are static and cannot reflect new movement. Sun shafts run at half resolution on WebGPU High and Ultra. WebGL2 and Performance use the analytical scattering path.
+High retained full display resolution and 62.5% planar reflection dimensions for the measurements above. Reflections are now back at 81.25%, as measured below. Skipping the mirror inside the enclosed manor saves a pass. Coarser far street geometry and distant vehicle culling reduce pond triangles. The garden dressing has 47,586 triangles. All streamed detail together is capped at 60,000 triangles and eight draws. Local probes are static and cannot reflect new movement. Sun shafts run at half resolution on WebGPU High and Ultra. WebGL2 and Performance use the analytical scattering path.
 
 The diffuse bake and seven reflection atlases total 1.99 MiB on disk. Per-Look reflection downloads are 128–201 kB. Cached uncompressed atlases can use up to 21 MiB of GPU memory after visiting all Looks. The original charts stay specific to daylight. Other Looks keep their own light sources and share the new geometry, surface controls and reflections.
+
+## High reflections restored to 81.25%
+
+Measured on the same PC at 1080p High, comparing commit e695aaf (62.5%) with the same build at 81.25%. The interleaved test used six rounds of 30 timed frames per build in each Look's pond fight.
+
+| Look · pond | CPU + GPU ms | Change |
+|---|---:|---:|
+| Photorealism | 15.60 → 15.91 | +1.9% |
+| Full Neon | 16.97 → 17.48 | +3.0% |
+| Rain Noir | 16.77 → 17.45 | +4.0% |
+| Blackout | 16.72 → 17.35 | +3.8% |
+| Cold Dawn | 16.84 → 17.39 | +3.3% |
+| Amber Haze | 16.90 → 17.31 | +2.4% |
+| Brutalist Smog | 16.74 → 17.29 | +3.3% |
+
+Each mirror refresh costs about 1 ms more GPU time (roughly 3.3 → 4.3 ms). Averaged over all frames that is 0.3 to 0.5 ms. Every 300-frame pacing run still averaged 59.9 FPS. In Full Neon, 3 of 9 runs at 81.25% had one 26 ms frame near the end of the run, against 0 of 9 at 62.5%. CPU work and shader counts were normal on those frames. The cause was not isolated.
 
 ## Scope and reproduction
 

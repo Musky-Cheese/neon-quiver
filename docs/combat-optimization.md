@@ -2,7 +2,7 @@
 
 The [final overhaul results](lighting-performance.md) cover both fights and all seven Looks against `16828ec`. The earlier results below document the starting point.
 
-High now renders planar reflections at 62.5% of each main view dimension, down from 81.25%. This softens reflected detail. Main view resolution is unchanged. Performance and Ultra retain 50% and 100% reflections respectively.
+High renders planar reflections at 81.25% of each main view dimension. Commit 16828ec lowered this to 62.5%, which softened reflected detail, and it has since been restored. The measurements below were taken at 62.5%. See [the cost of restoring it](lighting-performance.md#high-reflections-restored-to-8125). Main view resolution is unchanged. Performance and Ultra retain 50% and 100% reflections respectively.
 
 Performance and High simplify distant shrubs, lanterns and trees around 39, 48 and 78 metres respectively. A 7 metre margin on each side avoids repeated swaps near the threshold. Streaming checks movement every 12 metres and reacts to quality changes. Ultra and the lighting export retain the original geometry. Skyline batches cover 168 metres and render after nearby opaque objects.
 
