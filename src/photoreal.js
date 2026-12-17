@@ -59,7 +59,12 @@ function prLayout() {
       }
       // a lone right-angled triangle: half of a face whose other half fell into the next chunk (the manor straddles a chunk
       // line). Kept by its hypotenuse until the other half turns up; the two then share one rectangle.
+      // Long boards can have two angles within the tolerance. The right angle
+      // is opposite the longest edge, independent of triangle winding.
+      const edge2 = (i, j) => (P[i*3]-P[j*3])**2 + (P[i*3+1]-P[j*3+1])**2 + (P[i*3+2]-P[j*3+2])**2;
+      const sides = [edge2(A[1], A[2]), edge2(A[2], A[0]), edge2(A[0], A[1])];
       for (let k = 0; k < 3; k++) {
+        if (sides[k] < Math.max(...sides)) continue;
         const r = A[k], p1 = A[(k + 1) % 3], p2 = A[(k + 2) % 3];
         const ux = P[p1 * 3] - P[r * 3], uy = P[p1 * 3 + 1] - P[r * 3 + 1], uz = P[p1 * 3 + 2] - P[r * 3 + 2], vx = P[p2 * 3] - P[r * 3], vy = P[p2 * 3 + 1] - P[r * 3 + 1], vz = P[p2 * 3 + 2] - P[r * 3 + 2];
         if (Math.abs(ux * vx + uy * vy + uz * vz) > 0.02 * Math.hypot(ux, uy, uz) * Math.hypot(vx, vy, vz)) continue;
@@ -141,6 +146,7 @@ function prApply() {
   PR.on = on; NQ_PR_ON = on;
   for (const m of NQ_MATS) { if (on) m.defines.NQ_PR = 1; else delete m.defines.NQ_PR; m.needsUpdate = true; }
   if (!on) { for (const m of PR.meshes) m.material = MAT.static; PRU.on.value = PR.k = 0; }
+  else if (PR.state === 'ready' && PR.layout && PR.manifest?.layout === PR.layout.hash) prUseCharts();
   // the lamps are off in this Look (r3.js updateLights3): without their four shadow maps the variant's shaders stay
   // under the 16-texture limit with the lightmap and probes added. Leaving the Look puts the flags back as they were.
   for (const sp of SPOTS) { if (on) { sp.prCast = sp.s.castShadow; sp.s.castShadow = false; } else if (sp.prCast !== undefined) sp.s.castShadow = sp.prCast; }

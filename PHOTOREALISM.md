@@ -202,11 +202,11 @@ I rendered E1–E5, I1 and I2 on the current build to confirm the poses frame wh
 
 ## Phase 1 status (16 Dec 2026)
 
-Built and checked on the WebGL2 fallback in a software renderer (no GPU in the build workspace):
+The first 256-sample bake ships under `baked/garden/`. The planning assumptions above and software baseline below predate the hardware checks.
 
 - **The Look.** `THEMES.photo`, seventh in the menu. Own material variant (`NQ_PR` in the program key), own post graph (no split tone, S-curve or shadow crush), weather locked to clear and damp, lamp spotlights off.
 - **Runtime.** `src/photoreal.js` and the `NQ_PR` blocks in `src/gpu.js`: lightmap and probe sampling, the stream after the title screen, a one-second fade, and a fallback to sun and sky light when files are missing or were baked for a different world.
-- **Tools.** `tools/photoreal/export_section.cjs` (run), `bake.py` for Blender (written, **not yet run**: there is no Blender in the build workspace), `pack.py`.
+- **Tools.** `tools/photoreal/export_section.cjs` (run), `bake.py` for Blender (Blender 5.2.2 LTS, HIP, RX 7900 GRE), `pack.py`.
 - **Tests.** `test/photoreal-views.cjs` (the nine fixed views) and `test/photoreal-baseline.cjs`.
 
 Changes from the plan above, and why:
@@ -217,7 +217,7 @@ Changes from the plan above, and why:
 4. **The bake is split by light and combined at pack time** (sky, sun after first bounce, manor lights). Changing the sun colour or the sky level is a re-pack, not a re-bake.
 5. **Probes are ambient cubes in 8-bit**, square-root encoded like the lightmap, not half-float.
 
-Checked so far (WebGL2, software renderer, 1280 x 720, High):
+Original baseline (WebGL2, software renderer, 1280 x 720, High):
 
 - The layout gives 6,536 charts at 14.4 texels/m outdoors and 28.8 in the manor; they fill the atlas outside the ground quarter.
 - The stream works end to end with a placeholder bake (flat light, made only to test the path, not committed): manifest, probes, lightmap, then the fade.
@@ -225,7 +225,7 @@ Checked so far (WebGL2, software renderer, 1280 x 720, High):
 - With no files under `baked/`, the Look reports the miss in the console and renders with sun and sky light.
 - Rain Noir before and after: all 64 vertex programs identical; 47 of 48 fragment programs identical, and the last differs only in the auto-generated name of one uniform buffer. Two fixed frames differ from the base build by 15 raindrop-sized pixels in the garden view; a base-against-base control shows none there, so the particle random stream has shifted and I have not traced why. The hall view differs less between base and new than between two base runs (the hearth flickers).
 
-How to run the first bake (Windows PowerShell, from the repo root, on this branch):
+How to regenerate the bake (Windows PowerShell, from the repo root, on this branch):
 
 ```
 $env:LOOK='photo'; $env:Q='2'; node test/rebirth.cjs build/photoreal webgpu test tools/photoreal/export_section.cjs
@@ -235,10 +235,28 @@ python tools/photoreal/pack.py                                       # needs num
 
 `--quick` bakes at 32 samples to prove the script runs on your Blender before spending time on 256. The result lands in `baked/garden/`; open the game with `?look=photo` to see it.
 
+### Hardware verification
+
+The layout now selects the longest edge as the diagonal for split right triangles. All 110 top triangles of the 55 floorboards receive UVs. The new layout has 6,814 charts at scale 0.81, hash `6f5eb736`. Cycles camera visibility stays enabled on receivers. The resulting 974 KiB package includes a 2048² lightmap and two grids of probes.
+
+Run the regression check and capture from the repository root with Playwright and Chrome installed.
+
+```powershell
+$env:LOOK='photo'; $env:Q='2'; $env:H='1080'
+node test/rebirth.cjs build/check webgpu test test/photoreal-check.cjs
+```
+
+Chrome 159 on AMD RDNA 3, WebGPU, 1080p High. Each run used 100 warmup frames, then 600 frames at a fixed simulation step with camera motion and repeated shots. Browser presentation pacing limits these results. The 1% low is 1000 divided by the mean of the six longest frame intervals in milliseconds.
+
+| Scene | Average FPS by run | 1% low by run | Worst frame |
+|---|---|---|---|
+| Pond, 36 infected | 59.9 / 59.9 / 59.9 | 50.9 / 59.2 / 54.8 | under 22 ms |
+| Manor, 12 infected | 57.9 / 59.9 / 59.9 | 13.2 / 59.0 / 53.3 | 369 ms |
+
+The first manor run hit a stall at frame index 144. Investigate with a trace before claiming stable performance. No RTX 3060 or laptop results yet. The photo → noir → photo test checks that matching chart materials return.
+
 Still open in Phase 1:
 
-- The first real bake. Everything on screen so far is the unbaked fallback or a debug atlas.
-- WebGPU has not been run at all. First checks there: the variant compiles, texture bindings are within 16, and the benchmark.
 - Batched Meshy trees, shrubs and lanterns are not in the export, so they neither block nor bounce light in the bake.
 - Shoji paper is opaque in the bake. Making the sunlit screens glow into the hall needs a transmission pass for those faces.
 - `section.glb` is about 70 MB (1.1 M occluder triangles); it stays in `build/`, which is not committed.

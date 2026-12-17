@@ -102,7 +102,9 @@ if 'cards' in obj: assign(obj['cards'], material('cards', 'cards'))
 if 'glow' in obj: assign(obj['glow'], material('glow', 'glow'))
 
 def unseen(o):   # a bake target that takes no part in the light transport
-    for k in ('visible_camera', 'visible_diffuse', 'visible_glossy', 'visible_transmission', 'visible_volume_scatter', 'visible_shadow'):
+    # Cycles needs camera visibility to evaluate the receiver during baking.
+    o.visible_camera = True
+    for k in ('visible_diffuse', 'visible_glossy', 'visible_transmission', 'visible_volume_scatter', 'visible_shadow'):
         setattr(o, k, False)
 
 def mesh_object(name, verts, faces, uvs, mat):
