@@ -1,6 +1,6 @@
 # Neon Quiver • Photorealism Look: plan
 
-Status: **Phase 2 implemented for all seven Looks.** See the Phase 2 notes at the end for the current scope, test commands and limitations. The original plan and Phase 1 measurements are retained below.
+**Phase 3 covers all seven Looks.** The implementation notes at the end supersede the original single-Look proposal. The early measurements remain as historical records.
 
 Original scope: a seventh Look, key `photo`, name "Photorealism". Full treatment for one section: the Sakura Gardens grove from the torii to the manor gate, the walled manor court, and the manor interior (x −36…36, z 160…228). The six existing Looks, the world and the mechanics do not change.
 
@@ -304,3 +304,10 @@ Chrome 159 on AMD RDNA 3. One 300-frame window per scene and Look after 100 warm
 | Brutalist Smog | 47.2 | 50.7 | 29.2 | 59.7 | 38.6 |
 
 The pond missed the 60 FPS target with 36 infected. The slowest 1% was particularly uneven in Full Neon and Rain Noir. A longer trace should separate shader compilation, draw submission and GPU cost before any further quality changes.
+
+## Phase 3 • Street elevations and Sakura Gardens
+
+The procedural dressing in `src/dressing.js` uses a separate seed. The renderer adds no collision, wet areas, path blockers, pickups or light emitters. Each garden detail receives local lighting. Blender sees the group as occluders and bounce surfaces while the original 6,814 lightmap charts keep their coordinates. The updated 256-sample bake includes the new geometry. To limit Cycles to one matching GPU, add `--device 7900` after the Blender argument separator.
+
+The garden group includes 47,586 triangles after welding. City hardware shares 46 m blocks, with an eight-draw and 60,000-triangle limit on the resident detail set. The planar mirror and dynamic shadows omit this fine layer. See `test/cinema-views.cjs` and `test/cinema-combat.cjs` for matched cameras and independent pacing and timestamp runs.
+

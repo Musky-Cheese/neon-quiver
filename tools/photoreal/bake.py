@@ -32,6 +32,7 @@ DIR = opt('--dir', 'build/photoreal')
 QUICK = opt('--quick', False, True)
 SAMPLES = int(opt('--samples', 32 if QUICK else 256))
 USE_CPU = opt('--cpu', False, True)
+DEVICE = opt('--device', '')
 
 S = json.load(open(os.path.join(DIR, 'section.json')))
 ATLAS, GROUND_PX = S['layout']['atlas'], S['layout']['groundPx']
@@ -59,9 +60,9 @@ if not USE_CPU:
             try: prefs.compute_device_type = kind
             except TypeError: continue
             prefs.get_devices()
-            gpus = [d for d in prefs.devices if d.type == kind]
+            gpus = [d for d in prefs.devices if d.type == kind and DEVICE in d.name]
             if gpus:
-                for d in prefs.devices: d.use = d.type == kind
+                for d in prefs.devices: d.use = d.type == kind and DEVICE in d.name
                 cy.device = 'GPU'; device = kind + ': ' + ', '.join(d.name for d in gpus); break
     except Exception as e:
         print('GPU setup failed, using the CPU:', e)

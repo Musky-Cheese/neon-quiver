@@ -317,6 +317,7 @@ function buildCity() {
     else { fx = x1 + 0.02; fz = cz; ry = Math.PI / 2; tx = 0; tz = 1; span = d; }
     const nx = face === '-x' ? -1 : face === '+x' ? 1 : 0, nz = face === '-z' ? -1 : face === '+z' ? 1 : 0;
     const P = (along, y, out) => [fx + tx * along + nx * out, y, fz + tz * along + nz * out];
+    if (GEO_EMIT && !opt.railWall) DRESS.plots.push({fx,fz,face,span,height:h0,industrial:opt.industrial,tenement:opt.tenement});
     if (!opt.industrial) facadeDetail(x0, x1, z0, z1, h0, face, col, opt.tenement ? 3 : 6.7, !opt.tenement, sty);
     if (opt.railWall) {
       // Preserve the warehouse sign rolls for neighbouring district layouts.

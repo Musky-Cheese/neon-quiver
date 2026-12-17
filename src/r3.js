@@ -891,6 +891,7 @@ function updateWorldStreaming(cam, force = false) {
     m.visible = d2 <= (r + s.radius) ** 2;
     if (m.visible) active++;
   }
+  streamDressing(x,z);
   WORLD_STREAM.active = active;
   const sr = 260;
   for (const q of SIGNS) { const e = q.s.m; q.vis = (e[12] - x) ** 2 + (e[14] - z) ** 2 < sr * sr; }
@@ -906,6 +907,7 @@ function buildWorld3() {
   addWorldChunks(WORLD.meshGarden, true, true, 'garden');
   addWorldChunks(WORLD.meshForest, false, true, 'forest');
   addWorldChunks(WORLD.meshSub, true, true, 'suburbs');
+  if (!WORLD.labGround) installDressing();
   installSakuraWater();
   buildCommerceBatches();
   buildBlossoms();
@@ -1039,6 +1041,7 @@ function buildOcclusion() {
     if(b.y0>.35 || b.y1<.6 || dx*dz>130)continue;
     stamp((b.x0+b.x1)/2,(b.z0+b.z1)/2,dx*.45,dz*.45,0,1.05,.74,0,0);
   }
+  for(const contact of DRESS.contacts)stamp(...contact);
   for(const t of WORLD.carSpots)stamp(t.x,t.z,.94,t.kind==='van'?2.26:1.94,t.ry,1.12,.95,0,0);
   for(const o of WORLD.circles)if(o.h>.6&&o.r<2)stamp(o.x,o.z,0,0,0,o.r+1,.88,0,0);
   const lpx = new Uint8Array(W * H * 4);
@@ -1181,6 +1184,7 @@ function renderReflection(r) {
       mirrorOff.push(m);
     }
   }
+  for(const m of DRESS.groups)if(m.visible){m.visible=false;mirrorOff.push(m)}
   r.render(scene, reflCam);
   for (const m of mirrorOff) m.visible = true;
   for (const m of hiddenRigs) m.visible = true; for (let i = 0; i < DECAL_POOL.length; i++) DECAL_POOL[i].visible = decalVis[i];

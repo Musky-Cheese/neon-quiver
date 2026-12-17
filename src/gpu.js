@@ -578,6 +578,10 @@ function nqSurface(material, builder) {
     const pit = smoothstep(0.78, 0.9, vn(W.xz.mul(31).add(W.y.mul(29)))).mul(stepT(159,W.z).oneMinus()), top = stepT(0.5, N0.y);
     base.mulAssign(ag.add(0.78).mul(pit.mul(-0.35).add(1)).mul(streak.mul(0.2).mul(top.oneMinus()).oneMinus()).mul(mix(1, 0.7, wetK.mul(top))));
     bumpH.assign(pit.mul(-0.004).add(ag.mul(0.004))); rough.assign(mix(0.92, 0.4, wetK.mul(top).mul(0.8))); rimK.assign(0.3);
+    // Drip marks on exposed concrete and splashback along the base course.
+    const tide = smoothstep(.12,.71,W.y).oneMinus().mul(vn(fcW.mul(vec2(5,1))));
+    const seep = smoothstep(.52,.87,vn(fcW.mul(vec2(7,.49))).add(streak.mul(.23)));
+    base.mulAssign(tide.mul(.39).add(seep.mul(.23)).mul(top.oneMinus()).oneMinus());
     nqTL.assign(7); nqTS.assign(0.85);
     // Garden flagstones (16.25). Water catches in the worn depressions, leaving
     // the high grain matte. Sample the existing rain reflection only on wet tops.
@@ -592,6 +596,8 @@ function nqSurface(material, builder) {
   }).ElseIf(M(16.5, 17.5), () => {    // moss lawn strewn with fallen blossom
     const n1 = vn(W.xz.mul(0.9)), n2 = vn(W.xz.mul(7.3)), n3 = vn(W.xz.mul(31));
     base.mulAssign(n1.mul(0.5).add(0.6).add(n2.mul(0.25)).sub(n3.mul(0.15)));
+    const bare = smoothstep(.45,.83,n1.mul(.61).add(n2.mul(.36)).add(n3.mul(.16)));
+    base.assign(mix(base,vec3(.113,.077,.043).mul(n3.add(.36)),bare.mul(.54)));
     bumpH.assign(n3.mul(0.004).add(n2.mul(0.006))); rough.assign(mix(0.9, 0.55, wet1.mul(0.6))); rimK.assign(0.2);
   }).ElseIf(M(18.5, 19.5), () => {    // overgrown lawn: patchy weeds, bare mud, wet sheen
     const n1 = vn(W.xz.mul(0.7)), n2 = vn(W.xz.mul(6.1)), n3 = vn(W.xz.mul(27));
