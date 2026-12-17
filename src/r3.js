@@ -11,6 +11,8 @@ function onThemeChanged() { ENV_DIRTY = true; SIGNS_DIRTY = true; }
 /* ---------------- instanced draw batches (world + viewmodel) ---------------- */
 const BATCHES = [new Map(), new Map()];
 function batchFor(geo, vm) {
+  if (vm && geo === MESH.box) geo = MESH.vmBox;
+  if (vm && geo === MESH.metal) geo = MESH.vmMetal;
   const map = BATCHES[vm ? 1 : 0];
   let b = map.get(geo);
   if (!b) { b = { geo, vm, cap: 0, im: null, n: 0 }; map.set(geo, b); }
@@ -235,7 +237,7 @@ function updateLights3(cam) {
     else if (d < 55 * 55) { l.fd = l.fw > 0 ? d * STAT_STICK : d; l.ftick = R3.tick; _stat.push(l); }
   }
   _lampsNear.sort(byLD);   // by the d² just measured
-  const sunCadence = SETTINGS.quality >= 3 ? 1 : PERF.pressure > 0.55 ? 3 : 2;
+  const sunCadence = SETTINGS.quality >= 3 ? 1 : PERF.pressure > 0.55 || ZOMBIES.length >= 24 ? 3 : 2;
   if (SHADOW_CACHE.sunX !== ox || SHADOW_CACHE.sunZ !== oz || R3.tick - SHADOW_CACHE.frame >= sunCadence) {
     sun.shadow.needsUpdate = true; SHADOW_CACHE.sunX = ox; SHADOW_CACHE.sunZ = oz; SHADOW_CACHE.frame = R3.tick;
   }
@@ -1112,8 +1114,12 @@ function renderReflection(r) {
   const dx = cm[12] - pm[12], dy = cm[13] - pm[13], dz = cm[14] - pm[14];
   const movedFar = dx * dx + dy * dy + dz * dz > 16;
   const turnedFar = Math.abs(cm[0] - pm[0]) + Math.abs(cm[2] - pm[2]) + Math.abs(cm[8] - pm[8]) + Math.abs(cm[10] - pm[10]) > 0.7;
-  const cadence = SETTINGS.quality >= 3 ? 1 : SETTINGS.quality === 1 ? 4 : PERF.pressure > 0.55 ? 3 : 2;
-  const stale = R3.tick - REFL_CACHE.frame >= cadence;
+  const cadence = SETTINGS.quality >= 3 ? 1 : SETTINGS.quality === 1 ? 4 : PERF.pressure > 0.55 || ZOMBIES.length >= 24 ? 3 : 2;
+  // On High, offset regular mirror refreshes from the sun pass. If the
+  // schedules collide, defer once. Camera jumps and invalidations still win.
+  const age = R3.tick - REFL_CACHE.frame;
+  const overlap = SETTINGS.quality === 2 && SHADOW_CACHE.frame === R3.tick;
+  const stale = age >= cadence && (!overlap || age > cadence);
   const mode = SETTINGS.quality;
   const refresh = R3.warming || !REFL_CACHE.valid || REFL_CACHE.quality !== mode || movedFar || turnedFar || stale;
   if (!refresh) { NQU.uReflOn.value = 1;
@@ -1180,20 +1186,34 @@ const BACKEND_NAME = () => NQ_BACKEND === 'webgpu' ? 'WebGPU' : 'WebGL2 (compati
 const ULTRA = { state: 'none' };
 function loadUltraTextures() {
   if (ULTRA.state !== 'none') return; ULTRA.state = 'loading';
-  const load = (n) => new Promise((ok, rej) => { const im = new Image(); im.onload = () => ok(im); im.onerror = rej; im.src = 'textures/' + n + '.jpg?v=' + TEX_VER; });
-  Promise.all(['albedo', 'normal', 'orm'].map(load)).then((ims) => {
-    const arr = ims.map((im) => {
-      const w = im.width, H = im.height, h = H / TEX_LAYERS.length;
-      const cv = document.createElement('canvas'); cv.width = w; cv.height = H; const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0);
-      const src = cx.getImageData(0, 0, w, H).data, d = new Uint8Array(src.length), row = w * 4;
-      for (let L = 0; L < TEX_LAYERS.length; L++) for (let y = 0; y < h; y++) d.set(src.subarray((L * h + y) * row, (L * h + y + 1) * row), (L * h + (h - 1 - y)) * row);   // GL rows run bottom-up
-      const t = new THREE.DataArrayTexture(d, w, h, TEX_LAYERS.length);
+  const load = file => new Promise((ok, rej) => {
+    const im = new Image(); im.onload = () => ok(im); im.onerror = rej;
+    im.src = 'textures/' + file + '?v=' + TEX_VER;
+  });
+  const names = ['albedo', 'normal', 'orm'];
+  const garden = Promise.all(names.map(n => load('garden-' + n + '.webp'))).catch(() => null);
+  Promise.all([Promise.all(names.map(n => load(n + '.jpg'))), garden]).then(([ims, extra]) => {
+    const depth = extra ? TEX_LAYERS.length : 8;
+    const arr = ims.map((im, index) => {
+      // The startup quality determines the resident texture budget for this session.
+      const scale = SETTINGS.quality === 1 ? .5 : 1;
+      const w = im.width * scale, h = im.height / 8 * scale, row = w * 4;
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+      const cx = cv.getContext('2d', { willReadFrequently: true });
+      const d = new Uint8Array(depth * h * row);
+      // Decode one layer at a time to avoid a 16k canvas or a second full CPU copy.
+      for (let L = 0; L < depth; L++) {
+        cx.drawImage(L < 8 ? im : extra[index], 0, (L % 8) * h / scale, w / scale, h / scale, 0, 0, w, h);
+        const src = cx.getImageData(0, 0, w, h).data;
+        for (let y = 0; y < h; y++) d.set(src.subarray(y * row, (y + 1) * row), (L * h + h - 1 - y) * row);
+      }
+      const t = new THREE.DataArrayTexture(d, w, h, depth);
       t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
       t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(8, renderer.getMaxAnisotropy()); t.needsUpdate = true;
       return { t, d, w, h };
     });
     const [A, N, O] = arr;
-    for (let L = 0; L < TEX_LAYERS.length; L++) {   // per-layer means: the photo adds detail around the city's own colours
+    for (let L = 0; L < depth; L++) {   // per-layer means: the photo adds detail around the city's own colours
       let r = 0, g = 0, b = 0, ro = 0, c = 0, co = 0;
       for (let y = 0; y < A.h; y += 8) for (let x = 0; x < A.w; x += 8) { const i = ((L * A.h + y) * A.w + x) * 4; r += (A.d[i] / 255) ** 2.2; g += (A.d[i + 1] / 255) ** 2.2; b += (A.d[i + 2] / 255) ** 2.2; c++; }
       for (let y = 0; y < O.h; y += 8) for (let x = 0; x < O.w; x += 8) { ro += O.d[((L * O.h + y) * O.w + x) * 4 + 1] / 255; co++; }
@@ -1201,19 +1221,23 @@ function loadUltraTextures() {
     }
     for (const t of [A.t, N.t, O.t]) renderer.initTexture(t);   // upload + mipmaps now, outside any frame (no mid-frame stall or half-bound state)
     NQU.uTexA.value = A.t; NQU.uTexN.value = N.t; NQU.uTexR.value = O.t;
-    ULTRA.state = 'ready'; NQU.uTexOn.value = 1;
+    ULTRA.state = 'ready'; NQU.uTexOn.value = depth / 8;
   }).catch((e) => { ULTRA.state = 'failed'; console.warn('surface textures failed to load', e); });
 }
 function applyQuality3(q) {
   if (!R3.prime) loadUltraTextures();
-  NQU.uTexOn.value = NQU.uTexA.value ? 1 : 0;
+  NQU.uTexOn.value = NQU.uTexA.value ? NQU.uTexA.value.image.depth / 8 : 0;
   // Ultra shadows: the moon/sun map at 4x the texels over a wider box; lamp shadows at 2x, all six lamps casting
   const U = q >= 3, sm = U ? 4096 : q === 1 ? 1024 : 2048, box = U ? 80 : q === 1 ? 36 : 52;
   // The renderer resizes its targets from mapSize on the next shadow update.
   sun.shadow.mapSize.set(sm, sm); sun.shadow.needsUpdate = true;
   Object.assign(sun.shadow.camera, { left: -box, right: box, top: box, bottom: -box }); sun.shadow.camera.updateProjectionMatrix();
   sun.castShadow = true;
-  const count = U ? N_SPOTS : q === 1 ? 1 : N_SHADOW_SPOTS;
+  selectSpotLights(q);
+}
+function selectSpotLights(q) {
+  const U = q >= 3;
+  const count = THEME.pr ? 0 : U ? N_SPOTS : q === 1 ? 1 : N_SHADOW_SPOTS;
   const ms = U ? 2048 : q === 1 ? 512 : 1024;
   SPOTS.forEach((sp, i) => {
     const active = i < count ? sp.caster : sp.fill;

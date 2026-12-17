@@ -415,7 +415,7 @@ function propManor(g, x, z, solid) {
       };
       const paper = tone(shoji, (.79 + R() * .21) * (alongX ? 1 : .8));
       P(0, 1.37, D, .42, .058, tone(wood, .83));
-      P(0, 2.545, D, 1.93, .016, paper, alongX ? .30 : .49, 0);
+      P(0, 2.545, D, 1.93, .016, paper, alongX ? .30 : .49, 0.25);
       for (const s of [-1, 1]) P(s * (D / 2 - .022), 2.355, .044, 2.39, .068, dark);
       for (const y of [1.58, 3.52]) P(0, y, D - .08, .06, .062, dark);
       for (const a of [-D/6, D/6]) P(a, 2.545, .018, 1.88, .038, wood);
@@ -429,7 +429,7 @@ function propManor(g, x, z, solid) {
     for (let i = 0; i <= n; i++) { const o = -len / 2 + step * i; if (door && Math.abs(o) < 1) continue; RB(alongX ? cx + o : cx, 2.86, alongX ? cz : cz + o, 0.22, 3.4, 0.22, dark); }   // hashira
     const W = (y, sy, so, c, e = 0, mat = 13) => B(cx, y, cz, alongX ? len + 0.2 : so, sy, alongX ? so : len + 0.2, c, e, mat);
     W(3.65, 0.2, 0.3, dark);                                                                   // nageshi
-    W(4.02, 0.52, 0.04, tone(shoji, 0.7), 0.23, 0);                                             // ranma paper
+    W(4.02, 0.52, 0.04, tone(shoji, 0.7), 0.23, 0.25);                                             // ranma paper
     for (let a = -len / 2 + 0.1; a < len / 2; a += 0.2) B(alongX ? cx + a : cx, 4.02, alongX ? cz : cz + a, alongX ? 0.05 : 0.1, 0.52, alongX ? 0.1 : 0.05, dark, 0, 13);
     W(4.4, 0.24, 0.28, dark);                                                                  // head beam
     W(5.15, 1.3, 0.2, PLASTER, 0, 20);                                                         // kokabe

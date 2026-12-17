@@ -83,6 +83,22 @@ def material(name, kind, target=None):
     if kind == 'white': dif.inputs['Color'].default_value = (0.8, 0.8, 0.8, 1)
     else: nt.links.new(col.outputs['Color'], dif.inputs['Color'])
     shader = dif
+    if kind == 'paper':
+        # Two skins per shoji panel. Pass light through the outer skin and
+        # scatter it on the inner skin to soften the lattice projection.
+        tr = nt.nodes.new('ShaderNodeBsdfTransparent')
+        trans = nt.nodes.new('ShaderNodeBsdfTranslucent')
+        nt.links.new(col.outputs['Color'], trans.inputs['Color'])
+        mix = nt.nodes.new('ShaderNodeMixShader'); mix.inputs[0].default_value = 0.62
+        nt.links.new(dif.outputs[0], mix.inputs[1]); nt.links.new(trans.outputs[0], mix.inputs[2])
+        sides = nt.nodes.new('ShaderNodeMixShader')
+        nt.links.new(nt.nodes.new('ShaderNodeNewGeometry').outputs['Backfacing'], sides.inputs[0])
+        nt.links.new(tr.outputs[0], sides.inputs[1]); nt.links.new(mix.outputs[0], sides.inputs[2])
+        # The diffuse bake needs a visible receiver even on the pass-through side.
+        receiver = nt.nodes.new('ShaderNodeMixShader')
+        nt.links.new(nt.nodes.new('ShaderNodeLightPath').outputs['Is Camera Ray'], receiver.inputs[0])
+        nt.links.new(sides.outputs[0], receiver.inputs[1]); nt.links.new(dif.outputs[0], receiver.inputs[2])
+        shader = receiver
     if kind == 'cards':                                    # blossom cards: about half of each card is petals
         tr = nt.nodes.new('ShaderNodeBsdfTransparent'); mix = nt.nodes.new('ShaderNodeMixShader'); mix.inputs[0].default_value = 0.5
         nt.links.new(tr.outputs[0], mix.inputs[1]); nt.links.new(dif.outputs[0], mix.inputs[2]); shader = mix
@@ -97,6 +113,7 @@ def material(name, kind, target=None):
 def assign(o, m):
     o.data.materials.clear(); o.data.materials.append(m)
 assign(obj['charts'], material('charts', 'colour', 'lm'))
+if 'paper' in obj: assign(obj['paper'], material('paper', 'paper', 'lm'))
 assign(obj['solid'], material('solid', 'colour'))
 if 'cards' in obj: assign(obj['cards'], material('cards', 'cards'))
 if 'glow' in obj: assign(obj['glow'], material('glow', 'glow'))
@@ -189,7 +206,8 @@ def clear(im):
     im.pixels.foreach_set(np.zeros(im.size[0] * im.size[1] * 4, dtype=np.float32)); im.update()
 def bake_all(passes):
     for im in IMG.values(): clear(im)
-    for o in (obj['charts'], ground, probes):
+    for o in (obj['charts'], obj.get('paper'), ground, probes):
+        if o is None: continue
         bpy.ops.object.select_all(action='DESELECT')
         o.select_set(True); bpy.context.view_layer.objects.active = o
         bpy.ops.object.bake(type='DIFFUSE', pass_filter=passes, margin=0, use_clear=False)

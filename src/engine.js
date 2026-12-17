@@ -144,13 +144,15 @@ const NQU = {
   // baked sky-visibility map of the city (r3.js buildOcclusion): x0, z0, 1/width, 1/depth in metres
   uOcc: { value: null }, uOccB: { value: new THREE.Vector4(0, 0, 0, 0) }, uIndoor: { value: null }, uLitter: { value: null },
   // Ultra: CC0 Poly Haven texture arrays (textures/*.jpg, packed by tools/pack_textures.py), triplanar in world space
-  uTexA: { value: null }, uTexN: { value: null }, uTexR: { value: null }, uTexOn: { value: 0 },
+  uPaper: { value: 0 }, uTexA: { value: null }, uTexN: { value: null }, uTexR: { value: null }, uTexOn: { value: 0 },
   uSnowCov: { value: 0 },   // weather.js: how snowed-over the city is
-  uTexM: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0.5, 0.5, 0.5, 0.5)) },   // per layer: mean linear albedo (rgb), mean roughness (a)
+  uTexM: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0.5, 0.5, 0.5, 0.5)) },   // per layer: mean linear albedo (rgb), mean roughness (a)
   // per layer: x = 1 / tile size in metres, y = normal strength   [asphalt, concrete, brick, rust, corrugated, pavers, plaster, cast concrete]
-  uTexS: { value: [[1 / 3.5, 1.0], [1 / 3, 0.8], [1 / 2.4, 1.1], [1 / 2, 0.9], [1 / 2, 1.0], [1 / 2.6, 1.0], [1 / 3, 0.7], [1 / 3, 0.9]].map(([a, b]) => new THREE.Vector2(a, b)) },
+  uTexS: { value: [[1 / 3.5, 1.0], [1 / 3, 0.8], [1 / 2.4, 1.1], [1 / 2, 0.9], [1 / 2, 1.0], [1 / 2.6, 1.0], [1 / 3, 0.7], [1 / 3, 0.9],
+    [.54,.72], [.45,.65], [.39,.65], [.36,.42], [.42,.92], [.48,.95], [.38,.76], [.37,.93]].map(([a, b]) => new THREE.Vector2(a, b)) },
 };
-const TEX_LAYERS = ['asphalt', 'concrete', 'brick', 'rust', 'corrugated', 'pavers', 'plaster', 'castconc'];
+const TEX_LAYERS = ['asphalt', 'concrete', 'brick', 'rust', 'corrugated', 'pavers', 'plaster', 'castconc',
+  'timber', 'hinoki', 'clay', 'kawara', 'slate', 'gravel', 'moss', 'rock'];
 /* One physically-based material family for everything solid.
    Static geometry carries   color = albedo (or ao/cloth/blood masks for sculpts), nqm = (emissive k, material id).
    Instanced items carry     iTint (rgb + flash), iEmit, iSkin per instance.
@@ -374,6 +376,10 @@ const MESH = {};
   g = new Geo(); g.sphere(null, W, 0, 0, 16, 10); MESH.sphere = g.build();
   g = new Geo(); g.cyl(null, W, 0, 0, 4, 0.0, 0.5, true); MESH.cone = g.build();
   g = new Geo(); g.box(null, W, 0, 4); MESH.metal = g.build();
+  // Dedicated first-person geometry. World instances retain the cheaper boxes.
+  for (const [name, mat] of [['vmBox', 0], ['vmMetal', 4]]) {
+    g = new Geo(); g.rbox(null, 1, 1, 1, .044, W, 0, mat, 1); MESH[name] = g.build();
+  }
   g = new Geo(); g.ring(null, W, 0, 0, 1, 0.04, 40, 5); MESH.ring = g.build();
   // Extra segments for the plaza projection, seen almost edge-on at street level.
   g = new Geo(); g.ring(null, W, 0, 31, 1, 0.032, 96, 10); MESH.holoRing = g.build();

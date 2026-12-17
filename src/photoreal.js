@@ -147,9 +147,9 @@ function prApply() {
   for (const m of NQ_MATS) { if (on) m.defines.NQ_PR = 1; else delete m.defines.NQ_PR; m.needsUpdate = true; }
   if (!on) { for (const m of PR.meshes) m.material = MAT.static; PRU.on.value = PR.k = 0; }
   else if (PR.state === 'ready' && PR.layout && PR.manifest?.layout === PR.layout.hash) prUseCharts();
-  // the lamps are off in this Look (r3.js updateLights3): without their four shadow maps the variant's shaders stay
-  // under the 16-texture limit with the lightmap and probes added. Leaving the Look puts the flags back as they were.
-  for (const sp of SPOTS) { if (on) { sp.prCast = sp.s.castShadow; sp.s.castShadow = false; } else if (sp.prCast !== undefined) sp.s.castShadow = sp.prCast; }
+  // Reuse the quality system's stable light identities. Mutating castShadow on
+  // a cached light can leave a disposed Three.js shadow node on reentry.
+  selectSpotLights(SETTINGS.quality);
 }
 function prUseCharts() {
   if (!PR.mat) { PR.mat = nqMaterial('static'); PR.mat.defines.NQ_PR = 1; PR.mat.defines.NQ_LM = 1; }
@@ -211,6 +211,18 @@ function prExportList() {
   if (!prLayout()) return null;
   const S = PR_SECTION, R = 50, out = [];
   for (const m of WORLD_MESHES) {
+    // Meshy batches each contain one indexed mesh. Export nearby instances only,
+    // in world space, without modifying their shared runtime buffers.
+    if (m.isBatchedMesh && m.name.startsWith('meshy-')) {
+      for (let i = 0; i < m.instanceCount; i++) {
+        const transform = new THREE.Matrix4();
+        m.getMatrixAt(i, transform); transform.premultiply(m.matrixWorld);
+        const c = new THREE.Vector3().setFromMatrixPosition(transform);
+        if (c.x < S.x0-8 || c.x > S.x1+8 || c.z < S.z0-8 || c.z > S.z1+8) continue;
+        out.push({m,transform,role:m.material.defines.NQ_TREE ? 'foliage' : 'stone'});
+      }
+      continue;
+    }
     if (!m.isMesh || m.isBatchedMesh || m.isInstancedMesh || m.isSkinnedMesh || !m.geometry.index || !m.geometry.attributes.position) continue;
     const bs = m.geometry.boundingSphere; if (!bs) continue;
     const c = bs.center.clone().applyMatrix4(m.matrixWorld);
@@ -222,10 +234,10 @@ function prExportList() {
   return out.map(o => o.m.name + ':' + o.role);
 }
 function prExportMesh(i) {
-  const { m, role } = PR._exp[i], g = m.geometry, b64 = a => { const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let s = ''; for (let k = 0; k < u.length; k += 32768) s += String.fromCharCode.apply(null, u.subarray(k, k + 32768)); return btoa(s); };
-  const pos = g.attributes.position.array.slice(), nor = g.attributes.normal ? g.attributes.normal.array.slice() : null, e = m.matrixWorld.elements;
+  const { m, role, transform } = PR._exp[i], g = transform ? m.geometry.clone().applyMatrix4(transform) : m.geometry, b64 = a => { const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let s = ''; for (let k = 0; k < u.length; k += 32768) s += String.fromCharCode.apply(null, u.subarray(k, k + 32768)); return btoa(s); };
+  const pos = g.attributes.position.array.slice(), nor = g.attributes.normal ? g.attributes.normal.array.slice() : null, e = (transform ? new THREE.Matrix4() : m.matrixWorld).elements;
   for (let k = 0; k < pos.length; k += 3) { const x = pos[k], y = pos[k + 1], z = pos[k + 2]; pos[k] = e[0] * x + e[4] * y + e[8] * z + e[12]; pos[k + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; pos[k + 2] = e[2] * x + e[6] * y + e[10] * z + e[14]; }
-  const col = g.attributes.color && g.attributes.color.itemSize === 3 && g.attributes.color.array instanceof Float32Array ? g.attributes.color.array : null;
+  const col = !transform && g.attributes.color && g.attributes.color.itemSize === 3 && g.attributes.color.array instanceof Float32Array ? g.attributes.color.array : null;
   return { name: m.name, role, count: g.attributes.position.count, position: b64(pos), normal: nor && b64(nor), color: col && b64(col),
     emit: g.attributes.nqm ? b64(g.attributes.nqm.array) : null, uv1: g.attributes.uv1 ? b64(g.attributes.uv1.array) : null, index: b64(new Uint32Array(g.index.array)) };
 }

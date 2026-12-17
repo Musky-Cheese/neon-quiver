@@ -1,8 +1,8 @@
 # Neon Quiver • Photorealism Look: plan
 
-Status: **Phase 1 in progress.** See "Phase 1 status" at the end for what is built, what changed from this plan, and what is still open.
+Status: **Phase 2 implemented for all seven Looks.** See the Phase 2 notes at the end for the current scope, test commands and limitations. The original plan and Phase 1 measurements are retained below.
 
-Scope: a seventh Look, key `photo`, name "Photorealism". Full treatment for one section: the Sakura Gardens grove from the torii to the manor gate, the walled manor court, and the manor interior (x −36…36, z 160…228). The six existing Looks, the world and the mechanics do not change.
+Original scope: a seventh Look, key `photo`, name "Photorealism". Full treatment for one section: the Sakura Gardens grove from the torii to the manor gate, the walled manor court, and the manor interior (x −36…36, z 160…228). The six existing Looks, the world and the mechanics do not change.
 
 ## 1. Decisions I need from you
 
@@ -255,8 +255,52 @@ Chrome 159 on AMD RDNA 3, WebGPU, 1080p High. Each run used 100 warmup frames, t
 
 The first manor run hit a stall at frame index 144. Investigate with a trace before claiming stable performance. No RTX 3060 or laptop results yet. The photo → noir → photo test checks that matching chart materials return.
 
-Still open in Phase 1:
+## Phase 2 • Materials across all seven Looks
 
-- Batched Meshy trees, shrubs and lanterns are not in the export, so they neither block nor bounce light in the bake.
-- Shoji paper is opaque in the bake. Making the sunlit screens glow into the hall needs a transmission pass for those faces.
-- `section.glb` is about 70 MB (1.1 M occluder triangles); it stays in `build/`, which is not committed.
+Full Neon, Rain Noir, Cold Dawn, Amber Haze, Brutalist Smog and Blackout share the new surface model with Photorealism. Only Photorealism streams daylight irradiance. Street paving and asphalt respond to wetness, timber uses grain and the first-person batch has rounded edges. Sakura Gardens adds mineral variation, wear along the main path, weathered plaster, roof tile detail, corrosion below bronze trim, moss at stone footings and distinct lighting levels for the paper screens. Tatami stays procedural. This is a material pass. The original district geometry and gameplay layout are unchanged.
+
+### Assets and memory
+
+The second texture bank uses [Poly Haven CC0 assets](https://polyhaven.com/license). In layer order the sources are [fine wood](https://polyhaven.com/a/fine_grained_wood), [hinoki](https://polyhaven.com/a/hinoki_planks), [plaster](https://polyhaven.com/a/clay_plaster), [tiles](https://polyhaven.com/a/grey_roof_tiles), [slate](https://polyhaven.com/a/slate_floor_02), [gravel](https://polyhaven.com/a/gravel_ground_01), [moss](https://polyhaven.com/a/mossy_rock) and [rock](https://polyhaven.com/a/rock_face_03). Run `python tools/pack_garden.py --fetch` with Pillow, then `python build.py`. The three new strips total 1.77 MB. The slate height map shares the blue channel of the roughness texture. Its low areas, a broad noise field and world occlusion control the puddles. The other six Looks share this material response without using daylight data at night.
+
+The arrays retain the existing three bindings. High and Ultra allocate approximately 192 MiB for the full 16-layer RGBA8 arrays including mipmaps, up from 96 MiB. Starting in Performance halves both dimensions for approximately 48 MiB. Reload after changing quality to change the texture allocation. The original eight layers still load if the second bank is unavailable.
+
+### Daylight bake
+
+The new export includes nearby Meshy trees, shrubs, hedges and lanterns using their instance transforms and approximate diffuse colors. Shoji surfaces use a two-sided scattering material in Blender. The intermediate GLB is about 149 MiB and excluded from Git. Use the export and bake commands above with 256 samples, then `python tools/photoreal/pack.py --local 1.6`. The new package is about 891 KiB. The chart hash covers placement, so rebake after changing lighting, occluders or material colors even when the hash stays the same.
+
+### Checks
+
+Install Playwright and Chrome. From the game root in PowerShell run the following.
+
+```powershell
+$env:LOOK='photo'
+$env:Q='2'
+$env:H='1080'
+node test/rebirth.cjs build/after webgpu test test/phase2-looks.cjs
+$env:BENCH_LOOKS='photo,neon,noir,blackout,dawn,amber,smog'
+$env:FRAMES='300'
+$env:RUNS='1'
+node test/rebirth.cjs build/combat2 webgpu test test/photoreal-check.cjs
+```
+
+The capture test visits five cameras in each Look. The combat test checks all 110 manor floor triangles, returns to Photorealism after Noir and exercises further Look switches after combat. Shadow-casting lights and fill lights use separate stable objects to avoid invalidating cached shadow maps. Use these short runs to spot frame pacing problems. Longer sessions are still needed to establish sustained performance.
+
+On High, a regular mirror refresh that coincides with the sun shadow pass waits one frame. Camera jumps, resizing and invalidation bypass the delay. With at least 24 infected the sun and mirror refresh every third frame on High. Ultra retains per-frame updates. This trades slightly older reflections for lower rendering cost during a horde.
+
+
+#### 1080p High combat check
+
+Chrome 159 on AMD RDNA 3. One 300-frame window per scene and Look after 100 warmup frames, including browser presentation pacing. Both columns for the pond use Phase 2 materials. The first uses the previous refresh schedule. The second uses the revised schedule above. These short runs do not predict RTX 3060 performance.
+
+| Look | Pond FPS, previous schedule | Pond FPS, revised | Pond 1% low, revised | Manor FPS, revised | Manor 1% low, revised |
+|---|---:|---:|---:|---:|---:|
+| Photorealism | 49.4 | 52.9 | 28.5 | 59.9 | 58.0 |
+| Full Neon | 46.3 | 49.7 | 16.0 | 59.0 | 36.5 |
+| Rain Noir | 47.4 | 49.6 | 13.8 | 59.2 | 38.1 |
+| Blackout | 46.4 | 50.3 | 29.6 | 59.5 | 35.1 |
+| Cold Dawn | 48.1 | 51.2 | 30.0 | 59.0 | 34.2 |
+| Amber Haze | 47.6 | 50.9 | 30.2 | 59.2 | 38.4 |
+| Brutalist Smog | 47.2 | 50.7 | 29.2 | 59.7 | 38.6 |
+
+The pond missed the 60 FPS target with 36 infected. The slowest 1% was particularly uneven in Full Neon and Rain Noir. A longer trace should separate shader compilation, draw submission and GPU cost before any further quality changes.

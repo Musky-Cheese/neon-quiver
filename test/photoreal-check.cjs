@@ -46,30 +46,37 @@ module.exports = async (page, save) => {
   const frames = Number(process.env.FRAMES ?? 600);
   if (!frames) return;
   const results = [];
-  for (const hall of [false,true]) for(let run=0;run<Number(process.env.RUNS||3);run++) {
-    const row = await page.evaluate(async ({hall,frames})=>{
-      const N=NQ, count=hall?12:36, times=[];
-      const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve(performance.now())));
-      const setup=()=>{
-        resetScene(hall?[0,213.92,Math.PI,-.14,1.16]:[-11,201,0,-.12]);
-        for(let i=0;i<count;i++) N.spawnZombie(i%4?'walker':'runner',hall?-4.5+(i%4)*3:-11+(i%9-4)*1.62,hall?217.5+Math.floor(i/4)*1.9:178+Math.floor(i/9)*2.21,5);
-      };
-      function tick(i){
-        N.PLAYER.hp=N.PLAYER.maxHp;
-        N.pose({...home,yaw:home.yaw+.18*Math.sin(i/39)});
-        if(i%24===0){const type=[2,3,4,6][(i/24)%4]; N.PLAYER.ammo[type]=9; N.fire(type);}
-        N.step(1/60); N.renderOnce();
-      }
-      setup();
-      for(let i=0;i<100;i++){tick(i);await frame();}
-      setup();
-      let t=await frame();
-      for(let i=0;i<frames;i++){tick(i);const end=await frame();times.push(end-t);t=end;}
-      const sorted=times.slice().sort((a,b)=>a-b), avg=a=>a.reduce((s,v)=>s+v,0)/a.length;
-      const pct=q=>sorted[Math.ceil(q*frames)-1];
-      return {scene:hall?'hall':'pond',start:count,end:N.ZOMBIES.length,frames,fps:1000/avg(times),low1:1000/avg(sorted.slice(-Math.ceil(frames*.01))),p95:pct(.95),p99:pct(.99),ms:times};
-    },{hall,frames});
-    results.push(row);save('combat',results);
-    console.log(row.scene,run,row.fps,row.low1,row.p99,row.end);
+  for (const look of (process.env.BENCH_LOOKS || 'photo').split(',')) {
+    await page.evaluate(look=>{
+      if(!NQ.THEMES[look]) throw Error('Unknown Look '+look);
+      NQ.SETTINGS.look=look; NQ.setTheme(look); NQ.renderOnce();
+      if (NQ.PR.on!==!!NQ.THEMES[look].pr) throw Error('Stale lighting');
+    },look);
+    for (const hall of [false,true]) for(let run=0;run<Number(process.env.RUNS||3);run++) {
+      const row = await page.evaluate(async ({hall,frames})=>{
+        const N=NQ, count=hall?12:36, times=[];
+        const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve(performance.now())));
+        const setup=()=>{
+          resetScene(hall?[0,213.92,Math.PI,-.14,1.16]:[-11,201,0,-.12]);
+          for(let i=0;i<count;i++) N.spawnZombie(i%4?'walker':'runner',hall?-4.5+(i%4)*3:-11+(i%9-4)*1.62,hall?217.5+Math.floor(i/4)*1.9:178+Math.floor(i/9)*2.21,5);
+        };
+        function tick(i){
+          N.PLAYER.hp=N.PLAYER.maxHp;
+          N.pose({...home,yaw:home.yaw+.18*Math.sin(i/39)});
+          if(i%24===0){const type=[2,3,4,6][(i/24)%4]; N.PLAYER.ammo[type]=9; N.fire(type);}
+          N.step(1/60); N.renderOnce();
+        }
+        setup();
+        for(let i=0;i<100;i++){tick(i);await frame();}
+        setup();
+        let t=await frame();
+        for(let i=0;i<frames;i++){tick(i);const end=await frame();times.push(end-t);t=end;}
+        const sorted=times.slice().sort((a,b)=>a-b), avg=a=>a.reduce((s,v)=>s+v,0)/a.length;
+        const pct=q=>sorted[Math.ceil(q*frames)-1];
+        return {scene:hall?'hall':'pond',start:count,end:N.ZOMBIES.length,frames,fps:1000/avg(times),low1:1000/avg(sorted.slice(-Math.ceil(frames*.01))),p95:pct(.95),p99:pct(.99),ms:times};
+      },{hall,frames});
+      row.look=look; results.push(row);save('combat',results);
+      console.log(look,row.scene,run,row.fps,row.low1,row.p99,row.end);
+    }
   }
 };

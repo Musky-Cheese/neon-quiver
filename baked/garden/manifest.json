@@ -18,11 +18,11 @@
   "device": "HIP: AMD Radeon RX 7900 GRE",
   "samples": 256,
   "seconds": {
-   "sky": 27.7,
-   "sun-indirect": 17.1,
-   "local": 20.0
+   "sky": 29.7,
+   "sun-indirect": 19.4,
+   "local": 22.5
   },
-  "total": 65.8,
+  "total": 72.6,
   "layout": "6f5eb736",
   "calibration": [
    239,
@@ -34,7 +34,7 @@
  "lightmap": {
   "file": "lightmap.webp",
   "size": 2048,
-  "range": 1.7331931591033936
+  "range": 2.723621368408203
  },
  "probes": {
   "file": "probes.bin",
@@ -43,23 +43,23 @@
    60,
    8
   ],
-  "range": 3.843033790588379,
+  "range": 6.0846147537231445,
   "grids": [
    {
     "grid": "ext",
     "probes": 10944,
-    "buried": 208
+    "buried": 206
    },
    {
     "grid": "int",
     "probes": 7680,
-    "buried": 848
+    "buried": 772
    }
   ]
  },
  "levels": {
   "sky": 0.05298248678445816,
   "skyScale": 1.0,
-  "local": 1.0
+  "local": 1.6
  }
 }

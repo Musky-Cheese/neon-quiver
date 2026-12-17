@@ -12,7 +12,7 @@ const TREE_VER = "a187199948";   // Meshy tree model cache key
 const MODEL_VER = {"car_sedan": "0e9bc6a2db", "car_van": "f512e336b8", "prop_azalea": "eb6d8826af", "prop_boxwood": "a5c9e2479d", "prop_hedge": "bac652ba22", "prop_hydrangea": "70d3437940", "prop_kasuga": "72dbace22f", "prop_shrub": "5c77b1f0f1", "prop_yukimi": "346cd219c0", "mz_alpha": "843a39ee17", "mz_boss": "ac90a22418", "mz_brute": "58c7adc5eb", "mz_climber": "9470c1c702", "mz_runner": "6756387ec3", "mz_screamer": "38b33c76b5", "mz_spitter": "b511ca4b18", "mz_walker": "dcb20406b0", "mz_walker_dock": "809ca22381", "mz_walker_vendor": "a739d66bcb", "street_ambulance": "4a024e1b60", "street_cart": "e8540bd4e6", "street_chair": "cbb13c10c6", "street_forklift": "11a7fcdfa2", "street_gurney": "0a76b73448", "street_police": "a835773354", "street_pump": "462b7003c6", "street_scanner": "6cb685ddb8", "street_scooter": "67a870cfb0", "street_vending": "9a7a59883d"};   // Meshy cars, props and zombies: cache key per file
 const PROP_MODELS = ["azalea", "boxwood", "hedge", "hydrangea", "kasuga", "shrub", "yukimi"];
 const MZ_TYPES = ["alpha", "boss", "brute", "climber", "runner", "screamer", "spitter", "walker", "walker_dock", "walker_vendor"];
-const TEX_VER = "11209ad2cc";   // same for the Ultra texture strips
+const TEX_VER = "8d3e6fd902";   // same for the Ultra texture strips
 const SND_SETS = {"flesh": 10, "horde": 1, "step": 5, "thunk": 12, "zgroan": 10, "zpain": 8};   // takes per recorded sound set
 const SND_VER = "ae532bca72";
 // Adapted from The 100STYLE Dataset by Ian Mason https://www.ianxmason.com/100style/ CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ See MOTION-CREDITS.md
@@ -167,13 +167,15 @@ const NQU = {
   // baked sky-visibility map of the city (r3.js buildOcclusion): x0, z0, 1/width, 1/depth in metres
   uOcc: { value: null }, uOccB: { value: new THREE.Vector4(0, 0, 0, 0) }, uIndoor: { value: null }, uLitter: { value: null },
   // Ultra: CC0 Poly Haven texture arrays (textures/*.jpg, packed by tools/pack_textures.py), triplanar in world space
-  uTexA: { value: null }, uTexN: { value: null }, uTexR: { value: null }, uTexOn: { value: 0 },
+  uPaper: { value: 0 }, uTexA: { value: null }, uTexN: { value: null }, uTexR: { value: null }, uTexOn: { value: 0 },
   uSnowCov: { value: 0 },   // weather.js: how snowed-over the city is
-  uTexM: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0.5, 0.5, 0.5, 0.5)) },   // per layer: mean linear albedo (rgb), mean roughness (a)
+  uTexM: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0.5, 0.5, 0.5, 0.5)) },   // per layer: mean linear albedo (rgb), mean roughness (a)
   // per layer: x = 1 / tile size in metres, y = normal strength   [asphalt, concrete, brick, rust, corrugated, pavers, plaster, cast concrete]
-  uTexS: { value: [[1 / 3.5, 1.0], [1 / 3, 0.8], [1 / 2.4, 1.1], [1 / 2, 0.9], [1 / 2, 1.0], [1 / 2.6, 1.0], [1 / 3, 0.7], [1 / 3, 0.9]].map(([a, b]) => new THREE.Vector2(a, b)) },
+  uTexS: { value: [[1 / 3.5, 1.0], [1 / 3, 0.8], [1 / 2.4, 1.1], [1 / 2, 0.9], [1 / 2, 1.0], [1 / 2.6, 1.0], [1 / 3, 0.7], [1 / 3, 0.9],
+    [.54,.72], [.45,.65], [.39,.65], [.36,.42], [.42,.92], [.48,.95], [.38,.76], [.37,.93]].map(([a, b]) => new THREE.Vector2(a, b)) },
 };
-const TEX_LAYERS = ['asphalt', 'concrete', 'brick', 'rust', 'corrugated', 'pavers', 'plaster', 'castconc'];
+const TEX_LAYERS = ['asphalt', 'concrete', 'brick', 'rust', 'corrugated', 'pavers', 'plaster', 'castconc',
+  'timber', 'hinoki', 'clay', 'kawara', 'slate', 'gravel', 'moss', 'rock'];
 /* One physically-based material family for everything solid.
    Static geometry carries   color = albedo (or ao/cloth/blood masks for sculpts), nqm = (emissive k, material id).
    Instanced items carry     iTint (rgb + flash), iEmit, iSkin per instance.
@@ -397,6 +399,10 @@ const MESH = {};
   g = new Geo(); g.sphere(null, W, 0, 0, 16, 10); MESH.sphere = g.build();
   g = new Geo(); g.cyl(null, W, 0, 0, 4, 0.0, 0.5, true); MESH.cone = g.build();
   g = new Geo(); g.box(null, W, 0, 4); MESH.metal = g.build();
+  // Dedicated first-person geometry. World instances retain the cheaper boxes.
+  for (const [name, mat] of [['vmBox', 0], ['vmMetal', 4]]) {
+    g = new Geo(); g.rbox(null, 1, 1, 1, .044, W, 0, mat, 1); MESH[name] = g.build();
+  }
   g = new Geo(); g.ring(null, W, 0, 0, 1, 0.04, 40, 5); MESH.ring = g.build();
   // Extra segments for the plaza projection, seen almost edge-on at street level.
   g = new Geo(); g.ring(null, W, 0, 31, 1, 0.032, 96, 10); MESH.holoRing = g.build();
@@ -642,7 +648,7 @@ const { Fn, If, Loop, Discard, float, int, vec2, vec3, vec4, uniform, uniformArr
 const NQN = {};
 for (const [k, t] of Object.entries({ uTime: 'float', uFogCol: 'color', uFogDen: 'float', uNeon: 'float', uWin: 'float', uWinWarm: 'float', uGrid: 'float', uDyn: 'float',
   uDynVM: 'float', uWet: 'float', uRimCol: 'color', uEnvK: 'float', uAirK: 'float', uZFill: 'float', uZRim: 'float', uWind: 'float', uReflOn: 'float', uRain: 'float',
-  uOccB: 'vec4', uTexOn: 'float', uSnowCov: 'float', uUpCol: 'color' })) NQN[k] = uniform(NQU[k].value, t).setGroup(renderGroup).onRenderUpdate(() => NQU[k].value);
+  uOccB: 'vec4', uPaper: 'float', uTexOn: 'float', uSnowCov: 'float', uUpCol: 'color' })) NQN[k] = uniform(NQU[k].value, t).setGroup(renderGroup).onRenderUpdate(() => NQU[k].value);
 // shared by every draw: uploaded once per render pass, not once per object (the per-object path cost ~25 uniforms x every draw)
 NQN.uTexM = uniformArray(NQU.uTexM.value, 'vec4').setGroup(renderGroup); NQN.uTexS = uniformArray(NQU.uTexS.value, 'vec2').setGroup(renderGroup);
 // textures: one node each, pointed at whatever NQU holds (gpuSyncTextures, every frame)
@@ -720,9 +726,9 @@ const nqBrick = Fn(([fc]) => {
 const nqTri = (L, W, N, sc) => {
   const w = pow(abs(N), vec3(4)).toVar(); w.divAssign(w.x.add(w.y).add(w.z));
   const ux = W.zy.mul(sc), uy = W.xz.mul(sc), uz = W.xy.mul(sc);
-  const a = vec3(0).toVar(), ro = vec2(0).toVar(), nx = vec3(0).toVar(), ny = vec3(0).toVar(), nz = vec3(0).toVar();
+  const a = vec3(0).toVar(), ro = vec3(0).toVar(), nx = vec3(0).toVar(), ny = vec3(0).toVar(), nz = vec3(0).toVar();
   for (const [wk, u, n] of [[w.x, ux, nx], [w.y, uy, ny], [w.z, uz, nz]]) If(wk.greaterThan(0.02), () => {
-    a.addAssign(TEXN.texA.sample(u).depth(L).rgb.mul(wk)); ro.addAssign(TEXN.texR.sample(u).depth(L).rg.mul(wk)); n.assign(TEXN.texN.sample(u).depth(L).rgb.mul(2).sub(1));
+    a.addAssign(TEXN.texA.sample(u).depth(L).rgb.mul(wk)); ro.addAssign(TEXN.texR.sample(u).depth(L).rgb.mul(wk)); n.assign(TEXN.texN.sample(u).depth(L).rgb.mul(2).sub(1));
   });
   a.divAssign(max(w.x.mul(stepT(0.02, w.x)).add(w.y.mul(stepT(0.02, w.y))).add(w.z.mul(stepT(0.02, w.z))), 1e-3));
   nx.assign(vec3(nx.xy.add(N.zy), abs(nx.z).mul(N.x))); ny.assign(vec3(ny.xy.add(N.xz), abs(ny.z).mul(N.y))); nz.assign(vec3(nz.xy.add(N.xy), abs(nz.z).mul(N.z)));
@@ -1091,7 +1097,8 @@ function nqSurface(material, builder) {
     const line = max(l2.x, l2.y).mul(clampT(float(0.02).div(max(fw.x, fw.y)), 0, 1).mul(0.65).add(0.35));
     const grit = vn(W.xz.mul(18)).toVar(), erosion = vn(W.xz.mul(2.6)).toVar();
     const pool = vn(W.xz.mul(0.34)).mul(0.67).add(erosion.mul(0.26)).add(grit.mul(0.07));
-    const pud = smoothstep(0.43, 0.61, pool.add(nqOcc.oneMinus().mul(0.11))).toVar();
+    // Wide depressions collect water first. Dry plazas keep their mineral tone.
+    const pud = smoothstep(.48, .63, pool.add(nqOcc.oneMinus().mul(.12)).add(line.mul(.065))).mul(wet1).toVar();
     const tileV = h21(floor(q)).mul(0.57).add(0.88);
     const radius = length(W.xz).toVar();
     const ring = smoothstep(0.04, 0.095, abs(abs(radius.sub(16)).sub(0.18))).oneMinus();
@@ -1110,10 +1117,10 @@ function nqSurface(material, builder) {
     // puddles mirror the street through the reflection pass (wetRefl), so the analytic lights keep a soft lobe here: at mirror
     // roughness every point light also printed a pin-sharp hot spot on the ground that the lens streaked, a second, floating lamp
     rough.assign(mix(0.62, mix(0.62, 0.32, wet1), pud)); envK.assign(NQN.uEnvK.mul(pud.mul(0.6).mul(wetK).add(1)));
-    wetRefl.assign(mix(0.085, 0.94, pud).mul(wet1));   // the whole wet surface mirrors a little, puddles fully
+    wetRefl.assign(mix(0.025, 0.94, pud).mul(wet1));   // the whole wet surface mirrors a little, puddles fully
     nqTL.assign(5); nqTS.assign(pud.mul(-0.7).add(1).mul(0.75));
   }).ElseIf(M(2.5, 3.5), () => {      // asphalt
-    const pud = pud2(0.12, 0.8, [0.5, 0.7]).toVar();   // gutters stay wet
+    const pud = pud2(0.12, 0.8, [0.5, 0.7]).mul(wet1).toVar();   // gutters stay wet
     const lane = stepT(abs(W.x), 0.12).mul(stepT(0.5, fract(W.z.div(6)))).mul(stepT(abs(W.x), 6));
     const lane2 = stepT(abs(W.z), 0.12).mul(stepT(0.5, fract(W.x.div(6)))).mul(stepT(abs(W.z), 6));
     emis.addAssign(vec3(1.0, 0.75, 0.3).mul(lane.add(lane2)).mul(NQN.uGrid).mul(0.55).mul(stepT(40.5, max(abs(W.x), abs(W.z)))));
@@ -1202,7 +1209,7 @@ function nqSurface(material, builder) {
     nqTL.assign(7); nqTS.assign(water.mul(-.48).add(.76));
   }).ElseIf(M(15.5, 16.5), () => {    // cast concrete: aggregate, pits, wet tops
     const ag = vn(W.xz.mul(1.7).add(W.y.mul(1.3))).mul(0.25).add(vn(W.xz.mul(9).add(W.y.mul(7))).mul(0.12));
-    const pit = smoothstep(0.78, 0.9, vn(W.xz.mul(31).add(W.y.mul(29)))), top = stepT(0.5, N0.y);
+    const pit = smoothstep(0.78, 0.9, vn(W.xz.mul(31).add(W.y.mul(29)))).mul(stepT(159,W.z).oneMinus()), top = stepT(0.5, N0.y);
     base.mulAssign(ag.add(0.78).mul(pit.mul(-0.35).add(1)).mul(streak.mul(0.2).mul(top.oneMinus()).oneMinus()).mul(mix(1, 0.7, wetK.mul(top))));
     bumpH.assign(pit.mul(-0.004).add(ag.mul(0.004))); rough.assign(mix(0.92, 0.4, wetK.mul(top).mul(0.8))); rimK.assign(0.3);
     nqTL.assign(7); nqTS.assign(0.85);
@@ -1323,8 +1330,9 @@ function nqSurface(material, builder) {
     // the masked leaves a soft jade bounce, retaining shadows in the texture.
     const veins = smoothstep(.006,.19,base.g).mul(.76).add(.24);
     const jade = mix(vec3(.026,.105,.081),vec3(.15,.32,.092),clump);
-    base.addAssign(jade.mul(veins).mul(leaf));
-    emis.assign(jade.mul(veins).mul(leaf).mul(NQN.uNeon.mul(.16).add(.13)));
+    const density = smoothstep(.14,.83,clump.add(N0.y.mul(.12)));
+    base.addAssign(jade.mul(veins).mul(leaf).mul(density.mul(.7).add(.28)));
+    emis.assign(jade.mul(veins).mul(leaf).mul(density).mul(NQN.uNeon.mul(.16).add(.11)));
     const wetBark = wet1.mul(leaf.oneMinus());
     base.mulAssign(wetBark.mul(-0.25).add(1)); rough.assign(mix(mix(0.82, 0.55, wetBark), 0.92, leaf)); rimK.assign(mix(0.3, 0.55, leaf));
   }).ElseIf(M(26.5, 27.5), () => {    // Meshy stone lantern (nqm.x: its paper fire box): weathered granite, darker in the rain, the paper lit from inside
@@ -1414,6 +1422,11 @@ function nqSurface(material, builder) {
     // folded sprays. A full grazing rim would light entire back faces.
     if (D.NQ_CARDS) {
       const foliage = mat.greaterThan(35.5);
+      // Vary canopy density in world space, keeping leaf clusters stable in motion.
+      const crown = vn(W.xz.mul(.73).add(W.y.mul(.58))).mul(.65).add(vn(W.xz.mul(2.4).add(W.y.mul(1.55))).mul(.35));
+      const sunlit = smoothstep(.21,.84,crown.add(N0.y.mul(.09)));
+      base.mulAssign(mix(vec3(.59,.53,.62),vec3(1.16,1.10,1.03),sunlit));
+      emis.mulAssign(sunlit.mul(.61).add(.39));
       rimK.assign(select(foliage, float(.035), float(1)));
       rough.assign(select(foliage, float(.94), float(.72)));
     } else rimK.assign(1);
@@ -1430,6 +1443,13 @@ function nqSurface(material, builder) {
   if (vm) {
     // Satin grain on the first-person composites. Local coordinates keep the finish fixed during movement.
     const p = attribute('position', 'vec3');
+    // A narrow worn edge on the rounded unit boxes in the first-person batch.
+    If(M(-.1,.1).or(M(3.5,4.5)), () => {
+      const a = abs(p), second = max(min(a.x,a.y),min(max(a.x,a.y),a.z));
+      const polish = smoothstep(.445,.486,second).mul(.72);
+      rough.assign(mix(rough,.23,polish));
+      base.addAssign(vec3(.075,.068,.055).mul(polish));
+    });
     // Fade the two thread directions as either falls below the pixel grid.
     // This keeps thin plates from sparkling during camera motion.
     const grain = vec2(p.y.add(p.x),p.y.sub(p.z)).mul(155);
@@ -1439,6 +1459,63 @@ function nqSurface(material, builder) {
     base.mulAssign(weave.mul(0.13).add(1));
     rough.assign(clampT(rough.add(weave.mul(0.09)).add(0.08), 0.28, 0.89));
     bumpH.addAssign(weave.mul(0.00012));
+  }
+  // Material detail shared by all Looks. Only merged geometry needs these rules.
+  if (facadeOn) {
+    const garden = W.z.greaterThan(159).and(W.z.lessThan(315)).and(abs(W.x).lessThan(64));
+    const surfaces = NQN.uTexOn.greaterThan(1.5);
+    If(M(.24,.26), () => {
+      const fibres = vn(fcW.mul(vec2(31,78))).mul(.12).add(.94);
+      const sunward = smoothstep(0,1,abs(N0.x)).mul(.55).add(.77);
+      emis.addAssign(base.mul(NQN.uPaper).mul(sunward).mul(fibres));
+    });
+    If(M(12.5,13.5), () => {
+      const board = abs(N0.y).greaterThan(.8);
+      If(surfaces, () => { nqTL.assign(select(board,float(9),float(8))); nqTS.assign(.8); });
+      If(garden, () => {
+        const grain = vn(vec2(fcW.x.mul(24), W.y.mul(.65)));
+        const foot = smoothstep(.02,.52,W.y).oneMinus().mul(grain);
+        base.mulAssign(foot.mul(-.4).add(1));
+        // Vertical runoff just under exposed ties and screen sills.
+        const yBand = min(abs(W.y.sub(1.51)),abs(W.y.sub(4.13)));
+        const rain = smoothstep(.02,.23,yBand).oneMinus().mul(grain).mul(nqIn.oneMinus());
+        base.mulAssign(rain.mul(-.26).add(1));
+        // Bronze collars on the four hearth posts. Track runoff only below them.
+        const post = max(abs(abs(W.x).sub(3.75)),abs(abs(W.z.sub(219)).sub(2.27)));
+        const runoff = smoothstep(.12,.14,post).oneMinus().mul(smoothstep(3.52,3.88,W.y)).mul(stepT(W.y,3.88)).mul(grain);
+        base.assign(mix(base,vec3(.052,.116,.089),runoff.mul(.66)));
+        const sheen = smoothstep(.8,1,abs(N0.y)).mul(smoothstep(.01,.08,abs(W.y.sub(1.16))).oneMinus());
+        rough.assign(mix(rough,.39,sheen.mul(.8)));
+      });
+    });
+    If(garden, () => {
+      If(M(19.5,20.5), () => {
+        const drip = vn(vec2(fcW.x.mul(6.7),W.y.mul(.41))).mul(.69).add(vn(fcW.mul(vec2(32,1.6))).mul(.31));
+        const roof = select(W.y.lessThan(3),float(2.09),float(5.8));
+        const stain = smoothstep(.39,.83,drip).mul(smoothstep(.05,1.56,roof.sub(W.y)).oneMinus());
+        base.mulAssign(stain.mul(-.38).add(1));
+        If(surfaces, () => { nqTL.assign(10); nqTS.assign(.84); });
+      }).ElseIf(M(27.5,28.5).and(surfaces), () => { nqTL.assign(11); nqTS.assign(.44); })
+      .ElseIf(M(16.5,17.5).and(surfaces), () => {
+        nqTL.assign(select(C.g.greaterThan(C.r),float(14),float(13))); nqTS.assign(.73);
+      }).ElseIf(M(15.5,16.5), () => {
+        const path = mat.greaterThan(16.1);
+        If(surfaces, () => { nqTL.assign(select(path,float(12),float(15))); nqTS.assign(.82); });
+        If(path, () => {
+          const worn = smoothstep(.19,.96,abs(W.x.sub(sin(W.z.mul(.29)).mul(.21)))).oneMinus();
+          base.mulAssign(worn.mul(-.24).add(1));
+          // Broad mineral variation, independent of the repeating scanned slate.
+          const vein = vn(W.xz.mul(vec2(1.6,3.8)).add(vn(W.xz.mul(3)).mul(.75)));
+          base.mulAssign(mix(vec3(.64,.69,.77),vec3(1.19,1.13,1.02),vein));
+          bumpH.assign(vein.mul(.0015));
+        }).Else(() => {
+          const shade = clampT(nqOcc.oneMinus().add(N0.z.mul(-.32)).add(.32),0,1);
+          const moss = smoothstep(.4,.78,vn(W.xz.mul(2.9).add(W.y.mul(4))).add(shade.mul(.2)))
+            .mul(smoothstep(.03,.68,W.y).oneMinus()).mul(shade);
+          base.assign(mix(base,vec3(.061,.086,.033),moss.mul(.86)));
+        });
+      });
+    });
   }
   // petals and leaves on whatever ground lies under the trees (lawns, moss, paths, tiles, road), never on water
   if (city) If(W.y.lessThan(0.4).and(M(22.5, 23.5).not()).and(M(4.5, 5.5).not()), () => { litter(select(M(16.5, 17.5), float(0.06), float(0))); });
@@ -1455,6 +1532,16 @@ function nqSurface(material, builder) {
       base.mulAssign(mix(1, tr.ro.x, nqTS.mul(0.8)));                              // baked cavity occlusion
       rough.assign(clampT(mix(rough, rough.mul(tr.ro.y).div(max(mean.a, 0.05)), nqTS.mul(0.7)), 0.03, 1));
       texN.assign(tr.n); texK.assign(nqTS.mul(sc.y));
+      if (facadeOn) If(nqTL.equal(12), () => {
+        // The slate displacement is in ORM.b. A slower field breaks tile repetition.
+        const basin = vn(W.xz.mul(.83).add(vn(W.xz.mul(2.6)).mul(.59))).mul(.55)
+          .add(tr.ro.b.mul(.36)).add(nqOcc.mul(.09));
+        const water = smoothstep(.45,.535,basin).oneMinus().mul(wet1).mul(smoothstep(.8,.98,N0.y));
+        wetRefl.assign(water.mul(.91));
+        rough.assign(mix(max(.59,rough),.36,water));
+        base.mulAssign(water.mul(-.45).add(1)); texK.mulAssign(water.mul(-.93).add(1));
+        bumpH.mulAssign(water.oneMinus());
+      });
     });
     // floors never go glossier than this: at mirror roughness every lamp and shop light printed a pin-sharp hot spot on the
     // wet ground that the lens then streaked, so the street read as a second row of lights; a soft sheen is all they leave now
@@ -3497,7 +3584,7 @@ function propManor(g, x, z, solid) {
       };
       const paper = tone(shoji, (.79 + R() * .21) * (alongX ? 1 : .8));
       P(0, 1.37, D, .42, .058, tone(wood, .83));
-      P(0, 2.545, D, 1.93, .016, paper, alongX ? .30 : .49, 0);
+      P(0, 2.545, D, 1.93, .016, paper, alongX ? .30 : .49, 0.25);
       for (const s of [-1, 1]) P(s * (D / 2 - .022), 2.355, .044, 2.39, .068, dark);
       for (const y of [1.58, 3.52]) P(0, y, D - .08, .06, .062, dark);
       for (const a of [-D/6, D/6]) P(a, 2.545, .018, 1.88, .038, wood);
@@ -3511,7 +3598,7 @@ function propManor(g, x, z, solid) {
     for (let i = 0; i <= n; i++) { const o = -len / 2 + step * i; if (door && Math.abs(o) < 1) continue; RB(alongX ? cx + o : cx, 2.86, alongX ? cz : cz + o, 0.22, 3.4, 0.22, dark); }   // hashira
     const W = (y, sy, so, c, e = 0, mat = 13) => B(cx, y, cz, alongX ? len + 0.2 : so, sy, alongX ? so : len + 0.2, c, e, mat);
     W(3.65, 0.2, 0.3, dark);                                                                   // nageshi
-    W(4.02, 0.52, 0.04, tone(shoji, 0.7), 0.23, 0);                                             // ranma paper
+    W(4.02, 0.52, 0.04, tone(shoji, 0.7), 0.23, 0.25);                                             // ranma paper
     for (let a = -len / 2 + 0.1; a < len / 2; a += 0.2) B(alongX ? cx + a : cx, 4.02, alongX ? cz : cz + a, alongX ? 0.05 : 0.1, 0.52, alongX ? 0.1 : 0.05, dark, 0, 13);
     W(4.4, 0.24, 0.28, dark);                                                                  // head beam
     W(5.15, 1.3, 0.2, PLASTER, 0, 20);                                                         // kokabe
@@ -5958,7 +6045,7 @@ function pawnBench(L,K){
    ============================================================ */
 const THEMES = {
   noir: {
-    name: 'Rain Noir',
+    name: 'Rain Noir', paper: 0.026,
     fog: [0.045, 0.05, 0.062], fogDen: 0.011,
     zen: [0.008, 0.009, 0.013], mid: [0.03, 0.034, 0.044], glow: [0.14, 0.1, 0.06], cloud: [0.06, 0.062, 0.072], stars: 0.2, disc: [0.25, 0.28, 0.32], discDir: [-0.55, 0.42, -0.72],
     ambLo: [0.02, 0.021, 0.026], ambHi: [0.05, 0.056, 0.072], sun: [0.05, 0.06, 0.08], sunDir: [-0.35, 0.75, 0.25], rim: [0.12, 0.13, 0.16],
@@ -5968,7 +6055,7 @@ const THEMES = {
     rain: 0.7, rainCol: [0.5, 0.55, 0.65], lamp: [2.0, 1.2, 0.5], fountain: [0.21, 0.5, 0.6], shop: 0.45,
   },
   neon: {
-    name: 'Full Neon',
+    name: 'Full Neon', paper: 0.048,
     aurora: 1,
     fog: [0.078, 0.042, 0.108], fogDen: 0.0085,
     zen: [0.012, 0.008, 0.03], mid: [0.09, 0.025, 0.12], glow: [0.35, 0.08, 0.25], cloud: [0.16, 0.05, 0.2], stars: 1, disc: [0.75, 0.9, 1.0], discDir: [-0.55, 0.42, -0.72],
@@ -5979,7 +6066,7 @@ const THEMES = {
     rain: 0.55, rainCol: [0.45, 0.55, 0.9], lamp: [0.92, 1.15, 1.48], fountain: [0.1, 0.64, 0.81], shop: 0.65,
   },
   smog: {
-    name: 'Brutalist Smog',
+    name: 'Brutalist Smog', paper: 0.037,
     fog: [0.125, 0.14, 0.127], fogDen: 0.016,
     zen: [0.08, 0.09, 0.085], mid: [0.13, 0.14, 0.125], glow: [0.05, 0.05, 0.03], cloud: [0.17, 0.18, 0.165], stars: 0, disc: [0, 0, 0], discDir: [-0.55, 0.42, -0.72],
     ambLo: [0.05, 0.057, 0.058], ambHi: [0.12, 0.14, 0.144], sun: [0.16, 0.14, 0.103], sunDir: [-0.35, 0.75, 0.25], rim: [0.08, 0.09, 0.08],
@@ -5989,7 +6076,7 @@ const THEMES = {
     rain: 0.25, rainCol: [0.5, 0.52, 0.5], lamp: [1.45, 1.12, 0.7], fountain: [0.3, 0.45, 0.45], shop: 0.3,
   },
   amber: {
-    name: 'Amber Haze',
+    name: 'Amber Haze', paper: 0.067,
     fog: [0.266, 0.103, 0.045], fogDen: 0.012,
     zen: [0.08, 0.035, 0.012], mid: [0.24, 0.09, 0.025], glow: [0.4, 0.15, 0.03], cloud: [0.34, 0.14, 0.04], stars: 0, disc: [1.2, 0.7, 0.3], discDir: [0.5, 0.12, -0.85],
     ambLo: [0.052, 0.04, 0.042], ambHi: [0.135, 0.096, 0.077], sun: [0.4, 0.18, 0.05], sunDir: [0.5, 0.25, -0.83], rim: [0.3, 0.14, 0.04],
@@ -5999,7 +6086,7 @@ const THEMES = {
     rain: 0.12, rainCol: [0.7, 0.45, 0.2], lamp: [1.6, 0.9, 0.4], fountain: [0.6, 0.45, 0.25], shop: 0.35,
   },
   dawn: {
-    name: 'Cold Dawn',
+    name: 'Cold Dawn', paper: 0.094,
     fog: [0.34, 0.392, 0.48], fogDen: 0.005,
     zen: [0.22, 0.3, 0.42], mid: [0.42, 0.46, 0.53], glow: [0.32, 0.155, 0.13], cloud: [0.58, 0.6, 0.65], stars: 0, disc: [1.0, 0.85, 0.75], discDir: [0.6, 0.16, -0.78],
     ambLo: [0.093, 0.1, 0.124], ambHi: [0.28, 0.32, 0.415], sun: [0.66, 0.47, 0.336], sunDir: [0.55, 0.45, -0.7], rim: [0.1, 0.1, 0.12],
@@ -6009,7 +6096,7 @@ const THEMES = {
     rain: 0.25, rainCol: [0.6, 0.62, 0.68], lamp: [0.22, 0.16, 0.12], fountain: [0.15, 0.3, 0.4], shop: 0.12,
   },
   blackout: {
-    name: 'Blackout',
+    name: 'Blackout', paper: 0.008,
     fog: [0.016, 0.021, 0.034], fogDen: 0.012,
     zen: [0.004, 0.005, 0.01], mid: [0.012, 0.014, 0.024], glow: [0.08, 0.012, 0.01], cloud: [0.02, 0.022, 0.035], stars: 1.3, disc: [0.9, 0.95, 1.05], discDir: [-0.55, 0.42, -0.72],
     ambLo: [0.016, 0.02, 0.032], ambHi: [0.042, 0.055, 0.086], sun: [0.11, 0.135, 0.205], sunDir: [-0.45, 0.6, -0.6], rim: [0.08, 0.1, 0.18],
@@ -6022,7 +6109,7 @@ const THEMES = {
 // Photorealism (PHOTOREALISM.md): one locked lighting setup, late afternoon after a shower. `pr` switches on the Look's
 // own material variant, post grade and baked data (src/photoreal.js); no other Look sets it, so none of them changes.
 THEMES.photo = {
-  name: 'Photorealism', pr: 1,
+  name: 'Photorealism', paper: 0.19, pr: 1,
   fog: [0.5, 0.53, 0.56], fogDen: 0.0032,
   zen: [0.17, 0.3, 0.56], mid: [0.6, 0.66, 0.74], glow: [0.05, 0.045, 0.04], cloud: [0.9, 0.84, 0.76], stars: 0, disc: [9, 7.2, 5], discDir: [0.83, 0.342, -0.441],
   ambLo: [0.2, 0.17, 0.14], ambHi: [0.42, 0.52, 0.7], sun: [3.3, 2.5, 1.65], sunDir: [0.83, 0.342, -0.441], rim: [0, 0, 0],
@@ -6039,6 +6126,7 @@ function applyThemeUniforms() {
   const T = THEME;
   NQU.uFogCol.value.setRGB(T.fog[0], T.fog[1], T.fog[2]); NQU.uFogDen.value = T.fogDen;
   NQU.uUpCol.value.setRGB(T.glow[0], T.glow[1], T.glow[2]);   // the street's glow on the lower floors of every tower (gpu.js facades)
+  NQU.uPaper.value = T.paper;
   NQU.uNeon.value = T.neon; NQU.uWin.value = T.win; NQU.uWinWarm.value = T.winWarm; NQU.uGrid.value = T.grid; NQU.uWet.value = T.wet;
   NQU.uDyn.value = T.dyn; NQU.uDynVM.value = 0.5 + 0.5 * Math.max(T.neon, 0.2);
   NQU.uRimCol.value.setRGB(T.rim[0], T.rim[1], T.rim[2]);
@@ -18365,6 +18453,8 @@ function onThemeChanged() { ENV_DIRTY = true; SIGNS_DIRTY = true; }
 /* ---------------- instanced draw batches (world + viewmodel) ---------------- */
 const BATCHES = [new Map(), new Map()];
 function batchFor(geo, vm) {
+  if (vm && geo === MESH.box) geo = MESH.vmBox;
+  if (vm && geo === MESH.metal) geo = MESH.vmMetal;
   const map = BATCHES[vm ? 1 : 0];
   let b = map.get(geo);
   if (!b) { b = { geo, vm, cap: 0, im: null, n: 0 }; map.set(geo, b); }
@@ -18589,7 +18679,7 @@ function updateLights3(cam) {
     else if (d < 55 * 55) { l.fd = l.fw > 0 ? d * STAT_STICK : d; l.ftick = R3.tick; _stat.push(l); }
   }
   _lampsNear.sort(byLD);   // by the d² just measured
-  const sunCadence = SETTINGS.quality >= 3 ? 1 : PERF.pressure > 0.55 ? 3 : 2;
+  const sunCadence = SETTINGS.quality >= 3 ? 1 : PERF.pressure > 0.55 || ZOMBIES.length >= 24 ? 3 : 2;
   if (SHADOW_CACHE.sunX !== ox || SHADOW_CACHE.sunZ !== oz || R3.tick - SHADOW_CACHE.frame >= sunCadence) {
     sun.shadow.needsUpdate = true; SHADOW_CACHE.sunX = ox; SHADOW_CACHE.sunZ = oz; SHADOW_CACHE.frame = R3.tick;
   }
@@ -19466,8 +19556,12 @@ function renderReflection(r) {
   const dx = cm[12] - pm[12], dy = cm[13] - pm[13], dz = cm[14] - pm[14];
   const movedFar = dx * dx + dy * dy + dz * dz > 16;
   const turnedFar = Math.abs(cm[0] - pm[0]) + Math.abs(cm[2] - pm[2]) + Math.abs(cm[8] - pm[8]) + Math.abs(cm[10] - pm[10]) > 0.7;
-  const cadence = SETTINGS.quality >= 3 ? 1 : SETTINGS.quality === 1 ? 4 : PERF.pressure > 0.55 ? 3 : 2;
-  const stale = R3.tick - REFL_CACHE.frame >= cadence;
+  const cadence = SETTINGS.quality >= 3 ? 1 : SETTINGS.quality === 1 ? 4 : PERF.pressure > 0.55 || ZOMBIES.length >= 24 ? 3 : 2;
+  // On High, offset regular mirror refreshes from the sun pass. If the
+  // schedules collide, defer once. Camera jumps and invalidations still win.
+  const age = R3.tick - REFL_CACHE.frame;
+  const overlap = SETTINGS.quality === 2 && SHADOW_CACHE.frame === R3.tick;
+  const stale = age >= cadence && (!overlap || age > cadence);
   const mode = SETTINGS.quality;
   const refresh = R3.warming || !REFL_CACHE.valid || REFL_CACHE.quality !== mode || movedFar || turnedFar || stale;
   if (!refresh) { NQU.uReflOn.value = 1;
@@ -19534,20 +19628,34 @@ const BACKEND_NAME = () => NQ_BACKEND === 'webgpu' ? 'WebGPU' : 'WebGL2 (compati
 const ULTRA = { state: 'none' };
 function loadUltraTextures() {
   if (ULTRA.state !== 'none') return; ULTRA.state = 'loading';
-  const load = (n) => new Promise((ok, rej) => { const im = new Image(); im.onload = () => ok(im); im.onerror = rej; im.src = 'textures/' + n + '.jpg?v=' + TEX_VER; });
-  Promise.all(['albedo', 'normal', 'orm'].map(load)).then((ims) => {
-    const arr = ims.map((im) => {
-      const w = im.width, H = im.height, h = H / TEX_LAYERS.length;
-      const cv = document.createElement('canvas'); cv.width = w; cv.height = H; const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0);
-      const src = cx.getImageData(0, 0, w, H).data, d = new Uint8Array(src.length), row = w * 4;
-      for (let L = 0; L < TEX_LAYERS.length; L++) for (let y = 0; y < h; y++) d.set(src.subarray((L * h + y) * row, (L * h + y + 1) * row), (L * h + (h - 1 - y)) * row);   // GL rows run bottom-up
-      const t = new THREE.DataArrayTexture(d, w, h, TEX_LAYERS.length);
+  const load = file => new Promise((ok, rej) => {
+    const im = new Image(); im.onload = () => ok(im); im.onerror = rej;
+    im.src = 'textures/' + file + '?v=' + TEX_VER;
+  });
+  const names = ['albedo', 'normal', 'orm'];
+  const garden = Promise.all(names.map(n => load('garden-' + n + '.webp'))).catch(() => null);
+  Promise.all([Promise.all(names.map(n => load(n + '.jpg'))), garden]).then(([ims, extra]) => {
+    const depth = extra ? TEX_LAYERS.length : 8;
+    const arr = ims.map((im, index) => {
+      // The startup quality determines the resident texture budget for this session.
+      const scale = SETTINGS.quality === 1 ? .5 : 1;
+      const w = im.width * scale, h = im.height / 8 * scale, row = w * 4;
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+      const cx = cv.getContext('2d', { willReadFrequently: true });
+      const d = new Uint8Array(depth * h * row);
+      // Decode one layer at a time to avoid a 16k canvas or a second full CPU copy.
+      for (let L = 0; L < depth; L++) {
+        cx.drawImage(L < 8 ? im : extra[index], 0, (L % 8) * h / scale, w / scale, h / scale, 0, 0, w, h);
+        const src = cx.getImageData(0, 0, w, h).data;
+        for (let y = 0; y < h; y++) d.set(src.subarray(y * row, (y + 1) * row), (L * h + h - 1 - y) * row);
+      }
+      const t = new THREE.DataArrayTexture(d, w, h, depth);
       t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
       t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(8, renderer.getMaxAnisotropy()); t.needsUpdate = true;
       return { t, d, w, h };
     });
     const [A, N, O] = arr;
-    for (let L = 0; L < TEX_LAYERS.length; L++) {   // per-layer means: the photo adds detail around the city's own colours
+    for (let L = 0; L < depth; L++) {   // per-layer means: the photo adds detail around the city's own colours
       let r = 0, g = 0, b = 0, ro = 0, c = 0, co = 0;
       for (let y = 0; y < A.h; y += 8) for (let x = 0; x < A.w; x += 8) { const i = ((L * A.h + y) * A.w + x) * 4; r += (A.d[i] / 255) ** 2.2; g += (A.d[i + 1] / 255) ** 2.2; b += (A.d[i + 2] / 255) ** 2.2; c++; }
       for (let y = 0; y < O.h; y += 8) for (let x = 0; x < O.w; x += 8) { ro += O.d[((L * O.h + y) * O.w + x) * 4 + 1] / 255; co++; }
@@ -19555,19 +19663,23 @@ function loadUltraTextures() {
     }
     for (const t of [A.t, N.t, O.t]) renderer.initTexture(t);   // upload + mipmaps now, outside any frame (no mid-frame stall or half-bound state)
     NQU.uTexA.value = A.t; NQU.uTexN.value = N.t; NQU.uTexR.value = O.t;
-    ULTRA.state = 'ready'; NQU.uTexOn.value = 1;
+    ULTRA.state = 'ready'; NQU.uTexOn.value = depth / 8;
   }).catch((e) => { ULTRA.state = 'failed'; console.warn('surface textures failed to load', e); });
 }
 function applyQuality3(q) {
   if (!R3.prime) loadUltraTextures();
-  NQU.uTexOn.value = NQU.uTexA.value ? 1 : 0;
+  NQU.uTexOn.value = NQU.uTexA.value ? NQU.uTexA.value.image.depth / 8 : 0;
   // Ultra shadows: the moon/sun map at 4x the texels over a wider box; lamp shadows at 2x, all six lamps casting
   const U = q >= 3, sm = U ? 4096 : q === 1 ? 1024 : 2048, box = U ? 80 : q === 1 ? 36 : 52;
   // The renderer resizes its targets from mapSize on the next shadow update.
   sun.shadow.mapSize.set(sm, sm); sun.shadow.needsUpdate = true;
   Object.assign(sun.shadow.camera, { left: -box, right: box, top: box, bottom: -box }); sun.shadow.camera.updateProjectionMatrix();
   sun.castShadow = true;
-  const count = U ? N_SPOTS : q === 1 ? 1 : N_SHADOW_SPOTS;
+  selectSpotLights(q);
+}
+function selectSpotLights(q) {
+  const U = q >= 3;
+  const count = THEME.pr ? 0 : U ? N_SPOTS : q === 1 ? 1 : N_SHADOW_SPOTS;
   const ms = U ? 2048 : q === 1 ? 512 : 1024;
   SPOTS.forEach((sp, i) => {
     const active = i < count ? sp.caster : sp.fill;
@@ -19897,9 +20009,9 @@ function prApply() {
   for (const m of NQ_MATS) { if (on) m.defines.NQ_PR = 1; else delete m.defines.NQ_PR; m.needsUpdate = true; }
   if (!on) { for (const m of PR.meshes) m.material = MAT.static; PRU.on.value = PR.k = 0; }
   else if (PR.state === 'ready' && PR.layout && PR.manifest?.layout === PR.layout.hash) prUseCharts();
-  // the lamps are off in this Look (r3.js updateLights3): without their four shadow maps the variant's shaders stay
-  // under the 16-texture limit with the lightmap and probes added. Leaving the Look puts the flags back as they were.
-  for (const sp of SPOTS) { if (on) { sp.prCast = sp.s.castShadow; sp.s.castShadow = false; } else if (sp.prCast !== undefined) sp.s.castShadow = sp.prCast; }
+  // Reuse the quality system's stable light identities. Mutating castShadow on
+  // a cached light can leave a disposed Three.js shadow node on reentry.
+  selectSpotLights(SETTINGS.quality);
 }
 function prUseCharts() {
   if (!PR.mat) { PR.mat = nqMaterial('static'); PR.mat.defines.NQ_PR = 1; PR.mat.defines.NQ_LM = 1; }
@@ -19961,6 +20073,18 @@ function prExportList() {
   if (!prLayout()) return null;
   const S = PR_SECTION, R = 50, out = [];
   for (const m of WORLD_MESHES) {
+    // Meshy batches each contain one indexed mesh. Export nearby instances only,
+    // in world space, without modifying their shared runtime buffers.
+    if (m.isBatchedMesh && m.name.startsWith('meshy-')) {
+      for (let i = 0; i < m.instanceCount; i++) {
+        const transform = new THREE.Matrix4();
+        m.getMatrixAt(i, transform); transform.premultiply(m.matrixWorld);
+        const c = new THREE.Vector3().setFromMatrixPosition(transform);
+        if (c.x < S.x0-8 || c.x > S.x1+8 || c.z < S.z0-8 || c.z > S.z1+8) continue;
+        out.push({m,transform,role:m.material.defines.NQ_TREE ? 'foliage' : 'stone'});
+      }
+      continue;
+    }
     if (!m.isMesh || m.isBatchedMesh || m.isInstancedMesh || m.isSkinnedMesh || !m.geometry.index || !m.geometry.attributes.position) continue;
     const bs = m.geometry.boundingSphere; if (!bs) continue;
     const c = bs.center.clone().applyMatrix4(m.matrixWorld);
@@ -19972,10 +20096,10 @@ function prExportList() {
   return out.map(o => o.m.name + ':' + o.role);
 }
 function prExportMesh(i) {
-  const { m, role } = PR._exp[i], g = m.geometry, b64 = a => { const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let s = ''; for (let k = 0; k < u.length; k += 32768) s += String.fromCharCode.apply(null, u.subarray(k, k + 32768)); return btoa(s); };
-  const pos = g.attributes.position.array.slice(), nor = g.attributes.normal ? g.attributes.normal.array.slice() : null, e = m.matrixWorld.elements;
+  const { m, role, transform } = PR._exp[i], g = transform ? m.geometry.clone().applyMatrix4(transform) : m.geometry, b64 = a => { const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let s = ''; for (let k = 0; k < u.length; k += 32768) s += String.fromCharCode.apply(null, u.subarray(k, k + 32768)); return btoa(s); };
+  const pos = g.attributes.position.array.slice(), nor = g.attributes.normal ? g.attributes.normal.array.slice() : null, e = (transform ? new THREE.Matrix4() : m.matrixWorld).elements;
   for (let k = 0; k < pos.length; k += 3) { const x = pos[k], y = pos[k + 1], z = pos[k + 2]; pos[k] = e[0] * x + e[4] * y + e[8] * z + e[12]; pos[k + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; pos[k + 2] = e[2] * x + e[6] * y + e[10] * z + e[14]; }
-  const col = g.attributes.color && g.attributes.color.itemSize === 3 && g.attributes.color.array instanceof Float32Array ? g.attributes.color.array : null;
+  const col = !transform && g.attributes.color && g.attributes.color.itemSize === 3 && g.attributes.color.array instanceof Float32Array ? g.attributes.color.array : null;
   return { name: m.name, role, count: g.attributes.position.count, position: b64(pos), normal: nor && b64(nor), color: col && b64(col),
     emit: g.attributes.nqm ? b64(g.attributes.nqm.array) : null, uv1: g.attributes.uv1 ? b64(g.attributes.uv1.array) : null, index: b64(new Uint32Array(g.index.array)) };
 }
