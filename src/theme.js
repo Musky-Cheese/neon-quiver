@@ -99,3 +99,43 @@ function applyThemeUniforms() {
   NQU.uZFill.value = T.zFill ?? clamp(0.14 - amb * 0.5, 0.03, 0.14);
   NQU.uZRim.value = T.zRim ?? (0.12 + 0.3 * T.neon) * (1 - clamp(amb * 2, 0, 0.8));
 }
+
+// Scene-referred light, scattering, metering and output transforms. The baked
+// daylight sun and albedos are unchanged. Meter targets are linear luminance.
+Object.assign(THEMES.photo,{
+  middle:.121,interior:1.69,shaft:[.163,.12,.071],mist:.042,horizon:1.35,
+  expo:.626,thr:1.28,bloom:.105,sat:1.032,airK:.166,grade:[1.018,1.005,.991]
+});
+Object.assign(THEMES.neon,{
+  middle:.052,interior:1.07,shaft:[.028,.045,.127],mist:.116,horizon:.91,
+  fog:[.069,.031,.106],ambLo:[.029,.019,.049],neon:.894,sign:.924,shop:.729,wet:1,
+  lamp:[.87,1.2,1.77],bloom:.407,thr:.766,expo:1.015,sat:1.08,halation:.59,streak:.158,
+  lift:[.0015,.003,.007],grade:[1.016,1.019,1.04],airK:.83
+});
+Object.assign(THEMES.noir,{
+  middle:.039,interior:1.116,shaft:[.024,.039,.061],mist:.172,horizon:1.28,
+  fog:[.037,.055,.075],ambHi:[.042,.059,.079],lamp:[2.32,1.253,.464],rain:.925,airK:1.12,
+  neon:.265,sign:.476,expo:1.156,sat:.8,grade:[1.008,1.012,1.037],lift:[.001,.003,.006],
+  bloom:.364,halation:.75,thr:.807,streak:.104
+});
+Object.assign(THEMES.blackout,{
+  middle:.016,interior:.945,shaft:[.014,.022,.045],mist:.13,horizon:.48,
+  fog:[.011,.019,.038],ambLo:[.006,.009,.017],ambHi:[.021,.034,.061],
+  sun:[.083,.106,.178],lamp:[2.27,.146,.072],shop:.13,expo:1.08,sat:.926,
+  bloom:.343,thr:.961,streak:.053,halation:.44,lift:[.0005,.001,.0025],zFill:.137,zRim:.265
+});
+Object.assign(THEMES.dawn,{
+  middle:.105,interior:1.32,shaft:[.11,.12,.14],mist:.15,horizon:1.76,
+  fog:[.327,.397,.497],glow:[.496,.226,.148],sun:[.8,.563,.374],expo:.879,
+  sat:.86,grade:[.985,1.008,1.035],bloom:.214,halation:.36,streak:.032
+});
+Object.assign(THEMES.amber,{
+  middle:.063,interior:1.23,shaft:[.152,.075,.03],mist:.139,horizon:1.43,
+  sun:[.632,.286,.078],fog:[.266,.113,.046],expo:1.02,sat:.913,
+  grade:[1.027,.988,.956],lift:[.004,.003,.004],bloom:.315,halation:.72,streak:.089
+});
+Object.assign(THEMES.smog,{
+  middle:.065,interior:1.2,shaft:[.063,.064,.045],mist:.266,horizon:.58,
+  fog:[.143,.153,.119],fogDen:.018,ambHi:[.105,.126,.132],sun:[.221,.182,.115],
+  expo:.969,sat:.574,grade:[1.017,1.02,.965],lift:[.002,.003,.003],bloom:.217,halation:.42,streak:.045
+});

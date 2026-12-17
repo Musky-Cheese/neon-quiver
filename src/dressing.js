@@ -224,3 +224,21 @@ function streamDressing(x,z) {
   }
   R3.dressing={triangles:60000-left,draws:8-draws};
 }
+
+// Keep the full index buffer resident. Move sub-pixel frontage hardware
+// to its tail so distant street blocks draw only foundations and silhouettes.
+function prepareStreetRange(mesh) {
+  const g=mesh.geometry,I=g.index.array,P=g.attributes.position.array,A=g.attributes.nqm.array;
+  const next=new I.constructor(I.length);
+  let n=0,end=I.length;
+  for(let i=0;i<I.length;i+=3) {
+    const a=I[i]*3,b=I[i+1]*3,c=I[i+2]*3;
+    const span=Math.max(Math.abs(P[a]-P[b]),Math.abs(P[a+1]-P[b+1]),Math.abs(P[a+2]-P[b+2]),
+      Math.abs(P[a]-P[c]),Math.abs(P[a+1]-P[c+1]),Math.abs(P[a+2]-P[c+2]));
+    const small=span<1.64&&P[a+1]<32&&A[I[i]*2]<.8;
+    const dst=small?(end-=3):n;
+    if(!small)n+=3;
+    next[dst]=I[i];next[dst+1]=I[i+1];next[dst+2]=I[i+2];
+  }
+  I.set(next);mesh.userData.coarseCount=n;
+}

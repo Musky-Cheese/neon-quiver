@@ -8,6 +8,7 @@
 // page with ?farchunk=168 (the far skyline in coarser chunks).
 // Each page holds the whole game, about 2 GB of RAM: keep a run to six pages on a 32 GB machine, or the late ones page.
 // env: ROUNDS (40), FRAMES per turn (12), WARM (8), SCENES (near,deep), Q (2), H (1080)
+// <look>-pond, <look>-hall: opening combat volleys with 36 or 12 actors, using the cinema cameras.
 // near: the 36-actor block of test/rebirth-perf.cjs, 16-23 m in front of the plaza camera.
 // deep: the same 36 in six rows from 8 m to 53 m, so distance-based work has something to act on.
 // fight: the near block under fire, as the combat and combustion cases of test/rebirth-perf.cjs do it: an arrow of the
@@ -27,6 +28,7 @@ const med = a => { const b = [...a].sort((x, y) => x - y); return b.length ? (b[
 const mean = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0;
 const r3 = v => +v.toFixed(3);
 
+const cinema=SCENES.some(s=>/-(pond|hall)$/.test(s));
 async function open(b, spec) {
   const [name, rest] = spec.split('='), [rootArg, ...flags] = rest.split(/:(?![\\/])/), root = path.resolve(rootArg);
   const height = +(process.env.H || 1080), p = await b.newPage({ viewport: { width: Math.round(height * 16 / 9), height } });
@@ -38,11 +40,11 @@ async function open(b, spec) {
     // cross-origin isolation: performance.now() then resolves 5 microseconds instead of 100
     return r.fulfill({ path: fn, headers: { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' } });
   });
-  await p.addInitScript(({ q, flags }) => {
+  await p.addInitScript(({ q, flags, cinema }) => {
     window.__NQ_CAPTURE = window.__NQ_CAPTURE_DPR = 1; window.__AB = Object.fromEntries(flags.map(f => f.split('~')).map(([k, v]) => [k, v === undefined ? true : +v]));
-    localStorage.nq_settings = JSON.stringify({ v: 2, quality: q, res: 100 });
+    localStorage.nq_settings = JSON.stringify({ v: 2, quality: q, res: 100, look: cinema ? "photo" : undefined });
     let s = 155; Math.random = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296; window.__seed = v => { s = v; };
-  }, { q: +(process.env.Q || 2), flags });
+  }, { q: +(process.env.Q || 2), flags, cinema });
   const far = flags.find(f => f.startsWith('farchunk~'));
   await p.goto('http://localhost/index.html?prof=1&gpu=' + api + (far ? '&farchunk=' + far.split('~')[1] : ''));
   await p.waitForFunction(() => window.NQ_READY || document.querySelector('#sysErr:not([hidden]),#nogl:not([hidden])'), null, { timeout: 480000 });
@@ -57,6 +59,16 @@ async function open(b, spec) {
     // this runs, and when it lands it clears the flag: so the flag is set again before every frame, or the two readers race
     // (the loser sees no pass names, and a page that loses often reads its GPU passes wrong for the whole run).
     performance.now = () => clock; N.renderOnce = () => { clock += 1000 / 60; P.busy = true; frame(); };
+    window.__prepareCinema = async key => {
+      if (N.EYE) N.EYE.live = true;
+      N.SETTINGS.look=key; N.setTheme(key); N.renderOnce();
+      const start=real();
+      while ((key==='photo'&&N.PR.state!=='ready')||(N.REFLECT&&!N.REFLECT.ready)) {
+        if(real()-start>60000)throw Error('Lighting timeout '+key);
+        await new Promise(r=>setTimeout(r,20));
+      }
+      N.PR.k=1;
+    };
     while (N.R3.tick % 720) N.renderOnce();   // shadow, mirror and sky-cube refreshes run on frame-count cadences: every page starts on the same phase
     const ts = !!(R.backend.trackTimestamp && R.hasFeature('timestamp-query')), TQ = N.THREE.TimestampQuery;   // WebGPU timestamp queries, or the WebGL2 timer query extension
     const sync = () => R.backend.device ? R.backend.device.queue.onSubmittedWorkDone() : Promise.resolve(R.backend.gl.finish());
@@ -77,15 +89,22 @@ async function open(b, spec) {
     const home = { x: 0, z: 30, y: 0, yaw: 0, pitch: 0, roll: 0, vmIn: 1, vx: 0, vy: 0, vz: 0, grounded: true };
     window.__turn = async (scene, warm, frames) => {
       for (const k in window.__AB) if (k in N.R3) N.R3[k] = window.__AB[k];   // mirrorRigs~25
-      __seed(155); N.clear(); Object.assign(N.GAME, { toSpawn: 0, intermission: true, interT: 1e6, time: 7 });
+      const hall=scene.endsWith('-hall'), pond=scene.endsWith('-pond'), garden=hall||pond;
+      if(garden)N.bow('ready',0,0);
+      const pose=hall?{...home,z:213.92,y:1.16,yaw:Math.PI,pitch:-.14}:pond?{...home,x:-11,z:201,pitch:-.12}:home;
+      __seed(garden?352:155); N.clear(); Object.assign(N.GAME, { toSpawn: 0, intermission: true, interT: 1e6, time: 7 });
       Object.assign(N.WX, { state: 'rain', forced: 'rain', precip: .6, snow: 0, wet: 1, cover: 0, flash: 0 });
-      N.pose(home); N.run(10); N.pose(home);
-      if (!window.__AB.empty) for (let i = 0; i < 36; i++) { const [x, z] = SPOT[scene](i); N.spawnZombie(i % 4 ? 'walker' : 'runner', x, z, 5); }
+      N.pose(pose); N.run(10); N.pose(pose);
+      if (!window.__AB.empty) for (let i = 0; i < (hall?12:36); i++) {
+        const [x,z]=hall?[-4.5+i%4*3,217.5+Math.floor(i/4)*1.9]:pond?[-11+(i%9-4)*1.62,178+Math.floor(i/9)*2.21]:SPOT[scene](i);
+        N.spawnZombie(i % 4 ? 'walker' : 'runner', x, z, 5);
+      }
       const out = { step: [], render: [], draws: [], tris: [], gpu: [] };
       tally = {}; sprites = 0;
       for (let i = 0; i < warm + frames; i++) {
         if (i === warm) { tally = {}; sprites = 0; }
-        N.PLAYER.hp = N.PLAYER.maxHp; N.PLAYER.dead = false; N.pose({ x: 0, z: 30, yaw: .118 * Math.sin(i / 39) });
+        N.PLAYER.hp = N.PLAYER.maxHp; N.PLAYER.dead = false; N.pose(garden?{...pose,yaw:pose.yaw+.18*Math.sin(i/39)}:{ x: 0, z: 30, yaw: .118 * Math.sin(i / 39) });
+        if(garden&&i%24===0){const type=[2,3,4,6][(i/24)%4];N.PLAYER.ammo[type]=9;N.fire(type)}
         if (scene === 'fight') {
           if (i % 12 === 0) { const type = [2, 3, 4, 6, 7, 8][(i / 12) % 6]; N.PLAYER.ammo[type] = 9; N.fire(type); }
           if (i % 24 === 12) N.explode(((i / 24 | 0) - 2) * 2, 1, 19 + i % 7, 6);
@@ -111,6 +130,10 @@ async function open(b, spec) {
     const pages = []; for (const s of specs) { pages.push(await open(b, s)); console.log('ready', s, JSON.stringify(pages.at(-1).info)); }
     const report = { api, browser: b.version(), rounds: ROUNDS, framesPerTurn: FRAMES, warmFrames: WARM, builds: Object.fromEntries(pages.map(x => [x.name, x.info])), scenes: {} };
     for (const scene of SCENES) {
+      if(/-(pond|hall)$/.test(scene))for(const x of pages){
+        await x.p.bringToFront();
+        await x.p.evaluate(key=>__prepareCinema(key),scene.split('-')[0]);
+      }
       const raw = Object.fromEntries(pages.map(x => [x.name, []]));
       for (const x of pages) await x.p.evaluate(([s, w, f]) => __turn(s, w, f), [scene, 20, 0]);   // settle caches and JIT before the first measured turn
       for (let r = 0; r < ROUNDS; r++) for (let k = 0; k < pages.length; k++) {

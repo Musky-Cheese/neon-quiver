@@ -1,6 +1,6 @@
-# Neon Quiver • Photorealism Look: plan
+# Neon Quiver • Photorealism overhaul
 
-**Phases 3 and 4 cover all seven Looks.** The implementation notes at the end supersede the original single-Look proposal. The early measurements remain as historical records.
+**Phases 3 through 5 cover all seven Looks.** The implementation notes at the end supersede the original single-Look proposal. The early measurements remain as historical records.
 
 Original scope: a seventh Look, key `photo`, name "Photorealism". Full treatment for one section: the Sakura Gardens grove from the torii to the manor gate, the walled manor court, and the manor interior (x −36…36, z 160…228). The six existing Looks, the world and the mechanics do not change.
 
@@ -330,3 +330,49 @@ python build.py
 
 The shared cube camera now clears its reused depth buffer per face. Mirrored pavement uses the cached camera matrix like the pond, with soft clipping at the screen edges. A pooled instanced footprint darkens the ground beneath infected on every preset. High and Performance retain the original reflection resolutions.
 
+
+## Phase 5 • Light in air, eye adaptation and output
+
+WebGPU High and Ultra integrate directional light to the nearest opaque surface, capped at 42 m. The half-resolution pass takes nine or fifteen dithered comparisons against the current sun shadow map. Four depth-weighted taps reconstruct the light at full size. The bow and carried arrow composite afterward. Performance and WebGL2 use the cheaper height layer, directional haze and analytical point-light scattering. Shadowed sun shafts need WebGPU High or Ultra. Thin transparent surfaces cannot mask the shafts reliably.
+
+A separate 12 × 8 target measures weighted log luminance before bloom, every twelfth frame with one asynchronous read at a time. This avoids reading the full frame and excludes first-person gear. Lightning pauses the reading. Gains range from 0.78 to 1.32 around a per-Look target. A smooth transition across each indoor boundary adds an independent adjustment. The time constants are 0.34 seconds to darken and 0.67 seconds to brighten. Captures fix the meter at unity by default. Set `NQ.EYE.live = true` in a test to include the normal meter.
+
+The display transform combines the existing ACES approximation with a soft shadow toe and a hue-preserving highlight shoulder. One post graph per quality level handles all Looks. The color controls in `src/theme.js` set the final exposure, shaft tint, mist, bloom and practical lighting.
+
+| Look | Direction |
+|---|---|
+| Photorealism | Daylight bake, low bloom, natural materials and stronger adaptation behind the shoji |
+| Full Neon | Saturated tubes, cool lamps, colored spill and reflected shop fronts |
+| Rain Noir | Rain in local light, cool air and warm pools beneath street lamps |
+| Blackout | Sparse practical light, restrained night shadows and a rim on infected |
+| Cold Dawn | Blue ground mist and a warm horizon |
+| Amber Haze | Gold direct light and layered haze with controlled glare |
+| Brutalist Smog | Muted mineral palette, low industrial haze and strong high-rise silhouettes |
+
+### Combat and streaming
+
+The cube pass now restores each instance batch's exact visibility. The previous restore removed zero-area stand-ins for breakable parts during warm-up. A jaw coming loose during combat then forced two expensive render-graph builds. Distant streets use a second draw range in the same index buffer, with a 9 m margin around the 92 m Performance or 141 m High threshold. Vehicle instances beyond 165 m are omitted in both modes. Ultra keeps full ranges. The live mirror skips the enclosed hall while preserving the views through the entrance.
+
+### Local checks
+
+Use Playwright with locally installed Chrome, and sharp for probe or comparison generation. Run commands from the game root. The baseline is a clean export of 16828ec. Set `ORIGINAL` to that export to measure or photograph the reference using the same tests, then clear it before running the current game. Match the output names ref, ref-pacing and ref-cost to final, final-pacing and final-cost. Use ref-gl and final-gl for WebGL2 stills.
+
+~~~powershell
+$env:LOOK='photo'
+$env:H=1080
+$env:Q=2
+node test/rebirth.cjs build/final webgpu test test/cinema-views.cjs
+node test/rebirth.cjs build/final-gl webgl test test/cinema-views.cjs
+node test/rebirth.cjs build/switch webgpu test test/cinema-check.cjs
+node test/rebirth.cjs build/gear webgpu test test/cinema-detail.cjs
+node test/rebirth.cjs build/final-pacing webgpu test test/cinema-combat.cjs
+$env:PROFILE=1
+node test/rebirth.cjs build/final-cost webgpu test test/cinema-combat.cjs
+Remove-Item Env:PROFILE
+node tools/photoreal/compare.cjs build/comparison
+$env:SCENES='photo-pond,photo-hall,neon-pond,neon-hall,noir-pond,noir-hall,blackout-pond,blackout-hall,dawn-pond,dawn-hall,amber-pond,amber-hall,smog-pond,smog-hall'
+$env:ROUNDS=4
+$env:FRAMES=30
+$env:WARM=12
+node test/horde-ab.cjs build/final-ab.json webgpu base=../baseline final=.
+~~~

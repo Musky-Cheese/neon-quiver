@@ -553,6 +553,7 @@ function addWorldChunks(geo, castShadow, receiveShadow, name) {
   for (const k of Object.keys(geo.attributes)) geo.deleteAttribute(k);
   for (let i = 0; i < chunks.length; i++) {
     const mesh = new THREE.Mesh(chunks[i], MAT.static);
+    if(name==='near')prepareStreetRange(mesh);
     // Opaque skyline last, after nearby geometry has populated the depth buffer.
     if (name === 'far') mesh.renderOrder = 1;
     mesh.name = name + '-' + i; mesh.castShadow = castShadow; mesh.receiveShadow = receiveShadow;
@@ -751,6 +752,7 @@ async function loadMeshyCars() {
     batch.setColorAt(id, c.setRGB(s.paint[0], s.paint[1], s.paint[2]));
   }
   batch.computeBoundingSphere();
+  batch.userData.wrecks=list;
   batch.name = 'meshy-cars'; batch.castShadow = true; batch.receiveShadow = true; batch.userData.streamRadius = 1e5; batch.matrixAutoUpdate = false;
   scene.add(batch); WORLD_MESHES.push(batch);
   updateWorldStreaming([PLAYER.x, PLAYER.y, PLAYER.z], true); REFL_CACHE.valid = false;
@@ -890,6 +892,20 @@ function updateWorldStreaming(cam, force = false) {
   WORLD_STREAM.quality = SETTINGS.quality; updateSceneryLODs(x,z);
   WORLD_STREAM.x = x; WORLD_STREAM.z = z; let active = 0;
   for (const m of WORLD_MESHES) {
+    if(m.userData.wrecks){
+      const list=m.userData.wrecks;
+      for(let j=0;j<list.length;j++){
+        const v=list[j];
+        m.setVisibleAt(j,SETTINGS.quality>=3||(v.x-x)**2+(v.z-z)**2<165*165);
+      }
+    }
+    if(m.userData.coarseCount!==undefined){
+      const b=m.geometry.boundingBox;
+      const d2=Math.max(0,b.min.x-x,x-b.max.x)**2+Math.max(0,b.min.z-z,z-b.max.z)**2;
+      const cut=SETTINGS.quality===1?92:141;
+      m.userData.coarse=SETTINGS.quality<3&&d2>(cut+(m.userData.coarse?-9:9))**2;
+      m.geometry.setDrawRange(0,m.userData.coarse?m.userData.coarseCount:m.geometry.index.count);
+    }
     const s = m.geometry.boundingSphere; if (!s) { m.visible = true; active++; continue; } const r = m.userData.streamRadius;
     const d2 = (s.center.x - x) ** 2 + (s.center.z - z) ** 2;
     m.visible = d2 <= (r + s.radius) ** 2;
@@ -1080,7 +1096,12 @@ function envHide(on) {
   else { partPoints.visible = ENV.vis; rainLines.visible = true; snowPts.visible = true; NQU.uReflOn.value = ENV.refl; }
   if(footShade)footShade.visible=!on&&footShade.count>0;
   for (const z of ZRIG.live) if (z.rig) z.rig.mesh.visible = !on;
-  for (const m of BATCHES[0].values()) if (m.im) m.im.visible = on ? false : m.n > 0;
+  // Restore the exact state, including zero-area stand-ins for the jaw and
+  // armour. Dropping these here forced a full graph build on the first hit.
+  for (const b of BATCHES[0].values()) if (b.im) {
+    if (on) { b.envVisible=b.im.visible; b.im.visible=false; }
+    else b.im.visible=b.envVisible;
+  }
 }
 function envFace(face) {   // one cube face, as CubeCamera.update renders it, through the shared face camera
   // no env map in its own capture: envK 0 drops the env term exactly as a null scene.environment would, without the rebuild
@@ -1459,7 +1480,10 @@ function renderGPU(T, W, H, time) {
   const nf = renderer._nodes.nodeFrame; nf.update(); renderer.info.frame = nf.frameId;   // one node frame per game frame: every pass redraws
   const U = GRADE_U;
   U.uTime.value = time; U.uDmg.value = PLAYER.dmgFlash; U.uLow.value = GAME.state === 'playing' || GAME.state === 'over' ? clamp(1 - PLAYER.hp / PLAYER.maxHp / 0.35, 0, 1) : 0;
-  U.uExpo.value = T.expo * (1 + WX.flash * 0.9); U.uSat.value = T.sat; U.uGrade.value.set(...T.grade); U.uLift.value.set(...T.lift); U.uAberr.value = BOW.state === 'drawing' ? BOW.draw * 0.002 : 0; U.uFocus.value = GAME.state === 'playing' && BOW.state === 'drawing' ? easeOut(BOW.draw) : 0; U.uRes.value.set(W, H); U.uSharp.value = 0.45;
+  U.uVig.value=T.pr?.942:.835;
+  U.uExpo.value = T.expo * updateEye(T) * (1 + WX.flash * .64);
+  if(GPOST.shaft && sun.shadow.map)GPOST.shaft.map.value=sun.shadow.map.depthTexture;
+  U.uSat.value = T.sat; U.uGrade.value.set(...T.grade); U.uLift.value.set(...T.lift); U.uAberr.value = BOW.state === 'drawing' ? BOW.draw * 0.002 : 0; U.uFocus.value = GAME.state === 'playing' && BOW.state === 'drawing' ? easeOut(BOW.draw) : 0; U.uRes.value.set(W, H); U.uSharp.value = 0.45;
   U.uStreak.value = T.streak; U.uStreakThr.value = T.streakThr;
   U.uHal.value = T.halation; U.uWhite.value = T.white;
   updateLens(T, time);
@@ -1473,7 +1497,7 @@ function renderGPU(T, W, H, time) {
     if (THEME.wet > 0.2 && (!closedHall||R3.warming||R3.primeBatches)) renderReflection(renderer); else { NQU.uReflOn.value = 0; TEXN.refl.value = GPU_BLACK; }
     GPU_PROF.tag = null; renderer.setRenderTarget(null);
     const f = T.fog; renderer.setClearColor(_clr.setRGB(f[0], f[1], f[2]), 0);   // alpha 0: the bow pass lays over the world by its alpha
-    if (R3.prime !== 'mirror') GPOST.pipe.render();
+    if (R3.prime !== 'mirror') { GPOST.pipe.render(); readMeter(); }
   } finally { scene.matrixWorldAutoUpdate = true; }
   if (PROF.ts) gpuProfPoll();
 }

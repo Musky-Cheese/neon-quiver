@@ -8,6 +8,7 @@ module.exports=async (p,save)=>{
   const result=await p.evaluate(async({look,scene,frames,profile})=>{
    const N=NQ,R=N.renderer,P=N.GPU_PROF,dev=R.backend.device,hall=scene==='hall',count=hall?12:36;
    if(profile&&(!dev||!R.backend.trackTimestamp))throw Error('Missing WebGPU timestamps');
+   if(N.EYE)N.EYE.live=true;
    const frame=()=>new Promise(r=>requestAnimationFrame(()=>r()));
    const setup=()=>{
     let seed=352;Math.random=()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;

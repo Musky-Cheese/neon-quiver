@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neon Quiver · Lighting comparison</title>
+<style>
+@font-face{font-family:Chakra;src:url(fonts/chakrapetch-bold.woff)}
+@font-face{font-family:Plex;src:url(fonts/ibmplexmono-medium.woff)}
+*{box-sizing:border-box}
+:root{color-scheme:dark;--line:#30383e;--pale:#afbdc7;--mint:#82f6cd;--panel:#14191e}
+body{background:#0b0e11;color:#f4f6fc;margin:0;font:15px Arial,sans-serif}
+main{width:min(97vw,1780px);margin:auto;padding:0 1vw}
+header,.row,nav,.line,summary{display:flex;align-items:center;gap:12px}
+header{height:68px;border-bottom:1px solid var(--line)}
+.logo{font:700 23px Chakra,sans-serif;letter-spacing:1.6px;white-space:nowrap}
+.logo span{color:var(--mint)}
+header .name{border-left:1px solid #44505a;color:var(--pale);padding:4px 15px}
+.mono,small,.tag,label{font:11px Plex,monospace;letter-spacing:1px;text-transform:uppercase;color:var(--pale)}
+.spacer{margin-left:auto}
+button,select{background:transparent;color:inherit;border:1px solid var(--line);border-radius:5px;padding:10px 13px;cursor:pointer;font:inherit}
+select{background:var(--panel);font-size:14px}
+button:hover,select:hover{background:#222c31}
+:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+nav{margin:16px 0;gap:7px}
+nav button{text-align:left;font-size:14px;flex:auto;font-weight:bold;white-space:nowrap}
+nav small{font-size:10px;margin-right:10px}
+button.active{background:var(--mint);border-color:var(--mint);color:#101b1b}
+.active small{color:#244e47}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(255px,20%);gap:20px}
+figure{margin:0;min-width:0}
+#view{position:relative;aspect-ratio:16/9;background:#06090b;overflow:hidden;touch-action:none;user-select:none;cursor:ew-resize;--x:50%;border-radius:6px}
+#view:fullscreen{width:100vw;height:100vh;display:flex;align-items:center;justify-content:center;background:black}
+img{display:block}
+#view img{width:100%;height:100%;position:absolute;inset:0;object-fit:contain;pointer-events:none}
+#before{clip-path:inset(0 calc(100% - var(--x)) 0 0)}
+#bar{position:absolute;left:var(--x);height:100%;width:2px;background:white;box-shadow:0 0 7px #0007;pointer-events:none;transform:translateX(-50%)}
+#bar b{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#fff;border-radius:50%;width:39px;height:39px;color:black;text-align:center;box-shadow:0 2px 14px #0005;font:700 21px/36px Arial}
+.tag{position:absolute;top:16px;padding:7px 10px;border-radius:3px;background:#090c11d9;color:white;font-size:11px}
+#old{left:16px}#new{right:16px;color:var(--mint)}
+#view[data-wait]::after{content:attr(data-wait);position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#0b1015df;color:white;padding:13px 19px}
+.controls{margin:13px 0}
+.controls button{padding:7px 11px}
+.controls .modes{display:flex;gap:5px}
+#wide{font-size:19px;line-height:18px}
+aside{display:flex;flex-direction:column;gap:14px}
+h1,h2,p{margin:0}
+h1{font:700 clamp(24px,2.15vw,40px)/1.06 Chakra;margin:5px 0 10px;letter-spacing:-.6px}
+h2{font:700 16px Chakra;letter-spacing:.2px}
+p{line-height:1.54;color:#b6c0c9;font-size:14px}
+.location{border-top:1px solid var(--line);padding-top:14px}
+#scene{width:100%;margin:8px 0 0}
+.stats{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px}
+.stats h2{margin-top:5px}
+table{width:100%;text-align:right;border-collapse:collapse;margin:13px 0;font:12px Plex,monospace}
+td,th{border-bottom:1px solid var(--line);padding:8px 0}
+td:first-child,th:first-child{text-align:left;font:13px Arial;color:#bac6d0}
+th{font:10px Plex;color:var(--pale);text-transform:uppercase}
+td:last-child,th:last-child{color:var(--mint)}
+.stats p,footer{font-size:12px;color:#95a6b1}
+footer{border-top:1px solid var(--line);padding:14px 0 24px;margin-top:12px;line-height:1.6}
+#strip{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:7px}
+#strip button{border:2px solid transparent;padding:0;overflow:hidden;position:relative}
+#strip img{width:100%;opacity:.67;aspect-ratio:16/9}#strip button:hover img,#strip button.active img{opacity:1}
+#strip button.active{border-color:var(--mint)}
+#strip span{position:absolute;bottom:0;left:0;color:white;display:block;font:10px Plex;background:#000a;padding:3px 5px}
+@media(max-width:1200px){nav small,.controls .mono{display:none}nav button{padding:10px 8px;text-align:center}.layout{gap:14px}.stats{padding:12px}aside{gap:10px}}
+@media(max-width:960px){header .name,.details{display:none}.layout{display:flex;flex-direction:column}nav,#strip{display:flex;overflow:auto;scrollbar-width:thin}#strip button{min-width:85px}aside{display:grid;grid-template-columns:1fr 1fr;gap:16px}.stats{grid-column:2;grid-row:1/3}.row{gap:5px}header{height:57px}.logo{font-size:18px}nav{margin:10px 0}main{padding:0 2vw}header svg{width:22px}.controls button{font-size:13px;padding:7px}.tag{top:6px;padding:5px;font-size:9px}#old{left:6px}#new{right:6px}}
+@media(max-width:620px){aside{display:flex}.stats{width:100%}.controls #wide{display:none}#bar b{width:30px;height:30px;line-height:28px}.controls{justify-content:space-between}.controls .spacer{margin:0}.logo{font-size:17px}}
+</style></head><body>
+<main>
+<header>
+<svg width="32" height="40" viewBox="0 0 32 40" fill="none" aria-hidden="true"><path d="M3 35 25 5M13 10l14-7-1 15M3 26v9l9-3" stroke="#82f6cd" stroke-width="3"/></svg>
+<div class="logo">NEON <span>QUIVER</span></div><div class="name">Lighting comparison</div>
+<div class="spacer mono details">1920 × 1080 &nbsp; / &nbsp; High</div>
+<select id="api" class="spacer" style="margin-left:auto" aria-label="Graphics backend"><option value="gpu">WebGPU</option><option value="gl">WebGL2</option></select>
+</header>
+<nav id="looks" aria-label="Lighting Looks"></nav>
+<div class="layout"><figure>
+<div id="view" tabindex="0" role="slider" aria-label="Before image coverage" aria-valuemin="0" aria-valuemax="100">
+<img id="after" alt="Updated game"><img id="before" alt="Original game"><div id="bar"><b>‹ ›</b></div>
+<span id="old" class="tag">Before</span><span id="new" class="tag">After</span>
+</div>
+<div class="row controls"><button id="prev" aria-label="Previous scene">←</button><button id="next" aria-label="Next scene">→</button><span class="mono" id="count"></span>
+<div class="spacer modes"><button data-split="100">Before</button><button data-split="50">Split</button><button data-split="0">After</button></div>
+<button id="wide" title="Fullscreen" aria-label="Fullscreen">⛶</button></div>
+<div id="strip" aria-label="Camera views"></div></figure>
+<aside><div><small id="kicker"></small><h1 id="title"></h1><p id="caption"></p></div>
+<div class="location"><label for="scene">Camera</label><select id="scene"></select></div>
+<section class="stats"><small>WebGPU · High</small><h2 id="fight"></h2>
+<table><thead><tr><th>Combat test</th><th>Before</th><th>After</th></tr></thead><tbody id="numbers"></tbody></table>
+<p>Separate combat run for this Look. Select a benchmark to see the other fight.</p>
+<select id="bench" aria-label="Combat benchmark" style="width:100%;margin-top:10px"><option value="pond">Pond · 36 infected</option><option value="hall">Hall · 12 infected</option></select>
+</section></aside></div>
+<footer>Drag the divider to compare the original build 16828ec with the finished lighting pass. Use 1–7 for Looks, ← → to change cameras and Space to toggle the full frame. When the divider has focus, the arrow keys adjust the split. Both games use the same poses, weather inputs and quality. Exposure metering is locked for stills. Particles may differ.</footer>
+</main><script src="data.js"></script>
+<script>
+const $=id=>document.getElementById(id),view=$('view'),lookKeys=Object.keys(data.looks),scenes=Object.keys(data.scenes);
+let look='photo',scene='pond',pct=50,generation=0;
+function button(text,action,root){
+ const b=document.createElement('button');b.textContent=text;b.onclick=action;$(root).append(b);return b;
+}
+lookKeys.forEach((k,i)=>{
+ const b=button(data.looks[k][0],()=>{look=k;show()},'looks'),n=document.createElement('small');n.textContent='0'+(i+1);b.prepend(n);
+});
+scenes.forEach((k,i)=>{
+ const n=String(i+1).padStart(2,'0'),name=data.scenes[k],b=button('',()=>choose(k),'strip');
+ b.title=name;b.setAttribute('aria-label',name);b.append(new Image(),document.createElement('span'));b.lastChild.textContent=n;
+ $('scene').add(new Option(n+'  /  '+name,k));
+});
+function split(x){
+ pct=Math.max(0,Math.min(x,100));view.style.setProperty('--x',pct+'%');view.setAttribute('aria-valuenow',Math.round(pct));
+ $('bar').hidden=!pct||pct===100;$('old').hidden=pct<15;$('new').hidden=pct>85;
+ for(const b of document.querySelectorAll('[data-split]'))b.classList.toggle('active',+b.dataset.split===(pct===100||pct===0?pct:50));
+}
+function metrics(){
+ const scene=$('bench').value,x=data.metrics[look+'-'+scene];$('fight').textContent=scene==='pond'?'Pond · 36 infected':'Hall · 12 infected';
+ $('numbers').replaceChildren();
+ ['Avg FPS','1% low','Peak ms','GPU ms','Draws','Tris (M)'].forEach((label,i)=>{
+  const row=$('numbers').insertRow();
+  for(const v of [label,x[0][i],x[1][i]])row.insertCell().textContent=v;
+ });
+}
+function choose(k){
+ scene=k;if(['hearth','hall','door'].includes(k))$('bench').value='hall';
+ else if(['path','pond','combat','gate','bow'].includes(k))$('bench').value='pond';show();
+}
+async function show(){
+ const base='frames/'+$('api').value+'/',file=look+'-'+scene+'.jpg',stamp=++generation;
+ $('scene').value=scene;$('title').textContent=data.looks[look][0];$('caption').textContent=data.looks[look][1];
+ $('kicker').textContent='Look 0'+(lookKeys.indexOf(look)+1)+' / 07';
+ $('count').textContent=String(scenes.indexOf(scene)+1).padStart(2,'0')+' / 13 · '+data.scenes[scene];
+ function mark(parent,i){Array.from($(parent).children).forEach((b,j)=>{b.classList.toggle('active',i===j);b.setAttribute('aria-pressed',i===j)})}
+ mark('looks',lookKeys.indexOf(look));mark('strip',scenes.indexOf(scene));metrics();
+ view.dataset.wait='Loading frames…';
+ const a=new Image(),b=new Image();a.src=base+'before/'+file;b.src=base+'after/'+file;
+ try{
+  await Promise.all([a.decode(),b.decode()]);if(stamp!==generation)return;
+  $('before').src=a.src;$('after').src=b.src;delete view.dataset.wait;
+  scenes.forEach((k,i)=>{const im=$('strip').children[i].firstChild,src='thumb/'+$('api').value+'/'+look+'-'+k+'.jpg';if(im.getAttribute('src')!==src)im.src=src});
+ }catch(e){if(stamp===generation)view.dataset.wait='Extract the comparison folder before opening.'}
+}
+function move(d){choose(scenes[(scenes.indexOf(scene)+d+scenes.length)%scenes.length])}
+function drag(e){const r=view.getBoundingClientRect();split((e.clientX-r.left)*100/r.width)}
+view.onpointerdown=e=>{view.setPointerCapture(e.pointerId);drag(e)};view.onpointermove=e=>{if(view.hasPointerCapture(e.pointerId))drag(e)};
+$('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);$('api').onchange=show;$('scene').onchange=e=>choose(e.target.value);$('bench').onchange=metrics;
+$('wide').onclick=()=>document.fullscreenElement?document.exitFullscreen():view.requestFullscreen();
+for(const b of document.querySelectorAll('[data-split]'))b.onclick=()=>split(+b.dataset.split);
+document.onkeydown=e=>{
+ if(e.target.tagName==='SELECT'||e.altKey||e.ctrlKey||e.metaKey)return;
+ if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+  const step=e.key==='ArrowRight'?1:-1;e.preventDefault();if(e.target===view)split(pct+step*3);else move(step);
+ }else if(e.key===' '&&e.target.tagName!=='BUTTON'){e.preventDefault();split(pct===0?100:0)}
+ else if(/^[1-7]$/.test(e.key)){look=lookKeys[+e.key-1];show()}
+ else if(e.target===view&&e.key==='Home')split(0);else if(e.target===view&&e.key==='End')split(100);
+};
+split(50);show();
+</script></body></html>

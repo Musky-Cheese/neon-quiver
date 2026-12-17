@@ -991,8 +991,12 @@ function nqFog(material, out) {
   // it with two height samples, fading for elevated cameras and nearby surfaces.
   if (material.nqKind !== 'vm') {
     const low = smoothstep(0, 8, max(W.y, cameraPosition.y)).oneMinus();
-    const haze = low.mul(smoothstep(3, 48, d)).mul(NQN.uRain.mul(0.15).add(0.065));
-    c.assign(mix(c, NQN.uFogCol.mul(1.56), haze));
+    const mist=SHAFT.mist;
+    const drift=sin(W.x.mul(.163).add(W.z.mul(.071)).add(NQN.uTime.mul(.17))).mul(.24).add(.82);
+    const haze=low.mul(smoothstep(2.6,42,d)).mul(mist.x).mul(mist.y).mul(drift);
+    const direction=normalize(W.sub(cameraPosition));
+    const forward=pow(max(0,dot(direction,SHAFT.direction)),6).mul(mist.z);
+    c.assign(mix(c,NQN.uFogCol.mul(1.39).add(SHAFT.colour.mul(forward)),haze));
   }
   // the low cloud: the tallest towers climb into it and fade into its glow, which is what gives them their height
   c.assign(mix(c, NQN.uFogCol.mul(1.3), smoothstep(120, 320, W.y).mul(0.6)));
@@ -1370,12 +1374,17 @@ function rainGPU(geo) {
   const y = gmod(P.z.sub(T.mul(a2.x.mul(8).add(24)).mul(U.uDens.mul(0.3).add(0.85))), float(36)).sub(6).add(cp.y);
   const patchD = sin(x.mul(0.09).add(T.mul(0.35))).mul(sin(z.mul(0.075).sub(T.mul(0.27)))).mul(0.5).add(0.5);
   const dens = clampT(U.uDens.mul(patchD.mul(0.6).add(0.7)), 0, 1), rnd = fract(a2.x.mul(7.31).add(P.x.mul(0.137)).add(P.y.mul(0.071)));
-  const K = stepT(rnd, dens).mul(fract(rnd.mul(13.7)).mul(0.8).add(0.45)).mul(indoorAt(x, z, y).oneMinus());
+  const cameraRange=length(vec3(x,y,z).sub(cp));
+  const fade=smoothstep(.55,2.64,cameraRange).mul(smoothstep(14,29,cameraRange).oneMinus());
+  const K=stepT(rnd,dens).mul(fract(rnd.mul(13.7)).mul(.93).add(.38)).mul(indoorAt(x,z,y).oneMinus()).mul(fade);
   const wind = U.uWind.mul(.27).add(sin(T.mul(1.3).add(P.y.mul(.21))).mul(.043));
   const len = fract(rnd.mul(5.3)).mul(.34).add(.13).mul(U.uDens.mul(.32).add(.84));
   const fall=cp.y.sub(y).mul(.23).sub(a2.y.mul(len));
   m.positionNode = vec3(x.add(fall.mul(wind)), y.add(a2.y.mul(len)), z.add(a2.y.mul(.027)));
-  m.fragmentNode = taaReactive(vec4(U.uRainCol.mul(U.uAlpha).mul(0.36).mul(varying(a2.y).mul(0.7).add(0.3)).mul(varying(K)), 0), 30);   // TAA: streaks too thin and fast for the history: fully reactive
+  const wetUV=vec2(x,z).sub(NQN.uOccB.xy).mul(NQN.uOccB.zw);
+  const spill=TEXN.litter.sample(wetUV).level(0);
+  const sparkle=vec3(.64,.31,.13).mul(spill.b).add(vec3(.07,.29,.54).mul(spill.a));
+  m.fragmentNode = taaReactive(vec4(varying(U.uRainCol.add(sparkle.mul(NQN.uNeon.add(.24))).mul(K)).mul(U.uAlpha).mul(.42).mul(varying(a2.y).mul(.72).add(.28)),0),30);   // TAA: streaks too thin and fast for the history: fully reactive
   m.uniforms = U; return m;
 }
 // snow: one soft flake per drop that swirls and rides the wind (instanced quads over the drops' first vertices)
@@ -1434,7 +1443,7 @@ function glassMaterialGPU() {
 
 /* ---------------- post: world (MSAA) -> GTAO (Ultra) -> bow -> bloom -> grade, one RenderPipeline ----------------
    The bow is its own pass over a transparent clear; its alpha lays it over the world (the sky writes alpha 1 there). */
-const GRADE_U = { uTime: uniform(0), uDmg: uniform(0), uLow: uniform(0), uExpo: uniform(1), uAberr: uniform(0), uSharp: uniform(0.3), uSat: uniform(1), uGrade: uniform(new THREE.Vector3(1, 1, 1)),
+const GRADE_U = { uVig:uniform(.835),uTime: uniform(0), uDmg: uniform(0), uLow: uniform(0), uExpo: uniform(1), uAberr: uniform(0), uSharp: uniform(0.3), uSat: uniform(1), uGrade: uniform(new THREE.Vector3(1, 1, 1)),
   uLift: uniform(new THREE.Vector3()), uRes: uniform(new THREE.Vector2(1, 1)), uFocus: uniform(0),
   uStreak: uniform(0), uStreakThr: uniform(1.8), uHal: uniform(0), uWhite: uniform(0) };   // the lens and film: anamorphic streaks, halation, highlights burning to white
 // weather on the lens (r3.js updateLens): beads of water, drops running down, a damp film, frost creeping in from the edges
@@ -1474,10 +1483,10 @@ const fxHeatUV = Fn(() => {
   });
   return coord;
 });
-// The post graph is built per quality, and separately for the Photorealism Look, whose grade is neutral.
-const postKey = q => THEME.pr ? 'pr' + q : q;
+// Only quality changes require a new post graph. Each Look drives the same grade uniforms.
+const postKey = q => q;
 function buildPostGPU(q) {
-  const PR = !!THEME.pr;
+  GPOST.shaft?.light.dispose(); GPOST.meter?.dispose();
   if (GPOST.pipe) { GPOST.pipe.dispose(); for (const k of ['world', 'vm', 'bloom', 'ao', 'pre', 'comb', 'taa', 'san']) if (GPOST[k]) GPOST[k].dispose(); if (GPOST.streak) for (const n of GPOST.streak) n.dispose(); }
   const useTAA = q >= 3 && !TAA_OFF && !GPOST.noTAA;   // (GPOST.noTAA + GPOST.key = -1 swaps at runtime, for A/B)
   const world = pass(scene, camera, { samples: useTAA || q === 1 ? 0 : 4 }), vmP = pass(scene, vmCamera, { samples: 4 });
@@ -1519,6 +1528,9 @@ function buildPostGPU(q) {
     taaN.reactiveNode = world.getTextureNode('reactive');
     col = taaN.getTextureNode().sample(fxHeatUV()).rgb;
   }
+  const shaft=q>=2 && NQ_BACKEND==='webgpu' ? buildShafts(world,q) : null;
+  if(shaft)col=col.add(shaft.composite);
+  const meter=makeMeter(world);
   const vm = vmP.getTextureNode('output');
   // Shoulder rolloff for the close-up composite. Retain the hue of the LEDs.
   const peak = max(vm.r,max(vm.g,vm.b));
@@ -1659,16 +1671,19 @@ function buildPostGPU(q) {
     }
     const lum = dot(c, vec3(0.3, 0.59, 0.11));
     c.assign(mix(c, vec3(lum).mul(vec3(1.1, 0.9, 0.9)), U.uLow.mul(0.55)));
-    // Split tone in scene space ahead of the shoulder. Keep the hottest signs neutral.
-    if (!PR) c.mulAssign(mix(vec3(0.85, 1.035, 1.09), vec3(1.06, 1.01, 0.94), smoothstep(0.025, 0.29, lum)));
-    c.assign(aces(c));
-    c.mulAssign(U.uGrade); const lm = dot(c, vec3(0.3, 0.59, 0.11)); c.assign(mix(vec3(lm), c, U.uSat)); c.addAssign(U.uLift.mul(c.oneMinus()));
-    c.assign(pow(clampT(c, 0, 1), vec3(1 / 2.2)));
-    if (!PR) {   // Photorealism (PR) keeps a neutral grade: no S-curve, no crushed shadows, a much lighter vignette
-    c.assign(mix(c, c.mul(c).mul(c.mul(-2).add(3)), 0.42));   // S-curve: deeper blacks, punchier neon
-    const l2 = dot(c, vec3(0.3, 0.59, 0.11)).toVar(); c.assign(max(mix(vec3(l2), c, 1.11), vec3(0))); c.mulAssign(smoothstep(0.12, 0, l2).mul(-0.35).add(1));   // richer colour, crushed shadows
-    }
-    const vig = smoothstep(0.85, 0.2, sqrt(r2).mul(1.25)); c.mulAssign(mix(PR ? 0.93 : 0.72, 1, vig));
+    // A soft toe keeps penumbrae legible. The luminance shoulder preserves
+    // saturated light sources, easing only their brightest cores toward white.
+    const high=max(c.r,max(c.g,c.b)).toVar();
+    const toe=c.mul(.92).add(sqrt(max(c,vec3(0))).mul(.019));
+    const hue=toe.div(max(.0001,high)).mul(aces(high));
+    c.assign(mix(aces(toe),hue,smoothstep(.21,2.6,high).mul(.42)));
+    c.mulAssign(U.uGrade);
+    const grey=dot(c,vec3(.25,.66,.09));
+    c.assign(mix(vec3(grey),c,U.uSat));
+    c.addAssign(U.uLift.mul(c.oneMinus()));
+    c.assign(pow(clampT(c,0,1),vec3(1/2.2)));
+    const vig=smoothstep(.21,.87,sqrt(r2).mul(1.21)).oneMinus();
+    c.mulAssign(mix(U.uVig,1,vig));
     const edge = smoothstep(0.25, 0.75, sqrt(r2).mul(1.4));
     c.assign(mix(c, vec3(0.75, 0.02, 0.08), edge.mul(clampT(U.uDmg, 0, 1)).mul(0.75)));
     c.assign(mix(c, vec3(0.5, 0, 0.05), edge.mul(U.uLow).mul(sin(U.uTime.mul(6)).mul(0.2).add(0.25))));
@@ -1680,7 +1695,7 @@ function buildPostGPU(q) {
   });
   const pipe = new THREE.RenderPipeline(renderer, grade());
   pipe.outputColorTransform = false;   // the grade does its own tone curve + gamma
-  Object.assign(GPOST, { pipe, world, vm: vmP, bloom: bl, ao: aoN, pre, comb, streak: [st1, st2, st3], key: postKey(q), taa: taaN, san });
+  Object.assign(GPOST, { pipe, world, meter, shaft, vm: vmP, bloom: bl, ao: aoN, pre, comb, streak: [st1, st2, st3], key: postKey(q), taa: taaN, san });
 }
 
 /* ---------------- GPU timing per pass (?prof=1): WebGPU timestamp queries, one per render call ----------------
