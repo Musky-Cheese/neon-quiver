@@ -17,6 +17,8 @@ const copy=(a,b)=>{const f=path.join(out,b);fs.mkdirSync(path.dirname(f),{recurs
 async function run(){
  copy(path.join(__dirname,'compare.html'),'index.html');
  for(const f of ['chakrapetch-bold.woff','ibmplexmono-medium.woff','OFL-ChakraPetch.txt','OFL-IBMPlexMono.txt'])copy('fonts/'+f,'fonts/'+f);
+ const report=fs.existsSync(path.join(out,'..','Performance.html'));
+ if(report)copy(path.join(out,'..','Performance.html'),'Performance.html');
  const metrics={};
  for(const build of ['ref','final']){
   const profile=json(build+'-cost/passes'),timing=json(build+'-pacing/pacing');
@@ -26,7 +28,7 @@ async function run(){
    (metrics[look+'-'+scene]??=[]).push([row.fps.toFixed(2),row.low.toFixed(2),row.worst.toFixed(1),pass.gpu.toFixed(2),Math.round(pass.calls),(pass.tris/1e6).toFixed(2)]);
   }
  }
- fs.writeFileSync(path.join(out,'data.js'),'const data='+JSON.stringify({looks,scenes,metrics})+';\n');
+ fs.writeFileSync(path.join(out,'data.js'),'const data='+JSON.stringify({looks,scenes,metrics,report})+';\n');
  for(const api of ['gpu','gl']){
   const suffix=api==='gl'?'-gl':'';
   fs.mkdirSync(path.join(out,'thumb',api),{recursive:true});

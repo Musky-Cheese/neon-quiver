@@ -1,6 +1,6 @@
 # Neon Quiver • Photorealism overhaul
 
-**Phases 3 through 5 cover all seven Looks.** The implementation notes at the end supersede the original single-Look proposal. The early measurements remain as historical records.
+**Phases 3 through 5 cover all seven Looks.** See [measured results and budget checks](docs/lighting-performance.md). The implementation notes at the end supersede the original single-Look proposal. The early measurements remain as historical records.
 
 Original scope: a seventh Look, key `photo`, name "Photorealism". Full treatment for one section: the Sakura Gardens grove from the torii to the manor gate, the walled manor court, and the manor interior (x −36…36, z 160…228). The six existing Looks, the world and the mechanics do not change.
 
@@ -376,3 +376,11 @@ $env:FRAMES=30
 $env:WARM=12
 node test/horde-ab.cjs build/final-ab.json webgpu base=../baseline final=.
 ~~~
+
+### Final texture and exposure checks
+
+The renderer builds some WebGPU programs during loading, before the image arrays arrive. A shared fallback bound albedo, normal and roughness to one clamped sampler in those programs. It stretched an edge texel down the plaza and approach road. Independent repeating, filtered stand-ins match the resident arrays. The irradiance and reflection fallbacks use linear filtering. The probe bake was regenerated after those changes.
+
+WebGPU meter rows start 256 bytes apart. The final row ends after 48 bytes, so deriving the row stride from the total buffer size included padding in the reading. The corrected path uses the native stride for each backend. The capture test verifies the return to exterior light, checks all 110 floor panel triangles and records the quarter-area shaft buffer on WebGPU. WebGL2 releases its cached MSAA read and draw targets before changing post graphs.
+
+Sakura integration checks exercise navigation, spawning, grapple movement, pond edges, ice and weather. Run `node test/rebirth.cjs build/checked webgpu test test/sakura-checks.cjs` with LOOK set to neon. World comparison excludes only the transient spatial query stamp `_wq`. It compares the full collider geometry, walk list, navigation blockers, pond boundaries and pickups.

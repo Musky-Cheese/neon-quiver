@@ -86,8 +86,9 @@ footer{border-top:1px solid var(--line);padding:14px 0 24px;margin-top:12px;line
 <div class="location"><label for="scene">Camera</label><select id="scene"></select></div>
 <section class="stats"><small>WebGPU · High</small><h2 id="fight"></h2>
 <table><thead><tr><th>Combat test</th><th>Before</th><th>After</th></tr></thead><tbody id="numbers"></tbody></table>
-<p>Separate combat run for this Look. Select a benchmark to see the other fight.</p>
+<p>Separate WebGPU timings for this Look. Select a fight to change the table.</p>
 <select id="bench" aria-label="Combat benchmark" style="width:100%;margin-top:10px"><option value="pond">Pond · 36 infected</option><option value="hall">Hall · 12 infected</option></select>
+<a id="report" hidden href="Performance.html" style="font-size:13px;display:none;color:var(--mint);margin-top:13px">Explore frame times ↗</a>
 </section></aside></div>
 <footer>Drag the divider to compare the original build 16828ec with the finished lighting pass. Use 1–7 for Looks, ← → to change cameras and Space to toggle the full frame. When the divider has focus, the arrow keys adjust the split. Both games use the same poses, weather inputs and quality. Exposure metering is locked for stills. Particles may differ.</footer>
 </main><script src="data.js"></script>
@@ -129,6 +130,10 @@ async function show(){
  $('count').textContent=String(scenes.indexOf(scene)+1).padStart(2,'0')+' / 13 · '+data.scenes[scene];
  function mark(parent,i){Array.from($(parent).children).forEach((b,j)=>{b.classList.toggle('active',i===j);b.setAttribute('aria-pressed',i===j)})}
  mark('looks',lookKeys.indexOf(look));mark('strip',scenes.indexOf(scene));metrics();
+ for(const el of [$('looks'),$('strip')]){
+  const item=el.querySelector('.active');
+  if(el.scrollWidth>el.clientWidth)el.scrollLeft+=item.getBoundingClientRect().left-el.getBoundingClientRect().left-(el.clientWidth-item.offsetWidth)/2;
+ }
  view.dataset.wait='Loading frames…';
  const a=new Image(),b=new Image();a.src=base+'before/'+file;b.src=base+'after/'+file;
  try{
@@ -151,5 +156,6 @@ document.onkeydown=e=>{
  else if(/^[1-7]$/.test(e.key)){look=lookKeys[+e.key-1];show()}
  else if(e.target===view&&e.key==='Home')split(0);else if(e.target===view&&e.key==='End')split(100);
 };
+if(data.report){$('report').hidden=false;$('report').style.display='block'}
 split(50);show();
 </script></body></html>

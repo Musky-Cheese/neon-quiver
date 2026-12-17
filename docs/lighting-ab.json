@@ -1,0 +1,2487 @@
+{
+ "api": "webgpu",
+ "browser": "159.0.8154.107",
+ "rounds": 4,
+ "framesPerTurn": 30,
+ "warmFrames": 12,
+ "builds": {
+  "base": {
+   "api": "webgpu",
+   "isolated": true,
+   "quality": 2,
+   "size": [
+    1920,
+    1080
+   ],
+   "timestamps": true,
+   "programs": 139
+  },
+  "final": {
+   "api": "webgpu",
+   "isolated": true,
+   "quality": 2,
+   "size": [
+    1920,
+    1080
+   ],
+   "timestamps": true,
+   "programs": 143
+  }
+ },
+ "scenes": {
+  "photo-pond": {
+   "base": {
+    "actors": 36,
+    "programs": [
+     141,
+     141
+    ],
+    "step": {
+     "median": 0.743,
+     "mean": 0.773,
+     "p95": 1.15,
+     "vsFirst": 1
+    },
+    "render": {
+     "median": 4.445,
+     "mean": 4.75,
+     "p95": 7.105,
+     "vsFirst": 1
+    },
+    "cpu": {
+     "median": 5.262,
+     "mean": 5.523,
+     "p95": 8.075,
+     "vsFirst": 1,
+     "rounds": [
+      5.597,
+      4.782,
+      5.608,
+      4.815
+     ]
+    },
+    "drawsPerFrameByPass": {
+     "world": {
+      "all": 210.867,
+      "infected": 36
+     },
+     "bow": {
+      "all": 9,
+      "infected": 0
+     },
+     "post": {
+      "all": 21,
+      "infected": 0
+     },
+     "shadows": {
+      "all": 28.367,
+      "infected": 12
+     },
+     "reflection": {
+      "all": 58.367,
+      "infected": 12
+     }
+    },
+    "particlesPerFrame": 414.392,
+    "draws": {
+     "median": 1027.5,
+     "mean": 1050.633
+    },
+    "tris": 5602816,
+    "gpu": {
+     "frameMedian": 9.896,
+     "frameMean": 10.546,
+     "passMean": {
+      "bloom": 0.117,
+      "bow": 0.244,
+      "grade": 0.096,
+      "post": 0.453,
+      "reflection": 1.245,
+      "shadows": 0.186,
+      "world": 8.206
+     },
+     "passMedianWhenRun": {
+      "bloom": 0.131,
+      "bow": 0.262,
+      "grade": 0.066,
+      "post": 0.459,
+      "reflection": 3.604,
+      "shadows": 0.59,
+      "world": 8.192
+     },
+     "vsFirst": 1,
+     "rounds": [
+      10.409,
+      10.457,
+      10.829,
+      10.488
+     ]
+    }
+   },
+   "final": {
+    "actors": 36,
+    "programs": [
+     146,
+     146
+    ],
+    "step": {
+     "median": 0.758,
+     "mean": 0.773,
+     "p95": 1.115,
+     "vsFirst": 0.987
+    },
+    "render": {
+     "median": 4.667,
+     "mean": 5.108,
+     "p95": 7.445,
+     "vsFirst": 1.078
+    },
+    "cpu": {
+     "median": 5.47,
+     "mean": 5.88,
+     "p95": 8.355,
+     "vsFirst": 1.067,
+     "rounds": [
+      6.032,
+      5.067,
+      5.675,
+      5.173
+     ]
+    },
+    "drawsPerFrameByPass": {
+     "world": {
+      "all": 212.867,
+      "infected": 36
+     },
+     "post": {
+      "all": 22.083,
+      "infected": 0
+     },
+     "bow": {
+      "all": 9,
+      "infected": 0
+     },
+     "shadows": {
+      "all": 28.367,
+      "infected": 12
+     },
+     "reflection": {
+      "all": 58.367,
+      "infected": 12
+     }
+    },
+    "particlesPerFrame": 418.067,
+    "draws": {
+     "median": 1025.5,
+     "mean": 1047.05
+    },
+    "tris": 4750071,
+    "gpu": {
+     "frameMedian": 10.355,
+     "frameMean": 10.892,
+     "passMean": {
+      "bloom": 0.113,
+      "bow": 0.27,
+      "grade": 0.108,
+      "post": 0.655,
+      "reflection": 1.105,
+      "shadows": 0.187,
+      "world": 8.455
+     },
+     "passMedianWhenRun": {
+      "bloom": 0.131,
+      "bow": 0.262,
+      "grade": 0.131,
+      "post": 0.655,
+      "reflection": 3.277,
+      "shadows": 0.59,
+      "world": 8.454
+     },
+     "vsFirst": 1.035,
+     "rounds": [
+      10.883,
+      10.951,
+      10.99,
+      10.744
+     ]
+    }
+   }
+  },
+  "photo-hall": {
+   "base": {
+    "actors": 12,
+    "programs": [
+     141,
+     141
+    ],
+    "step": {
+     "median": 0.452,
+     "mean": 0.462,
+     "p95": 0.655,
+     "vsFirst": 1
+    },
+    "render": {
+     "median": 2.957,
+     "mean": 3.015,
+     "p95": 3.83,
+     "vsFirst": 1
+    },
+    "cpu": {
+     "median": 3.363,
+     "mean": 3.476,
+     "p95": 4.37,
+     "vsFirst": 1,
+     "rounds": [
+      3.385,
+      3.632,
+      3.203,
+      3.36
+     ]
+    },
+    "drawsPerFrameByPass": {
+     "shadows": {
+      "all": 30.067,
+      "infected": 6
+     },
+     "world": {
+      "all": 75.267,
+      "infected": 9.1
+     },
+     "bow": {
+      "all": 9,
+      "infected": 0
+     },
+     "post": {
+      "all": 21,
+      "infected": 0
+     },
+     "reflection": {
+      "all": 29.667,
+      "infected": 3.567
+     }
+    },
+    "particlesPerFrame": 818.042,
+    "draws": {
+     "median": 327,
+     "mean": 325.867
+    },
+    "tris": 2307279,
+    "gpu": {
+     "frameMedian": 8.028,
+     "frameMean": 8.123,
+     "passMean": {
+      "bloom": 0.125,
+      "bow": 0.309,
+      "grade": 0.1,
+      "post": 0.455,
+      "reflection": 0.856,
+      "shadows": 0.264,
+      "world": 6.014
+     },
+     "passMedianWhenRun": {
+      "bloom": 0.131,
+      "bow": 0.328,
+      "grade": 0.131,
+      "post": 0.459,
+      "reflection": 1.638,
+      "shadows": 0.524,
+      "world": 5.964
+     },
+     "vsFirst": 1,
+     "rounds": [
+      8.089,
+      8.22,
+      8.037,
+      8.146
+     ]
+    }
+   },
+   "final": {
+    "actors": 12,
+    "programs": [
+     146,
+     146
+    ],
+    "step": {
+     "median": 0.47,
+     "mean": 0.482,
+     "p95": 0.69,
+     "vsFirst": 1.091
+    },
+    "render": {
+     "median": 2.597,
+     "mean": 2.584,
+     "p95": 3.645,
+     "vsFirst": 0.862
+    },
+    "cpu": {
+     "median": 2.987,
+     "mean": 3.066,
+     "p95": 4.17,
+     "vsFirst": 0.893,
+     "rounds": [
+      2.995,
+      2.97,
+      2.888,
+      3.108
+     ]
+    },
+    "drawsPerFrameByPass": {
+     "shadows": {
+      "all": 30.067,
+      "infected": 6
+     },
+     "world": {
+      "all": 77.267,
+      "infected": 9.1
+     },
+     "post": {
+      "all": 22.083,
+      "infected": 0
+     },
+     "bow": {
+      "all": 9,
+      "infected": 0
+     }
+    },
+    "particlesPerFrame": 815.475,
+    "draws": {
+     "median": 275.5,
+     "mean": 275.483
+    },
+    "tris": 1925680,
+    "gpu": {
+     "frameMedian": 7.799,
+     "frameMean": 7.767,
+     "passMean": {
+      "bloom": 0.119,
+      "bow": 0.348,
+      "grade": 0.109,
+      "post": 0.712,
+      "shadows": 0.263,
+      "world": 6.216
+     },
+     "passMedianWhenRun": {
+      "bloom": 0.131,
+      "bow": 0.328,
+      "grade": 0.131,
+      "post": 0.721,
+      "shadows": 0.524,
+      "world": 6.193
+     },
+     "vsFirst": 0.958,
+     "rounds": [
+      7.86,
+      7.703,
+      7.685,
+      7.818
+     ]
+    }
+   }
+  },
+  "neon-pond": {
+   "base": {
+    "actors": 36,
+    "programs": [
+     150,
+     150
+    ],
+    "step": {
+     "median": 0.68,
+     "mean": 0.709,
+     "p95": 1.06,
+     "vsFirst": 1
+    },
+    "render": {
+     "median": 5.95,
+     "mean": 6.846,
+     "p95": 9.95,
+     "vsFirst": 1
+    },
+    "cpu": {
+     "median": 6.722,
+     "mean": 7.555,
+     "p95": 10.825,
+     "vsFirst": 1,
+     "rounds": [
+      6.525,
+      7.475,
+      6.813,
+      6.115
+     ]
+    },
+    "drawsPerFrameByPass": {
+     "shadows": {
+      "all": 56.533,
+      "infected": 12
+     },
+     "world": {
+      "all": 211.867,
+      "infected": 36
+     },
+     "bow": {
+      "all": 9,
+      "infected": 0
+     },
+     "post": {
+      "all": 21,
+      "infected": 0
+     },
+     "reflection": {
+      "all": 58.7,
+      "infected": 12
+     }
+    },
+    "particlesPerFrame": 912.233,
+    "draws": {
+     "median": 951,
+     "mean": 1047.1
+    },
+    "tris": 5756933,
+    "gpu": {
+     "frameMedian": 9.961,
+     "frameMean": 10.694,
+     "passMean": {
+      "bloom": 0.122,
+      "bow": 0.23,
+      "grade": 0.19,
+      "post": 0.446,
+      "reflection": 1.288,
+      "shadows": 0.185,
+      "world": 8.233
+     },
+     "passMedianWhenRun": {
+      "bloom": 0.131,
+      "bow": 0.262,
+      "grade": 0.197,
+      "post": 0.459,
+      "reflection": 3.768,
+      "shadows": 0.131,
+      "world": 8.126
+     },
+     "vsFirst": 1,
+     "rounds": [
+      10.51,
+      10.763,
+      10.741,
+      10.763
+     ]
+    }
+   },
+   "final": {
+    "actors": 36,
+    "programs": [
+     154,
+     154
+    ],
+    "step": {
+     "median": 0.6,
+     "mean": 0.655,
+     "p95": 0.885,
+     "vsFirst": 0.896
+    },
+    "render": {
+     "median": 5.945,
+     "mean": 7.018,
+     "p95": 10.865,
+     "vsFirst": 1.048
+    },
+    "cpu": {
+     "median": 6.585,
+     "mean": 7.673,
+     "p95": 11.415,
+     "vsFirst": 1.015,
+     "rounds": [
+      6.835,
+      6.277,
+      6.695,
+      6.82
+     ]
+    },
+    "drawsPerFrameByPass": {
+     "shadows": {
+      "all": 56.533,
+      "infected": 12
+     },
+     "world": {
+      "all": 213.867,
+      "infected": 36
+     },
+     "post": {
+      "all": 22.083,
+      "infected": 0
+     },
+     "bow": {
+      "all": 9,
+      "infected": 0
+     },
+     "reflection": {
+      "all": 58.7,
+      "infected": 12
+     }
+    },
+    "particlesPerFrame": 917.767,
+    "draws": {
+     "median": 949,
+     "mean": 1043.517
+    },
+    "tris": 4904193,
+    "gpu": {
+     "frameMedian": 10.65,
+     "frameMean": 11.395,
+     "passMean": {
+      "bloom": 0.133,
+      "bow": 0.269,
+      "grade": 0.204,
+      "post": 0.694,
+      "reflection": 1.229,
+      "shadows": 0.182,
+      "world": 8.684
+     },
+     "passMedianWhenRun": {
+      "bloom": 0.131,
+      "bow": 0.262,
+      "grade": 0.197,
+      "post": 0.655,
+      "reflection": 3.604,
+      "shadows": 0.131,
+      "world": 8.585
+     },
+     "vsFirst": 1.066,
+     "rounds": [
+      11.211,
+      11.36,
+      11.451,
+      11.558
+     ]
+    }
+   }
+  },
+  "neon-hall": {
+   "base": {
+    "actors": 12,
+    "programs": [
+     150,
+     150
+    ],
+    "step": {
+     "median": 0.47,
+     "mean": 0.485,
+     "p95": 0.655,
+     "vsFirst": 1
+    },
+    "render": {
+     "median": 4.62,
+     "mean": 4.618,
+     "p95": 5.935,
+     "vsFirst": 1
+    },
+    "cpu": {
+     "median": 5.05,
+     "mean": 5.103,
+     "p95": 6.455,
+     "vsFirst": 1,
+     "rounds": [
+      4.915,
+      5.483,
+      5.02,
+      5.215
+     ]
+    },
+    "drawsPerFrameByPass": {
+     "shadows": {
+      "all": 57.867,
+      "infected": 6
+     },
+     "world": {
+      "all": 76.3,
+      "infected": 9.133
+     },
+     "bow": {
+      "all": 9,
+      "infected": 0
+     },
+     "post": {
+      "all": 21,
+      "infected": 0
+     },
+     "reflection": {
+      "all": 30.2,
+      "infected": 3.6
+     }
+    },
+    "particlesPerFrame": 849.158,
+    "draws": {
+     "median": 319.5,
+     "mean": 311.567
+    },
+    "tris": 2370320,
+    "gpu": {
+     "frameMedian": 8.454,
+     "frameMean": 8.361,
+     "passMean": {
+      "bloom": 0.107,
+      "bow": 0.34,
+      "grade": 0.183,
+      "post": 0.46,
+      "reflection": 0.851,
+      "shadows": 0.226,
+      "world": 6.194
+     },
+     "passMedianWhenRun": {
+      "bloom": 0.098,
+      "bow": 0.328,
+      "grade": 0.197,
+      "post": 0.459,
+      "reflection": 1.704,
+      "shadows": 0.262,
+      "world": 6.226
+     },
+     "vsFirst": 1,
+     "rounds": [
+      8.292,
+      8.465,
+      8.303,
+      8.382
+     ]
+    }
+   },
+   "final": {
+    "actors": 12,
+    "programs": [
+     154,
+     154
+    ],
+    "step": {
+     "median": 0.453,
+     "mean": 0.466,
+     "p95": 0.6,
+     "vsFirst": 0.974
+    },
+    "render": {
+     "median": 4.005,
+     "mean": 4.052,
+     "p95": 5.27,
+     "vsFirst": 0.881
+    },
+    "cpu": {
+     "median": 4.498,
+     "mean": 4.518,
+     "p95": 5.76,
+     "vsFirst": 0.877,
+     "rounds": [
+      4.55,
+      4.077,
+      4.695,
+      4.322
+     ]
+    },
+    "drawsPerFrameByPass": {
+     "shadows": {
+      "all": 58.2,
+      "infected": 6
+     },
+     "world": {
+      "all": 78.3,
+      "infected": 9.133
+     },
+     "post": {
+      "all": 22.083,
+      "infected": 0
+     },
+     "bow": {
+      "all": 9,
+      "infected": 0
+     }
+    },
+    "particlesPerFrame": 847.792,
+    "draws": {
+     "median": 267.5,
+     "mean": 258.617
+    },
+    "tris": 1979546,
+    "gpu": {
+     "frameMedian": 8.487,
+     "frameMean": 8.499,
+     "passMean": {
+      "bloom": 0.126,
+      "bow": 0.403,
+      "grade": 0.189,
+      "post": 0.698,
+      "shadows": 0.214,
+      "world": 6.869
+     },
+     "passMedianWhenRun": {
+      "bloom": 0.131,
+      "bow": 0.393,
+      "grade": 0.197,
+      "post": 0.688,
+      "shadows": 0.229,
+      "world": 6.881
+     },
+     "vsFirst": 1.021,
+     "rounds": [
+      8.533,
+      8.568,
+      8.594,
+      8.301
+     ]
+    }
+   }
+  },
+  "noir-pond": {
+   "base": {
+    "actors": 36,
+    "programs": [
+     150,
+     150
+    ],
+    "step": {
+     "median": 0.657,
+     "mean": 0.692,
+     "p95": 0.89,
+     "vsFirst": 1
+    },
+    "render": {
+     "median": 5.868,
+     "mean": 6.577,
+     "p95": 9.795,
+     "vsFirst": 1
+    },
+    "cpu": {
+     "median": 6.532,
+     "mean": 7.269,
+     "p95": 10.385,
+     "vsFirst": 1,
+     "rounds": [
+      6.668,
+      6.55,
+      6.272,
+      6.878
+     ]
+    },
+    "drawsPerFrameByPass": {
+     "shadows": {
+      "all": 56.533,
+      "infected": 12
+     },
+     "world": {
+      "all": 210.867,
+      "infected": 36
+     },
+     "bow": {
+      "all": 9,
+      "infected": 0
+     },
+     "post": {
+      "all": 21,
+      "infected": 0
+     },
+     "reflection": {
+      "all": 58.367,
+      "infected": 12
+     }
+    },
+    "particlesPerFrame": 893.5,
+    "draws": {
+     "median": 950,
+     "mean": 1045.733
+    },
+    "tris": 5748702,
+    "gpu": {
+     "frameMedian": 9.929,
+     "frameMean": 10.803,
+     "passMean": {
+      "bloom": 0.108,
+      "bow": 0.234,
+      "grade": 0.195,
+      "post": 0.446,
+      "reflection": 1.285,
+      "shadows": 0.189,
+      "world": 8.346
+     },
+     "passMedianWhenRun": {
+      "bloom": 0.131,
+      "bow": 0.262,
+      "grade": 0.197,
+      "post": 0.459,
+      "reflection": 3.67,
+      "shadows": 0.131,
+      "world": 8.126
+     },
+     "vsFirst": 1,
+     "rounds": [
+      11.019,
+      11.183,
+      10.475,
+      10.534
+     ]
+    }
+   },
+   "final": {
+    "actors": 36,
+    "programs": [
+     154,
+     154
+    ],
+    "step": {
+     "median": 0.727,
+     "mean": 0.743,
+     "p95": 1.005,
+     "vsFirst": 1.107
+    },
+    "render": {
+     "median": 6.75,
+     "mean": 7.53,
+     "p95": 11.225,
+     "vsFirst": 1.132
+    },
+    "cpu": {
+     "median": 7.602,
+     "mean": 8.273,
+     "p95": 12,
+     "vsFirst": 1.127,
+     "rounds": [
+      8.282,
+      7.2,
+      7.238,
+      6.927
+     ]
+    },
+    "drawsPerFrameByPass": {
+     "shadows": {
+      "all": 56.533,
+      "infected": 12
+     },
+     "world": {
+      "all": 212.867,
+      "infected": 36
+     },
+     "post": {
+      "all": 22.083,
+      "infected": 0
+     },
+     "bow": {
+      "all": 9,
+      "infected": 0
+     },
+     "reflection": {
+      "all": 58.367,
+      "infected": 12
+     }
+    },
+    "particlesPerFrame": 924.758,
+    "draws": {
+     "median": 948,
+     "mean": 1042.283
+    },
+    "tris": 4896021,
+    "gpu": {
+     "frameMedian": 10.617,
+     "frameMean": 11.408,
+     "passMean": {
+      "bloom": 0.119,
+      "bow": 0.268,
+      "grade": 0.202,
+      "post": 0.698,
+      "reflection": 1.197,
+      "shadows": 0.177,
+      "world": 8.748
+     },
+     "passMedianWhenRun": {
+      "bloom": 0.131,
+      "bow": 0.262,
+      "grade": 0.197,
+      "post": 0.655,
+      "reflection": 3.506,
+      "shadows": 0.131,
+      "world": 8.585
+     },
+     "vsFirst": 1.069,
+     "rounds": [
+      11.757,
+      11.15,
+      11.445,
+      11.281
+     ]
+    }
+   }
+  },
+  "noir-hall": {
+   "base": {
+    "actors": 12,
+    "programs": [
+     150,
+     150
+    ],
+    "step": {
+     "median": 0.39,
+     "mean": 0.405,
+     "p95": 0.55,
+     "vsFirst": 1
+    },
+    "render": {
+     "median": 4.483,
+     "mean": 4.384,
+     "p95": 5.31,
+     "vsFirst": 1
+    },
+    "cpu": {
+     "median": 4.947,
+     "mean": 4.788,
+     "p95": 5.66,
+     "vsFirst": 1,
+     "rounds": [
+      4.705,
+      4.895,
+      4.987,
+      5.01
+     ]
+    },
+    "drawsPerFrameByPass": {
+     "shadows": {
+      "all": 57.867,
+      "infected": 6
+     },
+     "world": {
+      "all": 75.333,
+      "infected": 9.167
+     },
+     "bow": {
+      "all": 9,
+      "infected": 0
+     },
+     "post": {
+      "all": 21,
+      "infected": 0
+     },
+     "reflection": {
+      "all": 29.7,
+      "infected": 3.6
+     }
+    },
+    "particlesPerFrame": 896.442,
+    "draws": {
+     "median": 318.5,
+     "mean": 310.1
+    },
+    "tris": 2361729,
+    "gpu": {
+     "frameMedian": 7.995,
+     "frameMean": 8.035,
+     "passMean": {
+      "bloom": 0.119,
+      "bow": 0.312,
+      "grade": 0.194,
+      "post": 0.458,
+      "reflection": 0.825,
+      "shadows": 0.223,
+      "world": 5.905
+     },
+     "passMedianWhenRun": {
+      "bloom": 0.131,
+      "bow": 0.328,
+      "grade": 0.197,
+      "post": 0.459,
+      "reflection": 1.638,
+      "shadows": 0.295,
+      "world": 5.898
+     },
+     "vsFirst": 1,
+     "rounds": [
+      8.006,
+      8.028,
+      8.03,
+      8.074
+     ]
+    }
+   },
+   "final": {
+    "actors": 12,
+    "programs": [
+     154,
+     154
+    ],
+    "step": {
+     "median": 0.422,
+     "mean": 0.432,
+     "p95": 0.62,
+     "vsFirst": 1.058
+    },
+    "render": {
+     "median": 3.82,
+     "mean": 3.831,
+     "p95": 4.875,
+     "vsFirst": 0.834
+    },
+    "cpu": {
+     "median": 4.232,
+     "mean": 4.263,
+     "p95": 5.32,
+     "vsFirst": 0.851,
+     "rounds": [
+      4.138,
+      4.13,
+      4.21,
+      4.297
+     ]
+    },
+    "drawsPerFrameByPass": {
+     "shadows": {
+      "all": 58.2,
+      "infected": 6
+     },
+     "world": {
+      "all": 77.267,
+      "infected": 9.1
+     },
+     "post": {
+      "all": 22.083,
+      "infected": 0
+     },
+     "bow": {
+      "all": 9,
+      "infected": 0
+     }
+    },
+    "particlesPerFrame": 901.925,
+    "draws": {
+     "median": 266.5,
+     "mean": 257.583
+    },
+    "tris": 1972979,
+    "gpu": {
+     "frameMedian": 8.126,
+     "frameMean": 8.179,
+     "passMean": {
+      "bloom": 0.122,
+      "bow": 0.378,
+      "grade": 0.201,
+      "post": 0.686,
+      "shadows": 0.218,
+      "world": 6.574
+     },
+     "passMedianWhenRun": {
+      "bloom": 0.131,
+      "bow": 0.393,
+      "grade": 0.197,
+      "post": 0.655,
+      "shadows": 0.229,
+      "world": 6.554
+     },
+     "vsFirst": 1.016,
+     "rounds": [
+      8.122,
+      8.24,
+      8.15,
+      8.205
+     ]
+    }
+   }
+  },
+  "blackout-pond": {
+   "base": {
+    "actors": 36,
+    "programs": [
+     150,
+     150
+    ],
+    "step": {
+     "median": 0.642,
+     "mean": 0.66,
+     "p95": 0.96,
+     "vsFirst": 1
+    },
+    "render": {
+     "median": 5.815,
+     "mean": 6.583,
+     "p95": 10.03,
+     "vsFirst": 1
+    },
+    "cpu": {
+     "median": 6.493,
+     "mean": 7.244,
+     "p95": 10.735,
+     "vsFirst": 1,
+     "rounds": [
+      6.16,
+      6.44,
+      7.147,
+      6.363
+     ]
+    },
+    "drawsPerFrameByPass": {
+     "shadows": {
+      "all": 59.867,
+      "infected": 12
+     },
+     "world": {
+      "all": 210.833,
+      "infected": 36
+     },
+     "bow": {
+      "all": 9,
+      "infected": 0
+     },
+     "post": {
+      "all": 21,
+      "infected": 0
+     },
+     "reflection": {
+      "all": 58.367,
+      "infected": 12
+     }
+    },
+    "particlesPerFrame": 897.233,
+    "draws": {
+     "median": 989,
+     "mean": 1058.733
+    },
+    "tris": 5817874,
+    "gpu": {
+     "frameMedian": 9.667,
+     "frameMean": 10.466,
+     "passMean": {
+      "bloom": 0.109,
+      "bow": 0.234,
+      "grade": 0.194,
+      "post": 0.453,
+      "reflection": 1.22,
+      "shadows": 0.206,
+      "world": 8.049
+     },
+     "passMedianWhenRun": {
+      "bloom": 0.131,
+      "bow": 0.262,
+      "grade": 0.197,
+      "post": 0.459,
+      "reflection": 3.539,
+      "shadows": 0.131,
+      "world": 7.995
+     },
+     "vsFirst": 1,
+     "rounds": [
+      10.505,
+      10.353,
+      10.586,
+      10.418
+     ]
+    }
+   },
+   "final": {
+    "actors": 36,
+    "programs": [
+     154,
+     154
+    ],
+    "step": {
+     "median": 0.6,
+     "mean": 0.623,
+     "p95": 0.82,
+     "vsFirst": 0.952
+    },
+    "render": {
+     "median": 6.112,
+     "mean": 6.742,
+     "p95": 9.71,
+     "vsFirst": 1.054
+    },
+    "cpu": {
+     "median": 6.705,
+     "mean": 7.365,
+     "p95": 10.445,
+     "vsFirst": 1.048,
+     "rounds": [
+      6.925,
+      6.74,
+      6.705,
+      6.672
+     ]
+    },
+    "drawsPerFrameByPass": {
+     "shadows": {
+      "all": 59.867,
+      "infected": 12
+     },
+     "world": {
+      "all": 212.833,
+      "infected": 36
+     },
+     "post": {
+      "all": 22.083,
+      "infected": 0
+     },
+     "bow": {
+      "all": 9,
+      "infected": 0
+     },
+     "reflection": {
+      "all": 58.367,
+      "infected": 12
+     }
+    },
+    "particlesPerFrame": 876.5,
+    "draws": {
+     "median": 987,
+     "mean": 1055.15
+    },
+    "tris": 4965081,
+    "gpu": {
+     "frameMedian": 10.42,
+     "frameMean": 11.066,
+     "passMean": {
+      "bloom": 0.102,
+      "bow": 0.267,
+      "grade": 0.204,
+      "post": 0.667,
+      "reflection": 1.165,
+      "shadows": 0.199,
+      "world": 8.462
+     },
+     "passMedianWhenRun": {
+      "bloom": 0.066,
+      "bow": 0.262,
+      "grade": 0.197,
+      "post": 0.655,
+      "reflection": 3.342,
+      "shadows": 0.131,
+      "world": 8.389
+     },
+     "vsFirst": 1.056,
+     "rounds": [
+      11.032,
+      11.056,
+      11.137,
+      11.038
+     ]
+    }
+   }
+  },
+  "blackout-hall": {
+   "base": {
+    "actors": 12,
+    "programs": [
+     150,
+     150
+    ],
+    "step": {
+     "median": 0.42,
+     "mean": 0.422,
+     "p95": 0.585,
+     "vsFirst": 1
+    },
+    "render": {
+     "median": 4.452,
+     "mean": 4.474,
+     "p95": 5.825,
+     "vsFirst": 1
+    },
+    "cpu": {
+     "median": 4.865,
+     "mean": 4.897,
+     "p95": 6.325,
+     "vsFirst": 1,
+     "rounds": [
+      4.86,
+      4.725,
+      4.948,
+      5.01
+     ]
+    },
+    "drawsPerFrameByPass": {
+     "shadows": {
+      "all": 61.367,
+      "infected": 6
+     },
+     "world": {
+      "all": 75.3,
+      "infected": 9.133
+     },
+     "bow": {
+      "all": 9,
+      "infected": 0
+     },
+     "post": {
+      "all": 21,
+      "infected": 0
+     },
+     "reflection": {
+      "all": 29.7,
+      "infected": 3.6
+     }
+    },
+    "particlesPerFrame": 859.058,
+    "draws": {
+     "median": 341.5,
+     "mean": 332.567
+    },
+    "tris": 2455328,
+    "gpu": {
+     "frameMedian": 8.126,
+     "frameMean": 7.946,
+     "passMean": {
+      "bloom": 0.104,
+      "bow": 0.292,
+      "grade": 0.192,
+      "post": 0.455,
+      "reflection": 0.813,
+      "shadows": 0.256,
+      "world": 5.834
+     },
+     "passMedianWhenRun": {
+      "bloom": 0.066,
+      "bow": 0.262,
+      "grade": 0.197,
+      "post": 0.459,
+      "reflection": 1.638,
+      "shadows": 0.262,
+      "world": 5.833
+     },
+     "vsFirst": 1,
+     "rounds": [
+      7.947,
+      7.974,
+      7.921,
+      7.943
+     ]
+    }
+   },
+   "final": {
+    "actors": 12,
+    "programs": [
+     154,
+     154
+    ],
+    "step": {
+     "median": 0.43,
+     "mean": 0.444,
+     "p95": 0.615,
+     "vsFirst": 1.018
+    },
+    "render": {
+     "median": 4.008,
+     "mean": 4.096,
+     "p95": 5.33,
+     "vsFirst": 0.882
+    },
+    "cpu": {
+     "median": 4.48,
+     "mean": 4.539,
+     "p95": 5.905,
+     "vsFirst": 0.903,
+     "rounds": [
+      4.17,
+      4.322,
+      4.407,
+      4.787
+     ]
+    },
+    "drawsPerFrameByPass": {
+     "shadows": {
+      "all": 61.7,
+      "infected": 6
+     },
+     "world": {
+      "all": 77.3,
+      "infected": 9.133
+     },
+     "post": {
+      "all": 22.083,
+      "infected": 0
+     },
+     "bow": {
+      "all": 9,
+      "infected": 0
+     }
+    },
+    "particlesPerFrame": 847.417,
+    "draws": {
+     "median": 289,
+     "mean": 280.117
+    },
+    "tris": 2067605,
+    "gpu": {
+     "frameMedian": 8.061,
+     "frameMean": 8.012,
+     "passMean": {
+      "bloom": 0.115,
+      "bow": 0.351,
+      "grade": 0.197,
+      "post": 0.684,
+      "shadows": 0.241,
+      "world": 6.424
+     },
+     "passMedianWhenRun": {
+      "bloom": 0.131,
+      "bow": 0.328,
+      "grade": 0.197,
+      "post": 0.655,
+      "shadows": 0.229,
+      "world": 6.488
+     },
+     "vsFirst": 1.011,
+     "rounds": [
+      8.054,
+      8.109,
+      7.877,
+      8.006
+     ]
+    }
+   }
+  },
+  "dawn-pond": {
+   "base": {
+    "actors": 36,
+    "programs": [
+     150,
+     150
+    ],
+    "step": {
+     "median": 0.748,
+     "mean": 0.74,
+     "p95": 0.965,
+     "vsFirst": 1
+    },
+    "render": {
+     "median": 6.237,
+     "mean": 6.888,
+     "p95": 9.945,
+     "vsFirst": 1
+    },
+    "cpu": {
+     "median": 6.978,
+     "mean": 7.628,
+     "p95": 10.74,
+     "vsFirst": 1,
+     "rounds": [
+      6.358,
+      7.465,
+      7.497,
+      6.517
+     ]
+    },
+    "drawsPerFrameByPass": {
+     "shadows": {
+      "all": 60.867,
+      "infected": 12
+     },
+     "world": {
+      "all": 210.867,
+      "infected": 36
+     },
+     "bow": {
+      "all": 9,
+      "infected": 0
+     },
+     "post": {
+      "all": 21,
+      "infected": 0
+     },
+     "reflection": {
+      "all": 58.367,
+      "infected": 12
+     }
+    },
+    "particlesPerFrame": 882.392,
+    "draws": {
+     "median": 1052,
+     "mean": 1079.833
+    },
+    "tris": 5878420,
+    "gpu": {
+     "frameMedian": 9.798,
+     "frameMean": 10.679,
+     "passMean": {
+      "bloom": 0.117,
+      "bow": 0.233,
+      "grade": 0.193,
+      "post": 0.451,
+      "reflection": 1.268,
+      "shadows": 0.234,
+      "world": 8.183
+     },
+     "passMedianWhenRun": {
+      "bloom": 0.131,
+      "bow": 0.262,
+      "grade": 0.197,
+      "post": 0.459,
+      "reflection": 3.67,
+      "shadows": 0.131,
+      "world": 8.126
+     },
+     "vsFirst": 1,
+     "rounds": [
+      10.556,
+      10.905,
+      10.628,
+      10.626
+     ]
+    }
+   },
+   "final": {
+    "actors": 36,
+    "programs": [
+     154,
+     154
+    ],
+    "step": {
+     "median": 0.77,
+     "mean": 0.784,
+     "p95": 1.07,
+     "vsFirst": 1.004
+    },
+    "render": {
+     "median": 6.522,
+     "mean": 7.664,
+     "p95": 12.565,
+     "vsFirst": 1.051
+    },
+    "cpu": {
+     "median": 7.448,
+     "mean": 8.448,
+     "p95": 13.455,
+     "vsFirst": 1.056,
+     "rounds": [
+      8.752,
+      7.675,
+      7.205,
+      7.063
+     ]
+    },
+    "drawsPerFrameByPass": {
+     "shadows": {
+      "all": 60.867,
+      "infected": 12
+     },
+     "world": {
+      "all": 212.867,
+      "infected": 36
+     },
+     "post": {
+      "all": 22.083,
+      "infected": 0
+     },
+     "bow": {
+      "all": 9,
+      "infected": 0
+     },
+     "reflection": {
+      "all": 58.367,
+      "infected": 12
+     }
+    },
+    "particlesPerFrame": 890.35,
+    "draws": {
+     "median": 1050,
+     "mean": 1076.25
+    },
+    "tris": 5025684,
+    "gpu": {
+     "frameMedian": 10.486,
+     "frameMean": 11.339,
+     "passMean": {
+      "bloom": 0.108,
+      "bow": 0.268,
+      "grade": 0.204,
+      "post": 0.66,
+      "reflection": 1.252,
+      "shadows": 0.232,
+      "world": 8.615
+     },
+     "passMedianWhenRun": {
+      "bloom": 0.131,
+      "bow": 0.262,
+      "grade": 0.197,
+      "post": 0.655,
+      "reflection": 3.801,
+      "shadows": 0.131,
+      "world": 8.52
+     },
+     "vsFirst": 1.069,
+     "rounds": [
+      11.384,
+      11.261,
+      11.357,
+      11.353
+     ]
+    }
+   }
+  },
+  "dawn-hall": {
+   "base": {
+    "actors": 12,
+    "programs": [
+     150,
+     150
+    ],
+    "step": {
+     "median": 0.422,
+     "mean": 0.429,
+     "p95": 0.58,
+     "vsFirst": 1
+    },
+    "render": {
+     "median": 4.6,
+     "mean": 4.585,
+     "p95": 5.925,
+     "vsFirst": 1
+    },
+    "cpu": {
+     "median": 4.98,
+     "mean": 5.014,
+     "p95": 6.46,
+     "vsFirst": 1,
+     "rounds": [
+      4.885,
+      5.392,
+      4.708,
+      4.948
+     ]
+    },
+    "drawsPerFrameByPass": {
+     "shadows": {
+      "all": 62.867,
+      "infected": 6
+     },
+     "world": {
+      "all": 75.3,
+      "infected": 9.133
+     },
+     "bow": {
+      "all": 9,
+      "infected": 0
+     },
+     "post": {
+      "all": 21,
+      "infected": 0
+     },
+     "reflection": {
+      "all": 29.7,
+      "infected": 3.6
+     }
+    },
+    "particlesPerFrame": 862.292,
+    "draws": {
+     "median": 367.5,
+     "mean": 358.567
+    },
+    "tris": 2559852,
+    "gpu": {
+     "frameMedian": 7.963,
+     "frameMean": 8.037,
+     "passMean": {
+      "bloom": 0.113,
+      "bow": 0.295,
+      "grade": 0.193,
+      "post": 0.463,
+      "reflection": 0.821,
+      "shadows": 0.305,
+      "world": 5.847
+     },
+     "passMedianWhenRun": {
+      "bloom": 0.131,
+      "bow": 0.328,
+      "grade": 0.197,
+      "post": 0.459,
+      "reflection": 1.638,
+      "shadows": 0.328,
+      "world": 5.833
+     },
+     "vsFirst": 1,
+     "rounds": [
+      8.035,
+      8.07,
+      7.987,
+      8.057
+     ]
+    }
+   },
+   "final": {
+    "actors": 12,
+    "programs": [
+     154,
+     154
+    ],
+    "step": {
+     "median": 0.43,
+     "mean": 0.437,
+     "p95": 0.615,
+     "vsFirst": 1.01
+    },
+    "render": {
+     "median": 3.942,
+     "mean": 3.984,
+     "p95": 4.93,
+     "vsFirst": 0.868
+    },
+    "cpu": {
+     "median": 4.367,
+     "mean": 4.421,
+     "p95": 5.555,
+     "vsFirst": 0.887,
+     "rounds": [
+      4.297,
+      4.835,
+      4.21,
+      4.203
+     ]
+    },
+    "drawsPerFrameByPass": {
+     "shadows": {
+      "all": 63.2,
+      "infected": 6
+     },
+     "world": {
+      "all": 77.3,
+      "infected": 9.133
+     },
+     "post": {
+      "all": 22.083,
+      "infected": 0
+     },
+     "bow": {
+      "all": 9,
+      "infected": 0
+     }
+    },
+    "particlesPerFrame": 859.15,
+    "draws": {
+     "median": 315,
+     "mean": 306.117
+    },
+    "tris": 2172147,
+    "gpu": {
+     "frameMedian": 8.061,
+     "frameMean": 8.098,
+     "passMean": {
+      "bloom": 0.117,
+      "bow": 0.351,
+      "grade": 0.198,
+      "post": 0.714,
+      "shadows": 0.301,
+      "world": 6.417
+     },
+     "passMedianWhenRun": {
+      "bloom": 0.131,
+      "bow": 0.328,
+      "grade": 0.197,
+      "post": 0.721,
+      "shadows": 0.328,
+      "world": 6.423
+     },
+     "vsFirst": 1.007,
+     "rounds": [
+      8.043,
+      8.067,
+      8.12,
+      8.159
+     ]
+    }
+   }
+  },
+  "amber-pond": {
+   "base": {
+    "actors": 36,
+    "programs": [
+     150,
+     150
+    ],
+    "step": {
+     "median": 0.625,
+     "mean": 0.636,
+     "p95": 0.835,
+     "vsFirst": 1
+    },
+    "render": {
+     "median": 5.828,
+     "mean": 6.432,
+     "p95": 9.24,
+     "vsFirst": 1
+    },
+    "cpu": {
+     "median": 6.41,
+     "mean": 7.068,
+     "p95": 9.865,
+     "vsFirst": 1,
+     "rounds": [
+      6.352,
+      6.52,
+      6.132,
+      6.59
+     ]
+    },
+    "drawsPerFrameByPass": {
+     "shadows": {
+      "all": 60.867,
+      "infected": 12
+     },
+     "world": {
+      "all": 210.867,
+      "infected": 36
+     },
+     "bow": {
+      "all": 9,
+      "infected": 0
+     },
+     "post": {
+      "all": 21,
+      "infected": 0
+     },
+     "reflection": {
+      "all": 58.367,
+      "infected": 12
+     }
+    },
+    "particlesPerFrame": 861.758,
+    "draws": {
+     "median": 1060,
+     "mean": 1082.533
+    },
+    "tris": 5918305,
+    "gpu": {
+     "frameMedian": 9.765,
+     "frameMean": 10.578,
+     "passMean": {
+      "bloom": 0.108,
+      "bow": 0.229,
+      "grade": 0.179,
+      "post": 0.448,
+      "reflection": 1.228,
+      "shadows": 0.236,
+      "world": 8.149
+     },
+     "passMedianWhenRun": {
+      "bloom": 0.066,
+      "bow": 0.229,
+      "grade": 0.197,
+      "post": 0.459,
+      "reflection": 3.604,
+      "shadows": 0.131,
+      "world": 8.126
+     },
+     "vsFirst": 1,
+     "rounds": [
+      10.42,
+      10.549,
+      10.626,
+      10.715
+     ]
+    }
+   },
+   "final": {
+    "actors": 36,
+    "programs": [
+     154,
+     154
+    ],
+    "step": {
+     "median": 0.617,
+     "mean": 0.659,
+     "p95": 0.88,
+     "vsFirst": 0.993
+    },
+    "render": {
+     "median": 6.222,
+     "mean": 6.917,
+     "p95": 10.22,
+     "vsFirst": 1.083
+    },
+    "cpu": {
+     "median": 6.862,
+     "mean": 7.575,
+     "p95": 10.815,
+     "vsFirst": 1.083,
+     "rounds": [
+      6.343,
+      6.802,
+      7.023,
+      7.395
+     ]
+    },
+    "drawsPerFrameByPass": {
+     "shadows": {
+      "all": 60.867,
+      "infected": 12
+     },
+     "world": {
+      "all": 212.867,
+      "infected": 36
+     },
+     "post": {
+      "all": 22.083,
+      "infected": 0
+     },
+     "bow": {
+      "all": 9,
+      "infected": 0
+     },
+     "reflection": {
+      "all": 58.367,
+      "infected": 12
+     }
+    },
+    "particlesPerFrame": 857.292,
+    "draws": {
+     "median": 1058,
+     "mean": 1078.95
+    },
+    "tris": 5065544,
+    "gpu": {
+     "frameMedian": 10.584,
+     "frameMean": 11.292,
+     "passMean": {
+      "bloom": 0.12,
+      "bow": 0.27,
+      "grade": 0.188,
+      "post": 0.655,
+      "reflection": 1.199,
+      "shadows": 0.235,
+      "world": 8.623
+     },
+     "passMedianWhenRun": {
+      "bloom": 0.131,
+      "bow": 0.262,
+      "grade": 0.197,
+      "post": 0.655,
+      "reflection": 3.441,
+      "shadows": 0.131,
+      "world": 8.585
+     },
+     "vsFirst": 1.065,
+     "rounds": [
+      11.124,
+      11.362,
+      11.296,
+      11.386
+     ]
+    }
+   }
+  },
+  "amber-hall": {
+   "base": {
+    "actors": 12,
+    "programs": [
+     150,
+     150
+    ],
+    "step": {
+     "median": 0.478,
+     "mean": 0.493,
+     "p95": 0.7,
+     "vsFirst": 1
+    },
+    "render": {
+     "median": 4.858,
+     "mean": 4.918,
+     "p95": 6.45,
+     "vsFirst": 1
+    },
+    "cpu": {
+     "median": 5.335,
+     "mean": 5.411,
+     "p95": 7.07,
+     "vsFirst": 1,
+     "rounds": [
+      4.835,
+      5.507,
+      4.915,
+      6.303
+     ]
+    },
+    "drawsPerFrameByPass": {
+     "shadows": {
+      "all": 63.867,
+      "infected": 6
+     },
+     "world": {
+      "all": 75.3,
+      "infected": 9.133
+     },
+     "bow": {
+      "all": 9,
+      "infected": 0
+     },
+     "post": {
+      "all": 21,
+      "infected": 0
+     },
+     "reflection": {
+      "all": 29.7,
+      "infected": 3.6
+     }
+    },
+    "particlesPerFrame": 879.292,
+    "draws": {
+     "median": 373.5,
+     "mean": 364.567
+    },
+    "tris": 2595348,
+    "gpu": {
+     "frameMedian": 8.159,
+     "frameMean": 8.04,
+     "passMean": {
+      "bloom": 0.117,
+      "bow": 0.298,
+      "grade": 0.168,
+      "post": 0.449,
+      "reflection": 0.829,
+      "shadows": 0.322,
+      "world": 5.858
+     },
+     "passMedianWhenRun": {
+      "bloom": 0.131,
+      "bow": 0.328,
+      "grade": 0.197,
+      "post": 0.459,
+      "reflection": 1.638,
+      "shadows": 0.393,
+      "world": 5.833
+     },
+     "vsFirst": 1,
+     "rounds": [
+      8.015,
+      8.063,
+      8.063,
+      8.019
+     ]
+    }
+   },
+   "final": {
+    "actors": 12,
+    "programs": [
+     154,
+     154
+    ],
+    "step": {
+     "median": 0.55,
+     "mean": 0.578,
+     "p95": 0.845,
+     "vsFirst": 1.101
+    },
+    "render": {
+     "median": 4.958,
+     "mean": 5.322,
+     "p95": 8.2,
+     "vsFirst": 1.003
+    },
+    "cpu": {
+     "median": 5.538,
+     "mean": 5.9,
+     "p95": 8.87,
+     "vsFirst": 1.005,
+     "rounds": [
+      4.09,
+      6.415,
+      7.392,
+      5.135
+     ]
+    },
+    "drawsPerFrameByPass": {
+     "shadows": {
+      "all": 64.2,
+      "infected": 6
+     },
+     "world": {
+      "all": 77.3,
+      "infected": 9.133
+     },
+     "post": {
+      "all": 22.083,
+      "infected": 0
+     },
+     "bow": {
+      "all": 9,
+      "infected": 0
+     }
+    },
+    "particlesPerFrame": 882.125,
+    "draws": {
+     "median": 321,
+     "mean": 312.117
+    },
+    "tris": 2207655,
+    "gpu": {
+     "frameMedian": 8.192,
+     "frameMean": 8.242,
+     "passMean": {
+      "bloom": 0.137,
+      "bow": 0.358,
+      "grade": 0.177,
+      "post": 0.721,
+      "shadows": 0.318,
+      "world": 6.53
+     },
+     "passMedianWhenRun": {
+      "bloom": 0.131,
+      "bow": 0.328,
+      "grade": 0.197,
+      "post": 0.721,
+      "shadows": 0.328,
+      "world": 6.488
+     },
+     "vsFirst": 1.026,
+     "rounds": [
+      8.258,
+      8.268,
+      8.284,
+      8.159
+     ]
+    }
+   }
+  },
+  "smog-pond": {
+   "base": {
+    "actors": 36,
+    "programs": [
+     150,
+     150
+    ],
+    "step": {
+     "median": 0.703,
+     "mean": 0.738,
+     "p95": 1.115,
+     "vsFirst": 1
+    },
+    "render": {
+     "median": 7.07,
+     "mean": 7.441,
+     "p95": 11.37,
+     "vsFirst": 1
+    },
+    "cpu": {
+     "median": 8,
+     "mean": 8.179,
+     "p95": 12.095,
+     "vsFirst": 1,
+     "rounds": [
+      7.598,
+      7.722,
+      5.995,
+      9.117
+     ]
+    },
+    "drawsPerFrameByPass": {
+     "shadows": {
+      "all": 56.533,
+      "infected": 12
+     },
+     "world": {
+      "all": 210.867,
+      "infected": 36
+     },
+     "bow": {
+      "all": 9,
+      "infected": 0
+     },
+     "post": {
+      "all": 21,
+      "infected": 0
+     },
+     "reflection": {
+      "all": 58.367,
+      "infected": 12
+     }
+    },
+    "particlesPerFrame": 910.808,
+    "draws": {
+     "median": 950,
+     "mean": 1045.833
+    },
+    "tris": 5748743,
+    "gpu": {
+     "frameMedian": 9.634,
+     "frameMean": 10.456,
+     "passMean": {
+      "bloom": 0.106,
+      "bow": 0.235,
+      "grade": 0.187,
+      "post": 0.461,
+      "reflection": 1.238,
+      "shadows": 0.183,
+      "world": 8.046
+     },
+     "passMedianWhenRun": {
+      "bloom": 0.098,
+      "bow": 0.262,
+      "grade": 0.197,
+      "post": 0.459,
+      "reflection": 3.572,
+      "shadows": 0.131,
+      "world": 7.995
+     },
+     "vsFirst": 1,
+     "rounds": [
+      10.503,
+      10.438,
+      10.302,
+      10.582
+     ]
+    }
+   },
+   "final": {
+    "actors": 36,
+    "programs": [
+     154,
+     154
+    ],
+    "step": {
+     "median": 0.75,
+     "mean": 0.763,
+     "p95": 1.16,
+     "vsFirst": 1.023
+    },
+    "render": {
+     "median": 6.87,
+     "mean": 7.55,
+     "p95": 12.43,
+     "vsFirst": 0.906
+    },
+    "cpu": {
+     "median": 7.697,
+     "mean": 8.313,
+     "p95": 13.415,
+     "vsFirst": 0.924,
+     "rounds": [
+      6.72,
+      6.45,
+      7.37,
+      8.785
+     ]
+    },
+    "drawsPerFrameByPass": {
+     "shadows": {
+      "all": 56.533,
+      "infected": 12
+     },
+     "world": {
+      "all": 212.867,
+      "infected": 36
+     },
+     "post": {
+      "all": 22.083,
+      "infected": 0
+     },
+     "bow": {
+      "all": 9,
+      "infected": 0
+     },
+     "reflection": {
+      "all": 58.367,
+      "infected": 12
+     }
+    },
+    "particlesPerFrame": 912.667,
+    "draws": {
+     "median": 948,
+     "mean": 1042.25
+    },
+    "tris": 4895994,
+    "gpu": {
+     "frameMedian": 10.682,
+     "frameMean": 11.21,
+     "passMean": {
+      "bloom": 0.11,
+      "bow": 0.266,
+      "grade": 0.205,
+      "post": 0.676,
+      "reflection": 1.211,
+      "shadows": 0.175,
+      "world": 8.567
+     },
+     "passMedianWhenRun": {
+      "bloom": 0.131,
+      "bow": 0.262,
+      "grade": 0.197,
+      "post": 0.655,
+      "reflection": 3.572,
+      "shadows": 0.131,
+      "world": 8.454
+     },
+     "vsFirst": 1.074,
+     "rounds": [
+      10.96,
+      11.058,
+      11.207,
+      11.617
+     ]
+    }
+   }
+  },
+  "smog-hall": {
+   "base": {
+    "actors": 12,
+    "programs": [
+     150,
+     150
+    ],
+    "step": {
+     "median": 0.445,
+     "mean": 0.464,
+     "p95": 0.64,
+     "vsFirst": 1
+    },
+    "render": {
+     "median": 4.692,
+     "mean": 4.621,
+     "p95": 5.71,
+     "vsFirst": 1
+    },
+    "cpu": {
+     "median": 5.165,
+     "mean": 5.086,
+     "p95": 6.24,
+     "vsFirst": 1,
+     "rounds": [
+      5.193,
+      5.21,
+      5.347,
+      4.855
+     ]
+    },
+    "drawsPerFrameByPass": {
+     "shadows": {
+      "all": 57.867,
+      "infected": 6
+     },
+     "world": {
+      "all": 75.3,
+      "infected": 9.133
+     },
+     "bow": {
+      "all": 9,
+      "infected": 0
+     },
+     "post": {
+      "all": 21,
+      "infected": 0
+     },
+     "reflection": {
+      "all": 29.7,
+      "infected": 3.6
+     }
+    },
+    "particlesPerFrame": 877.225,
+    "draws": {
+     "median": 318.5,
+     "mean": 310.067
+    },
+    "tris": 2361160,
+    "gpu": {
+     "frameMedian": 7.995,
+     "frameMean": 7.918,
+     "passMean": {
+      "bloom": 0.11,
+      "bow": 0.299,
+      "grade": 0.187,
+      "post": 0.457,
+      "reflection": 0.825,
+      "shadows": 0.222,
+      "world": 5.819
+     },
+     "passMedianWhenRun": {
+      "bloom": 0.098,
+      "bow": 0.328,
+      "grade": 0.197,
+      "post": 0.459,
+      "reflection": 1.638,
+      "shadows": 0.262,
+      "world": 5.8
+     },
+     "vsFirst": 1,
+     "rounds": [
+      7.877,
+      7.945,
+      7.991,
+      7.86
+     ]
+    }
+   },
+   "final": {
+    "actors": 12,
+    "programs": [
+     154,
+     154
+    ],
+    "step": {
+     "median": 0.475,
+     "mean": 0.483,
+     "p95": 0.665,
+     "vsFirst": 1.044
+    },
+    "render": {
+     "median": 4.18,
+     "mean": 4.272,
+     "p95": 5.67,
+     "vsFirst": 0.894
+    },
+    "cpu": {
+     "median": 4.657,
+     "mean": 4.755,
+     "p95": 6.28,
+     "vsFirst": 0.911,
+     "rounds": [
+      4.97,
+      4.917,
+      4.422,
+      4.26
+     ]
+    },
+    "drawsPerFrameByPass": {
+     "shadows": {
+      "all": 58.2,
+      "infected": 6
+     },
+     "world": {
+      "all": 77.3,
+      "infected": 9.133
+     },
+     "post": {
+      "all": 22.083,
+      "infected": 0
+     },
+     "bow": {
+      "all": 9,
+      "infected": 0
+     }
+    },
+    "particlesPerFrame": 874.483,
+    "draws": {
+     "median": 266.5,
+     "mean": 257.617
+    },
+    "tris": 1973455,
+    "gpu": {
+     "frameMedian": 7.995,
+     "frameMean": 8.025,
+     "passMean": {
+      "bloom": 0.116,
+      "bow": 0.352,
+      "grade": 0.192,
+      "post": 0.7,
+      "shadows": 0.217,
+      "world": 6.447
+     },
+     "passMedianWhenRun": {
+      "bloom": 0.131,
+      "bow": 0.328,
+      "grade": 0.197,
+      "post": 0.655,
+      "shadows": 0.229,
+      "world": 6.423
+     },
+     "vsFirst": 1.013,
+     "rounds": [
+      8.048,
+      8,
+      8.048,
+      8.004
+     ]
+    }
+   }
+  }
+ },
+ "errors": {
+  "base": [],
+  "final": []
+ }
+}
