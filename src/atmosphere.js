@@ -54,8 +54,8 @@ function updateEye(T) {
     inside=Math.max(inside,t*t*(3-2*t));
   }
   ADAPT.inside=inside;
-  const goal=lerp(1,T.interior,inside)*(fixed?1:ADAPT.meter);
-  const tau=goal>ADAPT.scale?.67:.34;
+  const goal=lerp(1,T.interior*(T.pr?1:.84),inside)*(fixed?1:ADAPT.meter);
+  const tau=goal>ADAPT.scale?.86:.38;
   ADAPT.scale=fixed?goal:lerp(ADAPT.scale,goal,1-Math.exp(-dt/tau));
   SHAFT.inverse.value.copy(camera.projectionMatrixInverse);
   SHAFT.pose.value.copy(camera.matrixWorld);

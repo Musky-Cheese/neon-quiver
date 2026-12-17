@@ -30,7 +30,7 @@ function wxSet(k) {
   const S = WX_STATES[k]; const prev = WX.state; WX.state = k; WX.t = 0; WX.dur = rand(S.d[0], S.d[1]);
   if (GAME.state === 'playing' && prev !== k) { const msg = { downpour: 'STORM ROLLING IN', snow: 'THE RAIN IS TURNING TO SNOW', dry: 'THE RAIN EASES OFF' }[k]; if (msg) GAME.toast(msg, '#bfe4ff'); }
 }
-function wxReset() { wxSet('rain'); WX.precip = 0.68; WX.snow = 0; WX.wind = 0.4; WX.storm = 0; WX.wet = 0.8; WX.cover = 0; WX.flash = 0; WX.thunder.length = 0; }
+function wxReset() { wxSet('rain'); WX.precip = 0.68; WX.snow = 0; WX.wind = 0.4; WX.storm = 0; WX.wet = 0.8; WX.cover = 0; WX.flash = WX.echo = 0; WX.thunder.length = 0; }
 
 function updateWeather(dt) {
   WX.t += dt;
@@ -49,13 +49,15 @@ function updateWeather(dt) {
   WX.gust = Math.max(0, Math.sin(GAME.time * 0.37) * Math.sin(GAME.time * 0.113 + 2)) * WX.wind;
   NQU.uWind.value = WX.wind * 0.7 + WX.gust * 1.2;   // foliage sway (engine.js)
   // lightning in storms: a double flicker, thunder a few seconds later (sound travels)
-  WX.flash = Math.max(0, WX.flash - dt * 3.2);
+  WX.flash *= Math.exp(-dt*11);
+  if(WX.echo>0 && (WX.echo-=dt)<=0) WX.flash=.54;
+  if(WX.flash<.003)WX.flash=0;
   if (WX.storm > 0.5) {
     WX.flashT -= dt;
     if (WX.flashT <= 0) {
       WX.flashT = rand(6, 16); WX.flash = 1; const dist = rand(0.6, 5);
       WX.thunder.push({ t: dist, k: 1.2 - dist / 6 });
-      setTimeout(() => { WX.flash = Math.max(WX.flash, 0.7); }, 120);
+      WX.echo=.132;
     }
   }
   for (let i = WX.thunder.length - 1; i >= 0; i--) { const th = WX.thunder[i]; th.t -= dt; if (th.t <= 0) { AUD.thunder(th.k); WX.thunder.splice(i, 1); } }

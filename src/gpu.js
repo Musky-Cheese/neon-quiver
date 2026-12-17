@@ -976,8 +976,11 @@ function nqSurface(material, builder) {
   if (city) {
     // Preserve the colour of concrete, cloth and metal under the bounced light.
     const spill = vec3(.98,.41,.135).mul(lit.b).add(vec3(.14,.66,1).mul(lit.a));
+    const mains=circuitNode(W);
+    emis.mulAssign(mix(mains,1,.19).mul(nqIn.mul(-.24).add(1)));
+    nqOcc.mulAssign(nqIn.mul(-.19).add(1));
     const gain = smoothstep(0,5,W.y).oneMinus().mul(nqOcc).mul(nqIn.mul(-.6).add(1));
-    emis.addAssign(spill.mul(base.add(.022)).mul(gain).mul(NQN.uNeon.mul(.82).add(.22)));
+    emis.addAssign(spill.mul(base.add(.029)).mul(mains).mul(gain).mul(NQN.uNeon.mul(.82).add(.22)));
   }
   if (zp) {
     const ice=zRef('uFrost','float');
@@ -1020,6 +1023,16 @@ function nqFog(material, out) {
     const drift=sin(W.x.mul(.163).add(W.z.mul(.071)).add(NQN.uTime.mul(.17))).mul(.24).add(.82);
     const haze=low.mul(smoothstep(2.6,42,d)).mul(mist.x).mul(mist.y).mul(drift);
     const direction=normalize(W.sub(cameraPosition));
+    const torch=DREAD.beam;
+    const beam=smoothstep(.904,.99,dot(direction,torch.xyz)).mul(torch.w);
+    // Integrated optical depth of a drifting inversion. Fade into the first
+    // opaque surface so a beam never overlays a target with a solid cone.
+    const depth=exp(d.mul(-.117)).oneMinus();
+    const bank=sin(W.z.mul(.51).add(NQN.uTime.mul(.22))).mul(.21).add(.72);
+    const layer=smoothstep(.1,2.36,W.y).oneMinus().mul(bank).mul(mist.y).mul(low)
+      .mul(smoothstep(3,25,d)).mul(NQN.uRain.mul(.057).add(.114));
+    c.assign(mix(c,NQN.uFogCol.mul(1.41),layer));
+    c.addAssign(vec3(1,.92,.73).mul(beam).mul(depth).mul(NQN.uRain.mul(.019).add(.017).add(layer.mul(.15))));
     const forward=pow(max(0,dot(direction,SHAFT.direction)),6).mul(mist.z);
     c.assign(mix(c,NQN.uFogCol.mul(1.39).add(SHAFT.colour.mul(forward)),haze));
   }
@@ -1193,7 +1206,7 @@ function coneMaterialGPU(U) {
     const fall = pow(h, 1.8).mul(smoothstep(0, 0.25, h).mul(0.75).add(0.25));
     const streaks = vn(vec2(atan(Nn.z, Nn.x.add(1e-5)).mul(9), W.y.mul(1.4).add(NQN.uTime.mul(9)))).mul(0.35).add(0.65);
     const fogD = d.mul(NQN.uFogDen);
-    const c = reference('value', 'color', U.uLamp).mul(facing).mul(fall).mul(streaks).mul(0.1).mul(reference('value', 'float', U.uVolK)).mul(smoothstep(0.5, 3, d)).mul(exp(fogD.mul(-0.5)));
+    const c = reference('value', 'color', U.uLamp).mul(circuitNode(W)).mul(facing).mul(fall).mul(streaks).mul(0.1).mul(reference('value', 'float', U.uVolK)).mul(smoothstep(0.5, 3, d)).mul(exp(fogD.mul(-0.5)));
     return vec4(c, 0);
   })();
   return m;
@@ -1245,6 +1258,8 @@ function signMaterialGPU(arr, add) {
       u.x.addAssign(g.mul(h21(vec2(row, T)).sub(0.5)).mul(0.08)); flick.assign(sin(u.y.mul(300).add(T.mul(20))).mul(0.2).add(0.8));
     });   // neon tubes hold steady (the random dropouts read as flicker)
     const t = texture(arr, u).depth(int(S.z.add(0.5)));
+    const pulse=pow(max(0,sin(T.mul(.49).add(S.x.mul(46)))),92);
+    flick.mulAssign(circuitNode(positionWorld).mul(pulse.mul(-.21).add(1)));
     const c = fogMix(t.rgb.mul(col).mul(flick), length(positionWorld.sub(cameraPosition)));
     return vec4(c, t.a.mul(m.uA));
   })();
@@ -1408,7 +1423,8 @@ function rainGPU(geo) {
   m.positionNode = vec3(x.add(fall.mul(wind)), y.add(a2.y.mul(len)), z.add(a2.y.mul(.027)));
   const wetUV=vec2(x,z).sub(NQN.uOccB.xy).mul(NQN.uOccB.zw);
   const spill=TEXN.litter.sample(wetUV).level(0);
-  const sparkle=vec3(.64,.31,.13).mul(spill.b).add(vec3(.07,.29,.54).mul(spill.a));
+  const catchLight=smoothstep(.91,.992,dot(normalize(vec3(x,y,z).sub(cp)),DREAD.beam.xyz)).mul(DREAD.beam.w).mul(fade);
+  const sparkle=vec3(.47,.433,.35).mul(catchLight).add(vec3(.64,.31,.13).mul(spill.b)).add(vec3(.07,.29,.54).mul(spill.a));
   m.fragmentNode = taaReactive(vec4(varying(U.uRainCol.add(sparkle.mul(NQN.uNeon.add(.24))).mul(K)).mul(U.uAlpha).mul(.42).mul(varying(a2.y).mul(.72).add(.28)),0),30);   // TAA: streaks too thin and fast for the history: fully reactive
   m.uniforms = U; return m;
 }

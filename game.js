@@ -1614,8 +1614,11 @@ function nqSurface(material, builder) {
   if (city) {
     // Preserve the colour of concrete, cloth and metal under the bounced light.
     const spill = vec3(.98,.41,.135).mul(lit.b).add(vec3(.14,.66,1).mul(lit.a));
+    const mains=circuitNode(W);
+    emis.mulAssign(mix(mains,1,.19).mul(nqIn.mul(-.24).add(1)));
+    nqOcc.mulAssign(nqIn.mul(-.19).add(1));
     const gain = smoothstep(0,5,W.y).oneMinus().mul(nqOcc).mul(nqIn.mul(-.6).add(1));
-    emis.addAssign(spill.mul(base.add(.022)).mul(gain).mul(NQN.uNeon.mul(.82).add(.22)));
+    emis.addAssign(spill.mul(base.add(.029)).mul(mains).mul(gain).mul(NQN.uNeon.mul(.82).add(.22)));
   }
   if (zp) {
     const ice=zRef('uFrost','float');
@@ -1658,6 +1661,16 @@ function nqFog(material, out) {
     const drift=sin(W.x.mul(.163).add(W.z.mul(.071)).add(NQN.uTime.mul(.17))).mul(.24).add(.82);
     const haze=low.mul(smoothstep(2.6,42,d)).mul(mist.x).mul(mist.y).mul(drift);
     const direction=normalize(W.sub(cameraPosition));
+    const torch=DREAD.beam;
+    const beam=smoothstep(.904,.99,dot(direction,torch.xyz)).mul(torch.w);
+    // Integrated optical depth of a drifting inversion. Fade into the first
+    // opaque surface so a beam never overlays a target with a solid cone.
+    const depth=exp(d.mul(-.117)).oneMinus();
+    const bank=sin(W.z.mul(.51).add(NQN.uTime.mul(.22))).mul(.21).add(.72);
+    const layer=smoothstep(.1,2.36,W.y).oneMinus().mul(bank).mul(mist.y).mul(low)
+      .mul(smoothstep(3,25,d)).mul(NQN.uRain.mul(.057).add(.114));
+    c.assign(mix(c,NQN.uFogCol.mul(1.41),layer));
+    c.addAssign(vec3(1,.92,.73).mul(beam).mul(depth).mul(NQN.uRain.mul(.019).add(.017).add(layer.mul(.15))));
     const forward=pow(max(0,dot(direction,SHAFT.direction)),6).mul(mist.z);
     c.assign(mix(c,NQN.uFogCol.mul(1.39).add(SHAFT.colour.mul(forward)),haze));
   }
@@ -1831,7 +1844,7 @@ function coneMaterialGPU(U) {
     const fall = pow(h, 1.8).mul(smoothstep(0, 0.25, h).mul(0.75).add(0.25));
     const streaks = vn(vec2(atan(Nn.z, Nn.x.add(1e-5)).mul(9), W.y.mul(1.4).add(NQN.uTime.mul(9)))).mul(0.35).add(0.65);
     const fogD = d.mul(NQN.uFogDen);
-    const c = reference('value', 'color', U.uLamp).mul(facing).mul(fall).mul(streaks).mul(0.1).mul(reference('value', 'float', U.uVolK)).mul(smoothstep(0.5, 3, d)).mul(exp(fogD.mul(-0.5)));
+    const c = reference('value', 'color', U.uLamp).mul(circuitNode(W)).mul(facing).mul(fall).mul(streaks).mul(0.1).mul(reference('value', 'float', U.uVolK)).mul(smoothstep(0.5, 3, d)).mul(exp(fogD.mul(-0.5)));
     return vec4(c, 0);
   })();
   return m;
@@ -1883,6 +1896,8 @@ function signMaterialGPU(arr, add) {
       u.x.addAssign(g.mul(h21(vec2(row, T)).sub(0.5)).mul(0.08)); flick.assign(sin(u.y.mul(300).add(T.mul(20))).mul(0.2).add(0.8));
     });   // neon tubes hold steady (the random dropouts read as flicker)
     const t = texture(arr, u).depth(int(S.z.add(0.5)));
+    const pulse=pow(max(0,sin(T.mul(.49).add(S.x.mul(46)))),92);
+    flick.mulAssign(circuitNode(positionWorld).mul(pulse.mul(-.21).add(1)));
     const c = fogMix(t.rgb.mul(col).mul(flick), length(positionWorld.sub(cameraPosition)));
     return vec4(c, t.a.mul(m.uA));
   })();
@@ -2046,7 +2061,8 @@ function rainGPU(geo) {
   m.positionNode = vec3(x.add(fall.mul(wind)), y.add(a2.y.mul(len)), z.add(a2.y.mul(.027)));
   const wetUV=vec2(x,z).sub(NQN.uOccB.xy).mul(NQN.uOccB.zw);
   const spill=TEXN.litter.sample(wetUV).level(0);
-  const sparkle=vec3(.64,.31,.13).mul(spill.b).add(vec3(.07,.29,.54).mul(spill.a));
+  const catchLight=smoothstep(.91,.992,dot(normalize(vec3(x,y,z).sub(cp)),DREAD.beam.xyz)).mul(DREAD.beam.w).mul(fade);
+  const sparkle=vec3(.47,.433,.35).mul(catchLight).add(vec3(.64,.31,.13).mul(spill.b)).add(vec3(.07,.29,.54).mul(spill.a));
   m.fragmentNode = taaReactive(vec4(varying(U.uRainCol.add(sparkle.mul(NQN.uNeon.add(.24))).mul(K)).mul(U.uAlpha).mul(.42).mul(varying(a2.y).mul(.72).add(.28)),0),30);   // TAA: streaks too thin and fast for the history: fully reactive
   m.uniforms = U; return m;
 }
@@ -2395,6 +2411,58 @@ function gpuProfPoll() {
   }).catch(() => { }).finally(() => { GPU_PROF.busy = false; });
 }
 
+// Light state stays out of the simulation RNG. One neighbourhood at a
+// time loses mains power. A soft boundary keeps adjacent shops independent.
+const DREAD={on:false,next:13,start:-9,dust:0,vent:0,inside:0,
+  beam:uniform(new THREE.Vector4()), outage:uniform(new THREE.Vector4())};
+function circuitNode(p) {
+  const b=DREAD.outage;
+  return smoothstep(5,21,length(p.xz.sub(b.xy))).oneMinus().mul(b.z).oneMinus();
+}
+function circuitGain(p){
+  const b=DREAD.outage.value;
+  return 1-b.z*(1-zEase(Math.hypot(p[0]-b.x,p[2]-b.y),5,21));
+}
+function resetBlackout(){
+  DREAD.on=false;DREAD.next=13;DREAD.start=-9;
+  DREAD.outage.value.set(0,0,0,0);
+}
+function blackoutFrame(dt){
+  if(GAME.state!=='playing')return;
+  const p=PLAYER,t=GAME.playT,b=DREAD.outage.value;
+  if(t>DREAD.next){
+    const a=Math.sin(t*7.3)*1.5+p.yaw;
+    b.set(p.x-10*Math.sin(a),p.z-10*Math.cos(a),0,0);
+    DREAD.start=t;DREAD.next=t+27+8*Math.sin(t*.43);
+  }
+  const u=t-DREAD.start;
+  b.z=THEME.pr?0:.86*zEase(u,0,.12)*(1-zEase(u,1.55,2.1))-.19*zEase(u,2,2.14)*(1-zEase(u,2.14,2.61));
+  if((DREAD.dust-=dt)<=0){
+    DREAD.dust=.09/fxBudget();
+    const a=p.yaw+fxRange(-.61,.61),d=fxRange(.75,5.5),active=DREAD.on&&Math.abs(p.yaw-a)<.32;
+    if(active||LENS.cover)emit(p.x-d*Math.sin(a),p.y+fxRange(.34,3.1),p.z-d*Math.cos(a),
+      .035+WX.wind*.044,-.042,.03,2.2,active?[.94,.83,.65]:[.35,.39,.47],.009,0,.13,0,.42);
+  }
+  if((DREAD.vent-=dt)<=0){
+    DREAD.vent=.42/fxBudget();
+    const a=_lampsNear[0];
+    if(a&&a.ld<490&&!LENS.cover){
+      const [x,,z]=a.p;
+      fxSmoke(x+.45,.13,z-.25,WX.wind*.44,.11,.035,3.9,1.08,.63,[.22,.29,.34],.16);
+    }
+  }
+}
+function handLight(sp,cam) {
+  const m=camera.matrixWorld.elements, s=sp.s;
+  sp.lamp=null;
+  s.position.set(cam[0]+.19*m[0]-.13*m[4],cam[1]+.19*m[1]-.13*m[5],cam[2]+.19*m[2]-.13*m[6]);
+  s.target.position.set(cam[0]-m[8]*8,cam[1]-m[9]*8,cam[2]-m[10]*8);
+  s.angle=.435;s.penumbra=.76;s.decay=1.04;s.distance=28;
+  s.color.setRGB(1,.913,.775);s.intensity=7.6;
+  s.shadow.camera.near=.12;s.shadow.normalBias=.011;s.shadow.bias=-.00028;
+  s.shadow.needsUpdate=true;
+}
+
 // Reflection captures, in atlas order. Centres in metres, then proxy boxes.
 // The first three are inside the shoji wall, the next three face the garden.
 const REF_CENTRES=[
@@ -2594,8 +2662,8 @@ function updateEye(T) {
     inside=Math.max(inside,t*t*(3-2*t));
   }
   ADAPT.inside=inside;
-  const goal=lerp(1,T.interior,inside)*(fixed?1:ADAPT.meter);
-  const tau=goal>ADAPT.scale?.67:.34;
+  const goal=lerp(1,T.interior*(T.pr?1:.84),inside)*(fixed?1:ADAPT.meter);
+  const tau=goal>ADAPT.scale?.86:.38;
   ADAPT.scale=fixed?goal:lerp(ADAPT.scale,goal,1-Math.exp(-dt/tau));
   SHAFT.inverse.value.copy(camera.projectionMatrixInverse);
   SHAFT.pose.value.copy(camera.matrixWorld);
@@ -7672,7 +7740,7 @@ function wxSet(k) {
   const S = WX_STATES[k]; const prev = WX.state; WX.state = k; WX.t = 0; WX.dur = rand(S.d[0], S.d[1]);
   if (GAME.state === 'playing' && prev !== k) { const msg = { downpour: 'STORM ROLLING IN', snow: 'THE RAIN IS TURNING TO SNOW', dry: 'THE RAIN EASES OFF' }[k]; if (msg) GAME.toast(msg, '#bfe4ff'); }
 }
-function wxReset() { wxSet('rain'); WX.precip = 0.68; WX.snow = 0; WX.wind = 0.4; WX.storm = 0; WX.wet = 0.8; WX.cover = 0; WX.flash = 0; WX.thunder.length = 0; }
+function wxReset() { wxSet('rain'); WX.precip = 0.68; WX.snow = 0; WX.wind = 0.4; WX.storm = 0; WX.wet = 0.8; WX.cover = 0; WX.flash = WX.echo = 0; WX.thunder.length = 0; }
 
 function updateWeather(dt) {
   WX.t += dt;
@@ -7691,13 +7759,15 @@ function updateWeather(dt) {
   WX.gust = Math.max(0, Math.sin(GAME.time * 0.37) * Math.sin(GAME.time * 0.113 + 2)) * WX.wind;
   NQU.uWind.value = WX.wind * 0.7 + WX.gust * 1.2;   // foliage sway (engine.js)
   // lightning in storms: a double flicker, thunder a few seconds later (sound travels)
-  WX.flash = Math.max(0, WX.flash - dt * 3.2);
+  WX.flash *= Math.exp(-dt*11);
+  if(WX.echo>0 && (WX.echo-=dt)<=0) WX.flash=.54;
+  if(WX.flash<.003)WX.flash=0;
   if (WX.storm > 0.5) {
     WX.flashT -= dt;
     if (WX.flashT <= 0) {
       WX.flashT = rand(6, 16); WX.flash = 1; const dist = rand(0.6, 5);
       WX.thunder.push({ t: dist, k: 1.2 - dist / 6 });
-      setTimeout(() => { WX.flash = Math.max(WX.flash, 0.7); }, 120);
+      WX.echo=.132;
     }
   }
   for (let i = WX.thunder.length - 1; i >= 0; i--) { const th = WX.thunder[i]; th.t -= dt; if (th.t <= 0) { AUD.thunder(th.k); WX.thunder.splice(i, 1); } }
@@ -19721,12 +19791,16 @@ const d2c = (p, cam) => (p[0] - cam[0]) * (p[0] - cam[0]) + (p[2] - cam[2]) * (p
 // swap their light on every step, so each one carries a fade weight (fw): the chosen set eases in/out, and a lit
 // light keeps its slot until an unlit one is clearly closer (STAT_STICK on d²). The static budget is fixed, so arrows
 // and pickups coming and going never push a room light out.
+const _emergency=new THREE.Color(1,.086,.026);
 const STAT_PL = 11, DYN_MIN = 2, STAT_FADE = 4, STAT_STICK = 0.6;
 const _statLit = []; let _statT = 0;
 const byFD = (a, b) => a.fd - b.fd, byLD = (a, b) => a.ld - b.ld;
 function updateLights3(cam) {
   const T = THEME;
-  const fl = 1 + WX.flash * 7; hemi.color.setRGB(T.ambHi[0] * fl, T.ambHi[1] * fl, T.ambHi[2] * fl * 1.1); hemi.groundColor.setRGB(T.ambLo[0], T.ambLo[1], T.ambLo[2]);
+  const m=camera.matrixWorld.elements, beam=DREAD.on&&GAME.state!=='title';
+  DREAD.beam.value.set(-m[8],-m[9],-m[10],beam?1:0);
+  const inside=T.pr?0:ADAPT.inside;
+  const fl = (1 + WX.flash * (5.3-3*inside))*(1-.42*inside); hemi.color.setRGB(T.ambHi[0] * fl, T.ambHi[1] * fl, T.ambHi[2] * fl * 1.1); hemi.groundColor.setRGB(T.ambLo[0], T.ambLo[1], T.ambLo[2]);
   // the sun's shadow box follows the player (snapped so the shadow texels don't swim)
   const sd = norm3(T.sunDir), ox = Math.round(cam[0] / 4) * 4, oz = Math.round(cam[2] / 4) * 4;
   sun.color.setRGB(T.sun[0], T.sun[1], T.sun[2]); sun.position.set(ox + sd[0] * 120, sd[1] * 120, oz + sd[2] * 120); sun.target.position.set(ox, 0, oz);
@@ -19745,7 +19819,12 @@ function updateLights3(cam) {
     sun.shadow.needsUpdate = true; SHADOW_CACHE.sunX = ox; SHADOW_CACHE.sunZ = oz; SHADOW_CACHE.frame = R3.tick;
   }
   for (let i = 0; i < SPOTS.length; i++) {
-    const sp = SPOTS[i], s = sp.s, l = _lampsNear[i];
+    const sp = SPOTS[i], s = sp.s, l = _lampsNear[i-(beam?1:0)];
+    if(i===0){
+      if(beam){handLight(sp,cam);continue}
+      s.angle=1.2;s.penumbra=.55;s.decay=1;
+      s.shadow.camera.near=.5;s.shadow.normalBias=.03;s.shadow.bias=-.0008;
+    }
     if (T.pr) { sp.lamp = null; s.intensity = 0; continue; }   // Photorealism: daylight, the lamps are off and their shadow maps idle
     if (sp.lamp !== l) { sp.lamp = l; s.shadow.needsUpdate = true; }
     // Ultra keeps shadows fresh (3 of every 4 lamps refresh each frame) without forcing every shadow map to redraw
@@ -19754,7 +19833,9 @@ function updateLights3(cam) {
     else { const cadence = SETTINGS.quality >= 3 ? 2 : PERF.pressure > 0.55 ? 4 : 3; if ((i + R3.tick) % cadence === 0) s.shadow.needsUpdate = true; }
     if (!l) { s.intensity = 0; continue; }
     s.position.set(l.p[0], l.p[1], l.p[2]); s.target.position.set(l.p[0] + 0.01, 0, l.p[2] + 0.01);
-    s.color.setRGB(T.lamp[0], T.lamp[1], T.lamp[2]); s.intensity = PL_K * l.r * 1.35; s.distance = l.r + 6;
+    s.color.setRGB(T.lamp[0], T.lamp[1], T.lamp[2]); const fault=Math.sin(l.p[0]*5+l.p[2]*3);
+    const sag=fault>.51?Math.pow(Math.max(0,Math.sin(GAME.time*.71+fault*19)),56)*(.36+.18*Math.sin(GAME.time*29)):0;
+    s.intensity = PL_K * l.r * 1.35 * circuitGain(l.p)*(1-sag); s.distance = l.r + 6;
   }
   // static point lights: the nearest shops, fountain and doorways; then dynamic flashes, arrows, fires...
   const now = performance.now(), fdt = Math.min(0.1, Math.max(0, (now - _statT) / 1000)); _statT = now;
@@ -19798,7 +19879,10 @@ function updateLights3(cam) {
   for (const l of _statLit) {
     if (n >= statCap) { l.fw = 0; continue; }
     const c = fixtureColour(T,l);
-    const pl = PL[n++]; setPL(pl, l.p, c, l.r); pl.intensity *= T.pr ? l.fw * 0.12 : l.fw;   // (Photorealism: fixtures barely register against the sun)
+    const pl = PL[n++]; setPL(pl, l.p, c, l.r); pl.intensity *= T.pr ? l.fw * 0.12 : l.fw*circuitGain(l.p)*(1-.37*inside);
+    if(inside>.05 && Math.sin(l.p[0]*3+l.p[2])>.56){
+      pl.color.lerp(_emergency,inside*.89);pl.intensity+=l.fw*inside*2.3;
+    }   // (Photorealism: fixtures barely register against the sun)
   }
   for (const d of _dyn) { if (n >= lightCap) break; setPL(PL[n++], d.p, d.c, d.r); }
   for (; n < MAX_PL; n++) PL[n].intensity = 0;
@@ -20812,7 +20896,7 @@ function applyQuality3(q) {
 }
 function selectSpotLights(q) {
   const U = q >= 3;
-  const count = THEME.pr ? 0 : U ? N_SPOTS : q === 1 ? 1 : N_SHADOW_SPOTS;
+  const count = THEME.pr ? 1 : U ? N_SPOTS : q === 1 ? 1 : N_SHADOW_SPOTS;
   const ms = U ? 2048 : q === 1 ? 512 : 1024;
   SPOTS.forEach((sp, i) => {
     const active = i < count ? sp.caster : sp.fill;
@@ -20932,7 +21016,7 @@ function render3(time, W, H, fov, cam) {
   NQU.uEnvK.value = T.envK !== undefined ? T.envK : 0.5; NQU.uRain.value = T.rain * rk * 1.4;
   NQU.uAirK.value = 0.0078 * (0.6 + T.rain * (0.3 + rk + sk * 1.2)) * (T.airK !== undefined ? T.airK : 1);
   VOL_U.uLamp.value.setRGB(T.lamp[0], T.lamp[1], T.lamp[2]); VOL_U.uVolK.value = 0.35 + T.rain * (0.3 + rk + sk * 0.8);
-  if (WX.flash > 0) { const f = WX.flash * (0.6 + 0.4 * Math.random()); SKY_U.uCloud.value.setRGB(T.cloud[0] + f * 0.6, T.cloud[1] + f * 0.62, T.cloud[2] + f * 0.75); SKY_U.uMid.value.setRGB(T.mid[0] + f * 0.25, T.mid[1] + f * 0.26, T.mid[2] + f * 0.32); }
+  if (WX.flash > 0) { const f = WX.flash * (.84+.16*Math.sin(time*44)); SKY_U.uCloud.value.setRGB(T.cloud[0] + f * 0.6, T.cloud[1] + f * 0.62, T.cloud[2] + f * 0.75); SKY_U.uMid.value.setRGB(T.mid[0] + f * 0.25, T.mid[1] + f * 0.26, T.mid[2] + f * 0.32); }
   syncProbes(); updateLights3(cam);
   // dynamic geometry
   flushList(WORLD_ITEMS, false); flushList(VM_ITEMS, true);
@@ -21844,6 +21928,7 @@ addEventListener('keydown', (e) => {
   if (GAME.state === 'playing') {
     const dn = /^Digit([1-3])$/.exec(k); if (dn) selectSlot(+dn[1] - 1);
     if (k === 'Backquote') selectArrow(0);
+    if (k === 'KeyF' && !e.repeat) { DREAD.on=!DREAD.on; if(AUD.ctx)AUD.click(); }
     if (k === 'KeyX') selectArrow(GAME.lastType);
     // grapple: hold Q to preview the anchor and fall risk, release to fire; Q while reeling cuts the rope
     if (k === 'KeyQ' && !e.repeat) { if (HOOK.state === 'reel') hookFire(); else if (HOOK.state === 'idle') { HOOK.aiming = true; HOOK.aimT = 0; } }
@@ -22310,7 +22395,7 @@ const GAME = {
     PLAYER.ammo = newAmmo(); PLAYER.ammo[0] = PLAYER.quiverMax; Object.assign(PLAYER, { stam: PLAYER.stamMax, stamT: 0, winded: false, crouch: 0, eyeH: EYE, swayX: 0, swayY: 0 });
     Object.assign(BOW, { draw: 0, state: 'ready', t: 0, type: 0, nextType: -1, hold: 0 });
     this.state = 'playing'; this.startT = this.time; setScreen(null); updateQuiverHUD(); hudScore(); hudWave();
-    objReset(); wxReset(); hazReset(); PLAYER.sink = 0;
+    objReset(); wxReset(); resetBlackout(); hazReset(); PLAYER.sink = 0;
     this.intermission = true; this.interT = 8; this.showBanner('GET READY', 'FIRST WAVE INBOUND', '#29e7ff');
   },
   startWave() {
@@ -22778,7 +22863,7 @@ function step(dt) {
   }
   if (GAME.state !== 'paused') { updateParticles(dt); updateLights(dt); updateFloats(dt); updateDecals(dt); }
   if (NAV.ready) { NAV.t -= dt; if (NAV.t <= 0 && GAME.state !== 'title') { NAV.t = 0.3; navUpdate(PLAYER.x, PLAYER.z); } }
-  if (GAME.state !== 'paused' && GAME.state !== 'shop') { updateSupplies(dt); updateAmbient(dt); updateObjectives(dt); updateWeather(dt); updateHazards(dt); }
+  if (GAME.state !== 'paused' && GAME.state !== 'shop') { updateSupplies(dt); updateAmbient(dt); updateObjectives(dt); updateWeather(dt); blackoutFrame(dt); updateHazards(dt); }
   const dnow = districtAt(PLAYER.x, PLAYER.z); if (dnow !== PLAYER.district) { const first = !PLAYER.district; PLAYER.district = dnow; if (!first && GAME.state === 'playing') GAME.toast(dnow.name, '#bff6ff'); }
   GAME.update(dt);
   SHAKE.amt = Math.max(0, SHAKE.amt - dt * 2.2);
@@ -22999,7 +23084,7 @@ async function boot() {
 window.NQ = {
   sakura: {shore:SAKURA_SHORE, deep:SAKURA_DEEP, trail:SAKURA_TRAIL, links:SAKURA_LINKS, crosses:sakuraCrosses, inside:sakuraInside, limit:sakuraLimit, water:SAKURA_WATER, map:MINI},
   FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT,
-  DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
+  DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },
   fire(t, power = 1) { BOW.type = t; fireArrow(power); },
   OBJ, objStart, MUT, MUTS, mutRoll, AUD, ADS, HOOK, hookFire, hookAim, ULTRA, NQU, WX, LENS, HAZ, waterAt, districtAt, DISTRICTS, WORLD_BOUNDS,

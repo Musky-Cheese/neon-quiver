@@ -222,12 +222,16 @@ const d2c = (p, cam) => (p[0] - cam[0]) * (p[0] - cam[0]) + (p[2] - cam[2]) * (p
 // swap their light on every step, so each one carries a fade weight (fw): the chosen set eases in/out, and a lit
 // light keeps its slot until an unlit one is clearly closer (STAT_STICK on d²). The static budget is fixed, so arrows
 // and pickups coming and going never push a room light out.
+const _emergency=new THREE.Color(1,.086,.026);
 const STAT_PL = 11, DYN_MIN = 2, STAT_FADE = 4, STAT_STICK = 0.6;
 const _statLit = []; let _statT = 0;
 const byFD = (a, b) => a.fd - b.fd, byLD = (a, b) => a.ld - b.ld;
 function updateLights3(cam) {
   const T = THEME;
-  const fl = 1 + WX.flash * 7; hemi.color.setRGB(T.ambHi[0] * fl, T.ambHi[1] * fl, T.ambHi[2] * fl * 1.1); hemi.groundColor.setRGB(T.ambLo[0], T.ambLo[1], T.ambLo[2]);
+  const m=camera.matrixWorld.elements, beam=DREAD.on&&GAME.state!=='title';
+  DREAD.beam.value.set(-m[8],-m[9],-m[10],beam?1:0);
+  const inside=T.pr?0:ADAPT.inside;
+  const fl = (1 + WX.flash * (5.3-3*inside))*(1-.42*inside); hemi.color.setRGB(T.ambHi[0] * fl, T.ambHi[1] * fl, T.ambHi[2] * fl * 1.1); hemi.groundColor.setRGB(T.ambLo[0], T.ambLo[1], T.ambLo[2]);
   // the sun's shadow box follows the player (snapped so the shadow texels don't swim)
   const sd = norm3(T.sunDir), ox = Math.round(cam[0] / 4) * 4, oz = Math.round(cam[2] / 4) * 4;
   sun.color.setRGB(T.sun[0], T.sun[1], T.sun[2]); sun.position.set(ox + sd[0] * 120, sd[1] * 120, oz + sd[2] * 120); sun.target.position.set(ox, 0, oz);
@@ -246,7 +250,12 @@ function updateLights3(cam) {
     sun.shadow.needsUpdate = true; SHADOW_CACHE.sunX = ox; SHADOW_CACHE.sunZ = oz; SHADOW_CACHE.frame = R3.tick;
   }
   for (let i = 0; i < SPOTS.length; i++) {
-    const sp = SPOTS[i], s = sp.s, l = _lampsNear[i];
+    const sp = SPOTS[i], s = sp.s, l = _lampsNear[i-(beam?1:0)];
+    if(i===0){
+      if(beam){handLight(sp,cam);continue}
+      s.angle=1.2;s.penumbra=.55;s.decay=1;
+      s.shadow.camera.near=.5;s.shadow.normalBias=.03;s.shadow.bias=-.0008;
+    }
     if (T.pr) { sp.lamp = null; s.intensity = 0; continue; }   // Photorealism: daylight, the lamps are off and their shadow maps idle
     if (sp.lamp !== l) { sp.lamp = l; s.shadow.needsUpdate = true; }
     // Ultra keeps shadows fresh (3 of every 4 lamps refresh each frame) without forcing every shadow map to redraw
@@ -255,7 +264,9 @@ function updateLights3(cam) {
     else { const cadence = SETTINGS.quality >= 3 ? 2 : PERF.pressure > 0.55 ? 4 : 3; if ((i + R3.tick) % cadence === 0) s.shadow.needsUpdate = true; }
     if (!l) { s.intensity = 0; continue; }
     s.position.set(l.p[0], l.p[1], l.p[2]); s.target.position.set(l.p[0] + 0.01, 0, l.p[2] + 0.01);
-    s.color.setRGB(T.lamp[0], T.lamp[1], T.lamp[2]); s.intensity = PL_K * l.r * 1.35; s.distance = l.r + 6;
+    s.color.setRGB(T.lamp[0], T.lamp[1], T.lamp[2]); const fault=Math.sin(l.p[0]*5+l.p[2]*3);
+    const sag=fault>.51?Math.pow(Math.max(0,Math.sin(GAME.time*.71+fault*19)),56)*(.36+.18*Math.sin(GAME.time*29)):0;
+    s.intensity = PL_K * l.r * 1.35 * circuitGain(l.p)*(1-sag); s.distance = l.r + 6;
   }
   // static point lights: the nearest shops, fountain and doorways; then dynamic flashes, arrows, fires...
   const now = performance.now(), fdt = Math.min(0.1, Math.max(0, (now - _statT) / 1000)); _statT = now;
@@ -299,7 +310,10 @@ function updateLights3(cam) {
   for (const l of _statLit) {
     if (n >= statCap) { l.fw = 0; continue; }
     const c = fixtureColour(T,l);
-    const pl = PL[n++]; setPL(pl, l.p, c, l.r); pl.intensity *= T.pr ? l.fw * 0.12 : l.fw;   // (Photorealism: fixtures barely register against the sun)
+    const pl = PL[n++]; setPL(pl, l.p, c, l.r); pl.intensity *= T.pr ? l.fw * 0.12 : l.fw*circuitGain(l.p)*(1-.37*inside);
+    if(inside>.05 && Math.sin(l.p[0]*3+l.p[2])>.56){
+      pl.color.lerp(_emergency,inside*.89);pl.intensity+=l.fw*inside*2.3;
+    }   // (Photorealism: fixtures barely register against the sun)
   }
   for (const d of _dyn) { if (n >= lightCap) break; setPL(PL[n++], d.p, d.c, d.r); }
   for (; n < MAX_PL; n++) PL[n].intensity = 0;
@@ -1313,7 +1327,7 @@ function applyQuality3(q) {
 }
 function selectSpotLights(q) {
   const U = q >= 3;
-  const count = THEME.pr ? 0 : U ? N_SPOTS : q === 1 ? 1 : N_SHADOW_SPOTS;
+  const count = THEME.pr ? 1 : U ? N_SPOTS : q === 1 ? 1 : N_SHADOW_SPOTS;
   const ms = U ? 2048 : q === 1 ? 512 : 1024;
   SPOTS.forEach((sp, i) => {
     const active = i < count ? sp.caster : sp.fill;
@@ -1433,7 +1447,7 @@ function render3(time, W, H, fov, cam) {
   NQU.uEnvK.value = T.envK !== undefined ? T.envK : 0.5; NQU.uRain.value = T.rain * rk * 1.4;
   NQU.uAirK.value = 0.0078 * (0.6 + T.rain * (0.3 + rk + sk * 1.2)) * (T.airK !== undefined ? T.airK : 1);
   VOL_U.uLamp.value.setRGB(T.lamp[0], T.lamp[1], T.lamp[2]); VOL_U.uVolK.value = 0.35 + T.rain * (0.3 + rk + sk * 0.8);
-  if (WX.flash > 0) { const f = WX.flash * (0.6 + 0.4 * Math.random()); SKY_U.uCloud.value.setRGB(T.cloud[0] + f * 0.6, T.cloud[1] + f * 0.62, T.cloud[2] + f * 0.75); SKY_U.uMid.value.setRGB(T.mid[0] + f * 0.25, T.mid[1] + f * 0.26, T.mid[2] + f * 0.32); }
+  if (WX.flash > 0) { const f = WX.flash * (.84+.16*Math.sin(time*44)); SKY_U.uCloud.value.setRGB(T.cloud[0] + f * 0.6, T.cloud[1] + f * 0.62, T.cloud[2] + f * 0.75); SKY_U.uMid.value.setRGB(T.mid[0] + f * 0.25, T.mid[1] + f * 0.26, T.mid[2] + f * 0.32); }
   syncProbes(); updateLights3(cam);
   // dynamic geometry
   flushList(WORLD_ITEMS, false); flushList(VM_ITEMS, true);
