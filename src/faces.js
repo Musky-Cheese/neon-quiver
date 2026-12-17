@@ -1,29 +1,160 @@
-// Neck-relative landmarks in mm, sampled from the front depth buffer of each
-// bind pose (tools/dermis.py --inspect). The scans are not centred on the bones.
-// Centre, half spacing, eye height, left/right depth, lip height, lip depth.
+// Landmarks from the albedo and front depth of the matching bind pose, in mm.
+// Midline X, half pupil spacing, eye height, left and right depths, bite Y/Z.
 const LANDMARKS = {
-  walker:[-28,31,203,99,99,142,122], runner:[-21,33,215,117,116,151,128],
-  walker_dock:[-13,33,203,140,141,136,155], walker_vendor:[-19,32,209,86,88,149,100],
-  brute:[-8,37,225,139,137,160,180], climber:[-24,29,212,90,91,142,108],
-  spitter:[-16,29,217,134,136,150,156], screamer:[-15,30,223,105,107,160,119],
-  boss:[-15,27,135,361,373,77,362], alpha:[-4,39,212,134,145,136,152]
+  walker:[-28,31,203,99,99,143,122], runner:[-19,33,215,119,114,148,131],
+  walker_dock:[-13,33,203,140,141,135,155], walker_vendor:[-19,33,209,85,88,146,104],
+  brute:[-8,37,225,139,137,160,180], climber:[-24,29,211,91,92,142,108],
+  spitter:[-16,29,217,134,136,149,157], screamer:[-15,30,223,105,107,143,114],
+  boss:[-15,27,135,361,373,74,363], alpha:[-4,39,212,134,145,140,152]
 };
+
+// Build one extra head index buffer per scan. Only edges near the eye line
+// and jaw are split. The full and far indices still point at the original
+// vertices. Each edge uses the same split criterion on both sides of a seam.
+function refineHead(name,geo,skel){
+  const f=LANDMARKS[name], neck=skel.bones.find(b=>b.name==='neck');
+  if(!f||!neck)return null;
+  const C=new THREE.Vector3().setFromMatrixPosition(neck.matrixWorld);
+  const {position:P,normal:N}=geo.attributes,idx=geo.index.array;
+  const count=P.count,adj=new Map(),normals=[],region=new Uint8Array(count);
+  const x=C.x+f[0]*.001,y=C.y+f[2]*.001,z=C.z+(f[3]+f[4])*.0005;
+  // At UV cuts the same position often has several different normals. Weld
+  // just the lighting basis, keeping the independent UVs and attachments.
+  const v=new THREE.Vector3();
+  for(let i=0;i<count;i++){
+    const dx=P.getX(i)-x,dy=P.getY(i)-y,dz=P.getZ(i)-z;
+    if(Math.abs(dx)>.114||Math.abs(dy)>.13||dz<-.128||dz>.079)continue;
+    const key=P.getX(i)+'/'+P.getY(i)+'/'+P.getZ(i);
+    if(!adj.has(key))adj.set(key,new THREE.Vector3());
+    normals[i]=adj.get(key).add(v.fromBufferAttribute(N,i));
+    region[i]=1;
+  }
+  for(const n of adj.values())n.normalize();
+  for(let i=0;i<count;i++)if(region[i]){
+    const n=normals[i];
+    if(n.lengthSq()<.5){region[i]=0;continue}
+    v.fromBufferAttribute(N,i).lerp(n,name==='alpha'?.91:.69).normalize();
+    N.setXYZ(i,v.x,v.y,v.z);
+  }
+  const pairs=[],lookup=new Map(),full=[];
+  const split=(a,b)=>{
+    if(!region[a]||!region[b])return -1;
+    const key=Math.min(a,b)*65536+Math.max(a,b);
+    if(lookup.has(key))return lookup.get(key);
+    const d=(P.getX(a)-P.getX(b))**2+(P.getY(a)-P.getY(b))**2+(P.getZ(a)-P.getZ(b))**2;
+    if(d<.0073**2||d>.046**2)return -1;
+    const ix=count+pairs.length/2;
+    lookup.set(key,ix); pairs.push(a,b);return ix;
+  };
+  // A triangle with one or two refined edges needs a transition fan.
+  function two(a,b,c,ab,bc){full.push(a,ab,c,ab,b,bc,ab,bc,c)}
+  for(let j=0;j<idx.length;j+=3){
+    const a=idx[j],b=idx[j+1],c=idx[j+2];
+    const ab=split(a,b),bc=split(b,c),ca=split(c,a);
+    if(ab>=0&&bc>=0&&ca>=0)full.push(a,ab,ca,ab,b,bc,ca,bc,c,ab,bc,ca);
+    else if(ab>=0&&bc>=0)two(a,b,c,ab,bc);
+    else if(bc>=0&&ca>=0)two(b,c,a,bc,ca);
+    else if(ca>=0&&ab>=0)two(c,a,b,ca,ab);
+    else if(ab>=0)full.push(a,ab,c,ab,b,c);
+    else if(bc>=0)full.push(b,bc,a,bc,c,a);
+    else if(ca>=0)full.push(c,ca,b,ca,a,b);
+    else full.push(a,b,c);
+  }
+  const nVert=count+pairs.length/2;
+  if(!pairs.length||nVert>65535)return null;
+  for(const [key,src] of Object.entries(geo.attributes)){
+    const k=src.itemSize,raw=new src.array.constructor(nVert*k);
+    raw.set(src.array);
+    const dst=new THREE.BufferAttribute(raw,k,src.normalized);
+    for(let i=0;i<pairs.length;i+=2){
+      const a=pairs[i],b=pairs[i+1],m=count+i/2;
+      if(key==='position'){
+        // Project the midpoint onto the endpoints' tangent planes, then
+        // blend toward the linear midpoint at creases to avoid overshoot.
+        const na=normals[a],nb=normals[b];
+        v.set(P.getX(b)-P.getX(a),P.getY(b)-P.getY(a),P.getZ(b)-P.getZ(a));
+        const t=.185*zEase(na.dot(nb),.35,.97);
+        const sa=-t*v.dot(na),sb=t*v.dot(nb);
+        v.multiplyScalar(.5).addScaledVector(na,sa).addScaledVector(nb,sb);
+        dst.setXYZ(m,P.getX(a)+v.x,P.getY(a)+v.y,P.getZ(a)+v.z);
+      }else if(key==='normal'){
+        v.copy(normals[a]).add(normals[b]).normalize();
+        dst.setXYZ(m,v.x,v.y,v.z);
+      }else if(key==='uv'){
+        dst.setXY(m,(src.getX(a)+src.getX(b))*.5,(src.getY(a)+src.getY(b))*.5);
+      }else{
+        // Discrete bone IDs must stay paired with the corresponding weights.
+        for(let l=0;l<k;l++)raw[m*k+l]=raw[a*k+l];
+      }
+    }
+    geo.setAttribute(key,dst);
+  }
+  // Blend the influences of both ends across the transition into the neck.
+  const {skinIndex:id,skinWeight:w}=geo.attributes;
+  for(let i=0;i<pairs.length;i+=2){
+    const m=count+i/2,weights=new Map();
+    for(let j=0;j<2;j++){
+      const v=pairs[i+j];
+      for(let k=0;k<4;k++){
+        const joint=id.getComponent(v,k), amount=w.getComponent(v,k);
+        if(amount>0)weights.set(joint,(weights.get(joint)||0)+amount);
+      }
+    }
+    if(weights.size<2)continue;
+    const ranked=[...weights].sort((a,b)=>b[1]-a[1]).slice(0,4);
+    const sum=ranked.reduce((s,a)=>s+a[1],0);
+    for(let k=0;k<4;k++){
+      id.setComponent(m,k,ranked[k]?.[0]||0);
+      w.setComponent(m,k,(ranked[k]?.[1]||0)/sum);
+    }
+  }
+  const close=new THREE.BufferGeometry();
+  for(const [key,attr] of Object.entries(geo.attributes))close.setAttribute(key,attr);
+  close.setIndex(full);close.boundingSphere=geo.boundingSphere;
+  return close;
+}
+
 function sculptFace(name,geo,skel) {
   if(!LANDMARKS[name])return null;
   const f=LANDMARKS[name].map(x=>x*.001), [cx,spacing,ey,zl,zr,my,mz]=f;
-  const jaw=skel.bones.findIndex(b=>b.name==='jaw'), neck=skel.bones.findIndex(b=>b.name==='neck');
+  const jaw=skel.bones.findIndex(b=>b.name==='jaw'),neck=skel.bones.findIndex(b=>b.name==='neck');
   if(jaw<0||neck<0)return null;
   const origin=new THREE.Vector3().setFromMatrixPosition(skel.bones[neck].matrixWorld);
-  const {position:p,skinWeight:w,skinIndex:id}=geo.attributes;
+  const {position:p,skinWeight:w,skinIndex:id,color}=geo.attributes;
+  const g=(u,v)=>Math.exp(-u*u-v*v);
   for(let i=0;i<p.count;i++){
-    const x=Math.abs(p.getX(i)-origin.x-cx),y=p.getY(i)-origin.y,z=p.getZ(i)-origin.z;
-    if(x>.088||y<my-.06||y>ey+.044||z<Math.min(zl,zr)-.04)continue;
-    // Hollow the cheek under the zygoma and raise the supraorbital ridge.
-    const arch=Math.exp(-(((x-spacing)/.036)**2+((y-ey-.018)/.013)**2));
-    const hollow=Math.exp(-(((x-.052)/.019)**2+((y-ey+.039)/.022)**2));
-    p.setZ(i,p.getZ(i)+.004*arch-.008*hollow);
-    if(name==='brute')continue; // the respirator is rigid
-    const a=zEase(my+.009-y,0,.028)*zEase(.071-x,0,.036)*zEase(z-mz+.061,0,.042)*zEase(y-my+.060,0,.023);
+    const sx=p.getX(i)-origin.x-cx,x=Math.abs(sx),y=p.getY(i)-origin.y,z=p.getZ(i)-origin.z;
+    const dx=x-spacing,dy=y-ey,dz=z-lerp(zl,zr,.5+.5*sx/spacing);
+    // COLOR_0 was constant white. Store a continuous eye coordinate system
+    // across triangle and UV boundaries, in units of 1 cm in the rest pose.
+    const face=zEase(dz,-.068,-.021)*(1-zEase(x,.06,.096))*
+      zEase(y,my-.09,my-.02)*(1-zEase(dy,.05,.104));
+    // Negative weights mark actual loose strands, hood edges and jacket
+    // hems. The head and torso under these surfaces remain pinned.
+    let sway=0;
+    if(name==='screamer'||name==='walker_vendor'||name==='runner'){
+      sway=zEase(x,.059,.084)*(1-zEase(x,.123,.165))*zEase(y,-.25,-.105)*
+        (1-zEase(y,.045,.196))*zEase(dz,-.108,-.036);
+    }
+    if(name==='walker'||name==='walker_dock'||name==='walker_vendor'){
+      const hem=zEase(y,-.727,-.61)*(1-zEase(y,-.59,-.4))*zEase(x,.09,.154)*
+        (1-zEase(x,.18,.221))*zEase(z,.025,.09);
+      sway=Math.max(sway,.67*hem);
+    }
+    color.setXYZW(i,sx*3.1/spacing,dy*100,dz*100,sway>.01?-sway:face);
+    if(!face)continue;
+    const orbit=g(dx/.020,dy/.013),brow=g(dx/.028,(dy-.017)/.012);
+    const cheek=g((x-.051)/.018,(dy+.044)/.021);
+    const malar=g((x-.045)/.022,(dy+.020)/.014);
+    const lip=g(x/.032,(y-my)/.007);
+    const mask=name==='brute';
+    const amount=(.0028*brow-.0024*orbit+.0019*malar-.0045*cheek-(mask?0:.0026*lip))*face;
+    p.setZ(i,p.getZ(i)+amount);
+    if(mask)continue;
+    // A soft hinge through the lip line lets the scan's own teeth and
+    // damaged mouth move together. Do not drag the collar or the nose.
+    const a=zEase(my+.008-y,0,.023)*(1-zEase(x,.027,.069))*
+      zEase(z-mz,-.058,-.019)*zEase(y-my,-.084,-.048);
     if(a>0){id.setXYZW(i,neck,jaw,0,0);w.setXYZW(i,1-a,a,0,0)}
   }
   return f;
@@ -54,9 +185,9 @@ function animateFace(z,r,time,dt) {
   const voice=speaking?v.env[Math.floor((AUD.now()-v.start)*v.rate*50)]||0:0;
   const breath=.5+.5*Math.sin(time*z.breath*3.2+z.seed);
   const tension=Math.max(voice,(z.jaw||0)*.58,z.moveName?.46:0);
-  const want=z.dead?.42:.045+.067*breath+.31*tension;
+  const want=z.dead?.17:.012+.036*breath+.202*tension;
   r.open=lerp(r.open??want,want,1-Math.exp(-dt*27));
-  const a=r.open*(r.mz.name==='screamer'?.59:1);
+  const a=r.open*(r.mz.name==='screamer'?.5:r.mz.name==='spitter'?.46:1);
   // The imported jaw pivot sits below the chin. Rotate about the ear instead.
   const h=f[5]+.046-r.mz.jaw.y,d=f[6]-.081-r.mz.jaw.z;
   B.jaw.position.set(r.mz.jaw.x,r.mz.jaw.y+h*(1-Math.cos(a))+d*Math.sin(a),r.mz.jaw.z+d*(1-Math.cos(a))-h*Math.sin(a));
@@ -66,44 +197,24 @@ function animateFace(z,r,time,dt) {
     B.neck.scale.y*=1+.015*tension;
   }
 }
-function drawFeatures(z,r,time,eyes,dying) {
-  const [x,s,y,l,d,m,h]=r.mz.face,F=r.B.neck.matrixWorld.elements;
-  const k=r.mz.name,t=z.seed,dist=(z.x-PLAYER.x)**2+(z.z-PLAYER.z)**2;
-  const near=dist<(SETTINGS.quality===1?10:36),boss=k==='boss';
-  const gaze=Math.atan2(PLAYER.x-z.x,PLAYER.z-z.z)-z.yaw;
-  const track=dying||!z.los?0:clamp(Math.sin(gaze)*.006,-.004,.004);
-  const eyeK=dying?.015:boss?2.4:z.elite?.84:.24;
-  for(const side of [-1,1]){
-    const ex=x+s*side,ez=side<0?l:d;
-    const cloud=side===1&&Math.sin(t)>.1;
-    part(F,ex,y,ez-.002,.019,.010,.010,cloud?[.54,.59,.53]:[.19,.16,.14],
-      [eyes[0]*eyeK,eyes[1]*eyeK,eyes[2]*eyeK],0,MESH.sphere);
-    if(!near)continue;
-    part(F,ex+track,y,ez+.0031,.006,.007,.002,cloud?[.23,.32,.33]:[.038,.052,.044],null,0,MESH.sphere);
-    part(F,ex+track-.002,y+.002,ez+.004,.0028,.0024,.0017,[.8,.85,.86],dying?null:[.6,.7,.75],0,MESH.sphere);
-  }
-  if(!near)return;
-  if(k!=='brute'&&!z.jawGone){
-    const gap=.006+.067*r.open;
-    part(F,x,m-gap*.42,h+.001,.045,gap,.009,[.033,.004,.006],null,0,MESH.sphere);
-    for(let j=-3;j<=3;j++){
-      if(Math.sin(j*7+t)<-.72)continue;
-      const length=.005+.006*(.5+.5*Math.sin(j*4.3+t));
-      part(F,x+j*.0069,m+.004-length*.5,h+.006-j*j*.00059,.006,length,.006,
-        [.44,.35,.21],null,0,MESH.box,.08,j*.12,.15*Math.sin(j+t));
-    }
-  }
-  // Wind catches wet locks at the temples, the hood cords and torn seams.
-  const gust=Math.sin(time*3.7+t)*(.09+WX.wind*.08)+clamp(z.mv||0,0,6)*.044;
-  if(['walker','walker_vendor','screamer'].includes(k))for(let j=0;j<5;j++){
-    const side=j%2?1:-1, len=(k==='screamer'?.145:.035)+.024*Math.sin(j+t);
-    const px=x+side*(.062+j*.002);
-    part(F,px,y+.062-len*.5,l-.022,len*.075+.004,len,.009,z.hair,null,0,MESH.sphere,gust,.1,side*(.16+gust*.4));
-  }
-  const spine=r.B.spine.matrixWorld.elements;
-  for(let j=0;j<3;j++){
-    const side=Math.sin(t)>0?1:-1;
-    part(spine,side*(.147-j*.014),.108-j*.009,.084,.019,.119-j*.014,.008,
-      j===0?[.095,.015,.012]:[.049,.029,.031],null,0,MESH.box,-.24-gust,side*.44,side*(.17+j*.12));
-  }
+// The camera target is projected into neck space after the head turn. Both
+// eyes track the residual angle. The lids, iris and reflection are shaded
+// directly on the deformed skin, so they cannot detach at profile angles.
+function focusEyes(z,r,eyes,dying,time){
+  const M=r.B.neck.matrixWorld.elements,p=r.u.uPE.value;
+  const vx=PLAYER.x-M[12], vy=PLAYER.y+PLAYER.eyeH-M[13], vz=PLAYER.z-M[14];
+  const dist=Math.max(.1,Math.hypot(vx,vy,vz)*z.scale);
+  const track=dying||!z.los||z.headless?0:1;
+  const local=k=>(M[k]*vx+M[k+1]*vy+M[k+2]*vz)/dist;
+  const boss=z.type==='boss',alpha=r.mz.name==='alpha';
+  const active=dying?0:boss?.51:z.elite||alpha?.26:.071;
+  p[3].set(track*clamp(local(0)*.88,-.32,.32),track*clamp(local(4)*.65,-.14,.16),active);
+  p[4].set(boss?1.08:alpha?1.12:z.type==='climber'?1.04:.97,
+    Math.sin(z.seed*6.17)>.28?.84:.21,dying?0:1);
+  p[5].set(...eyes);
+  const gust=(.47+WX.wind*.48)*Math.sin(time*3.1+z.seed);
+  const step=Math.sin(time*6.3+z.seed)*Math.min(1,(z.mv||0)*.34);
+  const recoil=Math.min(.01,Math.abs(z.R.h)*.016);
+  const scale=z.scale*(dying?.25:1);
+  p[6].set(.008*gust+.003*step,.0019*step,.004*gust-.006*step-recoil).multiplyScalar(scale);
 }

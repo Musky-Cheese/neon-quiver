@@ -108,11 +108,11 @@ async function loadMeshyZombies(pick) {   // pick(name) -> bool: load a subset (
       }
       const m = sm.material, nq = (g.parser.json.extras || {}).nq || {};
       for (const tx of [m.map, m.normalMap]) if (tx) { tx.anisotropy = 4; tx.needsUpdate = true; }
-      const face=sculptFace(t,geo,skel);
+      const close=refineHead(t,geo,skel),face=sculptFace(t,geo,skel);
       const far=streamBodyLOD(t,geo).catch(e=>{console.warn(e);return null});
       const dermis=await new THREE.TextureLoader().loadAsync('textures/mz_'+t+'.webp?v='+DERMIS_VER[t]).catch(()=>null);
       if(dermis){dermis.flipY=false;dermis.anisotropy=2;dermis.needsUpdate=true}
-      MZ[t] = { far:await far, face, jaw:newRest.jaw, dermis, geo, rootTemplate: root, boneNames: skel.bones.map(b => b.name), inverses: skel.boneInverses.map(x => x.clone()), bindMatrix: sm.bindMatrix.clone(),
+      MZ[t] = { far:await far, close, face, jaw:newRest.jaw, dermis, geo, rootTemplate: root, boneNames: skel.bones.map(b => b.name), inverses: skel.boneInverses.map(x => x.clone()), bindMatrix: sm.bindMatrix.clone(),
         name: t, logicalOf: Object.fromEntries(skel.bones.map(b => [b.name, logical(b.name)])), map: m.map, normalMap: m.normalMap, nq, clips, hipD: (newRest.pelvis ? newRest.pelvis.y : 0.95) - 0.95 };
     } catch (e) { console.warn('meshy zombie unavailable:', t, e); }
   }));
@@ -129,7 +129,7 @@ function makeRig(z) {
   let r = pool.pop();
   if (!r) {
     const mat = nqMaterial('zombie');
-    if (mz) { mat.defines.NQ_ZTEX = 1; mat.map = mz.map; mat.dermis = mz.dermis || mz.map; mat.normalMap = mz.normalMap; mat.normalScale.set(1, 1); mat.customProgramCacheKey = () => 'nq-zombie-tex'; }
+    if (mz) { mat.defines.NQ_ZTEX = 1; mat.map = mz.map; mat.dermis = mz.dermis || mz.map; mat.normalMap = mz.normalMap; mat.normalScale.setScalar(mz.name==='alpha'?.46:1.29); mat.customProgramCacheKey = () => 'nq-zombie-tex'; }
     const mesh = new THREE.SkinnedMesh(mz ? mz.geo : zGeometry(key), mat);
     mesh.name = 'zmesh'; mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 2.2); mesh.castShadow = true; mesh.receiveShadow = true;
     mesh.userData.u = mat.userData.u;   // gpu.js reads each body's tints, flash and hidden parts off the mesh (shadow pass included)
@@ -355,7 +355,7 @@ function poseZombieRig(z, dt, time) {
   if (r.mz) {
     const width=.998+.065*Math.sin(z.seed*7);
     B.spine.scale.set(width,1,1+.073*Math.sin(z.seed*3));
-    B.neck.scale.set((1+.069*Math.cos(z.seed*4))/width,1,1);
+    B.neck.scale.set((1+.032*Math.cos(z.seed*4))/width,1,1/B.spine.scale.z);
   } else if (z.type === 'brute') {
     B.pelvis.scale.set(1.28, 1, 1.28);
     B.spine.scale.set(1.18, 1, 1.18);
@@ -588,7 +588,7 @@ function drawZombieRig(z, time) {
   r.mesh.visible = true;
   // ---------- rigid extras attached to bones ----------
   const neck = B.neck.matrixWorld.elements, spine = B.spine.matrixWorld.elements;
-  if(r.mz?.face&&!z.headless){if((z.x-PLAYER.x)**2+(z.z-PLAYER.z)**2<19**2||T==='boss')drawFeatures(z,r,time,e,dying);}
+  if(r.mz?.face)focusEyes(z,r,e,dying,time);
   else if (r.mz && r.mz.nq.eyes && !z.headless) {
     const E = r.mz.nq.eyes, g = (dying ? 0.15 : 1) * (T === 'boss' ? 2.2 : z.elite ? 1.5 : 1.1);
     for (const sx of [-1, 1]) part(neck, E[0] * sx, E[1], E[2], 0.0105, 0.0075, 0.006, [0.05, 0.02, 0.01], [e[0] * 3.2 * g, e[1] * 3.2 * g, e[2] * 3.2 * g], 0, MESH.sphere);

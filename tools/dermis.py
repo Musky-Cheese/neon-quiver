@@ -29,6 +29,46 @@ def raster(xy, tri, size):
 def interp(a,i,w):
     return (a[i]*w[:,:,None]).sum(axis=1)
 
+def ambient_access(pos,tri,views=40):
+    """Cosine-weighted accessibility in the bind pose, welded across UV splits."""
+    unique,inv=np.unique(pos,axis=0,return_inverse=True)
+    inv=inv.reshape(-1)
+    a,b,c=pos[tri].transpose(1,0,2)
+    face=np.cross(b-a,c-a)
+    n=np.zeros_like(unique)
+    for ix in tri.T:
+        np.add.at(n,inv[ix],face)
+    n/=np.maximum(np.linalg.norm(n,axis=1)[:,None],1.e-10)
+    mid=(pos.max(0)+pos.min(0))*.5
+    size=768
+    scale=(size/2-2)/np.linalg.norm(unique-mid,axis=1).max()
+    access=np.zeros(len(unique))
+    weight=access.copy()
+    for i in range(views):
+        up=(i+.5)*2/views-1
+        phi=i*2.39996323
+        r=np.sqrt(1-up*up)
+        axis=np.array([r*np.cos(phi),up,r*np.sin(phi)])
+        right=np.array([-np.sin(phi),0,np.cos(phi)])
+        pts=(unique-mid)@np.array([right,np.cross(axis,right),axis]).T
+        xy=pts[:,:2]*scale+size/2
+        z=pts[:,2]
+        buf=np.full((size,size),-10.)
+        for x,y,ids,w in raster(xy[inv],tri,size):
+            np.maximum.at(buf,(y,x),(z[inv[ids]]*w).sum(1))
+        u,v=np.rint(xy).astype(int).T
+        cos=np.maximum(n@axis,0.)
+        # A grazing slope needs a larger depth bias than a plane facing the sample.
+        penumbra=np.clip((buf[v,u]-z)*np.maximum(.22,cos)*scale-.9,0,1)
+        weight+=cos
+        access+=cos*(1-penumbra)
+    vis=access/np.maximum(weight,1.e-6)
+    vis[weight==0]=1
+    edges=inv[tri].ravel()
+    adjacent=inv[np.roll(tri,1,axis=1)].ravel()
+    avg=np.bincount(edges,weights=vis[adjacent],minlength=len(vis))/np.maximum(1,np.bincount(edges,minlength=len(vis)))
+    return (.66*vis+.34*avg)[inv]
+
 preview='--inspect' in sys.argv
 for path in sorted(glob.glob('models/mz_*.glb')):
     b=Path(path).read_bytes()
@@ -60,31 +100,38 @@ for path in sorted(glob.glob('models/mz_*.glb')):
         im.save('build/dermis/'+name+'.png')
         continue
     N=1024
-    # Parametric scarring, torn cotton and trails of blood in anatomical coordinates.
+    vis=ambient_access(pos,tri)
+    # Use the existing lesions to locate blood. Recover creases and fine texture
+    # at two scales without painting the same facial wound across the cast.
     out=np.zeros((N,N,3),np.float32)
     mask=np.zeros((N,N),bool)
-    luma=np.asarray(tex.convert('L').resize((N,N)),float)/255
-    blur=np.asarray(tex.convert('L').resize((N,N)).filter(ImageFilter.GaussianBlur(6)),float)/255
-    cavity=np.clip(.93+(luma-blur)*.93, .28,1)
+    gray=tex.convert('L').resize((N,N))
+    luma=np.asarray(gray,float)/255
+    fine=luma-np.asarray(gray.filter(ImageFilter.GaussianBlur(1.25)),float)/255
+    broad=luma-np.asarray(gray.filter(ImageFilter.GaussianBlur(4.8)),float)/255
+    R,G,B=np.asarray(tex.resize((N,N)),float).transpose(2,0,1)/255
+    red=np.clip((R-np.maximum(G,B)-.047)*6.,0.,1.)
+    red*=np.clip((.58-G)*5,0,1)*np.clip((.75-R)*6,0,1)
     seed=sum(map(ord,name))
     for u,v,i,w in raster(uv*N-.5,tri,N):
         x,y,z=interp(pos,i,w).T
-        x+=.016
-        a=np.sin(53*x+seed+np.sin(31*y))+np.cos(45*y+39*z)+np.sin(72*z-67*x)
-        b=np.sin(119*x+85*y+np.sin(z*198))+np.cos(219*y-217*z)+np.sin(x*351+239*z)
-        skin=(y>-.024)|((abs(x)>.214)&(y>-.96))|(name=='mz_climber')
-        r=np.hypot((x+.048)*1.5,(y-.156)*.83)
-        sore=np.minimum(r,np.hypot((x-.057)*1.8,y-.098))
-        tear=np.minimum(np.hypot((x-.076)*.72,(y+.22+x*.59)*2.2),np.hypot((x+.097)*1.2,(y+.13-x*.3)*1.52))
-        cut=np.minimum(sore-.022,tear-.088)+.008*a+.003*b
-        stain=np.clip(.44-cut*27,0,1)
-        drip=np.maximum(0,np.sin(265*x+3*np.sin(76*x)+.34*np.sin(31*y)+seed))**6
-        stain=np.maximum(stain,drip*np.clip(1-abs(x+.04)*12,0,1)*np.clip(1-(.16-y)*1.9,0,1)*(y<.16))
-        stain*=np.clip(z*25,0,1)
-        weave=np.sin(1600*x+48*z)*np.sin(1470*y+79*x)
-        rough=np.where(skin,.525+.047*a,.795+.075*weave+.03*a)+.028*b
-        out[v,u,0]=cavity[v,u]-.29*stain
-        out[v,u,1]=rough*(1-stain)+(.23+.03*b)*stain
+        a=np.sin(48*x+seed+np.sin(39*y))+np.cos(64*y+33*z)+np.sin(72*z-57*x)
+        b=np.sin(131*x+85*y+np.sin(z*198))+np.cos(209*y-217*z)+np.sin(x*351+239*z)
+        skin=(y>-.022)|((abs(x)>.205)&(y<-.51)&(y>-.94))|(name=='mz_climber')|(name=='mz_boss')
+        if name=='mz_walker_dock': skin&=y<.228
+        if name=='mz_brute': skin&=(y>.176)|(z<.131)
+        if name=='mz_runner' or name=='mz_screamer': skin&=(abs(x+.017)<.081)&(z>.019)
+        # Dried blood soaks into fabric. Keep orange workwear and hard gear dry.
+        stain=red[v,u]*np.clip((R[v,u]-G[v,u]*1.32)*8,0,1)
+        if name=='mz_walker_dock': stain*=np.where(skin,1,.11)
+        if name=='mz_screamer': stain*=np.where(y>-.055,1,.16)
+        shade=(vis[i]*w).sum(1)
+        relief=np.clip(.73*fine[v,u]+.36*broad[v,u],-.16,.135)
+        out[v,u,0]=.915-.62*(1-shade)+relief
+        rough=np.where(skin,.564+.021*a,.798+.022*a)+.016*b
+        # Rough hair, cloth and straps should catch a broad sheen, even in rain.
+        rough+=np.clip((.29-luma[v,u])*.47,0,.1)
+        out[v,u,1]=rough+np.clip(-fine[v,u]*.48,-.07,.069)-stain*.14
         out[v,u,2]=stain
         mask[v,u]=True
     # Dilate charts to keep the first mip levels free of black fringes.

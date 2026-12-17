@@ -14,7 +14,7 @@ const PROP_MODELS = ["azalea", "boxwood", "hedge", "hydrangea", "kasuga", "shrub
 const MZ_TYPES = ["alpha", "boss", "brute", "climber", "runner", "screamer", "spitter", "walker", "walker_dock", "walker_vendor"];
 const TEX_VER = "8d3e6fd902";   // same for the Ultra texture strips
 const BODY_VER = {"alpha": "2b71b7b5e3", "boss": "d6cf4020bd", "brute": "72a5708824", "climber": "3c43d21fab", "runner": "bb9a872c29", "screamer": "c4387b7604", "spitter": "4d26d1bf3c", "walker": "d2df8c6206", "walker_dock": "c265644c0b", "walker_vendor": "d43c0c5c2b"};
-const DERMIS_VER = {"alpha": "69b57c4719", "boss": "e53ead1173", "brute": "9b7ee7ec7d", "climber": "35487e9694", "runner": "c7a09326d4", "screamer": "a7b5efff32", "spitter": "61fac045b7", "walker": "551c420666", "walker_dock": "7fe56aadea", "walker_vendor": "74ac4f60cb"};
+const DERMIS_VER = {"alpha": "f8638f6129", "boss": "c0226027cb", "brute": "753af48e98", "climber": "aae0939c79", "runner": "93fe7a7439", "screamer": "1df03a2e93", "spitter": "c88cbb248b", "walker": "311e8d6f72", "walker_dock": "3d1f698576", "walker_vendor": "b76ab447c2"};
 const SND_SETS = {"flesh": 10, "horde": 1, "infected": 1, "step": 5, "thunk": 12, "zgroan": 10, "zpain": 8};   // takes per recorded sound set
 const SND_VER = "c9e136f725";
 // Adapted from The 100STYLE Dataset by Ian Mason https://www.ianxmason.com/100style/ CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ See MOTION-CREDITS.md
@@ -638,7 +638,7 @@ async function waitForPlazaGL() {
 }
 
 /* ============================================================
-   NEON QUIVER — every shader in the game, in TSL
+   NEON QUIVER â€” every shader in the game, in TSL
    Node materials for WebGPURenderer (WebGPU, or its WebGL2 backend): the shared surface material (windows, puddles,
    surface detail, vertex-mask tinting for the infected and the gauntlets), the sky dome, light cones, signs, decals,
    particles, rain, snow, halos, glass, and the post chain (MSAA, GTAO, bloom, colour grade) on a RenderPipeline.
@@ -830,7 +830,9 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
     // per material gave every zombie its own shadow program per light: compiled when it first stepped into a lamp, mid-wave.
     if (zp) this.positionNode = ZOMBIE_POSITION || (ZOMBIE_POSITION = Fn(() => {   // a lost head, jaw or helmet: its triangles collapse to a point
       const pi = int(attribute('part', 'float').add(0.5));
-      return select(zRef('uHide', 'float').element(pi).greaterThan(0.5), vec3(0), positionLocal);
+      const sway=max(0,attribute('color','vec4').w.negate());
+      const motion=zRef('uPE','vec3').element(int(6)).mul(sway);
+      return select(zRef('uHide', 'float').element(pi).greaterThan(0.5), vec3(0), positionLocal.add(motion));
     })());
     else if (!inst) this.positionNode = Fn(() => {   // foliage (and the blossom cards): a slow lean downwind plus a quick leaf flutter
       const p = positionLocal.toVar(), nqm = attribute('nqm', 'vec2');
@@ -863,9 +865,16 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
       const tot = NQP.emis.add(NQN.uRimCol.mul(rim).mul(0.35).add(NQP.base.mul(NQN.uRimCol).mul(1.6).mul(rim).mul(0.6)).mul(NQP.rimK)).toVar();
       if (zp) {   // readability: a soft camera-side fill that fades with distance, and the city's neon edging the silhouette
         const zd = length(positionWorld.sub(cameraPosition));
-        tot.addAssign(NQP.base.mul(NQN.uZFill).mul(2.25).mul(ndv.mul(0.7).add(0.3)).mul(smoothstep(8, 38, zd).oneMinus()));
-        const rz = pow(ndv.oneMinus(), 2.6).mul(smoothstep(-0.2, 0.4, N.y.add(0.3)));
-        tot.addAssign(mix(vec3(1.0, 0.31, 0.64), vec3(0.22, 0.88, 0.95), stepT(0, N.x)).mul(rz).mul(NQN.uZRim));
+        const near=smoothstep(1.9,7,zd).oneMinus();
+        const fill=ndv.mul(.56).add(.44).mul(NQP.occ).mul(smoothstep(8,38,zd).oneMinus());
+        const direction=dot(N,vec3(-.414,.697,.586)).mul(.48).add(.53);
+        tot.addAssign(NQP.base.mul(NQN.uZFill).mul(fill).mul(direction.mul(1.75).add(.91)));
+        // Continuous reflected colour follows the silhouette. At arm's length
+        // favour real lights, preserving the long-range cue in darker Looks.
+        const rz=pow(ndv.oneMinus(),3.4).mul(smoothstep(-.58,.26,N.y))
+          .mul(near.mul(-.48).add(.79)).mul(NQP.occ);
+        const ref=mix(vec3(.82,.425,.52),vec3(.35,.717,.837),smoothstep(-.75,.75,N.x));
+        tot.addAssign(ref.mul(rz).mul(NQN.uZRim));
       }
       if (kind !== 'vm') If(NQP.wetRefl.greaterThan(0).and(NQN.uReflOn.greaterThan(0.5)), () => {
         // the street mirrored (r3.js renderReflection), rippled by the bumped normal; rows run top-down here, so v offsets flip
@@ -1063,7 +1072,7 @@ function nqSurface(material, builder) {
       const wk = glass.mul(lit).mul(mull.mul(0.85).oneMinus()).mul(blind.mul(.88).oneMinus()).mul(room).mul(bevelShade);
       // Below ~3 px per window the lit cells are sub-pixel sparkle: every step moved the pixel grid onto different random
       // cells, so distant windows twinkled on and off. There the per-cell lights blend into the facade's mean window glow
-      // (the lit share × window area × mean room brightness × mean colour), the way a mipmap would average them.
+      // (the lit share Ã— window area Ã— mean room brightness Ã— mean colour), the way a mipmap would average them.
       const far = smoothstep(1.5, 3.5, px), pLit = clampT(bseed.mul(-0.1).add(0.82).oneMinus(), 0, 1).add(stepT(4.5, W.y).mul(0.03)).mul(stepT(1.2, W.y));
       const area = min(x1, 1).sub(max(x0, 0)).mul(y1.sub(y0)).div(0.3808);   // window share of the wall, relative to the punched grid's
       const avg = pLit.mul(0.17).mul(area).mul(vec3(0.92, 0.66, 0.45));
@@ -1281,38 +1290,89 @@ function nqSurface(material, builder) {
     rough.assign(0.05); metal.assign(0); envK.assign(NQN.uEnvK.mul(1.8)); rimK.assign(0); wetRefl.assign(0.9);
   }).ElseIf(M(24.5, 25.5), () => {
     if (zp && D.NQ_ZTEX) {   // Meshy-scanned zombie: the texture carries skin, clothes and gore (uPT tone, uPS.x Cryo frost: rig.js)
-      const tx = nqTex, q = attribute('position', 'vec3').mul(7).add(zRef('uSeed', 'float')), L = attribute('position', 'vec3');
-      const lum = dot(tx, vec3(0.3, 0.55, 0.15));
-      const bl = smoothstep(0.05, 0.18, tx.r.sub(max(tx.g, tx.b).mul(1.35))).mul(smoothstep(0.12, 0.3, max(tx.g, tx.b)).oneMinus());   // open wounds, not brown stains
-      base.assign(tx.mul(tint).mul(vn(q.xy.mul(0.9).add(q.z.mul(0.4))).mul(0.28).add(0.86)));
-      const mud = smoothstep(0.05, 0.75, L.y).oneMinus().mul(vn(q.xz.mul(0.9).add(2.7)).mul(0.55).add(0.45));
-      base.assign(mix(base.mul(mud.mul(-0.3).add(1)), vec3(0.075, 0.06, 0.045), mud.mul(0.3)));   // street filth up the shins
-      base.assign(mix(base, lum.mul(1.5).add(0.06).mul(vec3(0.42, 0.62, 0.8)), skin.x.mul(.42)));
-      // Object-space nap and damp patches follow the animated mesh.
-      const nap = vn(q.xy.mul(7.5).add(q.z.mul(3.2)));
-      const tissue=materialReference('dermis','texture').rgb;
-      const cuts=zRef('uPE','vec3');
-      const cut=i=>length(W.sub(cuts.element(int(i))));
-      const torn=smoothstep(.031,.098,min(cut(0),min(cut(1),cut(2))).add(nap.mul(.023))).oneMinus();
-      const wound=clampT(tissue.b.mul(skin.y).add(bl.mul(.72)).add(torn),0,1);
-      const face=smoothstep(1.39,1.55,L.y);
-      const vein=smoothstep(.01,.055,abs(vn(q.xy.mul(1.84).add(q.z.mul(2.4))).sub(.51))).oneMinus()
-        .mul(smoothstep(.32,.77,nap)).mul(face);
-      const rot=vn(q.zy.mul(2.6).add(q.x)).mul(skin.z);
-      const stain=mix(vec3(.035,.004,.006),vec3(.22,.027,.017),nap);
-      base.mulAssign(mix(vec3(1),vec3(.65,.83,.61),rot.mul(face)));
-      base.mulAssign(mix(vec3(1),vec3(.38,.39,.46),vein));
-      base.assign(mix(base,stain,wound.mul(.88)));
-      base.mulAssign(mix(vec3(.65,.78,.84),vec3(1.24,1.06,.84),skin.z).mul(face.oneMinus()).add(face));
-      nqOcc.assign(tissue.r);
-      const soaked = smoothstep(0.3, 0.8, vn(q.yz.add(q.x)));
-      const beads=smoothstep(.72,.93,vn(vec2(q.x.mul(14).add(q.z.mul(9)),q.y.mul(4).add(T.mul(2))))).mul(wet1);
-      bumpH.assign(beads.mul(.0016).add(nap.mul(.0012)).sub(wound.mul(.0035)).add(vein.mul(.0009)).add(tissue.g.mul(.0016)));
-      rough.assign(mix(tissue.g.sub(soaked.mul(wet1).mul(.09)), .24, wound)); metal.assign(0); rimK.assign(mix(0.6, 1.35, bl));
-      rough.assign(mix(rough, rough.mul(0.72), wet1).sub(beads.mul(.09))); base.mulAssign(wet1.mul(-0.15).add(1));
-      // Warm diffuse wrap at grazing angles approximates transmission through thin tissue.
-      const wrap=abs(dot(N0,normalize(cameraPosition.sub(W)))).oneMinus();
-      emis.assign(vec3(.048,.013,.008).mul(wrap).mul(face).mul(tissue.r).mul(skin.x.oneMinus()));
+      // Anchor everything to the bind pose. The scan already has individual
+      // scars, lips and fabric. Its luminance carries the intact fine detail.
+      const tx=nqTex, L=attribute('position','vec3'), q=L.mul(7).add(zRef('uSeed','float'));
+      const tissue=materialReference('dermis','texture').rgb.toVar();
+      const signals=zRef('uPE','vec3'),focus=signals.element(int(3)),eye=signals.element(int(4));
+      const face=clampT(C.w,0,1), lum=dot(tx,vec3(.299,.587,.114));
+      const stain=tissue.b, cavity=clampT(tissue.r.mul(1.35).sub(.23),.23,1);
+      const mottled=vn(q.zy.mul(2.65).add(q.x.mul(1.1))).sub(.5);
+      const pigment=vn(q.xy.mul(7.8).add(q.z.mul(4.1))).sub(.5);
+      const micro=vn(q.xy.mul(37).add(q.z.mul(21))).sub(.5);
+      const close=smoothstep(1.35,4.8,length(W.sub(cameraPosition))).oneMinus();
+      const fleck=micro.mul(close);
+      const mud=smoothstep(.05,.75,L.y).oneMinus().mul(vn(q.xz.add(2.7))).mul(.35);
+      const cloth=smoothstep(.64,.79,tissue.g).mul(face.oneMinus());
+      const weave=vec2(L.x.add(L.z.mul(.61)),L.y).mul(1540);
+      const span=fwidth(weave), visible=smoothstep(1.25,3,max(span.x,span.y)).oneMinus();
+      const thread=sin(weave.x).mul(sin(weave.y)).mul(visible).mul(cloth);
+      // A little capillary colour on exposed cheeks. Desaturate the cold
+      // cast of the lights in deep tissue without colouring teeth or cloth.
+      const tissueTint=mix(vec3(.96,1.015,1.04),vec3(1.085,.98,.921),skin.z);
+      const clothTint=mix(vec3(.78,.86,.96),vec3(1.11,1,.87),skin.z);
+      const variation=mottled.mul(.119).add(pigment.mul(.126)).add(fleck.mul(.185)).add(thread.mul(.052));
+      base.assign(tx.mul(tint).mul(mix(tissueTint,clothTint,cloth)).mul(variation.add(1)));
+      base.mulAssign(mix(vec3(1),vec3(1.145,.963,.897),face.mul(mottled.add(.66))));
+      base.assign(mix(base,vec3(.082,.067,.048),mud));
+      // Fresh trauma has a dark centre, a damp broken margin, and retains
+      // the local colour contrast of the surface underneath it.
+      const cut=i=>length(W.sub(signals.element(int(i))));
+      const hit=min(cut(0),min(cut(1),cut(2))).add(pigment.mul(.023)).add(fleck.mul(.012));
+      const blood=smoothstep(.012,.059,hit).oneMinus(), puncture=smoothstep(.002,.018,hit).oneMinus();
+      const red=vec3(.146,.014,.009).mul(lum.mul(1.6).add(.32)).mul(pigment.add(.73));
+      base.assign(mix(base,red,blood.mul(.92)));
+      base.mulAssign(puncture.mul(-.79).add(1));
+      base.mulAssign(mix(vec3(1),vec3(1.08,.69,.61),stain.mul(skin.y).mul(.68)));
+      base.assign(mix(base,lum.mul(1.5).add(.06).mul(vec3(.42,.62,.8)),skin.x.mul(.42)));
+      const rain=wet1.mul(mix(.68,1,smoothstep(-.48,.43,N0.y)));
+      const beads=smoothstep(.77,.94,vn(vec2(q.x.mul(16).add(q.z.mul(11)),q.y.mul(4).add(T.mul(1.55)))))
+        .mul(rain).mul(close).mul(cloth.oneMinus());
+      const wetCut=max(blood,stain.mul(.59));
+      const slick=smoothstep(.35,.71,lum.add(.16).add(mottled.mul(.34))).mul(face).mul(rain);
+      rough.assign(clampT(tissue.g.sub(rain.mul(mix(.147,.071,cloth))).add(fleck.mul(.092))
+        .sub(beads.mul(.118)).sub(wetCut.mul(.215)).sub(slick.mul(.137)),.228,.93));
+      base.mulAssign(rain.mul(cloth.mul(-.105).sub(.049)).add(1));
+      bumpH.assign(pigment.mul(.00059).add(fleck.mul(.00034)).add(beads.mul(.00051))
+        .add(thread.mul(.000093)).sub(puncture.mul(.0033)).sub(stain.mul(.00083))
+        .add(tissue.r.mul(.00215)));
+      metal.assign(0);rimK.assign(.105);
+      nqOcc.assign(cavity);
+      // Shade the eyes in continuous head space, constrained by each painted
+      // eyelid. Iris, cloudy cornea and catchlight have different angular sizes.
+      const x=abs(C.x).sub(3.1),y=C.y.sub(x.mul(.095));
+      const lid=length(vec2(x.div(1.1),y.div(.54))).div(eye.x);
+      const socket=smoothstep(.67,1.13,lid).oneMinus().mul(smoothstep(1.6,2.5,abs(C.z)).oneMinus());
+      const dx=x.sub(focus.x.mul(sign(C.x))),dy=y.sub(focus.y);
+      const rr=length(vec2(dx,dy));
+      const iris=smoothstep(.473,.622,rr).oneMinus(),pupil=smoothstep(.201,.298,rr).oneMinus();
+      const haze=mix(.12,eye.y,smoothstep(-.5,.5,C.x));
+      const shade=smoothstep(-.38,.44,y).mul(-.55).add(.96);
+      const eyeTint=clampT(signals.element(int(5)),vec3(0),vec3(1));
+      const irisCol=mix(vec3(.074,.086,.072),vec3(.253,.302,.259),haze).add(eyeTint.mul(.023));
+      const sclera=vec3(.405,.382,.352).mul(shade);
+      const cornea=mix(sclera,irisCol.mul(shade),iris).mul(pupil.mul(haze.mul(.6).sub(.951)).add(1));
+      const detail=smoothstep(3.2,9.8,length(W.sub(cameraPosition))).oneMinus();
+      const glint=smoothstep(.023,.099,length(vec2(dx.add(sign(C.x).mul(.18)),dy.sub(.151))))
+        .oneMinus().mul(detail).mul(eye.z);
+      const eyeball=mix(vec3(.32,.3,.259),cornea,detail);
+      const eyeZone=smoothstep(1,1.57,lid).oneMinus().mul(smoothstep(1.6,2.5,abs(C.z)).oneMinus());
+      base.assign(mix(base,vec3(lum).mul(vec3(.78,.71,.64)),eyeZone.mul(.82)));
+      base.assign(mix(base,eyeball,socket));
+      rough.assign(mix(rough,.206,socket));
+      bumpH.addAssign(socket.mul(.00084));
+      const edge=abs(dot(N0,normalize(cameraPosition.sub(W)))).oneMinus();
+      emis.assign(vec3(.029,.008,.004).mul(edge).mul(face).mul(cavity).mul(skin.x.oneMinus()));
+      const reflect=vec3(.82,.91,1).mul(glint).mul(.91);
+      // Moisture accumulates on the brow and cheekbone. Use broad highlights
+      // from the same sky and shop light directions as the silhouette fill.
+      const V=normalize(cameraPosition.sub(W)),R=THREE.TSL.reflect(V.negate(),N0);
+      const key=pow(max(0,dot(R,vec3(-.413,.805,.426))),13);
+      const side=pow(max(0,dot(R,vec3(.845,.343,.409))),17);
+      const sheen=vec3(.19,.22,.255).mul(key).add(vec3(.144,.099,.075).mul(side));
+      emis.addAssign(sheen.mul(slick.add(.25).mul(face)).mul(cavity).mul(NQN.uZRim).mul(1.4));
+      emis.addAssign(eyeTint.mul(focus.z).mul(iris.mul(.72).add(.28)).mul(pupil.mul(-.66).add(1))
+        .add(reflect).mul(socket));
     } else {                  // wreck paint (Meshy cars): faded on top, rusting at the arches and sills (nqm.x is the baked wear mask)
       const wear = mx; emis.assign(iemit.mul(dynK));
       const n1 = vn(W.xz.mul(2.3).add(W.y.mul(1.7))), n2 = vn(fcW.mul(7.3).add(N0.xz.mul(3.1)));
@@ -1680,7 +1740,14 @@ function nqFog(material, out) {
     // opaque surface so a beam never overlays a target with a solid cone.
     const depth=exp(d.mul(-.117)).oneMinus();
     c.mulAssign(mix(vec3(1),vec3(.51,.57,.64),DREAD.inside.mul(beam.mul(.84).oneMinus())));
-    c.mulAssign(beam.mul(.18).add(1));
+    if(material.defines?.NQ_ZTEX){
+      // Within arm's reach the beam was bleaching away all surface colour.
+      // Compress the near-field highlights in linear space, preserving hue.
+      const nearBeam=beam.mul(smoothstep(.52,2.62,d).oneMinus());
+      const peak=max(c.x,max(c.y,c.z));
+      const shoulder=float(1).div(peak.mul(.48).add(1)).mul(.63);
+      c.mulAssign(mix(1,shoulder,nearBeam));
+    }else c.mulAssign(beam.mul(.18).add(1));
     const bank=sin(W.z.mul(.51).add(NQN.uTime.mul(.22))).mul(.21).add(.72);
     const layer=smoothstep(.1,2.36,W.y).oneMinus().mul(bank).mul(mist.y).mul(low)
       .mul(smoothstep(3,25,d)).mul(NQN.uRain.mul(.057).add(.114));
@@ -19143,32 +19210,163 @@ function collapsedPose(z, r) {
   }
 }
 
-// Neck-relative landmarks in mm, sampled from the front depth buffer of each
-// bind pose (tools/dermis.py --inspect). The scans are not centred on the bones.
-// Centre, half spacing, eye height, left/right depth, lip height, lip depth.
+// Landmarks from the albedo and front depth of the matching bind pose, in mm.
+// Midline X, half pupil spacing, eye height, left and right depths, bite Y/Z.
 const LANDMARKS = {
-  walker:[-28,31,203,99,99,142,122], runner:[-21,33,215,117,116,151,128],
-  walker_dock:[-13,33,203,140,141,136,155], walker_vendor:[-19,32,209,86,88,149,100],
-  brute:[-8,37,225,139,137,160,180], climber:[-24,29,212,90,91,142,108],
-  spitter:[-16,29,217,134,136,150,156], screamer:[-15,30,223,105,107,160,119],
-  boss:[-15,27,135,361,373,77,362], alpha:[-4,39,212,134,145,136,152]
+  walker:[-28,31,203,99,99,143,122], runner:[-19,33,215,119,114,148,131],
+  walker_dock:[-13,33,203,140,141,135,155], walker_vendor:[-19,33,209,85,88,146,104],
+  brute:[-8,37,225,139,137,160,180], climber:[-24,29,211,91,92,142,108],
+  spitter:[-16,29,217,134,136,149,157], screamer:[-15,30,223,105,107,143,114],
+  boss:[-15,27,135,361,373,74,363], alpha:[-4,39,212,134,145,140,152]
 };
+
+// Build one extra head index buffer per scan. Only edges near the eye line
+// and jaw are split. The full and far indices still point at the original
+// vertices. Each edge uses the same split criterion on both sides of a seam.
+function refineHead(name,geo,skel){
+  const f=LANDMARKS[name], neck=skel.bones.find(b=>b.name==='neck');
+  if(!f||!neck)return null;
+  const C=new THREE.Vector3().setFromMatrixPosition(neck.matrixWorld);
+  const {position:P,normal:N}=geo.attributes,idx=geo.index.array;
+  const count=P.count,adj=new Map(),normals=[],region=new Uint8Array(count);
+  const x=C.x+f[0]*.001,y=C.y+f[2]*.001,z=C.z+(f[3]+f[4])*.0005;
+  // At UV cuts the same position often has several different normals. Weld
+  // just the lighting basis, keeping the independent UVs and attachments.
+  const v=new THREE.Vector3();
+  for(let i=0;i<count;i++){
+    const dx=P.getX(i)-x,dy=P.getY(i)-y,dz=P.getZ(i)-z;
+    if(Math.abs(dx)>.114||Math.abs(dy)>.13||dz<-.128||dz>.079)continue;
+    const key=P.getX(i)+'/'+P.getY(i)+'/'+P.getZ(i);
+    if(!adj.has(key))adj.set(key,new THREE.Vector3());
+    normals[i]=adj.get(key).add(v.fromBufferAttribute(N,i));
+    region[i]=1;
+  }
+  for(const n of adj.values())n.normalize();
+  for(let i=0;i<count;i++)if(region[i]){
+    const n=normals[i];
+    if(n.lengthSq()<.5){region[i]=0;continue}
+    v.fromBufferAttribute(N,i).lerp(n,name==='alpha'?.91:.69).normalize();
+    N.setXYZ(i,v.x,v.y,v.z);
+  }
+  const pairs=[],lookup=new Map(),full=[];
+  const split=(a,b)=>{
+    if(!region[a]||!region[b])return -1;
+    const key=Math.min(a,b)*65536+Math.max(a,b);
+    if(lookup.has(key))return lookup.get(key);
+    const d=(P.getX(a)-P.getX(b))**2+(P.getY(a)-P.getY(b))**2+(P.getZ(a)-P.getZ(b))**2;
+    if(d<.0073**2||d>.046**2)return -1;
+    const ix=count+pairs.length/2;
+    lookup.set(key,ix); pairs.push(a,b);return ix;
+  };
+  // A triangle with one or two refined edges needs a transition fan.
+  function two(a,b,c,ab,bc){full.push(a,ab,c,ab,b,bc,ab,bc,c)}
+  for(let j=0;j<idx.length;j+=3){
+    const a=idx[j],b=idx[j+1],c=idx[j+2];
+    const ab=split(a,b),bc=split(b,c),ca=split(c,a);
+    if(ab>=0&&bc>=0&&ca>=0)full.push(a,ab,ca,ab,b,bc,ca,bc,c,ab,bc,ca);
+    else if(ab>=0&&bc>=0)two(a,b,c,ab,bc);
+    else if(bc>=0&&ca>=0)two(b,c,a,bc,ca);
+    else if(ca>=0&&ab>=0)two(c,a,b,ca,ab);
+    else if(ab>=0)full.push(a,ab,c,ab,b,c);
+    else if(bc>=0)full.push(b,bc,a,bc,c,a);
+    else if(ca>=0)full.push(c,ca,b,ca,a,b);
+    else full.push(a,b,c);
+  }
+  const nVert=count+pairs.length/2;
+  if(!pairs.length||nVert>65535)return null;
+  for(const [key,src] of Object.entries(geo.attributes)){
+    const k=src.itemSize,raw=new src.array.constructor(nVert*k);
+    raw.set(src.array);
+    const dst=new THREE.BufferAttribute(raw,k,src.normalized);
+    for(let i=0;i<pairs.length;i+=2){
+      const a=pairs[i],b=pairs[i+1],m=count+i/2;
+      if(key==='position'){
+        // Project the midpoint onto the endpoints' tangent planes, then
+        // blend toward the linear midpoint at creases to avoid overshoot.
+        const na=normals[a],nb=normals[b];
+        v.set(P.getX(b)-P.getX(a),P.getY(b)-P.getY(a),P.getZ(b)-P.getZ(a));
+        const t=.185*zEase(na.dot(nb),.35,.97);
+        const sa=-t*v.dot(na),sb=t*v.dot(nb);
+        v.multiplyScalar(.5).addScaledVector(na,sa).addScaledVector(nb,sb);
+        dst.setXYZ(m,P.getX(a)+v.x,P.getY(a)+v.y,P.getZ(a)+v.z);
+      }else if(key==='normal'){
+        v.copy(normals[a]).add(normals[b]).normalize();
+        dst.setXYZ(m,v.x,v.y,v.z);
+      }else if(key==='uv'){
+        dst.setXY(m,(src.getX(a)+src.getX(b))*.5,(src.getY(a)+src.getY(b))*.5);
+      }else{
+        // Discrete bone IDs must stay paired with the corresponding weights.
+        for(let l=0;l<k;l++)raw[m*k+l]=raw[a*k+l];
+      }
+    }
+    geo.setAttribute(key,dst);
+  }
+  // Blend the influences of both ends across the transition into the neck.
+  const {skinIndex:id,skinWeight:w}=geo.attributes;
+  for(let i=0;i<pairs.length;i+=2){
+    const m=count+i/2,weights=new Map();
+    for(let j=0;j<2;j++){
+      const v=pairs[i+j];
+      for(let k=0;k<4;k++){
+        const joint=id.getComponent(v,k), amount=w.getComponent(v,k);
+        if(amount>0)weights.set(joint,(weights.get(joint)||0)+amount);
+      }
+    }
+    if(weights.size<2)continue;
+    const ranked=[...weights].sort((a,b)=>b[1]-a[1]).slice(0,4);
+    const sum=ranked.reduce((s,a)=>s+a[1],0);
+    for(let k=0;k<4;k++){
+      id.setComponent(m,k,ranked[k]?.[0]||0);
+      w.setComponent(m,k,(ranked[k]?.[1]||0)/sum);
+    }
+  }
+  const close=new THREE.BufferGeometry();
+  for(const [key,attr] of Object.entries(geo.attributes))close.setAttribute(key,attr);
+  close.setIndex(full);close.boundingSphere=geo.boundingSphere;
+  return close;
+}
+
 function sculptFace(name,geo,skel) {
   if(!LANDMARKS[name])return null;
   const f=LANDMARKS[name].map(x=>x*.001), [cx,spacing,ey,zl,zr,my,mz]=f;
-  const jaw=skel.bones.findIndex(b=>b.name==='jaw'), neck=skel.bones.findIndex(b=>b.name==='neck');
+  const jaw=skel.bones.findIndex(b=>b.name==='jaw'),neck=skel.bones.findIndex(b=>b.name==='neck');
   if(jaw<0||neck<0)return null;
   const origin=new THREE.Vector3().setFromMatrixPosition(skel.bones[neck].matrixWorld);
-  const {position:p,skinWeight:w,skinIndex:id}=geo.attributes;
+  const {position:p,skinWeight:w,skinIndex:id,color}=geo.attributes;
+  const g=(u,v)=>Math.exp(-u*u-v*v);
   for(let i=0;i<p.count;i++){
-    const x=Math.abs(p.getX(i)-origin.x-cx),y=p.getY(i)-origin.y,z=p.getZ(i)-origin.z;
-    if(x>.088||y<my-.06||y>ey+.044||z<Math.min(zl,zr)-.04)continue;
-    // Hollow the cheek under the zygoma and raise the supraorbital ridge.
-    const arch=Math.exp(-(((x-spacing)/.036)**2+((y-ey-.018)/.013)**2));
-    const hollow=Math.exp(-(((x-.052)/.019)**2+((y-ey+.039)/.022)**2));
-    p.setZ(i,p.getZ(i)+.004*arch-.008*hollow);
-    if(name==='brute')continue; // the respirator is rigid
-    const a=zEase(my+.009-y,0,.028)*zEase(.071-x,0,.036)*zEase(z-mz+.061,0,.042)*zEase(y-my+.060,0,.023);
+    const sx=p.getX(i)-origin.x-cx,x=Math.abs(sx),y=p.getY(i)-origin.y,z=p.getZ(i)-origin.z;
+    const dx=x-spacing,dy=y-ey,dz=z-lerp(zl,zr,.5+.5*sx/spacing);
+    // COLOR_0 was constant white. Store a continuous eye coordinate system
+    // across triangle and UV boundaries, in units of 1 cm in the rest pose.
+    const face=zEase(dz,-.068,-.021)*(1-zEase(x,.06,.096))*
+      zEase(y,my-.09,my-.02)*(1-zEase(dy,.05,.104));
+    // Negative weights mark actual loose strands, hood edges and jacket
+    // hems. The head and torso under these surfaces remain pinned.
+    let sway=0;
+    if(name==='screamer'||name==='walker_vendor'||name==='runner'){
+      sway=zEase(x,.059,.084)*(1-zEase(x,.123,.165))*zEase(y,-.25,-.105)*
+        (1-zEase(y,.045,.196))*zEase(dz,-.108,-.036);
+    }
+    if(name==='walker'||name==='walker_dock'||name==='walker_vendor'){
+      const hem=zEase(y,-.727,-.61)*(1-zEase(y,-.59,-.4))*zEase(x,.09,.154)*
+        (1-zEase(x,.18,.221))*zEase(z,.025,.09);
+      sway=Math.max(sway,.67*hem);
+    }
+    color.setXYZW(i,sx*3.1/spacing,dy*100,dz*100,sway>.01?-sway:face);
+    if(!face)continue;
+    const orbit=g(dx/.020,dy/.013),brow=g(dx/.028,(dy-.017)/.012);
+    const cheek=g((x-.051)/.018,(dy+.044)/.021);
+    const malar=g((x-.045)/.022,(dy+.020)/.014);
+    const lip=g(x/.032,(y-my)/.007);
+    const mask=name==='brute';
+    const amount=(.0028*brow-.0024*orbit+.0019*malar-.0045*cheek-(mask?0:.0026*lip))*face;
+    p.setZ(i,p.getZ(i)+amount);
+    if(mask)continue;
+    // A soft hinge through the lip line lets the scan's own teeth and
+    // damaged mouth move together. Do not drag the collar or the nose.
+    const a=zEase(my+.008-y,0,.023)*(1-zEase(x,.027,.069))*
+      zEase(z-mz,-.058,-.019)*zEase(y-my,-.084,-.048);
     if(a>0){id.setXYZW(i,neck,jaw,0,0);w.setXYZW(i,1-a,a,0,0)}
   }
   return f;
@@ -19199,9 +19397,9 @@ function animateFace(z,r,time,dt) {
   const voice=speaking?v.env[Math.floor((AUD.now()-v.start)*v.rate*50)]||0:0;
   const breath=.5+.5*Math.sin(time*z.breath*3.2+z.seed);
   const tension=Math.max(voice,(z.jaw||0)*.58,z.moveName?.46:0);
-  const want=z.dead?.42:.045+.067*breath+.31*tension;
+  const want=z.dead?.17:.012+.036*breath+.202*tension;
   r.open=lerp(r.open??want,want,1-Math.exp(-dt*27));
-  const a=r.open*(r.mz.name==='screamer'?.59:1);
+  const a=r.open*(r.mz.name==='screamer'?.5:r.mz.name==='spitter'?.46:1);
   // The imported jaw pivot sits below the chin. Rotate about the ear instead.
   const h=f[5]+.046-r.mz.jaw.y,d=f[6]-.081-r.mz.jaw.z;
   B.jaw.position.set(r.mz.jaw.x,r.mz.jaw.y+h*(1-Math.cos(a))+d*Math.sin(a),r.mz.jaw.z+d*(1-Math.cos(a))-h*Math.sin(a));
@@ -19211,46 +19409,26 @@ function animateFace(z,r,time,dt) {
     B.neck.scale.y*=1+.015*tension;
   }
 }
-function drawFeatures(z,r,time,eyes,dying) {
-  const [x,s,y,l,d,m,h]=r.mz.face,F=r.B.neck.matrixWorld.elements;
-  const k=r.mz.name,t=z.seed,dist=(z.x-PLAYER.x)**2+(z.z-PLAYER.z)**2;
-  const near=dist<(SETTINGS.quality===1?10:36),boss=k==='boss';
-  const gaze=Math.atan2(PLAYER.x-z.x,PLAYER.z-z.z)-z.yaw;
-  const track=dying||!z.los?0:clamp(Math.sin(gaze)*.006,-.004,.004);
-  const eyeK=dying?.015:boss?2.4:z.elite?.84:.24;
-  for(const side of [-1,1]){
-    const ex=x+s*side,ez=side<0?l:d;
-    const cloud=side===1&&Math.sin(t)>.1;
-    part(F,ex,y,ez-.002,.019,.010,.010,cloud?[.54,.59,.53]:[.19,.16,.14],
-      [eyes[0]*eyeK,eyes[1]*eyeK,eyes[2]*eyeK],0,MESH.sphere);
-    if(!near)continue;
-    part(F,ex+track,y,ez+.0031,.006,.007,.002,cloud?[.23,.32,.33]:[.038,.052,.044],null,0,MESH.sphere);
-    part(F,ex+track-.002,y+.002,ez+.004,.0028,.0024,.0017,[.8,.85,.86],dying?null:[.6,.7,.75],0,MESH.sphere);
-  }
-  if(!near)return;
-  if(k!=='brute'&&!z.jawGone){
-    const gap=.006+.067*r.open;
-    part(F,x,m-gap*.42,h+.001,.045,gap,.009,[.033,.004,.006],null,0,MESH.sphere);
-    for(let j=-3;j<=3;j++){
-      if(Math.sin(j*7+t)<-.72)continue;
-      const length=.005+.006*(.5+.5*Math.sin(j*4.3+t));
-      part(F,x+j*.0069,m+.004-length*.5,h+.006-j*j*.00059,.006,length,.006,
-        [.44,.35,.21],null,0,MESH.box,.08,j*.12,.15*Math.sin(j+t));
-    }
-  }
-  // Wind catches wet locks at the temples, the hood cords and torn seams.
-  const gust=Math.sin(time*3.7+t)*(.09+WX.wind*.08)+clamp(z.mv||0,0,6)*.044;
-  if(['walker','walker_vendor','screamer'].includes(k))for(let j=0;j<5;j++){
-    const side=j%2?1:-1, len=(k==='screamer'?.145:.035)+.024*Math.sin(j+t);
-    const px=x+side*(.062+j*.002);
-    part(F,px,y+.062-len*.5,l-.022,len*.075+.004,len,.009,z.hair,null,0,MESH.sphere,gust,.1,side*(.16+gust*.4));
-  }
-  const spine=r.B.spine.matrixWorld.elements;
-  for(let j=0;j<3;j++){
-    const side=Math.sin(t)>0?1:-1;
-    part(spine,side*(.147-j*.014),.108-j*.009,.084,.019,.119-j*.014,.008,
-      j===0?[.095,.015,.012]:[.049,.029,.031],null,0,MESH.box,-.24-gust,side*.44,side*(.17+j*.12));
-  }
+// The camera target is projected into neck space after the head turn. Both
+// eyes track the residual angle. The lids, iris and reflection are shaded
+// directly on the deformed skin, so they cannot detach at profile angles.
+function focusEyes(z,r,eyes,dying,time){
+  const M=r.B.neck.matrixWorld.elements,p=r.u.uPE.value;
+  const vx=PLAYER.x-M[12], vy=PLAYER.y+PLAYER.eyeH-M[13], vz=PLAYER.z-M[14];
+  const dist=Math.max(.1,Math.hypot(vx,vy,vz)*z.scale);
+  const track=dying||!z.los||z.headless?0:1;
+  const local=k=>(M[k]*vx+M[k+1]*vy+M[k+2]*vz)/dist;
+  const boss=z.type==='boss',alpha=r.mz.name==='alpha';
+  const active=dying?0:boss?.51:z.elite||alpha?.26:.071;
+  p[3].set(track*clamp(local(0)*.88,-.32,.32),track*clamp(local(4)*.65,-.14,.16),active);
+  p[4].set(boss?1.08:alpha?1.12:z.type==='climber'?1.04:.97,
+    Math.sin(z.seed*6.17)>.28?.84:.21,dying?0:1);
+  p[5].set(...eyes);
+  const gust=(.47+WX.wind*.48)*Math.sin(time*3.1+z.seed);
+  const step=Math.sin(time*6.3+z.seed)*Math.min(1,(z.mv||0)*.34);
+  const recoil=Math.min(.01,Math.abs(z.R.h)*.016);
+  const scale=z.scale*(dying?.25:1);
+  p[6].set(.008*gust+.003*step,.0019*step,.004*gust-.006*step-recoil).multiplyScalar(scale);
 }
 
 // Index-only LOD shares skinning, normals, UVs and animation history.
@@ -19292,9 +19470,11 @@ function bodyLOD(z,cam){
   const d2=(z.x-cam[0])**2+(z.z-cam[2])**2,q=SETTINGS.quality;
   const far=q===3?27:q===2?15:9;
   r.mesh.castShadow=d2<(q===1?13:q===2?29:50)**2||z.type==='boss';
-  if(r.mz?.far){
+  if(r.mz){
     const threshold=far*z.scale+(r.mesh.geometry===r.mz.far?-1:1);
-    r.mesh.geometry=d2>threshold**2?r.mz.far:r.mz.geo;
+    const near=(q===3?5.3:3.55)*z.scale+(r.mesh.geometry===r.mz.close?.32:-.32);
+    r.mesh.geometry=q>1&&r.mz.close&&d2<near**2?r.mz.close:
+      r.mz.far&&d2>threshold**2?r.mz.far:r.mz.geo;
   }
   if(d2>28**2&&!z.los&&z.type!=='boss'&&GAME.state==='playing'){
     if(!z.slab||R3.tick-z.slab.tick>=5||Math.abs(z.slab.x-cam[0])+Math.abs(z.slab.z-cam[2])>.7){
@@ -19425,11 +19605,11 @@ async function loadMeshyZombies(pick) {   // pick(name) -> bool: load a subset (
       }
       const m = sm.material, nq = (g.parser.json.extras || {}).nq || {};
       for (const tx of [m.map, m.normalMap]) if (tx) { tx.anisotropy = 4; tx.needsUpdate = true; }
-      const face=sculptFace(t,geo,skel);
+      const close=refineHead(t,geo,skel),face=sculptFace(t,geo,skel);
       const far=streamBodyLOD(t,geo).catch(e=>{console.warn(e);return null});
       const dermis=await new THREE.TextureLoader().loadAsync('textures/mz_'+t+'.webp?v='+DERMIS_VER[t]).catch(()=>null);
       if(dermis){dermis.flipY=false;dermis.anisotropy=2;dermis.needsUpdate=true}
-      MZ[t] = { far:await far, face, jaw:newRest.jaw, dermis, geo, rootTemplate: root, boneNames: skel.bones.map(b => b.name), inverses: skel.boneInverses.map(x => x.clone()), bindMatrix: sm.bindMatrix.clone(),
+      MZ[t] = { far:await far, close, face, jaw:newRest.jaw, dermis, geo, rootTemplate: root, boneNames: skel.bones.map(b => b.name), inverses: skel.boneInverses.map(x => x.clone()), bindMatrix: sm.bindMatrix.clone(),
         name: t, logicalOf: Object.fromEntries(skel.bones.map(b => [b.name, logical(b.name)])), map: m.map, normalMap: m.normalMap, nq, clips, hipD: (newRest.pelvis ? newRest.pelvis.y : 0.95) - 0.95 };
     } catch (e) { console.warn('meshy zombie unavailable:', t, e); }
   }));
@@ -19446,7 +19626,7 @@ function makeRig(z) {
   let r = pool.pop();
   if (!r) {
     const mat = nqMaterial('zombie');
-    if (mz) { mat.defines.NQ_ZTEX = 1; mat.map = mz.map; mat.dermis = mz.dermis || mz.map; mat.normalMap = mz.normalMap; mat.normalScale.set(1, 1); mat.customProgramCacheKey = () => 'nq-zombie-tex'; }
+    if (mz) { mat.defines.NQ_ZTEX = 1; mat.map = mz.map; mat.dermis = mz.dermis || mz.map; mat.normalMap = mz.normalMap; mat.normalScale.setScalar(mz.name==='alpha'?.46:1.29); mat.customProgramCacheKey = () => 'nq-zombie-tex'; }
     const mesh = new THREE.SkinnedMesh(mz ? mz.geo : zGeometry(key), mat);
     mesh.name = 'zmesh'; mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 2.2); mesh.castShadow = true; mesh.receiveShadow = true;
     mesh.userData.u = mat.userData.u;   // gpu.js reads each body's tints, flash and hidden parts off the mesh (shadow pass included)
@@ -19672,7 +19852,7 @@ function poseZombieRig(z, dt, time) {
   if (r.mz) {
     const width=.998+.065*Math.sin(z.seed*7);
     B.spine.scale.set(width,1,1+.073*Math.sin(z.seed*3));
-    B.neck.scale.set((1+.069*Math.cos(z.seed*4))/width,1,1);
+    B.neck.scale.set((1+.032*Math.cos(z.seed*4))/width,1,1/B.spine.scale.z);
   } else if (z.type === 'brute') {
     B.pelvis.scale.set(1.28, 1, 1.28);
     B.spine.scale.set(1.18, 1, 1.18);
@@ -19905,7 +20085,7 @@ function drawZombieRig(z, time) {
   r.mesh.visible = true;
   // ---------- rigid extras attached to bones ----------
   const neck = B.neck.matrixWorld.elements, spine = B.spine.matrixWorld.elements;
-  if(r.mz?.face&&!z.headless){if((z.x-PLAYER.x)**2+(z.z-PLAYER.z)**2<19**2||T==='boss')drawFeatures(z,r,time,e,dying);}
+  if(r.mz?.face)focusEyes(z,r,e,dying,time);
   else if (r.mz && r.mz.nq.eyes && !z.headless) {
     const E = r.mz.nq.eyes, g = (dying ? 0.15 : 1) * (T === 'boss' ? 2.2 : z.elite ? 1.5 : 1.1);
     for (const sx of [-1, 1]) part(neck, E[0] * sx, E[1], E[2], 0.0105, 0.0075, 0.006, [0.05, 0.02, 0.01], [e[0] * 3.2 * g, e[1] * 3.2 * g, e[2] * 3.2 * g], 0, MESH.sphere);

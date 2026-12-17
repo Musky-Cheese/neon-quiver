@@ -37,9 +37,11 @@ function bodyLOD(z,cam){
   const d2=(z.x-cam[0])**2+(z.z-cam[2])**2,q=SETTINGS.quality;
   const far=q===3?27:q===2?15:9;
   r.mesh.castShadow=d2<(q===1?13:q===2?29:50)**2||z.type==='boss';
-  if(r.mz?.far){
+  if(r.mz){
     const threshold=far*z.scale+(r.mesh.geometry===r.mz.far?-1:1);
-    r.mesh.geometry=d2>threshold**2?r.mz.far:r.mz.geo;
+    const near=(q===3?5.3:3.55)*z.scale+(r.mesh.geometry===r.mz.close?.32:-.32);
+    r.mesh.geometry=q>1&&r.mz.close&&d2<near**2?r.mz.close:
+      r.mz.far&&d2>threshold**2?r.mz.far:r.mz.geo;
   }
   if(d2>28**2&&!z.los&&z.type!=='boss'&&GAME.state==='playing'){
     if(!z.slab||R3.tick-z.slab.tick>=5||Math.abs(z.slab.x-cam[0])+Math.abs(z.slab.z-cam[2])>.7){
