@@ -191,8 +191,20 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
     // per material gave every zombie its own shadow program per light: compiled when it first stepped into a lamp, mid-wave.
     if (zp) this.positionNode = ZOMBIE_POSITION || (ZOMBIE_POSITION = Fn(() => {   // a lost head, jaw or helmet: its triangles collapse to a point
       const pi = int(attribute('part', 'float').add(0.5));
-      const sway=max(0,attribute('color','vec4').w.negate());
-      const motion=zRef('uPE','vec3').element(int(6)).mul(sway);
+      const tag=attribute('color','vec4').w,drive=zRef('uPE','vec3');
+      const sway=max(0,tag.negate());
+      const motion=drive.element(int(6)).mul(sway).toVar();
+      const st=attribute('uv','vec2');
+      If(tag.equal(5),()=>{
+        const lift=select(st.y.lessThan(0),drive.element(int(8)),drive.element(int(9)));
+        motion.addAssign(lift.mul(st.x));
+        // Advance the margins over the high point of the convex cornea.
+        const forward=THREE.TSL.normalLocal;
+        motion.addAssign(forward.mul(abs(st.x)).mul(.19).mul(length(lift)));
+      });
+      If(tag.greaterThan(5.5).and(tag.lessThan(7.5)),()=>{
+        motion.addAssign(drive.element(int(6)).mul(st.y.mul(st.y)).mul(.72));
+      });
       return select(zRef('uHide', 'float').element(pi).greaterThan(0.5), vec3(0), positionLocal.add(motion));
     })());
     else if (!inst) this.positionNode = Fn(() => {   // foliage (and the blossom cards): a slow lean downwind plus a quick leaf flutter
@@ -217,13 +229,18 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
       const n = materialNormal.toVar(), sp = positionView, dpx = dFdx(sp), dpy = dFdy(sp), dhx = dFdx(NQP.bump), dhy = dFdy(NQP.bump);
       const r1 = cross(dpy, n), r2 = cross(n, dpx), det = dot(dpx, r1);
       If(abs(det).greaterThan(1e-9), () => { n.assign(normalize(abs(det).mul(n).sub(sign(det).mul(dhx.mul(r1).add(dhy.mul(r2)))))); });
+      if (zp && this.defines.NQ_ZTEX) {
+        // The oral and eye patches have their own analytic normals.
+        n.assign(select(attribute('color','vec4').w.greaterThan(1.5),THREE.TSL.normalViewGeometry,n));
+      }
       if (!zp && kind !== 'vm') If(NQP.texK.greaterThan(0), () => { n.assign(normalize(n.add(cameraViewMatrix.mul(vec4(NQP.texN.sub(NQP.N0), 0)).xyz.mul(NQP.texK)))); });
       return n;
     })();
     this.emissiveNode = Fn(() => {
       const N = normalView, ndv = clampT(dot(N, positionViewDirection), 0, 1);
       const rim = pow(ndv.oneMinus(), 3).mul(kind === 'vm' ? 0.25 : 1);
-      const tot = NQP.emis.add(NQN.uRimCol.mul(rim).mul(0.35).add(NQP.base.mul(NQN.uRimCol).mul(1.6).mul(rim).mul(0.6)).mul(NQP.rimK)).toVar();
+      const inner=zp&&this.defines.NQ_ZTEX?select(abs(attribute('color','vec4').w.sub(2.5)).lessThan(.65),float(.12),float(1)):float(1);
+      const tot = NQP.emis.add(NQN.uRimCol.mul(rim).mul(inner).mul(0.35).add(NQP.base.mul(NQN.uRimCol).mul(1.6).mul(rim).mul(0.6)).mul(NQP.rimK)).toVar();
       if (zp) {   // readability: a soft camera-side fill that fades with distance, and the city's neon edging the silhouette
         const zd = length(positionWorld.sub(cameraPosition));
         const near=smoothstep(1.9,7,zd).oneMinus();
@@ -235,7 +252,7 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
         const rz=pow(ndv.oneMinus(),3.4).mul(smoothstep(-.58,.26,N.y))
           .mul(near.mul(-.48).add(.79)).mul(NQP.occ);
         const ref=mix(vec3(.82,.425,.52),vec3(.35,.717,.837),smoothstep(-.75,.75,N.x));
-        tot.addAssign(ref.mul(rz).mul(NQN.uZRim));
+        tot.addAssign(ref.mul(rz).mul(NQN.uZRim).mul(inner));
       }
       if (kind !== 'vm') If(NQP.wetRefl.greaterThan(0).and(NQN.uReflOn.greaterThan(0.5)), () => {
         // the street mirrored (r3.js renderReflection), rippled by the bumped normal; rows run top-down here, so v offsets flip
@@ -272,13 +289,14 @@ function nqSurface(material, builder) {
   const col = ca ? (ca.itemSize === 4 ? attribute('color', 'vec4') : vec4(attribute('color', 'vec3'), 1)) : vec4(0, 0, 0, 1);
   const W = positionWorld, N0 = NQP.N0, T = NQN.uTime;
   N0.assign(normalWorldGeometry);
+  const bodyTint=zp?zRef('uPT','vec3'):null,bodySkin=zp?zRef('uPS','vec3'):null;
   const tint = vec3(1).toVar(), skin = vec3(0.5).toVar(), iemit = vec3(0).toVar(), flash = NQP.flash; flash.assign(0);
   const C = vec4(col.rgb, 1).toVar(), mat = float(0).toVar(), mx = float(0).toVar(); let part = float(0);
   if (zp) {
     part = attribute('part', 'float');
     const pi = int(part.add(0.5));
     C.assign(col); mx.assign(col.a); mat.assign(D.NQ_ZTEX ? 25 : 6);
-    tint.assign(zRef('uPT', 'vec3').element(pi)); skin.assign(zRef('uPS', 'vec3').element(pi)); if(!D.NQ_ZTEX)iemit.assign(zRef('uPE', 'vec3').element(pi)); flash.assign(zRef('uFlash', 'float'));
+    tint.assign(bodyTint.element(pi)); skin.assign(bodySkin.element(pi)); if(!D.NQ_ZTEX)iemit.assign(zRef('uPE', 'vec3').element(pi)); flash.assign(zRef('uFlash', 'float'));
   } else {
     const nqm = attribute('nqm', 'vec2'); mx.assign(nqm.x); mat.assign(nqm.y);
     // car paint and tree tone only: the colour three carries per instance (InstancedMesh) or per batched object (BatchedMesh: the wrecks, the trees)
@@ -658,82 +676,141 @@ function nqSurface(material, builder) {
       const signals=zRef('uPE','vec3'),focus=signals.element(int(3)),eye=signals.element(int(4));
       const face=clampT(C.w,0,1), lum=dot(tx,vec3(.299,.587,.114));
       const stain=tissue.b, cavity=clampT(tissue.r.mul(1.35).sub(.23),.23,1);
-      const mottled=vn(q.zy.mul(2.65).add(q.x.mul(1.1))).sub(.5);
-      const pigment=vn(q.xy.mul(7.8).add(q.z.mul(4.1))).sub(.5);
-      const micro=vn(q.xy.mul(37).add(q.z.mul(21))).sub(.5);
-      const close=smoothstep(1.35,4.8,length(W.sub(cameraPosition))).oneMinus();
-      const fleck=micro.mul(close);
-      const mud=smoothstep(.05,.75,L.y).oneMinus().mul(vn(q.xz.add(2.7))).mul(.35);
-      const cloth=smoothstep(.64,.79,tissue.g).mul(face.oneMinus());
       const weave=vec2(L.x.add(L.z.mul(.61)),L.y).mul(1540);
       const span=fwidth(weave), visible=smoothstep(1.25,3,max(span.x,span.y)).oneMinus();
-      const thread=sin(weave.x).mul(sin(weave.y)).mul(visible).mul(cloth);
-      // A little capillary colour on exposed cheeks. Desaturate the cold
-      // cast of the lights in deep tissue without colouring teeth or cloth.
-      const tissueTint=mix(vec3(.96,1.015,1.04),vec3(1.085,.98,.921),skin.z);
-      const clothTint=mix(vec3(.78,.86,.96),vec3(1.11,1,.87),skin.z);
-      const variation=mottled.mul(.119).add(pigment.mul(.126)).add(fleck.mul(.185)).add(thread.mul(.052));
-      base.assign(tx.mul(tint).mul(mix(tissueTint,clothTint,cloth)).mul(variation.add(1)));
-      base.mulAssign(mix(vec3(1),vec3(1.145,.963,.897),face.mul(mottled.add(.66))));
-      base.assign(mix(base,vec3(.082,.067,.048),mud));
-      // Fresh trauma has a dark centre, a damp broken margin, and retains
-      // the local colour contrast of the surface underneath it.
-      const cut=i=>length(W.sub(signals.element(int(i))));
-      const hit=min(cut(0),min(cut(1),cut(2))).add(pigment.mul(.023)).add(fleck.mul(.012));
-      const blood=smoothstep(.012,.059,hit).oneMinus(), puncture=smoothstep(.002,.018,hit).oneMinus();
-      const red=vec3(.146,.014,.009).mul(lum.mul(1.6).add(.32)).mul(pigment.add(.73));
-      base.assign(mix(base,red,blood.mul(.92)));
-      base.mulAssign(puncture.mul(-.79).add(1));
-      base.mulAssign(mix(vec3(1),vec3(1.08,.69,.61),stain.mul(skin.y).mul(.68)));
-      base.assign(mix(base,lum.mul(1.5).add(.06).mul(vec3(.42,.62,.8)),skin.x.mul(.42)));
-      const rain=wet1.mul(mix(.68,1,smoothstep(-.48,.43,N0.y)));
-      const beads=smoothstep(.77,.94,vn(vec2(q.x.mul(16).add(q.z.mul(11)),q.y.mul(4).add(T.mul(1.55)))))
-        .mul(rain).mul(close).mul(cloth.oneMinus());
-      const wetCut=max(blood,stain.mul(.59));
-      const slick=smoothstep(.35,.71,lum.add(.16).add(mottled.mul(.34))).mul(face).mul(rain);
-      rough.assign(clampT(tissue.g.sub(rain.mul(mix(.147,.071,cloth))).add(fleck.mul(.092))
-        .sub(beads.mul(.118)).sub(wetCut.mul(.215)).sub(slick.mul(.137)),.228,.93));
-      base.mulAssign(rain.mul(cloth.mul(-.105).sub(.049)).add(1));
-      bumpH.assign(pigment.mul(.00059).add(fleck.mul(.00034)).add(beads.mul(.00051))
-        .add(thread.mul(.000093)).sub(puncture.mul(.0033)).sub(stain.mul(.00083))
-        .add(tissue.r.mul(.00215)));
-      metal.assign(0);rimK.assign(.105);
-      nqOcc.assign(cavity);
-      // Shade the eyes in continuous head space, constrained by each painted
-      // eyelid. Iris, cloudy cornea and catchlight have different angular sizes.
-      const x=abs(C.x).sub(3.1),y=C.y.sub(x.mul(.095));
-      const lid=length(vec2(x.div(1.1),y.div(.54))).div(eye.x);
-      const socket=smoothstep(.67,1.13,lid).oneMinus().mul(smoothstep(1.6,2.5,abs(C.z)).oneMinus());
-      const dx=x.sub(focus.x.mul(sign(C.x))),dy=y.sub(focus.y);
-      const rr=length(vec2(dx,dy));
-      const iris=smoothstep(.473,.622,rr).oneMinus(),pupil=smoothstep(.201,.298,rr).oneMinus();
-      const haze=mix(.12,eye.y,smoothstep(-.5,.5,C.x));
-      const shade=smoothstep(-.38,.44,y).mul(-.55).add(.96);
-      const eyeTint=clampT(signals.element(int(5)),vec3(0),vec3(1));
-      const irisCol=mix(vec3(.074,.086,.072),vec3(.253,.302,.259),haze).add(eyeTint.mul(.023));
-      const sclera=vec3(.405,.382,.352).mul(shade);
-      const cornea=mix(sclera,irisCol.mul(shade),iris).mul(pupil.mul(haze.mul(.6).sub(.951)).add(1));
-      const detail=smoothstep(3.2,9.8,length(W.sub(cameraPosition))).oneMinus();
-      const glint=smoothstep(.023,.099,length(vec2(dx.add(sign(C.x).mul(.18)),dy.sub(.151))))
-        .oneMinus().mul(detail).mul(eye.z);
-      const eyeball=mix(vec3(.32,.3,.259),cornea,detail);
-      const eyeZone=smoothstep(1,1.57,lid).oneMinus().mul(smoothstep(1.6,2.5,abs(C.z)).oneMinus());
-      base.assign(mix(base,vec3(lum).mul(vec3(.78,.71,.64)),eyeZone.mul(.82)));
-      base.assign(mix(base,eyeball,socket));
-      rough.assign(mix(rough,.206,socket));
-      bumpH.addAssign(socket.mul(.00084));
-      const edge=abs(dot(N0,normalize(cameraPosition.sub(W)))).oneMinus();
-      emis.assign(vec3(.029,.008,.004).mul(edge).mul(face).mul(cavity).mul(skin.x.oneMinus()));
-      const reflect=vec3(.82,.91,1).mul(glint).mul(.91);
-      // Moisture accumulates on the brow and cheekbone. Use broad highlights
-      // from the same sky and shop light directions as the silhouette fill.
-      const V=normalize(cameraPosition.sub(W)),R=THREE.TSL.reflect(V.negate(),N0);
-      const key=pow(max(0,dot(R,vec3(-.413,.805,.426))),13);
-      const side=pow(max(0,dot(R,vec3(.845,.343,.409))),17);
-      const sheen=vec3(.19,.22,.255).mul(key).add(vec3(.144,.099,.075).mul(side));
-      emis.addAssign(sheen.mul(slick.add(.25).mul(face)).mul(cavity).mul(NQN.uZRim).mul(1.4));
-      emis.addAssign(eyeTint.mul(focus.z).mul(iris.mul(.72).add(.28)).mul(pupil.mul(-.66).add(1))
-        .add(reflect).mul(socket));
+      // Same pipeline and texture bindings across a transition. A draw-
+      // uniform branch drops the subpixel layers on distant silhouettes.
+      If(bodyTint.element(int(9)).y.greaterThan(.5),()=>{
+        const wet=clampT(zRef('uDamp','float'),0,1);
+        const radius=length(vec2(abs(C.x).sub(3.1),C.y.mul(1.8)));
+        const eyes=smoothstep(.39,1.19,radius).oneMinus().mul(face);
+        base.assign(tx.mul(tint).mul(wet.mul(-.09).add(1)));
+        rough.assign(clampT(tissue.g.sub(wet.mul(.115)),.27,.94));
+        nqOcc.assign(cavity);metal.assign(0);rimK.assign(.105);
+        bumpH.assign(0);
+        emis.assign(signals.element(int(5)).mul(eyes).mul(focus.z));
+      }).Else(()=>{
+        const mottled=vn(q.zy.mul(2.65).add(q.x.mul(1.1))).sub(.5);
+        const pigment=vn(q.xy.mul(7.8).add(q.z.mul(4.1))).sub(.5);
+        const micro=vn(q.xy.mul(37).add(q.z.mul(21))).sub(.5);
+        const close=smoothstep(1.35,4.8,length(W.sub(cameraPosition))).oneMinus();
+        const fleck=micro.mul(close);
+        const mud=smoothstep(.05,.75,L.y).oneMinus().mul(vn(q.xz.add(2.7))).mul(.35);
+        const cloth=smoothstep(.64,.79,tissue.g).mul(face.oneMinus());
+        const thread=sin(weave.x).mul(sin(weave.y)).mul(visible).mul(cloth);
+        // A little capillary colour on exposed cheeks. Desaturate the cold
+        // cast of the lights in deep tissue without colouring teeth or cloth.
+        const tissueTint=mix(vec3(.96,1.015,1.04),vec3(1.085,.98,.921),skin.z);
+        const clothTint=mix(vec3(.78,.86,.96),vec3(1.11,1,.87),skin.z);
+        const variation=mottled.mul(.119).add(pigment.mul(.126)).add(fleck.mul(.185)).add(thread.mul(.052));
+        base.assign(tx.mul(tint).mul(mix(tissueTint,clothTint,cloth)).mul(variation.add(1)));
+        base.mulAssign(mix(vec3(1),vec3(1.145,.963,.897),face.mul(mottled.add(.66))));
+        base.assign(mix(base,vec3(.082,.067,.048),mud));
+        // Fresh trauma has a dark centre, a damp broken margin, and retains
+        // the local colour contrast of the surface underneath it.
+        const cut=i=>length(W.sub(signals.element(int(i))));
+        const d0=cut(0),d1=cut(1),d2=cut(2),age=signals.element(int(7));
+        const nearest=min(d0,min(d1,d2));
+        const seconds=select(d0.lessThanEqual(min(d1,d2)),age.x,select(d1.lessThan(d2),age.y,age.z));
+        const dry=smoothstep(2.5,23,seconds);
+        const spread=smoothstep(0,2.3,seconds);
+        const hit=nearest.add(pigment.mul(.023)).add(fleck.mul(.012)).sub(spread.mul(.014));
+        const blood=smoothstep(.012,.059,hit).oneMinus(), puncture=smoothstep(.002,.018,hit).oneMinus();
+        const red=mix(vec3(.246,.012,.007),vec3(.061,.012,.008),dry).mul(lum.mul(1.6).add(.32)).mul(pigment.add(.73));
+        base.assign(mix(base,red,blood.mul(.92)));
+        base.mulAssign(puncture.mul(-.79).add(1));
+        base.mulAssign(mix(vec3(1),vec3(1.08,.69,.61),stain.mul(skin.y).mul(.68)));
+        base.assign(mix(base,lum.mul(1.5).add(.06).mul(vec3(.42,.62,.8)),skin.x.mul(.42)));
+        // Keep the clamp local. Sharing wet1 with a disjoint pavement branch
+        // can leave its temporary uninitialized on the WebGL backend.
+        const rain=clampT(zRef('uDamp','float'),0,1).mul(mix(.68,1,smoothstep(-.48,.43,N0.y)));
+        const beads=smoothstep(.77,.94,vn(vec2(q.x.mul(16).add(q.z.mul(11)),q.y.mul(4).add(T.mul(1.55)))))
+          .mul(rain).mul(close).mul(cloth.oneMinus());
+        const wetCut=max(blood.mul(dry.mul(-.85).add(1)),stain.mul(.59));
+        const fray=smoothstep(.002,.009,abs(hit.sub(.015))).oneMinus().mul(cloth);
+        base.mulAssign(fray.mul(thread.mul(.38).sub(.25)).add(1));
+        const slick=smoothstep(.35,.71,lum.add(.16).add(mottled.mul(.34))).mul(face).mul(rain);
+        rough.assign(clampT(tissue.g.sub(rain.mul(mix(.147,.071,cloth))).add(fleck.mul(.092))
+          .sub(beads.mul(.118)).sub(wetCut.mul(.215)).sub(slick.mul(.137)),.228,.93));
+        base.mulAssign(rain.mul(cloth.mul(-.105).sub(.049)).add(1));
+        bumpH.assign(pigment.mul(.00059).add(fleck.mul(.00034)).add(beads.mul(.00051))
+          .add(thread.mul(.000093)).sub(puncture.mul(.0033)).sub(stain.mul(.00083))
+          .add(tissue.r.mul(.00215)));
+        metal.assign(0);rimK.assign(.105);
+        nqOcc.assign(cavity);
+        // Shade the eyes in continuous head space, constrained by each painted
+        // eyelid. Iris, cloudy cornea and catchlight have different angular sizes.
+        const x=abs(C.x).sub(3.1),y=C.y.sub(x.mul(.095));
+        const lid=length(vec2(x.div(1.1),y.div(.54))).div(eye.x);
+        const socket=bodyTint.element(int(9)).x.mul(smoothstep(.67,1.13,lid).oneMinus().mul(smoothstep(1.6,2.5,abs(C.z)).oneMinus()));
+        const lateral=sign(C.x),drive=bodySkin.element(int(9));
+        const dx=x.sub(focus.x.mul(lateral)).sub(drive.x),dy=y.sub(focus.y).add(lateral.mul(drive.y));
+        const rr=length(vec2(dx,dy));
+        const iris=smoothstep(.451,.584,rr).oneMinus();
+        const radius=rr.add(drive.z.mul(.034)).add(DREAD.beam.w.mul(.049));
+        const pupil=smoothstep(.206,.27,radius).oneMinus();
+        const haze=mix(.12,eye.y,smoothstep(-.5,.5,C.x));
+        const shade=smoothstep(-.38,.44,y).mul(-.55).add(.96);
+        const eyeTint=clampT(signals.element(int(5)),vec3(0),vec3(1));
+        const irisCol=mix(vec3(.074,.086,.072),vec3(.253,.302,.259),haze).add(eyeTint.mul(.023));
+        const sclera=vec3(.405,.382,.352).mul(shade);
+        const cornea=mix(sclera,irisCol.mul(shade),iris).mul(pupil.mul(haze.mul(.6).sub(.951)).add(1));
+        const detail=smoothstep(3.2,9.8,length(W.sub(cameraPosition))).oneMinus();
+        const glint=smoothstep(.023,.099,length(vec2(dx.add(sign(C.x).mul(.18)),dy.sub(.151))))
+          .oneMinus().mul(detail).mul(eye.z);
+        const eyeball=mix(vec3(.32,.3,.259),cornea,detail);
+        const eyeZone=smoothstep(1,1.57,lid).oneMinus().mul(smoothstep(1.6,2.5,abs(C.z)).oneMinus());
+        base.assign(mix(base,vec3(lum).mul(vec3(.78,.71,.64)),eyeZone.mul(.82)));
+        base.assign(mix(base,eyeball,socket));
+        rough.assign(mix(rough,.206,socket));
+        bumpH.addAssign(socket.mul(.00084));
+        const edge=abs(dot(N0,normalize(cameraPosition.sub(W)))).oneMinus();
+        emis.assign(vec3(.029,.008,.004).mul(edge).mul(face).mul(cavity).mul(skin.x.oneMinus()));
+        const reflect=vec3(.82,.91,1).mul(glint).mul(.91);
+        // Moisture accumulates on the brow and cheekbone. Use broad highlights
+        // from the same sky and shop light directions as the silhouette fill.
+        const V=normalize(cameraPosition.sub(W)),R=THREE.TSL.reflect(V.negate(),N0);
+        const key=pow(max(0,dot(R,vec3(-.413,.805,.426))),13);
+        const side=pow(max(0,dot(R,vec3(.845,.343,.409))),17);
+        const sheen=vec3(.19,.22,.255).mul(key).add(vec3(.144,.099,.075).mul(side));
+        emis.addAssign(sheen.mul(slick.add(.25).mul(face)).mul(cavity).mul(NQN.uZRim).mul(1.4));
+        emis.addAssign(eyeTint.mul(focus.z).mul(iris.mul(.72).add(.28)).mul(pupil.mul(-.66).add(1))
+          .add(reflect).mul(socket));
+        // Bind-space mottling, tiny branching vessels and folded creases at
+        // close range. Restrict these to estimated bare skin, never the mask.
+        const bare=face.mul(smoothstep(.54,.76,tissue.g).oneMinus()).mul(close);
+        const vessel=abs(pigment.add(mottled.mul(.28)).add(fleck.mul(.07)));
+        const vein=smoothstep(.012,.061,vessel).oneMinus().mul(smoothstep(.08,.37,mottled)).mul(bare);
+        const fold=sin(C.y.mul(13).add(pigment.mul(2.2)).add(x.mul(x).mul(.6)));
+        const crease=smoothstep(.75,.99,fold).mul(smoothstep(.45,1.31,abs(C.y)))
+          .mul(smoothstep(1.1,2.85,abs(C.y)).oneMinus()).mul(bare).mul(drive.z.mul(.66).add(.34));
+        base.mulAssign(mix(vec3(1),vec3(.68,.36,.45),vein.mul(.67).add(crease.mul(.36))));
+        bumpH.subAssign(crease.mul(.00047));
+        If(C.w.greaterThan(1.5),()=>{
+          const tag=C.w,enamel=abs(tag.sub(3)).lessThan(.25),organic=tag.lessThan(3.5);
+          const hard=tag.greaterThan(7.5),matte=tag.greaterThan(5.5);
+          base.assign(C.rgb.mul(tint).mul(fleck.mul(.21).add(pigment.mul(.25)).add(1)));
+          rough.assign(select(matte,float(.684),select(enamel,float(.37),float(.415))).sub(rain.mul(.11)));
+          metal.assign(select(hard,float(.48),float(0)));
+          nqOcc.assign(select(organic,float(.63),float(.87)));
+          bumpH.assign(fleck.mul(.00014));
+          emis.assign(vec3(0));rimK.assign(.022);
+          If(abs(tag.sub(4)).lessThan(.25),()=>{
+            const vascular=smoothstep(.012,.08,abs(sin(C.y.mul(37).add(vn(C.xy.mul(6)).mul(7.1))))).oneMinus();
+            const limbus=smoothstep(.39,.53,rr).mul(smoothstep(.5,.64,rr).oneMinus());
+            const clouds=max(haze.mul(.66),C.z.mul(.94));
+            const fibres=vn(normalize(vec2(dx.add(.001),dy)).mul(25)).mul(.55).add(.63);
+            const core=irisCol.mul(fibres).mul(pupil.mul(-.954).add(1));
+            const white=mix(vec3(.313,.287,.247),vec3(.22,.058,.046),vascular.mul(.43));
+            const globe=mix(white,core,iris).mul(limbus.mul(-.50).add(1));
+            const occult=smoothstep(.18,.54,abs(C.y)).mul(-.57).add(.96)
+              .mul(smoothstep(.68,1.31,abs(x)).mul(-.64).add(1));
+            base.assign(mix(globe,vec3(.226,.252,.253),clouds.mul(iris)).mul(shade).mul(occult));
+            rough.assign(.176);nqOcc.assign(.92);bumpH.assign(0);
+            emis.assign(eyeTint.mul(focus.z).mul(iris).mul(.73).add(reflect.mul(.95)));
+          });
+        });
+      });
     } else {                  // wreck paint (Meshy cars): faded on top, rusting at the arches and sills (nqm.x is the baked wear mask)
       const wear = mx; emis.assign(iemit.mul(dynK));
       const n1 = vn(W.xz.mul(2.3).add(W.y.mul(1.7))), n2 = vn(fcW.mul(7.3).add(N0.xz.mul(3.1)));

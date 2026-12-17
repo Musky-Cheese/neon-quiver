@@ -31,8 +31,17 @@ module.exports=async(p,save)=>{
    if(m.close){
     if(!close||close.count<=m.geo.index.count||close.count%3)throw Error('No local subdivision '+name);
     if(N.SETTINGS.quality>1&&rig.mesh.geometry!==m.close)throw Error('Missing close mesh '+name);
+    if(!m.mid||!m.remote||m.remote.index.count>=m.far.index.count)throw Error('Incomplete levels '+name);
+    if(!rig.B.wristL||!rig.B.gripR||m.hands.length!==2)throw Error('Hand binding '+name);
+    const tags=new Set();
+    for(const i of close.array)tags.add(attr.color.getW(i));
+    for(const t of (name==='brute'?[4,5,8]:[2,3,4,5]))if(!tags.has(t))throw Error('Missing surface '+name+' '+t);
+    if(attr.skinIndex.array.some(i=>i>=rig.mesh.skeleton.bones.length))throw Error('Bad bone '+name);
     const len=attr.position.count;
-    if(close.array.some(i=>i>=len))throw Error('Index out of range '+name);
+    for(const level of [m.close,m.mid,m.far,m.remote]){
+     if(level.index.array.some(i=>i>=len))throw Error('Index out of range '+name);
+     for(const k of Object.keys(attr))if(level.attributes[k]!==attr[k])throw Error('Unshared buffer '+k);
+    }
     for(const k of Object.keys(attr)){
      if(m.close.attributes[k]!==attr[k]||m.far.attributes[k]!==attr[k])throw Error('Unshared vertex buffer '+k);
      if(attr[k].count!==len||attr[k].array.some(v=>!Number.isFinite(v)))throw Error('Bad attribute '+k);

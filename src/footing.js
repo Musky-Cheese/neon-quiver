@@ -153,7 +153,7 @@ function stepTarget(z, m, r, k, dt, detail) {
     const floor = detail ? surfaceAt(z, foot.target.x, foot.target.z) : foot.anchor.y;
     foot.target.y = Math.max(
       floor,
-      foot.target.y + lift * s * amount + Math.abs(h - foot.anchor.y) * Math.sin(p * Math.PI) * 0.24,
+      foot.target.y + (lift + .028*m.hills*Math.sin(p*Math.PI)) * s * amount + Math.abs(h - foot.anchor.y) * Math.sin(p * Math.PI) * 0.24,
     );
     const release = 1 - zEase(p, 0, 0.25), arrival = zEase(p, 0.78, 1);
     foot.pitch = lerp(lerp(pitch * amount, m.pose[j + 6], arc * 0.37 * m.energy)

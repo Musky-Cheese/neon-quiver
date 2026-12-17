@@ -109,10 +109,12 @@ async function loadMeshyZombies(pick) {   // pick(name) -> bool: load a subset (
       const m = sm.material, nq = (g.parser.json.extras || {}).nq || {};
       for (const tx of [m.map, m.normalMap]) if (tx) { tx.anisotropy = 4; tx.needsUpdate = true; }
       const close=refineHead(t,geo,skel),face=sculptFace(t,geo,skel);
+      const {mid,hands}=close&&face?buildAnatomy(t,geo,close,skel,logical):{mid:null,hands:[]};
       const far=streamBodyLOD(t,geo).catch(e=>{console.warn(e);return null});
       const dermis=await new THREE.TextureLoader().loadAsync('textures/mz_'+t+'.webp?v='+DERMIS_VER[t]).catch(()=>null);
       if(dermis){dermis.flipY=false;dermis.anisotropy=2;dermis.needsUpdate=true}
-      MZ[t] = { far:await far, close, face, jaw:newRest.jaw, dermis, geo, rootTemplate: root, boneNames: skel.bones.map(b => b.name), inverses: skel.boneInverses.map(x => x.clone()), bindMatrix: sm.bindMatrix.clone(),
+      const distant=await far;
+      MZ[t] = { far:distant, remote:distant&&clusterSilhouette(distant), hands, mid, close, face, jaw:newRest.jaw, dermis, geo, rootTemplate: root, boneNames: skel.bones.map(b => b.name), inverses: skel.boneInverses.map(x => x.clone()), bindMatrix: sm.bindMatrix.clone(),
         name: t, logicalOf: Object.fromEntries(skel.bones.map(b => [b.name, logical(b.name)])), map: m.map, normalMap: m.normalMap, nq, clips, hipD: (newRest.pelvis ? newRest.pelvis.y : 0.95) - 0.95 };
     } catch (e) { console.warn('meshy zombie unavailable:', t, e); }
   }));
@@ -131,6 +133,7 @@ function makeRig(z) {
     const mat = nqMaterial('zombie');
     if (mz) { mat.defines.NQ_ZTEX = 1; mat.map = mz.map; mat.dermis = mz.dermis || mz.map; mat.normalMap = mz.normalMap; mat.normalScale.setScalar(mz.name==='alpha'?.46:1.29); mat.customProgramCacheKey = () => 'nq-zombie-tex'; }
     const mesh = new THREE.SkinnedMesh(mz ? mz.geo : zGeometry(key), mat);
+    if(!mz&&!mesh.geometry.attributes.uv)mesh.geometry.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(mesh.geometry.attributes.position.count*2),2));
     mesh.name = 'zmesh'; mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 2.2); mesh.castShadow = true; mesh.receiveShadow = true;
     mesh.userData.u = mat.userData.u;   // gpu.js reads each body's tints, flash and hidden parts off the mesh (shadow pass included)
     const T = mz || ZRIG;
@@ -145,6 +148,7 @@ function makeRig(z) {
     const B = {}; for (const b of bones) B[T.logicalOf[b.name]] = b;
     const inverses=T.inverses.slice();
     const shoes=addAnkles(mesh.geometry,bones,inverses,B);
+    if(mz)fitHands(mz.hands,bones,inverses,B);
     mesh.bind(new THREE.Skeleton(bones,inverses),T.bindMatrix);
     const mixer = new THREE.AnimationMixer(mesh);
     // the rig's local matrices are composed by poseZombieRig only (once per pose), not again on every scene render
@@ -158,7 +162,7 @@ function makeRig(z) {
     const rr = r; mesh.skeleton.update = function () { if (rr.skelN === rr.poseN) return; rr.skelN = rr.poseN; THREE.Skeleton.prototype.update.call(this); };
   }
   r.mesh.castShadow=true;if(r.mz)r.mesh.geometry=r.mz.geo;
-  r.open=undefined; r.mixer.stopAllAction(); r.sampleValid=false;r.mode=null;if(r.fade)r.fade.t=r.fade.duration;r.driven=false; r.cur = null; r.procW = 0;
+  r.gx=r.gy=r.leftLid=r.rightLid=r.urge=r.gazeStep=r.open=undefined; r.mixer.stopAllAction(); r.sampleValid=false;r.mode=null;if(r.fade)r.fade.t=r.fade.duration;r.driven=false; r.cur = null; r.procW = 0;
   scene.add(r.mesh);
   z.rig = r; ZRIG.live.add(z);
   return r;
@@ -443,9 +447,13 @@ function poseZombieRig(z, dt, time) {
   if(z.snapAt!==undefined&&GAME.time-z.snapAt<.46&&!dying){
     const t=GAME.time-z.snapAt;
     const recoil=z.snapForce*Math.sin(t*26)*Math.exp(-t*8);
-    addRot(z.snapSide<0?B.shoulderL:B.shoulderR,.27*recoil,0,z.snapSide*.14*recoil);
+    const part=z.cuts?.[z.cuts.length-1]?.part;
+    if(part==='head')addRot(B.neck,-.19*recoil,.115*recoil*z.snapSide,.08*recoil);
+    else if(part==='body'||!part)addRot(z.snapSide<0?B.shoulderL:B.shoulderR,.27*recoil,0,z.snapSide*.14*recoil);
+    else addRot(B.pelvis,.021*recoil,0,-z.snapSide*.046*recoil);
   }
   if(r.mz?.face&&!z.labClip)animateFace(z,r,time,dt);
+  if(r.mz)handPose(z,r,time);
   decayTransition(r, dt);
   // ---------- root transform ----------
   const m = r.mesh;
@@ -583,6 +591,10 @@ function drawZombieRig(z, time) {
     for (let i = 0; i < ZPARTS; i++) { u.uPT.value[i].set(k * (0.96 + 0.08 * h2), k, k * (1.04 - 0.08 * h2)); u.uPS.value[i].set(ice, .37+.87*h2, z.crawl?1:h1); }
   }
   if(r.mz)syncWounds(z,r);
+  if(r.mz){
+    const g=r.mesh.geometry;
+    u.uPT.value[9].set(g===r.mz.close||g===r.mz.mid?0:1,g===r.mz.far||g===r.mz.remote?1:0,0);
+  }
   u.uHide.value[5] = z.headless ? 1 : 0; u.uHide.value[6] = z.headless || z.jawGone ? 1 : 0; u.uHide.value[8] = z.headless || z.helmetGone ? 1 : 0;
   u.uFlash.value = fl*Math.min(1,z.flash*12); u.uSeed.value = z.seed;
   r.mesh.visible = true;
@@ -606,7 +618,7 @@ function drawZombieRig(z, time) {
   for (const sa of z.stuck) {
     if (sa.part === 'head' && z.headless) continue;
     const F = zFrame(z, sa.part);
-    const a = M4.pt(F, sa.lp[0], sa.lp[1], sa.lp[2], [0, 0, 0]);
+    const a = entryPosition(z,sa,woundPos);
     const d = M4.dir(F, sa.ld[0], sa.ld[1], sa.ld[2], [0, 0, 0]); const L = Math.hypot(d[0], d[1], d[2]) || 1;
     const age=time-(sa.since??time);
     d[1]+=.078*Math.sin(58*age)*Math.exp(-13*age);

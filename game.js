@@ -14,7 +14,7 @@ const PROP_MODELS = ["azalea", "boxwood", "hedge", "hydrangea", "kasuga", "shrub
 const MZ_TYPES = ["alpha", "boss", "brute", "climber", "runner", "screamer", "spitter", "walker", "walker_dock", "walker_vendor"];
 const TEX_VER = "8d3e6fd902";   // same for the Ultra texture strips
 const BODY_VER = {"alpha": "2b71b7b5e3", "boss": "d6cf4020bd", "brute": "72a5708824", "climber": "3c43d21fab", "runner": "bb9a872c29", "screamer": "c4387b7604", "spitter": "4d26d1bf3c", "walker": "d2df8c6206", "walker_dock": "c265644c0b", "walker_vendor": "d43c0c5c2b"};
-const DERMIS_VER = {"alpha": "f8638f6129", "boss": "c0226027cb", "brute": "753af48e98", "climber": "aae0939c79", "runner": "93fe7a7439", "screamer": "1df03a2e93", "spitter": "c88cbb248b", "walker": "311e8d6f72", "walker_dock": "3d1f698576", "walker_vendor": "b76ab447c2"};
+const DERMIS_VER = {"alpha": "3205819841", "boss": "a7c6facf81", "brute": "91a14920c2", "climber": "35d9cf17c5", "runner": "438b327c30", "screamer": "d6702a3685", "spitter": "77abbfeb6c", "walker": "a5c0c20f88", "walker_dock": "38ad892130", "walker_vendor": "4cec8befbc"};
 const SND_SETS = {"flesh": 10, "horde": 1, "infected": 1, "step": 5, "thunk": 12, "zgroan": 10, "zpain": 8};   // takes per recorded sound set
 const SND_VER = "c9e136f725";
 // Adapted from The 100STYLE Dataset by Ian Mason https://www.ianxmason.com/100style/ CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ See MOTION-CREDITS.md
@@ -830,8 +830,20 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
     // per material gave every zombie its own shadow program per light: compiled when it first stepped into a lamp, mid-wave.
     if (zp) this.positionNode = ZOMBIE_POSITION || (ZOMBIE_POSITION = Fn(() => {   // a lost head, jaw or helmet: its triangles collapse to a point
       const pi = int(attribute('part', 'float').add(0.5));
-      const sway=max(0,attribute('color','vec4').w.negate());
-      const motion=zRef('uPE','vec3').element(int(6)).mul(sway);
+      const tag=attribute('color','vec4').w,drive=zRef('uPE','vec3');
+      const sway=max(0,tag.negate());
+      const motion=drive.element(int(6)).mul(sway).toVar();
+      const st=attribute('uv','vec2');
+      If(tag.equal(5),()=>{
+        const lift=select(st.y.lessThan(0),drive.element(int(8)),drive.element(int(9)));
+        motion.addAssign(lift.mul(st.x));
+        // Advance the margins over the high point of the convex cornea.
+        const forward=THREE.TSL.normalLocal;
+        motion.addAssign(forward.mul(abs(st.x)).mul(.19).mul(length(lift)));
+      });
+      If(tag.greaterThan(5.5).and(tag.lessThan(7.5)),()=>{
+        motion.addAssign(drive.element(int(6)).mul(st.y.mul(st.y)).mul(.72));
+      });
       return select(zRef('uHide', 'float').element(pi).greaterThan(0.5), vec3(0), positionLocal.add(motion));
     })());
     else if (!inst) this.positionNode = Fn(() => {   // foliage (and the blossom cards): a slow lean downwind plus a quick leaf flutter
@@ -856,13 +868,18 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
       const n = materialNormal.toVar(), sp = positionView, dpx = dFdx(sp), dpy = dFdy(sp), dhx = dFdx(NQP.bump), dhy = dFdy(NQP.bump);
       const r1 = cross(dpy, n), r2 = cross(n, dpx), det = dot(dpx, r1);
       If(abs(det).greaterThan(1e-9), () => { n.assign(normalize(abs(det).mul(n).sub(sign(det).mul(dhx.mul(r1).add(dhy.mul(r2)))))); });
+      if (zp && this.defines.NQ_ZTEX) {
+        // The oral and eye patches have their own analytic normals.
+        n.assign(select(attribute('color','vec4').w.greaterThan(1.5),THREE.TSL.normalViewGeometry,n));
+      }
       if (!zp && kind !== 'vm') If(NQP.texK.greaterThan(0), () => { n.assign(normalize(n.add(cameraViewMatrix.mul(vec4(NQP.texN.sub(NQP.N0), 0)).xyz.mul(NQP.texK)))); });
       return n;
     })();
     this.emissiveNode = Fn(() => {
       const N = normalView, ndv = clampT(dot(N, positionViewDirection), 0, 1);
       const rim = pow(ndv.oneMinus(), 3).mul(kind === 'vm' ? 0.25 : 1);
-      const tot = NQP.emis.add(NQN.uRimCol.mul(rim).mul(0.35).add(NQP.base.mul(NQN.uRimCol).mul(1.6).mul(rim).mul(0.6)).mul(NQP.rimK)).toVar();
+      const inner=zp&&this.defines.NQ_ZTEX?select(abs(attribute('color','vec4').w.sub(2.5)).lessThan(.65),float(.12),float(1)):float(1);
+      const tot = NQP.emis.add(NQN.uRimCol.mul(rim).mul(inner).mul(0.35).add(NQP.base.mul(NQN.uRimCol).mul(1.6).mul(rim).mul(0.6)).mul(NQP.rimK)).toVar();
       if (zp) {   // readability: a soft camera-side fill that fades with distance, and the city's neon edging the silhouette
         const zd = length(positionWorld.sub(cameraPosition));
         const near=smoothstep(1.9,7,zd).oneMinus();
@@ -874,7 +891,7 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
         const rz=pow(ndv.oneMinus(),3.4).mul(smoothstep(-.58,.26,N.y))
           .mul(near.mul(-.48).add(.79)).mul(NQP.occ);
         const ref=mix(vec3(.82,.425,.52),vec3(.35,.717,.837),smoothstep(-.75,.75,N.x));
-        tot.addAssign(ref.mul(rz).mul(NQN.uZRim));
+        tot.addAssign(ref.mul(rz).mul(NQN.uZRim).mul(inner));
       }
       if (kind !== 'vm') If(NQP.wetRefl.greaterThan(0).and(NQN.uReflOn.greaterThan(0.5)), () => {
         // the street mirrored (r3.js renderReflection), rippled by the bumped normal; rows run top-down here, so v offsets flip
@@ -911,13 +928,14 @@ function nqSurface(material, builder) {
   const col = ca ? (ca.itemSize === 4 ? attribute('color', 'vec4') : vec4(attribute('color', 'vec3'), 1)) : vec4(0, 0, 0, 1);
   const W = positionWorld, N0 = NQP.N0, T = NQN.uTime;
   N0.assign(normalWorldGeometry);
+  const bodyTint=zp?zRef('uPT','vec3'):null,bodySkin=zp?zRef('uPS','vec3'):null;
   const tint = vec3(1).toVar(), skin = vec3(0.5).toVar(), iemit = vec3(0).toVar(), flash = NQP.flash; flash.assign(0);
   const C = vec4(col.rgb, 1).toVar(), mat = float(0).toVar(), mx = float(0).toVar(); let part = float(0);
   if (zp) {
     part = attribute('part', 'float');
     const pi = int(part.add(0.5));
     C.assign(col); mx.assign(col.a); mat.assign(D.NQ_ZTEX ? 25 : 6);
-    tint.assign(zRef('uPT', 'vec3').element(pi)); skin.assign(zRef('uPS', 'vec3').element(pi)); if(!D.NQ_ZTEX)iemit.assign(zRef('uPE', 'vec3').element(pi)); flash.assign(zRef('uFlash', 'float'));
+    tint.assign(bodyTint.element(pi)); skin.assign(bodySkin.element(pi)); if(!D.NQ_ZTEX)iemit.assign(zRef('uPE', 'vec3').element(pi)); flash.assign(zRef('uFlash', 'float'));
   } else {
     const nqm = attribute('nqm', 'vec2'); mx.assign(nqm.x); mat.assign(nqm.y);
     // car paint and tree tone only: the colour three carries per instance (InstancedMesh) or per batched object (BatchedMesh: the wrecks, the trees)
@@ -1297,82 +1315,141 @@ function nqSurface(material, builder) {
       const signals=zRef('uPE','vec3'),focus=signals.element(int(3)),eye=signals.element(int(4));
       const face=clampT(C.w,0,1), lum=dot(tx,vec3(.299,.587,.114));
       const stain=tissue.b, cavity=clampT(tissue.r.mul(1.35).sub(.23),.23,1);
-      const mottled=vn(q.zy.mul(2.65).add(q.x.mul(1.1))).sub(.5);
-      const pigment=vn(q.xy.mul(7.8).add(q.z.mul(4.1))).sub(.5);
-      const micro=vn(q.xy.mul(37).add(q.z.mul(21))).sub(.5);
-      const close=smoothstep(1.35,4.8,length(W.sub(cameraPosition))).oneMinus();
-      const fleck=micro.mul(close);
-      const mud=smoothstep(.05,.75,L.y).oneMinus().mul(vn(q.xz.add(2.7))).mul(.35);
-      const cloth=smoothstep(.64,.79,tissue.g).mul(face.oneMinus());
       const weave=vec2(L.x.add(L.z.mul(.61)),L.y).mul(1540);
       const span=fwidth(weave), visible=smoothstep(1.25,3,max(span.x,span.y)).oneMinus();
-      const thread=sin(weave.x).mul(sin(weave.y)).mul(visible).mul(cloth);
-      // A little capillary colour on exposed cheeks. Desaturate the cold
-      // cast of the lights in deep tissue without colouring teeth or cloth.
-      const tissueTint=mix(vec3(.96,1.015,1.04),vec3(1.085,.98,.921),skin.z);
-      const clothTint=mix(vec3(.78,.86,.96),vec3(1.11,1,.87),skin.z);
-      const variation=mottled.mul(.119).add(pigment.mul(.126)).add(fleck.mul(.185)).add(thread.mul(.052));
-      base.assign(tx.mul(tint).mul(mix(tissueTint,clothTint,cloth)).mul(variation.add(1)));
-      base.mulAssign(mix(vec3(1),vec3(1.145,.963,.897),face.mul(mottled.add(.66))));
-      base.assign(mix(base,vec3(.082,.067,.048),mud));
-      // Fresh trauma has a dark centre, a damp broken margin, and retains
-      // the local colour contrast of the surface underneath it.
-      const cut=i=>length(W.sub(signals.element(int(i))));
-      const hit=min(cut(0),min(cut(1),cut(2))).add(pigment.mul(.023)).add(fleck.mul(.012));
-      const blood=smoothstep(.012,.059,hit).oneMinus(), puncture=smoothstep(.002,.018,hit).oneMinus();
-      const red=vec3(.146,.014,.009).mul(lum.mul(1.6).add(.32)).mul(pigment.add(.73));
-      base.assign(mix(base,red,blood.mul(.92)));
-      base.mulAssign(puncture.mul(-.79).add(1));
-      base.mulAssign(mix(vec3(1),vec3(1.08,.69,.61),stain.mul(skin.y).mul(.68)));
-      base.assign(mix(base,lum.mul(1.5).add(.06).mul(vec3(.42,.62,.8)),skin.x.mul(.42)));
-      const rain=wet1.mul(mix(.68,1,smoothstep(-.48,.43,N0.y)));
-      const beads=smoothstep(.77,.94,vn(vec2(q.x.mul(16).add(q.z.mul(11)),q.y.mul(4).add(T.mul(1.55)))))
-        .mul(rain).mul(close).mul(cloth.oneMinus());
-      const wetCut=max(blood,stain.mul(.59));
-      const slick=smoothstep(.35,.71,lum.add(.16).add(mottled.mul(.34))).mul(face).mul(rain);
-      rough.assign(clampT(tissue.g.sub(rain.mul(mix(.147,.071,cloth))).add(fleck.mul(.092))
-        .sub(beads.mul(.118)).sub(wetCut.mul(.215)).sub(slick.mul(.137)),.228,.93));
-      base.mulAssign(rain.mul(cloth.mul(-.105).sub(.049)).add(1));
-      bumpH.assign(pigment.mul(.00059).add(fleck.mul(.00034)).add(beads.mul(.00051))
-        .add(thread.mul(.000093)).sub(puncture.mul(.0033)).sub(stain.mul(.00083))
-        .add(tissue.r.mul(.00215)));
-      metal.assign(0);rimK.assign(.105);
-      nqOcc.assign(cavity);
-      // Shade the eyes in continuous head space, constrained by each painted
-      // eyelid. Iris, cloudy cornea and catchlight have different angular sizes.
-      const x=abs(C.x).sub(3.1),y=C.y.sub(x.mul(.095));
-      const lid=length(vec2(x.div(1.1),y.div(.54))).div(eye.x);
-      const socket=smoothstep(.67,1.13,lid).oneMinus().mul(smoothstep(1.6,2.5,abs(C.z)).oneMinus());
-      const dx=x.sub(focus.x.mul(sign(C.x))),dy=y.sub(focus.y);
-      const rr=length(vec2(dx,dy));
-      const iris=smoothstep(.473,.622,rr).oneMinus(),pupil=smoothstep(.201,.298,rr).oneMinus();
-      const haze=mix(.12,eye.y,smoothstep(-.5,.5,C.x));
-      const shade=smoothstep(-.38,.44,y).mul(-.55).add(.96);
-      const eyeTint=clampT(signals.element(int(5)),vec3(0),vec3(1));
-      const irisCol=mix(vec3(.074,.086,.072),vec3(.253,.302,.259),haze).add(eyeTint.mul(.023));
-      const sclera=vec3(.405,.382,.352).mul(shade);
-      const cornea=mix(sclera,irisCol.mul(shade),iris).mul(pupil.mul(haze.mul(.6).sub(.951)).add(1));
-      const detail=smoothstep(3.2,9.8,length(W.sub(cameraPosition))).oneMinus();
-      const glint=smoothstep(.023,.099,length(vec2(dx.add(sign(C.x).mul(.18)),dy.sub(.151))))
-        .oneMinus().mul(detail).mul(eye.z);
-      const eyeball=mix(vec3(.32,.3,.259),cornea,detail);
-      const eyeZone=smoothstep(1,1.57,lid).oneMinus().mul(smoothstep(1.6,2.5,abs(C.z)).oneMinus());
-      base.assign(mix(base,vec3(lum).mul(vec3(.78,.71,.64)),eyeZone.mul(.82)));
-      base.assign(mix(base,eyeball,socket));
-      rough.assign(mix(rough,.206,socket));
-      bumpH.addAssign(socket.mul(.00084));
-      const edge=abs(dot(N0,normalize(cameraPosition.sub(W)))).oneMinus();
-      emis.assign(vec3(.029,.008,.004).mul(edge).mul(face).mul(cavity).mul(skin.x.oneMinus()));
-      const reflect=vec3(.82,.91,1).mul(glint).mul(.91);
-      // Moisture accumulates on the brow and cheekbone. Use broad highlights
-      // from the same sky and shop light directions as the silhouette fill.
-      const V=normalize(cameraPosition.sub(W)),R=THREE.TSL.reflect(V.negate(),N0);
-      const key=pow(max(0,dot(R,vec3(-.413,.805,.426))),13);
-      const side=pow(max(0,dot(R,vec3(.845,.343,.409))),17);
-      const sheen=vec3(.19,.22,.255).mul(key).add(vec3(.144,.099,.075).mul(side));
-      emis.addAssign(sheen.mul(slick.add(.25).mul(face)).mul(cavity).mul(NQN.uZRim).mul(1.4));
-      emis.addAssign(eyeTint.mul(focus.z).mul(iris.mul(.72).add(.28)).mul(pupil.mul(-.66).add(1))
-        .add(reflect).mul(socket));
+      // Same pipeline and texture bindings across a transition. A draw-
+      // uniform branch drops the subpixel layers on distant silhouettes.
+      If(bodyTint.element(int(9)).y.greaterThan(.5),()=>{
+        const wet=clampT(zRef('uDamp','float'),0,1);
+        const radius=length(vec2(abs(C.x).sub(3.1),C.y.mul(1.8)));
+        const eyes=smoothstep(.39,1.19,radius).oneMinus().mul(face);
+        base.assign(tx.mul(tint).mul(wet.mul(-.09).add(1)));
+        rough.assign(clampT(tissue.g.sub(wet.mul(.115)),.27,.94));
+        nqOcc.assign(cavity);metal.assign(0);rimK.assign(.105);
+        bumpH.assign(0);
+        emis.assign(signals.element(int(5)).mul(eyes).mul(focus.z));
+      }).Else(()=>{
+        const mottled=vn(q.zy.mul(2.65).add(q.x.mul(1.1))).sub(.5);
+        const pigment=vn(q.xy.mul(7.8).add(q.z.mul(4.1))).sub(.5);
+        const micro=vn(q.xy.mul(37).add(q.z.mul(21))).sub(.5);
+        const close=smoothstep(1.35,4.8,length(W.sub(cameraPosition))).oneMinus();
+        const fleck=micro.mul(close);
+        const mud=smoothstep(.05,.75,L.y).oneMinus().mul(vn(q.xz.add(2.7))).mul(.35);
+        const cloth=smoothstep(.64,.79,tissue.g).mul(face.oneMinus());
+        const thread=sin(weave.x).mul(sin(weave.y)).mul(visible).mul(cloth);
+        // A little capillary colour on exposed cheeks. Desaturate the cold
+        // cast of the lights in deep tissue without colouring teeth or cloth.
+        const tissueTint=mix(vec3(.96,1.015,1.04),vec3(1.085,.98,.921),skin.z);
+        const clothTint=mix(vec3(.78,.86,.96),vec3(1.11,1,.87),skin.z);
+        const variation=mottled.mul(.119).add(pigment.mul(.126)).add(fleck.mul(.185)).add(thread.mul(.052));
+        base.assign(tx.mul(tint).mul(mix(tissueTint,clothTint,cloth)).mul(variation.add(1)));
+        base.mulAssign(mix(vec3(1),vec3(1.145,.963,.897),face.mul(mottled.add(.66))));
+        base.assign(mix(base,vec3(.082,.067,.048),mud));
+        // Fresh trauma has a dark centre, a damp broken margin, and retains
+        // the local colour contrast of the surface underneath it.
+        const cut=i=>length(W.sub(signals.element(int(i))));
+        const d0=cut(0),d1=cut(1),d2=cut(2),age=signals.element(int(7));
+        const nearest=min(d0,min(d1,d2));
+        const seconds=select(d0.lessThanEqual(min(d1,d2)),age.x,select(d1.lessThan(d2),age.y,age.z));
+        const dry=smoothstep(2.5,23,seconds);
+        const spread=smoothstep(0,2.3,seconds);
+        const hit=nearest.add(pigment.mul(.023)).add(fleck.mul(.012)).sub(spread.mul(.014));
+        const blood=smoothstep(.012,.059,hit).oneMinus(), puncture=smoothstep(.002,.018,hit).oneMinus();
+        const red=mix(vec3(.246,.012,.007),vec3(.061,.012,.008),dry).mul(lum.mul(1.6).add(.32)).mul(pigment.add(.73));
+        base.assign(mix(base,red,blood.mul(.92)));
+        base.mulAssign(puncture.mul(-.79).add(1));
+        base.mulAssign(mix(vec3(1),vec3(1.08,.69,.61),stain.mul(skin.y).mul(.68)));
+        base.assign(mix(base,lum.mul(1.5).add(.06).mul(vec3(.42,.62,.8)),skin.x.mul(.42)));
+        // Keep the clamp local. Sharing wet1 with a disjoint pavement branch
+        // can leave its temporary uninitialized on the WebGL backend.
+        const rain=clampT(zRef('uDamp','float'),0,1).mul(mix(.68,1,smoothstep(-.48,.43,N0.y)));
+        const beads=smoothstep(.77,.94,vn(vec2(q.x.mul(16).add(q.z.mul(11)),q.y.mul(4).add(T.mul(1.55)))))
+          .mul(rain).mul(close).mul(cloth.oneMinus());
+        const wetCut=max(blood.mul(dry.mul(-.85).add(1)),stain.mul(.59));
+        const fray=smoothstep(.002,.009,abs(hit.sub(.015))).oneMinus().mul(cloth);
+        base.mulAssign(fray.mul(thread.mul(.38).sub(.25)).add(1));
+        const slick=smoothstep(.35,.71,lum.add(.16).add(mottled.mul(.34))).mul(face).mul(rain);
+        rough.assign(clampT(tissue.g.sub(rain.mul(mix(.147,.071,cloth))).add(fleck.mul(.092))
+          .sub(beads.mul(.118)).sub(wetCut.mul(.215)).sub(slick.mul(.137)),.228,.93));
+        base.mulAssign(rain.mul(cloth.mul(-.105).sub(.049)).add(1));
+        bumpH.assign(pigment.mul(.00059).add(fleck.mul(.00034)).add(beads.mul(.00051))
+          .add(thread.mul(.000093)).sub(puncture.mul(.0033)).sub(stain.mul(.00083))
+          .add(tissue.r.mul(.00215)));
+        metal.assign(0);rimK.assign(.105);
+        nqOcc.assign(cavity);
+        // Shade the eyes in continuous head space, constrained by each painted
+        // eyelid. Iris, cloudy cornea and catchlight have different angular sizes.
+        const x=abs(C.x).sub(3.1),y=C.y.sub(x.mul(.095));
+        const lid=length(vec2(x.div(1.1),y.div(.54))).div(eye.x);
+        const socket=bodyTint.element(int(9)).x.mul(smoothstep(.67,1.13,lid).oneMinus().mul(smoothstep(1.6,2.5,abs(C.z)).oneMinus()));
+        const lateral=sign(C.x),drive=bodySkin.element(int(9));
+        const dx=x.sub(focus.x.mul(lateral)).sub(drive.x),dy=y.sub(focus.y).add(lateral.mul(drive.y));
+        const rr=length(vec2(dx,dy));
+        const iris=smoothstep(.451,.584,rr).oneMinus();
+        const radius=rr.add(drive.z.mul(.034)).add(DREAD.beam.w.mul(.049));
+        const pupil=smoothstep(.206,.27,radius).oneMinus();
+        const haze=mix(.12,eye.y,smoothstep(-.5,.5,C.x));
+        const shade=smoothstep(-.38,.44,y).mul(-.55).add(.96);
+        const eyeTint=clampT(signals.element(int(5)),vec3(0),vec3(1));
+        const irisCol=mix(vec3(.074,.086,.072),vec3(.253,.302,.259),haze).add(eyeTint.mul(.023));
+        const sclera=vec3(.405,.382,.352).mul(shade);
+        const cornea=mix(sclera,irisCol.mul(shade),iris).mul(pupil.mul(haze.mul(.6).sub(.951)).add(1));
+        const detail=smoothstep(3.2,9.8,length(W.sub(cameraPosition))).oneMinus();
+        const glint=smoothstep(.023,.099,length(vec2(dx.add(sign(C.x).mul(.18)),dy.sub(.151))))
+          .oneMinus().mul(detail).mul(eye.z);
+        const eyeball=mix(vec3(.32,.3,.259),cornea,detail);
+        const eyeZone=smoothstep(1,1.57,lid).oneMinus().mul(smoothstep(1.6,2.5,abs(C.z)).oneMinus());
+        base.assign(mix(base,vec3(lum).mul(vec3(.78,.71,.64)),eyeZone.mul(.82)));
+        base.assign(mix(base,eyeball,socket));
+        rough.assign(mix(rough,.206,socket));
+        bumpH.addAssign(socket.mul(.00084));
+        const edge=abs(dot(N0,normalize(cameraPosition.sub(W)))).oneMinus();
+        emis.assign(vec3(.029,.008,.004).mul(edge).mul(face).mul(cavity).mul(skin.x.oneMinus()));
+        const reflect=vec3(.82,.91,1).mul(glint).mul(.91);
+        // Moisture accumulates on the brow and cheekbone. Use broad highlights
+        // from the same sky and shop light directions as the silhouette fill.
+        const V=normalize(cameraPosition.sub(W)),R=THREE.TSL.reflect(V.negate(),N0);
+        const key=pow(max(0,dot(R,vec3(-.413,.805,.426))),13);
+        const side=pow(max(0,dot(R,vec3(.845,.343,.409))),17);
+        const sheen=vec3(.19,.22,.255).mul(key).add(vec3(.144,.099,.075).mul(side));
+        emis.addAssign(sheen.mul(slick.add(.25).mul(face)).mul(cavity).mul(NQN.uZRim).mul(1.4));
+        emis.addAssign(eyeTint.mul(focus.z).mul(iris.mul(.72).add(.28)).mul(pupil.mul(-.66).add(1))
+          .add(reflect).mul(socket));
+        // Bind-space mottling, tiny branching vessels and folded creases at
+        // close range. Restrict these to estimated bare skin, never the mask.
+        const bare=face.mul(smoothstep(.54,.76,tissue.g).oneMinus()).mul(close);
+        const vessel=abs(pigment.add(mottled.mul(.28)).add(fleck.mul(.07)));
+        const vein=smoothstep(.012,.061,vessel).oneMinus().mul(smoothstep(.08,.37,mottled)).mul(bare);
+        const fold=sin(C.y.mul(13).add(pigment.mul(2.2)).add(x.mul(x).mul(.6)));
+        const crease=smoothstep(.75,.99,fold).mul(smoothstep(.45,1.31,abs(C.y)))
+          .mul(smoothstep(1.1,2.85,abs(C.y)).oneMinus()).mul(bare).mul(drive.z.mul(.66).add(.34));
+        base.mulAssign(mix(vec3(1),vec3(.68,.36,.45),vein.mul(.67).add(crease.mul(.36))));
+        bumpH.subAssign(crease.mul(.00047));
+        If(C.w.greaterThan(1.5),()=>{
+          const tag=C.w,enamel=abs(tag.sub(3)).lessThan(.25),organic=tag.lessThan(3.5);
+          const hard=tag.greaterThan(7.5),matte=tag.greaterThan(5.5);
+          base.assign(C.rgb.mul(tint).mul(fleck.mul(.21).add(pigment.mul(.25)).add(1)));
+          rough.assign(select(matte,float(.684),select(enamel,float(.37),float(.415))).sub(rain.mul(.11)));
+          metal.assign(select(hard,float(.48),float(0)));
+          nqOcc.assign(select(organic,float(.63),float(.87)));
+          bumpH.assign(fleck.mul(.00014));
+          emis.assign(vec3(0));rimK.assign(.022);
+          If(abs(tag.sub(4)).lessThan(.25),()=>{
+            const vascular=smoothstep(.012,.08,abs(sin(C.y.mul(37).add(vn(C.xy.mul(6)).mul(7.1))))).oneMinus();
+            const limbus=smoothstep(.39,.53,rr).mul(smoothstep(.5,.64,rr).oneMinus());
+            const clouds=max(haze.mul(.66),C.z.mul(.94));
+            const fibres=vn(normalize(vec2(dx.add(.001),dy)).mul(25)).mul(.55).add(.63);
+            const core=irisCol.mul(fibres).mul(pupil.mul(-.954).add(1));
+            const white=mix(vec3(.313,.287,.247),vec3(.22,.058,.046),vascular.mul(.43));
+            const globe=mix(white,core,iris).mul(limbus.mul(-.50).add(1));
+            const occult=smoothstep(.18,.54,abs(C.y)).mul(-.57).add(.96)
+              .mul(smoothstep(.68,1.31,abs(x)).mul(-.64).add(1));
+            base.assign(mix(globe,vec3(.226,.252,.253),clouds.mul(iris)).mul(shade).mul(occult));
+            rough.assign(.176);nqOcc.assign(.92);bumpH.assign(0);
+            emis.assign(eyeTint.mul(focus.z).mul(iris).mul(.73).add(reflect.mul(.95)));
+          });
+        });
+      });
     } else {                  // wreck paint (Meshy cars): faded on top, rusting at the arches and sills (nqm.x is the baked wear mask)
       const wear = mx; emis.assign(iemit.mul(dynK));
       const n1 = vn(W.xz.mul(2.3).add(W.y.mul(1.7))), n2 = vn(fcW.mul(7.3).add(N0.xz.mul(3.1)));
@@ -2686,8 +2763,14 @@ function updateFootShade() {
       m.setMatrixAt(n++,shadePose);continue;
     }
     if(!z.dead&&d2<100&&n<125&&z.rig&&!z.crawl){
-      for(const f of [z.ftL,z.ftR])if(f[1]<floor+.19){
-        shadePose.makeScale(r*.37,1,r*.5).setPosition(f[0],floor+lift+.001,f[2]);
+      for(const k of LEG_SIDES){
+        const f=k==='L'?z.ftL:z.ftR,step=z.motion?.[k];
+        const y=step?.locked&&step.ready?step.anchor.y:floor;
+        const contact=1-zEase((f[1]-y)/z.scale,.025,.185);
+        if(contact<.04)continue;
+        const yaw=step?.yaw??z.yaw,offset=.047*r;
+        shadePose.makeRotationY(yaw).scale(shadeSize.set(r*.345*contact,1,r*.58*contact))
+          .setPosition(f[0]+offset*Math.sin(yaw),y+lift+.001,f[2]+offset*Math.cos(yaw));
         m.setMatrixAt(n++,shadePose);
       }
     }
@@ -8322,6 +8405,63 @@ function sprayWall(hit,dir,size){
     return;
   }
 }
+// The capsule still decides damage. For a nearby entry only, project the
+// arrow onto the posed triangles. Scratch buffers grow to the largest rig
+// once. Barycentrics on three shared vertices survive every LOD change.
+const entryRay=new THREE.Ray(),entryV=new THREE.Vector3(),entryHit=new THREE.Vector3();
+const entryTri=[new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()];
+let entryCache=new Float32Array(0);
+function surfaceEntry(z,hit,dir){
+  const r=z.rig;
+  if(!r?.mz||(z.x-PLAYER.x)**2+(z.z-PLAYER.z)**2>100||z.headless)return null;
+  const m=r.mesh,g=m.geometry,p=g.attributes.position,idx=g.index.array;
+  const reach=.34*z.scale;
+  entryRay.direction.fromArray(dir).normalize();
+  entryRay.origin.fromArray(hit).addScaledVector(entryRay.direction,-reach);
+  // SkinnedMesh.bindMatrixInverse removes the mesh transform in attached
+  // mode. Compose the bone matrices once instead of once per triangle.
+  const sk=m.skeleton,mat=sk.boneMatrices;
+  sk.update();
+  const id=g.attributes.skinIndex.array,w=g.attributes.skinWeight.array;
+  if(entryCache.length<p.count*3)entryCache=new Float32Array(p.count*3);
+  const q=entryCache;
+  for(let i=0;i<p.count;i++){
+    entryV.fromBufferAttribute(p,i).applyMatrix4(m.bindMatrix);
+    const x=entryV.x,y=entryV.y,b=entryV.z;
+    let X=0,Y=0,Z=0;
+    for(let j=i*4;j<i*4+4;j++){
+      if(!w[j])continue;
+      const k=id[j]*16;
+      X+=w[j]*(mat[k]*x+mat[k+4]*y+mat[k+8]*b+mat[k+12]);
+      Y+=w[j]*(mat[k+1]*x+mat[k+5]*y+mat[k+9]*b+mat[k+13]);
+      Z+=w[j]*(mat[k+2]*x+mat[k+6]*y+mat[k+10]*b+mat[k+14]);
+    }
+    q[i*3]=X;q[i*3+1]=Y;q[i*3+2]=Z;
+  }
+  const [a,b,c]=entryTri;
+  let best=reach*1.37,result=null;
+  for(let i=0;i<idx.length;i+=3){
+    a.fromArray(q,3*idx[i]);b.fromArray(q,3*idx[i+1]);c.fromArray(q,3*idx[i+2]);
+    if(!entryRay.intersectTriangle(a,b,c,true,entryHit))continue;
+    const d=entryRay.origin.distanceTo(entryHit);
+    if(d>=best)continue;
+    if(!THREE.Triangle.getBarycoord(entryHit,a,b,c,entryV))continue;
+    best=d;result={points:[idx[i],idx[i+1],idx[i+2]],bary:entryV.toArray()};
+  }
+  return result;
+}
+function entryPosition(z,w,out){
+  const anchor=w.surface,m=z.rig?.mesh;
+  if(!anchor||!m||anchor.rig!==z.rig.mz){
+    M4.pt(zFrame(z,w.part),w.lp[0],w.lp[1],w.lp[2],out);return out;
+  }
+  out[0]=out[1]=out[2]=0;
+  for(let j=0;j<3;j++){
+    m.getVertexPosition(anchor.points[j],entryV).applyMatrix4(m.matrixWorld);
+    out[0]+=anchor.bary[j]*entryV.x;out[1]+=anchor.bary[j]*entryV.y;out[2]+=anchor.bary[j]*entryV.z;
+  }
+  return out;
+}
 function arrowContact(z,part,hit,dir,a,speed){
   const side=(hit[0]-z.x)*Math.cos(z.yaw)-(hit[2]-z.z)*Math.sin(z.yaw);
   const k=clamp(speed/104,.35,1.5)*(z.type==='boss'?.18:z.type==='brute'?.5:1);
@@ -8347,7 +8487,9 @@ function arrowContact(z,part,hit,dir,a,speed){
   const depth=(part==='head'?.096:part==='legs'?.054:part==='core'?0:.123)*z.scale;
   const loc=localize(z,bone,hit.map((v,i)=>v-dir[i]*depth),dir);
   if(!loc)return;
-  const wound={part:bone,lp:loc.lp,ld:loc.ld,type:a.type,since:GAME.time};
+  const surface=surfaceEntry(z,hit,dir);
+  if(surface)surface.rig=z.rig.mz;
+  const wound={surface,part:bone,lp:loc.lp,ld:loc.ld,type:a.type,since:GAME.time};
   const cuts=z.cuts||(z.cuts=[]);
   if(cuts.length===3)cuts.shift();
   cuts.push(wound);
@@ -8360,7 +8502,8 @@ function syncWounds(z,r) {
   for(let i=0;i<3;i++){
     const w=z.cuts?.[i],out=r.u.uPE.value[i];
     if(!w||(z.headless&&w.part==='head')){out.set(0,-200,0);continue}
-    M4.pt(zFrame(z,w.part),...w.lp,woundPos);
+    entryPosition(z,w,woundPos);
+    r.u.uPE.value[7].setComponent(i,Math.max(0,GAME.time-w.since));
     out.set(...woundPos);
   }
   r.u.uDamp.value=z.damp??WX.wet;
@@ -18404,21 +18547,29 @@ function gaitBody(z, r, m, dt, time) {
   const B = r.B, c = sampleStride(z, m), u = m.phase * TAU;
   const w = m.energy, run = m.run, weak = z.lame || z.side;
   const load = Math.max(0, -Math.sin(u) * weak) * m.injury * w;
-  const breath = Math.sin(time * 2.1 * z.breath + z.seed);
+  const mass = z.type === 'brute' || z.type === 'boss' ? 1 : .45;
+  const fast = z.type === 'runner' || z.type === 'climber';
+  const cycle = time * (fast ? 4.6 : 2.1) * z.breath + z.seed;
+  const breath = Math.sin(cycle + .35*Math.sin(cycle*.37));
+  // Load after heel strike and recover on the opposite leg. Capture and
+  // IK retain the same distance clock, even during a stagger.
+  const settle = w * mass * (.5+.5*Math.cos(2*u-.78))**3;
+  const transfer = w * Math.sin(u-.5) * (.012+.014*mass+.019*m.injury);
+  const shiver = Math.max(0,Math.cos(time*1.81+z.seed*7))**24*Math.sin(time*19+z.seed);
   const look = z.los && !z.moveName
     ? clamp(wrapA(Math.atan2(PLAYER.x - z.x, PLAYER.z - z.z) - z.yaw), -0.74, 0.74) : 0;
   z.look += (look - z.look) * (1 - Math.exp(-dt * 5));
   const intent = Math.cos(u - 0.22);
   const hipTwist = (c[3] * (0.88 - 0.48 * run) + intent * (0.063 + 0.09 * run)) * w + m.offset * 0.52;
-  const tilt = c[4] * w;
+  const tilt = c[4] * w + transfer;
   const lean = lerp(0.24, c[5] * 0.78 + 0.16 - 0.09 * run, w)
-    + 0.08 * load + m.lean + 0.011 * breath + 0.043 * Math.sin(z.seed * 2.7);
+    + 0.08 * load + m.lean + (fast?.022:.014) * breath + .032*settle + 0.043 * Math.sin(z.seed * 2.7);
   const yaw = w * (0.75 * c[6] - 0.045 * intent) + 0.22 * z.look;
-  const roll = m.bank + 0.82 * c[7] * w + 0.095 * weak * load;
+  const roll = m.bank + 0.82 * c[7] * w + 0.095 * weak * load - transfer*.55;
   const bob = c[1] * (1.04 - 0.15 * run) - 0.011 * Math.cos(2 * u - 0.52);
-  const drop = 0.034 + w * (0.035 + 0.027 * run - bob) + 0.045 * load;
+  const drop = 0.034 + .013*settle + w * (0.035 + 0.027 * run - bob) + 0.045 * load;
   B.pelvis.position.set(
-    w * (0.92 * c[0] - 0.01 * Math.sin(u)),
+    w * (0.92 * c[0] - 0.01 * Math.sin(u)) + transfer*.35,
     r.restY - drop - 0.114 * Math.sin((Math.PI * m.landing) / 0.24),
     w * c[2] * 0.44,
   );
@@ -18426,7 +18577,7 @@ function gaitBody(z, r, m, dt, time) {
   B.spine.quaternion.copy(qEuler(lean, yaw - hipTwist, roll - tilt));
   B.neck.quaternion.copy(qEuler(
     0.172 + w * (0.43 * (c[8] - 0.51) - 0.16 * run) - lean * 0.88,
-    z.look * 0.65 - yaw * 0.73, -roll * 0.66 + 0.085 * Math.sin(z.seed),
+    z.look * 0.65 - yaw * 0.73 + .024*shiver, -roll * 0.66 + 0.085 * Math.sin(z.seed),
   ));
   B.jaw.quaternion.copy(qEuler(0.18 + z.jaw * 0.32 + 0.045 * breath, 0, 0));
   for (const k of LEG_SIDES) {
@@ -18441,7 +18592,7 @@ function gaitBody(z, r, m, dt, time) {
     const flex = clamp(c[j + 2] * 0.54 + 0.15 + run * 0.56 - pump * 0.21, 0.105, 1.74);
     const spread = clamp(0.105 + 0.53 * side * c[j + 1], 0.15, 0.47);
     B['shoulder' + k].quaternion.copy(qEuler(
-      lerp(-0.19, drive, w) - lean + hang, side * 0.02, side * lerp(0.19, spread - 0.015 * run, w),
+      lerp(-0.19, drive, w) - lean + hang + .04*side*breath + .026*shiver, side * 0.02, side * lerp(0.19, spread - 0.015 * run, w),
     ));
     B['elbow' + k].quaternion.copy(qEuler(
       -lerp(0.29, flex, w), -side * (0.17 + 0.11 * run), -0.053 * side + c[j + 3] * 0.24 * w,
@@ -18607,7 +18758,7 @@ function stepTarget(z, m, r, k, dt, detail) {
     const floor = detail ? surfaceAt(z, foot.target.x, foot.target.z) : foot.anchor.y;
     foot.target.y = Math.max(
       floor,
-      foot.target.y + lift * s * amount + Math.abs(h - foot.anchor.y) * Math.sin(p * Math.PI) * 0.24,
+      foot.target.y + (lift + .028*m.hills*Math.sin(p*Math.PI)) * s * amount + Math.abs(h - foot.anchor.y) * Math.sin(p * Math.PI) * 0.24,
     );
     const release = 1 - zEase(p, 0, 0.25), arrival = zEase(p, 0.78, 1);
     foot.pitch = lerp(lerp(pitch * amount, m.pose[j + 6], arc * 0.37 * m.energy)
@@ -19210,6 +19361,329 @@ function collapsedPose(z, r) {
   }
 }
 
+// Measurements in millimetres from the front depth maps of the ten bind poses.
+// Lip half-width, half-height, recess at corners, asymmetry, missing crowns,
+// eye aperture, expression gain and mandibular excursion, in radians.
+const INJURY = {
+  walker:        [32,10,18, 2,0x412,5.5,.84,.28],
+  walker_dock:   [31, 9,15,-2,0x249,4.4,.74,.24],
+  walker_vendor: [28, 8,13, 3,0x920,5.3,.71,.29],
+  runner:        [34,14,19, 3,0x021,5.1,1.1,.32],
+  brute:         [ 0, 0, 0, 0,    0,4.6,.63,.06],
+  spitter:       [30,15,17,-2,0x461,6.9,.98,.29],
+  climber:       [27, 9,16, 2,0x852,4.8,.93,.27],
+  screamer:      [33,25,16, 2,0x204,6.8,1.3,.39],
+  alpha:         [37,16,13,-3,0x082,6.3,1.2,.36],
+  boss:          [35,14,22, 2,0x111,6.1,1.2,.35]
+};
+
+// Extend the shared buffers once at template load. None of this runs when a
+// body spawns. Only the close index addresses the oral cavity and lids.
+// COLOR.w tags 2..8 distinguish wet tissue, enamel, cornea, lid, hair,
+// cloth and metal. Tags on each triangle are constant. No material groups.
+function buildAnatomy(name,geo,close,skel,logical){
+  const [cx,sep,ey,dl,dr,my,mz]=LANDMARKS[name];
+  const [width,height,recess,skew,lost,aperture]=INJURY[name];
+  const random=mulberry(8309+name.length*731+my*7+ey);
+  const neck=skel.bones.findIndex(b=>b.name==='neck'),jaw=skel.bones.findIndex(b=>b.name==='jaw');
+  const origin=new THREE.Vector3().setFromMatrixPosition(skel.bones[neck].matrixWorld);
+  const {position:p,color:col,normal:n,uv,skinIndex:id,skinWeight:wt,part}=geo.attributes;
+  const ox=origin.x+cx*.001,oy=origin.y,oz=origin.z;
+  const X=i=>(p.getX(i)-ox)*1000,Y=i=>(p.getY(i)-oy)*1000,Z=i=>(p.getZ(i)-oz)*1000;
+  const extra={};for(const k of Object.keys(geo.attributes))extra[k]=[];
+  const index=[],fine=[],src=close.index.array;
+  let tris=index;
+  function vertex(x,y,z,nx,ny,nz,c,tag,w=0,partId=5,u=0,v=0,bone=neck){
+    const i=p.count+extra.part.length,inv=1/(Math.hypot(nx,ny,nz)||1);
+    extra.position.push(ox+x*.001,oy+y*.001,oz+z*.001);
+    extra.normal.push(nx*inv,ny*inv,nz*inv);
+    extra.color.push(c[0],c[1],c[2],tag);
+    extra.uv.push(u,v);extra.part.push(partId);
+    extra.skinIndex.push(bone,jaw,0,0);extra.skinWeight.push(1-w,w,0,0);
+    return i;
+  }
+  function quad(a,b,c,d){tris.push(a,b,c,a,c,d)}
+  function grid(h,v,point,flip=false){
+    let prev=[];
+    for(let j=0;j<=v;j++){
+      const row=[];
+      for(let i=0;i<=h;i++){
+        row.push(point(i/h,j/v,i,j));
+        if(i&&j){
+          const a=prev[i-1],b=prev[i],c=row[i],d=row[i-1];
+          if(flip)quad(a,d,c,b);else quad(a,b,c,d);
+        }
+      }
+      prev=row;
+    }
+  }
+  const tone=(c,v)=>[c[0]*v,c[1]*v,c[2]*v];
+  function oval(x,y,z,rx,ry,rz,c,tag,w=0,N=8,M=5,tilt=0,bone=neck,partId=w>.8?6:5){
+    const co=Math.cos(tilt),si=Math.sin(tilt);
+    grid(N,M,(u,v)=>{
+      const a=u*TAU,b=(v-.5)*Math.PI,s=Math.sin(a)*Math.cos(b),t=Math.sin(b),q=Math.cos(a)*Math.cos(b);
+      return vertex(x+s*rx*co-t*ry*si,y+t*ry*co+s*rx*si,z+q*rz,
+        co*s/rx-si*t/ry,co*t/ry+si*s/rx,q/rz,tone(c,.83+.17*q),tag,w,partId,u,v,bone);
+    });
+  }
+  // Clip the existing triangulation at a continuous, asymmetric lip line.
+  // Interpolate UVs on each side of a chart edge. Loft each boundary segment
+  // to a common throat. The cut and the lining share positions and weights.
+  if(width){
+    const dist=new Float32Array(p.count).fill(8),corners=new Map();
+    const mid=x=>my+skew*x/width+1.8*(x/width)**2+.86*Math.sin(x*.25+skew)
+      +2.1*Math.exp(-(((x/width-.66* Math.sign(skew))/.24)**2));
+    for(let i=0;i<p.count;i++){
+      const x=X(i),y=Y(i)-mid(x),z=Z(i)-mz;
+      if(Math.abs(x)>width+29||Math.abs(y)>height+25||z< -51||z>28)continue;
+      const r=(Math.abs(x/width)**2.5+Math.abs(y/height)**2.5)**.4;
+      dist[i]=r-1;
+      const blend=(1-zEase(r,1,1.84))*zEase(z,-51,-33);
+      const target=mz-recess*(x/width)**2+1.25-1.3*Math.cos(x*.28);
+      p.setZ(i,lerp(p.getZ(i),oz+target*.001,blend*.83));
+      const a=lerp(wt.getY(i)*(id.getY(i)===jaw?1:0),clamp(.5-y/(2*height),0,1),blend);
+      if(blend>.001&&Math.abs(x)<width+16){id.setXYZW(i,neck,jaw,0,0);wt.setXYZW(i,1-a,a,0,0)}
+    }
+    function edge(a,b){
+      if(a>b)[a,b]=[b,a];
+      const key=a*65536+b;
+      if(corners.has(key))return corners.get(key);
+      const t=dist[a]/(dist[a]-dist[b]);
+      const read=(attr,k)=>lerp(attr.getComponent(a,k),attr.getComponent(b,k),t);
+      const x=lerp(X(a),X(b),t),y=lerp(Y(a),Y(b),t),z=lerp(Z(a),Z(b),t);
+      const s=x/width,q=(y-mid(x))/height,w=clamp(.5-.59*q,0,1);
+      const tissue=vertex(x,y,z,read(n,0),read(n,1),read(n,2),[read(col,0),read(col,1),read(col,2)],1,w,5,read(uv,0),read(uv,1));
+      const lip=[tissue],dark=.79+.19*Math.sin(x*1.37+y*.75),u=mid(x);
+      // Two receding lip rolls, buccal wall, then soft palate.
+      const rows=[[1,1,z,.15,1,.85],[.949,.88,z+1.1,.45,1,1.18],
+        [.88,.715,mz-recess*s*s-1.8,.93,.23,.86],[.92,.84,mz-recess*s*s-9,1,-.06,.44],
+        [.85,.95,mz-33,.76,.46,.18],[.52,.74,mz-48,.42,.91,.065],[0,0,mz-56,0,1,.018]];
+      for(const [sx,sy,d,k,nz,value] of rows){
+        lip.push(vertex(sx*x,lerp(my,u+(y-u)*sy,sx?1:0),d,-s*k,-q*k,nz,
+          tone([.084,.016,.013],dark*value),2,sx?w:.45,w>.84?6:5));
+      }
+      corners.set(key,lip);return lip;
+    }
+    for(let j=0;j<src.length;j+=3){
+      const a=src[j],b=src[j+1],c=src[j+2];
+      if(dist[a]>=0&&dist[b]>=0&&dist[c]>=0){index.push(a,b,c);continue}
+      if(dist[a]<0&&dist[b]<0&&dist[c]<0)continue;
+      const poly=[];let start,end;
+      for(const [v,k] of [[a,b],[b,c],[c,a]]){
+        if(dist[v]>=0)poly.push(v);
+        if((dist[v]>=0)!==(dist[k]>=0)){
+          const ring=edge(v,k);poly.push(ring[0]);if(dist[v]>=0)start=ring;else end=ring;
+        }
+      }
+      for(let i=2;i<poly.length;i++)index.push(poly[0],poly[i-1],poly[i]);
+      for(let i=1;i<start.length-1;i++)quad(end[i],start[i],start[i+1],end[i+1]);
+    }
+    const size=width/32;
+    // Crowns widen at the cutting edge. Unequal mesial corners and exposed
+    // roots make individual teeth legible under grazing light.
+    for(let arch=0;arch<2;arch++){
+      const dir=arch?-1:1,rootY=my+dir*(height*.74+1.8);
+      grid(22,4,(u,v)=>{
+        const s=u*2-1,x=s*width*.86,k=(v-.5)*Math.PI;
+        return vertex(x,rootY+Math.sin(k)*4.5+skew*s,mz-12-17*s*s+4*Math.cos(k)-arch*3,
+          s,Math.sin(k),Math.cos(k),tone([.112,.013,.014],.74+.19*Math.sin(24*s)),2,arch,arch?6:5);
+      });
+      for(let i=0;i<10;i++){
+        const j=i-4.5,at=Math.abs(j),tooth=i+arch*3;
+        if(lost&(1<<(tooth%12)))continue;
+        const x=j*(7.2-.34*at)*size+random()*.74-.37,s=x/width;
+        const z=mz-9-20*s*s-arch*4+1.3*random();
+        const y=rootY+skew*s-dir*1.55;
+        const len=Math.min(height*.66+1.7,(at===2.5?12.2:10.8)*size)*(.78+.26*random())*(arch?.88:1);
+        const wide=(3.67-.31*at)*size*(.88+.13*random());
+        const chip=random()>.63?random()*.52:.074,lean=(random()-.5)*2.4;
+        const stain=random(),enamel=tone([.46,.383-.067*stain,.298-.077*stain],.67+.29*random());
+        grid(7,4,(u,v,k,l)=>{
+          const a=u*TAU,dx=Math.sin(a),dz=Math.cos(a),rad=[.71,.98,1,.95,.05][l];
+          const edge=len*([-.24,.21,.6,.95,1][l])*(1-chip*Math.max(0,dx));
+          const shade=(.29+.71*zEase(v,0,.6))*(.74+.26*dz);
+          return vertex(x+dx*wide*rad+lean*v,y-dir*edge,z+dz*rad*(3.1-v)+dx*wide*s*-.94,
+            dx+.7*s,dir*(.6-v)*1.1,dz,tone(enamel,shade),3,arch,arch?6:5,u,v);
+        },!arch);
+      }
+    }
+    oval(-1,my-height*.61,mz-25,width*.55,5.8,13,[.124,.021,.027],2,1,14,7,.075);
+    oval(0,my+height*.34,mz-37,3.2,5.1,2.4,[.053,.005,.006],2);
+  }else{
+    // The Brute's intact respirator seals the mouth. A flexible valve sits
+    // inside the centre vent. Its grille stays fixed to the mask.
+    oval(0,my,mz,20,20,4,[.023,.023,.02],8,0,14,6);
+    for(let j=-2;j<=2;j++)oval(0,my+j*5,mz+4,15-j*j,1.3,1.5,[.112,.095,.074],8,.07,7,3);
+    for(const i of src)index.push(i);
+  }
+  // A convex, almond-shaped exposed cornea. The two lid margins meet on
+  // its surface. Their corners stay fixed during independent partial blinks.
+  for(const side of [-1,1]){
+    const ex=side*sep,ez=(side<0?dl:dr)-.1;
+    const injured=(name==='alpha'&&side>0)||(name==='walker_vendor'&&side<0);
+    const gap=aperture*.855*(injured?.41:1+.055*side*Math.sign(skew));
+    const half=name==='alpha'?14.9:name==='climber'?11.9:13.1;
+    const slant=side*(name==='runner'||name==='boss'?3.35:1.6);
+    const shape=u=>Math.max(0,1-u*u)**.68;
+    const depth=(a,b)=>ez+1.35-5.9*a*a-1.02*b*b-side*2.6*a;
+    for(let j=0;j<p.count;j++){
+      const dx=(X(j)-ex)/half,dy=(Y(j)-ey-slant*dx)/gap;
+      if(Math.abs(dx)>1.7||Math.abs(dy)>4||Math.abs(Z(j)-ez)>20)continue;
+      const blend=1-zEase(dx*dx+dy*dy*.72,.78,1.59);
+      const back=depth(dx,dy)-2.4;
+      p.setZ(j,lerp(p.getZ(j),oz+back*.001,blend));
+    }
+    grid(14,5,(u,v)=>{
+      const a=2*u-1,b=(v*2-1)*shape(a);
+      return vertex(ex+a*half,ey+slant*a+gap*b,depth(a,b),a*.94+side*.19,b*.54,1,
+        [side*3.1+a*half*.10,b*gap*.10,injured?1:0],4);
+    });
+    for(const upper of [-1,1]){
+      grid(14,4,(u,v,i,j)=>{
+        const a=2*u-1,b=shape(a),y=b*gap;
+        const y0=ey+slant*a+upper*y;
+        const out=[-.24,.18,.84,2.65,6.1][j],front=[.60,.89,.61,-1.57,-6.4][j];
+        const scale=(.63+.37*b)*(upper>0?.89:1.04)*[.51,1.04,.78,.64,.42][j];
+        const c=tone(name==='screamer'?[.27,.173,.157]:name==='climber'?[.085,.042,.032]:[.128,.074,.061],scale);
+        const pull=(upper===1?-1.49:.58)*y*(1-v);
+        return vertex(ex+a*(half+v*1.74),y0+upper*out,depth(a,b)+front,
+          a*.52+side*.16,upper*(v*1.6-.75),1,c,5,0,5,pull*.001,side);
+      },upper===-1);
+    }
+    oval(ex-side*(half-.86),ey-1.4,ez-.4,1.75,1.21,1.3,[.149,.028,.021],2);
+  }
+  tris=fine;
+  // Narrow tapered ribbons. Roots are sampled on the scan itself, including
+  // temple flyaways. At a distance the original silhouette takes over.
+  function ribbon(x,y,z,dx,dy,dz,bow,wide,c,tag=6,bone=neck,partId=5){
+    grid(1,dy< -46?4:dy< -9?2:1,(u,t)=>{
+      const a=Math.sin(t*Math.PI),b=wide*(1-.91*t)*(2*u-1);
+      return vertex(x+dx*t+bow*a+b,y+dy*t,z+dz*t+a*1.25,dx*.034+(u-.5)*.84,.21,1,
+        tone(c,.48+.59*a),tag,0,partId,u,t,bone);
+    },dy<0);
+  }
+  const long=name==='screamer'||name==='runner'||name==='walker_vendor';
+  const hair=long||name==='walker'||name==='spitter';
+  const beard=name==='walker'||name==='walker_dock'||name==='spitter';
+  const locks=name==='runner'?[.011,.009,.013]:[.024,.015,.011];
+  for(let j=0;j<p.count;j++){
+    const x=X(j),y=Y(j),z=Z(j),ax=Math.abs(x),side=Math.sign(x);
+    if(y>ey+16&&y<ey+119&&hair&&n.getZ(j)>-.15){
+      const cap=y>ey+(long?66:74)&&z>(dl+dr)*.5-105;
+      const temple=ax>65&&ax<110&&z>dl-110;
+      if((cap||temple)&&random()<.26){
+        const len=long&&temple?32+143*random():7+14*random();
+        ribbon(x,y,z,side*(random()*10-3),-len,random()*6+.9,side*(1+random()*2.5),.44+random()*1.24,tone(locks,.52+random()*1.75));
+      }
+    }
+    if(beard&&y>my-39&&y<my+3&&z>mz-32&&ax<49&&(ax>33||y<my-14)&&random()<.42)
+      ribbon(x,y,z,random()*2-1,-2-random()*5,2.4,.6,.46,tone(locks,.55+random()),6,id.getX(j));
+    if(y>ey+7&&y<ey+16&&Math.abs(ax-sep)<16&&z>dl-8&&n.getZ(j)>.4&&name!=='boss'&&name!=='climber'&&random()<.47)
+      ribbon(x,y,z,side*4,-1.85,1.3,side*1.55,.65,tone(locks,1.2+random()));
+  }
+  // Extend each ragged cuff and lower hem from outer-facing vertices only.
+  // Keep the same dominant limb as the root so folds follow the arm.
+  if(name!=='climber'&&name!=='boss'){
+    const cloth=name==='walker_dock'?[.265,.061,.016]:name==='spitter'?[.18,.15,.033]:
+      name==='walker_vendor'?[.115,.073,.045]:[.029,.024,.022];
+    let count=0;
+    for(let j=0;j<p.count&&count<36;j++){
+      const x=X(j),y=Y(j),z=Z(j);
+      if(y> -428||y< -627||Math.abs(x)<109||z<15||n.getZ(j)<.2||wt.getX(j)<.82||random()>.124)continue;
+      const joint=skel.bones[id.getX(j)];
+      if(logical(joint.name).startsWith('elbow')&&p.getY(j)<joint.matrixWorld.elements[13]-.244)continue;
+      const side=Math.sign(x);
+      ribbon(x,y+2,z-1,side*(4+random()*9),-15-random()*44,7+random()*7,3*side,
+        1.2+random()*5.5,tone(cloth,.7+random()),7,id.getX(j),part.getX(j));count++;
+    }
+  }
+  // Each bind pose has a different arm length. Measure two narrow slices
+  // under each elbow for the carpus and the shared finger flexion axis.
+  const hands=[];
+  for(const k of LEG_SIDES){
+    const side=k==='R'?1:-1,bone=skel.bones.findIndex(b=>logical(b.name)==='elbow'+k);
+    if(bone<0)continue;
+    const arm=[],offset=new THREE.Vector3().setFromMatrixPosition(skel.bones[bone].matrixWorld);
+    let tip=Infinity;
+    for(let j=0;j<p.count;j++){
+      if(id.getX(j)!==bone||wt.getX(j)<.88||p.getY(j)>offset.y-.17)continue;
+      arm.push(j);tip=Math.min(tip,p.getY(j));
+    }
+    if(arm.length<24)continue;
+    const pivot=y=>{
+      let x=0,z=0,count=0;
+      for(const j of arm)if(Math.abs(p.getY(j)-y)<.024){x+=p.getX(j);z+=p.getZ(j);count++}
+      return new THREE.Vector3(count?x/count:offset.x,y,count?z/count:offset.z);
+    };
+    const wrist=pivot(tip+(offset.y-tip)*.386),knuckle=pivot(tip+.086);
+    // addAnkles appends two joints before the hand hierarchy.
+    const first=skel.bones.length+2+2*hands.length;
+    hands.push({k,bone,w:wrist.clone().sub(offset),f:knuckle.clone().sub(wrist)});
+    const nails=[];
+    for(const j of arm){
+      const y=p.getY(j),roll=1-zEase(y,wrist.y-.046,wrist.y+.049);
+      if(roll<=0)continue;
+      const curl=1-zEase(y,knuckle.y-.035,knuckle.y+.021);
+      id.setXYZW(j,bone,first,first+1,0);wt.setXYZW(j,1-roll,roll*(1-curl),roll*curl,0);
+      const tendons=Math.cos((p.getZ(j)-wrist.z)*283+side*y*16);
+      p.setX(j,p.getX(j)+side*.0018*tendons*roll*(1-curl)*Math.max(0,side*n.getX(j)));
+      if(y<tip+.049&&n.getX(j)*side>.46&&Math.abs(n.getY(j))<.75)nails.push(j);
+    }
+    // Small stained plates on the outward surfaces of separated tips.
+    // A fused or gloved hand may have no suitable nail beds.
+    if(name==='alpha')continue;
+    const beds=[];
+    for(const j of nails.sort((a,b)=>p.getY(a)-p.getY(b))){
+      if(beds.some(i=>Math.abs(Z(j)-Z(i))<17)||beds.length===4)continue;
+      beds.push(j);
+      oval(X(j)-.8*side,Y(j)+2,Z(j),2.3,6.8,4.3,[.196,.148,.105],3,0,6,3,
+        side*(.08+.24*random()),first+1,part.getX(j));
+    }
+  }
+  if(p.count+extra.part.length>65535)throw Error('Infected index capacity '+name);
+  for(const [k,attr] of Object.entries(geo.attributes)){
+    const raw=new attr.array.constructor(attr.array.length+extra[k].length);
+    raw.set(attr.array);raw.set(extra[k],attr.array.length);
+    const dst=new THREE.BufferAttribute(raw,attr.itemSize,attr.normalized);
+    geo.setAttribute(k,dst);close.setAttribute(k,dst);
+  }
+  close.setIndex(index.concat(fine));
+  const mid=new THREE.BufferGeometry();
+  for(const [key,attr] of Object.entries(geo.attributes))mid.setAttribute(key,attr);
+  // Typed array view on the CPU. The GPU allocates a second index only.
+  mid.setIndex(new THREE.BufferAttribute(close.index.array.subarray(0,index.length),1));
+  mid.boundingSphere=geo.boundingSphere;
+  return {mid,hands};
+}
+
+// The same axes and inverse bind transforms are used by every instance.
+function fitHands(profile,bones,inverses,B) {
+  for(const {k,bone,w,f} of profile){
+    let parent=bone;
+    for(const [label,offset] of [['wrist',w],['grip',f]]){
+      const b=new THREE.Bone();
+      b.name=label+k;b.position.copy(offset);B[b.name]=b;
+      bones[parent].add(b);
+      inverses.push(new THREE.Matrix4().makeTranslation(-offset.x,-offset.y,-offset.z).multiply(inverses[parent]));
+      parent=bones.length;bones.push(b);
+    }
+  }
+}
+
+function handPose(z,r,time) {
+  const hold=z.climbState==='perch'||z.crawl,alive=!z.dead;
+  const recoil=alive?Math.min(1,Math.abs(z.R.h)*3):0;
+  const grab=alive&&z.moveName?zEase(z.atkT,.18,.49)*(1-zEase(z.atkT,.63,.96)):0;
+  for(const {k} of r.mz.hands){
+    const side=k==='R'?1:-1,t=time*2.7+z.seed*2+side;
+    const flex=alive?.065*Math.sin(t+.42*Math.sin(.71*t))+.028*Math.sin(t*2.32):0;
+    const lag=clamp(z.motion?.turn||0,-3,3)*.019;
+    r.B['wrist'+k].quaternion.copy(qEuler(hold?-.14:.05+flex-.19*grab,
+      -lag+side*(.063+grab*.08),side*(.053+flex-.14*recoil)));
+    r.B['grip'+k].quaternion.copy(qEuler(flex,0,-side*(.09+flex+(hold?.26:.31*grab)+recoil*.085)));
+  }
+}
+
 // Landmarks from the albedo and front depth of the matching bind pose, in mm.
 // Midline X, half pupil spacing, eye height, left and right depths, bite Y/Z.
 const LANDMARKS = {
@@ -19360,13 +19834,16 @@ function sculptFace(name,geo,skel) {
     const malar=g((x-.045)/.022,(dy+.020)/.014);
     const lip=g(x/.032,(y-my)/.007);
     const mask=name==='brute';
-    const amount=(.0028*brow-.0024*orbit+.0019*malar-.0045*cheek-(mask?0:.0026*lip))*face;
+    const furrow=g((x-.015)/.004,(dy-.019)/.017);
+    const nose=g(x/.009,(dy+.024)/.019),ala=g((x-.008)/.004,(dy+.036)/.004);
+    const ridge=g((x-.025+(y-my)*.29)/.004,(y-my-.008)/.021);
+    const amount=(.0058*brow-.0039*orbit+.0046*malar-.0087*cheek-.002*furrow+
+      (mask?0:.0035*nose-.003*ala-.0018*ridge-.0016*lip)+.0019*Math.sign(sx)*cheek)*face;
     p.setZ(i,p.getZ(i)+amount);
     if(mask)continue;
-    // A soft hinge through the lip line lets the scan's own teeth and
-    // damaged mouth move together. Do not drag the collar or the nose.
+    // Blend the lower face into the mandible. Exclude collar and nose.
     const a=zEase(my+.008-y,0,.023)*(1-zEase(x,.027,.069))*
-      zEase(z-mz,-.058,-.019)*zEase(y-my,-.084,-.048);
+      zEase(z-mz,-.058,-.019)*zEase(y-my,-.094,-.059);
     if(a>0){id.setXYZW(i,neck,jaw,0,0);w.setXYZW(i,1-a,a,0,0)}
   }
   return f;
@@ -19395,23 +19872,36 @@ function animateFace(z,r,time,dt) {
   const f=r.mz.face, B=r.B;
   const v=z.voice, speaking=v&&v.pool.has(v);
   const voice=speaking?v.env[Math.floor((AUD.now()-v.start)*v.rate*50)]||0:0;
-  const breath=.5+.5*Math.sin(time*z.breath*3.2+z.seed);
-  const tension=Math.max(voice,(z.jaw||0)*.58,z.moveName?.46:0);
-  const want=z.dead?.17:.012+.036*breath+.202*tension;
+  const profile=INJURY[r.mz.name], cycle=time*z.breath*(z.type==='runner'?5.8:3.15)+z.seed;
+  const breath=.5+.5*Math.sin(cycle+.32*Math.sin(cycle*.37));
+  const bite=z.state==='attack'?zEase(z.atkT,.06,.43)*(1-zEase(z.atkT,.58,.83)):0;
+  const flinch=Math.min(1,Math.abs(z.R.h)*2.4+z.flinch);
+  const near=1-zEase(Math.hypot(z.x-PLAYER.x,z.z-PLAYER.z),.75,4);
+  const tension=clamp(Math.max(voice,(z.jaw||0)*.86,bite,z.state==='roar'?1:0,flinch*.63),0,1);
+  const want=z.dead?.115:.013+(.033*breath+.007*Math.sin(cycle*2.1)+near*.023)*profile[6]+profile[7]*tension;
+  const dtEye=1-Math.exp(-dt*(z.type==='runner'?12:7));
+  r.gazeStep=dtEye;
+  const period=3.5+2.9*(.5+.5*Math.sin(z.seed*3.9)), t=(time+z.seed)%period;
+  const close=k=>Math.max(flinch*.68,1-zEase(Math.abs(t-.21-k),.034,.123));
+  r.leftLid=z.dead?.66:close(0);
+  r.rightLid=z.dead?.91:close(.052);
+  r.urge=tension;
   r.open=lerp(r.open??want,want,1-Math.exp(-dt*27));
-  const a=r.open*(r.mz.name==='screamer'?.5:r.mz.name==='spitter'?.46:1);
+  const a=r.open;
   // The imported jaw pivot sits below the chin. Rotate about the ear instead.
   const h=f[5]+.046-r.mz.jaw.y,d=f[6]-.081-r.mz.jaw.z;
   B.jaw.position.set(r.mz.jaw.x,r.mz.jaw.y+h*(1-Math.cos(a))+d*Math.sin(a),r.mz.jaw.z+d*(1-Math.cos(a))-h*Math.sin(a));
   B.jaw.quaternion.copy(qEuler(a,0,0));
   if(!z.dead){
     addRot(B.neck,-.042*tension,0,.025*tension*Math.sin(z.seed));
-    B.neck.scale.y*=1+.015*tension;
+    B.neck.scale.y*=1+.021*tension;
+    addRot(B.neck,-.015*breath,.018*Math.sin(z.seed*19)*flinch,-.012*Math.sin(cycle*.43));
+    addRot(B.jaw,0,.036*tension*Math.sin(z.seed),.021*breath*Math.sin(z.seed*5));
   }
 }
 // The camera target is projected into neck space after the head turn. Both
-// eyes track the residual angle. The lids, iris and reflection are shaded
-// directly on the deformed skin, so they cannot detach at profile angles.
+// eyes track the residual angle. Eyelid travel follows the animated neck
+// basis and remains in mesh space for colour and shadow passes.
 function focusEyes(z,r,eyes,dying,time){
   const M=r.B.neck.matrixWorld.elements,p=r.u.uPE.value;
   const vx=PLAYER.x-M[12], vy=PLAYER.y+PLAYER.eyeH-M[13], vz=PLAYER.z-M[14];
@@ -19419,8 +19909,16 @@ function focusEyes(z,r,eyes,dying,time){
   const track=dying||!z.los||z.headless?0:1;
   const local=k=>(M[k]*vx+M[k+1]*vy+M[k+2]*vz)/dist;
   const boss=z.type==='boss',alpha=r.mz.name==='alpha';
-  const active=dying?0:boss?.51:z.elite||alpha?.26:.071;
-  p[3].set(track*clamp(local(0)*.88,-.32,.32),track*clamp(local(4)*.65,-.14,.16),active);
+  const active=dying?0:boss?.22:z.elite||alpha?.12:.034;
+  const lag=r.gazeStep??1,twitch=Math.pow(Math.max(0,Math.sin(time*4.7+z.seed)),55);
+  r.gx=lerp(r.gx??0,track*clamp(local(0)*.88,-.32,.32),lag);
+  r.gy=lerp(r.gy??0,track*clamp(local(4)*.65,-.14,.16),lag);
+  r.u.uPS.value[9].set(dying?0:.066*twitch,.029*Math.sin(time*1.8+z.seed),r.urge||0);
+  for(let i=0;i<2;i++){
+    const blink=i?r.rightLid:r.leftLid;
+    p[8+i].set(M[4],M[5],M[6]).multiplyScalar(blink||0);
+  }
+  p[3].set(r.gx,r.gy,active);
   p[4].set(boss?1.08:alpha?1.12:z.type==='climber'?1.04:.97,
     Math.sin(z.seed*6.17)>.28?.84:.21,dying?0:1);
   p[5].set(...eyes);
@@ -19431,6 +19929,32 @@ function focusEyes(z,r,eyes,dying,time){
   p[6].set(.008*gust+.003*step,.0019*step,.004*gust-.006*step-recoil).multiplyScalar(scale);
 }
 
+// At street-block distances a 43 mm cell is about 1.4 pixels at 1080p.
+// Collapse only within the same limb. Keep a representative scan vertex,
+// its UVs and all four influences. No second skeleton or position upload.
+function clusterSilhouette(far) {
+  const {position:p,skinIndex:id,part}=far.attributes;
+  const cells=new Map(),src=far.index.array,dst=[];
+  const remap=new Uint16Array(p.count);
+  for(let j=0;j<src.length;j++){
+    const i=src[j];
+    if(remap[i])continue;
+    const x=Math.round(p.getX(i)/.043),y=Math.round(p.getY(i)/.043),z=Math.round(p.getZ(i)/.043);
+    const key=((((part.getX(i)*32+id.getX(i))*128+x)*128+y)*128+z);
+    let v=cells.get(key);
+    if(v===undefined)cells.set(key,v=i);
+    remap[i]=v+1;
+  }
+  for(let j=0;j<src.length;j+=3){
+    const a=remap[src[j]]-1,b=remap[src[j+1]]-1,c=remap[src[j+2]]-1;
+    if(a!==b&&b!==c&&a!==c)dst.push(a,b,c);
+  }
+  if(!dst.length)return far;
+  const g=new THREE.BufferGeometry();
+  for(const [k,v] of Object.entries(far.attributes))g.setAttribute(k,v);
+  g.setIndex(dst);g.boundingSphere=far.boundingSphere;
+  return g;
+}
 // Index-only LOD shares skinning, normals, UVs and animation history.
 async function streamBodyLOD(t,geo){
   const res=await fetch('models/mz_'+t+'.lod?v='+BODY_VER[t]);
@@ -19468,13 +19992,19 @@ function behindSlab(z,cam){
 function bodyLOD(z,cam){
   const r=z.rig;if(!r)return true;
   const d2=(z.x-cam[0])**2+(z.z-cam[2])**2,q=SETTINGS.quality;
-  const far=q===3?27:q===2?15:9;
   r.mesh.castShadow=d2<(q===1?13:q===2?29:50)**2||z.type==='boss';
   if(r.mz){
-    const threshold=far*z.scale+(r.mesh.geometry===r.mz.far?-1:1);
-    const near=(q===3?5.3:3.55)*z.scale+(r.mesh.geometry===r.mz.close?.32:-.32);
-    r.mesh.geometry=q>1&&r.mz.close&&d2<near**2?r.mz.close:
-      r.mz.far&&d2>threshold**2?r.mz.far:r.mz.geo;
+    const m=r.mz,g=r.mesh.geometry;
+    // Use angular size, bounded so aiming cannot promote a whole horde.
+    const magnification=clamp(.7/Math.tan(camera.fov*Math.PI/360),.91,1.29);
+    const d=Math.sqrt(d2)/(z.scale*magnification);
+    const near=(q===3?3.84:3.55)+(g===m.close?.32:-.32);
+    const hero=5.2+(g===m.mid||g===m.close?.36:-.36);
+    const far=(q===3?12.65:q===2?12:9)+(g===m.far||g===m.remote?-1:1);
+    const rear=(q===3?36:q===2?32:25)+(g===m.remote?-2:2);
+    r.mesh.geometry=q>1&&m.close&&d<near?m.close:
+      m.mid&&(q===3&&d<hero||q===1&&d<(g===m.mid?2.15:1.7))?m.mid:
+      m.remote&&d>rear?m.remote:m.far&&d>far?m.far:m.geo;
   }
   if(d2>28**2&&!z.los&&z.type!=='boss'&&GAME.state==='playing'){
     if(!z.slab||R3.tick-z.slab.tick>=5||Math.abs(z.slab.x-cam[0])+Math.abs(z.slab.z-cam[2])>.7){
@@ -19606,10 +20136,12 @@ async function loadMeshyZombies(pick) {   // pick(name) -> bool: load a subset (
       const m = sm.material, nq = (g.parser.json.extras || {}).nq || {};
       for (const tx of [m.map, m.normalMap]) if (tx) { tx.anisotropy = 4; tx.needsUpdate = true; }
       const close=refineHead(t,geo,skel),face=sculptFace(t,geo,skel);
+      const {mid,hands}=close&&face?buildAnatomy(t,geo,close,skel,logical):{mid:null,hands:[]};
       const far=streamBodyLOD(t,geo).catch(e=>{console.warn(e);return null});
       const dermis=await new THREE.TextureLoader().loadAsync('textures/mz_'+t+'.webp?v='+DERMIS_VER[t]).catch(()=>null);
       if(dermis){dermis.flipY=false;dermis.anisotropy=2;dermis.needsUpdate=true}
-      MZ[t] = { far:await far, close, face, jaw:newRest.jaw, dermis, geo, rootTemplate: root, boneNames: skel.bones.map(b => b.name), inverses: skel.boneInverses.map(x => x.clone()), bindMatrix: sm.bindMatrix.clone(),
+      const distant=await far;
+      MZ[t] = { far:distant, remote:distant&&clusterSilhouette(distant), hands, mid, close, face, jaw:newRest.jaw, dermis, geo, rootTemplate: root, boneNames: skel.bones.map(b => b.name), inverses: skel.boneInverses.map(x => x.clone()), bindMatrix: sm.bindMatrix.clone(),
         name: t, logicalOf: Object.fromEntries(skel.bones.map(b => [b.name, logical(b.name)])), map: m.map, normalMap: m.normalMap, nq, clips, hipD: (newRest.pelvis ? newRest.pelvis.y : 0.95) - 0.95 };
     } catch (e) { console.warn('meshy zombie unavailable:', t, e); }
   }));
@@ -19628,6 +20160,7 @@ function makeRig(z) {
     const mat = nqMaterial('zombie');
     if (mz) { mat.defines.NQ_ZTEX = 1; mat.map = mz.map; mat.dermis = mz.dermis || mz.map; mat.normalMap = mz.normalMap; mat.normalScale.setScalar(mz.name==='alpha'?.46:1.29); mat.customProgramCacheKey = () => 'nq-zombie-tex'; }
     const mesh = new THREE.SkinnedMesh(mz ? mz.geo : zGeometry(key), mat);
+    if(!mz&&!mesh.geometry.attributes.uv)mesh.geometry.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(mesh.geometry.attributes.position.count*2),2));
     mesh.name = 'zmesh'; mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 2.2); mesh.castShadow = true; mesh.receiveShadow = true;
     mesh.userData.u = mat.userData.u;   // gpu.js reads each body's tints, flash and hidden parts off the mesh (shadow pass included)
     const T = mz || ZRIG;
@@ -19642,6 +20175,7 @@ function makeRig(z) {
     const B = {}; for (const b of bones) B[T.logicalOf[b.name]] = b;
     const inverses=T.inverses.slice();
     const shoes=addAnkles(mesh.geometry,bones,inverses,B);
+    if(mz)fitHands(mz.hands,bones,inverses,B);
     mesh.bind(new THREE.Skeleton(bones,inverses),T.bindMatrix);
     const mixer = new THREE.AnimationMixer(mesh);
     // the rig's local matrices are composed by poseZombieRig only (once per pose), not again on every scene render
@@ -19655,7 +20189,7 @@ function makeRig(z) {
     const rr = r; mesh.skeleton.update = function () { if (rr.skelN === rr.poseN) return; rr.skelN = rr.poseN; THREE.Skeleton.prototype.update.call(this); };
   }
   r.mesh.castShadow=true;if(r.mz)r.mesh.geometry=r.mz.geo;
-  r.open=undefined; r.mixer.stopAllAction(); r.sampleValid=false;r.mode=null;if(r.fade)r.fade.t=r.fade.duration;r.driven=false; r.cur = null; r.procW = 0;
+  r.gx=r.gy=r.leftLid=r.rightLid=r.urge=r.gazeStep=r.open=undefined; r.mixer.stopAllAction(); r.sampleValid=false;r.mode=null;if(r.fade)r.fade.t=r.fade.duration;r.driven=false; r.cur = null; r.procW = 0;
   scene.add(r.mesh);
   z.rig = r; ZRIG.live.add(z);
   return r;
@@ -19940,9 +20474,13 @@ function poseZombieRig(z, dt, time) {
   if(z.snapAt!==undefined&&GAME.time-z.snapAt<.46&&!dying){
     const t=GAME.time-z.snapAt;
     const recoil=z.snapForce*Math.sin(t*26)*Math.exp(-t*8);
-    addRot(z.snapSide<0?B.shoulderL:B.shoulderR,.27*recoil,0,z.snapSide*.14*recoil);
+    const part=z.cuts?.[z.cuts.length-1]?.part;
+    if(part==='head')addRot(B.neck,-.19*recoil,.115*recoil*z.snapSide,.08*recoil);
+    else if(part==='body'||!part)addRot(z.snapSide<0?B.shoulderL:B.shoulderR,.27*recoil,0,z.snapSide*.14*recoil);
+    else addRot(B.pelvis,.021*recoil,0,-z.snapSide*.046*recoil);
   }
   if(r.mz?.face&&!z.labClip)animateFace(z,r,time,dt);
+  if(r.mz)handPose(z,r,time);
   decayTransition(r, dt);
   // ---------- root transform ----------
   const m = r.mesh;
@@ -20080,6 +20618,10 @@ function drawZombieRig(z, time) {
     for (let i = 0; i < ZPARTS; i++) { u.uPT.value[i].set(k * (0.96 + 0.08 * h2), k, k * (1.04 - 0.08 * h2)); u.uPS.value[i].set(ice, .37+.87*h2, z.crawl?1:h1); }
   }
   if(r.mz)syncWounds(z,r);
+  if(r.mz){
+    const g=r.mesh.geometry;
+    u.uPT.value[9].set(g===r.mz.close||g===r.mz.mid?0:1,g===r.mz.far||g===r.mz.remote?1:0,0);
+  }
   u.uHide.value[5] = z.headless ? 1 : 0; u.uHide.value[6] = z.headless || z.jawGone ? 1 : 0; u.uHide.value[8] = z.headless || z.helmetGone ? 1 : 0;
   u.uFlash.value = fl*Math.min(1,z.flash*12); u.uSeed.value = z.seed;
   r.mesh.visible = true;
@@ -20103,7 +20645,7 @@ function drawZombieRig(z, time) {
   for (const sa of z.stuck) {
     if (sa.part === 'head' && z.headless) continue;
     const F = zFrame(z, sa.part);
-    const a = M4.pt(F, sa.lp[0], sa.lp[1], sa.lp[2], [0, 0, 0]);
+    const a = entryPosition(z,sa,woundPos);
     const d = M4.dir(F, sa.ld[0], sa.ld[1], sa.ld[2], [0, 0, 0]); const L = Math.hypot(d[0], d[1], d[2]) || 1;
     const age=time-(sa.since??time);
     d[1]+=.078*Math.sin(58*age)*Math.exp(-13*age);
@@ -23417,7 +23959,9 @@ function step(dt) {
       if (z.rig && z.state === 'dying' && z.dieT > 4 && z.dieT < CORPSE_SETTLE && phase % 12) continue;
       if(z.rig && zd2>144 && phase%2 && z.state==='walk' &&
         (z.x-PLAYER.x)*Math.sin(PLAYER.yaw)+(z.z-PLAYER.z)*Math.cos(PLAYER.yaw)>3) continue;
-      if (z.rig && z.state !== 'dying' && ((zd2 > 8100 && phase % 4) || (zd2 > (SETTINGS.quality===1?625:2025) && phase % 2))) continue;   // half rate past 45 m, quarter past 90 m
+      // Keep active strikes, falls and fresh hits on the simulation clock.
+      if(z.rig&&z.state==='walk'&&!z.moveName&&!z.vault&&!z.crawl&&z.climbState==='ground'&&
+          !(t-z.snapAt<.45)&&((zd2>58**2&&phase%4)||(zd2>(SETTINGS.quality===1?21:31)**2&&phase%2)))continue;
       poseZombieRig(z, z.chill > 0 && z.chillK <= 0 && !z.dead ? 0 : z._pdt, t); z._pdt = 0; } }
     for (const z of ZOMBIES) if (z.moveName) zContact(z,PLAYER);
     updateProjectiles(dt); updateArcs(dt); updateZProj(dt); updateFires(dt); updatePickups(dt); updateDebris(dt);

@@ -113,6 +113,14 @@ for path in sorted(glob.glob('models/mz_*.glb')):
     red=np.clip((R-np.maximum(G,B)-.047)*6.,0.,1.)
     red*=np.clip((.58-G)*5,0,1)*np.clip((.75-R)*6,0,1)
     seed=sum(map(ord,name))
+    # Flatten the oily T zone only over flesh. Centre lines and eye heights
+    # follow the individual bind poses, including the boss' forward neck.
+    cx,ey,ez,half={
+        'walker':(-28,203,99,31),'runner':(-19,215,116,33),'walker_dock':(-13,203,140,33),
+        'walker_vendor':(-19,209,87,33),'brute':(-8,225,138,37),'climber':(-24,211,92,29),
+        'spitter':(-16,217,135,29),'screamer':(-15,223,106,30),'boss':(-15,135,367,27),
+        'alpha':(-4,212,140,39)
+    }[name[3:]]
     for u,v,i,w in raster(uv*N-.5,tri,N):
         x,y,z=interp(pos,i,w).T
         a=np.sin(48*x+seed+np.sin(39*y))+np.cos(64*y+33*z)+np.sin(72*z-57*x)
@@ -132,7 +140,20 @@ for path in sorted(glob.glob('models/mz_*.glb')):
         # Rough hair, cloth and straps should catch a broad sheen, even in rain.
         rough+=np.clip((.29-luma[v,u])*.47,0,.1)
         out[v,u,1]=rough+np.clip(-fine[v,u]*.48,-.07,.069)-stain*.14
-        out[v,u,2]=stain
+        X,Y,Z=x*1000-cx,y*1000-ey,z*1000-ez
+        zone=skin*np.clip((Z+38)/23,0,1)*np.clip((84-abs(X))/16,0,1)
+        socket=np.exp(-((abs(X)-half)/19)**2-((Y+3)/11)**2)*zone
+        trough=np.exp(-((abs(X)-half-9)/16)**2-((Y+26)/14)**2)*zone
+        oil=(np.exp(-(X/13)**2-((Y+13)/32)**2)+
+             .6*np.exp(-(X/49)**2-((Y-34)/22)**2))*zone
+        # Mottled flaky edges around lesions contrast with smooth wet centres.
+        scab=np.clip(1-abs(stain-.38)*3,0,1)*np.clip(.52+.19*b,0,1)
+        capillary=np.clip(.66-abs(a+.18*b)*3.,0,1)*np.clip(.38*b+.18,0,1)
+        heat=np.clip((.47-luma[v,u])*3,0,1)*zone
+        out[v,u,0]-=.27*socket+.092*trough+.078*scab
+        out[v,u,1]+=np.clip(.114*scab-.095*oil-.064*socket+.042*trough+
+            (.062*skin+.035)*np.clip(-broad[v,u]*5,-1,1),-.14,.15)
+        out[v,u,2]=np.maximum(stain,(.34*capillary+.15*trough+.14*socket)*heat)
         mask[v,u]=True
     # Dilate charts to keep the first mip levels free of black fringes.
     for _ in range(5):
@@ -142,5 +163,5 @@ for path in sorted(glob.glob('models/mz_*.glb')):
             out[edge]=np.roll(out,d,axis)[edge]
             mask|=edge
     out[~mask]=[.85,.68,0]
-    Image.fromarray(np.uint8(np.clip(out,0,1)*255)).save('textures/'+name+'.webp',quality=86,method=4)
+    Image.fromarray(np.uint8(np.clip(out,0,1)*255)).save('textures/'+name+'.webp',quality=89,method=4)
     print(name)

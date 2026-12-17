@@ -32,6 +32,63 @@ function sprayWall(hit,dir,size){
     return;
   }
 }
+// The capsule still decides damage. For a nearby entry only, project the
+// arrow onto the posed triangles. Scratch buffers grow to the largest rig
+// once. Barycentrics on three shared vertices survive every LOD change.
+const entryRay=new THREE.Ray(),entryV=new THREE.Vector3(),entryHit=new THREE.Vector3();
+const entryTri=[new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()];
+let entryCache=new Float32Array(0);
+function surfaceEntry(z,hit,dir){
+  const r=z.rig;
+  if(!r?.mz||(z.x-PLAYER.x)**2+(z.z-PLAYER.z)**2>100||z.headless)return null;
+  const m=r.mesh,g=m.geometry,p=g.attributes.position,idx=g.index.array;
+  const reach=.34*z.scale;
+  entryRay.direction.fromArray(dir).normalize();
+  entryRay.origin.fromArray(hit).addScaledVector(entryRay.direction,-reach);
+  // SkinnedMesh.bindMatrixInverse removes the mesh transform in attached
+  // mode. Compose the bone matrices once instead of once per triangle.
+  const sk=m.skeleton,mat=sk.boneMatrices;
+  sk.update();
+  const id=g.attributes.skinIndex.array,w=g.attributes.skinWeight.array;
+  if(entryCache.length<p.count*3)entryCache=new Float32Array(p.count*3);
+  const q=entryCache;
+  for(let i=0;i<p.count;i++){
+    entryV.fromBufferAttribute(p,i).applyMatrix4(m.bindMatrix);
+    const x=entryV.x,y=entryV.y,b=entryV.z;
+    let X=0,Y=0,Z=0;
+    for(let j=i*4;j<i*4+4;j++){
+      if(!w[j])continue;
+      const k=id[j]*16;
+      X+=w[j]*(mat[k]*x+mat[k+4]*y+mat[k+8]*b+mat[k+12]);
+      Y+=w[j]*(mat[k+1]*x+mat[k+5]*y+mat[k+9]*b+mat[k+13]);
+      Z+=w[j]*(mat[k+2]*x+mat[k+6]*y+mat[k+10]*b+mat[k+14]);
+    }
+    q[i*3]=X;q[i*3+1]=Y;q[i*3+2]=Z;
+  }
+  const [a,b,c]=entryTri;
+  let best=reach*1.37,result=null;
+  for(let i=0;i<idx.length;i+=3){
+    a.fromArray(q,3*idx[i]);b.fromArray(q,3*idx[i+1]);c.fromArray(q,3*idx[i+2]);
+    if(!entryRay.intersectTriangle(a,b,c,true,entryHit))continue;
+    const d=entryRay.origin.distanceTo(entryHit);
+    if(d>=best)continue;
+    if(!THREE.Triangle.getBarycoord(entryHit,a,b,c,entryV))continue;
+    best=d;result={points:[idx[i],idx[i+1],idx[i+2]],bary:entryV.toArray()};
+  }
+  return result;
+}
+function entryPosition(z,w,out){
+  const anchor=w.surface,m=z.rig?.mesh;
+  if(!anchor||!m||anchor.rig!==z.rig.mz){
+    M4.pt(zFrame(z,w.part),w.lp[0],w.lp[1],w.lp[2],out);return out;
+  }
+  out[0]=out[1]=out[2]=0;
+  for(let j=0;j<3;j++){
+    m.getVertexPosition(anchor.points[j],entryV).applyMatrix4(m.matrixWorld);
+    out[0]+=anchor.bary[j]*entryV.x;out[1]+=anchor.bary[j]*entryV.y;out[2]+=anchor.bary[j]*entryV.z;
+  }
+  return out;
+}
 function arrowContact(z,part,hit,dir,a,speed){
   const side=(hit[0]-z.x)*Math.cos(z.yaw)-(hit[2]-z.z)*Math.sin(z.yaw);
   const k=clamp(speed/104,.35,1.5)*(z.type==='boss'?.18:z.type==='brute'?.5:1);
@@ -57,7 +114,9 @@ function arrowContact(z,part,hit,dir,a,speed){
   const depth=(part==='head'?.096:part==='legs'?.054:part==='core'?0:.123)*z.scale;
   const loc=localize(z,bone,hit.map((v,i)=>v-dir[i]*depth),dir);
   if(!loc)return;
-  const wound={part:bone,lp:loc.lp,ld:loc.ld,type:a.type,since:GAME.time};
+  const surface=surfaceEntry(z,hit,dir);
+  if(surface)surface.rig=z.rig.mz;
+  const wound={surface,part:bone,lp:loc.lp,ld:loc.ld,type:a.type,since:GAME.time};
   const cuts=z.cuts||(z.cuts=[]);
   if(cuts.length===3)cuts.shift();
   cuts.push(wound);
@@ -70,7 +129,8 @@ function syncWounds(z,r) {
   for(let i=0;i<3;i++){
     const w=z.cuts?.[i],out=r.u.uPE.value[i];
     if(!w||(z.headless&&w.part==='head')){out.set(0,-200,0);continue}
-    M4.pt(zFrame(z,w.part),...w.lp,woundPos);
+    entryPosition(z,w,woundPos);
+    r.u.uPE.value[7].setComponent(i,Math.max(0,GAME.time-w.since));
     out.set(...woundPos);
   }
   r.u.uDamp.value=z.damp??WX.wet;

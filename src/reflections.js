@@ -139,8 +139,14 @@ function updateFootShade() {
       m.setMatrixAt(n++,shadePose);continue;
     }
     if(!z.dead&&d2<100&&n<125&&z.rig&&!z.crawl){
-      for(const f of [z.ftL,z.ftR])if(f[1]<floor+.19){
-        shadePose.makeScale(r*.37,1,r*.5).setPosition(f[0],floor+lift+.001,f[2]);
+      for(const k of LEG_SIDES){
+        const f=k==='L'?z.ftL:z.ftR,step=z.motion?.[k];
+        const y=step?.locked&&step.ready?step.anchor.y:floor;
+        const contact=1-zEase((f[1]-y)/z.scale,.025,.185);
+        if(contact<.04)continue;
+        const yaw=step?.yaw??z.yaw,offset=.047*r;
+        shadePose.makeRotationY(yaw).scale(shadeSize.set(r*.345*contact,1,r*.58*contact))
+          .setPosition(f[0]+offset*Math.sin(yaw),y+lift+.001,f[2]+offset*Math.cos(yaw));
         m.setMatrixAt(n++,shadePose);
       }
     }

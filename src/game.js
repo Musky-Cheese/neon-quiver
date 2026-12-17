@@ -1017,7 +1017,9 @@ function step(dt) {
       if (z.rig && z.state === 'dying' && z.dieT > 4 && z.dieT < CORPSE_SETTLE && phase % 12) continue;
       if(z.rig && zd2>144 && phase%2 && z.state==='walk' &&
         (z.x-PLAYER.x)*Math.sin(PLAYER.yaw)+(z.z-PLAYER.z)*Math.cos(PLAYER.yaw)>3) continue;
-      if (z.rig && z.state !== 'dying' && ((zd2 > 8100 && phase % 4) || (zd2 > (SETTINGS.quality===1?625:2025) && phase % 2))) continue;   // half rate past 45 m, quarter past 90 m
+      // Keep active strikes, falls and fresh hits on the simulation clock.
+      if(z.rig&&z.state==='walk'&&!z.moveName&&!z.vault&&!z.crawl&&z.climbState==='ground'&&
+          !(t-z.snapAt<.45)&&((zd2>58**2&&phase%4)||(zd2>(SETTINGS.quality===1?21:31)**2&&phase%2)))continue;
       poseZombieRig(z, z.chill > 0 && z.chillK <= 0 && !z.dead ? 0 : z._pdt, t); z._pdt = 0; } }
     for (const z of ZOMBIES) if (z.moveName) zContact(z,PLAYER);
     updateProjectiles(dt); updateArcs(dt); updateZProj(dt); updateFires(dt); updatePickups(dt); updateDebris(dt);

@@ -217,21 +217,29 @@ function gaitBody(z, r, m, dt, time) {
   const B = r.B, c = sampleStride(z, m), u = m.phase * TAU;
   const w = m.energy, run = m.run, weak = z.lame || z.side;
   const load = Math.max(0, -Math.sin(u) * weak) * m.injury * w;
-  const breath = Math.sin(time * 2.1 * z.breath + z.seed);
+  const mass = z.type === 'brute' || z.type === 'boss' ? 1 : .45;
+  const fast = z.type === 'runner' || z.type === 'climber';
+  const cycle = time * (fast ? 4.6 : 2.1) * z.breath + z.seed;
+  const breath = Math.sin(cycle + .35*Math.sin(cycle*.37));
+  // Load after heel strike and recover on the opposite leg. Capture and
+  // IK retain the same distance clock, even during a stagger.
+  const settle = w * mass * (.5+.5*Math.cos(2*u-.78))**3;
+  const transfer = w * Math.sin(u-.5) * (.012+.014*mass+.019*m.injury);
+  const shiver = Math.max(0,Math.cos(time*1.81+z.seed*7))**24*Math.sin(time*19+z.seed);
   const look = z.los && !z.moveName
     ? clamp(wrapA(Math.atan2(PLAYER.x - z.x, PLAYER.z - z.z) - z.yaw), -0.74, 0.74) : 0;
   z.look += (look - z.look) * (1 - Math.exp(-dt * 5));
   const intent = Math.cos(u - 0.22);
   const hipTwist = (c[3] * (0.88 - 0.48 * run) + intent * (0.063 + 0.09 * run)) * w + m.offset * 0.52;
-  const tilt = c[4] * w;
+  const tilt = c[4] * w + transfer;
   const lean = lerp(0.24, c[5] * 0.78 + 0.16 - 0.09 * run, w)
-    + 0.08 * load + m.lean + 0.011 * breath + 0.043 * Math.sin(z.seed * 2.7);
+    + 0.08 * load + m.lean + (fast?.022:.014) * breath + .032*settle + 0.043 * Math.sin(z.seed * 2.7);
   const yaw = w * (0.75 * c[6] - 0.045 * intent) + 0.22 * z.look;
-  const roll = m.bank + 0.82 * c[7] * w + 0.095 * weak * load;
+  const roll = m.bank + 0.82 * c[7] * w + 0.095 * weak * load - transfer*.55;
   const bob = c[1] * (1.04 - 0.15 * run) - 0.011 * Math.cos(2 * u - 0.52);
-  const drop = 0.034 + w * (0.035 + 0.027 * run - bob) + 0.045 * load;
+  const drop = 0.034 + .013*settle + w * (0.035 + 0.027 * run - bob) + 0.045 * load;
   B.pelvis.position.set(
-    w * (0.92 * c[0] - 0.01 * Math.sin(u)),
+    w * (0.92 * c[0] - 0.01 * Math.sin(u)) + transfer*.35,
     r.restY - drop - 0.114 * Math.sin((Math.PI * m.landing) / 0.24),
     w * c[2] * 0.44,
   );
@@ -239,7 +247,7 @@ function gaitBody(z, r, m, dt, time) {
   B.spine.quaternion.copy(qEuler(lean, yaw - hipTwist, roll - tilt));
   B.neck.quaternion.copy(qEuler(
     0.172 + w * (0.43 * (c[8] - 0.51) - 0.16 * run) - lean * 0.88,
-    z.look * 0.65 - yaw * 0.73, -roll * 0.66 + 0.085 * Math.sin(z.seed),
+    z.look * 0.65 - yaw * 0.73 + .024*shiver, -roll * 0.66 + 0.085 * Math.sin(z.seed),
   ));
   B.jaw.quaternion.copy(qEuler(0.18 + z.jaw * 0.32 + 0.045 * breath, 0, 0));
   for (const k of LEG_SIDES) {
@@ -254,7 +262,7 @@ function gaitBody(z, r, m, dt, time) {
     const flex = clamp(c[j + 2] * 0.54 + 0.15 + run * 0.56 - pump * 0.21, 0.105, 1.74);
     const spread = clamp(0.105 + 0.53 * side * c[j + 1], 0.15, 0.47);
     B['shoulder' + k].quaternion.copy(qEuler(
-      lerp(-0.19, drive, w) - lean + hang, side * 0.02, side * lerp(0.19, spread - 0.015 * run, w),
+      lerp(-0.19, drive, w) - lean + hang + .04*side*breath + .026*shiver, side * 0.02, side * lerp(0.19, spread - 0.015 * run, w),
     ));
     B['elbow' + k].quaternion.copy(qEuler(
       -lerp(0.29, flex, w), -side * (0.17 + 0.11 * run), -0.053 * side + c[j + 3] * 0.24 * w,

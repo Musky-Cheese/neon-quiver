@@ -148,13 +148,16 @@ function sculptFace(name,geo,skel) {
     const malar=g((x-.045)/.022,(dy+.020)/.014);
     const lip=g(x/.032,(y-my)/.007);
     const mask=name==='brute';
-    const amount=(.0028*brow-.0024*orbit+.0019*malar-.0045*cheek-(mask?0:.0026*lip))*face;
+    const furrow=g((x-.015)/.004,(dy-.019)/.017);
+    const nose=g(x/.009,(dy+.024)/.019),ala=g((x-.008)/.004,(dy+.036)/.004);
+    const ridge=g((x-.025+(y-my)*.29)/.004,(y-my-.008)/.021);
+    const amount=(.0058*brow-.0039*orbit+.0046*malar-.0087*cheek-.002*furrow+
+      (mask?0:.0035*nose-.003*ala-.0018*ridge-.0016*lip)+.0019*Math.sign(sx)*cheek)*face;
     p.setZ(i,p.getZ(i)+amount);
     if(mask)continue;
-    // A soft hinge through the lip line lets the scan's own teeth and
-    // damaged mouth move together. Do not drag the collar or the nose.
+    // Blend the lower face into the mandible. Exclude collar and nose.
     const a=zEase(my+.008-y,0,.023)*(1-zEase(x,.027,.069))*
-      zEase(z-mz,-.058,-.019)*zEase(y-my,-.084,-.048);
+      zEase(z-mz,-.058,-.019)*zEase(y-my,-.094,-.059);
     if(a>0){id.setXYZW(i,neck,jaw,0,0);w.setXYZW(i,1-a,a,0,0)}
   }
   return f;
@@ -183,23 +186,36 @@ function animateFace(z,r,time,dt) {
   const f=r.mz.face, B=r.B;
   const v=z.voice, speaking=v&&v.pool.has(v);
   const voice=speaking?v.env[Math.floor((AUD.now()-v.start)*v.rate*50)]||0:0;
-  const breath=.5+.5*Math.sin(time*z.breath*3.2+z.seed);
-  const tension=Math.max(voice,(z.jaw||0)*.58,z.moveName?.46:0);
-  const want=z.dead?.17:.012+.036*breath+.202*tension;
+  const profile=INJURY[r.mz.name], cycle=time*z.breath*(z.type==='runner'?5.8:3.15)+z.seed;
+  const breath=.5+.5*Math.sin(cycle+.32*Math.sin(cycle*.37));
+  const bite=z.state==='attack'?zEase(z.atkT,.06,.43)*(1-zEase(z.atkT,.58,.83)):0;
+  const flinch=Math.min(1,Math.abs(z.R.h)*2.4+z.flinch);
+  const near=1-zEase(Math.hypot(z.x-PLAYER.x,z.z-PLAYER.z),.75,4);
+  const tension=clamp(Math.max(voice,(z.jaw||0)*.86,bite,z.state==='roar'?1:0,flinch*.63),0,1);
+  const want=z.dead?.115:.013+(.033*breath+.007*Math.sin(cycle*2.1)+near*.023)*profile[6]+profile[7]*tension;
+  const dtEye=1-Math.exp(-dt*(z.type==='runner'?12:7));
+  r.gazeStep=dtEye;
+  const period=3.5+2.9*(.5+.5*Math.sin(z.seed*3.9)), t=(time+z.seed)%period;
+  const close=k=>Math.max(flinch*.68,1-zEase(Math.abs(t-.21-k),.034,.123));
+  r.leftLid=z.dead?.66:close(0);
+  r.rightLid=z.dead?.91:close(.052);
+  r.urge=tension;
   r.open=lerp(r.open??want,want,1-Math.exp(-dt*27));
-  const a=r.open*(r.mz.name==='screamer'?.5:r.mz.name==='spitter'?.46:1);
+  const a=r.open;
   // The imported jaw pivot sits below the chin. Rotate about the ear instead.
   const h=f[5]+.046-r.mz.jaw.y,d=f[6]-.081-r.mz.jaw.z;
   B.jaw.position.set(r.mz.jaw.x,r.mz.jaw.y+h*(1-Math.cos(a))+d*Math.sin(a),r.mz.jaw.z+d*(1-Math.cos(a))-h*Math.sin(a));
   B.jaw.quaternion.copy(qEuler(a,0,0));
   if(!z.dead){
     addRot(B.neck,-.042*tension,0,.025*tension*Math.sin(z.seed));
-    B.neck.scale.y*=1+.015*tension;
+    B.neck.scale.y*=1+.021*tension;
+    addRot(B.neck,-.015*breath,.018*Math.sin(z.seed*19)*flinch,-.012*Math.sin(cycle*.43));
+    addRot(B.jaw,0,.036*tension*Math.sin(z.seed),.021*breath*Math.sin(z.seed*5));
   }
 }
 // The camera target is projected into neck space after the head turn. Both
-// eyes track the residual angle. The lids, iris and reflection are shaded
-// directly on the deformed skin, so they cannot detach at profile angles.
+// eyes track the residual angle. Eyelid travel follows the animated neck
+// basis and remains in mesh space for colour and shadow passes.
 function focusEyes(z,r,eyes,dying,time){
   const M=r.B.neck.matrixWorld.elements,p=r.u.uPE.value;
   const vx=PLAYER.x-M[12], vy=PLAYER.y+PLAYER.eyeH-M[13], vz=PLAYER.z-M[14];
@@ -207,8 +223,16 @@ function focusEyes(z,r,eyes,dying,time){
   const track=dying||!z.los||z.headless?0:1;
   const local=k=>(M[k]*vx+M[k+1]*vy+M[k+2]*vz)/dist;
   const boss=z.type==='boss',alpha=r.mz.name==='alpha';
-  const active=dying?0:boss?.51:z.elite||alpha?.26:.071;
-  p[3].set(track*clamp(local(0)*.88,-.32,.32),track*clamp(local(4)*.65,-.14,.16),active);
+  const active=dying?0:boss?.22:z.elite||alpha?.12:.034;
+  const lag=r.gazeStep??1,twitch=Math.pow(Math.max(0,Math.sin(time*4.7+z.seed)),55);
+  r.gx=lerp(r.gx??0,track*clamp(local(0)*.88,-.32,.32),lag);
+  r.gy=lerp(r.gy??0,track*clamp(local(4)*.65,-.14,.16),lag);
+  r.u.uPS.value[9].set(dying?0:.066*twitch,.029*Math.sin(time*1.8+z.seed),r.urge||0);
+  for(let i=0;i<2;i++){
+    const blink=i?r.rightLid:r.leftLid;
+    p[8+i].set(M[4],M[5],M[6]).multiplyScalar(blink||0);
+  }
+  p[3].set(r.gx,r.gy,active);
   p[4].set(boss?1.08:alpha?1.12:z.type==='climber'?1.04:.97,
     Math.sin(z.seed*6.17)>.28?.84:.21,dying?0:1);
   p[5].set(...eyes);
