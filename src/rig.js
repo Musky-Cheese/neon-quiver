@@ -436,6 +436,11 @@ function poseZombieRig(z, dt, time) {
     blendRot(B.kneeL, w, P.knLa, 0, 0);
     blendRot(B.kneeR, w, P.knRa, 0, 0);
   }
+  if(z.snapAt!==undefined&&GAME.time-z.snapAt<.46&&!dying){
+    const t=GAME.time-z.snapAt;
+    const recoil=z.snapForce*Math.sin(t*26)*Math.exp(-t*8);
+    addRot(z.snapSide<0?B.shoulderL:B.shoulderR,.27*recoil,0,z.snapSide*.14*recoil);
+  }
   if(r.mz?.face&&!z.labClip)animateFace(z,r,time,dt);
   decayTransition(r, dt);
   // ---------- root transform ----------
@@ -573,6 +578,7 @@ function drawZombieRig(z, time) {
     const h1 = (z.seed * 13.71) % 1, h2 = (z.seed * 7.13 + 0.37) % 1, k = 0.88 + 0.2 * h1;
     for (let i = 0; i < ZPARTS; i++) { u.uPT.value[i].set(k * (0.96 + 0.08 * h2), k, k * (1.04 - 0.08 * h2)); u.uPS.value[i].set(ice, .37+.87*h2, z.crawl?1:h1); }
   }
+  if(r.mz)syncWounds(z,r);
   u.uHide.value[5] = z.headless ? 1 : 0; u.uHide.value[6] = z.headless || z.jawGone ? 1 : 0; u.uHide.value[8] = z.headless || z.helmetGone ? 1 : 0;
   u.uFlash.value = fl*Math.min(1,z.flash*12); u.uSeed.value = z.seed;
   r.mesh.visible = true;
@@ -598,8 +604,10 @@ function drawZombieRig(z, time) {
     const F = zFrame(z, sa.part);
     const a = M4.pt(F, sa.lp[0], sa.lp[1], sa.lp[2], [0, 0, 0]);
     const d = M4.dir(F, sa.ld[0], sa.ld[1], sa.ld[2], [0, 0, 0]); const L = Math.hypot(d[0], d[1], d[2]) || 1;
-    const len = 0.6; const bx = a[0] - d[0] / L * len, by = a[1] - d[1] / L * len, bz = a[2] - d[2] / L * len;
-    drawItem(MESH.box, M4.align(poolM(), a[0], a[1], a[2], bx, by, bz, 0.02, 0.02), [0.08, 0.08, 0.09]);
+    const age=time-(sa.since??time);
+    d[1]+=.078*Math.sin(58*age)*Math.exp(-13*age);
+    const len = 0.54; const bx = a[0] - d[0] / L * len, by = a[1] - d[1] / L * len, bz = a[2] - d[2] / L * len;
+    drawItem(MESH.cyl, M4.align(poolM(), a[0]+d[0]*.066, a[1]+d[1]*.066, a[2]+d[2]*.066, bx, by, bz, 0.013, 0.013), [0.08, 0.08, 0.09]);
     const A = ARROWS[sa.type]; drawItem(MESH.box, M4.align(poolM(), bx + d[0] / L * 0.04, by + d[1] / L * 0.04, bz + d[2] / L * 0.04, bx, by, bz, 0.035, 0.035), A.color, A.glow);
   }
 }

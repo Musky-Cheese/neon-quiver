@@ -266,6 +266,7 @@ function updateZombies(dt, time) {
       if (!z.dead) z.y = fy > z.y ? Math.min(fy, z.y + dt * 3) : Math.max(fy, z.y - dt * 5); }
     { const wet = z.y < 0.05 && waterAt(z.x, z.z) > 0; z.wade = wet && !z.dead ? 0.7 : 1;   // wading slows them; the rig sinks to the knees (bodies slip under)
       z.sink = lerp(z.sink || 0, wet ? (z.dead ? 0.5 : z.crawl ? 0.08 : 0.3) : 0, Math.min(1, dt * (z.dead ? 0.6 : 5))); }
+    traceBody(z,dt);
     if (z.chill>0 && !z.dead && z.b) {
       if (fxRand()<dt*5*fxBudget()) fxSmoke(z.b[0]+fxRange(-.25,.25),z.b[1],z.b[2]+fxRange(-.25,.25),
         fxRange(-.24,.24),-.51,fxRange(-.24,.24),.86,.15,.61,FX_COLD,.43);
@@ -1003,7 +1004,7 @@ function drawDebris() {
 }
 // convert world hit to local (for stuck arrows): stored in torso/head frame
 function zFrame(z, part) { // 'head' -> neck frame, else torso frame (world matrices, column-major)
-  if (ZRIG.ready && z.rig) return (part === 'head' ? z.rig.B.neck : z.rig.B.spine).matrixWorld.elements;
+  if (ZRIG.ready && z.rig) return (part === 'head' ? z.rig.B.neck : z.rig.B[part] || z.rig.B.spine).matrixWorld.elements;
   return part === 'head' ? _F.neck : _F.tor;
 }
 function localize(z, part, pw, dir) {

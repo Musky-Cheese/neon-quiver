@@ -1,6 +1,6 @@
 // Light state stays out of the simulation RNG. One neighbourhood at a
 // time loses mains power. A soft boundary keeps adjacent shops independent.
-const DREAD={on:false,next:13,start:-9,dust:0,vent:0,inside:0,
+const DREAD={on:false,next:13,start:-9,dust:0,vent:0,inside:uniform(0),
   beam:uniform(new THREE.Vector4()), outage:uniform(new THREE.Vector4())};
 function circuitNode(p) {
   const b=DREAD.outage;
@@ -45,7 +45,7 @@ function handLight(sp,cam) {
   s.position.set(cam[0]+.19*m[0]-.13*m[4],cam[1]+.19*m[1]-.13*m[5],cam[2]+.19*m[2]-.13*m[6]);
   s.target.position.set(cam[0]-m[8]*8,cam[1]-m[9]*8,cam[2]-m[10]*8);
   s.angle=.435;s.penumbra=.76;s.decay=1.04;s.distance=28;
-  s.color.setRGB(1,.913,.775);s.intensity=7.6;
+  s.color.setRGB(1,.913,.775);s.intensity=8.2;
   s.shadow.camera.near=.12;s.shadow.normalBias=.011;s.shadow.bias=-.00028;
   s.shadow.needsUpdate=true;
 }

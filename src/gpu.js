@@ -269,7 +269,7 @@ function nqSurface(material, builder) {
     part = attribute('part', 'float');
     const pi = int(part.add(0.5));
     C.assign(col); mx.assign(col.a); mat.assign(D.NQ_ZTEX ? 25 : 6);
-    tint.assign(zRef('uPT', 'vec3').element(pi)); skin.assign(zRef('uPS', 'vec3').element(pi)); iemit.assign(zRef('uPE', 'vec3').element(pi)); flash.assign(zRef('uFlash', 'float'));
+    tint.assign(zRef('uPT', 'vec3').element(pi)); skin.assign(zRef('uPS', 'vec3').element(pi)); if(!D.NQ_ZTEX)iemit.assign(zRef('uPE', 'vec3').element(pi)); flash.assign(zRef('uFlash', 'float'));
   } else {
     const nqm = attribute('nqm', 'vec2'); mx.assign(nqm.x); mat.assign(nqm.y);
     // car paint and tree tone only: the colour three carries per instance (InstancedMesh) or per batched object (BatchedMesh: the wrecks, the trees)
@@ -319,7 +319,7 @@ function nqSurface(material, builder) {
     const B = PRU.box, edge = smoothstep(0, 5, min(min(W.x.sub(B.x), B.z.sub(W.x)), min(W.z.sub(B.y), B.w.sub(W.z))));
     NQP.gi.assign(mix(mix(PRU.ambLo, PRU.ambHi, N0.y.mul(0.5).add(0.5)).mul(nqOcc), baked, edge.mul(PRU.on)));
   }
-  const wetK = NQN.uWet.mul(nqIn.oneMinus()).toVar(), wet1 = clampT(wetK, 0, 1);
+  const wetK = (zp?zRef('uDamp','float'):NQN.uWet.mul(nqIn.oneMinus())).toVar(), wet1 = clampT(wetK, 0, 1);
   const fcW = select(abs(N0.x).greaterThan(0.5), vec2(W.z, W.y), vec2(W.x, W.y)).toVar();
   const M = (a, b) => mat.greaterThan(a).and(mat.lessThan(b));
   const streak = float(0).toVar();   // rain streaks down walls: only facades, corrugated, glass, car paint and cast concrete pay for them
@@ -652,7 +652,10 @@ function nqSurface(material, builder) {
       // Object-space nap and damp patches follow the animated mesh.
       const nap = vn(q.xy.mul(7.5).add(q.z.mul(3.2)));
       const tissue=materialReference('dermis','texture').rgb;
-      const wound=clampT(tissue.b.mul(skin.y).add(bl.mul(.72)),0,1);
+      const cuts=zRef('uPE','vec3');
+      const cut=i=>length(W.sub(cuts.element(int(i))));
+      const torn=smoothstep(.031,.098,min(cut(0),min(cut(1),cut(2))).add(nap.mul(.023))).oneMinus();
+      const wound=clampT(tissue.b.mul(skin.y).add(bl.mul(.72)).add(torn),0,1);
       const face=smoothstep(1.39,1.55,L.y);
       const vein=smoothstep(.01,.055,abs(vn(q.xy.mul(1.84).add(q.z.mul(2.4))).sub(.51))).oneMinus()
         .mul(smoothstep(.32,.77,nap)).mul(face);
@@ -664,9 +667,10 @@ function nqSurface(material, builder) {
       base.mulAssign(mix(vec3(.65,.78,.84),vec3(1.24,1.06,.84),skin.z).mul(face.oneMinus()).add(face));
       nqOcc.assign(tissue.r);
       const soaked = smoothstep(0.3, 0.8, vn(q.yz.add(q.x)));
-      bumpH.assign(nap.mul(.0012).sub(wound.mul(.0035)).add(vein.mul(.0009)).add(tissue.g.mul(.0016)));
+      const beads=smoothstep(.72,.93,vn(vec2(q.x.mul(14).add(q.z.mul(9)),q.y.mul(4).add(T.mul(2))))).mul(wet1);
+      bumpH.assign(beads.mul(.0016).add(nap.mul(.0012)).sub(wound.mul(.0035)).add(vein.mul(.0009)).add(tissue.g.mul(.0016)));
       rough.assign(mix(tissue.g.sub(soaked.mul(wet1).mul(.09)), .24, wound)); metal.assign(0); rimK.assign(mix(0.6, 1.35, bl));
-      rough.assign(mix(rough, rough.mul(0.7), wet1)); base.mulAssign(wet1.mul(-0.15).add(1));
+      rough.assign(mix(rough, rough.mul(0.72), wet1).sub(beads.mul(.09))); base.mulAssign(wet1.mul(-0.15).add(1));
       // Warm diffuse wrap at grazing angles approximates transmission through thin tissue.
       const wrap=abs(dot(N0,normalize(cameraPosition.sub(W)))).oneMinus();
       emis.assign(vec3(.048,.013,.008).mul(wrap).mul(face).mul(tissue.r).mul(skin.x.oneMinus()));
@@ -976,6 +980,14 @@ function nqSurface(material, builder) {
   if (city) {
     // Preserve the colour of concrete, cloth and metal under the bounced light.
     const spill = vec3(.98,.41,.135).mul(lit.b).add(vec3(.14,.66,1).mul(lit.a));
+    if(!inst&&!material.map)If(wetRefl.greaterThan(.08).and(N0.y.greaterThan(.85)),()=>{
+      for(const ring of stepRings){
+        const t=T.sub(ring.z),r=length(W.xz.sub(ring.xy));
+        const edge=smoothstep(0,.065,abs(r.sub(t.mul(.81)))).oneMinus();
+        const k=edge.mul(smoothstep(.05,.73,t).oneMinus()).mul(smoothstep(.05,.13,abs(W.y.sub(ring.w))).oneMinus());
+        bumpH.addAssign(k.mul(.012));wetRefl.mulAssign(k.mul(-.41).add(1));
+      }
+    });
     const mains=circuitNode(W);
     emis.mulAssign(mix(mains,1,.19).mul(nqIn.mul(-.24).add(1)));
     nqOcc.mulAssign(nqIn.mul(-.19).add(1));
@@ -1028,6 +1040,8 @@ function nqFog(material, out) {
     // Integrated optical depth of a drifting inversion. Fade into the first
     // opaque surface so a beam never overlays a target with a solid cone.
     const depth=exp(d.mul(-.117)).oneMinus();
+    c.mulAssign(mix(vec3(1),vec3(.51,.57,.64),DREAD.inside.mul(beam.mul(.84).oneMinus())));
+    c.mulAssign(beam.mul(.18).add(1));
     const bank=sin(W.z.mul(.51).add(NQN.uTime.mul(.22))).mul(.21).add(.72);
     const layer=smoothstep(.1,2.36,W.y).oneMinus().mul(bank).mul(mist.y).mul(low)
       .mul(smoothstep(3,25,d)).mul(NQN.uRain.mul(.057).add(.114));
@@ -1069,7 +1083,7 @@ function nqFog(material, out) {
 function gpuCutout(m, at) { m.nqAlphaTest = at; m.maskShadowNode = texture(m.map).a.greaterThan(at); }
 function nqMaterial(kind) {   // kind: 'static' | 'inst' | 'vm' | 'zombie'
   const m = new NQMaterial(kind); m.vertexColors = true;
-  m.userData.u = kind === 'zombie' ? { uPT: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uPS: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uPE: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uHide: { value: new Array(ZPARTS).fill(0) }, uFlash: { value: 0 }, uSeed: { value: 0 }, uFrost: { value: 0 } } : {};
+  m.userData.u = kind === 'zombie' ? { uPT: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uPS: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uPE: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uHide: { value: new Array(ZPARTS).fill(0) }, uFlash: { value: 0 }, uSeed: { value: 0 }, uDamp: { value: 0 }, uFrost: { value: 0 } } : {};
   return m;
 }
 const MAT = { static: nqMaterial('static'), inst: nqMaterial('inst'), vm: nqMaterial('vm') };

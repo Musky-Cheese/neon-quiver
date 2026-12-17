@@ -110,6 +110,7 @@ function localRadiance(W,ray,rough,fallback) {
 
 // Contact at the feet persists between shadow refreshes. Pool one alpha
 // quad per nearby grounded actor, reusing the world decal pass state.
+const shadeSize=new THREE.Vector3();
 let footShade;
 function buildFootShade() {
   const g=new THREE.PlaneGeometry(1,1),mat=basicGPU({transparent:true,depthWrite:false});
@@ -130,9 +131,19 @@ function updateFootShade() {
   for(const z of ZOMBIES){
     if(n===128)break;
     const floor=z.floor||0,d2=(PLAYER.x-z.x)**2+(PLAYER.z-z.z)**2;
-    if(z.dead||z.sink>.05||Math.abs(z.y-floor)>.14||d2>38**2)continue;
+    if(z.sink>.05||Math.abs(z.y-floor)>.14||d2>38**2)continue;
     const r=z.scale*(1-Math.max(0,Math.sqrt(d2)-31)/7);
     const lift=floor<.01?.046:.013;
+    if(z.dead&&z.dieT>.72){
+      shadePose.makeRotationY(z.yaw).scale(shadeSize.set(r*1.21,1,r*1.98)).setPosition(z.b[0],floor+lift,z.b[2]);
+      m.setMatrixAt(n++,shadePose);continue;
+    }
+    if(!z.dead&&d2<100&&n<125&&z.rig&&!z.crawl){
+      for(const f of [z.ftL,z.ftR])if(f[1]<floor+.19){
+        shadePose.makeScale(r*.37,1,r*.5).setPosition(f[0],floor+lift+.001,f[2]);
+        m.setMatrixAt(n++,shadePose);
+      }
+    }
     shadePose.makeScale(r*1.33,1,r*(z.crawl?1.62:.98)).setPosition(z.x,floor+lift,z.z);
     m.setMatrixAt(n++,shadePose);
   }

@@ -363,12 +363,14 @@ const DECALS = [];
 const DECAL_LIFE = 110;   // blood pools linger a lot longer before they fade (was 45s)
 const DECAL_CAP = 150;    // and more of them can be on the ground at once (was 90)
 function addDecal(x, z, r) {
-  if (Math.abs(x) > 60 || Math.abs(z) > 60) return;
+  if (Math.abs(x-PLAYER.x)>75 || Math.abs(z-PLAYER.z)>75) return;
   const rr = clamp(r, 0.08, 1.4), rot = Math.random() * TAU;
-  DECALS.push({ x, z, r: rr, rot, t: 0, v: Math.floor(Math.random() * 4), m: M4.trs(new Float32Array(16), x, 0.035, z, -Math.PI / 2, rot, 0, rr * 2, rr * 2, 1) });   // placed once, drawn from this matrix
+  DECALS.push({ x, z, cover:shelteredAt(x,0,z), wash:0, r: rr, rot, t: 0, v: Math.floor(Math.random() * 4), m: M4.trs(new Float32Array(16), x, 0.035, z, -Math.PI / 2, rot, 0, rr * 2, rr * 2, 1) });   // placed once, drawn from this matrix
   if (DECALS.length > DECAL_CAP) DECALS.shift();
 }
-function updateDecals(dt) { for (let i = DECALS.length - 1; i >= 0; i--) { const d = DECALS[i]; d.t += dt; if (d.t > DECAL_LIFE) DECALS.splice(i, 1); } }
+function updateDecals(dt) { for (let i = DECALS.length - 1; i >= 0; i--) { const d = DECALS[i]; d.t += dt;
+    if(!d.cover)d.wash+=dt*wxRainK()*.047;
+    if (d.t > DECAL_LIFE||d.wash>=1) DECALS.splice(i, 1); } }
 const DECAL_TEX = [];
 function makeDecalTextures() {
   for (let v = 0; v < 4; v++) {
@@ -380,6 +382,13 @@ function makeDecalTextures() {
     for (let i = 0; i < 5; i++) { const a = R() * TAU; x.strokeStyle = 'rgba(38,2,2,0.8)'; x.lineWidth = 2 + R() * 3; x.beginPath(); x.moveTo(64, 64); x.lineTo(64 + Math.cos(a) * (40 + R() * 20), 64 + Math.sin(a) * (40 + R() * 20)); x.stroke(); }
     DECAL_TEX.push(canvasTex(cv));
   }
+  const sole=document.createElement('canvas'); sole.width=64;sole.height=128;
+  const c=sole.getContext('2d');c.fillStyle='rgba(64,4,7,.81)';
+  for(const [y,w,h] of [[41,24,36],[96,18,22]]){
+    c.beginPath();c.ellipse(32,y,w,h,.045,0,TAU);c.fill();
+  }
+  for(let i=0;i<11;i++)c.clearRect(6,9+10*i,52,2.8);
+  DECAL_TEX.push(canvasTex(sole));
 }
 
 /* ---------------- debris: jaws, helmets knocked off by headshots ---------------- */

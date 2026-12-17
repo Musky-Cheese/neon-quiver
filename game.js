@@ -907,7 +907,7 @@ function nqSurface(material, builder) {
     part = attribute('part', 'float');
     const pi = int(part.add(0.5));
     C.assign(col); mx.assign(col.a); mat.assign(D.NQ_ZTEX ? 25 : 6);
-    tint.assign(zRef('uPT', 'vec3').element(pi)); skin.assign(zRef('uPS', 'vec3').element(pi)); iemit.assign(zRef('uPE', 'vec3').element(pi)); flash.assign(zRef('uFlash', 'float'));
+    tint.assign(zRef('uPT', 'vec3').element(pi)); skin.assign(zRef('uPS', 'vec3').element(pi)); if(!D.NQ_ZTEX)iemit.assign(zRef('uPE', 'vec3').element(pi)); flash.assign(zRef('uFlash', 'float'));
   } else {
     const nqm = attribute('nqm', 'vec2'); mx.assign(nqm.x); mat.assign(nqm.y);
     // car paint and tree tone only: the colour three carries per instance (InstancedMesh) or per batched object (BatchedMesh: the wrecks, the trees)
@@ -957,7 +957,7 @@ function nqSurface(material, builder) {
     const B = PRU.box, edge = smoothstep(0, 5, min(min(W.x.sub(B.x), B.z.sub(W.x)), min(W.z.sub(B.y), B.w.sub(W.z))));
     NQP.gi.assign(mix(mix(PRU.ambLo, PRU.ambHi, N0.y.mul(0.5).add(0.5)).mul(nqOcc), baked, edge.mul(PRU.on)));
   }
-  const wetK = NQN.uWet.mul(nqIn.oneMinus()).toVar(), wet1 = clampT(wetK, 0, 1);
+  const wetK = (zp?zRef('uDamp','float'):NQN.uWet.mul(nqIn.oneMinus())).toVar(), wet1 = clampT(wetK, 0, 1);
   const fcW = select(abs(N0.x).greaterThan(0.5), vec2(W.z, W.y), vec2(W.x, W.y)).toVar();
   const M = (a, b) => mat.greaterThan(a).and(mat.lessThan(b));
   const streak = float(0).toVar();   // rain streaks down walls: only facades, corrugated, glass, car paint and cast concrete pay for them
@@ -1290,7 +1290,10 @@ function nqSurface(material, builder) {
       // Object-space nap and damp patches follow the animated mesh.
       const nap = vn(q.xy.mul(7.5).add(q.z.mul(3.2)));
       const tissue=materialReference('dermis','texture').rgb;
-      const wound=clampT(tissue.b.mul(skin.y).add(bl.mul(.72)),0,1);
+      const cuts=zRef('uPE','vec3');
+      const cut=i=>length(W.sub(cuts.element(int(i))));
+      const torn=smoothstep(.031,.098,min(cut(0),min(cut(1),cut(2))).add(nap.mul(.023))).oneMinus();
+      const wound=clampT(tissue.b.mul(skin.y).add(bl.mul(.72)).add(torn),0,1);
       const face=smoothstep(1.39,1.55,L.y);
       const vein=smoothstep(.01,.055,abs(vn(q.xy.mul(1.84).add(q.z.mul(2.4))).sub(.51))).oneMinus()
         .mul(smoothstep(.32,.77,nap)).mul(face);
@@ -1302,9 +1305,10 @@ function nqSurface(material, builder) {
       base.mulAssign(mix(vec3(.65,.78,.84),vec3(1.24,1.06,.84),skin.z).mul(face.oneMinus()).add(face));
       nqOcc.assign(tissue.r);
       const soaked = smoothstep(0.3, 0.8, vn(q.yz.add(q.x)));
-      bumpH.assign(nap.mul(.0012).sub(wound.mul(.0035)).add(vein.mul(.0009)).add(tissue.g.mul(.0016)));
+      const beads=smoothstep(.72,.93,vn(vec2(q.x.mul(14).add(q.z.mul(9)),q.y.mul(4).add(T.mul(2))))).mul(wet1);
+      bumpH.assign(beads.mul(.0016).add(nap.mul(.0012)).sub(wound.mul(.0035)).add(vein.mul(.0009)).add(tissue.g.mul(.0016)));
       rough.assign(mix(tissue.g.sub(soaked.mul(wet1).mul(.09)), .24, wound)); metal.assign(0); rimK.assign(mix(0.6, 1.35, bl));
-      rough.assign(mix(rough, rough.mul(0.7), wet1)); base.mulAssign(wet1.mul(-0.15).add(1));
+      rough.assign(mix(rough, rough.mul(0.72), wet1).sub(beads.mul(.09))); base.mulAssign(wet1.mul(-0.15).add(1));
       // Warm diffuse wrap at grazing angles approximates transmission through thin tissue.
       const wrap=abs(dot(N0,normalize(cameraPosition.sub(W)))).oneMinus();
       emis.assign(vec3(.048,.013,.008).mul(wrap).mul(face).mul(tissue.r).mul(skin.x.oneMinus()));
@@ -1614,6 +1618,14 @@ function nqSurface(material, builder) {
   if (city) {
     // Preserve the colour of concrete, cloth and metal under the bounced light.
     const spill = vec3(.98,.41,.135).mul(lit.b).add(vec3(.14,.66,1).mul(lit.a));
+    if(!inst&&!material.map)If(wetRefl.greaterThan(.08).and(N0.y.greaterThan(.85)),()=>{
+      for(const ring of stepRings){
+        const t=T.sub(ring.z),r=length(W.xz.sub(ring.xy));
+        const edge=smoothstep(0,.065,abs(r.sub(t.mul(.81)))).oneMinus();
+        const k=edge.mul(smoothstep(.05,.73,t).oneMinus()).mul(smoothstep(.05,.13,abs(W.y.sub(ring.w))).oneMinus());
+        bumpH.addAssign(k.mul(.012));wetRefl.mulAssign(k.mul(-.41).add(1));
+      }
+    });
     const mains=circuitNode(W);
     emis.mulAssign(mix(mains,1,.19).mul(nqIn.mul(-.24).add(1)));
     nqOcc.mulAssign(nqIn.mul(-.19).add(1));
@@ -1666,6 +1678,8 @@ function nqFog(material, out) {
     // Integrated optical depth of a drifting inversion. Fade into the first
     // opaque surface so a beam never overlays a target with a solid cone.
     const depth=exp(d.mul(-.117)).oneMinus();
+    c.mulAssign(mix(vec3(1),vec3(.51,.57,.64),DREAD.inside.mul(beam.mul(.84).oneMinus())));
+    c.mulAssign(beam.mul(.18).add(1));
     const bank=sin(W.z.mul(.51).add(NQN.uTime.mul(.22))).mul(.21).add(.72);
     const layer=smoothstep(.1,2.36,W.y).oneMinus().mul(bank).mul(mist.y).mul(low)
       .mul(smoothstep(3,25,d)).mul(NQN.uRain.mul(.057).add(.114));
@@ -1707,7 +1721,7 @@ function nqFog(material, out) {
 function gpuCutout(m, at) { m.nqAlphaTest = at; m.maskShadowNode = texture(m.map).a.greaterThan(at); }
 function nqMaterial(kind) {   // kind: 'static' | 'inst' | 'vm' | 'zombie'
   const m = new NQMaterial(kind); m.vertexColors = true;
-  m.userData.u = kind === 'zombie' ? { uPT: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uPS: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uPE: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uHide: { value: new Array(ZPARTS).fill(0) }, uFlash: { value: 0 }, uSeed: { value: 0 }, uFrost: { value: 0 } } : {};
+  m.userData.u = kind === 'zombie' ? { uPT: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uPS: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uPE: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uHide: { value: new Array(ZPARTS).fill(0) }, uFlash: { value: 0 }, uSeed: { value: 0 }, uDamp: { value: 0 }, uFrost: { value: 0 } } : {};
   return m;
 }
 const MAT = { static: nqMaterial('static'), inst: nqMaterial('inst'), vm: nqMaterial('vm') };
@@ -2413,7 +2427,7 @@ function gpuProfPoll() {
 
 // Light state stays out of the simulation RNG. One neighbourhood at a
 // time loses mains power. A soft boundary keeps adjacent shops independent.
-const DREAD={on:false,next:13,start:-9,dust:0,vent:0,inside:0,
+const DREAD={on:false,next:13,start:-9,dust:0,vent:0,inside:uniform(0),
   beam:uniform(new THREE.Vector4()), outage:uniform(new THREE.Vector4())};
 function circuitNode(p) {
   const b=DREAD.outage;
@@ -2458,7 +2472,7 @@ function handLight(sp,cam) {
   s.position.set(cam[0]+.19*m[0]-.13*m[4],cam[1]+.19*m[1]-.13*m[5],cam[2]+.19*m[2]-.13*m[6]);
   s.target.position.set(cam[0]-m[8]*8,cam[1]-m[9]*8,cam[2]-m[10]*8);
   s.angle=.435;s.penumbra=.76;s.decay=1.04;s.distance=28;
-  s.color.setRGB(1,.913,.775);s.intensity=7.6;
+  s.color.setRGB(1,.913,.775);s.intensity=8.2;
   s.shadow.camera.near=.12;s.shadow.normalBias=.011;s.shadow.bias=-.00028;
   s.shadow.needsUpdate=true;
 }
@@ -2575,6 +2589,7 @@ function localRadiance(W,ray,rough,fallback) {
 
 // Contact at the feet persists between shadow refreshes. Pool one alpha
 // quad per nearby grounded actor, reusing the world decal pass state.
+const shadeSize=new THREE.Vector3();
 let footShade;
 function buildFootShade() {
   const g=new THREE.PlaneGeometry(1,1),mat=basicGPU({transparent:true,depthWrite:false});
@@ -2595,9 +2610,19 @@ function updateFootShade() {
   for(const z of ZOMBIES){
     if(n===128)break;
     const floor=z.floor||0,d2=(PLAYER.x-z.x)**2+(PLAYER.z-z.z)**2;
-    if(z.dead||z.sink>.05||Math.abs(z.y-floor)>.14||d2>38**2)continue;
+    if(z.sink>.05||Math.abs(z.y-floor)>.14||d2>38**2)continue;
     const r=z.scale*(1-Math.max(0,Math.sqrt(d2)-31)/7);
     const lift=floor<.01?.046:.013;
+    if(z.dead&&z.dieT>.72){
+      shadePose.makeRotationY(z.yaw).scale(shadeSize.set(r*1.21,1,r*1.98)).setPosition(z.b[0],floor+lift,z.b[2]);
+      m.setMatrixAt(n++,shadePose);continue;
+    }
+    if(!z.dead&&d2<100&&n<125&&z.rig&&!z.crawl){
+      for(const f of [z.ftL,z.ftR])if(f[1]<floor+.19){
+        shadePose.makeScale(r*.37,1,r*.5).setPosition(f[0],floor+lift+.001,f[2]);
+        m.setMatrixAt(n++,shadePose);
+      }
+    }
     shadePose.makeScale(r*1.33,1,r*(z.crawl?1.62:.98)).setPosition(z.x,floor+lift,z.z);
     m.setMatrixAt(n++,shadePose);
   }
@@ -4218,6 +4243,14 @@ function dressStreet(g,{fx,fz,face,span,industrial,tenement,height}) {
   const u=side*(span*.5-.81),top=industrial?6.46:tenement?3.03:6.84;
   if(height<top+1.7||span<5)return;
   const p=(points,r,c)=>g.tube(points.map(a=>world(...a)),points.map(()=>r),c,0,4,6);
+  // Weather boards cover only the outer fixed pane, leaving the shop threshold clear.
+  if(!industrial&&Math.sin(fx*19+fz*13)>.24){
+    const mBoard=M4.create();
+    for(let j=0;j<4;j++){
+      const a=world(u-side*2.12,.47+j*.48,.227),b=world(u-side*.46,.84+j*.37,.227);
+      g.box(M4.align(mBoard,...a,...b,.118,.048),[.23,.129,.064],0,13);
+    }
+  }
   // Neck of the downspout, offset at the cornice, with rusted wall clips.
   box(0,top,.298,span,.11,.252,iron);
   box(0,top+.056,.432,span,.023,.041,zinc);
@@ -7660,6 +7693,7 @@ function infectedCall(z, kind, priority) {
   }
 }
 function infectedStep(z, side, anchor) {
+  if(!z.dead&&!z.down&&z.mv>.24)wetStep(anchor.x,anchor.y,anchor.z,z.yaw,z);
   if (!AUD.ctx || z.down || z.moveName || z.vault || z.mv < .22 || !z.hunt ||
       (z.x - PLAYER.x) ** 2 + (z.z - PLAYER.z) ** 2 > 144) return;
   const h = z.hunt, t = AUD.now();
@@ -8142,12 +8176,14 @@ const DECALS = [];
 const DECAL_LIFE = 110;   // blood pools linger a lot longer before they fade (was 45s)
 const DECAL_CAP = 150;    // and more of them can be on the ground at once (was 90)
 function addDecal(x, z, r) {
-  if (Math.abs(x) > 60 || Math.abs(z) > 60) return;
+  if (Math.abs(x-PLAYER.x)>75 || Math.abs(z-PLAYER.z)>75) return;
   const rr = clamp(r, 0.08, 1.4), rot = Math.random() * TAU;
-  DECALS.push({ x, z, r: rr, rot, t: 0, v: Math.floor(Math.random() * 4), m: M4.trs(new Float32Array(16), x, 0.035, z, -Math.PI / 2, rot, 0, rr * 2, rr * 2, 1) });   // placed once, drawn from this matrix
+  DECALS.push({ x, z, cover:shelteredAt(x,0,z), wash:0, r: rr, rot, t: 0, v: Math.floor(Math.random() * 4), m: M4.trs(new Float32Array(16), x, 0.035, z, -Math.PI / 2, rot, 0, rr * 2, rr * 2, 1) });   // placed once, drawn from this matrix
   if (DECALS.length > DECAL_CAP) DECALS.shift();
 }
-function updateDecals(dt) { for (let i = DECALS.length - 1; i >= 0; i--) { const d = DECALS[i]; d.t += dt; if (d.t > DECAL_LIFE) DECALS.splice(i, 1); } }
+function updateDecals(dt) { for (let i = DECALS.length - 1; i >= 0; i--) { const d = DECALS[i]; d.t += dt;
+    if(!d.cover)d.wash+=dt*wxRainK()*.047;
+    if (d.t > DECAL_LIFE||d.wash>=1) DECALS.splice(i, 1); } }
 const DECAL_TEX = [];
 function makeDecalTextures() {
   for (let v = 0; v < 4; v++) {
@@ -8159,6 +8195,13 @@ function makeDecalTextures() {
     for (let i = 0; i < 5; i++) { const a = R() * TAU; x.strokeStyle = 'rgba(38,2,2,0.8)'; x.lineWidth = 2 + R() * 3; x.beginPath(); x.moveTo(64, 64); x.lineTo(64 + Math.cos(a) * (40 + R() * 20), 64 + Math.sin(a) * (40 + R() * 20)); x.stroke(); }
     DECAL_TEX.push(canvasTex(cv));
   }
+  const sole=document.createElement('canvas'); sole.width=64;sole.height=128;
+  const c=sole.getContext('2d');c.fillStyle='rgba(64,4,7,.81)';
+  for(const [y,w,h] of [[41,24,36],[96,18,22]]){
+    c.beginPath();c.ellipse(32,y,w,h,.045,0,TAU);c.fill();
+  }
+  for(let i=0;i<11;i++)c.clearRect(6,9+10*i,52,2.8);
+  DECAL_TEX.push(canvasTex(sole));
 }
 
 /* ---------------- debris: jaws, helmets knocked off by headshots ---------------- */
@@ -8175,6 +8218,118 @@ function updateDebris(dt) {
     if (d.t < 1 && Math.random() < dt * 25) { const p = emit(d.p[0], d.p[1], d.p[2], 0, 0, 0, 0.8, [0.3, 0.02, 0.02], -0.035, 9.8, 0.5); p.blood = true; }
     if (d.t > 20) DEBRIS.splice(i, 1);
   }
+}
+
+// Marks use the existing instanced decal batches. Keep a separate random
+// sequence so a wet footstep never changes a spawn or arrow roll.
+function shelteredAt(x,y,z) {
+  for(const q of WORLD.indoor)if(x>q.x0&&x<q.x1&&z>q.z0&&z<q.z1&&y<q.y1)return true;
+  return false;
+}
+function mark(x,y,z,w,h,rot,wall=false,kind=0){
+  if(!Number.isFinite(x+y+z)||Math.abs(x-PLAYER.x)>85||Math.abs(z-PLAYER.z)>85)return;
+  const m=M4.trs(new Float32Array(16),x,y,z,wall?0:-Math.PI/2,rot,0,w,h,1);
+  const d={x,z,m,t:0,v:kind,cover:shelteredAt(x,y,z),wash:0};
+  if(DECALS.length>=DECAL_CAP)DECALS.shift();
+  DECALS.push(d);
+  return d;
+}
+function floorStain(x,y,z,r) {
+  return mark(x,groundAt(x,z,y,.012)+.034,z,r*2,r*2,fxRange(0,TAU),false,Math.floor(fxRand()*4));
+}
+function sprayWall(hit,dir,size){
+  const [x,y,z]=hit;
+  const t=rayWorld(x,y,z,...dir,3.8);
+  if(t===null||t<.025)return;
+  const px=x+t*dir[0],py=y+t*dir[1],pz=z+t*dir[2];
+  const [boxes]=worldCandidates(px-.04,px+.04,pz-.04,pz+.04);
+  for(const a of boxes){
+    if(py<a.y0+.04||py>a.y1-.04||px<a.x0-.01||px>a.x1+.01||pz<a.z0-.01||pz>a.z1+.01)continue;
+    const nx=Math.abs(px-a.x0)<.002?-1:Math.abs(px-a.x1)<.002?1:0;
+    const nz=Math.abs(pz-a.z0)<.002?-1:Math.abs(pz-a.z1)<.002?1:0;
+    if(!nx&&!nz)continue;
+    const width=nx?Math.min(pz-a.z0,a.z1-pz):Math.min(px-a.x0,a.x1-px);
+    const radius=Math.min(size,width,py-a.y0,a.y1-py);
+    if(radius>.05)mark(px+nx*.016,py,pz+nz*.016,radius*1.65,radius*2,Math.atan2(nx,nz),true,2);
+    return;
+  }
+}
+function arrowContact(z,part,hit,dir,a,speed){
+  const side=(hit[0]-z.x)*Math.cos(z.yaw)-(hit[2]-z.z)*Math.sin(z.yaw);
+  const k=clamp(speed/104,.35,1.5)*(z.type==='boss'?.18:z.type==='brute'?.5:1);
+  const height=clamp((hit[1]-z.y)/z.scale,.1,1.95);
+  z.R.rv+=clamp((dir[0]*Math.cos(z.yaw)-dir[2]*Math.sin(z.yaw))*(height-.84)*4.6,-4,4)*k;
+  z.R.yv+=clamp(side*dir[2]*6,-2,2)*k;
+  if(part==='head')z.R.hv-=k*dir[1]*3;
+  z.snapAt=GAME.time;z.snapForce=k;z.snapSide=Math.sign(side)||1;
+  z.bleedUntil=GAME.time+6;
+  sprayWall(hit,dir,.23+.31*k);
+  let bone=part==='head'?'head':'body';
+  if(part==='legs'&&z.rig){
+    let best=Infinity;
+    for(const s of LEG_SIDES){
+      for(const [key,p,q] of [['hip',z['hip'+s],z['kn'+s]],['knee',z['kn'+s],z['ft'+s]]]){
+        const d=segPointDist2(p,q,hit);
+        if(d<best){bone=key+s;best=d}
+      }
+    }
+  }
+  // The collision test reports the point nearest the axis of a capsule.
+  // Project back to the entry side, then retain the hit in bone space.
+  const depth=(part==='head'?.096:part==='legs'?.054:part==='core'?0:.123)*z.scale;
+  const loc=localize(z,bone,hit.map((v,i)=>v-dir[i]*depth),dir);
+  if(!loc)return;
+  const wound={part:bone,lp:loc.lp,ld:loc.ld,type:a.type,since:GAME.time};
+  const cuts=z.cuts||(z.cuts=[]);
+  if(cuts.length===3)cuts.shift();
+  cuts.push(wound);
+  if(a.type!==3&&a.type!==2&&a.type!==AT.SCATTER&&a.type!==AT.FROST&&z.stuck.length<8)z.stuck.push(wound);
+}
+const woundPos=[0,0,0];
+function syncWounds(z,r) {
+  // The textured branch has no per-part emission. Reuse its first three
+  // vectors for entry positions instead of binding another skeleton block.
+  for(let i=0;i<3;i++){
+    const w=z.cuts?.[i],out=r.u.uPE.value[i];
+    if(!w||(z.headless&&w.part==='head')){out.set(0,-200,0);continue}
+    M4.pt(zFrame(z,w.part),...w.lp,woundPos);
+    out.set(...woundPos);
+  }
+  r.u.uDamp.value=z.damp??WX.wet;
+}
+const stepRings=Array.from({length:3},()=>uniform(new THREE.Vector4(0,0,-10,0)));
+let stepIndex=0;
+function wetStep(x,y,z,yaw,body=null){
+  if((x-PLAYER.x)**2+(z-PLAYER.z)**2>225)return;
+  const inside=shelteredAt(x,y,z);
+  if(body&&body.bleedUntil>GAME.time&&fxRand()<.62){
+    if(body.crawl||body.lame)mark(x,y+.034,z,.114,.52,yaw,false,1);
+    else mark(x,y+.034,z,.148,.29,yaw,false,4);
+  }
+  if(inside||(!waterAt(x,z)&&(WX.wet<.61||THEME.rain<.2)))return;
+  if(!body||fxRand()<.21){
+    stepRings[stepIndex++%3].value.set(x,z,GAME.time,y);
+  }
+  for(let i=0;i<6*fxBudget();i++)emit(x,y+.04,z,fxRange(-.81,.81),fxRange(.37,1.5),fxRange(-.81,.81),
+    .21,[.33,.48,.6],.033,10,1,.02,.7);
+}
+function traceBody(z,dt){
+  if((z.x-PLAYER.x)**2+(z.z-PLAYER.z)**2>900)return;
+  if((z.coverTick=(z.coverTick||0)-dt)<=0){
+    z.coverTick=.38;z.covered=shelteredAt(z.x,z.y+.5,z.z);
+  }
+  z.damp=lerp(z.damp??WX.wet,z.covered?.06:WX.wet,dt*(z.covered?.12:1.3));
+  if(z.dead){
+    if(z.dieT>.85&&!z.pooled&&z.y<z.floor+.18&&!z.wallPin){
+      z.pooled=true;
+      const [x,,p]=z.b;
+      const d=floorStain(x,z.y,p,.67*z.scale);
+      if(d)d.grow=true;
+    }
+    if(z.dv&&z.dieT>.22&&z.dieT<1.1&&Math.hypot(z.dv[0],z.dv[2])>.96&&fxRand()<dt*8)
+      mark(z.x,z.floor+.036,z.z,.25,.61,Math.atan2(z.dv[0],z.dv[2]));
+  }else if(z.bleedUntil>GAME.time&&fxRand()<dt*3.3)
+    floorStain(z.x+fxRange(-.14,.14),z.y,z.z,fxRange(.065,.154));
 }
 
 /* ============================================================
@@ -8854,6 +9009,97 @@ function drawCityDynamic(time) {
   drawItem(MESH.holoCore, M4.trs(poolM(), 0, 4.8 + Math.sin(time) * 0.2, 0, time, time * 0.7, 0, 0.9, 0.9, 0.9), [0.035, 0.21, 0.3], [0.52 + pulse * 0.26, 2.1 + pulse * 0.62, 2.8 + pulse * 0.78]);
 }
 
+// Fixed scenery is folded into the prop chunks. None of these details
+// registers a solid, objective, spawn or interactive pickup.
+const rescueBars=[];
+function evacuation(g,B,board){
+  const rand=mulberry(80627),m=M4.create(),metal=[.08,.093,.103],chalk=[.64,.65,.56],
+    red=[.43,.019,.013],gold=[.94,.44,.065],blood=[.072,.004,.009];
+  const box=(x,y,z,w,h,d,c,a=0)=>g.box(M4.trs(m,x,y,z,0,a,0,w,h,d),c,0,4);
+  const shards=(x,z,r)=>{
+    for(let j=0;j<14;j++){
+      const a=rand()*TAU,t=r*rand(),size=.03+rand()*.117;
+      const px=x+Math.cos(a)*t,pz=z+Math.sin(a)*t;
+      g.box(M4.trs(m,px,.039,pz,rand()*.19,a,0,size,.009,size*.38),
+        j%3?[.18,.36,.39]:[.42,.53,.56],.05,8);
+    }
+  };
+  function kit(x,z,medical){
+    const c=medical?red:rand()>.5?gold:[.071,.12,.119];
+    g.rbox(M4.trs(m,x,.152,z,0,0,0,1,1,1),.59,.242,.367,.047,c,0,4,2);
+    for(const side of [-1,1]){
+      box(x+side*.21,.158,z,.041,.256,.383,metal);
+      box(x+side*.061,.16,z+.206,.018,.024,.066,chalk);
+    }
+    box(x,.16,z+.24,.146,.025,.021,metal);
+    if(medical){
+      box(x,.283,z,.069,.012,.21,chalk);box(x,.284,z,.22,.012,.063,chalk);
+      for(let i=0;i<7;i++){
+        const px=x+.48+rand()*.68,pz=z-.31+rand()*.68;
+        g.cyl(M4.trs(m,px,.061,pz,0,rand()*3,1.57,.052,.134,.052),chalk,0,4,7);
+        box(px,.053,pz-.075,.047,.037,.04,i%2?red:metal);
+      }
+    }
+    for(let i=0;i<9;i++){
+      const d=.064+rand()*.17;
+      g.cyl(M4.trs(m,x-i*.089,.038,z+rand()*.164,0,i*.62,0,d,.005,d*.46),blood,0,0,9);
+    }
+  }
+  rescueBars.length=0;
+  for(const [i,s] of WORLD.carSpots.entries()){
+    const {x,z,ry}=s,ap=Math.cos(ry),bp=Math.sin(ry);
+    const at=(u,v)=>[x+ap*u+bp*v,z-bp*u+ap*v];
+    shards(...at(1.16,-.42),.94);
+    if(isCheckpoint(s))continue;
+    if(s.kind==='van'&&i%2){
+      s.paint=[.49,.52,.48];
+      const local=(u,y,v,w,h,d,c)=>{const [a,b]=at(u,v);box(a,y,b,w,h,d,c,ry)};
+      for(const side of [-1,1]){
+        local(1.126*side,1.1,.76,.043,.17,3.51,red);
+        local(1.118*side,1.83,.85,.039,.58,.172,red);
+        local(1.12*side,1.83,.85,.039,.172,.58,red);
+      }
+      local(0,2.777,-.56,1.47,.122,.28,metal);
+      const [a,b]=at(0,-.56);rescueBars.push({x:a,z:b,ry});
+      kit(...at(1.49,1.2),true);
+    }else if(i%3===0)kit(...at(-1.28,.21),false);
+    // Loose wiper, a half-detached sill and rust flakes at the wheel arch.
+    const [a,b]=at(1.01,.23);
+    g.box(M4.trs(m,a,.29,b,.124,ry+.116,.06,.074,.093,2.06),metal,0,4);
+    for(let j=0;j<5;j++){
+      const [u,v]=at(1.05+rand()*.48,1.37+rand()*.38);
+      box(u,.042,v,.104,.014,.064,[.205,.081,.026],rand()*TAU);
+    }
+  }
+  for(const [x,z,med] of [[-104.92,97.4,true],[-109.21,102,true],[-3.46,13.12,true],
+    [3.56,-13.13,false],[-2.87,-57,true],[81.74,4.52,false],[-77.2,-4.32,false],
+    [202.1,8.61,false],[-.87,-137,true],[162.5,112.5,true],[-6.8,114,false]]){
+    kit(x,z,med);shards(x+.5,z+.45,1.18);
+  }
+  board(-3.4,2.03,12.94,0,2.74,'A3','EVAC CLOSED','LAST BUS DEPARTED   02  17','#ff693c',1.18);
+  board(-104,3.51,96.2,Math.PI,4.1,'09','ISOLATION','TRIAGE   /   NO VISITORS','#ff553c',1.13);
+  for(const s of [-1,1]){
+    box(-104+s*1.66,3.99,96.2,.037,.55,.041,metal);
+    // Discarded triage wristbands at the admissions desk.
+    for(let i=0;i<6;i++){
+      const a=-104+s*(1.32+rand()*1.81);
+      box(a,.047,99+rand()*1.2,.19,.007,.039,i%2?gold:red,i*1.42);
+    }
+  }
+}
+function warningBars(t){
+  for(const a of rescueBars){
+    if((a.x-PLAYER.x)**2+(a.z-PLAYER.z)**2>60**2)continue;
+    const p=(t*.61+Math.abs(a.x)*.17)%1;
+    for(const side of [-1,1]){
+      const k=(side<0?p<.146:p>.27&&p<.4)&&Math.sin(t*.88+a.z)>-.65?1:.027;
+      const c=side<0?[1,.021,.009]:[.018,.19,1],x=a.x+side*.45*Math.cos(a.ry),z=a.z-side*.45*Math.sin(a.ry);
+      drawItem(MESH.box,M4.trs(poolM(),x,2.887,z,0,a.ry,0,.618,.133,.238),c,c.map(v=>v*k*2.78));
+      if(k===1)dynL([x,2.95,z],5,c[0]*1.8,c[1]*1.8,c[2]*1.8);
+    }
+  }
+}
+
 // Street dressing shares the existing spatial batches, sign arrays and lamp pool.
 // Build after sponsor placement. No changes to the city's layout RNG or nav geometry.
 function dressStreets(g, B) {
@@ -8955,6 +9201,7 @@ function dressStreets(g, B) {
         add: false,
       });
   }
+  evacuation(g,B,board);
   // The shelters use the existing bench footprints. Cantilevered ribs carry
   // laminated roof panels. One southern canopy lost three panels during evacuation.
   // The diffusers stay below Geo.box's 0.8 light cutoff. The pool under the
@@ -15810,6 +16057,7 @@ function updateZombies(dt, time) {
       if (!z.dead) z.y = fy > z.y ? Math.min(fy, z.y + dt * 3) : Math.max(fy, z.y - dt * 5); }
     { const wet = z.y < 0.05 && waterAt(z.x, z.z) > 0; z.wade = wet && !z.dead ? 0.7 : 1;   // wading slows them; the rig sinks to the knees (bodies slip under)
       z.sink = lerp(z.sink || 0, wet ? (z.dead ? 0.5 : z.crawl ? 0.08 : 0.3) : 0, Math.min(1, dt * (z.dead ? 0.6 : 5))); }
+    traceBody(z,dt);
     if (z.chill>0 && !z.dead && z.b) {
       if (fxRand()<dt*5*fxBudget()) fxSmoke(z.b[0]+fxRange(-.25,.25),z.b[1],z.b[2]+fxRange(-.25,.25),
         fxRange(-.24,.24),-.51,fxRange(-.24,.24),.86,.15,.61,FX_COLD,.43);
@@ -16547,7 +16795,7 @@ function drawDebris() {
 }
 // convert world hit to local (for stuck arrows): stored in torso/head frame
 function zFrame(z, part) { // 'head' -> neck frame, else torso frame (world matrices, column-major)
-  if (ZRIG.ready && z.rig) return (part === 'head' ? z.rig.B.neck : z.rig.B.spine).matrixWorld.elements;
+  if (ZRIG.ready && z.rig) return (part === 'head' ? z.rig.B.neck : z.rig.B[part] || z.rig.B.spine).matrixWorld.elements;
   return part === 'head' ? _F.neck : _F.tor;
 }
 function localize(z, part, pw, dir) {
@@ -18550,7 +18798,50 @@ function collapseFollow(z, r, P, dt, w) {
   // A prone root rotated around the soles otherwise buries the chest.
   // Ease out the secondary roll at impact. No offsets on game colliders.
   P.rootRz *= 1 - 0.81 * land;
+  if(near&&land>0)ragContacts(z,r,P,dt,land);
   return land * 0.091 * z.scale;
+}
+
+// Damped hinge constraints are integrated after the death pose. The falling
+// torso sweeps ahead of the feet. Static collision uses the game's broad phase,
+// including car hulls, low steps and the terrain supplied by the motion lab.
+function ragContacts(z,r,P,dt,land){
+  const B=r.B,sgn=z.pitchSign;
+  const state=z.rag||(z.rag={pitch:0,roll:0,L:{a:0,v:0,k:0,u:0},R:{a:0,v:0,k:0,u:0}});
+  const scale=z.scale,dx=Math.sin(z.yaw)*sgn,dz=Math.cos(z.yaw)*sgn;
+  const y=z.floor||0,step=Math.min(dt,.05);
+  if(z.dieT<1.84){
+    const t=rayWorld(z.x,y+.39*scale,z.z,dx,0,dz,1.76*scale);
+    const top=groundAt(z.x+dx*scale*1.23,z.z+dz*scale*1.23,y+.14,.11);
+    const slope=clamp((top-y)/(scale*1.28),-.23,.32);
+    const stop=t===null?0:clamp(1-t/(scale*1.76),0,1);
+    const target=stop>0?Math.max(slope,Math.acos(1-stop)*.79):slope;
+    state.pitch=lerp(state.pitch,target,1-Math.exp(-step*17));
+    state.roll=lerp(state.roll,stop*z.side*.52,1-Math.exp(-step*12));
+    for(const side of LEG_SIDES){
+      const h=state[side],s=side==='L'?-1:1;
+      const ax=z.x+(dx*1.19-dz*.53*s)*scale,az=z.z+(dz*1.19+dx*.53*s)*scale;
+      const elbow=groundAt(ax,az,y+.18,.095);
+      const knee=groundAt(z.x+dx*.51-dz*s*.14,z.z+dz*.51+dx*s*.14,y,.057);
+      const armTarget=clamp((elbow-y)*1.95+stop*.66+.085*Math.abs(z.pitchV),0,1.08);
+      const kneeTarget=clamp((knee-y)*2.6+stop*.36+.058*Math.abs(z.pitchV),0,.91);
+      const n=Math.ceil(step*90);
+      for(let j=0;j<n;j++){
+        const d=step/n;
+        h.v+=((armTarget-h.a)*177-13*h.v)*d;
+        h.u+=((kneeTarget-h.k)*129-10*h.u)*d;
+        h.a=clamp(h.a+h.v*d,0,1.23);h.k=clamp(h.k+h.u*d,0,1.04);
+      }
+    }
+  }
+  P.rootRx-=sgn*state.pitch*land;P.rootRz+=state.roll*land;
+  for(const side of LEG_SIDES){
+    const h=state[side];
+    addRot(B['elbow'+side],-h.a*land,0,0);
+    addRot(B['knee'+side],h.k*land,0,0);
+    addRot(B['hip'+side],-.53*h.k*land,0,0);
+  }
+  addRot(B.spine,-.32*sgn*state.pitch*land,0,0);
 }
 
 // Only sample two poses at a boundary. Decay the local angular offset,
@@ -19399,6 +19690,11 @@ function poseZombieRig(z, dt, time) {
     blendRot(B.kneeL, w, P.knLa, 0, 0);
     blendRot(B.kneeR, w, P.knRa, 0, 0);
   }
+  if(z.snapAt!==undefined&&GAME.time-z.snapAt<.46&&!dying){
+    const t=GAME.time-z.snapAt;
+    const recoil=z.snapForce*Math.sin(t*26)*Math.exp(-t*8);
+    addRot(z.snapSide<0?B.shoulderL:B.shoulderR,.27*recoil,0,z.snapSide*.14*recoil);
+  }
   if(r.mz?.face&&!z.labClip)animateFace(z,r,time,dt);
   decayTransition(r, dt);
   // ---------- root transform ----------
@@ -19536,6 +19832,7 @@ function drawZombieRig(z, time) {
     const h1 = (z.seed * 13.71) % 1, h2 = (z.seed * 7.13 + 0.37) % 1, k = 0.88 + 0.2 * h1;
     for (let i = 0; i < ZPARTS; i++) { u.uPT.value[i].set(k * (0.96 + 0.08 * h2), k, k * (1.04 - 0.08 * h2)); u.uPS.value[i].set(ice, .37+.87*h2, z.crawl?1:h1); }
   }
+  if(r.mz)syncWounds(z,r);
   u.uHide.value[5] = z.headless ? 1 : 0; u.uHide.value[6] = z.headless || z.jawGone ? 1 : 0; u.uHide.value[8] = z.headless || z.helmetGone ? 1 : 0;
   u.uFlash.value = fl*Math.min(1,z.flash*12); u.uSeed.value = z.seed;
   r.mesh.visible = true;
@@ -19561,8 +19858,10 @@ function drawZombieRig(z, time) {
     const F = zFrame(z, sa.part);
     const a = M4.pt(F, sa.lp[0], sa.lp[1], sa.lp[2], [0, 0, 0]);
     const d = M4.dir(F, sa.ld[0], sa.ld[1], sa.ld[2], [0, 0, 0]); const L = Math.hypot(d[0], d[1], d[2]) || 1;
-    const len = 0.6; const bx = a[0] - d[0] / L * len, by = a[1] - d[1] / L * len, bz = a[2] - d[2] / L * len;
-    drawItem(MESH.box, M4.align(poolM(), a[0], a[1], a[2], bx, by, bz, 0.02, 0.02), [0.08, 0.08, 0.09]);
+    const age=time-(sa.since??time);
+    d[1]+=.078*Math.sin(58*age)*Math.exp(-13*age);
+    const len = 0.54; const bx = a[0] - d[0] / L * len, by = a[1] - d[1] / L * len, bz = a[2] - d[2] / L * len;
+    drawItem(MESH.cyl, M4.align(poolM(), a[0]+d[0]*.066, a[1]+d[1]*.066, a[2]+d[2]*.066, bx, by, bz, 0.013, 0.013), [0.08, 0.08, 0.09]);
     const A = ARROWS[sa.type]; drawItem(MESH.box, M4.align(poolM(), bx + d[0] / L * 0.04, by + d[1] / L * 0.04, bz + d[2] / L * 0.04, bx, by, bz, 0.035, 0.035), A.color, A.glow);
   }
 }
@@ -19720,8 +20019,16 @@ function syncDecals() {
     if (dd2 > 150 * 150) continue;
     const v = d.v, m = DECAL_POOL[v], i = counts[v]++, prev = _decalPrev[v];
     const fadeAt = DECAL_LIFE - 9;
-    const a = Math.min(1, d.t * 6) * (d.t > fadeAt ? Math.max(0, 1 - (d.t - fadeAt) / 9) : 1) * 0.92;
-    if (prev[i] !== d) { prev[i] = d; m.instanceMatrix.array.set(d.m, i * 16); _decalDirtyM[v] = 1; }
+    const a = (1-(d.wash||0))*Math.min(1, d.t * 6) * (d.t > fadeAt ? Math.max(0, 1 - (d.t - fadeAt) / 9) : 1) * 0.92;
+    if (prev[i] !== d||d.grow) {
+      prev[i]=d;const dst=m.instanceMatrix.array;dst.set(d.m,i*16);
+      if(d.grow){
+        const size=.26+.74*zEase(d.t,0,4);
+        for(let j=0;j<8;j++)dst[i*16+j]*=size;
+        if(d.t>=4)d.grow=false;
+      }
+      _decalDirtyM[v]=1;
+    }
     const A = m.geometry.attributes.iAlpha.array; if (A[i] !== a) { A[i] = a; _decalDirtyA[v] = 1; }
   }
   for (let v = 0; v < DECAL_POOL.length; v++) {
@@ -19800,6 +20107,7 @@ function updateLights3(cam) {
   const m=camera.matrixWorld.elements, beam=DREAD.on&&GAME.state!=='title';
   DREAD.beam.value.set(-m[8],-m[9],-m[10],beam?1:0);
   const inside=T.pr?0:ADAPT.inside;
+  DREAD.inside.value=inside;
   const fl = (1 + WX.flash * (5.3-3*inside))*(1-.42*inside); hemi.color.setRGB(T.ambHi[0] * fl, T.ambHi[1] * fl, T.ambHi[2] * fl * 1.1); hemi.groundColor.setRGB(T.ambLo[0], T.ambLo[1], T.ambLo[2]);
   // the sun's shadow box follows the player (snapped so the shadow texels don't swim)
   const sd = norm3(T.sunDir), ox = Math.round(cam[0] / 4) * 4, oz = Math.round(cam[2] / 4) * 4;
@@ -19849,6 +20157,11 @@ function updateLights3(cam) {
     if (l.fw > 0) _statLit.push(l);
   }
   _dyn.length = 0; _dynN = 0;
+  warningBars(GAME.time);
+  if(inside>.2 && cam[0]<-77&&cam[0]>-131&&cam[2]>91&&cam[2]<141){
+    dynL([-105.62,3.08,96.25],8,3.1,.077,.021);
+    dynL([-102.38,3.08,96.25],8,2.65,.09,.04);
+  }
   for (const d of DLIGHTS) { const k = d.life / d.max; dynL(d.p, d.r, d.c[0] * k, d.c[1] * k, d.c[2] * k); }
   for (const a of PROJ) if (!a.stuck && a.type !== 0) {
     const g = ARROWS[a.type].glow, k = a.type===AT.SCATTER && !a.split ? .14 : .5;
@@ -22139,7 +22452,7 @@ function updateProjectiles(dt) {
       else GAME.hitMarker(false);
       GAME.hits++;
       // stick arrow into zombie (not rail)
-      if (a.type !== 3 && a.type !== 2 && a.type !== AT.SCATTER && a.type !== AT.FROST && z.stuck.length < 8 && hitPart !== 'legs') { const loc = localize(z, hitPart === 'head' ? 'head' : 'body', [hx, hy, hz], dir); if (loc) z.stuck.push({ part: hitPart === 'head' ? 'head' : 'body', lp: loc.lp, ld: loc.ld, type: a.type }); }
+      arrowContact(z,hitPart,[hx,hy,hz],dir,a,sl);
       if (a.tok) { a.tok.proj = null; a.tok.z = z; z.quiver++; (z.toks || (z.toks = [])).push(a.tok); a.tok = null; }   // carried until it drops
       const killed = damageZombie(z, dmg, hitPart, [hx, hy, hz], dir, a.type, a.power);
       floatText(hx, hy + 0.2, hz, Math.round(dmg).toString(), hitPart !== 'body' ? '#ffd23a' : '#ffffff', hitPart !== 'body' ? 1.3 : 1);
@@ -22808,7 +23121,7 @@ function updatePlayer(dt) {
   BOW.walkAmt = lerp(BOW.walkAmt, P.grounded ? clamp(hs / 5.4, 0, 1.3) : 0, Math.min(1, dt * 8));
   BOW.sprintAmt = lerp(BOW.sprintAmt, sprint && hs > 3 ? 1 : 0, Math.min(1, dt * 6));
   const ph0 = BOW.walkPhase; BOW.walkPhase += dt * hs * 1.6 * (1 + BOW.sprintAmt * 0.35);
-  if (P.grounded && hs > 1.5 && Math.floor(ph0 / Math.PI) !== Math.floor(BOW.walkPhase / Math.PI)) AUD.step(0.5 + BOW.sprintAmt * 0.7);   // footsteps
+  if (P.grounded && hs > 1.5 && Math.floor(ph0 / Math.PI) !== Math.floor(BOW.walkPhase / Math.PI)) { AUD.step(0.5 + BOW.sprintAmt * 0.7); wetStep(P.x,P.y,P.z,P.yaw); }   // footsteps
   P.roll = lerp(P.roll, -fx * 0.012 + Math.sin(BOW.walkPhase) * 0.014 * BOW.sprintAmt, Math.min(1, dt * 6));
   P.fov = lerp(P.fov, 78 - (BOW.state === 'drawing' ? easeOut(BOW.draw) * 14 : 0) + BOW.sprintAmt * 6, Math.min(1, dt * 10));
   P.dmgFlash = Math.max(0, P.dmgFlash - dt * 1.4);
@@ -23090,7 +23403,7 @@ window.NQ = {
   OBJ, objStart, MUT, MUTS, mutRoll, AUD, ADS, HOOK, hookFire, hookAim, ULTRA, NQU, WX, LENS, HAZ, waterAt, districtAt, DISTRICTS, WORLD_BOUNDS,
   killTest(z, part, dir, hit, power, ex) { killZombie(z, part, dir, 0, hit, power, ex); },
   dmgTest(z, d, part, hit, dir) { return damageZombie(z, d, part, hit, dir, 0, 1); },
-  decalCount() { return DECALS.length; },
+  DECALS, decalCount() { return DECALS.length; },
   setTheme, THEMES, PR, PRU, PRT, prLayout, prExportList, prExportMesh, prSetLightmap, prSetProbes, prUseCharts, prProbeDims, PR_PROBES, PR_SECTION, PR_GROUND, PR_HALL,
   renderOnce() { render(GAME.time); drawHUD2D(GAME.time); if (GAME.state !== 'title') hudFrame(); },
   noLoop(b) { GAME.noLoop = b; },

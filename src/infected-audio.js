@@ -112,6 +112,7 @@ function infectedCall(z, kind, priority) {
   }
 }
 function infectedStep(z, side, anchor) {
+  if(!z.dead&&!z.down&&z.mv>.24)wetStep(anchor.x,anchor.y,anchor.z,z.yaw,z);
   if (!AUD.ctx || z.down || z.moveName || z.vault || z.mv < .22 || !z.hunt ||
       (z.x - PLAYER.x) ** 2 + (z.z - PLAYER.z) ** 2 > 144) return;
   const h = z.hunt, t = AUD.now();

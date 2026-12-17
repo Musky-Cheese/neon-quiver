@@ -154,6 +154,14 @@ function dressStreet(g,{fx,fz,face,span,industrial,tenement,height}) {
   const u=side*(span*.5-.81),top=industrial?6.46:tenement?3.03:6.84;
   if(height<top+1.7||span<5)return;
   const p=(points,r,c)=>g.tube(points.map(a=>world(...a)),points.map(()=>r),c,0,4,6);
+  // Weather boards cover only the outer fixed pane, leaving the shop threshold clear.
+  if(!industrial&&Math.sin(fx*19+fz*13)>.24){
+    const mBoard=M4.create();
+    for(let j=0;j<4;j++){
+      const a=world(u-side*2.12,.47+j*.48,.227),b=world(u-side*.46,.84+j*.37,.227);
+      g.box(M4.align(mBoard,...a,...b,.118,.048),[.23,.129,.064],0,13);
+    }
+  }
   // Neck of the downspout, offset at the cornice, with rusted wall clips.
   box(0,top,.298,span,.11,.252,iron);
   box(0,top+.056,.432,span,.023,.041,zinc);

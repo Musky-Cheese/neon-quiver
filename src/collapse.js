@@ -37,5 +37,48 @@ function collapseFollow(z, r, P, dt, w) {
   // A prone root rotated around the soles otherwise buries the chest.
   // Ease out the secondary roll at impact. No offsets on game colliders.
   P.rootRz *= 1 - 0.81 * land;
+  if(near&&land>0)ragContacts(z,r,P,dt,land);
   return land * 0.091 * z.scale;
+}
+
+// Damped hinge constraints are integrated after the death pose. The falling
+// torso sweeps ahead of the feet. Static collision uses the game's broad phase,
+// including car hulls, low steps and the terrain supplied by the motion lab.
+function ragContacts(z,r,P,dt,land){
+  const B=r.B,sgn=z.pitchSign;
+  const state=z.rag||(z.rag={pitch:0,roll:0,L:{a:0,v:0,k:0,u:0},R:{a:0,v:0,k:0,u:0}});
+  const scale=z.scale,dx=Math.sin(z.yaw)*sgn,dz=Math.cos(z.yaw)*sgn;
+  const y=z.floor||0,step=Math.min(dt,.05);
+  if(z.dieT<1.84){
+    const t=rayWorld(z.x,y+.39*scale,z.z,dx,0,dz,1.76*scale);
+    const top=groundAt(z.x+dx*scale*1.23,z.z+dz*scale*1.23,y+.14,.11);
+    const slope=clamp((top-y)/(scale*1.28),-.23,.32);
+    const stop=t===null?0:clamp(1-t/(scale*1.76),0,1);
+    const target=stop>0?Math.max(slope,Math.acos(1-stop)*.79):slope;
+    state.pitch=lerp(state.pitch,target,1-Math.exp(-step*17));
+    state.roll=lerp(state.roll,stop*z.side*.52,1-Math.exp(-step*12));
+    for(const side of LEG_SIDES){
+      const h=state[side],s=side==='L'?-1:1;
+      const ax=z.x+(dx*1.19-dz*.53*s)*scale,az=z.z+(dz*1.19+dx*.53*s)*scale;
+      const elbow=groundAt(ax,az,y+.18,.095);
+      const knee=groundAt(z.x+dx*.51-dz*s*.14,z.z+dz*.51+dx*s*.14,y,.057);
+      const armTarget=clamp((elbow-y)*1.95+stop*.66+.085*Math.abs(z.pitchV),0,1.08);
+      const kneeTarget=clamp((knee-y)*2.6+stop*.36+.058*Math.abs(z.pitchV),0,.91);
+      const n=Math.ceil(step*90);
+      for(let j=0;j<n;j++){
+        const d=step/n;
+        h.v+=((armTarget-h.a)*177-13*h.v)*d;
+        h.u+=((kneeTarget-h.k)*129-10*h.u)*d;
+        h.a=clamp(h.a+h.v*d,0,1.23);h.k=clamp(h.k+h.u*d,0,1.04);
+      }
+    }
+  }
+  P.rootRx-=sgn*state.pitch*land;P.rootRz+=state.roll*land;
+  for(const side of LEG_SIDES){
+    const h=state[side];
+    addRot(B['elbow'+side],-h.a*land,0,0);
+    addRot(B['knee'+side],h.k*land,0,0);
+    addRot(B['hip'+side],-.53*h.k*land,0,0);
+  }
+  addRot(B.spine,-.32*sgn*state.pitch*land,0,0);
 }

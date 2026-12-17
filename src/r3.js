@@ -151,8 +151,16 @@ function syncDecals() {
     if (dd2 > 150 * 150) continue;
     const v = d.v, m = DECAL_POOL[v], i = counts[v]++, prev = _decalPrev[v];
     const fadeAt = DECAL_LIFE - 9;
-    const a = Math.min(1, d.t * 6) * (d.t > fadeAt ? Math.max(0, 1 - (d.t - fadeAt) / 9) : 1) * 0.92;
-    if (prev[i] !== d) { prev[i] = d; m.instanceMatrix.array.set(d.m, i * 16); _decalDirtyM[v] = 1; }
+    const a = (1-(d.wash||0))*Math.min(1, d.t * 6) * (d.t > fadeAt ? Math.max(0, 1 - (d.t - fadeAt) / 9) : 1) * 0.92;
+    if (prev[i] !== d||d.grow) {
+      prev[i]=d;const dst=m.instanceMatrix.array;dst.set(d.m,i*16);
+      if(d.grow){
+        const size=.26+.74*zEase(d.t,0,4);
+        for(let j=0;j<8;j++)dst[i*16+j]*=size;
+        if(d.t>=4)d.grow=false;
+      }
+      _decalDirtyM[v]=1;
+    }
     const A = m.geometry.attributes.iAlpha.array; if (A[i] !== a) { A[i] = a; _decalDirtyA[v] = 1; }
   }
   for (let v = 0; v < DECAL_POOL.length; v++) {
@@ -231,6 +239,7 @@ function updateLights3(cam) {
   const m=camera.matrixWorld.elements, beam=DREAD.on&&GAME.state!=='title';
   DREAD.beam.value.set(-m[8],-m[9],-m[10],beam?1:0);
   const inside=T.pr?0:ADAPT.inside;
+  DREAD.inside.value=inside;
   const fl = (1 + WX.flash * (5.3-3*inside))*(1-.42*inside); hemi.color.setRGB(T.ambHi[0] * fl, T.ambHi[1] * fl, T.ambHi[2] * fl * 1.1); hemi.groundColor.setRGB(T.ambLo[0], T.ambLo[1], T.ambLo[2]);
   // the sun's shadow box follows the player (snapped so the shadow texels don't swim)
   const sd = norm3(T.sunDir), ox = Math.round(cam[0] / 4) * 4, oz = Math.round(cam[2] / 4) * 4;
@@ -280,6 +289,11 @@ function updateLights3(cam) {
     if (l.fw > 0) _statLit.push(l);
   }
   _dyn.length = 0; _dynN = 0;
+  warningBars(GAME.time);
+  if(inside>.2 && cam[0]<-77&&cam[0]>-131&&cam[2]>91&&cam[2]<141){
+    dynL([-105.62,3.08,96.25],8,3.1,.077,.021);
+    dynL([-102.38,3.08,96.25],8,2.65,.09,.04);
+  }
   for (const d of DLIGHTS) { const k = d.life / d.max; dynL(d.p, d.r, d.c[0] * k, d.c[1] * k, d.c[2] * k); }
   for (const a of PROJ) if (!a.stuck && a.type !== 0) {
     const g = ARROWS[a.type].glow, k = a.type===AT.SCATTER && !a.split ? .14 : .5;
