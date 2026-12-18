@@ -125,8 +125,65 @@ function buildCity() {
   const SMALL = [['NOODLES', '#ff5a3c', 'font'], ['PHARMACY', '#3cff9a', 'panel'], ['CASH 4 CHROME', '#ffb52e', 'seg'], ['HOSTEL', '#29e7ff', 'panel'], ['REPAIR', '#ff2e88', 'seg'], ['SUSHI', '#ff3040', 'font'], ['NAILS', '#b44dff', 'font'], ['DENTIST', '#9fe7ff', 'panel'], ['LAUNDRY', '#a6ff3a', 'seg'], ['NO VACANCY', '#ff3040', 'seg']].map(([t, c, st]) => [signTexture(t, c, st), hex(c)]);
   const bagC = [[0.02, 0.02, 0.025], [0.03, 0.035, 0.04], [0.12, 0.1, 0.05]];
   let shopN = 0; const nextShop = () => SHOP_ORDER[shopN % SHOP_ORDER.length];
+  // The perpendicular row at the east end of each shopping street used to
+  // cover two entrances. Recess just the lower return of the end plot. Keep
+  // its upper floors, neighbouring tenancies and every seeded plot intact.
+  function cornerPassage(x0,z0,z1,face,shop) {
+    if(face!=='-x')return null;
+    const market=x0===138, end=market?32:PLAZA+2.5;
+    if(!market&&x0!==end)return null;
+    const side=z1===end?1:z0===-end?-1:0;
+    if(!side)return null;
+    const width=shop?Math.min(3.28,(z1-z0-11)/2):3.35;
+    if(width<1.36)return null;
+    const length=market?13.18:side>0?8:11.44;
+    const outer=end*side,inner=(end-width)*side;
+    const a=Math.min(inner,outer),b=Math.max(inner,outer);
+    return {x0,x1:x0+length,a,b,width,side,inner,outer,market};
+  }
+  function cutReturn(x0,x1,z0,z1,h,col,mat,cut){
+    const block=(l,r,a,b,lo,hi)=>{
+      if(r-l<.001||b-a<.001||hi-lo<.001)return;
+      B((l+r)/2,(lo+hi)/2,(a+b)/2,r-l,hi-lo,b-a,col,0,mat);
+      solid(l,r,lo,hi,a,b);
+    };
+    const ceiling=3.29;
+    if(!cut || cut.x1<=x0 || cut.b<=z0+.001 || cut.a>=z1-.001){
+      block(x0,x1,z0,z1,0,h);return;
+    }
+    block(x0,x1,z0,z1,ceiling,h);
+    block(x0,x1,z0,Math.min(z1,cut.a),0,ceiling);
+    block(x0,x1,Math.max(z0,cut.b),z1,0,ceiling);
+    block(cut.x1,x1,Math.max(z0,cut.a),Math.min(z1,cut.b),0,ceiling);
+  }
+  function fitPassage(cut){
+    const {x0,x1,a,b,width,side,inner,market}=cut,z=(a+b)/2,l=x1-x0,cx=(x0+x1)/2;
+    const iron=[.056,.067,.082],trim=market?[.682,.148,.065]:[.062,.278,.294];
+    WORLD.indoor.push({x0,x1,z0:a,z1:b,y1:3.29});
+    B(cx,.018,z,l,.054,width,[.133,.136,.151],0,21);
+    B(cx,3.22,z,l,.138,width,iron,0,8);
+    B(cx,1.533,inner+side*.035,l,3.066,.071,[.273,.267,.233],0,20);
+    for(const y of [.209,1.146,2.95])B(cx,y,inner+side*.083,l,.104,.069,trim,0,4);
+    const n=Math.ceil(l/2.9);
+    for(let j=0;j<n;j++){
+      const x=x0+l*(j+.5)/n;
+      B(x,1.571,inner+side*.097,.093,3.139,.107,iron,0,4);
+      B(x,3.067,z,.236,.173,width,iron,0,4);
+      B(x,2.971,z,.128,.048,width*.69,[1,.772,.441],.817,4);
+      if(j%2===0)WORLD.lights.push({p:[x,2.647,z],r:5.3,c:[1.15,.831,.516],shop:true,daylight:.421});
+    }
+    const name=market?(side>0?'RAMEN':'INK + STEEL'):(side>0?'HOTEL ORBIT':'MEMORY SHOP');
+    const w=width-.18;
+    B(x0-.23,2.783,z,.18,w/4+.105,w+.117,iron,0,4);
+    for(const s of [-1,1])B(x0-.14,3.128,z+s*w*.361,.358,.343,.079,iron,0,4);
+    WORLD.signs.push({tex:shopPanel('passage',name),
+      m:M4.trs(M4.create(),x0-.335,2.783,z,0,-Math.PI/2,0,w,w/4,1),
+      col:[1.124,1.124,1.124],mode:0,seed:51.76,add:false,print:true});
+  }
+
+
   // a building with a walk-in ground-floor shop: the upper floors sit on a back block and two flanks around an open room
-  function shopBody(x0, x1, z0, z1, h, face, col, type, smat = 1) {
+  function shopBody(x0, x1, z0, z1, h, face, col, type, smat = 1, cut = null) {
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, span = face[1] === 'z' ? x1 - x0 : z1 - z0, DF = face[1] === 'z' ? z1 - z0 : x1 - x0;
     const tx = face[1] === 'z' ? 1 : 0, tz = 1 - tx, nx = face === '-x' ? -1 : face === '+x' ? 1 : 0, nz = face === '-z' ? -1 : face === '+z' ? 1 : 0;
     const fx = nx ? (nx < 0 ? x0 : x1) : cx, fz = nz ? (nz < 0 ? z0 : z1) : cz;
@@ -143,11 +200,19 @@ function buildCity() {
     const halo = (a, dd, y, s, c) => { const [x, z] = wp(a, dd); WORLD.halos.push({ p: [x, y, z], s, c }); };
     { const [xa, za] = wp(-W / 2, 0.3), [xb, zb] = wp(W / 2, D); WORLD.indoor.push({ x0: Math.min(xa, xb), x1: Math.max(xa, xb), z0: Math.min(za, zb), z1: Math.max(za, zb), y1: RH }); }
     Bl(0, DF / 2, (h + RH) / 2, span, DF, h - RH, col, 0, smat); Sl(-span / 2, span / 2, 0, DF, RH, h);
-    Bl(0, D + (DF - D) / 2, RH / 2, span, DF - D, RH, col, 0, smat); Sl(-span / 2, span / 2, D, DF, 0, RH);
-    for (const s of [-1, 1]) { Bl(s * (W / 2 + span / 2) / 2, D / 2, RH / 2, span / 2 - W / 2, D, RH, col, 0, smat); Sl(s * W / 2, s * span / 2, 0, D, 0, RH); }
+    if(cut){
+      // These are -X frontages. The back block and the two flanks share
+      // the same notch, including the narrow return by the market grocer.
+      cutReturn(x0+D,x1,z0,z1,RH,col,smat,cut);
+      cutReturn(x0,x0+D,z0,cz-W/2,RH,col,smat,cut);
+      cutReturn(x0,x0+D,cz+W/2,z1,RH,col,smat,cut);
+    }else{
+      Bl(0, D + (DF - D) / 2, RH / 2, span, DF - D, RH, col, 0, smat); Sl(-span / 2, span / 2, D, DF, 0, RH);
+      for (const s of [-1, 1]) { Bl(s * (W / 2 + span / 2) / 2, D / 2, RH / 2, span / 2 - W / 2, D, RH, col, 0, smat); Sl(s * W / 2, s * span / 2, 0, D, 0, RH); }
+    }
     const start = GEO_EMIT?.length;
     propShopInterior({ g, Bl, BlP, Sl, W, D, RH, R: mulberry(1000 + shopN++ * 97), M: Mr, MS, wp, glass, halo,
-      light: (a, dd, y, r, c) => { const [x, z] = wp(a, dd); WORLD.lights.push({ p: [x, y, z], r, c, shop: true, room:type }); } }, type);
+      light: (a, dd, y, r, c) => { const [x, z] = wp(a, dd); WORLD.lights.push({ p: [x, y, z], r, c, shop: true, room:type, daylight:SHOP_LIGHT[type]?.daylight }); } }, type);
     if (GEO_EMIT) for (let j=start;j<GEO_EMIT.length;j++) GEO_EMIT[j].room=type;
   }
   // real depth on the street face, following the building's facade style (the window openings the facade shader paints, on
@@ -286,6 +351,7 @@ function buildCity() {
       if (z0===6 || z1===-6) cityAvenue(g,cx,Math.sign(cz)*6,cz>0?'-z':'+z',w,h,sty);
     }
     // Two traction bays open into the Freight Line from the south wall.
+    const cut=cornerPassage(x0,z0,z1,face,opt.shop);
     const railBay = opt.railWall && face === '-z' && [79,136].some(x => x0 <= x && x1 > x);
     if (railBay) {
       B(cx,(h+6)/2,cz,w,h-6,d,col,0,smat);
@@ -294,8 +360,10 @@ function buildCity() {
       solid(x0,x1,0,6,z1-10,z1);
       WORLD.indoor.push({x0,x1,z0,z1:z1-10,y1:6});
     }
-    else if (opt.shop) shopBody(x0, x1, z0, z1, h, face, col, opt.shop, smat);
+    else if (opt.shop) shopBody(x0, x1, z0, z1, h, face, col, opt.shop, smat,cut);
+    else if(cut)cutReturn(x0,x1,z0,z1,h,col,smat,cut);
     else { B(cx, h / 2, cz, w, h, d, col, 0, smat); solid(x0, x1, 0, h, z0, z1); }
+    if(cut)fitPassage(cut);
     // setback tier (the lower roof gets a parapet: the tier used to stand on it bare)
     let tw = w, td = d;
     const tall = h > 40 && !opt.tenement && !opt.industrial, RS = mulberry(Math.round(x0 * 131 + z0 * 977 + 19));
@@ -317,6 +385,8 @@ function buildCity() {
     else { fx = x1 + 0.02; fz = cz; ry = Math.PI / 2; tx = 0; tz = 1; span = d; }
     const nx = face === '-x' ? -1 : face === '+x' ? 1 : 0, nz = face === '-z' ? -1 : face === '+z' ? 1 : 0;
     const P = (along, y, out) => [fx + tx * along + nx * out, y, fz + tz * along + nz * out];
+    const fullSpan=span;
+    if(cut){ fz-=cut.side*cut.width/2;span-=cut.width; }
     if (GEO_EMIT && !opt.railWall) DRESS.plots.push({fx,fz,face,span,height:h0,industrial:opt.industrial,tenement:opt.tenement});
     if (!opt.industrial) facadeDetail(x0, x1, z0, z1, h0, face, col, opt.tenement ? 3 : 6.7, !opt.tenement, sty);
     if (opt.railWall) {
@@ -384,7 +454,7 @@ function buildCity() {
     // storefront: glowing window + awning
     const sc = neonPick();
     const trimStart = GEO_EMIT?.length;
-    const pw = P(0, 1.8, 0.05); if (!opt.shop) B(pw[0], 1.8, pw[2], tx ? span * 0.8 : 0.1, 2.6, tz ? span * 0.8 : 0.1, [sc[0] * 0.3 + 0.1, sc[1] * 0.3 + 0.1, sc[2] * 0.3 + 0.1], 0.9);
+    const pw = P(0, 1.8, 0.05); if (!opt.shop && !cut) B(pw[0], 1.8, pw[2], tx ? span * 0.8 : 0.1, 2.6, tz ? span * 0.8 : 0.1, [sc[0] * 0.3 + 0.1, sc[1] * 0.3 + 0.1, sc[2] * 0.3 + 0.1], 0.9);
     const pa = P(0, 3.6, 0.9); B(pa[0], 3.6, pa[2], tx ? span * 0.85 : 1.8, 0.2, tz ? span * 0.85 : 1.8, [0.05, 0.05, 0.07]);
     const pe = P(0, 3.5, 1.8); B(pe[0], 3.5, pe[2], tx ? span * 0.85 : 0.1, 0.12, tz ? span * 0.85 : 0.1, sc, 2.5);
     // a downlight in the awning's underside, and the light it throws: the light used to hang a metre past the awning with
@@ -411,7 +481,7 @@ function buildCity() {
     // horizontal sign above storefront
     const [txt, st] = opt.shop ? [SHOP_DEFS[opt.shop].sign, SHOP_DEFS[opt.shop].st] : signWords[sw++ % signWords.length];
     const signW = Math.min(span * 0.7, 11), sp = P(r(-span * 0.1, span * 0.1), 5.2, 0.15);
-    const branded=SHOP_LIGHT[opt.shop];
+    const branded=['ramen','pawn','conbini'].includes(opt.shop);
     const faceMap=branded ? shopPanel(opt.shop,txt) : signTexture(txt, rgbHex([nc, sc, NEON.amber][sw % 3]), st);
     addSign(faceMap, sp[0], sp[1], sp[2], ry, signW, signW / 4, [1.6, 1.6, 1.6], 0, !branded && st !== 'panel');
     if (branded) WORLD.signs.at(-1).store=opt.shop;
@@ -433,16 +503,24 @@ function buildCity() {
     { const dcol = [col[0] * 0.75, col[1] * 0.75, col[2] * 0.75];
       const dp = P((RC() < 0.5 ? -1 : 1) * (span / 2 - 0.35), h / 2, 0.12); B(dp[0], h / 2, dp[2], 0.14, h, 0.14, [0.06, 0.06, 0.065], 0, 4);
       for (let y = 7.4 + rc(0, 3); y < Math.min(h, 60) - 2; y += rc(9, 15)) { const q = P(0, y, 0.18); B(q[0], y, q[2], tx ? span : 0.36, 0.28, tz ? span : 0.36, dcol, 0, 16); }
-      for (let i = 0; i < Math.floor(span / 3.2); i++) if (RC() < 0.5) {
+      for (let i = 0; i < Math.floor(fullSpan / 3.2); i++) if (RC() < 0.5) {
         const y = 3.3 * Math.floor(rc(2, Math.min(h0 / 3.3 - 1, 9))) + 0.45, a = rc(-span / 2 + 1, span / 2 - 1);
         if (y>5 && y<h0-.42 && sty!==1) cityCondenser(elevation,a,y,i%2===0,y<15);
       }
       if (RC() < 0.7) { const [tex, sc2] = SMALL[Math.floor(RC() * SMALL.length)], a = rc(-span / 2 + 1.5, span / 2 - 1.5), y = rc(6, 9), q = P(a, y, 0.9), bry = Math.atan2(tx, tz);
         B(q[0], y, q[2], tx ? 0.12 : 1.5, 0.7, tz ? 0.12 : 1.5, [0.03, 0.03, 0.04]);
         for (const o of [0.07, -0.07]) WORLD.signs.push({ tex, m: M4.trs(M4.create(), q[0] + tx * o, y, q[2] + tz * o, 0, bry + (o < 0 ? Math.PI : 0), 0, 1.4, 0.35, 1), col: [sc2[0] * 1.4, sc2[1] * 1.4, sc2[2] * 1.4], mode: 0, seed: RC() * 100, add: true }); }
+      if(cut){ fz+=cut.side*cut.width/2;span=fullSpan; }
       const pg = g; g = gProps;
       for (let i = 0; i < 3; i++) if (RC() < 0.45) { const a = rc(-span / 2 + 0.8, span / 2 - 0.8); if (opt.shop && Math.abs(a) < 2) continue;
-        for (let k = 0; k < 2 + Math.floor(RC() * 3); k++) { const q = P(a + rc(-0.6, 0.6), 0, rc(0.4, 1.1)), sz = rc(0.32, 0.5); g.blob(M4.trs(M, q[0], sz * 0.55, q[2], 0, rc(0, 6), 0, 1, 1, 1), sz, sz * 0.62, sz * 0.8, 0.22, Math.floor(RC() * 999), bagC[Math.floor(RC() * 3)], 0, 15, 9, 6); } }
+        for (let k = 0; k < 2 + Math.floor(RC() * 3); k++) {
+          const q = P(a + rc(-0.6, 0.6), 0, rc(0.4, 1.1)), sz = rc(0.32, 0.5);
+          // Roll the same bag even when omitted. Subsequent plots share RC.
+          const spin = rc(0, 6), seed = Math.floor(RC() * 999), tone = bagC[Math.floor(RC() * 3)];
+          if (cut && q[2] > cut.a - sz && q[2] < cut.b + sz) continue;
+          g.blob(M4.trs(M, q[0], sz * 0.55, q[2], 0, spin, 0, 1, 1, 1), sz, sz * 0.62, sz * 0.8, 0.22, seed, tone, 0, 15, 9, 6);
+        }
+      }
       if (RC() < 0.25) { const q = P(rc(-span / 2 + 1, span / 2 - 1), 0, 1.6); B(q[0], 0.4, q[2], 0.26, 0.8, 0.26, [0.55, 0.08, 0.05], 0, 11); B(q[0], 0.82, q[2], 0.2, 0.1, 0.2, [0.55, 0.08, 0.05], 0, 11); WORLD.circles.push({ x: q[0], z: q[2], r: 0.2, h: 0.85 }); }   // hydrant
       if (RC() < 0.3) { const q = P(rc(-span / 2 + 1, span / 2 - 1), 0, 1.3); B(q[0], 0.55, q[2], tx ? 0.5 : 0.45, 1.1, tz ? 0.5 : 0.45, [0.12, 0.25, 0.5], 0, 8); B(q[0], 0.8, q[2] , tx ? 0.35 : 0.46, 0.2, tz ? 0.35 : 0.46, [0.7, 0.8, 0.85], 0.2, 10); WORLD.circles.push({ x: q[0], z: q[2], r: 0.3, h: 1.1 }); }   // newspaper box
       g = pg;

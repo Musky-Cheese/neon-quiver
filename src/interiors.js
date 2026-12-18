@@ -51,6 +51,19 @@ function interiorKit(L, type) {
   const { g, Bl, Sl, W, D, RH, R, light, halo, M, MS } = L, T = SHOP_DEFS[type];
   const rr = (a, b) => a + R() * (b - a), pk = (a) => a[Math.floor(R() * a.length)];
   const K = {};
+  const iron=[.043,.054,.069], chrome=[.38,.406,.424], brass=[.64,.379,.102],
+    ivory=[.702,.707,.679], oak=[.167,.085,.036], rubber=[.021,.023,.032], both=[-1,1];
+  K.finish={iron,chrome,brass,ivory,oak,rubber,both};
+  // A sign with a physical surround. All depths below are measured to its front.
+  K.print=(key,a,d,y,w,h,trim=iron,gain=1)=>{
+    K.box(a,d+.046,y,w+.108,.08,h+.108,trim,0,4);
+    roomFace(L,type,key,a,d,y,w,h,0,gain);
+  };
+  K.mount=(a,d,y,w,h,c=chrome)=>{
+    K.cyl(a,d,.059,.22,.091,iron,0,4,10);
+    K.cyl(a,d,y*.5,.034,y,c,0,4,7);
+    K.box(a,d,y,w,.061,h,iron,0,4);
+  };
   K.box = (a, dd, y, sa, sd, sy, c, e = 0, mat = 15, ry = 0, rx = 0, rz = 0) => g.box(MS(a, dd, y, ry, sa, sy, sd, rx, rz), c, e, mat);
   K.rb = (a, dd, y, sa, sd, sy, r, c, e = 0, mat = 15, ry = 0, rx = 0) => g.rbox(M(a, dd, y, ry, rx), sa, sy, sd, r, c, e, mat);
   K.cyl = (a, dd, y, rad, h, c, e = 0, mat = 4, seg = 10, rx = 0, ry = 0, rz = 0) => g.cyl(MS(a, dd, y, ry, rad * 2, h, rad * 2, rx, rz), c, e, mat, seg);
@@ -163,6 +176,25 @@ function interiorKit(L, type) {
   if (type!=='kiosk' && R() < 0.8) K.box(-W / 2 + 0.035, rr(1.5, 2.5), 1.7, 0.012, 0.6, 0.85, pk(PK), 0.25, 15);   // faded poster
   K.scatter(3 + Math.floor(R() * 4));
 
+  if(type==='clinic'){
+    K.print('scan',0,D-.24,2.551,3.497,1.749,iron,1.04);
+    const centre=D-1.6;
+    K.cyl(0,centre,1.134,.221,1.821,[.059,.36,.372],.18,10,14);
+    for(const side of both){
+      K.box(side*.345,centre,1.146,.075,.703,1.856,chrome,0,4);
+      K.box(side*.345,centre-.362,1.146,.051,.027,1.261,T.glow,.69,4);
+      L.glass(0,centre+side*.36,1.133,.606,.022,1.762,[.12,.276,.327]);
+      for(let j=0;j<6;j++){
+        const a=side*(2.053+j*.426);
+        K.box(a,D-.127,2.115,.366,.128,3.882,iron,0,4);
+        K.box(a,D-.207,2.115,.243,.064,2.276,chrome,0,8);
+        K.box(a,D-.253,2.727,.164,.05,.431,T.glow,.46,15);
+      }
+      for(const d of [3.63,5.37])for(const t of both)
+        K.cyl(side*(W/2-1.2)+t*.361,d,.244,.047,.36,chrome);
+    }
+    for(let j=0;j<8;j++)K.cyl(0,centre,.348+j*.209,.253,.042,chrome,0,4,14);
+  }
   const F = INTERIORS[type]; if (F) F(L, T, K, rr, pk, PK);
 }
 
@@ -238,11 +270,15 @@ const INTERIORS = {
 
   /* ---- slot parlour: rows of machines back to back, a cashier cage, red lanterns ---- */
   lucky(L, T, K, rr, pk, PK) {
+    const {iron,brass,ivory,rubber}=K.finish;
     const { W, D, RH, Sl, light, halo, R } = L;
     const slot = (a, dd, fs) => {   // cabinet whose screen faces fs (+1 toward +a)
       K.rb(a, dd, 0.75, 0.6, 0.62, 1.5, 0.05, [0.5, 0.06, 0.08], 0, 11);
-      K.box(a + fs * 0.31, dd, 1.05, 0.02, 0.5, 0.45, pk([[1, 0.8, 0.3], [0.3, 1, 0.7], [1, 0.3, 0.8]]), 1.8, 0);
-      K.box(a + fs * 0.31, dd, 1.62, 0.02, 0.55, 0.22, [1, 0.85, 0.3], 2.5, 0); K.box(a + fs * 0.36, dd, 0.72, 0.12, 0.56, 0.06, [0.15, 0.15, 0.16], 0, 4);
+      K.box(a+fs*.302,dd,1.067,.042,.567,.48,rubber,0,4);
+      roomFace(L,'lucky','reels',a+fs*.334,dd,1.082,.493,.333,-fs*Math.PI/2,.826);
+      K.box(a,dd,1.59,.594,.61,.236,iron,0,4);
+      for(const t of [-1,0,1])K.cyl(a+fs*.366,dd+t*.108,.764,.037,.036,t?brass:ivory,.34,4,7);
+      K.box(a + fs * 0.31, dd, 1.62, 0.02, 0.55, 0.22, [1, 0.65, 0.18], .435, 4); K.box(a + fs * 0.36, dd, 0.72, 0.12, 0.56, 0.06, [0.15, 0.15, 0.16], 0, 4);
       K.stool(a + fs * 0.8, dd, 0.62, [0.5, 0.05, 0.05]); };
     for (let dd = 2.3; dd < D - 1.6; dd += 0.68) { slot(-0.32, dd, -1); slot(0.32, dd, 1); slot(-W / 2 + 0.35, dd, 1); }
     Sl(-0.62, 0.62, 1.95, D - 1.55, 0, 1.6); Sl(-W / 2, -W / 2 + 0.65, 1.95, D - 1.55, 0, 1.6);
@@ -282,10 +318,16 @@ const INTERIORS = {
 
   /* ---- electronics: a wall of screens, display tables of devices, pegboards of boxed gear ---- */
   volt(L, T, K, rr, pk, PK) {
+    const {iron,rubber}=K.finish;
     const { W, D, RH, Sl, light, halo, R } = L;
     const hues = [[0.2, 0.7, 1], [1, 0.3, 0.6], [0.3, 1, 0.6], [1, 0.75, 0.25], [0.6, 0.4, 1], [0.9, 0.95, 1]];
     const nx = Math.floor((W - 1) / 1.2);
-    for (let i = 0; i < nx; i++) for (let j = 0; j < 3; j++) K.screen(-W / 2 + 0.5 + (i + 0.5) * (W - 1) / nx, D - 0.1, 0.9 + j * 0.85, 1.05, 0.72, pk(hues), 0, rr(0.9, 1.9));
+    for(let i=0;i<nx;i++)for(let j=0;j<3;j++){
+      const a=-W/2+.5+(i+.5)*(W-1)/nx,y=.9+j*.85;
+      K.box(a,D-.11,y,1.133,.079,.752,rubber,0,15);
+      if((i+j)%5===0)K.box(a,D-.165,y,1.036,.039,.65,iron,0,10);
+      else roomFace(L,'volt',(i+j)%3===0?'vitals':'sky',a,D-.169,y,1.038,.625,0,.896);
+    }
     for (const s of [-1, 1]) {   // display tables
       const a = s * 1.6, dd = D / 2 - 0.3;
       K.rb(a, dd, 0.45, 1.1, 2.6, 0.9, 0.04, [0.85, 0.85, 0.86], 0, 15); K.box(a, dd, 0.91, 1.14, 2.64, 0.02, [0.05, 0.05, 0.06], 0, 10); Sl(a - 0.55, a + 0.55, dd - 1.3, dd + 1.3, 0, 0.92);
@@ -306,7 +348,24 @@ const INTERIORS = {
 
   /* ---- memory shop: server racks with blinking LEDs, jars of glowing memory, a recliner rig ---- */
   memory(L, T, K, rr, pk, PK) {
+
     const { W, D, RH, Sl, light, halo, R } = L;
+    const {iron,chrome,rubber,both}=K.finish;
+    // The failed transfer runs from the chair into the server header.
+    K.box(0,D-.498,2.315,W-.836,.847,.236,iron,0,4);
+    K.box(0,D-.723,2.736,1.375,.51,.711,rubber,0,4);
+    K.print('archive',0,D-.682,3.255,3.21,.804,chrome,.88);
+    for(const s of both){
+      K.box(s*1.208,D-.355,3.251,.108,.59,1.43,iron,0,4);
+      K.box(s*.384,D/2+.036,.62,.113,1.213,.107,iron,0,4);
+      K.box(s*.384,D/2+.351,.477,.102,.114,.314,chrome,0,4);
+      K.box(s*(W/2-.118),D/2-.28,2.597,.21,D-3.34,.157,iron,0,4);
+      for(const dd of [1.81,3.79,5.722])
+        K.box(s*(W/2-.108),dd,1.674,.205,.076,1.86,iron,0,4);
+      K.box(s*(W/2-.241),D/2-.28,2.587,.048,D-3.59,.066,T.glow,.76,4);
+    }
+    K.box(0,D/2-.08,.069,.893,2.01,.095,rubber,0,4);
+    K.cyl(0,D/2-.2,.269,.17,.343,iron,0,4,10);
     const nr = Math.floor((W - 1) / 0.75);
     for (let i = 0; i < nr; i++) { const a = -W / 2 + 0.5 + (i + 0.5) * (W - 1) / nr;
       K.box(a, D - 0.5, 1.1, 0.66, 0.8, 2.2, [0.05, 0.05, 0.06], 0, 4);
@@ -320,60 +379,147 @@ const INTERIORS = {
     K.cyl(0, D / 2 - 0.2, 0.2, 0.08, 0.4, [0.5, 0.5, 0.52], 0, 4, 8); K.lat(0, D / 2 + 0.85, 1.35, [[0.22, 0], [0.24, 0.1], [0.16, 0.2]], [0.5, 0.5, 0.55], 0.3, 4, 12);
     K.tube(0, D / 2 + 0.9, 1.5, 0.4, D - 1, 2.6, 0.02, [0.1, 0.1, 0.1]); K.tube(0, D / 2 + 0.9, 1.5, -0.5, D - 1, 2.2, 0.02, [0.1, 0.1, 0.1]);
     Sl(-0.45, 0.45, D / 2 - 1.2, D / 2 + 1, 0, 0.9);
-    K.screen(-1.4, D / 2 + 0.3, 1.5, 0.6, 0.4, [0.75, 0.4, 1], Math.PI / 2, 1.5);
+    K.mount(-1.4,D/2+.3,1.5,.67,.439);
+    roomFace(L,'memory','scan',-1.4,D/2+.26,1.5,.605,.355);
     const ca = W / 2 - 1.5; K.rb(ca, 1.5, 0.5, 1.2, 0.6, 1.0, 0.03, [0.08, 0.08, 0.1], 0, 15); K.box(ca, 1.19, 0.5, 1.1, 0.02, 0.6, T.glow, 1.2, 0); Sl(ca - 0.6, ca + 0.6, 1.2, 1.8, 0, 1.05);
     light(0, D * 0.5, RH - 0.8, 8, [1.2, 0.8, 1.8]); light(0, D - 1.5, 2, 6, [0.6, 1, 1.4]);
   },
 
   /* ---- hotel lobby: reception and key wall, elevators, a lounge, a chandelier ---- */
   hotel(L, T, K, rr, pk, PK) {
+    const {iron,chrome,brass,oak,rubber,both}=K.finish;
     const { W, D, RH, Sl, light, halo, R } = L, rd = D - 2.2, ra = -1.2;
     K.rb(ra, rd, 0.55, 3.2, 0.7, 1.1, 0.06, [0.25, 0.14, 0.07], 0, 13); K.box(ra, rd, 1.12, 3.3, 0.8, 0.04, [0.85, 0.82, 0.78], 0, 10); K.box(ra, rd - 0.36, 0.3, 3.1, 0.02, 0.05, T.glow, 2, 0); Sl(ra - 1.6, ra + 1.6, rd - 0.4, rd + 0.4, 0, 1.15);
     K.screen(ra - 0.8, rd + 0.1, 1.35, 0.4, 0.26, [0.5, 0.8, 1], 0, 1.2); K.sph(ra + 0.6, rd - 0.1, 1.16, 0.05, [0.8, 0.65, 0.3], 0, 4, 8);
     for (let i = 0; i < 8; i++) for (let j = 0; j < 4; j++) { K.box(ra - 1.4 + i * 0.4, D - 0.12, 1.4 + j * 0.34, 0.36, 0.1, 0.3, [0.2, 0.11, 0.05], 0, 13); if (R() < 0.5) K.box(ra - 1.4 + i * 0.4, D - 0.18, 1.35 + j * 0.34, 0.03, 0.01, 0.1, [0.8, 0.65, 0.3], 0, 4); }
-    K.box(ra, D - 0.08, 3.25, 2.2, 0.03, 0.5, T.glow, 1.8, 0);                                              // name in lights
+    K.print('orbit',ra,D-.184,3.22,3.156,.788,brass,1.24);
+    // Ribbed walnut, inlaid kickplate, inset mail slots and two brass sconces.
+    for(let i=-12;i<=12;i++)K.box(ra+i*.124,rd-.362,.702,.043,.052,.687,oak,0,13);
+    K.box(ra,rd-.378,.19,3.118,.043,.123,brass,0,4);
+    K.box(ra,rd-.405,1.092,3.278,.041,.041,brass,0,4);
+    for(let j=0;j<5;j++)K.box(ra,D-.186,1.239+j*.34,3.221,.078,.036,brass,0,4);
+    for(let j=0;j<=8;j++)K.box(ra-1.6+j*.4,D-.172,1.916,.037,.062,1.386,oak,0,13);
+    for(const side of both){
+      const a=ra+side*2.036;
+      K.box(a,D-.118,2.159,.562,.108,4.169,oak,0,13);
+      for(const dx of [-.217,.217])K.box(a+dx,D-.183,2.16,.041,.056,4.22,brass,0,4);
+      K.cyl(a,D-.293,2.35,.095,1.087,[1,.755,.394],.757,15);
+      for(const y of [1.787,2.922])K.box(a,D-.264,y,.234,.233,.078,brass,0,4);
+    }
+    K.cyl(ra-.8,rd+.1,1.19,.033,.147,iron);
+    K.box(ra-.8,rd+.1,1.153,.317,.191,.026,chrome,0,4);
+    for(const dd of [2.3,4.6]){
+      for(const side of both)K.box(W/2-.17,dd+side*.82,1.387,.212,.129,2.68,brass,0,4);
+      K.box(W/2-.175,dd,2.777,.208,1.778,.113,brass,0,4);
+      K.box(W/2-.166,dd,.078,.268,1.621,.034,chrome,0,4);
+    }
+    for(const side of both){
+      const a=side*(W/2-.094);
+      for(const y of [.219,1.123,3.781])K.box(a,D/2,y,.134,D-.214,.083,brass,0,4);
+      K.box(a,D/2,.645,.073,D-.166,.856,oak,0,13);
+      for(let j=0;j<5;j++){
+        const d=.662+j*1.553;
+        if(side>0&&d<6)continue;
+        K.box(a,d,2.461,.105,1.328,2.286,[.193,.125,.08],0,13);
+        for(const t of both)K.box(a-side*.061,d+t*.641,2.46,.038,.03,2.3,brass,0,4);
+      }
+      for(const j of [0,1,2]){
+        const x=side>0?1.686+j*1.208:-4.526+j*.257;
+        if(side<0){
+          K.box(x,D-.117,2.16,.126,.097,4.138,oak,0,13);
+          continue;
+        }
+        K.box(x,D-.103,2.102,1.151,.079,3.741,[.208,.112,.066],0,13);
+        K.box(x,D-.159,2.503,.916,.075,1.371,brass,0,4);
+        K.box(x,D-.207,2.503,.828,.046,1.283,iron,0,10);
+        for(let i=-2;i<=2;i++)K.box(x+i*.115,D-.251,2.515,.061,.029,.98-Math.abs(i-j+1)*.18,brass,0,4);
+        K.box(x,D-.308,3.321,.859,.482,.089,brass,0,4);
+        K.box(x,D-.481,3.257,.721,.101,.051,T.glow,.742,15);
+      }
+    }
+    for(const a of [-1.178,1.178])K.box(a,2.748,.066,.026,3.54,.007,brass,0,4);
+    for(let i=0;i<3;i++)K.box(.208,rd+.054,1.155+i*.025,.227,.26,.022,oak,0,13);
     const ea = W / 2 - 0.08;                                                                                 // elevators
     for (const dd of [2.3, 4.6]) { K.box(ea, dd, 1.3, 0.1, 1.5, 2.6, [0.3, 0.28, 0.24], 0, 4); for (const o of [-0.34, 0.34]) K.box(ea - 0.06, dd + o, 1.2, 0.02, 0.66, 2.3, [0.7, 0.68, 0.62], 0, 4); K.box(ea - 0.06, dd, 2.65, 0.02, 0.4, 0.1, [1, 0.6, 0.2], 2.2, 0); K.box(ea - 0.06, dd + 0.9, 1.2, 0.02, 0.08, 0.14, [0.8, 0.8, 0.8], 0.8, 0); }
     Sl(ea - 0.1, W / 2, 1.5, 5.4, 0, 2.7);
     const la = -W / 2 + 2, ld = 2.8;                                                                         // lounge
-    K.box(la, ld, 0.005, 2.8, 2.4, 0.01, [0.35, 0.12, 0.1], 0, 15);
+    K.box(la, ld, .068, 2.8, 2.4, .013, [0.35, 0.12, 0.1], 0, 15);
     K.rb(la - 1.1, ld, 0.25, 0.8, 1.9, 0.5, 0.08, [0.2, 0.18, 0.15], 0, 15); K.rb(la - 1.4, ld, 0.6, 0.25, 1.9, 0.7, 0.08, [0.2, 0.18, 0.15], 0, 15); Sl(la - 1.55, la - 0.7, ld - 0.95, ld + 0.95, 0, 0.6);
     for (const s of [-1, 1]) { K.rb(la + 0.8, ld + s * 0.8, 0.28, 0.75, 0.75, 0.55, 0.1, [0.5, 0.36, 0.2], 0, 15); K.rb(la + 1.1, ld + s * 0.8, 0.62, 0.2, 0.75, 0.6, 0.08, [0.5, 0.36, 0.2], 0, 15); Sl(la + 0.42, la + 1.2, ld + s * 0.8 - 0.4, ld + s * 0.8 + 0.4, 0, 0.6); }
     K.rb(la - 0.1, ld, 0.2, 0.7, 1.1, 0.4, 0.03, [0.6, 0.58, 0.55], 0, 10); Sl(la - 0.45, la + 0.25, ld - 0.55, ld + 0.55, 0, 0.4);
     K.box(la - 0.1, ld, 0.41, 0.3, 0.2, 0.03, pk(PK), 0, 15);
     K.plant(-W / 2 + 0.5, 0.7, 1.5); K.plant(W / 2 - 0.6, 0.7, 1.5); K.plant(-W / 2 + 0.5, D - 0.6, 1.3);
     K.cyl(la - 1.2, ld + 1.35, 0.8, 0.02, 1.6, [0.7, 0.6, 0.3], 0, 4, 6); K.lat(la - 1.2, ld + 1.35, 1.5, [[0.18, 0], [0.12, 0.3]], [1, 0.85, 0.6], 1.5, 15, 10);
-    for (let k = 0; k < 14; k++) { const t = k / 14 * Math.PI * 2; K.sph(0.3 + Math.cos(t) * 0.55, D / 2 + Math.sin(t) * 0.55, RH - 0.9 - (k % 2) * 0.15, 0.05, [1, 0.9, 0.7], 5, 0, 6); }
-    K.cyl(0.3, D / 2, RH - 0.45, 0.01, 0.9, [0.7, 0.6, 0.3], 0, 4, 4); halo(0.3, D / 2, RH - 0.95, 2.2, [0.5, 0.4, 0.25]);
+    // A suspended brass ring with drop rods carrying the individual globes.
+    for(let i=0;i<14;i++){
+      const t=i/14*Math.PI*2,u=(i+1)/14*Math.PI*2;
+      const x=.3+Math.cos(t)*.55,d=D/2+Math.sin(t)*.55,y=RH-.9-(i%2)*.15;
+      if(i%2===0)K.tube(.3,D/2,RH-.2,x,d,RH-.684,.012,brass);
+      K.tube(x,d,RH-.684,.3+Math.cos(u)*.55,D/2+Math.sin(u)*.55,RH-.684,.018,brass);
+      K.tube(x,d,RH-.684,x,d,y,.011,brass);
+      K.sph(x,d,y,.061,[1,.827,.531],1.477,15,7);
+    }
+    K.cyl(0.3, D / 2, RH - 0.145, 0.02, 0.21, [0.7, 0.6, 0.3], 0, 4, 4); halo(0.3, D / 2, RH - 0.95, 2.2, [0.5, 0.4, 0.25]);
     // luggage cart left mid-escape
     const ga = 0.8, gd = 1.6; K.box(ga, gd, 0.2, 0.6, 1.1, 0.05, [0.7, 0.6, 0.3], 0, 4); for (const s of [-1, 1]) K.tube(ga + s * 0.28, gd - 0.5, 0.2, ga + s * 0.28, gd - 0.5, 1.7, 0.02, [0.8, 0.65, 0.3]);
     K.tube(ga - 0.28, gd - 0.5, 1.7, ga + 0.28, gd - 0.5, 1.7, 0.02, [0.8, 0.65, 0.3]); K.rb(ga, gd + 0.1, 0.5, 0.45, 0.7, 0.55, 0.06, [0.15, 0.2, 0.35], 0, 15); K.rb(ga, gd + 0.1, 0.9, 0.35, 0.55, 0.3, 0.05, [0.4, 0.15, 0.1], 0, 15);
+    for(const side of both){
+      for(const t of both)K.cyl(ga+side*.235,gd+t*.431,.127,.071,.057,rubber,0,15,9,0,0,Math.PI/2);
+      K.tube(ga+side*.28,gd+.49,.21,ga+side*.28,gd+.49,1.69,.022,brass);
+      K.tube(ga+side*.28,gd+.49,1.69,ga+side*.28,gd-.49,1.69,.022,brass);
+      K.box(ga+side*.137,gd+.1,.503,.044,.707,.552,oak,0,13);
+    }
     Sl(ga - 0.3, ga + 0.3, gd - 0.55, gd + 0.55, 0, 1.1);
     light(0.3, D / 2, RH - 1.1, 10, [1.8, 1.4, 0.9]); light(ra, rd, 2.2, 6, [1.2, 0.9, 0.5]);
   },
 
   /* ---- karaoke lounge: a big screen, a U of sofas, mics on the table, a mirror ball ---- */
   karaoke(L, T, K, rr, pk, PK) {
+    const {iron,chrome,brass,rubber,both}=K.finish;
     const { W, D, RH, Sl, light, halo, R } = L;
-    K.box(0, D - 0.08, 1.9, 3.6, 0.06, 2.0, [0.03, 0.03, 0.04], 0, 15);
-    const bands = [[0.9, 0.2, 0.7], [0.5, 0.2, 1], [0.2, 0.5, 1], [0.1, 0.9, 1]];
-    for (let j = 0; j < 4; j++) K.box(0, D - 0.12, 1.1 + j * 0.47, 3.4, 0.01, 0.46, bands[j], 1.4, 0);
-    K.box(0, D - 0.13, 1.4, 2.4, 0.01, 0.08, [1, 1, 1], 2.5, 0);                                               // lyrics bar
+    K.box(0,D-.119,2.112,4.097,.103,2.515,rubber,0,15);
+    K.print('song',0,D-.265,2.112,3.793,1.896,chrome,1.26);
+    K.box(0,D-.212,.794,3.394,.19,.213,iron,0,4);
+    for(const side of both){
+      for(let i=0;i<9;i++){
+        const x=side*(2.084+i*.331);
+        K.box(x,D-.131,2.09,.254,.106,3.979,i%2?iron:rubber,0,15);
+        K.box(x,D-.199,2.26,.043,.044,1.163+1.82*Math.abs(Math.sin(i*1.176)),i<5?[.905,.084,.389]:[.083,.554,1],.628,4);
+      }
+      for(const y of [.452,.885,1.719]){
+        K.cyl(side*2.3,D-.656,y,.188,.054,iron,0,4,12,Math.PI/2);
+        K.cyl(side*2.3,D-.692,y,.149,.028,rubber,0,15,12,Math.PI/2);
+        K.sph(side*2.3,D-.708,y,.07,chrome,0,4,7);
+      }
+      for(let j=0;j<6;j++){
+        const d=2.75+j*.694;
+        K.rb(side*(W/2-.55),d,.608,.732,.651,.092,.033,[.248,.04,.161]);
+        K.box(side*(W/2-.259),d,1.011,.189,.65,.449,[.198,.024,.109],0,15);
+        K.box(side*(W/2-.175),d,2.235,.174,.616,1.495,iron,0,15);
+      }
+      for(const h of [1.401,3.074])K.box(side*(W/2-.176),4.46,h,.197,4.456,.051,T.glow,.727,4);
+    }
     for (const s of [-1, 1]) { K.rb(s * 2.3, D - 0.4, 1, 0.5, 0.45, 2.0, 0.05, [0.06, 0.06, 0.07], 0, 15); K.cyl(s * 2.3, D - 0.64, 1.3, 0.14, 0.02, [0.2, 0.2, 0.22], 0, 4, 12, Math.PI / 2); Sl(s * 2.3 - 0.25, s * 2.3 + 0.25, D - 0.65, D, 0, 2); }
     const sc = [0.4, 0.08, 0.35], sd0 = 2.4, sd1 = D - 1.4;
     for (const s of [-1, 1]) { const a = s * (W / 2 - 0.55); K.rb(a, (sd0 + sd1) / 2, 0.25, 0.7, sd1 - sd0, 0.45, 0.08, [0.06, 0.05, 0.06], 0, 15); K.rb(a, (sd0 + sd1) / 2, 0.52, 0.72, sd1 - sd0, 0.14, 0.06, sc, 0, 15); K.rb(a + s * 0.3, (sd0 + sd1) / 2, 0.85, 0.16, sd1 - sd0, 0.75, 0.06, sc, 0, 15); Sl(a - 0.35, a + 0.35, sd0, sd1, 0, 0.6); }
     const fw = W - 3.6;
     K.rb(0, sd0 - 0.1, 0.25, fw, 0.7, 0.45, 0.08, [0.06, 0.05, 0.06], 0, 15); K.rb(0, sd0 - 0.1, 0.52, fw, 0.72, 0.14, 0.06, sc, 0, 15); K.rb(0, sd0 - 0.4, 0.72, fw, 0.16, 0.5, 0.06, sc, 0, 15); Sl(-fw / 2, fw / 2, sd0 - 0.5, sd0 + 0.25, 0, 0.6);
     K.rb(0, (sd0 + sd1) / 2 + 0.2, 0.22, 2.2, 1.2, 0.44, 0.04, [0.1, 0.1, 0.12], 0, 10); K.box(0, (sd0 + sd1) / 2 + 0.2, 0.45, 2.1, 1.1, 0.01, T.glow, 0.6, 10); Sl(-1.1, 1.1, (sd0 + sd1) / 2 - 0.4, (sd0 + sd1) / 2 + 0.8, 0, 0.45);
-    for (let k = 0; k < 2; k++) { const a = -0.4 + k * 0.8, dd = (sd0 + sd1) / 2 + 0.1; K.cyl(a, dd, 0.5, 0.02, 0.18, [0.15, 0.15, 0.16], 0, 4, 6, Math.PI / 2); K.sph(a + 0.1, dd, 0.5, 0.035, [0.6, 0.6, 0.62], 0, 4, 6); }
+    for(const side of both){
+      const a=side*.628, d=4.256;
+      K.cyl(a,d,.481,.026,.231,iron,0,4,9,Math.PI/2);
+      K.sph(a,d-.131,.499,.045,chrome,0,8,9);
+      K.cyl(a,d-.074,.489,.034,.026,brass,0,4,9,Math.PI/2);
+    }
     for (let k = 0; k < 5; k++) R() < 0.6 ? K.bottle(rr(-0.9, 0.9), (sd0 + sd1) / 2 + rr(-0.1, 0.6), 0.455, 0.26, pk([[0.1, 0.4, 0.15], [0.5, 0.3, 0.05]])) : K.cup(rr(-0.9, 0.9), (sd0 + sd1) / 2 + rr(-0.1, 0.6), 0.455, 0.1, [0.7, 0.8, 0.85]);
     K.sph(0, D / 2, RH - 0.7, 0.28, [0.8, 0.8, 0.85], 0.2, 4, 12); K.cyl(0, D / 2, RH - 0.2, 0.006, 0.4, [0.1, 0.1, 0.1], 0, 4, 4);
-    for (const [a, c] of [[-2.5, [1, 0.2, 0.8]], [0, [0.3, 0.4, 1]], [2.5, [0.2, 1, 0.9]]]) { K.cyl(a, 1.2, RH - 0.25, 0.1, 0.2, [0.1, 0.1, 0.1], 0, 4, 8); halo(a, 1.3, RH - 0.4, 1.4, [c[0] * 0.5, c[1] * 0.5, c[2] * 0.5]); }
+    for (const [a, c] of [[-2.5, [1, 0.2, 0.8]], [0, [0.3, 0.4, 1]], [2.5, [0.2, 1, 0.9]]]) { K.cyl(a, 1.2, RH - 0.225, 0.1, 0.26, [0.1, 0.1, 0.1], 0, 4, 8); halo(a, 1.3, RH - 0.4, 1.4, [c[0] * 0.5, c[1] * 0.5, c[2] * 0.5]); }
     light(-2, D / 2, 2.6, 7, [1.6, 0.3, 1.3]); light(2, D / 2, 2.6, 7, [0.4, 0.6, 1.8]); light(0, D - 1, 1.6, 6, [0.9, 0.5, 1.6]);
   },
 
   /* ---- black-market surgery: a reclined chair under robot arms, prosthetics on the wall, vials ---- */
   cyberdoc(L, T, K, rr, pk, PK) {
+    const {iron,chrome,ivory,rubber,both}=K.finish;
     const { W, D, RH, Sl, light, halo, R } = L, cd = D / 2 + 0.3;
     K.cyl(0, cd, 0.3, 0.15, 0.6, [0.5, 0.5, 0.52], 0, 4, 10); K.rb(0, cd - 0.4, 0.75, 0.7, 1.1, 0.14, 0.06, [0.15, 0.15, 0.16], 0, 15, 0, 0.12); K.rb(0, cd + 0.55, 1.05, 0.66, 0.8, 0.14, 0.06, [0.15, 0.15, 0.16], 0, 15, 0, -0.9);
     K.rb(0, cd - 1.1, 0.5, 0.6, 0.5, 0.12, 0.05, [0.15, 0.15, 0.16], 0, 15, 0, 0.9); Sl(-0.45, 0.45, cd - 1.35, cd + 0.9, 0, 0.95);
@@ -388,37 +534,131 @@ const INTERIORS = {
     halo(0, cd - 0.2, 2.45, 1.2, [0.4, 0.5, 0.45]);
     K.cyl(1.1, cd - 0.6, 0.5, 0.02, 1.0, [0.6, 0.6, 0.62], 0, 4, 6); K.box(1.1, cd - 0.6, 1.0, 0.55, 0.38, 0.02, [0.7, 0.7, 0.72], 0, 4);   // instrument tray
     for (let k = 0; k < 6; k++) K.box(1.0 + (k % 3) * 0.1, cd - 0.7 + Math.floor(k / 3) * 0.2, 1.015, 0.012, 0.14, 0.01, [0.8, 0.82, 0.85], 0, 4, rr(-0.3, 0.3));
-    K.screen(-1.2, cd - 0.2, 1.7, 0.6, 0.4, [0.4, 1, 0.6], Math.PI / 2, 1.4); K.cyl(-1.2, cd - 0.2, 0.75, 0.025, 1.5, [0.5, 0.5, 0.52], 0, 4, 6);
+    K.mount(-1.2,cd-.2,1.699,.758,.437);
+    roomFace(L,'cyberdoc','vitals',-1.2,cd-.24,1.699,.704,.373);
+    K.cyl(1.1,cd-.6,.089,.178,.058,iron);
+    K.cyl(0,cd,.1,.372,.069,iron);
+    K.cyl(0,cd,.623,.115,.191,chrome);
+    K.tube(0,cd-.2,2.65,0,cd-.2,RH-.146,.043,chrome);
+    K.box(0,cd,RH-.161,.853,.718,.123,iron,0,4);
+    for(const side of both){
+      K.box(2.7*side,D-.143,1.787,3.845,.145,3.425,iron,0,4);
+      for(let i=0;i<4;i++){
+        const a=side*(1.314+i*.928);
+        K.box(a,D-.231,1.68,.861,.096,3.021,[.317,.381,.373],0,11);
+        K.box(a,D-.284,1.56,.7,.041,.056,T.glow,.535,4);
+        K.box(a,D-.312,1.365,.338,.081,.062,chrome,0,4);
+        for(let j=0;j<4;j++)K.box(a,D-.286,2.538+j*.085,.526,.062,.023,rubber);
+      }
+      K.print('vitals',side*2.643,D-.395,2.272,2.26,1.13,iron);
+      K.box(side*.433,cd-.321,.87,.122,.651,.107,rubber);
+      K.tube(side*.275,cd-.163,.646,side*.433,cd-.32,.83,.043,chrome);
+    }
     const wa = -W / 2 + 0.2;                                                                                         // prosthetic arms hung on the left wall
     K.box(wa, D / 2, 1.8, 0.05, D - 2.5, 0.08, [0.3, 0.3, 0.32], 0, 4);
     for (let dd = 1.6; dd < D - 1.5; dd += 0.55) { const y = 1.75, c = pk([[0.75, 0.75, 0.78], [0.12, 0.12, 0.13], [0.6, 0.45, 0.35]]);
-      K.tube(wa + 0.12, dd, y, wa + 0.14, dd, y - 0.45, 0.05, c); K.tube(wa + 0.14, dd, y - 0.45, wa + 0.14, dd, y - 0.85, 0.04, c); K.sph(wa + 0.14, dd, y - 0.45, 0.055, [0.2, 0.2, 0.22], 0, 4, 6); K.box(wa + 0.14, dd, y - 0.93, 0.06, 0.1, 0.12, c, 0, 4); }
+      K.tube(wa,dd,1.8,wa+.12,dd,y,.035,iron); K.tube(wa + 0.12, dd, y, wa + 0.14, dd, y - 0.45, 0.05, c); K.tube(wa + 0.14, dd, y - 0.45, wa + 0.14, dd, y - 0.85, 0.04, c); K.sph(wa + 0.14, dd, y - 0.45, 0.055, [0.2, 0.2, 0.22], 0, 4, 6); K.box(wa + 0.14, dd, y - 0.93, 0.06, 0.1, 0.12, c, 0, 4); }
     for (let dd = 1.6; dd < D - 1.5; dd += 0.7) { K.tube(wa + 0.15, dd, 0.5, wa + 0.2, dd + 0.1, 0.02, 0.07, [0.7, 0.7, 0.72]); }
     Sl(wa - 0.2, wa + 0.35, 1.4, D - 1.4, 0, 2);
     const va = W / 2 - 0.35;                                                                                         // cabinet of glowing vials
-    K.box(va, D / 2, 1.1, 0.6, 2.8, 2.2, [0.8, 0.82, 0.84], 0, 4); K.box(va - 0.31, D / 2, 1.1, 0.02, 2.7, 2.1, [0.5, 0.6, 0.62], 0.1, 10);
-    for (let y = 0.4; y < 2.1; y += 0.4) { K.box(va, D / 2, y - 0.02, 0.5, 2.6, 0.02, [0.7, 0.7, 0.72], 0, 4); for (let dd = D / 2 - 1.2; dd < D / 2 + 1.2; dd += 0.14) K.cyl(va - 0.1, dd, y + 0.08, 0.03, 0.16, pk([[0.3, 1, 0.5], [1, 0.3, 0.3], [0.4, 0.7, 1]]), R() < 0.8 ? 1.3 : 0, 10, 6); }
+    K.box(va+.197,D/2,1.1,.105,2.8,2.2,iron,0,4);
+    for(const side of both){
+      K.box(va,D/2+side*1.354,1.1,.585,.087,2.2,chrome,0,4);
+      K.box(va,D/2,1.1+side*1.027,.582,2.716,.138,ivory,0,15);
+      L.glass(va-.287,D/2+side*.671,1.1,.021,1.309,1.963,[.12,.281,.276]);
+    }
+    K.box(va-.299,D/2,1.1,.08,.038,2.107,iron,0,4);
+    for (let y = 0.4; y < 2.1; y += 0.4) { K.box(va, D / 2, y - 0.012, 0.5, 2.6, 0.024, [0.7, 0.7, 0.72], 0, 4); for (let dd = D / 2 - 1.2; dd < D / 2 + 1.2; dd += 0.14) K.cyl(va - 0.1, dd, y + 0.08, 0.03, 0.16, pk([[0.3, 1, 0.5], [1, 0.3, 0.3], [0.4, 0.7, 1]]), R() < 0.8 ? .377 : 0, 10, 6); }
     Sl(va - 0.3, W / 2, D / 2 - 1.4, D / 2 + 1.4, 0, 2.2);
-    K.box(0.4, cd - 1.6, 0.003, 0.9, 0.7, 0.004, [0.2, 0.01, 0.01], 0, 15, 0.5);                                   // old stain under the chair
+    // Stamped linkages under both pivots. The footrest used to float.
+    for(const side of both){
+      const a=side*.247;
+      K.tube(a,cd-.476,.629,a,cd-1.146,.445,.042,iron);
+      K.tube(a,cd-.124,.61,a,cd+.658,1.06,.038,iron);
+      K.tube(a,cd-.418,.655,side*.432,cd-.42,.846,.034,chrome);
+      K.cyl(a,cd-.897,.549,.079,.079,chrome,0,4,9,0,0,Math.PI/2);
+    }
+    K.box(0,cd-.239,.633,.56,.71,.081,iron,0,4);
+    K.rb(0,cd+.842,1.374,.442,.21,.18,.064,iron);
+    K.box(0,cd-.988,.505,.416,.116,.073,chrome,0,4);
+    // A rubber service mat, a caution border and a striped toe marker.
+    K.rb(0,cd,.069,1.582,3.218,.016,.007,rubber);
+    for(const side of both)K.box(side*.726,cd,.081,.027,3.136,.007,[.44,.385,.171]);
+    for(let i=0;i<6;i++)K.box(.19+i*.065,cd-1.43,.081,.033,.198,.008,[.48,.343,.066],0,15,.3);
+    for(const side of both){
+      // Protect the two joints and carry a braided data lead down each arm.
+      K.tube(side*.391,cd+.2,RH-.146,side*1.019,cd+.103,2.63,.022,iron);
+      K.tube(side*1.019,cd+.103,2.63,side*.635,cd-.323,1.674,.022,iron);
+      for(const [a,d,y] of [[.9,.1,2.6],[.55,-.3,1.7]]){
+        K.cyl(side*a,cd+d,y,.121,.21,iron,0,4,10,Math.PI/2);
+        K.cyl(side*a,cd+d-.114,y,.083,.026,T.glow,.358,4,10,Math.PI/2);
+      }
+    }
     for (const a of [-2.2, 2.2]) K.fluor(a, D / 2, D - 1.6, 'd', [0.85, 1, 0.92]);
     light(0, cd - 0.2, 2.3, 7, [1.6, 1.8, 1.7]); light(0, 2, RH - 0.6, 8, [0.8, 1.5, 1.1]);
   },
 
   /* ---- noodle diner: a long counter with stools and a kitchen pass, booths down the side ---- */
   diner(L, T, K, rr, pk, PK) {
+    const {iron,chrome,brass,ivory,oak,both}=K.finish;
     const { W, D, RH, Sl, light, halo, R } = L, cd = D - 2.1, c0 = -W / 2 + 0.6, c1 = W / 2 - 2.8, cm = (c0 + c1) / 2, cl = c1 - c0;
     K.rb(cm, cd, 0.52, cl, 0.6, 1.04, 0.04, [0.75, 0.1, 0.08], 0, 11); K.box(cm, cd, 1.06, cl + 0.1, 0.7, 0.05, [0.85, 0.85, 0.82], 0, 15); K.box(cm, cd - 0.31, 0.95, cl, 0.02, 0.06, [0.8, 0.8, 0.82], 0, 4); Sl(c0, c1, cd - 0.36, cd + 0.36, 0, 1.1);
     for (let a = c0 + 0.4; a < c1 - 0.2; a += 0.75) K.stool(a, cd - 0.75, 0.75, [0.8, 0.12, 0.1]);
     for (let a = c0 + 0.3; a < c1; a += rr(0.5, 0.9)) { K.lat(a, cd + rr(-0.15, 0.15), 1.085, [[0.04, 0], [0.12, 0.08], [0.11, 0.08]], [0.9, 0.9, 0.86], 0, 15, 10); if (R() < 0.5) K.box(a + 0.1, cd, 1.1, 0.01, 0.2, 0.01, [0.4, 0.25, 0.1], 0, 13, 0.3); }
-    K.box(cm, D - 0.9, 2.2, cl, 0.05, 0.9, [0.2, 0.2, 0.21], 0, 4); K.box(cm, D - 0.9, 1.2, cl, 0.05, 0.1, [0.6, 0.6, 0.62], 0, 4);   // kitchen pass
-    for (let a = c0 + 0.6; a < c1 - 0.4; a += 1.3) { K.cyl(a, D - 0.5, 1.4, 0.22, 0.4, [0.6, 0.6, 0.62], 0, 4, 12); K.box(a, D - 0.5, 1.0, 0.8, 0.7, 0.9, [0.4, 0.4, 0.42], 0, 4); }
+    K.box(cm,D-.476,.64,cl,.828,1.156,iron,0,4);
+    K.box(cm,D-.497,1.224,cl+.04,.89,.075,chrome,0,4);
+    K.box(cm,D-.481,2.287,cl,.819,.818,iron,0,4);
+    K.box(cm,D-.929,1.868,cl+.08,.143,.094,chrome,0,4);
+    K.box(cm,D-.905,1.807,cl-.247,.081,.041,[1,.718,.386],.782,4);
+    K.box(cm,D-.35,3.437,cl-.31,.527,1.654,oak,0,13);
+    for(let a=c0+.21;a<c1-.1;a+=.172)K.box(a,D-.92,2.268,.061,.098,.612,chrome,0,4);
+    for(const a of [c0+.132,cm,c1-.132])K.box(a,D-.883,2.354,.114,.169,3.83,iron,0,4);
+    for(let a=c0+.33;a<c1;a+=.326)K.box(a,cd-.303,.533,.049,.031,.631,brass,0,4);
+    K.tube(c0,cd-.381,.252,c1,cd-.381,.252,.037,chrome);
+    for(const a of [c0+.25,cm,c1-.25])K.tube(a,cd-.381,.252,a,cd-.21,.252,.038,chrome);
+    for(let a=c0+.58;a<c1-.34;a+=1.18){
+      K.cyl(a,D-.506,1.441,.207,.353,chrome,0,4,12);
+      K.cyl(a,D-.506,1.626,.222,.033,ivory,0,4,12);
+      K.cyl(a,D-.506,1.673,.061,.068,iron);
+      for(const side of both)K.box(a+side*.234,D-.51,1.513,.138,.081,.043,iron);
+    }
     Sl(c0, c1, D - 1, D, 0, 2.5);
-    for (let k = 0; k < Math.floor(cl / 1.1); k++) { K.box(c0 + 0.55 + k * 1.1, D - 0.95, 2.95, 1.0, 0.06, 0.5, [1, 0.92, 0.75], 1.4, 0); K.box(c0 + 0.55 + k * 1.1, D - 0.99, 2.95, 0.4, 0.005, 0.25, pk([[0.8, 0.4, 0.1], [0.9, 0.7, 0.3], [0.6, 0.2, 0.1]]), 0.6, 0); }
+    K.print('menu',cm,D-1.019,3.232,2.99,1.494,chrome,1.089);
+    for(const side of both){
+      for(let j=0;j<3;j++){
+        const a=cm+side*(1.916+j*.626);
+        K.cyl(a,D-1.049,3.217,.209,.598,[.693,.078,.039],.246,15,10);
+        for(const h of [2.928,3.515])K.cyl(a,D-1.049,h,.195,.063,iron,0,4,10);
+        K.cyl(a,D-1.049,3.903,.017,.752,iron);
+      }
+    }
+    for(const side of both){
+      const wall=side*(W/2-.091);
+      K.box(wall,D/2,.748,.055,D-.18,1.362,[.42,.344,.248],0,21);
+      for(const h of [.267,1.486,3.637])K.box(wall,D/2,h,.132,D-.169,.085,chrome,0,4);
+      for(const d of [2.257,4.841,6.842]){
+        K.box(wall,d,2.487,.127,1.528,1.291,iron,0,4);
+        roomFace(L,'diner',d>4&&d<6?'menu':'sky',wall-side*.072,d,2.487,1.403,1.122,side*Math.PI/2,.662);
+      }
+    }
+    for(let i=0;i<4;i++){
+      const a=cm+(i-1.5)*1.636;
+      K.box(a,cd+.209,1.115,.37,.17,.06,oak,0,13);
+      for(const side of both){
+        K.bottle(a+side*.085,cd+.207,1.147,.211,side<0?[.443,.061,.02]:[.265,.117,.036],.04);
+        K.cyl(a+side*.085,cd+.207,1.348,.022,.043,ivory,0,15,8);
+      }
+    }
     const ba = W / 2 - 0.9;                                                                                               // booths
     for (let dd = 2; dd < D - 2.5; dd += 2.3) { K.booth(ba, dd - 0.75, 1.4, -1, [0.8, 0.12, 0.1]); K.booth(ba, dd + 0.75, 1.4, 1, [0.8, 0.12, 0.1]);
       K.box(ba, dd, 0.74, 1.2, 0.7, 0.04, [0.85, 0.85, 0.82], 0, 15); K.box(ba, dd, 0.37, 0.08, 0.08, 0.74, [0.6, 0.6, 0.62], 0, 4); Sl(ba - 0.6, ba + 0.6, dd - 0.35, dd + 0.35, 0, 0.76);
       K.box(ba + 0.4, dd, 0.8, 0.08, 0.12, 0.1, [0.75, 0.75, 0.78], 0, 4); K.cyl(ba + 0.25, dd + 0.15, 0.82, 0.025, 0.12, [0.7, 0.15, 0.1], 0, 15, 6); K.lat(ba - 0.2, dd, 0.76, [[0.04, 0], [0.12, 0.08]], [0.9, 0.9, 0.86], 0, 15, 10); }
     K.blob(-W / 2 + 0.6, 1.2, 0.9, 0.3, 0.8, 0.3, [0.15, 0.4, 0.15], 0);                                                  // the kaiju mascot figure
+    K.cyl(-W/2+.6,1.2,.143,.301,.175,iron);
+    for(const side of both){
+      K.rb(-W/2+.6+side*.169,1.126,.269,.172,.308,.156,.054,[.119,.248,.101]);
+      K.tube(-W/2+.6+side*.148,1.14,1.051,-W/2+.6+side*.272,1.031,.907,.075,[.117,.247,.101]);
+    }
     for (const s of [-1, 1]) K.sph(-W / 2 + 0.6 + s * 0.1, 1.05, 1.5, 0.04, [1, 0.8, 0.1], 3, 0, 6);
     Sl(-W / 2 + 0.3, -W / 2 + 0.9, 0.9, 1.5, 0, 1.7);
     for (let a = c0 + 0.8; a < c1; a += 1.8) K.pendant(a, cd, 2.1, [1, 0.85, 0.6]);
@@ -428,7 +668,12 @@ const INTERIORS = {
 
   /* ---- fresh market: tilted produce crates, hanging bananas, a scale, a cold case ---- */
   grocer(L, T, K, rr, pk, PK) {
+    const {iron,chrome,oak,both}=K.finish;
     const { W, D, RH, Sl, light, halo, R } = L;
+    K.print('produce',0,D-.173,3.57,3.989,.997,oak);
+    for(const a of [-1.5,0,1.5])K.tube(a,D-.61,3.092,a,D-.123,3.092,.029,chrome);
+    for(const side of both)for(let j=0;j<4;j++)
+      K.box(side*(2.342+j*.614),D-.145,2.061,.473,.167,2.126,j%2?oak:iron,0,13);
     const fruit = [[0.7, 0.08, 0.05], [0.9, 0.55, 0.05], [0.85, 0.8, 0.15], [0.25, 0.5, 0.1], [0.4, 0.1, 0.3], [0.5, 0.35, 0.15], [0.12, 0.2, 0.06]];
     const crateRow = (a, d0, d1, face) => {   // stepped display of crates leaning toward the aisle
       for (let dd = d0; dd < d1 - 0.3; dd += 0.62) for (let t = 0; t < 2; t++) {
@@ -436,13 +681,14 @@ const INTERIORS = {
         K.box(ao, dd, y, 0.5, 0.58, 0.2, [0.45, 0.32, 0.18], 0, 13, 0, 0, face * 0.25);
         for (let k = 0; k < 9; k++) K.sph(ao + rr(-0.18, 0.18), dd + rr(-0.22, 0.22), y + 0.12 + rr(0, 0.05), rr(0.035, 0.055), R() < 0.12 ? [0.15, 0.12, 0.05] : c, 0, 15, 6);
       }
+      K.box(a-face*.263,(d0+d1)*.5,.622,.409,d1-d0,.419,[.235,.146,.066],0,13);
       K.box(a, (d0 + d1) / 2, 0.22, 0.9, d1 - d0, 0.44, [0.3, 0.22, 0.12], 0, 13); Sl(a - 0.45, a + 0.45, d0, d1, 0, 1.1);
     };
     crateRow(-W / 2 + 0.6, 1.5, D - 1.2, 1); crateRow(W / 2 - 0.6, 3.0, D - 1.2, -1);
     crateRow(-0.6, 2.6, D - 2.4, -1); crateRow(0.6, 2.6, D - 2.4, 1);
     for (let k = 0; k < 3; k++) { const a = -1.5 + k * 1.5; K.cyl(a, D - 0.6, 2.7, 0.01, 0.8, [0.2, 0.2, 0.2], 0, 4, 4); for (let j = 0; j < 6; j++) K.cyl(a + rr(-0.08, 0.08), D - 0.6 + rr(-0.08, 0.08), 2.2 + rr(-0.1, 0.1), 0.025, 0.2, [0.85, 0.7, 0.1], 0, 15, 5, rr(-0.5, 0.5)); }
     K.box(0, D - 0.45, 0.5, W - 1, 0.8, 1.0, [0.8, 0.82, 0.84], 0, 4); K.box(0, D - 0.45, 1.05, W - 1.1, 0.7, 0.05, [0.4, 0.6, 0.7], 0.6, 10); Sl(-(W - 1) / 2, (W - 1) / 2, D - 0.9, D, 0, 1.1);   // cold case
-    for (let a = -W / 2 + 0.8; a < W / 2 - 0.8; a += 0.3) K.pack(a, D - 0.45, 0.9, 0.22, 0.4, 0.12);
+    for (let a = -W / 2 + 0.8; a < W / 2 - 0.8; a += 0.3) K.pack(a, D - 0.45, 1.076, 0.22, 0.4, 0.12);
     const ca = W / 2 - 1.3; K.rb(ca, 1.6, 0.5, 1.2, 0.6, 1.0, 0.03, [0.3, 0.2, 0.1], 0, 13); Sl(ca - 0.6, ca + 0.6, 1.3, 1.9, 0, 1.05);
     K.box(ca - 0.2, 1.6, 1.08, 0.35, 0.3, 0.12, [0.8, 0.8, 0.8], 0, 4); K.lat(ca - 0.2, 1.6, 1.14, [[0.14, 0], [0.16, 0.03]], [0.75, 0.75, 0.78], 0, 4, 12);   // scale
     for (let i = 0; i < 8; i++) K.sph(rr(-2, 2), rr(1.5, D - 1.5), 0.04, 0.045, [0.2, 0.12, 0.05], 0, 15, 6);   // rotten fruit on the floor
@@ -452,7 +698,11 @@ const INTERIORS = {
 
   /* ---- herbalist: a wall of little drawers, jars of roots and powders, dried bundles overhead ---- */
   herbal(L, T, K, rr, pk, PK) {
+    const {iron,brass,oak}=K.finish;
     const { W, D, RH, Sl, light, halo, R } = L;
+    K.print('herbs',0,D-.247,3.346,3.763,.941,brass);
+    for(const a of [-2,0,2])K.cyl(a,D/2,RH-.412,.012,.674,iron);
+    for(const h of [2.66,4.073])K.box(0,D-.251,h,W-.49,.443,.121,oak,0,13);
     const wood = [0.25, 0.13, 0.06];
     K.box(0, D - 0.3, 1.3, W - 0.6, 0.5, 2.6, wood, 0, 13); Sl(-(W - 0.6) / 2, (W - 0.6) / 2, D - 0.55, D, 0, 2.6);
     for (let a = -W / 2 + 0.55; a < W / 2 - 0.5; a += 0.32) for (let y = 0.25; y < 2.5; y += 0.26) { K.box(a, D - 0.56, y, 0.28, 0.02, 0.22, [0.3, 0.17, 0.08], 0, 13); K.box(a, D - 0.58, y, 0.05, 0.02, 0.02, [0.7, 0.55, 0.2], 0, 4); if (R() < 0.3) K.box(a, D - 0.575, y + 0.07, 0.14, 0.005, 0.05, [0.85, 0.8, 0.65], 0, 15); }
@@ -471,19 +721,54 @@ const INTERIORS = {
 
   /* ---- hardware store: paint cans, pegboards of tools, a lumber rack, a ladder ---- */
   hardware(L, T, K, rr, pk, PK) {
+    const {iron,chrome,brass,ivory,rubber,both}=K.finish;
     const { W, D, RH, Sl, light, halo, R } = L;
-    const paint = (a, dd, y, clear, ax) => { if (R() < 0.12) return; if (R() < 0.6) K.cyl(a, dd, y + 0.1, 0.085, 0.2, pk([[0.8, 0.8, 0.78], [0.7, 0.1, 0.08], [0.1, 0.3, 0.7], [0.9, 0.7, 0.1], [0.15, 0.45, 0.2]]), 0, 4, 10); else K.pack(a, dd, y, ax === 'a' ? 0.18 : 0.14, ax === 'a' ? 0.14 : 0.18, rr(0.1, 0.25)); };
+    const paint = (a,dd,y,clear,ax) => {
+      if(R()<.12)return;
+      if(R()<.6){
+        const lacquer=pk([[.546,.51,.428],[.423,.046,.018],[.035,.153,.284],[.684,.43,.037],[.058,.264,.12]]);
+        K.lat(a,dd,y,[[.077,0],[.086,.022],[.084,.176],[.089,.185],[.084,.201],[0,.201]],lacquer,0,4,8);
+        K.cyl(a,dd,y+.091,.086,.069,ivory,0,15,8);
+        K.cyl(a,dd,y+.194,.089,.021,chrome,0,4,8);
+      }else K.pack(a,dd,y,ax==='a'?.18:.14,ax==='a'?.14:.18,rr(.1,.25));
+    };
     K.shelf(-W / 2 + 0.35, 1.8 + (D - 3) / 2, D - 3, 0.55, 2.3, 5, 'd', paint);
     for (const s of [-1, 1]) K.shelf(s * 1.6, 2.6 + (D - 4.8) / 2, D - 4.8, 0.8, 1.6, 4, 'd', paint, true, [0.5, 0.35, 0.1]);
-    const pa = W / 2 - 0.05; K.box(pa, D / 2 - 0.2, 1.5, 0.03, D - 3.5, 2.0, [0.6, 0.5, 0.35], 0, 13);   // pegboard of tools
+    const pa = W / 2 - 0.106; K.box(pa, D / 2 - 0.2, 1.5, 0.03, D - 3.5, 2.0, [0.6, 0.5, 0.35], 0, 13);   // pegboard of tools
     for (let dd = 1.7; dd < D - 2; dd += 0.28) for (let y = 0.8; y < 2.4; y += 0.4) { const kind = Math.floor(R() * 3);
       if (kind === 0) { K.box(pa - 0.06, dd, y, 0.03, 0.03, 0.3, [0.6, 0.35, 0.1], 0, 13); K.box(pa - 0.06, dd, y + 0.16, 0.05, 0.12, 0.05, [0.4, 0.4, 0.42], 0, 4); }
       else if (kind === 1) K.box(pa - 0.05, dd, y, 0.02, 0.05, 0.25, [0.7, 0.7, 0.72], 0, 4);
       else K.pack(pa - 0.08, dd, y - 0.15, 0.06, 0.2, 0.28); }
-    Sl(pa - 0.25, W / 2, 1.6, D - 2, 0, 2.5);
-    for (let k = 0; k < 10; k++) K.box(rr(-0.5, 0.5), D - 0.35, 1.4 + k * 0.03, 3.2, 0.09, 0.04, [0.55, 0.42, 0.25], 0, 13, 0, 0, rr(-0.03, 0.03));   // lumber rack
+    Sl(W / 2 - 0.3, W / 2, 1.6, D - 2, 0, 2.5);
+    K.print('lumber',0,D-.198,2.948,3.648,.912,iron,1.196);
+    for(let i=0;i<4;i++){
+      const h=.235+i*.503;
+      K.box(0,D-.349,h,3.304,.515,.097,iron,0,4);
+      for(let j=0;j<3-(i%2);j++){
+        const len=3.058-.176*((i+j)%4);
+        K.box(.063*(i-1),D-.368,h+.107+j*.116,len,.382,.113,
+          j%2?[.46,.264,.127]:[.616,.408,.212],0,13);
+        for(const a of [-.816,.914])K.box(a,D-.565,h+.108+j*.116,.058,.022,.114,iron,0,15);
+      }
+    }
+    for(const side of both){
+      K.box(side*1.6,2.579,.838,.794,.052,1.469,iron,0,8);
+      for(let i=0;i<4;i++){
+        K.box(side*1.6,2.537,.283+i*.362,.776,.051,.089,i===3?brass:chrome,0,4);
+        K.box(side*1.607,2.504,.283+i*.362,.189,.021,.07,ivory,0,15);
+      }
+      for(let j=0;j<4;j++)K.box(side*1.184,4.2,.176+j*.449,.031,3.17,.046,iron,0,4);
+      for(let j=0;j<3;j++){
+        K.box(side*2.739,D-.121,.867+j*.776,1.32,.117,.693,iron,0,8);
+        for(let t=0;t<4;t++){
+          const a=2.288+t*.3;
+          K.box(a*side,D-.224,.825+j*.776,.074,.095,.49,t%2?brass:chrome,0,4);
+          K.box(a*side,D-.214,1.063+j*.776,t===1?.244:.124,.121,.093,rubber,0,4);
+        }
+      }
+    }
     for (const a of [-1.6, 1.6]) K.box(a, D - 0.3, 1.1, 0.06, 0.5, 2.2, [0.3, 0.3, 0.32], 0, 4); Sl(-1.8, 1.8, D - 0.6, D, 0, 2.2);
-    for (const s of [-1, 1]) K.box(W / 2 - 1.4 + s * 0.22, 1.9, 1.1, 0.05, 0.05, 2.3, [0.75, 0.6, 0.2], 0, 4, 0, 0.3); for (let y = 0.3; y < 2.1; y += 0.3) K.box(W / 2 - 1.4, 1.9 - (y - 1.1) * 0.3, y, 0.44, 0.04, 0.04, [0.75, 0.6, 0.2], 0, 4);   // ladder
+    for (const s of [-1, 1]) K.box(W / 2 - 1.4 + s * 0.22, 1.9, 1.1, 0.05, 0.05, 2.3, [0.75, 0.6, 0.2], 0, 4, 0, 0.3); for (let y = 0.3; y < 2.1; y += 0.3) K.box(W / 2 - 1.4, 1.9 + (y - 1.1) * Math.tan(.3), y, 0.44, 0.04, 0.04, [0.75, 0.6, 0.2], 0, 4);   // ladder
     const ca = 0; K.rb(ca, 1.3, 0.5, 2.2, 0.6, 1.0, 0.03, [0.2, 0.2, 0.22], 0, 15); Sl(ca - 1.1, ca + 1.1, 1.0, 1.6, 0, 1.05);
     for (const a of [-2.2, 0, 2.2]) K.fluor(a, D / 2, D - 1.2, 'd');
     light(0, D * 0.4, RH - 0.5, 9, [1.5, 1.45, 1.3]); light(0, D * 0.8, RH - 0.5, 8, [1.4, 1.35, 1.2]);
@@ -578,17 +863,46 @@ const INTERIORS = {
 
   /* ---- tattoo parlour: a chair and lamp, walls of flash art, a mirror and binders ---- */
   tattoo(L, T, K, rr, pk, PK) {
+    const {iron,brass,oak,both}=K.finish;
     const { W, D, RH, Sl, light, halo, R } = L, cd = D / 2 + 0.5;
     K.rb(0.6, cd, 0.55, 0.7, 1.9, 0.18, 0.08, [0.08, 0.08, 0.09], 0, 15); K.rb(0.6, cd + 0.9, 0.85, 0.66, 0.2, 0.6, 0.08, [0.08, 0.08, 0.09], 0, 15, 0, -0.3); K.cyl(0.6, cd, 0.25, 0.12, 0.5, [0.6, 0.6, 0.62], 0, 4, 10); Sl(0.25, 0.95, cd - 0.95, cd + 1.05, 0, 0.7);
     K.stool(-0.3, cd - 0.3, 0.55, [0.08, 0.08, 0.09]);
     K.tube(-0.7, cd + 0.6, 0, -0.7, cd + 0.6, 1.8, 0.02, [0.5, 0.5, 0.52]); K.tube(-0.7, cd + 0.6, 1.8, 0.2, cd, 1.6, 0.018, [0.5, 0.5, 0.52]); K.lat(0.2, cd, 1.45, [[0.02, 0.15], [0.16, 0], [0.14, 0]], [0.1, 0.1, 0.1], 0, 4, 10); K.sph(0.2, cd, 1.5, 0.05, [1, 0.95, 0.85], 4, 0, 6);
     K.box(-0.6, cd - 0.9, 0.45, 0.5, 0.4, 0.9, [0.6, 0.6, 0.62], 0, 4); for (let k = 0; k < 5; k++) K.cyl(-0.75 + k * 0.07, cd - 0.9, 0.93, 0.015, 0.06, pk([[0.1, 0.1, 0.1], [0.8, 0.1, 0.1], [0.1, 0.3, 0.8], [0.1, 0.6, 0.2]]), 0, 10, 6);
-    for (const s of [-1, 1]) { const a = s * (W / 2 - 0.03);   // flash art
-      for (let dd = 1.4; dd < D - 0.6; dd += 0.5) for (let y = 1.0; y < 2.9; y += 0.55) { K.box(a, dd, y, 0.02, 0.42, 0.48, [0.08, 0.06, 0.05], 0, 13); K.box(a - s * 0.012, dd, y, 0.005, 0.36, 0.42, pk([[0.9, 0.85, 0.75], [0.85, 0.3, 0.3], [0.3, 0.5, 0.8], [0.9, 0.7, 0.3]]), 0.35, 0); } }
-    K.box(-W / 2 + 1.5, D - 0.05, 1.6, 1.2, 0.02, 1.6, [0.6, 0.62, 0.65], 0, 10);
+    // Place the prints on the room side of the plaster. The old cards were
+    // buried in the 60 mm wall. Alternate actual artwork on both side walls.
+    for(const s of both){
+      for(let j=0;j<3;j++){
+        const d=1.63+j*2.34;
+        K.box(s*(W/2-.12),d,2.207,.097,2.134,1.178,brass,0,4);
+        roomFace(L,'tattoo',(j+s+1)%2?'flash-b':'flash-a',s*(W/2-.178),d,2.207,2.016,1.008,s*Math.PI/2,.866);
+      }
+      for(const h of [1.331,3.091])K.box(s*(W/2-.123),D/2,h,.136,D-.17,.084,oak,0,13);
+      K.print(s<0?'flash-b':'flash-a',s*2.718,D-.16,2.119,2.22,1.11,brass,.952);
+      K.box(s*2.718,D-.234,2.861,2.346,.339,.132,iron,0,4);
+      K.box(s*2.718,D-.369,2.793,1.956,.084,.04,[1,.72,.414],.667,4);
+    }
+    K.box(0,D-.094,1.748,2.346,.056,1.817,brass,0,4);
+    K.box(0,D-.145,1.748,2.177,.064,1.66,[.552,.603,.664],0,10);
+    for(let i=0;i<15;i++)K.box(-.6,cd-.9,.092+i*.051,.509,.412,.012,iron,0,4);
+    K.box(-.6,cd-.91,.878,.523,.426,.047,iron,0,4);
+    K.box(-.6,cd-1.108,.513,.439,.034,.637,iron,0,4);
+    for(let i=0;i<4;i++){
+      K.box(-.6,cd-1.135,.29+i*.146,.418,.041,.124,[.133,.084,.046],0,13);
+      K.box(-.6,cd-1.167,.32+i*.146,.176,.04,.027,brass,0,4);
+    }
+    for(const s of both){
+      K.tube(.6+s*.299,cd+.251,.562,.6+s*.366,cd+.235,.698,.027,brass);
+      K.tube(.6+s*.274,cd+.675,.53,.6+s*.274,cd+.967,.887,.034,iron);
+      K.box(1.347*s,D-.156,2.117,.075,.161,3.213,brass,0,4);
+    }
+    K.rb(.6,cd+.953,1.164,.458,.269,.166,.056,iron);
+    K.cyl(.6,cd,.116,.342,.11,iron);
+    K.cyl(-.7,cd+.6,.095,.197,.064,iron);
+    for(const s of both)K.rb(.6+s*.366,cd+.24,.731,.087,.568,.166,.029,iron);
     const ca = -W / 2 + 1.6; K.rb(ca, 1.8, 0.5, 1.6, 0.6, 1.0, 0.03, [0.12, 0.08, 0.06], 0, 13); Sl(ca - 0.8, ca + 0.8, 1.5, 2.1, 0, 1.05);
     for (let k = 0; k < 4; k++) K.rb(ca - 0.5 + k * 0.3, 1.8, 1.05, 0.26, 0.34, 0.06, 0.01, pk(PK), 0, 15, rr(-0.3, 0.3));
-    K.box(0, D - 0.05, 2.9, 2.2, 0.03, 0.5, T.glow, 2.4, 0);
+    K.print('ink',0,D-.213,3.147,2.689,.672,brass,1.187);
     K.plant(W / 2 - 0.6, 0.6, 1.1);
     light(0.4, cd, 2.2, 8, [2.1, 1.7, 1.4]); light(0, 2, 2.8, 8, [T.glow[0] * 1.8, T.glow[1] * 1.8, T.glow[2] * 1.8]); for (const a of [-2, 2]) K.pendant(a, D / 2 - 1, 2.3, [1, 0.8, 0.6]);
   },

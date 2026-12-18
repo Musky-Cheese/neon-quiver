@@ -480,7 +480,159 @@ const CENTRAL = (() => {
     }
   }
 
+  // The F4 sheds have their own long elevations. Behind the bend the side
+  // walls belong to Dock plots, whose main doors face away from the railway.
+  function freightWorks(g) {
+    const k=kit(g),{box,beam,cyl,light}=k;
+    const signal=(x,z,ry)=>{
+      const a=kit(g,x,0,z,ry);
+      a.cyl(0,.36,0,.48,.72,frame);
+      for(const y of [1,1.21,4.86])a.cyl(0,y,0,.32,.12,ochre);
+      a.box(0,5.82,.18,.694,1.481,.302,ink);
+      for(let j=0;j<3;j++){
+        const y=6.18-j*.39;
+        a.cyl(0,y,.39,.314,.174,seal,half);
+        a.cyl(0,y,.486,.233,.028,j?frame:stop,half,0,10,j?0:1.57);
+        a.box(0,y+.17,.52,.365,.039,.37,frame);
+      }
+      a.box(.254,1.59,0,.311,.617,.365,steel,8);
+    };
+    for(const x of [50,96,142,182])signal(x,-107,0);
+    signal(203,-80,-half);
+    for(const s of both){
+      const z=-100+7.955*s;
+      const a=kit(g,45,0,z,s>0?Math.PI:0);
+      for(const y of [.58,5.92,8.57])a.box(0,y,.086,25.87,.383,.29,frame);
+      for(let i=-2;i<=2;i++){
+        const u=i*5.035;
+        a.box(u,3.2,.057,4.75,4.93,.123,ink,8);
+        for(let j=0;j<7;j++)a.box(u,1.13+j*.684,.161,4.671,.057,.098,steel);
+        for(const d of both)a.box(u+d*2.421,3.22,.146,.12,6.33,.285,ochre);
+        a.box(u,7.203,.11,4.76,1.897,.243,frame,10);
+        for(let j=-2;j<=2;j++)a.box(u+j*.91,7.204,.262,.074,1.972,.187,steel);
+        if(i%2===0){
+          a.box(u,5.612,.549,3.122,.176,1.069,frame);
+          a.box(u,5.492,.819,2.453,.081,.213,white,4,.766);
+          a.light(u,4.82,1.35,10.6,[1.025,.733,.37]);
+        }
+      }
+      board(a,0,4.268,.271,0,3.38,'F4|DISPATCH|INTERLOCK  /  07');
+      // Insulators and triangular supports tie the existing contact wires to their girders.
+      for(const x of [68,95,111,137,163,187]){
+        beam([x,5.091,z-s*.314],[x,7.14,z-s*2.61],.134,ochre);
+        box(x,6.171,z-s*.512,.269,2.567,.214,frame);
+        for(let i=0;i<4;i++)box(x,7.33,-100+s*(1.93+i*1.55),.327,1.43,.104,steel);
+      }
+    }
+    // The outside of the bend carries a maintenance gallery and a customs plate.
+    const wall=(x,z,ry,w)=>{
+      const a=kit(g,x,0,z,ry), span=w/2;
+      a.box(0,.684,.086,w,1.36,.194,stone,16);
+      a.box(0,1.26,.187,w,.158,.107,ochre);
+      a.box(0,6.25,.36,w,.316,.86,frame);
+      for(const h of [6.72,7.15])a.box(0,h,.714,w,.056,.055,steel);
+      const count=Math.floor(w/4),size=w/count;
+      for(let j=0;j<count;j++){
+        const u=-span+size*(j+.5);
+        a.box(u,3.563,.122,size-.337,3.83,.217,seal,8);
+        a.box(u,4.752,.239,size-.53,1.07,.112,teal,10);
+        for(let i=-2;i<=2;i++)a.box(u+i*size*.166,4.76,.342,.054,1.212,.12,steel);
+        for(let i=0;i<4;i++)a.box(u,2.21+i*.39,.272,size-.699,.079,.09,frame);
+        a.box(u-size*.471,3.17,.17,.194,6.27,.376,steel);
+        a.box(u,6.77,.717,.058,.859,.055,steel);
+        a.beam([u,5.43,.22],[u,6.142,.789],.086,ochre);
+        if(j%2===0){
+          a.box(u,5.94,.441,2.4,.127,.61,ink);
+          a.box(u,5.848,.609,2.21,.07,.208,ice,4,.729);
+          a.light(u,5.27,1.26,9.7,[.457,.94,1.14]);
+        }
+      }
+      for(const y of [7.73,8.16])a.cyl(0,y,.26,.282,w,steel,0,half,7);
+      board(a,0,3.175,.467,0,3.624,'D8|PORT SEVEN|CUSTOMS  /  BONDED');
+    };
+    wall(190.02,-71.98,half,39.81);
+    wall(205.98,-61.04,-half,25.82);
+    for(const z of [-87.3,-65.5]){
+      for(const y of [7.49,9.14])box(198,y,z,16.12,.3,.34,frame);
+      for(let i=0;i<10;i++)beam([190+i*1.6,7.53+(i%2)*1.6,z],[191.6+i*1.6,9.13-(i%2)*1.6,z],.141,ochre);
+      for(const s of both)beam([198+s*7.84,5.04,z],[198+s*5.11,7.49,z],.208,steel);
+      board(k,198,6.296,z,Math.PI,4.62,z< -70?'F4|PORT SEVEN|BONDED AREA':'F4|STOP AHEAD|END OF TRACK',.62);
+      light(198,5.26,z,11,[1.195,.672,.294]);
+    }
+    // Replace the monolithic end stop with paired hydraulic rams, bump pads
+    // and a footplate on the rail centres. The existing block stays in districts.
+    box(198,.512,-51,3.116,.978,.517,frame,8);
+    box(198,1.067,-51,3.218,.221,.548,ochre);
+    for(let i=-5;i<=5;i++)box(198+i*.273,1.07,-51.284,.131,.211,.043,ink,4,0,0,0,-.36);
+    for(const s of both){
+      const x=198+s*.72;
+      box(x,.24,-51.67,.289,.203,1.59,steel);
+      beam([x,.229,-52.31],[x,.837,-51.159],.135,ochre);
+      cyl(x,.823,-51.349,.326,.491,steel,half);
+      cyl(x,.823,-51.622,.478,.138,seal,half);
+      box(198+s*1.345,1.293,-51,.189,.237,.197,ink);
+      cyl(198+s*1.345,1.303,-51.11,.129,.05,stop,half,0,9,1.31);
+    }
+    for(const s of both)box(198+s*3.287,.043,-72,.113,.022,38.92,ochre,15);
+  }
+
+  function freightClerestory(k,w,bay,variant) {
+    const {box,beam}=k;
+    const accent=bay?ochre:variant===1?teal:steel;
+    box(0,9.358,.103,w-.22,2.008,.23,ink,8);
+    const n=Math.max(3,Math.floor(w/2.3)), step=(w-.64)/n;
+    for(let i=0;i<n;i++){
+      const u=(i-(n-1)*.5)*step;
+      const active=(i+variant*2)%5<2;
+      box(u,9.418,.247,step-.153,1.407,.114,active?(variant?ice:white):frame,10,active?.24:0);
+      box(u,9.405,.348,.064,1.627,.153,steel);
+    }
+    for(const y of [8.39,10.417])box(0,y,.35,w-.158,.151,.78,accent);
+    box(0,9.51,.346,w-.41,.079,.13,frame);
+    for(const d of both)beam([d*(w*.5-.58),10.14,.27],[d*(w*.5-.58),10.39,.708],.08,steel);
+    if(bay){
+      // Clear the projecting capital. Two brackets meet the shutter lintels.
+      for (const s of both)box(s*1.558,5.29,.397,.114,.642,.776,frame);
+      board(k,0,5.316,.826,0,4.306,'F4|TRACTION|STAFF ONLY');
+      // Conduits turn down into the two switchgear banks at the back.
+      for(const s of both){
+        const xWall=s*(w*.5-.49),u=s*w*.246;
+        for (const y of [2.19,2.485]){
+          k.cyl(xWall,y,-8,.129,15.74,y<2.3?ochre:steel,half,0,8);
+          for (let i=0;i<6;i++){
+            const z=-2.18-i*2.61;
+            box(xWall+s*.062,y,z,.172,.111,.107,frame);
+            k.cyl(xWall,y,z,.194,.116,frame,half,0,8);
+          }
+        }
+        for (const t of both){
+          const a=u+t*w*.113;
+          beam([a,5.9,-14.71],[a,4.71,-15.714],.129,steel);
+          box(a,5.882,-15.321,.218,.179,1.33,frame);
+        }
+        for (let j=0;j<4;j++){
+          const z=-3.55-j*2.62;
+          box(xWall+s*.093,1.169,z,.108,1.522,2.126,frame,8);
+          for (const y of [.516,1.809])box(xWall+s*.031,y,z,.044,.088,2.16,steel);
+          for (let i=0;i<6;i++)box(xWall,1.075,z+(i-2.5)*.311,.076,.784,.049,steel);
+        }
+        box(u,2.27,-15.91,w*.422,4.54,.132,frame,8);
+        for(let j=0;j<5;j++){
+          const x=u+(j-2)*w*.081;
+          box(x,2.274,-15.788,w*.076,4.27,.155,steel);
+          box(x,2.69,-15.691,w*.06,.603,.053,ink);
+          box(x,2.84,-15.646,.261,.115,.055,j===3?red:ice,4,.614);
+          for(let i=0;i<5;i++)box(x,.547+i*.135,-15.701,w*.061,.049,.061,frame);
+        }
+        box(u,4.65,-15.693,w*.422,.18,.59,ink);
+        box(u,4.541,-15.474,w*.328,.062,.117,white,4,.78);
+      }
+      k.light(0,4.1,-14.124,9.1,[.831,1.039,1.194]);
+    }
+  }
+
   function freight(g,containers) {
+    freightWorks(g);
     wagon(g,72,-100,'loco',containers,-1);
     wagon(g,124,-100,'tank');
     wagon(g,160,-100,'cargo',containers);
@@ -548,6 +700,70 @@ const CENTRAL = (() => {
 
   function metroGates(g) {
     const k=kit(g);
+    // Emergency walkway on the surviving bridge. Bolted edge trusses and
+    // sheared girders on the other span follow its actual slope.
+    const {box,beam,light}=k;
+    for(const z of [-80.16,-71.84]){
+      box(-110,8.95,z,51.98,.123,.391,steel);
+      box(-110,7.53,z,51.98,.297,.378,frame);
+      for(let i=0;i<17;i++){
+        const x=-134.5+i*3.04;
+        box(x,8.177,z,.196,1.329,.441,steel);
+        box(x,8.28,z,.222,.336,.47,i%3===0?ochre:pale,4,.221);
+      }
+    }
+    for(let i=0;i<8;i++){
+      const x=-132+i*6.3;
+      box(x,6.82,-76,.23,.31,7.95,frame);
+      box(x,6.64,-76,.44,.101,7.95,steel);
+      if(i%2===0){
+        box(x,6.55,-76,.239,.113,2.29,white,4,.711);
+        light(x,5.96,-76,9,[.43,.761,.84]);
+      }
+    }
+    const angle=Math.atan2(-6.05,16),len=Math.hypot(16,6.05);
+    for(const z of [-123.71,-116.29]){
+      for(const t of [-.28,.38,1.04])
+        box(-118,3.575+t,z,len,.12,.403,t>0?steel:frame,4,0,0,0,angle);
+      for(let j=0;j<=8;j++){
+        const x=-126+j*2,y=6.6-j*6.05/8;
+        box(x,y+.45,z,.169,1.182,.433,frame,4,0,0,0,angle);
+        box(x,y+.787,z,.282,.215,.477,j%3?ochre:white,4,.34,0,0,angle);
+      }
+      for(let i=0;i<4;i++){
+        const a=-109.86+i*.26;
+        beam([a,.66,z],[a+.223,.98+i*.056,z+.043*i],.051,ochre);
+      }
+    }
+    for(const x of [-127.5,-99.25]){
+      box(x,3.061,-135.69,5.95,5.34,.095,ink,8);
+      for(let i=0;i<11;i++)box(x,.459+i*.46,-135.589,5.94,.073,.144,frame);
+      for(const s of both){
+        box(x+s*2.899,2.96,-135.49,.207,5.853,.279,steel);
+        box(x+s*2.899,2.25,-135.317,.124,2.31,.062,stop,4,.529);
+      }
+      board(k,x,2.38,-135.34,0,3.5,'M3|FLOOD GATE|LOCKED  /  23:17');
+      light(x,3.1,-133.96,8.74,[.92,.224,.165]);
+    }
+    // The approach beyond the enclosed yard tunnel is an open trench.
+    for(const s of both){
+      const z=-100+s*7.87;
+      for(const y of [1.12,4.269,4.637])box(-71,y,z,25.94,.166,.211,y>4?steel:ochre);
+      for(let i=0;i<6;i++){
+        const x=-82.4+i*4.54;
+        box(x,2.923,z-s*.148,.292,5.85,.325,frame);
+        box(x,2.37,z-s*.331,.313,1.17,.115,ice,4,.43);
+        box(x,5.45,z-s*.385,.537,.215,.807,steel);
+        if(i%2===0)light(x,4.82,z-s*.93,9.64,[.36,.743,.881]);
+      }
+      box(-71,.036,-100+s*4.37,25.75,.019,.172,ochre,15);
+    }
+    for(const x of [-82.4,-59.7]){
+      box(x,5.93,-100,.566,.315,15.93,frame);
+      for(const z of [-106.7,-93.3])box(x,5.974,z,.669,.481,.503,ochre);
+      for(const z of [-104,-96])box(x,5.737,z,.351,.105,3.134,ice,4,.726);
+    }
+
     for(const x of [-96.25,-94.75,-93.25,-89.5,-88,-86.5]) fareGate(k,x,-49,x===-96.25,NEON.mag);
     board(k,-91.3,3.437,-49,0,3.872,'M3|WEST|SOUTH ENTRANCE',1.47);
     for(const x of [-92.36,-90.49]) k.box(x,.031,-45,.126,.012,25.32,ochre,0,.22);
@@ -1139,6 +1355,7 @@ const CENTRAL = (() => {
     box(0,6.625,.356,w,.52,.679,frame);
     for(const h of [7.26,7.736]) cyl(0,h,.346,.276,w,h<7.5?steel:ochre,0,half,7);
     if(w<5.5)return;
+    if(!yard)freightClerestory(k,w,bay,varId);
     for(const d of both) {
       const u=d*(span-.222);
       box(u,5.3,.221,.332,10.6,.506,frame);

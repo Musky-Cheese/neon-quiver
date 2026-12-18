@@ -100,6 +100,7 @@ function dressStreets(g, B) {
       });
   }
   evacuation(g,B,board);
+  dressCrossings({B,bar,wire,board,pool});
   // The shelters use the existing bench footprints. Cantilevered ribs carry
   // laminated roof panels. One southern canopy lost three panels during evacuation.
   // The diffusers stay below Geo.box's 0.8 light cutoff. The pool under the
