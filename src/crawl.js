@@ -7,7 +7,10 @@ function crawlPose(z, r) {
   const B = r.B, m = z.motion, p = B.pelvis, s = z.scale;
   const state = m.prone || (m.prone = { L: newPalm(), R: newPalm(), phase: 0 });
   const injury = clamp(2.4 * z.legDmg / z.maxHp, 0, 1);
-  const stride = 0.68 - 0.09 * injury;
+  // Keep the same short or long step when a walker goes down. Advance
+  // both palms from resolved travel so a blocked crawl cannot keep cycling.
+  const profile = z.gaitProfile;
+  const stride = (0.68 - 0.09 * injury) * (1 + 0.1 * profile.stride);
   const d = Math.hypot(m.stepDistance, m.turn * r.lastDt * 0.22);
   if (d > 0.55) state.L.ready = state.R.ready = false;
   else state.phase = (state.phase + d / stride) % 1;
@@ -17,7 +20,7 @@ function crawlPose(z, r) {
   const chest = surfaceAt(z, z.x + sy * 0.39 * s, z.z + cy * 0.39 * s);
   const grade = clamp((chest - z.y) / s, -0.11, 0.16);
   const effort = z.moveName ? Math.sin(Math.PI * z.atkT) : 0;
-  p.position.set(-0.032 * weight, 0.235 + 0.024 * pull + grade * 0.48, 0.043 * pull);
+  p.position.set(-(0.032 + 0.012 * profile.heft) * weight, 0.235 + 0.024 * pull + grade * 0.48, 0.043 * pull);
   p.quaternion.copy(qEuler(1.397 - grade, -0.13 * weight, 0.1 * weight));
   B.spine.quaternion.copy(qEuler(-0.09 - 0.08 * pull - 0.16 * effort, 0.18 * weight, -0.24 * weight));
   B.neck.quaternion.copy(qEuler(-0.89 + 0.05 * pull - 0.1 * effort, 0.084 * weight, 0.07 * weight));
@@ -27,8 +30,8 @@ function crawlPose(z, r) {
     const weak = side === (z.lame || z.side) ? injury : 0;
     const a = (u + (side > 0 ? 0.5 : 0)) % 1, palm = state[k];
     const duty = 0.63 - 0.062 * weak;
-    const x = side * (0.277 + 0.038 * weak);
-    const lead = 0.748 - 0.047 * weak;
+    const x = side * (0.277 + 0.038 * weak + 0.019 * profile.heft);
+    const lead = 0.748 - 0.047 * weak - (side === profile.lead ? 0.05 * profile.stiff : 0);
     const cx = z.x + cy * x * s, cz = z.z - sy * x * s;
     if (!palm.ready || (!palm.locked && a < duty)) {
       const ahead = (lead - a * stride) * s;

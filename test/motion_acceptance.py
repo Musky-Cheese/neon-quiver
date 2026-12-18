@@ -31,6 +31,10 @@ for key in ("walk", "run", "start", "turn", "injured", "rough", "stairs", "slope
     check(key + " p99 sole penetration, cm", row["surfacePen99_cm"], 0, tolerance)
     check(key + " peak segment ratio", row["lengthRatio"], .995, 1.005)
 
+# A single clipped heel at takeoff disappears from the percentile above.
+for key in ("car", "vault"):
+    check(key + " peak sole penetration, cm", rows[tag, key]["peakPen_cm"], 0, 3)
+
 check("stationary wall phase, cycles/s", rows[tag, "block"]["stationaryCycles_s"], 0, .02)
 check("turn peak angular acceleration, rad/s^2", rows[tag, "turn"]["angularAccelMax"], 0, 30)
 check("start/stop peak braking, m/s^2", rows[tag, "start"]["peakBraking"], 0, 6)

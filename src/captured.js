@@ -36,17 +36,18 @@ function sampleStride(z, m) {
     return p;
   }
   // Once a layer has full weight there is no need to evaluate its inputs.
+  const { reach, stride } = z.gaitProfile;
   const jog = zEase(m.speed, 1.85, 3.06), run = zEase(m.speed, 2.82, 4.07);
   if (jog < 1) {
     const fast = zEase(m.speed, 1.35, 2.2), slow = 1 - zEase(m.speed, 0.65, 1.36);
     mixCycle(p, clips.walk, u, 1);
     mixCycle(p, clips.pursue, u, 0.18 + 0.44 * fast);
-    mixCycle(p, clips.infected, u, 0.32 * (1 - slow));
-    mixCycle(p, clips.shamble, u, 0.36 * slow);
+    mixCycle(p, clips.infected, u, (0.08 + 0.48 * reach) * (1 - slow));
+    mixCycle(p, clips.shamble, u, (0.14 + 0.44 * reach) * slow);
   }
   if (run < 1) mixCycle(p, clips.jog, u, jog);
   mixCycle(p, clips.run, u, run);
-  mixCycle(p, clips.sprint, u, 0.64 * zEase(m.speed, 3.25, 4.72));
+  mixCycle(p, clips.sprint, u, (0.64 + 0.29 * stride) * zEase(m.speed, 3.25, 4.72));
   if (z.type === 'brute') mixCycle(p, clips.heavy, (u + 0.965) % 1, 0.66);
   else if (z.type === 'spitter') mixCycle(p, clips.guard, u, 0.58);
   else if (z.type === 'climber') mixCycle(p, clips.guard, u, 0.33);
