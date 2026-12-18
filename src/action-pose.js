@@ -35,6 +35,10 @@ function beginTransition(z, r, driven, dt) {
       });
     for (let i = 0; i < bones.length; i++) fade.q[i].copy(bones[i].quaternion);
     fade.start.copy(b.position);
+    // The collider has already begun to fall. Carry the last supported
+    // height into the takeoff blend while the trailing heel clears the lip.
+    if (key === 'air' && r.mode === 'gait')
+      fade.start.y += clamp(((z.motion.lastHeight ?? z.y) - z.y) / z.scale, 0, 0.12);
     fade.velocity
       .subVectors(b.position, r.lastPelvis)
       .multiplyScalar(1 / Math.max(0.008, r.lastDt))
@@ -52,6 +56,7 @@ function beginTransition(z, r, driven, dt) {
                 ? 0.18
                 : 0.13;
     fade.prone = key === 'crawl' || r.mode === 'crawl';
+    fade.landing = key === 'gait' && r.mode === 'air';
     if (fade.prone) fade.duration = key === 'crawl' ? 0.54 : 0.64;
     fade.t = 0;
     fade.first = true;
@@ -83,6 +88,10 @@ function decayTransition(r, dt) {
     const arc = 4 * weight * (1 - weight);
     addRot(r.B.spine, 0.38 * arc, 0, -0.08 * arc);
     addRot(r.B.neck, -0.27 * arc, 0, 0);
+  }
+  // The airborne pose can extend a shin through the ground when blended
+  // over the newly planted feet. Check the final heel and toe on landing.
+  if (f.prone || f.landing) {
     for (const k of LEG_SIDES) {
       const hip = r.B['hip' + k], knee = r.B['knee' + k], ankle = r.B['ankle' + k];
       const shoe = r.shoes[k];

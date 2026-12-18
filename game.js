@@ -16159,9 +16159,10 @@ function drawHookHUD(hx, cx, cy, W, H) {
    Sculpted in Blender (tools/make_models.py), animated procedurally here.
    ============================================================ */
 const ZTYPES = {
-  walker: { hp: 60, hpW: 10, speed: [1.5, 2.3], dmg: 10, scale: 1, score: 100, scrap: 7, eyes: [1, 0.55, 0.12], reach: 1.35, atk: 0.85 },
-  runner: { hp: 34, hpW: 5, speed: [4.9, 5.9], dmg: 7, scale: 0.94, score: 150, scrap: 9, eyes: [0.35, 1, 0.2], reach: 1.3, atk: 0.6 },
-  brute: { hp: 300, hpW: 34, speed: [1.25, 1.55], dmg: 24, scale: 1.55, score: 450, scrap: 22, eyes: [1, 0.1, 0.25], reach: 2.0, atk: 1.1 },
+  // Wider pace ranges around the same means, before wave and gait modifiers.
+  walker: { hp: 60, hpW: 10, speed: [1.25, 2.55], dmg: 10, scale: 1, score: 100, scrap: 7, eyes: [1, 0.55, 0.12], reach: 1.35, atk: 0.85 },
+  runner: { hp: 34, hpW: 5, speed: [4.5, 6.3], dmg: 7, scale: 0.94, score: 150, scrap: 9, eyes: [0.35, 1, 0.2], reach: 1.3, atk: 0.6 },
+  brute: { hp: 300, hpW: 34, speed: [1.15, 1.65], dmg: 24, scale: 1.55, score: 450, scrap: 22, eyes: [1, 0.1, 0.25], reach: 2.0, atk: 1.1 },
   boss: { hp: 2000, hpW: 0, speed: [2.2, 2.2], dmg: 34, scale: 3.1, score: 6000, scrap: 150, eyes: [1, 0.2, 0.9], reach: 3.6, atk: 1.2 },
   // spitter: hangs back and lobs acid; screamer: hangs back and buffs the pack; climber: fast, scales a wall and pounces
   spitter: { hp: 42, hpW: 6, speed: [1.3, 1.7], dmg: 6, scale: 0.96, score: 180, scrap: 10, eyes: [0.25, 1, 0.35], reach: 1.3, atk: 0.85 },
@@ -16249,6 +16250,7 @@ function spawnZombie(type, x, z, wave) {
   if (type === 'boss') { zz.y = 40; zz.state = 'drop'; zz.bare = true; zz.top = 'bare'; zz.headVar = 'a'; }
   zOrigin(zz);
   initHunt(zz);
+  zz.gaitProfile = gaitProfile(zz);
   ZOMBIES.push(zz);
   return zz;
 }
@@ -16650,7 +16652,10 @@ function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
   const wantYaw = facing ? Math.atan2(face.x - z.x, face.z - z.z) : spd > 0 ? Math.atan2(dx, dz) : face ? Math.atan2(face.x - z.x, face.z - z.z) : z.yaw;
   // Brake into a reversal and allow the planted leg to carry the pivot.
   const yawError = wrapA(wantYaw-z.yaw);
-  const turnAcc = L.turn*6;
+  // Heavier steps take longer to get moving and to redirect. Keep the
+  // braking distance, top speed and committed strike travel authoritative.
+  const response = z.crawl || z.type === 'boss' ? 1 : 1 - 0.19 * z.gaitProfile.heft;
+  const turnAcc = L.turn * 6 * response;
   const yawRate = Math.sign(yawError)*Math.min(turn, Math.sqrt(2*turnAcc*Math.abs(yawError)),Math.abs(yawError)*10);
   z.yawV = z.moveName||!turn ? 0 : (z.yawV||0)+clamp(yawRate-(z.yawV||0),-dt*turnAcc,dt*turnAcc);
   z.yaw += z.yawV*dt;
@@ -16658,7 +16663,8 @@ function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
   let tgt = spd;
   if (!facing && spd > 0) { const off = Math.abs(wrapA(Math.atan2(dx, dz) - z.yaw)); tgt *= 1 - .98*zEase(off,.35,1.88); }
   if (rem < 40) tgt = Math.min(tgt, Math.sqrt(2 * L.brk * 0.8 * Math.max(0, rem)) + 0.1);
-  z.sp = Math.max(0, z.sp + clamp(tgt - z.sp, -L.brk * dt, L.acc * dt * (1 + (z.type === 'brute' ? 1.06 : .74) * (z.hunt?.push || 0))));
+  const drive = 1 + (z.type === 'brute' ? 1.06 : .74) * (z.hunt?.push || 0);
+  z.sp = Math.max(0, z.sp + clamp(tgt - z.sp, -L.brk * dt, L.acc * response * dt * drive));
   const hx = facing ? dx : Math.sin(z.yaw), hz = facing ? dz : Math.cos(z.yaw), g = 1 - Math.exp(-Math.max(L.grip, tgt < z.sp ? 9 : 5.8) * dt);
   z.mvx += (hx * z.sp - z.mvx) * g; z.mvz += (hz * z.sp - z.mvz) * g;
 
@@ -18420,17 +18426,18 @@ function sampleStride(z, m) {
     return p;
   }
   // Once a layer has full weight there is no need to evaluate its inputs.
+  const { reach, stride } = z.gaitProfile;
   const jog = zEase(m.speed, 1.85, 3.06), run = zEase(m.speed, 2.82, 4.07);
   if (jog < 1) {
     const fast = zEase(m.speed, 1.35, 2.2), slow = 1 - zEase(m.speed, 0.65, 1.36);
     mixCycle(p, clips.walk, u, 1);
     mixCycle(p, clips.pursue, u, 0.18 + 0.44 * fast);
-    mixCycle(p, clips.infected, u, 0.32 * (1 - slow));
-    mixCycle(p, clips.shamble, u, 0.36 * slow);
+    mixCycle(p, clips.infected, u, (0.08 + 0.48 * reach) * (1 - slow));
+    mixCycle(p, clips.shamble, u, (0.14 + 0.44 * reach) * slow);
   }
   if (run < 1) mixCycle(p, clips.jog, u, jog);
   mixCycle(p, clips.run, u, run);
-  mixCycle(p, clips.sprint, u, 0.64 * zEase(m.speed, 3.25, 4.72));
+  mixCycle(p, clips.sprint, u, (0.64 + 0.29 * stride) * zEase(m.speed, 3.25, 4.72));
   if (z.type === 'brute') mixCycle(p, clips.heavy, (u + 0.965) % 1, 0.66);
   else if (z.type === 'spitter') mixCycle(p, clips.guard, u, 0.58);
   else if (z.type === 'climber') mixCycle(p, clips.guard, u, 0.33);
@@ -18510,7 +18517,7 @@ const FOOT_CYCLES = {
     ],
   },
   sprint: {
-    distance: 2.48,
+    distance: 2.84,
     duty: 0.27,
     keys: [
       [0, 0, 0],
@@ -18592,6 +18599,18 @@ function newStep() {
     progress: 0,
   };
 }
+// Draw once from a private stream. A long step needn't imply a fast
+// pursuer, and a change of flanking side shouldn't swap the stiff arm.
+function gaitProfile(z) {
+  const random = mulberry(z.seed * 0x1000000);
+  return {
+    stride: 2 * random() - 1,
+    heft: 2 * random() - 1,
+    reach: z.gait === 'walk_c' ? 0.55 + 0.45 * random() : random(),
+    stiff: random(),
+    lead: z.side,
+  };
+}
 function gaitState(z) {
   return {
     pose: new Float32Array(CAPTURE_DATA.fields.length),
@@ -18657,7 +18676,9 @@ function gatherStride(z, m, dt) {
   m.injury = lerp(m.injury ?? drag, drag, k);
   const run = zEase(m.speed, 1.95, 3.65);
   m.run += k * (run - m.run);
-  const rate = (z.type === 'brute' ? 1.09 : 1) + 0.061 * Math.sin(z.seed * 4.53);
+  // Change metres per cycle, never playback time. Keep the spread tighter
+  // at a sprint so the free leg has time to catch up with its landing.
+  const rate = (z.type === 'brute' ? 1.09 : 1) + lerp(0.14, 0.085, m.run) * z.gaitProfile.stride;
   const length = lerp(
     lerp(FOOT_CYCLES.walk.distance, FOOT_CYCLES.drag.distance, drag),
     FOOT_CYCLES.sprint.distance,
@@ -18665,7 +18686,9 @@ function gatherStride(z, m, dt) {
   );
   // Clamp reach independently from cadence. A shorter stride takes over
   // while braking, on damaged legs and in a pivot.
-  const scale = clamp(0.54 + (0.46 * m.speed) / lerp(1.48, 4.7, m.run), 0.47, 1.19);
+  // Spend extra sprint distance in flight. The duty cap below still
+  // limits how far the hip can travel over a planted shoe.
+  const scale = clamp(0.54 + (0.46 * m.speed) / lerp(1.48, 4.7, m.run), 0.47, 1.19 + 0.25 * m.run);
   const near = (z.x - PLAYER.x) ** 2 + (z.z - PLAYER.z) ** 2 < 324 || GAME.state === 'lab';
   if (near && m.speed > 0.15) {
     const ahead = surfaceAt(z, z.x + Math.sin(z.yaw) * 0.64, z.z + Math.cos(z.yaw) * 0.64);
@@ -18699,6 +18722,7 @@ function gatherStride(z, m, dt) {
 // Remove absolute camera-facing offsets before applying actor yaw and aim.
 function gaitBody(z, r, m, dt, time) {
   const B = r.B, c = sampleStride(z, m), u = m.phase * TAU;
+  const { heft, reach, stiff, lead } = z.gaitProfile;
   const w = m.energy, run = m.run, weak = z.lame || z.side;
   const load = Math.max(0, -Math.sin(u) * weak) * m.injury * w;
   const mass = z.type === 'brute' || z.type === 'boss' ? 1 : .45;
@@ -18707,8 +18731,12 @@ function gaitBody(z, r, m, dt, time) {
   const breath = Math.sin(cycle + .35*Math.sin(cycle*.37));
   // Load after heel strike and recover on the opposite leg. Capture and
   // IK retain the same distance clock, even during a stagger.
-  const settle = w * mass * (.5+.5*Math.cos(2*u-.78))**3;
-  const transfer = w * Math.sin(u-.5) * (.012+.014*mass+.019*m.injury);
+  const settle = w * mass * (1 + 0.52 * heft) * (.5+.5*Math.cos(2*u-.78))**3;
+  const transfer = w * Math.sin(u-.5) * (.012+.014*mass+.019*m.injury + .009*heft);
+  // Carry more weight over the planted hip. The shoulder on the stiff
+  // side hangs low, then catches up as the opposite leg takes the load.
+  const sway = w * Math.sin(u - 0.26) * (1 - 0.66 * run);
+  const droop = w * lead * stiff * (0.075 + 0.045 * lead * Math.sin(u - 0.7));
   const shiver = Math.max(0,Math.cos(time*1.81+z.seed*7))**24*Math.sin(time*19+z.seed);
   const look = z.los && !z.moveName
     ? clamp(wrapA(Math.atan2(PLAYER.x - z.x, PLAYER.z - z.z) - z.yaw), -0.74, 0.74) : 0;
@@ -18717,13 +18745,14 @@ function gaitBody(z, r, m, dt, time) {
   const hipTwist = (c[3] * (0.88 - 0.48 * run) + intent * (0.063 + 0.09 * run)) * w + m.offset * 0.52;
   const tilt = c[4] * w + transfer;
   const lean = lerp(0.24, c[5] * 0.78 + 0.16 - 0.09 * run, w)
-    + 0.08 * load + m.lean + (fast?.022:.014) * breath + .032*settle + 0.043 * Math.sin(z.seed * 2.7);
+    + 0.08 * load + m.lean + (fast?.022:.014) * breath + .032*settle + 0.043 * Math.sin(z.seed * 2.7)
+    + w * (0.08 * heft + 0.1 * (reach - 0.5));
   const yaw = w * (0.75 * c[6] - 0.045 * intent) + 0.22 * z.look;
-  const roll = m.bank + 0.82 * c[7] * w + 0.095 * weak * load - transfer*.55;
+  const roll = m.bank + 0.82 * c[7] * w + 0.095 * weak * load - transfer*.55 - droop + .045 * heft * sway;
   const bob = c[1] * (1.04 - 0.15 * run) - 0.011 * Math.cos(2 * u - 0.52);
   const drop = 0.034 + .013*settle + w * (0.035 + 0.027 * run - bob) + 0.045 * load;
   B.pelvis.position.set(
-    w * (0.92 * c[0] - 0.01 * Math.sin(u)) + transfer*.35,
+    w * (0.92 * c[0] - 0.01 * Math.sin(u)) + transfer*.35 - .017 * heft * sway,
     r.restY - drop - 0.114 * Math.sin((Math.PI * m.landing) / 0.24),
     w * c[2] * 0.44,
   );
@@ -18737,13 +18766,14 @@ function gaitBody(z, r, m, dt, time) {
   for (const k of LEG_SIDES) {
     const side = k === 'L' ? -1 : 1, j = side < 0 ? 9 : 19;
     const hang = 0.11 * Math.sin(z.seed * 0.72 + side * 1.42);
-    const leading = side === z.side;
-    // One arm gropes ahead. On the other side, unload the shoulder and
-    // let the trailing forearm swing past the rib cage.
-    const bias = leading ? (z.gait === 'walk_c' ? -0.49 : -0.21) : 0.21;
-    const pump = -side * Math.cos(u + 0.11) * (0.235 + 0.31 * run);
-    const drive = 0.91 * c[j] + pump + bias * (1 - run) + 0.095 - 0.34 * run;
-    const flex = clamp(c[j + 2] * 0.54 + 0.15 + run * 0.56 - pump * 0.21, 0.105, 1.74);
+    const leading = side === lead;
+    // A braced arm stays forward through more of the stride. Its opposite
+    // number swings freely to counter the hips, even at a full run.
+    const brace = leading ? stiff : 0;
+    const bias = leading ? -0.06 - 0.5 * reach : 0.1 + 0.19 * reach;
+    const pump = -side * Math.cos(u + 0.11 - 0.42 * brace) * (0.235 + 0.31 * run);
+    const drive = (0.91 * c[j] + pump) * (1 - 0.48 * brace) + bias * (1 - 0.64 * run) + 0.095 - 0.34 * run;
+    const flex = clamp(c[j + 2] * 0.54 + 0.15 + run * 0.56 - pump * 0.21 + brace * (0.46 - 0.58 * reach), 0.105, 1.74);
     const spread = clamp(0.105 + 0.53 * side * c[j + 1], 0.15, 0.47);
     B['shoulder' + k].quaternion.copy(qEuler(
       lerp(-0.19, drive, w) - lean + hang + .04*side*breath + .026*shiver, side * 0.02, side * lerp(0.19, spread - 0.015 * run, w),
@@ -18810,7 +18840,9 @@ function stepTarget(z, m, r, k, dt, detail) {
   const lastX = foot.target.x,
     lastY = foot.target.y,
     lastZ = foot.target.z;
-  const lateral = (r.B['hip' + k].position.x + side * ((z.type === 'brute' ? 0.088 : 0.015) + 0.012 * m.run)) * s;
+  const { heft, lead: leadSide, stiff } = z.gaitProfile;
+  const stance = (z.type === 'brute' ? 0.088 : 0.015) + 0.012 * m.run + 0.023 * heft;
+  const lateral = (r.B['hip' + k].position.x + side * stance) * s;
   const width = Math.cos(z.yaw),
     across = -Math.sin(z.yaw);
   const forward = Math.sin(m.angle),
@@ -18901,10 +18933,16 @@ function stepTarget(z, m, r, k, dt, detail) {
     const drag = (z.lame || z.side) === side ? m.injury : 0;
     const curve = drag > 0.42 ? FOOT_CYCLES.drag : FOOT_CYCLES.walk;
     const clearance = lerp(footCurve(curve, p, 1), footCurve(FOOT_CYCLES.sprint, p, 1), m.run);
-    const lift = 0.01 * arc + lerp(clearance, m.pose[j + 7] * (0.71 + 0.62 * m.run), 0.26 * arc);
+    // A stiff leg skims lower and swings a little wide. The arc vanishes
+    // at both contacts and fades on steps where clearance takes priority.
+    const swing = (side === leadSide ? stiff : 0) * (1 - m.hills) * (1 - 0.65 * m.run) * arc * arc;
+    const lift = 0.01 * arc + lerp(clearance, m.pose[j + 7] * (0.71 + 0.62 * m.run), 0.26 * arc) * (1 - 0.32 * swing);
     const pitch = lerp(footCurve(curve, p, 2), footCurve(FOOT_CYCLES.sprint, p, 2), m.run);
     const amount = Math.min(1, m.energy + 0.14);
     foot.target.set(lerp(foot.anchor.x, tx, ease), lerp(foot.anchor.y, h, ease), lerp(foot.anchor.z, tz, ease));
+    const out = side * 0.055 * swing * s * amount;
+    foot.target.x += width * out;
+    foot.target.z += across * out;
     if (foot.stopping) {
       foot.target.x = tx;
       foot.target.z = tz;
@@ -18991,10 +19029,12 @@ function dropLegs(r) {
   const B = r.B;
   for (const k of LEG_SIDES) {
     const lead = k === 'L',
-      angle = lead ? -0.57 : -0.16;
+      angle = lead ? -0.68 : -0.2;
     B['hip' + k].quaternion.copy(qEuler(angle, 0, lead ? -0.08 : 0.08));
-    B['knee' + k].quaternion.copy(qEuler(lead ? 0.62 : 0.81, 0, 0));
-    B['ankle' + k].quaternion.copy(qEuler(lead ? -0.06 : -0.3, 0, 0));
+    // Gather both knees in flight, then meet the floor with a level
+    // front foot and the rear toe just below its heel.
+    B['knee' + k].quaternion.copy(qEuler(lead ? 0.86 : 1.02, 0, 0));
+    B['ankle' + k].quaternion.copy(qEuler(lead ? -0.2 : -0.63, 0, 0));
   }
 }
 function solveSupport(z, r, m, dt) {
@@ -19062,7 +19102,10 @@ function crawlPose(z, r) {
   const B = r.B, m = z.motion, p = B.pelvis, s = z.scale;
   const state = m.prone || (m.prone = { L: newPalm(), R: newPalm(), phase: 0 });
   const injury = clamp(2.4 * z.legDmg / z.maxHp, 0, 1);
-  const stride = 0.68 - 0.09 * injury;
+  // Keep the same short or long step when a walker goes down. Advance
+  // both palms from resolved travel so a blocked crawl cannot keep cycling.
+  const profile = z.gaitProfile;
+  const stride = (0.68 - 0.09 * injury) * (1 + 0.1 * profile.stride);
   const d = Math.hypot(m.stepDistance, m.turn * r.lastDt * 0.22);
   if (d > 0.55) state.L.ready = state.R.ready = false;
   else state.phase = (state.phase + d / stride) % 1;
@@ -19072,7 +19115,7 @@ function crawlPose(z, r) {
   const chest = surfaceAt(z, z.x + sy * 0.39 * s, z.z + cy * 0.39 * s);
   const grade = clamp((chest - z.y) / s, -0.11, 0.16);
   const effort = z.moveName ? Math.sin(Math.PI * z.atkT) : 0;
-  p.position.set(-0.032 * weight, 0.235 + 0.024 * pull + grade * 0.48, 0.043 * pull);
+  p.position.set(-(0.032 + 0.012 * profile.heft) * weight, 0.235 + 0.024 * pull + grade * 0.48, 0.043 * pull);
   p.quaternion.copy(qEuler(1.397 - grade, -0.13 * weight, 0.1 * weight));
   B.spine.quaternion.copy(qEuler(-0.09 - 0.08 * pull - 0.16 * effort, 0.18 * weight, -0.24 * weight));
   B.neck.quaternion.copy(qEuler(-0.89 + 0.05 * pull - 0.1 * effort, 0.084 * weight, 0.07 * weight));
@@ -19082,8 +19125,8 @@ function crawlPose(z, r) {
     const weak = side === (z.lame || z.side) ? injury : 0;
     const a = (u + (side > 0 ? 0.5 : 0)) % 1, palm = state[k];
     const duty = 0.63 - 0.062 * weak;
-    const x = side * (0.277 + 0.038 * weak);
-    const lead = 0.748 - 0.047 * weak;
+    const x = side * (0.277 + 0.038 * weak + 0.019 * profile.heft);
+    const lead = 0.748 - 0.047 * weak - (side === profile.lead ? 0.05 * profile.stiff : 0);
     const cx = z.x + cy * x * s, cz = z.z - sy * x * s;
     if (!palm.ready || (!palm.locked && a < duty)) {
       const ahead = (lead - a * stride) * s;
@@ -19254,6 +19297,10 @@ function beginTransition(z, r, driven, dt) {
       });
     for (let i = 0; i < bones.length; i++) fade.q[i].copy(bones[i].quaternion);
     fade.start.copy(b.position);
+    // The collider has already begun to fall. Carry the last supported
+    // height into the takeoff blend while the trailing heel clears the lip.
+    if (key === 'air' && r.mode === 'gait')
+      fade.start.y += clamp(((z.motion.lastHeight ?? z.y) - z.y) / z.scale, 0, 0.12);
     fade.velocity
       .subVectors(b.position, r.lastPelvis)
       .multiplyScalar(1 / Math.max(0.008, r.lastDt))
@@ -19271,6 +19318,7 @@ function beginTransition(z, r, driven, dt) {
                 ? 0.18
                 : 0.13;
     fade.prone = key === 'crawl' || r.mode === 'crawl';
+    fade.landing = key === 'gait' && r.mode === 'air';
     if (fade.prone) fade.duration = key === 'crawl' ? 0.54 : 0.64;
     fade.t = 0;
     fade.first = true;
@@ -19302,6 +19350,10 @@ function decayTransition(r, dt) {
     const arc = 4 * weight * (1 - weight);
     addRot(r.B.spine, 0.38 * arc, 0, -0.08 * arc);
     addRot(r.B.neck, -0.27 * arc, 0, 0);
+  }
+  // The airborne pose can extend a shin through the ground when blended
+  // over the newly planted feet. Check the final heel and toe on landing.
+  if (f.prone || f.landing) {
     for (const k of LEG_SIDES) {
       const hip = r.B['hip' + k], knee = r.B['knee' + k], ankle = r.B['ankle' + k];
       const shoe = r.shoes[k];

@@ -3,9 +3,10 @@
    Sculpted in Blender (tools/make_models.py), animated procedurally here.
    ============================================================ */
 const ZTYPES = {
-  walker: { hp: 60, hpW: 10, speed: [1.5, 2.3], dmg: 10, scale: 1, score: 100, scrap: 7, eyes: [1, 0.55, 0.12], reach: 1.35, atk: 0.85 },
-  runner: { hp: 34, hpW: 5, speed: [4.9, 5.9], dmg: 7, scale: 0.94, score: 150, scrap: 9, eyes: [0.35, 1, 0.2], reach: 1.3, atk: 0.6 },
-  brute: { hp: 300, hpW: 34, speed: [1.25, 1.55], dmg: 24, scale: 1.55, score: 450, scrap: 22, eyes: [1, 0.1, 0.25], reach: 2.0, atk: 1.1 },
+  // Wider pace ranges around the same means, before wave and gait modifiers.
+  walker: { hp: 60, hpW: 10, speed: [1.25, 2.55], dmg: 10, scale: 1, score: 100, scrap: 7, eyes: [1, 0.55, 0.12], reach: 1.35, atk: 0.85 },
+  runner: { hp: 34, hpW: 5, speed: [4.5, 6.3], dmg: 7, scale: 0.94, score: 150, scrap: 9, eyes: [0.35, 1, 0.2], reach: 1.3, atk: 0.6 },
+  brute: { hp: 300, hpW: 34, speed: [1.15, 1.65], dmg: 24, scale: 1.55, score: 450, scrap: 22, eyes: [1, 0.1, 0.25], reach: 2.0, atk: 1.1 },
   boss: { hp: 2000, hpW: 0, speed: [2.2, 2.2], dmg: 34, scale: 3.1, score: 6000, scrap: 150, eyes: [1, 0.2, 0.9], reach: 3.6, atk: 1.2 },
   // spitter: hangs back and lobs acid; screamer: hangs back and buffs the pack; climber: fast, scales a wall and pounces
   spitter: { hp: 42, hpW: 6, speed: [1.3, 1.7], dmg: 6, scale: 0.96, score: 180, scrap: 10, eyes: [0.25, 1, 0.35], reach: 1.3, atk: 0.85 },
@@ -93,6 +94,7 @@ function spawnZombie(type, x, z, wave) {
   if (type === 'boss') { zz.y = 40; zz.state = 'drop'; zz.bare = true; zz.top = 'bare'; zz.headVar = 'a'; }
   zOrigin(zz);
   initHunt(zz);
+  zz.gaitProfile = gaitProfile(zz);
   ZOMBIES.push(zz);
   return zz;
 }
@@ -494,7 +496,10 @@ function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
   const wantYaw = facing ? Math.atan2(face.x - z.x, face.z - z.z) : spd > 0 ? Math.atan2(dx, dz) : face ? Math.atan2(face.x - z.x, face.z - z.z) : z.yaw;
   // Brake into a reversal and allow the planted leg to carry the pivot.
   const yawError = wrapA(wantYaw-z.yaw);
-  const turnAcc = L.turn*6;
+  // Heavier steps take longer to get moving and to redirect. Keep the
+  // braking distance, top speed and committed strike travel authoritative.
+  const response = z.crawl || z.type === 'boss' ? 1 : 1 - 0.19 * z.gaitProfile.heft;
+  const turnAcc = L.turn * 6 * response;
   const yawRate = Math.sign(yawError)*Math.min(turn, Math.sqrt(2*turnAcc*Math.abs(yawError)),Math.abs(yawError)*10);
   z.yawV = z.moveName||!turn ? 0 : (z.yawV||0)+clamp(yawRate-(z.yawV||0),-dt*turnAcc,dt*turnAcc);
   z.yaw += z.yawV*dt;
@@ -502,7 +507,8 @@ function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
   let tgt = spd;
   if (!facing && spd > 0) { const off = Math.abs(wrapA(Math.atan2(dx, dz) - z.yaw)); tgt *= 1 - .98*zEase(off,.35,1.88); }
   if (rem < 40) tgt = Math.min(tgt, Math.sqrt(2 * L.brk * 0.8 * Math.max(0, rem)) + 0.1);
-  z.sp = Math.max(0, z.sp + clamp(tgt - z.sp, -L.brk * dt, L.acc * dt * (1 + (z.type === 'brute' ? 1.06 : .74) * (z.hunt?.push || 0))));
+  const drive = 1 + (z.type === 'brute' ? 1.06 : .74) * (z.hunt?.push || 0);
+  z.sp = Math.max(0, z.sp + clamp(tgt - z.sp, -L.brk * dt, L.acc * response * dt * drive));
   const hx = facing ? dx : Math.sin(z.yaw), hz = facing ? dz : Math.cos(z.yaw), g = 1 - Math.exp(-Math.max(L.grip, tgt < z.sp ? 9 : 5.8) * dt);
   z.mvx += (hx * z.sp - z.mvx) * g; z.mvz += (hz * z.sp - z.mvz) * g;
 
