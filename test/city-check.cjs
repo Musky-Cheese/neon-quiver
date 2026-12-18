@@ -15,9 +15,9 @@ module.exports=async(p,save)=>{
     layout.supplies=await signature(W.supplies.map(({x,z,kind,d})=>[x,z,kind,d]));
     layout.navigation=await signature(Array.from(N.NAV.block));
     const previousRandom=Math.random;
+    const seeded=seed=>()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
     const start=c=>{
-      let seed=155;
-      Math.random=()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+      Math.random=seeded(155);
       N.play();resetScene(c);N.DREAD.on=false;N.navUpdate(P.x,P.z)};
     const hooks={},pursuit={},walks={},shots={};
     for(const [key,c] of Object.entries({
@@ -31,23 +31,31 @@ module.exports=async(p,save)=>{
     }
     for(const [key,[x,z,yaw,d]] of Object.entries({
       checkpoint:[0,70,Math.PI,16],yardTunnel:[-55,-100,-Math.PI/2,19],
-      siding:[117,-97.4,-Math.PI/2,15],gates:[-91.36,-38,0,17],suburbs:[12,142,-Math.PI/2,16]
+      siding:[117,-97.4,-Math.PI/2,15],gates:[-91.36,-38,0,17],suburbs:[12,142,-Math.PI/2,16],
+      yardCrawler:[-55,-100,-Math.PI/2,19]
     })){
       const at=()=>start([x,z,yaw]);
       const enemy=dist=>N.spawnZombie('walker',x-Math.sin(yaw)*dist,z-Math.cos(yaw)*dist,2);
       at();
+      // Reproduce the slow Metro variant independently of the Look's random draws.
+      if(key==='yardCrawler')Math.random=seeded(1980);
       const target=enemy(d);
       // Test a direct chase independent of the randomly assigned flank role.
       target.flank=0;
       let jumps=0,closest=d;
-      // The Metro spawn can be a crawler with less than half the walking speed.
-      let ticks=0;
-      for(;ticks<2160&&P.hp===P.maxHp;ticks++){
+      // Crawlers average 0.72 of their reduced spawn speed between pulls.
+      // Keep the 36 s progress check, then allow for the remaining distance and attack.
+      const speed=target.speed;
+      const limit=target.crawl ? Math.min(3900,Math.max(2160,Math.ceil(60*(d/(.65*speed)+2)))) : 2160;
+      let ticks=0,progress36=null;
+      for(;ticks<limit&&P.hp===P.maxHp;ticks++){
         const {x:ox,z:oz}=target;N.step(1/60);
         if(Math.hypot(target.x-ox,target.z-oz)>2)jumps++;
         closest=Math.min(closest,Math.hypot(target.x-P.x,target.z-P.z));
+        if(ticks===2159)progress36=d-closest;
       }
-      pursuit[key]={closest,jumps,ticks,crawler:!!target.crawl,damage:P.maxHp-P.hp,end:[target.x,target.z],player:[P.x,P.z]};
+      pursuit[key]={closest,jumps,ticks,speed,progress36,crawler:!!target.crawl,damage:P.maxHp-P.hp,end:[target.x,target.z],player:[P.x,P.z]};
+      if(key==='yardCrawler')continue;
       at();const victim=N.spawnZombie('brute',x-Math.sin(yaw)*8,z-Math.cos(yaw)*8,2);victim.speed=0;N.run(3);
       const hp=victim.hp;N.shootAt(victim.x,1.21,victim.z);N.run(22);
       shots[key]={hit:victim.hp<hp||victim.dead===true,damage:hp-victim.hp};
@@ -89,7 +97,11 @@ module.exports=async(p,save)=>{
   }
   for(const [k,h] of Object.entries(state.hooks))
     assert.ok(h.anchor&&h.phases.includes('reel')&&h.phases.at(-1)==='idle'&&h.moved>1&&h.grounded,k);
-  for(const [k,r] of Object.entries(state.pursuit))assert.ok(!r.jumps&&r.damage>0&&r.closest<2.5,k);
+  assert.ok(state.pursuit.yardCrawler.crawler,'Seeded Metro crawler');
+  for(const [k,r] of Object.entries(state.pursuit)){
+    if(r.crawler&&r.progress36!==null)assert.ok(r.progress36>=.55*r.speed*36,k+' crawler progress');
+    assert.ok(!r.jumps&&r.damage>0&&r.closest<2.5,k);
+  }
   for(const [k,r] of Object.entries(state.shots))assert.ok(r.hit,k);
   assert.ok(state.walks.open>9.5&&state.walks.blocked<6.1);
   if(process.env.SUITE){
