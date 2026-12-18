@@ -3700,16 +3700,99 @@ function propHighway(g, R, z, solid) {
 }
 /* ---------- gas station: canopy over two pump islands and a kiosk ---------- */
 function propGasStation(g, x, z, solid) {
-  const dark = [0.1, 0.1, 0.11], wht = [0.55, 0.55, 0.53];
+  const ink=[.034,.046,.053], rubber=[.014,.016,.018], metal=[.38,.41,.4], ivory=[.72,.71,.62];
+  const teal=[.023,.29,.253], mint=[.13,.94,.74], orange=[.97,.3,.039], lamp=[1,.91,.77];
   const B = (bx, by, bz, sx, sy, sz, c, e = 0, mat = 16) => g.box(M4.trs(PM.a, x + bx, by, z + bz, 0, 0, 0, sx, sy, sz), c, e, mat);
-  B(0, 0.03, 0, 16, 0.06, 12, [0.2, 0.2, 0.2]);
-  B(0, 4.6, 0, 11, 0.6, 7, wht, 0, 15); B(0, 4.25, 0, 11.1, 0.12, 7.1, [0.1, 0.8, 0.5], 0.8, 0);
-  for (const bx of [-4.5, 4.5]) for (const bz of [-2.8, 2.8]) { B(bx, 2.15, bz, 0.35, 4.3, 0.35, wht, 0, 4); solid(x + bx - 0.2, x + bx + 0.2, 0, 4.3, z + bz - 0.2, z + bz + 0.2); }
-  for (const bx of [-2, 2]) { B(bx, 0.15, 0, 1.2, 0.3, 4, [0.25, 0.25, 0.25]); for (const bz of [-1, 1]) { B(bx, 0.95, bz, 0.6, 1.3, 0.5, dark, 0, 15); B(bx, 1.3, bz - 0.26, 0.4, 0.3, 0.02, [0.2, 1, 0.6], 0.6, 0); } solid(x + bx - 0.6, x + bx + 0.6, 0, 1.6, z - 2, z + 2); }
-  makeRoom(g, g, x, z + 3.7, 0, 7, 3.2, 4.0, 'kiosk', 4242, solid);   // the kiosk is a walk-in shop now
-  B(0, 4.05, 5.3, 7.2, 0.14, 3.4, [0.3, 0.3, 0.3], 0, 4);
-  B(-7, 4, -5, 0.3, 8, 0.3, dark, 0, 4); B(-7, 8.4, -5, 2.4, 1.4, 0.3, [0.1, 0.8, 0.5], 1.2, 0);
-  WORLD.lights.push({ p: [x, 3.8, z], r: 12, c: [1.1, 1.4, 1.2], shop: true });
+  const rounded = (a,y,d,w,h,l,r,c,mat=11) => g.rbox(pT(PM.a,x+a,y,z+d),w,h,l,r,c,0,mat,1);
+  const panel = (a,y,d,w,tex,ry=Math.PI) => WORLD.signs.push({
+    tex,m:M4.trs(M4.create(),x+a,y,z+d,0,ry,0,w,w/4,1),col:[1,1,1],mode:0,seed:42.65,add:false,store:'kiosk'
+  });
+  // Keep the forecourt below the shop's 6 cm tile surface, including the threshold.
+  B(0,.025,0,16,.05,12,[.27,.27,.26]);
+  const start=GEO_EMIT?.length;
+  // Unlit soffit with inset lamps. Only the narrow lenses cast light.
+  B(0,4.6,0,11,.6,7,teal,0,11);
+  B(0,4.25,0,11.1,.12,7.1,ivory,0,15);
+  B(0,4.88,0,11.08,.086,7.08,metal,0,4);
+  for(const s of [-1,1]){
+    B(0,4.363,s*3.51,11.04,.053,.034,mint,.74,0);
+    B(s*5.51,4.363,0,.034,.053,7,mint,.74,0);
+    B(0,4.78,s*3.51,11.04,.092,.03,orange,.18,11);
+    B(s*5.51,4.78,0,.03,.092,7,orange,.18,11);
+    for(const t of [-1,1]){
+      const a=s*4.5,d=t*2.8;
+      B(a,2.15,d,.34,4.3,.34,ivory,0,15);
+      B(a,.46,d,.395,.87,.395,teal,0,11);
+      B(a,.96,d,.356,.076,.356,orange,.23,11);
+      B(a,4.05,d,.54,.28,.54,metal,0,4);
+      solid(x+a-.2,x+a+.2,0,4.3,z+d-.2,z+d+.2);
+    }
+  }
+  for(let i=-4;i<=4;i++) B(i*1.15,4.183,0,.018,.018,7.03,metal,0,4);
+  for(const t of [-1,1]){
+    const d=t*2.12;
+    B(0,4.166,d,3.33,.057,.4,ink,0,4);
+    for(const s of [-1,1]) B(s*.81,4.13,d,1.54,.025,.246,lamp,1.45,0);
+    WORLD.lights.push({p:[x,3.29,z+d],r:7,c:[1.08,1.16,1.12],shop:true,canopy:'kiosk',daylight:.91});
+  }
+
+  for(const s of [-1,1]){
+    const a=s*2;
+    rounded(a,.16,0,1.2,.28,4,.09,[.27,.26,.24],16);
+    for(const t of [-1,1]){
+      B(a+t*.59,.225,0,.027,.072,3.83,orange,.12,11);
+      B(a+t*.78,.054,0,.061,.006,4.56,[.72,.6,.3]);
+      B(a,.223,t*1.992,1.02,.07,.025,orange,.12,11);
+      // Low striped impact posts at either end of the island.
+      g.lathe(pT(PM.a,x+a,.3,z+t*1.75),[[.108,0],[.108,.057],[.069,.058,orange],
+        [.069,.375,orange],[.069,.38,ink],[.069,.464,ink],[.069,.469,orange],
+        [.069,.56,orange],[.055,.586,orange]],metal,0,11,10);
+    }
+    for (const d of [-1,1]) {
+      const number=(s>0?1:3)+(d>0?1:0), dial=shopPanel('dispenser','0'+number);
+      rounded(a,.364,d,.74,.128,.54,.028,ink,15);
+      rounded(a,.69,d,.624,.57,.451,.042,teal);
+      rounded(a,1.235,d,.714,.652,.503,.052,ivory);
+      rounded(a,1.554,d,.748,.095,.539,.027,teal);
+      // Face both ends of the lane. Recess the payment slot below the meter.
+      for (const t of [-1,1]){
+        B(a,1.29,d+t*.254,.604,.366,.022,ink,0,15);
+        panel(a,1.37,d+t*.269,.554,dial,t<0?Math.PI:0);
+        B(a-s*.13,1.192,d+t*.273,.207,.047,.031,metal,0,4);
+        B(a-s*.13,1.192,d+t*.291,.154,.015,.008,rubber,0,15);
+        for(let i=0;i<3;i++) B(a+s*(.048+i*.078),1.194,d+t*.274,.056,.054,.024,[mint,ivory,orange][i],.37,15);
+        for(let i=-1;i<=1;i++) g.box(M4.trs(PM.a,x+a+i*.049,1.013,z+d+t*.253,0,0,t*-.39,.031,.082,.013),i===t?orange:teal,.16,11);
+        B(a,.805,d+t*.226,.58,.061,.012,ivory,0,11);
+        B(a,.747,d+t*.226,.58,.029,.012,orange,.16,11);
+        for(let j=0;j<4;j++) B(a,.498+j*.044,d+t*.227,.364,.018,.012,ink,0,15);
+      }
+      // Mount the hose and nozzle on the driver's side, inside the island footprint.
+      const tube=(pts,r,c,mat)=>g.tube(pts.map(([u,y,v])=>[x+a-s*u,y,z+d+v]),pts.map(()=>r),c,0,mat,7);
+      tube([[.34,1.43,.14],[.409,1.43,.14]],.044,metal,4);
+      tube([[.398,1.43,.14],[.446,1.42,.14],[.486,1.386,.133],[.517,1.31,.12],[.55,1.03,.07],
+        [.56,.62,.01],[.551,.512,-.033],[.526,.45,-.075],[.483,.419,-.11],[.448,.419,-.147],
+        [.413,.445,-.19],[.39,.503,-.218],[.386,.57,-.235],[.4,.89,-.24]],.026,rubber,15);
+      tube([[.396,.827,-.24],[.4,.894,-.24]],.035,metal,4);
+      tube([[.4,.893,-.24],[.423,1.046,-.218]],.037,ink,15);
+      tube([[.42,1.026,-.22],[.425,1.078,-.213],[.4,1.12,-.18]],.056,orange,11);
+      tube([[.4,1.12,-.18],[.402,1.217,-.128],[.331,1.245,-.053]],.022,metal,4);
+      tube([[.4,.92,-.24],[.362,.95,-.135],[.362,1.064,-.115],[.41,1.084,-.2]],.012,ink,15);
+      B(a-s*.346,1.076,d-.128,.058,.34,.135,ink,0,15);
+      for(let j=0;j<4;j++) B(a+s*.358,1.16+j*.055,d,.012,.023,.29,ink,0,15);
+    }
+    solid(x+a-.6,x+a+.6,0,1.6,z-2,z+2);
+  }
+  const fuel=shopPanel('kiosk','FUEL');
+  B(0,4.59,-3.554,2.66,.7,.086,ink,0,4);
+  panel(0,4.59,-3.608,2.57,fuel);
+  B(-7,3.92,-5,.28,7.84,.28,metal,0,4);
+  B(-7,8.15,-5,3.13,.97,.29,teal,0,11);
+  for(const s of [-1,1]) panel(-7,8.15,-5+s*.153,2.98,fuel,s<0?Math.PI:0);
+  if (GEO_EMIT) for (let j=start;j<GEO_EMIT.length;j++) GEO_EMIT[j].canopy='kiosk';
+  // Stop short of the neighbouring house foundation at z=101.53.
+  makeRoom(g,g,x,z+3.7,0,7,2.74,4,'kiosk',4242,solid);
+  B(0,4.05,5.07,7.2,.14,2.94,[.25,.28,.29],0,4);
+  B(0,4.15,3.61,7.18,.12,.26,ink,0,4);
 }
 /* ---------- arched wooden footbridge over the stream ---------- */
 /* ---------- walk-in shop interiors (local frame: a along the facade, d into the room) ---------- */
@@ -3726,7 +3809,7 @@ function propShopInterior(L, type) {
     L.glass(s * (1.4 + W / 2) / 2, 0.06, 1.65, W / 2 - 1.4, 0.03, 3.1, T.glow);
     Bl(s * (W / 2 - 0.05), 0.06, 1.6, 0.1, 0.12, 3.2, [0.06, 0.06, 0.07], 0, 4); Bl(s * (1.4 + W / 2) / 2, 0.06, 0.08, W / 2 - 1.4, 0.14, 0.16, [0.06, 0.06, 0.07], 0, 4);
     Sl(s * 1.3, s * W / 2, 0, 0.12, 0, 3.2);
-    if (R() < 0.75) { const a = s * (1.4 + W / 2) / 2 + (R() - 0.5), c = [[1, 0.2, 0.3], [0.3, 1, 0.5], [1, 0.8, 0.2]][Math.floor(R() * 3)]; Bl(a, 0.14, 2.2, 0.7, 0.02, 0.22, c, 3, 0); }   // neon OPEN in the window
+    if (type!=='kiosk' && R() < 0.75) { const a = s * (1.4 + W / 2) / 2 + (R() - 0.5), c = [[1, 0.2, 0.3], [0.3, 1, 0.5], [1, 0.8, 0.2]][Math.floor(R() * 3)]; Bl(a, 0.14, 2.2, 0.7, 0.02, 0.22, c, 3, 0); }   // neon OPEN in the window
   }
   Bl(0, 0.06, (3.2 + RH) / 2, W, 0.2, RH - 3.2, [0.05, 0.05, 0.06], 0, 4);
   if (legacy) light(0, D * 0.5, RH - 0.8, 10, [T.glow[0] * 1.5, T.glow[1] * 1.5, T.glow[2] * 1.5]);
@@ -6112,7 +6195,7 @@ const SHOP_DEFS = {
   grocer:   { sign: 'FRESH MARKET', st: 'font', wall: [0.45, 0.43, 0.38], floor: [0.35, 0.34, 0.32], glow: [0.6, 1, 0.4], fmat: 21, wmat: 20, ceil: [0.4, 0.4, 0.38] },
   herbal:   { sign: 'HERBALIST', st: 'font', wall: [0.28, 0.18, 0.1], floor: [0.16, 0.1, 0.06], glow: [1, 0.6, 0.2], fmat: 13, wmat: 13, ceil: [0.08, 0.05, 0.03] },
   hardware: { sign: 'HARDWARE', st: 'panel', wall: [0.5, 0.5, 0.48], floor: [0.3, 0.3, 0.29], glow: [1, 0.85, 0.4], fmat: 16, wmat: 20, ceil: [0.4, 0.4, 0.4] },
-  kiosk:    { sign: '', st: 'panel', wall: [0.55, 0.55, 0.53], floor: [0.4, 0.4, 0.4], glow: [0.4, 1, 0.7], fmat: 21, wmat: 20, ceil: [0.5, 0.5, 0.5] },
+  kiosk:    { sign: 'MART', st: 'panel', wall: [.35,.39,.36], floor: [.26,.27,.25], glow: [.24,.6,.55], fmat: 21, wmat: 20, ceil: [.29,.32,.3] },
   tattoo:   { sign: 'INK + STEEL', st: 'font', wall: [0.09, 0.08, 0.08], floor: [0.13, 0.1, 0.09], glow: [1, 0.3, 0.2], fmat: 13, wmat: 13, ceil: [0.04, 0.04, 0.04] },
 };
 const SHOP_ORDER = ['ramen', 'conbini', 'bar', 'pawn', 'cafe', 'hotel', 'clinic', 'volt', 'karaoke', 'cyberdoc', 'diner', 'memory', 'tattoo', 'lucky'];
@@ -6130,9 +6213,11 @@ function makeRoom(g, gCast, fx, fz, th, W, D, RH, type, seed, solidFn) {
     MS: (a, dd, y, ry, sx, sy, sz, rx = 0, rz = 0) => { const [x, z] = wp(a, dd); return M4.trs(Mm, x, y, z, rx, th + ry, rz, sx, sy, sz); },
     glass: (a, dd, y, sA, sD, sy, c) => { const [x, z] = wp(a, dd); WORLD.glass.push({ m: M4.trs(M4.create(), x, y, z, 0, th, 0, sA, sy, sD), c }); },
     halo: (a, dd, y, s, c) => { const [x, z] = wp(a, dd); WORLD.halos.push({ p: [x, y, z], s, c }); },
-    light: (a, dd, y, r, c) => { const [x, z] = wp(a, dd); WORLD.lights.push({ p: [x, y, z], r, c, shop: true }); } };
+    light: (a, dd, y, r, c, daylight) => { const [x, z] = wp(a, dd); WORLD.lights.push({ p: [x, y, z], r, c, shop: true, room:type, daylight }); } };
   { const [xa, za] = wp(-W / 2, 0.3), [xb, zb] = wp(W / 2, D); WORLD.indoor.push({ x0: Math.min(xa, xb), x1: Math.max(xa, xb), z0: Math.min(za, zb), z1: Math.max(za, zb), y1: RH }); }
+  const start = GEO_EMIT?.length;
   propShopInterior(L, type);
+  if (GEO_EMIT) for (let j=start;j<GEO_EMIT.length;j++) GEO_EMIT[j].room=type;
 }
 
 /* shared shell detail + dispatch; the legacy ramen / clinic / pawn rooms still draw their own furniture in props.js */
@@ -6147,8 +6232,9 @@ function interiorKit(L, type) {
   K.sph = (a, dd, y, r, c, e = 0, mat = 4, seg = 8) => g.sphere(MS(a, dd, y, 0, r * 2, r * 2, r * 2), c, e, mat, seg, 5);
   K.blob = (a, dd, y, rx, ry, rz, c, e = 0) => g.blob(M(a, dd, y, R() * 6), rx, ry, rz, 0.25, Math.floor(R() * 999), c, e, 14, 10, 7);
   const PK = [[0.8, 0.1, 0.08], [0.1, 0.32, 0.8], [0.95, 0.72, 0.1], [0.1, 0.52, 0.25], [0.88, 0.88, 0.84], [0.5, 0.1, 0.52], [0.95, 0.42, 0.1], [0.16, 0.16, 0.18], [0.25, 0.72, 0.85], [0.95, 0.5, 0.62]];
+  const retail = type==='conbini' || type==='kiosk';
   K.pack = (a, dd, y, w, d, h, ry = 0) => { const c = pk(PK);
-    if (type==='conbini') {
+    if (retail) {
       const seam=[.73,.64,.47], ink=[.038,.032,.043];
       const finish=c.map(v=>v*.46);
       if (h>.21) {
@@ -6170,11 +6256,41 @@ function interiorKit(L, type) {
     }
     K.box(a, dd, y + h / 2, w, d, h, c, 0, 15, ry); if (h > 0.12 && R() < 0.7) K.box(a, dd, y + h * 0.62, w * 1.02, d * 1.02, h * 0.22, pk(PK), 0, 15, ry); };
   K.can = (a, dd, y, h = 0.12, c = pk(PK)) => {
-    if (type!=='conbini') return K.cyl(a,dd,y+h/2,h*.28,h,c,0,4,7);
+    if (!retail) return K.cyl(a,dd,y+h/2,h*.28,h,c,0,4,7);
     const r=h*.268, tin=[.47,.49,.52], lacquer=c.map(v=>v*.43);
     K.lat(a,dd,y,[[r*.89,0,tin],[r,h*.06,lacquer],[r,h*.4,lacquer],[r,h*.44,tin],[r,h*.56,tin],[r,h*.59,lacquer],[r,h*.87,lacquer],[r*.82,h*.93,tin],[r*.9,h,tin]],tin,0,4,7);
   };
   K.bottle = (a, dd, y, h, c, e = 0.25) => { const r = h * 0.13, n = h * 0.045; K.lat(a, dd, y, [[0, 0], [r, 0], [r, h * 0.6], [n * 1.15, h * 0.78], [n, h * 0.94], [n * 1.3, h * 0.95], [n * 1.3, h]], c, e, 10, 8); };
+  // Shared glass-fronted cases. Leave the collision bounds to each store layout.
+  K.coolers = (left, nf, fw) => {
+    for (let i = 0; i < nf; i++) {
+      const a = left + fw * (i + 0.5);
+      const metal=[.087,.102,.116], face=D-.86;
+      // The original front plate occluded both the stock and the shelves.
+      K.box(a,D-.108,1.18,fw,.08,2.28,[.39,.55,.65],.43,15);
+      for (const h of [.144,2.29]) K.box(a,D-.485,h,fw,.79,.152,metal,0,4);
+      for(const s of [-1,1]){
+        K.box(a+s*(fw/2-.023),D-.482,1.195,.043,.76,2.068,metal,0,4);
+        K.box(a+s*(fw/2-.06),face+.08,1.195,.021,.032,2.028,[.56,.86,1],1.26,0);
+      }
+      K.box(a,face,2.29,fw-.11,.022,.034,i%2?[.12,.85,.67]:[.22,.63,.97],.72,0);
+      K.cyl(a+fw*.39,face-.039,1.22,.019,.67,[.45,.51,.58],0,4,6);
+      for(const y of [.92,1.51])K.box(a+fw*.39,face,y,.034,.11,.034,metal,0,4);
+      for(let k=0;k<5;k++){
+        const y=.281+.39*k;
+        K.box(a,D-.508,y-.013,fw-.071,.619,.025,[.29,.32,.35],0,4);
+        const c=PK[(i*3+k)%PK.length];
+        for(let j=0;j<6;j++){
+          if(R()<.11)continue;
+          const pa=a+fw*((j+.5)/6-.5)*.89;
+          if((i+k)%3!==1) K.bottle(pa,D-.65,y,.29,c,.095);
+          else K.can(pa,D-.65,y,.172,c);
+          if((i+k)%3!==1)K.cyl(pa,D-.65,y+.105,.041,.059,[.58,.54,.43],.06,15,7);
+        }
+      }
+      L.glass(a,face+.006,1.21,fw-.095,.014,1.95,[.22,.51,.6]);
+    }
+  };
   K.cup = (a, dd, y, h = 0.1, c = [0.85, 0.85, 0.82]) => K.lat(a, dd, y, [[0, 0], [h * 0.3, 0], [h * 0.42, h], [h * 0.38, h], [h * 0.26, h * 0.1]], c, 0, 15, 8);
   K.chair = (a, dd, ry, c, legC = [0.08, 0.08, 0.09]) => {
     const ca = Math.cos(ry), sa = Math.sin(ry), P = (x, z) => [a + x * ca + z * sa, dd - x * sa + z * ca];
@@ -6215,10 +6331,10 @@ function interiorKit(L, type) {
   for (let dd = 1.2; dd < D; dd += 1.2) K.box(0, dd, RH - 0.11, W - 0.1, 0.03, 0.02, [0.1, 0.1, 0.11], 0, 4);
   for (const s of [-1, 1]) K.box(s * 1.33, 0.08, 1.6, 0.1, 0.14, 3.2, [0.1, 0.1, 0.11], 0, 4);
   K.box(0, 0.08, 3.25, 2.76, 0.14, 0.1, [0.1, 0.1, 0.11], 0, 4);
-  K.box(0, 0.3, 3.05, 0.34, 0.03, 0.14, [0.1, 0.9, 0.3], 2.4, 0);                          // exit sign over the door
-  K.box(-W / 2 + 1.2, D - 0.2, RH - 0.35, 0.7, 0.2, 0.3, [0.2, 0.2, 0.21], 0, 8);          // AC vent
+  if (type!=='kiosk') K.box(0, 0.3, 3.05, 0.34, 0.03, 0.14, [0.1, 0.9, 0.3], 2.4, 0);  // exit sign over the door
+  K.box(-W / 2 + 1.2, D - (type==='kiosk' ? .55 : .2), RH - 0.35, 0.7, 0.2, 0.3, [0.2, 0.2, 0.21], 0, 8);  // AC vent
   K.box(0, 0.5, 0.065, 1.4, 0.8, 0.008, [0.08, 0.07, 0.06], 0, 15);                        // entry mat
-  if (R() < 0.8) K.box(-W / 2 + 0.035, rr(1.5, 2.5), 1.7, 0.012, 0.6, 0.85, pk(PK), 0.25, 15);   // faded poster
+  if (type!=='kiosk' && R() < 0.8) K.box(-W / 2 + 0.035, rr(1.5, 2.5), 1.7, 0.012, 0.6, 0.85, pk(PK), 0.25, 15);   // faded poster
   K.scatter(3 + Math.floor(R() * 4));
 
   const F = INTERIORS[type]; if (F) F(L, T, K, rr, pk, PK);
@@ -6229,33 +6345,7 @@ const INTERIORS = {
   conbini(L, T, K, rr, pk, PK) {
     const { W, D, RH, Sl, light, halo, R } = L;
     const nf = Math.floor((W - 0.8) / 1.25), fw = (W - 0.8) / nf;
-    for (let i = 0; i < nf; i++) {
-      const a = -W / 2 + 0.4 + fw * (i + 0.5);
-      const metal=[.087,.102,.116], face=D-.86;
-      // The original front plate occluded both the stock and the shelves.
-      K.box(a,D-.108,1.18,fw,.08,2.28,[.39,.55,.65],.43,15);
-      for (const h of [.144,2.29]) K.box(a,D-.485,h,fw,.79,.152,metal,0,4);
-      for(const s of [-1,1]){
-        K.box(a+s*(fw/2-.023),D-.482,1.195,.043,.76,2.068,metal,0,4);
-        K.box(a+s*(fw/2-.06),face+.08,1.195,.021,.032,2.028,[.56,.86,1],1.26,0);
-      }
-      K.box(a,face,2.29,fw-.11,.022,.034,i%2?[.12,.85,.67]:[.22,.63,.97],.72,0);
-      K.cyl(a+fw*.39,face-.039,1.22,.019,.67,[.45,.51,.58],0,4,6);
-      for(const y of [.92,1.51])K.box(a+fw*.39,face,y,.034,.11,.034,metal,0,4);
-      for(let k=0;k<5;k++){
-        const y=.281+.39*k;
-        K.box(a,D-.508,y-.013,fw-.071,.619,.025,[.29,.32,.35],0,4);
-        const c=PK[(i*3+k)%PK.length];
-        for(let j=0;j<6;j++){
-          if(R()<.11)continue;
-          const pa=a+fw*((j+.5)/6-.5)*.89;
-          if((i+k)%3!==1) K.bottle(pa,D-.65,y,.29,c,.095);
-          else K.can(pa,D-.65,y,.172,c);
-          if((i+k)%3!==1)K.cyl(pa,D-.65,y+.105,.041,.059,[.58,.54,.43],.06,15,7);
-        }
-      }
-      L.glass(a,face+.006,1.21,fw-.095,.014,1.95,[.22,.51,.6]);
-    }
+    K.coolers(-W / 2 + 0.4, nf, fw);
     Sl(-W / 2, W / 2, D - 0.9, D, 0, 2.4);
     const goods = (a, dd, y, clear, ax, side) => { if (R() < 0.1) return; const h = rr(0.12, Math.min(clear, 0.3)); if (R() < 0.3) { K.can(a, dd, y, 0.12); K.can(a + 0.07 * (ax === 'd'), dd + 0.07 * (ax === 'a'), y, 0.12); } else K.pack(a, dd, y, ax === 'a' ? 0.16 : 0.12, ax === 'a' ? 0.12 : 0.16, h); };
     const glen = D - 5;
@@ -6575,17 +6665,53 @@ const INTERIORS = {
 
   /* ---- gas-station kiosk: drinks coolers, a snack rack, a coffee counter ---- */
   kiosk(L, T, K, rr, pk, PK) {
-    const { W, D, RH, Sl, light, halo, R } = L;
-    for (let i = 0; i < 3; i++) { const a = -W / 2 + 1.1 + i * 1.2;
-      K.box(a, D - 0.4, 1.1, 1.15, 0.7, 2.2, [0.15, 0.15, 0.16], 0, 4); K.box(a, D - 0.74, 1.1, 1.02, 0.02, 1.95, [0.75, 0.88, 1], 1.5, 0);
-      for (let y = 0.3; y < 2; y += 0.42) for (let k = 0; k < 4; k++) R() < 0.5 ? K.bottle(a - 0.42 + k * 0.28, D - 0.55, y, 0.28, pk(PK), 0.3) : K.can(a - 0.42 + k * 0.28, D - 0.55, y, 0.13); }
-    Sl(-W / 2, -W / 2 + 3.8, D - 0.8, D, 0, 2.3);
-    K.shelf(-W / 2 + 0.3, 1.3, 1.6, 0.45, 1.5, 4, 'd', (a, dd, y) => { if (R() < 0.85) K.pack(a, dd, y, 0.12, 0.16, rr(0.12, 0.22)); });
-    const ca = W / 2 - 1.2; K.rb(ca, 1.5, 0.5, 1.6, 1.2, 1.0, 0.03, [0.7, 0.7, 0.68], 0, 15); Sl(ca - 0.8, ca + 0.8, 0.9, 2.1, 0, 1.05);
-    K.box(ca + 0.3, 1.5, 1.2, 0.35, 0.3, 0.35, [0.12, 0.12, 0.13], 0, 4); K.box(ca + 0.3, 1.34, 1.3, 0.2, 0.01, 0.08, [1, 0.4, 0.1], 1.4, 0);
-    K.screen(ca - 0.4, 1.7, 1.25, 0.26, 0.18, [0.3, 1, 0.6], 0, 1.2);
-    for (let k = 0; k < 4; k++) K.cup(ca + rr(-0.6, 0.6), 1.2 + rr(-0.3, 0.3), 1.0, 0.1);
-    K.fluor(0, D / 2, W - 1, 'a'); light(0, D / 2, RH - 0.4, 7, [1.4, 1.6, 1.5]);
+    const { W, D, RH, Sl, light, R } = L;
+    const steel=[.22,.26,.26], ink=[.032,.047,.052], teal=[.025,.25,.22], gold=[.98,.32,.046];
+    // Box in the neighbouring eave where it meets the high rear wall.
+    K.box(0,D-.235,3.505,W-.123,.41,.785,T.wall,0,T.wmat);
+    K.box(0,D-.448,3.134,W-.128,.036,.055,teal,0,11);
+    // Recessed sign tray, window stripes and a lit door track above the clear entrance.
+    K.box(0,-.081,3.59,W+.04,.105,.8,[.025,.103,.105],0,11);
+    shopBoard(L,0,-.14,3.59,3.08,shopPanel('kiosk',T.sign),'kiosk');
+    for(const s of [-1,1]){
+      for(const [y,h,c] of [[3.63,.065,[.11,.85,.69]],[3.53,.024,gold]])
+        K.box(s*2.54,-.14,y,1.9,.019,h,c,.68,0);
+      for(const [y,h,c] of [[1.04,.074,teal],[1.108,.025,gold]])
+        K.box(s*2.43,.035,y,2.03,.012,h,c,.22,11);
+      K.box(s*2.43,.04,2.78,2.04,.077,.052,steel,0,4);
+    }
+    K.box(0,.04,2.975,2.65,.16,.42,ink,0,15);
+    K.box(0,-.048,2.795,2.59,.018,.027,[1,.82,.51],.78,0);
+    K.coolers(-2.78,3,1.14);
+    Sl(-2.78,.64,D-.9,D,0,2.4);
+    K.box(-1.07,D-.49,2.57,3.42,.76,.41,ink,0,4);
+    shopBoard(L,-.66,D-.881,2.57,1.58,shopPanel('drinks',''),'kiosk');
+    for(const a of [-2.53,-2.19,-1.85,.37]){
+      for(let j=0;j<5;j++) K.box(a,D-.88,2.47+j*.048,.264,.025,.018,steel,0,4);
+    }
+    K.shelf(-W/2+.3,1.18,1.56,.45,1.55,4,'d',(a,d,y)=>{
+      if (R()<.88) K.pack(a,d,y,.14,.16,rr(.15,.27));
+    });
+
+    // Slatted counter, register on a stand and a coffee machine with a drip tray.
+    const ca=W/2-1.2;
+    K.box(ca,1.5,.54,1.6,1.2,.96,teal,0,11);
+    Sl(ca-.8,ca+.8,.9,2.1,0,1.05);
+    for (let i=0;i<14;i++) K.box(ca-.715+.11*i,.887,.51,.079,.034,.76,[.26,.116,.051],0,13);
+    K.rb(ca,1.5,1.015,1.69,1.29,.07,.022,steel,0,4);
+    K.box(ca-.46,1.32,1.17,.068,.083,.24,ink,0,4);
+    K.screen(ca-.46,1.29,1.31,.31,.19,[.035,.38,.33],0,.64);
+    K.rb(ca+.4,1.55,1.355,.45,.39,.61,.039,ink);
+    K.box(ca+.4,1.3,1.56,.438,.16,.17,steel,0,4);
+    K.box(ca+.4,1.208,1.56,.25,.026,.065,gold,.59,0);
+    K.box(ca+.4,1.27,1.086,.42,.22,.058,steel,0,4);
+    K.cup(ca+.4,1.253,1.115,.14);
+    for(let k=0;k<3;k++) K.cup(ca-.13+.105*k,1.08,1.05,.115);
+    shopBoard(L,2.01,D-.083,2.27,2.38,shopPanel('coffee','DATA'),'kiosk');
+    for(const s of [-1,1]){
+      K.fluor(s*1.64,1.21,2.42,'a',[1,.9,.76]);
+      light(s*1.64,.82,RH-.93,5.1,[1.23,1.12,.95],.77);
+    }
   },
 
   /* ---- pawn (extras on top of the legacy room): guitars on the wall, a stack of TVs, watches in the case, a safe ---- */
@@ -6643,14 +6769,17 @@ const INTERIORS = {
 };
 function g_ring(K, a, dd, y) { K.cyl(a, dd, y, 0.14, 0.03, [0.08, 0.08, 0.09], 0, 15, 10); }
 
-// Shop-specific fixtures. Numbers affect Full Neon only. The renderer fades a
+// Shop-specific fixtures. The main profiles affect Full Neon. The renderer fades a
 // fixture between the forward and clustered pools, so use the same gain in both.
 const SHOP_LIGHT = {
   pawn:    { fixture:.87, bounce:.17, canopy:.49, sign:.78, spill:.46 },
   conbini: { fixture:.77, bounce:.11, canopy:.43, sign:.76, spill:.33 },
   ramen:   { fixture:.87, bounce:.24, canopy:.47, sign:.79, spill:.39 },
+  kiosk:   { fixture:.79, bounce:.12, canopy:.67, sign:.85, spill:.27 },
 };
 function shopGain(theme,source,key) {
+  // Printed pump dials and fascia lettering still have contrast in daylight.
+  if (theme.pr && source.store==='kiosk' && key==='sign') return 3.4;
   if (theme !== THEMES.neon) return 1;
   const profile=SHOP_LIGHT[source.room || source.store || source.canopy];
   if (!profile) return 1;
@@ -6658,7 +6787,8 @@ function shopGain(theme,source,key) {
 }
 function fixtureColour(theme, lamp) {
   if (!lamp.shop) return lamp.kind==='fountain' ? theme.fountain : lamp.c;
-  const k=theme.shop*shopGain(theme,lamp,'fixture');
+  // Covered bays can keep their fixtures on in the daylight look.
+  const k=theme.pr && lamp.daylight!=null ? lamp.daylight : theme.shop*shopGain(theme,lamp,'fixture');
   return [lamp.c[0]*k,lamp.c[1]*k,lamp.c[2]*k];
 }
 
@@ -6680,7 +6810,31 @@ function shopPanel(type, title) {
   };
   c.fillStyle='#10141c';c.fillRect(0,0,512,128);
   c.strokeStyle='#424758';c.lineWidth=3;c.strokeRect(3,3,506,122);
-  if(type==='conbini'){
+  if(type==='kiosk'){
+    // The angled bars continue across the fascia and dispenser cabinets.
+    c.fillStyle='#08292e';c.fillRect(0,0,512,128);
+    for(let i=0;i<3;i++)line(23+i*25,99,55+i*25,29,17,i===2?'#ff9840':'#59ecd3');
+    c.translate(118,0);c.transform(1,0,-.14,1,0,0);
+    c.textBaseline='middle';c.font='italic 900 86px Arial, sans-serif';
+    c.fillStyle='#fff9de';c.fillText('ARC',0,69,177);
+    c.font='bold 78px "Quiver Cn", sans-serif';c.fillStyle='#60f5d8';
+    c.fillText(title,192,69,197);
+  } else if(type==='dispenser'){
+    c.fillStyle='#07191c';c.fillRect(0,0,512,128);
+    c.fillStyle='#fb973c';c.fillRect(4,4,120,120);
+    label(title,64,71,88,'#151e22','center');
+    line(147,64,494,64,3,'#28504e');
+    label('SALE',151,36,35,'#6adbc8');label('LITRES',151,98,35,'#6adbc8');
+    c.textAlign='right';c.fillStyle='#defff5';c.font='bold 55px monospace';
+    c.fillText('0.00',484,36);c.fillText('0.000',484,98);
+  } else if(type==='drinks'){
+    c.fillStyle='#0b3036';c.fillRect(0,0,512,128);
+    for (let i=0;i<3;i++) {
+      const a=i*Math.PI/3, x=33*Math.cos(a),y=33*Math.sin(a);
+      line(63-x,64-y,63+x,64+y,8,'#6ee8d6');
+    }
+    label('COLD DRINKS',122,69,64,'#d5fff7');
+  } else if(type==='conbini'){
     c.fillStyle='#123334';c.fillRect(9,9,494,110);
     line(20,16,492,16,4,'#52ffa0');line(20,112,492,112,4,'#52ffa0');
     segText(c,title,252,64,66,{color:ice,core:'#c9fffc',glow:0,slant:.08,track:.52,weight:.089,align:'center',ghostColor:'rgba(140,255,240,.035)'});
@@ -20981,10 +21135,13 @@ function updateLights3(cam) {
   for (const l of _statLit) {
     if (n >= statCap) { l.fw = 0; continue; }
     const c = fixtureColour(T,l);
-    const pl = PL[n++]; setPL(pl, l.p, c, l.r); pl.intensity *= T.pr ? l.fw * 0.12 : l.fw*circuitGain(l.p)*(1-.37*inside);
+    const pl = PL[n++]; setPL(pl, l.p, c, l.r);
+    // Fixtures with a daylight setting already account for the sun in fixtureColour.
+    const daylight = l.daylight==null ? .12 : 1;
+    pl.intensity *= T.pr ? l.fw*daylight : l.fw*circuitGain(l.p)*(1-.37*inside);
     if(inside>.05 && Math.sin(l.p[0]*3+l.p[2])>.56){
       pl.color.lerp(_emergency,inside*.89);pl.intensity+=l.fw*inside*2.3;
-    }   // (Photorealism: fixtures barely register against the sun)
+    }
   }
   for (const d of _dyn) { if (n >= lightCap) break; setPL(PL[n++], d.p, d.c, d.r); }
   for (; n < MAX_PL; n++) PL[n].intensity = 0;

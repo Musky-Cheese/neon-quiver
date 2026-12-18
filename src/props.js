@@ -532,16 +532,99 @@ function propHighway(g, R, z, solid) {
 }
 /* ---------- gas station: canopy over two pump islands and a kiosk ---------- */
 function propGasStation(g, x, z, solid) {
-  const dark = [0.1, 0.1, 0.11], wht = [0.55, 0.55, 0.53];
+  const ink=[.034,.046,.053], rubber=[.014,.016,.018], metal=[.38,.41,.4], ivory=[.72,.71,.62];
+  const teal=[.023,.29,.253], mint=[.13,.94,.74], orange=[.97,.3,.039], lamp=[1,.91,.77];
   const B = (bx, by, bz, sx, sy, sz, c, e = 0, mat = 16) => g.box(M4.trs(PM.a, x + bx, by, z + bz, 0, 0, 0, sx, sy, sz), c, e, mat);
-  B(0, 0.03, 0, 16, 0.06, 12, [0.2, 0.2, 0.2]);
-  B(0, 4.6, 0, 11, 0.6, 7, wht, 0, 15); B(0, 4.25, 0, 11.1, 0.12, 7.1, [0.1, 0.8, 0.5], 0.8, 0);
-  for (const bx of [-4.5, 4.5]) for (const bz of [-2.8, 2.8]) { B(bx, 2.15, bz, 0.35, 4.3, 0.35, wht, 0, 4); solid(x + bx - 0.2, x + bx + 0.2, 0, 4.3, z + bz - 0.2, z + bz + 0.2); }
-  for (const bx of [-2, 2]) { B(bx, 0.15, 0, 1.2, 0.3, 4, [0.25, 0.25, 0.25]); for (const bz of [-1, 1]) { B(bx, 0.95, bz, 0.6, 1.3, 0.5, dark, 0, 15); B(bx, 1.3, bz - 0.26, 0.4, 0.3, 0.02, [0.2, 1, 0.6], 0.6, 0); } solid(x + bx - 0.6, x + bx + 0.6, 0, 1.6, z - 2, z + 2); }
-  makeRoom(g, g, x, z + 3.7, 0, 7, 3.2, 4.0, 'kiosk', 4242, solid);   // the kiosk is a walk-in shop now
-  B(0, 4.05, 5.3, 7.2, 0.14, 3.4, [0.3, 0.3, 0.3], 0, 4);
-  B(-7, 4, -5, 0.3, 8, 0.3, dark, 0, 4); B(-7, 8.4, -5, 2.4, 1.4, 0.3, [0.1, 0.8, 0.5], 1.2, 0);
-  WORLD.lights.push({ p: [x, 3.8, z], r: 12, c: [1.1, 1.4, 1.2], shop: true });
+  const rounded = (a,y,d,w,h,l,r,c,mat=11) => g.rbox(pT(PM.a,x+a,y,z+d),w,h,l,r,c,0,mat,1);
+  const panel = (a,y,d,w,tex,ry=Math.PI) => WORLD.signs.push({
+    tex,m:M4.trs(M4.create(),x+a,y,z+d,0,ry,0,w,w/4,1),col:[1,1,1],mode:0,seed:42.65,add:false,store:'kiosk'
+  });
+  // Keep the forecourt below the shop's 6 cm tile surface, including the threshold.
+  B(0,.025,0,16,.05,12,[.27,.27,.26]);
+  const start=GEO_EMIT?.length;
+  // Unlit soffit with inset lamps. Only the narrow lenses cast light.
+  B(0,4.6,0,11,.6,7,teal,0,11);
+  B(0,4.25,0,11.1,.12,7.1,ivory,0,15);
+  B(0,4.88,0,11.08,.086,7.08,metal,0,4);
+  for(const s of [-1,1]){
+    B(0,4.363,s*3.51,11.04,.053,.034,mint,.74,0);
+    B(s*5.51,4.363,0,.034,.053,7,mint,.74,0);
+    B(0,4.78,s*3.51,11.04,.092,.03,orange,.18,11);
+    B(s*5.51,4.78,0,.03,.092,7,orange,.18,11);
+    for(const t of [-1,1]){
+      const a=s*4.5,d=t*2.8;
+      B(a,2.15,d,.34,4.3,.34,ivory,0,15);
+      B(a,.46,d,.395,.87,.395,teal,0,11);
+      B(a,.96,d,.356,.076,.356,orange,.23,11);
+      B(a,4.05,d,.54,.28,.54,metal,0,4);
+      solid(x+a-.2,x+a+.2,0,4.3,z+d-.2,z+d+.2);
+    }
+  }
+  for(let i=-4;i<=4;i++) B(i*1.15,4.183,0,.018,.018,7.03,metal,0,4);
+  for(const t of [-1,1]){
+    const d=t*2.12;
+    B(0,4.166,d,3.33,.057,.4,ink,0,4);
+    for(const s of [-1,1]) B(s*.81,4.13,d,1.54,.025,.246,lamp,1.45,0);
+    WORLD.lights.push({p:[x,3.29,z+d],r:7,c:[1.08,1.16,1.12],shop:true,canopy:'kiosk',daylight:.91});
+  }
+
+  for(const s of [-1,1]){
+    const a=s*2;
+    rounded(a,.16,0,1.2,.28,4,.09,[.27,.26,.24],16);
+    for(const t of [-1,1]){
+      B(a+t*.59,.225,0,.027,.072,3.83,orange,.12,11);
+      B(a+t*.78,.054,0,.061,.006,4.56,[.72,.6,.3]);
+      B(a,.223,t*1.992,1.02,.07,.025,orange,.12,11);
+      // Low striped impact posts at either end of the island.
+      g.lathe(pT(PM.a,x+a,.3,z+t*1.75),[[.108,0],[.108,.057],[.069,.058,orange],
+        [.069,.375,orange],[.069,.38,ink],[.069,.464,ink],[.069,.469,orange],
+        [.069,.56,orange],[.055,.586,orange]],metal,0,11,10);
+    }
+    for (const d of [-1,1]) {
+      const number=(s>0?1:3)+(d>0?1:0), dial=shopPanel('dispenser','0'+number);
+      rounded(a,.364,d,.74,.128,.54,.028,ink,15);
+      rounded(a,.69,d,.624,.57,.451,.042,teal);
+      rounded(a,1.235,d,.714,.652,.503,.052,ivory);
+      rounded(a,1.554,d,.748,.095,.539,.027,teal);
+      // Face both ends of the lane. Recess the payment slot below the meter.
+      for (const t of [-1,1]){
+        B(a,1.29,d+t*.254,.604,.366,.022,ink,0,15);
+        panel(a,1.37,d+t*.269,.554,dial,t<0?Math.PI:0);
+        B(a-s*.13,1.192,d+t*.273,.207,.047,.031,metal,0,4);
+        B(a-s*.13,1.192,d+t*.291,.154,.015,.008,rubber,0,15);
+        for(let i=0;i<3;i++) B(a+s*(.048+i*.078),1.194,d+t*.274,.056,.054,.024,[mint,ivory,orange][i],.37,15);
+        for(let i=-1;i<=1;i++) g.box(M4.trs(PM.a,x+a+i*.049,1.013,z+d+t*.253,0,0,t*-.39,.031,.082,.013),i===t?orange:teal,.16,11);
+        B(a,.805,d+t*.226,.58,.061,.012,ivory,0,11);
+        B(a,.747,d+t*.226,.58,.029,.012,orange,.16,11);
+        for(let j=0;j<4;j++) B(a,.498+j*.044,d+t*.227,.364,.018,.012,ink,0,15);
+      }
+      // Mount the hose and nozzle on the driver's side, inside the island footprint.
+      const tube=(pts,r,c,mat)=>g.tube(pts.map(([u,y,v])=>[x+a-s*u,y,z+d+v]),pts.map(()=>r),c,0,mat,7);
+      tube([[.34,1.43,.14],[.409,1.43,.14]],.044,metal,4);
+      tube([[.398,1.43,.14],[.446,1.42,.14],[.486,1.386,.133],[.517,1.31,.12],[.55,1.03,.07],
+        [.56,.62,.01],[.551,.512,-.033],[.526,.45,-.075],[.483,.419,-.11],[.448,.419,-.147],
+        [.413,.445,-.19],[.39,.503,-.218],[.386,.57,-.235],[.4,.89,-.24]],.026,rubber,15);
+      tube([[.396,.827,-.24],[.4,.894,-.24]],.035,metal,4);
+      tube([[.4,.893,-.24],[.423,1.046,-.218]],.037,ink,15);
+      tube([[.42,1.026,-.22],[.425,1.078,-.213],[.4,1.12,-.18]],.056,orange,11);
+      tube([[.4,1.12,-.18],[.402,1.217,-.128],[.331,1.245,-.053]],.022,metal,4);
+      tube([[.4,.92,-.24],[.362,.95,-.135],[.362,1.064,-.115],[.41,1.084,-.2]],.012,ink,15);
+      B(a-s*.346,1.076,d-.128,.058,.34,.135,ink,0,15);
+      for(let j=0;j<4;j++) B(a+s*.358,1.16+j*.055,d,.012,.023,.29,ink,0,15);
+    }
+    solid(x+a-.6,x+a+.6,0,1.6,z-2,z+2);
+  }
+  const fuel=shopPanel('kiosk','FUEL');
+  B(0,4.59,-3.554,2.66,.7,.086,ink,0,4);
+  panel(0,4.59,-3.608,2.57,fuel);
+  B(-7,3.92,-5,.28,7.84,.28,metal,0,4);
+  B(-7,8.15,-5,3.13,.97,.29,teal,0,11);
+  for(const s of [-1,1]) panel(-7,8.15,-5+s*.153,2.98,fuel,s<0?Math.PI:0);
+  if (GEO_EMIT) for (let j=start;j<GEO_EMIT.length;j++) GEO_EMIT[j].canopy='kiosk';
+  // Stop short of the neighbouring house foundation at z=101.53.
+  makeRoom(g,g,x,z+3.7,0,7,2.74,4,'kiosk',4242,solid);
+  B(0,4.05,5.07,7.2,.14,2.94,[.25,.28,.29],0,4);
+  B(0,4.15,3.61,7.18,.12,.26,ink,0,4);
 }
 /* ---------- arched wooden footbridge over the stream ---------- */
 /* ---------- walk-in shop interiors (local frame: a along the facade, d into the room) ---------- */
@@ -558,7 +641,7 @@ function propShopInterior(L, type) {
     L.glass(s * (1.4 + W / 2) / 2, 0.06, 1.65, W / 2 - 1.4, 0.03, 3.1, T.glow);
     Bl(s * (W / 2 - 0.05), 0.06, 1.6, 0.1, 0.12, 3.2, [0.06, 0.06, 0.07], 0, 4); Bl(s * (1.4 + W / 2) / 2, 0.06, 0.08, W / 2 - 1.4, 0.14, 0.16, [0.06, 0.06, 0.07], 0, 4);
     Sl(s * 1.3, s * W / 2, 0, 0.12, 0, 3.2);
-    if (R() < 0.75) { const a = s * (1.4 + W / 2) / 2 + (R() - 0.5), c = [[1, 0.2, 0.3], [0.3, 1, 0.5], [1, 0.8, 0.2]][Math.floor(R() * 3)]; Bl(a, 0.14, 2.2, 0.7, 0.02, 0.22, c, 3, 0); }   // neon OPEN in the window
+    if (type!=='kiosk' && R() < 0.75) { const a = s * (1.4 + W / 2) / 2 + (R() - 0.5), c = [[1, 0.2, 0.3], [0.3, 1, 0.5], [1, 0.8, 0.2]][Math.floor(R() * 3)]; Bl(a, 0.14, 2.2, 0.7, 0.02, 0.22, c, 3, 0); }   // neon OPEN in the window
   }
   Bl(0, 0.06, (3.2 + RH) / 2, W, 0.2, RH - 3.2, [0.05, 0.05, 0.06], 0, 4);
   if (legacy) light(0, D * 0.5, RH - 0.8, 10, [T.glow[0] * 1.5, T.glow[1] * 1.5, T.glow[2] * 1.5]);

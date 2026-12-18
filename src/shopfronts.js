@@ -1,11 +1,14 @@
-// Shop-specific fixtures. Numbers affect Full Neon only. The renderer fades a
+// Shop-specific fixtures. The main profiles affect Full Neon. The renderer fades a
 // fixture between the forward and clustered pools, so use the same gain in both.
 const SHOP_LIGHT = {
   pawn:    { fixture:.87, bounce:.17, canopy:.49, sign:.78, spill:.46 },
   conbini: { fixture:.77, bounce:.11, canopy:.43, sign:.76, spill:.33 },
   ramen:   { fixture:.87, bounce:.24, canopy:.47, sign:.79, spill:.39 },
+  kiosk:   { fixture:.79, bounce:.12, canopy:.67, sign:.85, spill:.27 },
 };
 function shopGain(theme,source,key) {
+  // Printed pump dials and fascia lettering still have contrast in daylight.
+  if (theme.pr && source.store==='kiosk' && key==='sign') return 3.4;
   if (theme !== THEMES.neon) return 1;
   const profile=SHOP_LIGHT[source.room || source.store || source.canopy];
   if (!profile) return 1;
@@ -13,7 +16,8 @@ function shopGain(theme,source,key) {
 }
 function fixtureColour(theme, lamp) {
   if (!lamp.shop) return lamp.kind==='fountain' ? theme.fountain : lamp.c;
-  const k=theme.shop*shopGain(theme,lamp,'fixture');
+  // Covered bays can keep their fixtures on in the daylight look.
+  const k=theme.pr && lamp.daylight!=null ? lamp.daylight : theme.shop*shopGain(theme,lamp,'fixture');
   return [lamp.c[0]*k,lamp.c[1]*k,lamp.c[2]*k];
 }
 
@@ -35,7 +39,31 @@ function shopPanel(type, title) {
   };
   c.fillStyle='#10141c';c.fillRect(0,0,512,128);
   c.strokeStyle='#424758';c.lineWidth=3;c.strokeRect(3,3,506,122);
-  if(type==='conbini'){
+  if(type==='kiosk'){
+    // The angled bars continue across the fascia and dispenser cabinets.
+    c.fillStyle='#08292e';c.fillRect(0,0,512,128);
+    for(let i=0;i<3;i++)line(23+i*25,99,55+i*25,29,17,i===2?'#ff9840':'#59ecd3');
+    c.translate(118,0);c.transform(1,0,-.14,1,0,0);
+    c.textBaseline='middle';c.font='italic 900 86px Arial, sans-serif';
+    c.fillStyle='#fff9de';c.fillText('ARC',0,69,177);
+    c.font='bold 78px "Quiver Cn", sans-serif';c.fillStyle='#60f5d8';
+    c.fillText(title,192,69,197);
+  } else if(type==='dispenser'){
+    c.fillStyle='#07191c';c.fillRect(0,0,512,128);
+    c.fillStyle='#fb973c';c.fillRect(4,4,120,120);
+    label(title,64,71,88,'#151e22','center');
+    line(147,64,494,64,3,'#28504e');
+    label('SALE',151,36,35,'#6adbc8');label('LITRES',151,98,35,'#6adbc8');
+    c.textAlign='right';c.fillStyle='#defff5';c.font='bold 55px monospace';
+    c.fillText('0.00',484,36);c.fillText('0.000',484,98);
+  } else if(type==='drinks'){
+    c.fillStyle='#0b3036';c.fillRect(0,0,512,128);
+    for (let i=0;i<3;i++) {
+      const a=i*Math.PI/3, x=33*Math.cos(a),y=33*Math.sin(a);
+      line(63-x,64-y,63+x,64+y,8,'#6ee8d6');
+    }
+    label('COLD DRINKS',122,69,64,'#d5fff7');
+  } else if(type==='conbini'){
     c.fillStyle='#123334';c.fillRect(9,9,494,110);
     line(20,16,492,16,4,'#52ffa0');line(20,112,492,112,4,'#52ffa0');
     segText(c,title,252,64,66,{color:ice,core:'#c9fffc',glow:0,slant:.08,track:.52,weight:.089,align:'center',ghostColor:'rgba(140,255,240,.035)'});

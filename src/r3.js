@@ -324,10 +324,13 @@ function updateLights3(cam) {
   for (const l of _statLit) {
     if (n >= statCap) { l.fw = 0; continue; }
     const c = fixtureColour(T,l);
-    const pl = PL[n++]; setPL(pl, l.p, c, l.r); pl.intensity *= T.pr ? l.fw * 0.12 : l.fw*circuitGain(l.p)*(1-.37*inside);
+    const pl = PL[n++]; setPL(pl, l.p, c, l.r);
+    // Fixtures with a daylight setting already account for the sun in fixtureColour.
+    const daylight = l.daylight==null ? .12 : 1;
+    pl.intensity *= T.pr ? l.fw*daylight : l.fw*circuitGain(l.p)*(1-.37*inside);
     if(inside>.05 && Math.sin(l.p[0]*3+l.p[2])>.56){
       pl.color.lerp(_emergency,inside*.89);pl.intensity+=l.fw*inside*2.3;
-    }   // (Photorealism: fixtures barely register against the sun)
+    }
   }
   for (const d of _dyn) { if (n >= lightCap) break; setPL(PL[n++], d.p, d.c, d.r); }
   for (; n < MAX_PL; n++) PL[n].intensity = 0;

@@ -21,7 +21,7 @@ const SHOP_DEFS = {
   grocer:   { sign: 'FRESH MARKET', st: 'font', wall: [0.45, 0.43, 0.38], floor: [0.35, 0.34, 0.32], glow: [0.6, 1, 0.4], fmat: 21, wmat: 20, ceil: [0.4, 0.4, 0.38] },
   herbal:   { sign: 'HERBALIST', st: 'font', wall: [0.28, 0.18, 0.1], floor: [0.16, 0.1, 0.06], glow: [1, 0.6, 0.2], fmat: 13, wmat: 13, ceil: [0.08, 0.05, 0.03] },
   hardware: { sign: 'HARDWARE', st: 'panel', wall: [0.5, 0.5, 0.48], floor: [0.3, 0.3, 0.29], glow: [1, 0.85, 0.4], fmat: 16, wmat: 20, ceil: [0.4, 0.4, 0.4] },
-  kiosk:    { sign: '', st: 'panel', wall: [0.55, 0.55, 0.53], floor: [0.4, 0.4, 0.4], glow: [0.4, 1, 0.7], fmat: 21, wmat: 20, ceil: [0.5, 0.5, 0.5] },
+  kiosk:    { sign: 'MART', st: 'panel', wall: [.35,.39,.36], floor: [.26,.27,.25], glow: [.24,.6,.55], fmat: 21, wmat: 20, ceil: [.29,.32,.3] },
   tattoo:   { sign: 'INK + STEEL', st: 'font', wall: [0.09, 0.08, 0.08], floor: [0.13, 0.1, 0.09], glow: [1, 0.3, 0.2], fmat: 13, wmat: 13, ceil: [0.04, 0.04, 0.04] },
 };
 const SHOP_ORDER = ['ramen', 'conbini', 'bar', 'pawn', 'cafe', 'hotel', 'clinic', 'volt', 'karaoke', 'cyberdoc', 'diner', 'memory', 'tattoo', 'lucky'];
@@ -39,9 +39,11 @@ function makeRoom(g, gCast, fx, fz, th, W, D, RH, type, seed, solidFn) {
     MS: (a, dd, y, ry, sx, sy, sz, rx = 0, rz = 0) => { const [x, z] = wp(a, dd); return M4.trs(Mm, x, y, z, rx, th + ry, rz, sx, sy, sz); },
     glass: (a, dd, y, sA, sD, sy, c) => { const [x, z] = wp(a, dd); WORLD.glass.push({ m: M4.trs(M4.create(), x, y, z, 0, th, 0, sA, sy, sD), c }); },
     halo: (a, dd, y, s, c) => { const [x, z] = wp(a, dd); WORLD.halos.push({ p: [x, y, z], s, c }); },
-    light: (a, dd, y, r, c) => { const [x, z] = wp(a, dd); WORLD.lights.push({ p: [x, y, z], r, c, shop: true }); } };
+    light: (a, dd, y, r, c, daylight) => { const [x, z] = wp(a, dd); WORLD.lights.push({ p: [x, y, z], r, c, shop: true, room:type, daylight }); } };
   { const [xa, za] = wp(-W / 2, 0.3), [xb, zb] = wp(W / 2, D); WORLD.indoor.push({ x0: Math.min(xa, xb), x1: Math.max(xa, xb), z0: Math.min(za, zb), z1: Math.max(za, zb), y1: RH }); }
+  const start = GEO_EMIT?.length;
   propShopInterior(L, type);
+  if (GEO_EMIT) for (let j=start;j<GEO_EMIT.length;j++) GEO_EMIT[j].room=type;
 }
 
 /* shared shell detail + dispatch; the legacy ramen / clinic / pawn rooms still draw their own furniture in props.js */
@@ -56,8 +58,9 @@ function interiorKit(L, type) {
   K.sph = (a, dd, y, r, c, e = 0, mat = 4, seg = 8) => g.sphere(MS(a, dd, y, 0, r * 2, r * 2, r * 2), c, e, mat, seg, 5);
   K.blob = (a, dd, y, rx, ry, rz, c, e = 0) => g.blob(M(a, dd, y, R() * 6), rx, ry, rz, 0.25, Math.floor(R() * 999), c, e, 14, 10, 7);
   const PK = [[0.8, 0.1, 0.08], [0.1, 0.32, 0.8], [0.95, 0.72, 0.1], [0.1, 0.52, 0.25], [0.88, 0.88, 0.84], [0.5, 0.1, 0.52], [0.95, 0.42, 0.1], [0.16, 0.16, 0.18], [0.25, 0.72, 0.85], [0.95, 0.5, 0.62]];
+  const retail = type==='conbini' || type==='kiosk';
   K.pack = (a, dd, y, w, d, h, ry = 0) => { const c = pk(PK);
-    if (type==='conbini') {
+    if (retail) {
       const seam=[.73,.64,.47], ink=[.038,.032,.043];
       const finish=c.map(v=>v*.46);
       if (h>.21) {
@@ -79,11 +82,41 @@ function interiorKit(L, type) {
     }
     K.box(a, dd, y + h / 2, w, d, h, c, 0, 15, ry); if (h > 0.12 && R() < 0.7) K.box(a, dd, y + h * 0.62, w * 1.02, d * 1.02, h * 0.22, pk(PK), 0, 15, ry); };
   K.can = (a, dd, y, h = 0.12, c = pk(PK)) => {
-    if (type!=='conbini') return K.cyl(a,dd,y+h/2,h*.28,h,c,0,4,7);
+    if (!retail) return K.cyl(a,dd,y+h/2,h*.28,h,c,0,4,7);
     const r=h*.268, tin=[.47,.49,.52], lacquer=c.map(v=>v*.43);
     K.lat(a,dd,y,[[r*.89,0,tin],[r,h*.06,lacquer],[r,h*.4,lacquer],[r,h*.44,tin],[r,h*.56,tin],[r,h*.59,lacquer],[r,h*.87,lacquer],[r*.82,h*.93,tin],[r*.9,h,tin]],tin,0,4,7);
   };
   K.bottle = (a, dd, y, h, c, e = 0.25) => { const r = h * 0.13, n = h * 0.045; K.lat(a, dd, y, [[0, 0], [r, 0], [r, h * 0.6], [n * 1.15, h * 0.78], [n, h * 0.94], [n * 1.3, h * 0.95], [n * 1.3, h]], c, e, 10, 8); };
+  // Shared glass-fronted cases. Leave the collision bounds to each store layout.
+  K.coolers = (left, nf, fw) => {
+    for (let i = 0; i < nf; i++) {
+      const a = left + fw * (i + 0.5);
+      const metal=[.087,.102,.116], face=D-.86;
+      // The original front plate occluded both the stock and the shelves.
+      K.box(a,D-.108,1.18,fw,.08,2.28,[.39,.55,.65],.43,15);
+      for (const h of [.144,2.29]) K.box(a,D-.485,h,fw,.79,.152,metal,0,4);
+      for(const s of [-1,1]){
+        K.box(a+s*(fw/2-.023),D-.482,1.195,.043,.76,2.068,metal,0,4);
+        K.box(a+s*(fw/2-.06),face+.08,1.195,.021,.032,2.028,[.56,.86,1],1.26,0);
+      }
+      K.box(a,face,2.29,fw-.11,.022,.034,i%2?[.12,.85,.67]:[.22,.63,.97],.72,0);
+      K.cyl(a+fw*.39,face-.039,1.22,.019,.67,[.45,.51,.58],0,4,6);
+      for(const y of [.92,1.51])K.box(a+fw*.39,face,y,.034,.11,.034,metal,0,4);
+      for(let k=0;k<5;k++){
+        const y=.281+.39*k;
+        K.box(a,D-.508,y-.013,fw-.071,.619,.025,[.29,.32,.35],0,4);
+        const c=PK[(i*3+k)%PK.length];
+        for(let j=0;j<6;j++){
+          if(R()<.11)continue;
+          const pa=a+fw*((j+.5)/6-.5)*.89;
+          if((i+k)%3!==1) K.bottle(pa,D-.65,y,.29,c,.095);
+          else K.can(pa,D-.65,y,.172,c);
+          if((i+k)%3!==1)K.cyl(pa,D-.65,y+.105,.041,.059,[.58,.54,.43],.06,15,7);
+        }
+      }
+      L.glass(a,face+.006,1.21,fw-.095,.014,1.95,[.22,.51,.6]);
+    }
+  };
   K.cup = (a, dd, y, h = 0.1, c = [0.85, 0.85, 0.82]) => K.lat(a, dd, y, [[0, 0], [h * 0.3, 0], [h * 0.42, h], [h * 0.38, h], [h * 0.26, h * 0.1]], c, 0, 15, 8);
   K.chair = (a, dd, ry, c, legC = [0.08, 0.08, 0.09]) => {
     const ca = Math.cos(ry), sa = Math.sin(ry), P = (x, z) => [a + x * ca + z * sa, dd - x * sa + z * ca];
@@ -124,10 +157,10 @@ function interiorKit(L, type) {
   for (let dd = 1.2; dd < D; dd += 1.2) K.box(0, dd, RH - 0.11, W - 0.1, 0.03, 0.02, [0.1, 0.1, 0.11], 0, 4);
   for (const s of [-1, 1]) K.box(s * 1.33, 0.08, 1.6, 0.1, 0.14, 3.2, [0.1, 0.1, 0.11], 0, 4);
   K.box(0, 0.08, 3.25, 2.76, 0.14, 0.1, [0.1, 0.1, 0.11], 0, 4);
-  K.box(0, 0.3, 3.05, 0.34, 0.03, 0.14, [0.1, 0.9, 0.3], 2.4, 0);                          // exit sign over the door
-  K.box(-W / 2 + 1.2, D - 0.2, RH - 0.35, 0.7, 0.2, 0.3, [0.2, 0.2, 0.21], 0, 8);          // AC vent
+  if (type!=='kiosk') K.box(0, 0.3, 3.05, 0.34, 0.03, 0.14, [0.1, 0.9, 0.3], 2.4, 0);  // exit sign over the door
+  K.box(-W / 2 + 1.2, D - (type==='kiosk' ? .55 : .2), RH - 0.35, 0.7, 0.2, 0.3, [0.2, 0.2, 0.21], 0, 8);  // AC vent
   K.box(0, 0.5, 0.065, 1.4, 0.8, 0.008, [0.08, 0.07, 0.06], 0, 15);                        // entry mat
-  if (R() < 0.8) K.box(-W / 2 + 0.035, rr(1.5, 2.5), 1.7, 0.012, 0.6, 0.85, pk(PK), 0.25, 15);   // faded poster
+  if (type!=='kiosk' && R() < 0.8) K.box(-W / 2 + 0.035, rr(1.5, 2.5), 1.7, 0.012, 0.6, 0.85, pk(PK), 0.25, 15);   // faded poster
   K.scatter(3 + Math.floor(R() * 4));
 
   const F = INTERIORS[type]; if (F) F(L, T, K, rr, pk, PK);
@@ -138,33 +171,7 @@ const INTERIORS = {
   conbini(L, T, K, rr, pk, PK) {
     const { W, D, RH, Sl, light, halo, R } = L;
     const nf = Math.floor((W - 0.8) / 1.25), fw = (W - 0.8) / nf;
-    for (let i = 0; i < nf; i++) {
-      const a = -W / 2 + 0.4 + fw * (i + 0.5);
-      const metal=[.087,.102,.116], face=D-.86;
-      // The original front plate occluded both the stock and the shelves.
-      K.box(a,D-.108,1.18,fw,.08,2.28,[.39,.55,.65],.43,15);
-      for (const h of [.144,2.29]) K.box(a,D-.485,h,fw,.79,.152,metal,0,4);
-      for(const s of [-1,1]){
-        K.box(a+s*(fw/2-.023),D-.482,1.195,.043,.76,2.068,metal,0,4);
-        K.box(a+s*(fw/2-.06),face+.08,1.195,.021,.032,2.028,[.56,.86,1],1.26,0);
-      }
-      K.box(a,face,2.29,fw-.11,.022,.034,i%2?[.12,.85,.67]:[.22,.63,.97],.72,0);
-      K.cyl(a+fw*.39,face-.039,1.22,.019,.67,[.45,.51,.58],0,4,6);
-      for(const y of [.92,1.51])K.box(a+fw*.39,face,y,.034,.11,.034,metal,0,4);
-      for(let k=0;k<5;k++){
-        const y=.281+.39*k;
-        K.box(a,D-.508,y-.013,fw-.071,.619,.025,[.29,.32,.35],0,4);
-        const c=PK[(i*3+k)%PK.length];
-        for(let j=0;j<6;j++){
-          if(R()<.11)continue;
-          const pa=a+fw*((j+.5)/6-.5)*.89;
-          if((i+k)%3!==1) K.bottle(pa,D-.65,y,.29,c,.095);
-          else K.can(pa,D-.65,y,.172,c);
-          if((i+k)%3!==1)K.cyl(pa,D-.65,y+.105,.041,.059,[.58,.54,.43],.06,15,7);
-        }
-      }
-      L.glass(a,face+.006,1.21,fw-.095,.014,1.95,[.22,.51,.6]);
-    }
+    K.coolers(-W / 2 + 0.4, nf, fw);
     Sl(-W / 2, W / 2, D - 0.9, D, 0, 2.4);
     const goods = (a, dd, y, clear, ax, side) => { if (R() < 0.1) return; const h = rr(0.12, Math.min(clear, 0.3)); if (R() < 0.3) { K.can(a, dd, y, 0.12); K.can(a + 0.07 * (ax === 'd'), dd + 0.07 * (ax === 'a'), y, 0.12); } else K.pack(a, dd, y, ax === 'a' ? 0.16 : 0.12, ax === 'a' ? 0.12 : 0.16, h); };
     const glen = D - 5;
@@ -484,17 +491,53 @@ const INTERIORS = {
 
   /* ---- gas-station kiosk: drinks coolers, a snack rack, a coffee counter ---- */
   kiosk(L, T, K, rr, pk, PK) {
-    const { W, D, RH, Sl, light, halo, R } = L;
-    for (let i = 0; i < 3; i++) { const a = -W / 2 + 1.1 + i * 1.2;
-      K.box(a, D - 0.4, 1.1, 1.15, 0.7, 2.2, [0.15, 0.15, 0.16], 0, 4); K.box(a, D - 0.74, 1.1, 1.02, 0.02, 1.95, [0.75, 0.88, 1], 1.5, 0);
-      for (let y = 0.3; y < 2; y += 0.42) for (let k = 0; k < 4; k++) R() < 0.5 ? K.bottle(a - 0.42 + k * 0.28, D - 0.55, y, 0.28, pk(PK), 0.3) : K.can(a - 0.42 + k * 0.28, D - 0.55, y, 0.13); }
-    Sl(-W / 2, -W / 2 + 3.8, D - 0.8, D, 0, 2.3);
-    K.shelf(-W / 2 + 0.3, 1.3, 1.6, 0.45, 1.5, 4, 'd', (a, dd, y) => { if (R() < 0.85) K.pack(a, dd, y, 0.12, 0.16, rr(0.12, 0.22)); });
-    const ca = W / 2 - 1.2; K.rb(ca, 1.5, 0.5, 1.6, 1.2, 1.0, 0.03, [0.7, 0.7, 0.68], 0, 15); Sl(ca - 0.8, ca + 0.8, 0.9, 2.1, 0, 1.05);
-    K.box(ca + 0.3, 1.5, 1.2, 0.35, 0.3, 0.35, [0.12, 0.12, 0.13], 0, 4); K.box(ca + 0.3, 1.34, 1.3, 0.2, 0.01, 0.08, [1, 0.4, 0.1], 1.4, 0);
-    K.screen(ca - 0.4, 1.7, 1.25, 0.26, 0.18, [0.3, 1, 0.6], 0, 1.2);
-    for (let k = 0; k < 4; k++) K.cup(ca + rr(-0.6, 0.6), 1.2 + rr(-0.3, 0.3), 1.0, 0.1);
-    K.fluor(0, D / 2, W - 1, 'a'); light(0, D / 2, RH - 0.4, 7, [1.4, 1.6, 1.5]);
+    const { W, D, RH, Sl, light, R } = L;
+    const steel=[.22,.26,.26], ink=[.032,.047,.052], teal=[.025,.25,.22], gold=[.98,.32,.046];
+    // Box in the neighbouring eave where it meets the high rear wall.
+    K.box(0,D-.235,3.505,W-.123,.41,.785,T.wall,0,T.wmat);
+    K.box(0,D-.448,3.134,W-.128,.036,.055,teal,0,11);
+    // Recessed sign tray, window stripes and a lit door track above the clear entrance.
+    K.box(0,-.081,3.59,W+.04,.105,.8,[.025,.103,.105],0,11);
+    shopBoard(L,0,-.14,3.59,3.08,shopPanel('kiosk',T.sign),'kiosk');
+    for(const s of [-1,1]){
+      for(const [y,h,c] of [[3.63,.065,[.11,.85,.69]],[3.53,.024,gold]])
+        K.box(s*2.54,-.14,y,1.9,.019,h,c,.68,0);
+      for(const [y,h,c] of [[1.04,.074,teal],[1.108,.025,gold]])
+        K.box(s*2.43,.035,y,2.03,.012,h,c,.22,11);
+      K.box(s*2.43,.04,2.78,2.04,.077,.052,steel,0,4);
+    }
+    K.box(0,.04,2.975,2.65,.16,.42,ink,0,15);
+    K.box(0,-.048,2.795,2.59,.018,.027,[1,.82,.51],.78,0);
+    K.coolers(-2.78,3,1.14);
+    Sl(-2.78,.64,D-.9,D,0,2.4);
+    K.box(-1.07,D-.49,2.57,3.42,.76,.41,ink,0,4);
+    shopBoard(L,-.66,D-.881,2.57,1.58,shopPanel('drinks',''),'kiosk');
+    for(const a of [-2.53,-2.19,-1.85,.37]){
+      for(let j=0;j<5;j++) K.box(a,D-.88,2.47+j*.048,.264,.025,.018,steel,0,4);
+    }
+    K.shelf(-W/2+.3,1.18,1.56,.45,1.55,4,'d',(a,d,y)=>{
+      if (R()<.88) K.pack(a,d,y,.14,.16,rr(.15,.27));
+    });
+
+    // Slatted counter, register on a stand and a coffee machine with a drip tray.
+    const ca=W/2-1.2;
+    K.box(ca,1.5,.54,1.6,1.2,.96,teal,0,11);
+    Sl(ca-.8,ca+.8,.9,2.1,0,1.05);
+    for (let i=0;i<14;i++) K.box(ca-.715+.11*i,.887,.51,.079,.034,.76,[.26,.116,.051],0,13);
+    K.rb(ca,1.5,1.015,1.69,1.29,.07,.022,steel,0,4);
+    K.box(ca-.46,1.32,1.17,.068,.083,.24,ink,0,4);
+    K.screen(ca-.46,1.29,1.31,.31,.19,[.035,.38,.33],0,.64);
+    K.rb(ca+.4,1.55,1.355,.45,.39,.61,.039,ink);
+    K.box(ca+.4,1.3,1.56,.438,.16,.17,steel,0,4);
+    K.box(ca+.4,1.208,1.56,.25,.026,.065,gold,.59,0);
+    K.box(ca+.4,1.27,1.086,.42,.22,.058,steel,0,4);
+    K.cup(ca+.4,1.253,1.115,.14);
+    for(let k=0;k<3;k++) K.cup(ca-.13+.105*k,1.08,1.05,.115);
+    shopBoard(L,2.01,D-.083,2.27,2.38,shopPanel('coffee','DATA'),'kiosk');
+    for(const s of [-1,1]){
+      K.fluor(s*1.64,1.21,2.42,'a',[1,.9,.76]);
+      light(s*1.64,.82,RH-.93,5.1,[1.23,1.12,.95],.77);
+    }
   },
 
   /* ---- pawn (extras on top of the legacy room): guitars on the wall, a stack of TVs, watches in the case, a safe ---- */
