@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101519">
+<title>Asset showroom · Neon Quiver</title>
+<link rel="icon" href="../favicon-64.png">
+<link rel="stylesheet" href="studio.css">
+<script type="importmap">{"imports":{"three":"../vendor/three.webgpu.js","three/webgpu":"../vendor/three.webgpu.js","three/tsl":"../vendor/three.tsl.js","three/addons/":"../vendor/addons/"}}</script>
+<script src="../src/theme.js"></script>
+<header>
+  <svg width="39" height="32" viewBox="0 0 44 36" fill="currentColor" aria-hidden="true"><path d="M2 30 15 4h8L10 30zm12 0L27 4h8L22 30zm12 0 9-18 5 10-4-1-5 9z"/></svg>
+  <b>NEON QUIVER</b><span>Asset showroom</span><i></i>
+  <small id="gpu">INITIALIZING</small><small id="fps">— FPS</small>
+  <button id="city">In game</button><button id="scene">Sector 7 <span>↗</span></button>
+</header>
+<main>
+ <aside id="shelf">
+  <div class="switch" id="tabs"><button class="on">Models</button><button>Materials</button></div>
+  <div class="filters"><select id="filter" aria-label="Category"></select><small id="count"></small></div>
+  <nav id="items" aria-label="Asset list"></nav>
+ </aside>
+ <section id="stage">
+  <canvas id="gl" aria-label="Drag to orbit, scroll to zoom. Right drag to pan." tabindex="0"></canvas>
+  <div id="title"><small id="code"></small><h1></h1></div>
+  <div id="modes" class="switch"><button>Original</button><button class="on">Upgrade</button><button>Compare</button></div>
+  <div id="tags" hidden><span>ORIGINAL</span><span>UPGRADE</span></div>
+  <div id="loading" role="status">Loading studio…</div>
+  <div class="dock">
+   <button id="prev" title="Previous asset (←)" aria-label="Previous asset">‹</button>
+   <button id="spin" title="Toggle rotation (Space)">▷ &nbsp; Rotate</button>
+   <button id="reset" title="Reset camera (R)">↻ &nbsp; Reset</button>
+   <button id="next" title="Next asset (→)" aria-label="Next asset">›</button>
+  </div>
+  <div class="hint">Drag to orbit &nbsp; / &nbsp; Scroll to zoom &nbsp; / &nbsp; Right-drag to pan</div>
+ </section>
+ <aside id="inspector">
+  <article>
+   <h2>Lighting</h2>
+   <label>Look<select id="look"></select></label>
+   <label>Exposure <output id="ev"></output><input id="exposure" type="range" min="-2" max="2" step=".05" value="0"></label>
+   <label>Key angle <output id="deg">0°</output><input id="angle" type="range" min="-180" max="180" value="0"></label>
+  </article>
+  <article>
+   <h2>Inspection</h2>
+   <div id="lod" class="switch"><button class="on">LOD 0</button><button>LOD 1</button><button>LOD 2</button></div>
+   <div id="mapUI" hidden>
+    <select id="channel" aria-label="Map channel"><option value="pbr">Lit material</option><option value="c">Base color</option><option value="n">Normal</option><option value="orm">AO / roughness / metal</option><option value="h">Height</option></select>
+    <label class="check">Flat sample <input type="checkbox" id="flat"></label>
+   </div>
+   <label class="check">Wireframe <input type="checkbox" id="wire"></label>
+   <label class="check">Ground grid <input type="checkbox" id="grid" checked></label>
+  </article>
+  <article><h2>Asset data</h2><dl id="stats"></dl><p id="note"></p></article>
+  <details><summary>Render statistics</summary><dl id="perf"></dl></details>
+ </aside>
+</main>
+<dialog id="captures">
+ <div class="captureHead"><strong>Sector 7 Plaza</strong><div class="switch" id="captureLook"><button class="on">Photorealism</button><button>Full Neon</button></div><button id="dismiss" aria-label="Close comparison">×</button></div>
+ <div id="split">
+  <img id="new" alt="Upgraded response van in the game"><img id="old" alt="Original van in the game">
+  <span>Original</span><span>Upgrade</span>
+  <input id="wipe" aria-label="Reveal original" type="range" min="0" max="100" value="50">
+ </div>
+ <p>Drag the divider to compare game captures · WebGPU · High · 1280 × 720 · Bow hidden</p>
+</dialog>
+<script type="module" src="./studio.js"></script>
+</html>

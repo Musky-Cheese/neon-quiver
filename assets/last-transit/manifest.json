@@ -1,0 +1,1918 @@
+{
+  "revision": "4efba9084204",
+  "units": "metres",
+  "axes": "Y up, front +Z, yaw in radians",
+  "pivot": "local ground datum, see bounds and placement",
+  "lodScenes": [
+    0,
+    1,
+    2
+  ],
+  "material": "shared PBR atlas • vertex tint • OpenGL normals • ORM • emissive",
+  "slots": [
+    "paint",
+    "steel",
+    "rubber",
+    "concrete",
+    "glass proxy",
+    "rust",
+    "wood",
+    "plastic",
+    "stained paint",
+    "lamp",
+    "stone",
+    "foliage",
+    "rescue",
+    "cargo",
+    "medical",
+    "utility"
+  ],
+  "atlas": {
+    "id": "transit",
+    "size": 1024,
+    "metres": 1,
+    "files": {
+      "c": "maps/transit-c.webp",
+      "n": "maps/transit-n.webp",
+      "orm": "maps/transit-orm.webp",
+      "e": "maps/transit-e.webp"
+    },
+    "bytes": 614026
+  },
+  "assets": [
+    {
+      "id": "rescue",
+      "name": "Nexus response van",
+      "category": "Vehicles",
+      "target": "src/props.js propHoverCar → src/r3.js van",
+      "placement": "Use alternate medical spots only. Add π to car yaw. Mount fits original bar at local Z +0.56. Omit duplicate decals and light geometry when adopting.",
+      "collision": "Keep procedural car volumes. Mirrors extend beyond body.",
+      "original": "van",
+      "levels": [
+        {
+          "triangles": 10576,
+          "vertices": 17407
+        },
+        {
+          "triangles": 3468,
+          "vertices": 5493
+        },
+        {
+          "triangles": 762,
+          "vertices": 1420
+        }
+      ],
+      "file": "models/rescue.glb",
+      "slots": [
+        0,
+        1,
+        2,
+        4,
+        5,
+        7,
+        9,
+        12,
+        15
+      ],
+      "bounds": [
+        [
+          -1.225,
+          -0.0015,
+          -2.726
+        ],
+        [
+          1.225,
+          2.9675,
+          2.688
+        ]
+      ],
+      "dimensions": [
+        2.45,
+        2.969,
+        5.414
+      ],
+      "rawBytes": 1056432,
+      "bytes": 241912
+    },
+    {
+      "id": "courier",
+      "name": "Kito delivery van",
+      "category": "Vehicles",
+      "target": "src/props.js propHoverCar → src/r3.js van",
+      "placement": "Use non-checkpoint van spots, yaw + π. Preserve the RNG sequence.",
+      "collision": "Keep existing van collision.",
+      "original": "van",
+      "levels": [
+        {
+          "triangles": 10508,
+          "vertices": 17239
+        },
+        {
+          "triangles": 3480,
+          "vertices": 5517
+        },
+        {
+          "triangles": 726,
+          "vertices": 1348
+        }
+      ],
+      "file": "models/courier.glb",
+      "slots": [
+        0,
+        1,
+        2,
+        4,
+        5,
+        7,
+        9,
+        12,
+        13,
+        15
+      ],
+      "bounds": [
+        [
+          -1.225,
+          -0.0015,
+          -2.726
+        ],
+        [
+          1.225,
+          2.7555,
+          2.688
+        ]
+      ],
+      "dimensions": [
+        2.45,
+        2.757,
+        5.414
+      ],
+      "rawBytes": 1047540,
+      "bytes": 238956
+    },
+    {
+      "id": "sedan",
+      "name": "Wrecked coupe",
+      "category": "Vehicles",
+      "target": "src/r3.js sedan",
+      "placement": "Align nose with car yaw + π. Allow space on driver side for safety glass. Avoid police checkpoints.",
+      "collision": "Retain original propHoverCarProc collision and nav.",
+      "original": "sedan",
+      "levels": [
+        {
+          "triangles": 8584,
+          "vertices": 13312
+        },
+        {
+          "triangles": 3108,
+          "vertices": 4768
+        },
+        {
+          "triangles": 1238,
+          "vertices": 2332
+        }
+      ],
+      "file": "models/sedan.glb",
+      "slots": [
+        0,
+        1,
+        2,
+        4,
+        5,
+        8,
+        9,
+        15
+      ],
+      "bounds": [
+        [
+          -1.075,
+          -0.04,
+          -2.3635
+        ],
+        [
+          1.4608,
+          1.5343,
+          2.4072
+        ]
+      ],
+      "dimensions": [
+        2.5358,
+        1.5743,
+        4.7707
+      ],
+      "rawBytes": 893200,
+      "bytes": 206028
+    },
+    {
+      "id": "hydrant-oxide",
+      "name": "Hydrant • oxidized",
+      "category": "Infrastructure",
+      "target": "src/city.js hydrant",
+      "placement": "Align main cap with kerb. Retain RC() test.",
+      "collision": "Keep radius 0.2 m, height 0.85 m. Caps project slightly.",
+      "original": "hydrant",
+      "levels": [
+        {
+          "triangles": 4612,
+          "vertices": 4393
+        },
+        {
+          "triangles": 1300,
+          "vertices": 1461
+        },
+        {
+          "triangles": 376,
+          "vertices": 539
+        }
+      ],
+      "file": "models/hydrant-oxide.glb",
+      "slots": [
+        0,
+        1,
+        2,
+        5,
+        9
+      ],
+      "bounds": [
+        [
+          -0.232,
+          0,
+          -0.145
+        ],
+        [
+          0.232,
+          0.858,
+          0.232
+        ]
+      ],
+      "dimensions": [
+        0.464,
+        0.858,
+        0.377
+      ],
+      "rawBytes": 308792,
+      "bytes": 77804
+    },
+    {
+      "id": "hydrant",
+      "name": "Hydrant 07",
+      "category": "Infrastructure",
+      "target": "src/city.js hydrant",
+      "placement": "Align main cap with kerb. Retain RC() test.",
+      "collision": "Keep radius 0.2 m, height 0.85 m. Caps project slightly.",
+      "original": "hydrant",
+      "levels": [
+        {
+          "triangles": 4612,
+          "vertices": 4393
+        },
+        {
+          "triangles": 1300,
+          "vertices": 1461
+        },
+        {
+          "triangles": 376,
+          "vertices": 539
+        }
+      ],
+      "file": "models/hydrant.glb",
+      "slots": [
+        0,
+        1,
+        2,
+        9
+      ],
+      "bounds": [
+        [
+          -0.232,
+          0,
+          -0.145
+        ],
+        [
+          0.232,
+          0.858,
+          0.232
+        ]
+      ],
+      "dimensions": [
+        0.464,
+        0.858,
+        0.377
+      ],
+      "rawBytes": 308732,
+      "bytes": 77052
+    },
+    {
+      "id": "cordon",
+      "name": "Isolation barrier",
+      "category": "Infrastructure",
+      "target": "src/props.js propBarrier",
+      "placement": "Long axis X. Use yaw π/2 for rot=true.",
+      "collision": "Keep original 3.2 × 1 × 0.7 m box.",
+      "original": "barrier",
+      "levels": [
+        {
+          "triangles": 1580,
+          "vertices": 2332
+        },
+        {
+          "triangles": 268,
+          "vertices": 536
+        },
+        {
+          "triangles": 212,
+          "vertices": 424
+        }
+      ],
+      "file": "models/cordon.glb",
+      "slots": [
+        0,
+        1,
+        2,
+        3,
+        5,
+        7,
+        9,
+        12,
+        13
+      ],
+      "bounds": [
+        [
+          -1.582,
+          0,
+          -0.35
+        ],
+        [
+          1.582,
+          1.0098,
+          0.35
+        ]
+      ],
+      "dimensions": [
+        3.164,
+        1.0098,
+        0.7
+      ],
+      "rawBytes": 146344,
+      "bytes": 38180
+    },
+    {
+      "id": "barrier",
+      "name": "Access barrier",
+      "category": "Infrastructure",
+      "target": "src/props.js propBarrier",
+      "placement": "Long axis X. Use yaw π/2 for rot=true.",
+      "collision": "Keep original 3.2 × 1 × 0.7 m box.",
+      "original": "barrier",
+      "levels": [
+        {
+          "triangles": 1580,
+          "vertices": 2332
+        },
+        {
+          "triangles": 268,
+          "vertices": 536
+        },
+        {
+          "triangles": 212,
+          "vertices": 424
+        }
+      ],
+      "file": "models/barrier.glb",
+      "slots": [
+        0,
+        1,
+        2,
+        3,
+        5,
+        7,
+        9,
+        12,
+        15
+      ],
+      "bounds": [
+        [
+          -1.582,
+          0,
+          -0.35
+        ],
+        [
+          1.582,
+          1.0098,
+          0.35
+        ]
+      ],
+      "dimensions": [
+        3.164,
+        1.0098,
+        0.7
+      ],
+      "rawBytes": 146324,
+      "bytes": 38328
+    },
+    {
+      "id": "mast",
+      "name": "Transit light",
+      "category": "Infrastructure",
+      "target": "src/props.js propLamp",
+      "placement": "Align blade along X. Preserve halo and light pool.",
+      "collision": "Retain 0.25 m pole circle.",
+      "original": "mast",
+      "levels": [
+        {
+          "triangles": 904,
+          "vertices": 1576
+        },
+        {
+          "triangles": 472,
+          "vertices": 802
+        },
+        {
+          "triangles": 96,
+          "vertices": 174
+        }
+      ],
+      "file": "models/mast.glb",
+      "slots": [
+        0,
+        1,
+        2,
+        7,
+        9,
+        13
+      ],
+      "bounds": [
+        [
+          -0.8655,
+          0,
+          -0.247
+        ],
+        [
+          0.8655,
+          7.208,
+          0.247
+        ]
+      ],
+      "dimensions": [
+        1.731,
+        7.208,
+        0.494
+      ],
+      "rawBytes": 112716,
+      "bytes": 32608
+    },
+    {
+      "id": "drain",
+      "name": "Storm grate",
+      "category": "Infrastructure",
+      "target": "src/dressing.js dressStreet",
+      "placement": "Sink bottom to kerb height minus 0.018 m. Keep thresholds clear.",
+      "collision": "Visual only. No new solids.",
+      "original": "drain",
+      "levels": [
+        {
+          "triangles": 1040,
+          "vertices": 2440
+        },
+        {
+          "triangles": 320,
+          "vertices": 616
+        },
+        {
+          "triangles": 216,
+          "vertices": 432
+        }
+      ],
+      "file": "models/drain.glb",
+      "slots": [
+        0,
+        1,
+        2,
+        5
+      ],
+      "bounds": [
+        [
+          -0.447,
+          0,
+          -0.211
+        ],
+        [
+          0.447,
+          0.0463,
+          0.211
+        ]
+      ],
+      "dimensions": [
+        0.894,
+        0.0463,
+        0.422
+      ],
+      "rawBytes": 147656,
+      "bytes": 38876
+    },
+    {
+      "id": "grid",
+      "name": "Power cabinet",
+      "category": "Infrastructure",
+      "target": "src/dressing.js dressStreet",
+      "placement": "Anchor at façade +0.15 m, Y 0.91 m. Cable tails below pivot.",
+      "collision": "Visual only. No new solids.",
+      "original": "grid",
+      "levels": [
+        {
+          "triangles": 1076,
+          "vertices": 1896
+        },
+        {
+          "triangles": 200,
+          "vertices": 388
+        },
+        {
+          "triangles": 62,
+          "vertices": 124
+        }
+      ],
+      "file": "models/grid.glb",
+      "slots": [
+        0,
+        1,
+        2,
+        5,
+        13
+      ],
+      "bounds": [
+        [
+          -0.295,
+          -0.2261,
+          -0.1655
+        ],
+        [
+          0.3254,
+          0.8385,
+          0.2315
+        ]
+      ],
+      "dimensions": [
+        0.6204,
+        1.0646,
+        0.397
+      ],
+      "rawBytes": 105920,
+      "bytes": 30160
+    },
+    {
+      "id": "grid-rust",
+      "name": "Cabinet • salt bloom",
+      "category": "Infrastructure",
+      "target": "src/dressing.js dressStreet",
+      "placement": "As grid. Use exposed alleys and port walls.",
+      "collision": "Visual only. No new solids.",
+      "original": "grid",
+      "levels": [
+        {
+          "triangles": 1076,
+          "vertices": 1896
+        },
+        {
+          "triangles": 200,
+          "vertices": 388
+        },
+        {
+          "triangles": 62,
+          "vertices": 124
+        }
+      ],
+      "file": "models/grid-rust.glb",
+      "slots": [
+        1,
+        2,
+        5,
+        8,
+        13
+      ],
+      "bounds": [
+        [
+          -0.295,
+          -0.2261,
+          -0.1655
+        ],
+        [
+          0.3254,
+          0.8385,
+          0.2315
+        ]
+      ],
+      "dimensions": [
+        0.6204,
+        1.0646,
+        0.397
+      ],
+      "rawBytes": 105976,
+      "bytes": 30308
+    },
+    {
+      "id": "bin",
+      "name": "Municipal bin",
+      "category": "Infrastructure",
+      "target": "src/props.js propBin",
+      "placement": "Face the access hatch toward foot traffic.",
+      "collision": "Preserve circle r 0.3, h 0.86.",
+      "original": "bin",
+      "levels": [
+        {
+          "triangles": 1302,
+          "vertices": 2407
+        },
+        {
+          "triangles": 682,
+          "vertices": 1209
+        },
+        {
+          "triangles": 120,
+          "vertices": 155
+        }
+      ],
+      "file": "models/bin.glb",
+      "slots": [
+        0,
+        1,
+        2,
+        9,
+        14
+      ],
+      "bounds": [
+        [
+          -0.297,
+          0,
+          -0.297
+        ],
+        [
+          0.297,
+          0.8586,
+          0.299
+        ]
+      ],
+      "dimensions": [
+        0.594,
+        0.8586,
+        0.596
+      ],
+      "rawBytes": 164180,
+      "bytes": 47788
+    },
+    {
+      "id": "bench-broken",
+      "name": "Bench • fractured",
+      "category": "Interiors",
+      "target": "src/props.js propBench",
+      "placement": "Use only 1.9 m seats. Orient to existing face.",
+      "collision": "Keep both pFoot calls and the layout RNG.",
+      "original": "bench",
+      "levels": [
+        {
+          "triangles": 1242,
+          "vertices": 2396
+        },
+        {
+          "triangles": 506,
+          "vertices": 940
+        },
+        {
+          "triangles": 144,
+          "vertices": 288
+        }
+      ],
+      "file": "models/bench-broken.glb",
+      "slots": [
+        0,
+        1,
+        2,
+        6,
+        14
+      ],
+      "bounds": [
+        [
+          -0.9534,
+          0,
+          -0.3742
+        ],
+        [
+          0.95,
+          0.9441,
+          0.261
+        ]
+      ],
+      "dimensions": [
+        1.9034,
+        0.9441,
+        0.6352
+      ],
+      "rawBytes": 156388,
+      "bytes": 42408
+    },
+    {
+      "id": "bench",
+      "name": "Shelter bench",
+      "category": "Interiors",
+      "target": "src/props.js propBench",
+      "placement": "Use only 1.9 m seats. Orient to existing face.",
+      "collision": "Keep both pFoot calls and the layout RNG.",
+      "original": "bench",
+      "levels": [
+        {
+          "triangles": 1242,
+          "vertices": 2396
+        },
+        {
+          "triangles": 506,
+          "vertices": 940
+        },
+        {
+          "triangles": 144,
+          "vertices": 288
+        }
+      ],
+      "file": "models/bench.glb",
+      "slots": [
+        0,
+        1,
+        2,
+        6,
+        14
+      ],
+      "bounds": [
+        [
+          -0.95,
+          0,
+          -0.3742
+        ],
+        [
+          0.95,
+          0.9355,
+          0.261
+        ]
+      ],
+      "dimensions": [
+        1.9,
+        0.9355,
+        0.6352
+      ],
+      "rawBytes": 156352,
+      "bytes": 42244
+    },
+    {
+      "id": "cooler",
+      "name": "Split condenser",
+      "category": "Interiors",
+      "target": "src/architecture.js cityCondenser",
+      "placement": "Back rails flush on wall, Y = original centre − 0.77 m.",
+      "collision": "Visual only. No new solids.",
+      "original": "cooler",
+      "levels": [
+        {
+          "triangles": 2142,
+          "vertices": 2136
+        },
+        {
+          "triangles": 410,
+          "vertices": 619
+        },
+        {
+          "triangles": 106,
+          "vertices": 200
+        }
+      ],
+      "file": "models/cooler.glb",
+      "slots": [
+        0,
+        1,
+        2,
+        5,
+        15
+      ],
+      "bounds": [
+        [
+          -0.515,
+          -0.0158,
+          -0.0127
+        ],
+        [
+          0.6514,
+          1.109,
+          0.633
+        ]
+      ],
+      "dimensions": [
+        1.1664,
+        1.1248,
+        0.6457
+      ],
+      "rawBytes": 141472,
+      "bytes": 39948
+    },
+    {
+      "id": "terminal",
+      "name": "Checkout terminal",
+      "category": "Interiors",
+      "target": "src/interiors.js conbini checkout",
+      "placement": "Counter height 1.04 m. Aim screen into aisle.",
+      "collision": "Visual only. No new solids.",
+      "original": "terminal",
+      "levels": [
+        {
+          "triangles": 694,
+          "vertices": 1400
+        },
+        {
+          "triangles": 186,
+          "vertices": 356
+        },
+        {
+          "triangles": 62,
+          "vertices": 124
+        }
+      ],
+      "file": "models/terminal.glb",
+      "slots": [
+        0,
+        1,
+        2,
+        4,
+        9,
+        14
+      ],
+      "bounds": [
+        [
+          -0.1955,
+          0.0015,
+          -0.151
+        ],
+        [
+          0.182,
+          0.4564,
+          0.176
+        ]
+      ],
+      "dimensions": [
+        0.3775,
+        0.4549,
+        0.327
+      ],
+      "rawBytes": 82184,
+      "bytes": 22496
+    },
+    {
+      "id": "pharmacy",
+      "name": "Cold storage",
+      "category": "Interiors",
+      "target": "src/interiors.js clinic or grocer cold case",
+      "placement": "Use only against a clear wall in a bay at least 1 m wide.",
+      "collision": "Requires map owner to fit existing cabinet solid.",
+      "original": null,
+      "levels": [
+        {
+          "triangles": 1630,
+          "vertices": 2920
+        },
+        {
+          "triangles": 554,
+          "vertices": 1028
+        },
+        {
+          "triangles": 170,
+          "vertices": 340
+        }
+      ],
+      "file": "models/pharmacy.glb",
+      "slots": [
+        0,
+        1,
+        2,
+        9,
+        15
+      ],
+      "bounds": [
+        [
+          -0.475,
+          0.0025,
+          -0.3115
+        ],
+        [
+          0.475,
+          2.002,
+          0.35
+        ]
+      ],
+      "dimensions": [
+        0.95,
+        1.9995,
+        0.6615
+      ],
+      "rawBytes": 185796,
+      "bytes": 48940
+    },
+    {
+      "id": "kit",
+      "name": "Field toolbox",
+      "category": "Evacuation",
+      "target": "src/aftermath.js kit",
+      "placement": "Match local box centre. Retain the loose items separately. Never a pickup.",
+      "collision": "Visual only. No new solids.",
+      "original": "kit",
+      "levels": [
+        {
+          "triangles": 1020,
+          "vertices": 2216
+        },
+        {
+          "triangles": 196,
+          "vertices": 392
+        },
+        {
+          "triangles": 74,
+          "vertices": 148
+        }
+      ],
+      "file": "models/kit.glb",
+      "slots": [
+        0,
+        1,
+        2,
+        15
+      ],
+      "bounds": [
+        [
+          -0.2985,
+          0.006,
+          -0.1975
+        ],
+        [
+          0.2985,
+          0.282,
+          0.263
+        ]
+      ],
+      "dimensions": [
+        0.597,
+        0.276,
+        0.4605
+      ],
+      "rawBytes": 117880,
+      "bytes": 29416
+    },
+    {
+      "id": "trauma",
+      "name": "Trauma kit",
+      "category": "Evacuation",
+      "target": "src/aftermath.js kit",
+      "placement": "Match local box centre. Retain the loose items separately. Never a pickup.",
+      "collision": "Visual only. No new solids.",
+      "original": "trauma",
+      "levels": [
+        {
+          "triangles": 1042,
+          "vertices": 2260
+        },
+        {
+          "triangles": 218,
+          "vertices": 436
+        },
+        {
+          "triangles": 96,
+          "vertices": 192
+        }
+      ],
+      "file": "models/trauma.glb",
+      "slots": [
+        0,
+        1,
+        2,
+        14
+      ],
+      "bounds": [
+        [
+          -0.2985,
+          0.006,
+          -0.1975
+        ],
+        [
+          0.2985,
+          0.282,
+          0.263
+        ]
+      ],
+      "dimensions": [
+        0.597,
+        0.276,
+        0.4605
+      ],
+      "rawBytes": 123408,
+      "bytes": 30100
+    },
+    {
+      "id": "case",
+      "name": "Lost luggage",
+      "category": "Evacuation",
+      "target": "src/streets.js broken shelter",
+      "placement": "Under the southern seat at Y 0.04, yaw 0.12.",
+      "collision": "Visual only. No new solids.",
+      "original": "case",
+      "levels": [
+        {
+          "triangles": 714,
+          "vertices": 1460
+        },
+        {
+          "triangles": 266,
+          "vertices": 500
+        },
+        {
+          "triangles": 60,
+          "vertices": 120
+        }
+      ],
+      "file": "models/case.glb",
+      "slots": [
+        0,
+        1,
+        2,
+        15
+      ],
+      "bounds": [
+        [
+          -0.2855,
+          0.0023,
+          -0.206
+        ],
+        [
+          0.2855,
+          0.4157,
+          0.263
+        ]
+      ],
+      "dimensions": [
+        0.571,
+        0.4135,
+        0.469
+      ],
+      "rawBytes": 90516,
+      "bytes": 24032
+    },
+    {
+      "id": "notices",
+      "name": "Discarded notices",
+      "category": "Evacuation",
+      "target": "src/city.js scraps or src/dressing.js paper",
+      "placement": "On flat dry pavement, keep clear of stairs.",
+      "collision": "Visual only. No new solids.",
+      "original": null,
+      "levels": [
+        {
+          "triangles": 798,
+          "vertices": 1596
+        },
+        {
+          "triangles": 72,
+          "vertices": 144
+        },
+        {
+          "triangles": 36,
+          "vertices": 72
+        }
+      ],
+      "file": "models/notices.glb",
+      "slots": [
+        0,
+        2,
+        12,
+        13
+      ],
+      "bounds": [
+        [
+          -0.532,
+          0.003,
+          -0.4504
+        ],
+        [
+          0.5579,
+          0.041,
+          0.458
+        ]
+      ],
+      "dimensions": [
+        1.0898,
+        0.038,
+        0.9084
+      ],
+      "rawBytes": 79288,
+      "bytes": 21700
+    },
+    {
+      "id": "freight",
+      "name": "Bonded crate",
+      "category": "Industrial",
+      "target": "src/props.js propCrate",
+      "placement": "Unit crate at base height. Uniform scale by s, subtract s/2 from centre Y.",
+      "collision": "Keep propCrates aggregate solid.",
+      "original": "freight",
+      "levels": [
+        {
+          "triangles": 1332,
+          "vertices": 2672
+        },
+        {
+          "triangles": 404,
+          "vertices": 808
+        },
+        {
+          "triangles": 204,
+          "vertices": 408
+        }
+      ],
+      "file": "models/freight.glb",
+      "slots": [
+        1,
+        2,
+        6,
+        12,
+        13
+      ],
+      "bounds": [
+        [
+          -0.51,
+          0.003,
+          -0.51
+        ],
+        [
+          0.51,
+          0.997,
+          0.51
+        ]
+      ],
+      "dimensions": [
+        1.02,
+        0.994,
+        1.02
+      ],
+      "rawBytes": 166420,
+      "bytes": 44876
+    },
+    {
+      "id": "valve",
+      "name": "Gate valve",
+      "category": "Industrial",
+      "target": "src/rebirth-petrochem.js petroPlant",
+      "placement": "Insert between pipe ends at Y 0.3 m. Keep out of tank damage volumes.",
+      "collision": "Visual only. No new solids.",
+      "original": null,
+      "levels": [
+        {
+          "triangles": 1914,
+          "vertices": 2775
+        },
+        {
+          "triangles": 554,
+          "vertices": 792
+        },
+        {
+          "triangles": 284,
+          "vertices": 425
+        }
+      ],
+      "file": "models/valve.glb",
+      "slots": [
+        0,
+        1,
+        2,
+        14
+      ],
+      "bounds": [
+        [
+          -0.625,
+          0.081,
+          -0.324
+        ],
+        [
+          0.625,
+          0.952,
+          0.324
+        ]
+      ],
+      "dimensions": [
+        1.25,
+        0.871,
+        0.648
+      ],
+      "rawBytes": 179816,
+      "bytes": 47900
+    },
+    {
+      "id": "genset",
+      "name": "Emergency generator",
+      "category": "Industrial",
+      "target": "src/rebirth-nexus.js service bays, petroYard",
+      "placement": "Against rear service wall, vents facing lane.",
+      "collision": "Fit existing machinery footprint or request map collision review.",
+      "original": null,
+      "levels": [
+        {
+          "triangles": 1952,
+          "vertices": 3620
+        },
+        {
+          "triangles": 848,
+          "vertices": 1536
+        },
+        {
+          "triangles": 112,
+          "vertices": 224
+        }
+      ],
+      "file": "models/genset.glb",
+      "slots": [
+        0,
+        1,
+        2,
+        7,
+        9,
+        13
+      ],
+      "bounds": [
+        [
+          -0.894,
+          0.008,
+          -0.553
+        ],
+        [
+          0.894,
+          1.6684,
+          0.553
+        ]
+      ],
+      "dimensions": [
+        1.788,
+        1.6604,
+        1.106
+      ],
+      "rawBytes": 231848,
+      "bytes": 59244
+    },
+    {
+      "id": "sedge-gold",
+      "name": "Sedge • dry bank",
+      "category": "Nature",
+      "target": "src/dressing.js grass + drift",
+      "placement": "Scatter on level garden or rail margins. Rotate patches. Preserve collision and shadows of trees.",
+      "collision": "Visual only. No new solids.",
+      "original": "sedge",
+      "levels": [
+        {
+          "triangles": 1440,
+          "vertices": 3916
+        },
+        {
+          "triangles": 372,
+          "vertices": 964
+        },
+        {
+          "triangles": 144,
+          "vertices": 384
+        }
+      ],
+      "file": "models/sedge-gold.glb",
+      "slots": [
+        0,
+        10,
+        11
+      ],
+      "bounds": [
+        [
+          -0.6145,
+          0,
+          -0.3781
+        ],
+        [
+          0.5058,
+          0.5242,
+          0.4407
+        ]
+      ],
+      "dimensions": [
+        1.1203,
+        0.5242,
+        0.8188
+      ],
+      "rawBytes": 216136,
+      "bytes": 63332
+    },
+    {
+      "id": "sedge",
+      "name": "Canal sedge",
+      "category": "Nature",
+      "target": "src/dressing.js grass + drift",
+      "placement": "Scatter on level garden or rail margins. Rotate patches. Preserve collision and shadows of trees.",
+      "collision": "Visual only. No new solids.",
+      "original": "sedge",
+      "levels": [
+        {
+          "triangles": 1440,
+          "vertices": 3916
+        },
+        {
+          "triangles": 372,
+          "vertices": 964
+        },
+        {
+          "triangles": 144,
+          "vertices": 384
+        }
+      ],
+      "file": "models/sedge.glb",
+      "slots": [
+        0,
+        10,
+        11
+      ],
+      "bounds": [
+        [
+          -0.6145,
+          0,
+          -0.3781
+        ],
+        [
+          0.5058,
+          0.5242,
+          0.4407
+        ]
+      ],
+      "dimensions": [
+        1.1203,
+        0.5242,
+        0.8188
+      ],
+      "rawBytes": 216096,
+      "bytes": 63616
+    },
+    {
+      "id": "signal",
+      "name": "Crossing signal",
+      "category": "Infrastructure",
+      "target": "src/streets.js transit mast",
+      "placement": "Attach to existing poles, facing traffic, bottom at least 2.4 m up.",
+      "collision": "Visual only. No new solids.",
+      "original": null,
+      "levels": [
+        {
+          "triangles": 2212,
+          "vertices": 2449
+        },
+        {
+          "triangles": 1092,
+          "vertices": 1375
+        },
+        {
+          "triangles": 216,
+          "vertices": 360
+        }
+      ],
+      "file": "models/signal.glb",
+      "slots": [
+        0,
+        1,
+        2,
+        4,
+        9
+      ],
+      "bounds": [
+        [
+          -0.2555,
+          -0.0035,
+          -0.432
+        ],
+        [
+          0.2555,
+          1.3435,
+          0.373
+        ]
+      ],
+      "dimensions": [
+        0.511,
+        1.347,
+        0.805
+      ],
+      "rawBytes": 196068,
+      "bytes": 50116
+    }
+  ],
+  "references": [
+    {
+      "id": "base-sedan",
+      "name": "Original sedan",
+      "file": "reference/base-sedan.glb",
+      "levels": [
+        {
+          "triangles": 40000,
+          "vertices": 43122
+        }
+      ],
+      "bounds": [
+        [
+          -0.9622,
+          0,
+          -2.35
+        ],
+        [
+          0.9622,
+          1.6124,
+          2.35
+        ]
+      ],
+      "dimensions": [
+        1.9243,
+        1.6124,
+        4.7
+      ],
+      "rawBytes": 1688460,
+      "bytes": 372672
+    },
+    {
+      "id": "base-van",
+      "name": "Original van",
+      "file": "reference/base-van.glb",
+      "levels": [
+        {
+          "triangles": 50000,
+          "vertices": 75204
+        }
+      ],
+      "bounds": [
+        [
+          -1.167,
+          0,
+          -2.7
+        ],
+        [
+          1.167,
+          2.7949,
+          2.7
+        ]
+      ],
+      "dimensions": [
+        2.3341,
+        2.7949,
+        5.4
+      ],
+      "rawBytes": 2706752,
+      "bytes": 661064
+    },
+    {
+      "id": "base-bench",
+      "name": "Original bench",
+      "file": "reference/base-bench.glb",
+      "levels": [
+        {
+          "triangles": 1164,
+          "vertices": 1004
+        }
+      ],
+      "bounds": [
+        [
+          -0.95,
+          0,
+          -0.3513
+        ],
+        [
+          0.95,
+          0.9347,
+          0.31
+        ]
+      ],
+      "dimensions": [
+        1.9,
+        0.9347,
+        0.6613
+      ],
+      "rawBytes": 43104,
+      "bytes": 9240
+    },
+    {
+      "id": "base-bin",
+      "name": "Original bin",
+      "file": "reference/base-bin.glb",
+      "levels": [
+        {
+          "triangles": 336,
+          "vertices": 236
+        }
+      ],
+      "bounds": [
+        [
+          -0.3,
+          0,
+          -0.3
+        ],
+        [
+          0.3,
+          0.86,
+          0.3
+        ]
+      ],
+      "dimensions": [
+        0.6,
+        0.86,
+        0.6
+      ],
+      "rawBytes": 11656,
+      "bytes": 4068
+    },
+    {
+      "id": "base-mast",
+      "name": "Original mast",
+      "file": "reference/base-mast.glb",
+      "levels": [
+        {
+          "triangles": 744,
+          "vertices": 552
+        }
+      ],
+      "bounds": [
+        [
+          -0.85,
+          0,
+          -0.24
+        ],
+        [
+          0.85,
+          7.19,
+          0.24
+        ]
+      ],
+      "dimensions": [
+        1.7,
+        7.19,
+        0.48
+      ],
+      "rawBytes": 25404,
+      "bytes": 6528
+    },
+    {
+      "id": "base-barrier",
+      "name": "Original barrier",
+      "file": "reference/base-barrier.glb",
+      "levels": [
+        {
+          "triangles": 60,
+          "vertices": 108
+        }
+      ],
+      "bounds": [
+        [
+          -1.58,
+          0,
+          -0.35
+        ],
+        [
+          1.58,
+          1,
+          0.35
+        ]
+      ],
+      "dimensions": [
+        3.16,
+        1,
+        0.7
+      ],
+      "rawBytes": 4744,
+      "bytes": 2584
+    },
+    {
+      "id": "base-freight",
+      "name": "Original freight",
+      "file": "reference/base-freight.glb",
+      "levels": [
+        {
+          "triangles": 252,
+          "vertices": 384
+        }
+      ],
+      "bounds": [
+        [
+          -0.5,
+          0,
+          -0.5
+        ],
+        [
+          0.5,
+          1,
+          0.5
+        ]
+      ],
+      "dimensions": [
+        1,
+        1,
+        1
+      ],
+      "rawBytes": 14740,
+      "bytes": 4060
+    },
+    {
+      "id": "base-cooler",
+      "name": "Original cooler",
+      "file": "reference/base-cooler.glb",
+      "levels": [
+        {
+          "triangles": 344,
+          "vertices": 560
+        }
+      ],
+      "bounds": [
+        [
+          -0.51,
+          -0.0192,
+          -0.0145
+        ],
+        [
+          0.6585,
+          1.11,
+          0.62
+        ]
+      ],
+      "dimensions": [
+        1.1685,
+        1.1292,
+        0.6345
+      ],
+      "rawBytes": 20852,
+      "bytes": 5036
+    },
+    {
+      "id": "base-grid",
+      "name": "Original grid",
+      "file": "reference/base-grid.glb",
+      "levels": [
+        {
+          "triangles": 108,
+          "vertices": 216
+        }
+      ],
+      "bounds": [
+        [
+          -0.29,
+          0.0015,
+          -0.1405
+        ],
+        [
+          0.29,
+          0.8245,
+          0.21
+        ]
+      ],
+      "dimensions": [
+        0.58,
+        0.823,
+        0.3505
+      ],
+      "rawBytes": 8380,
+      "bytes": 3040
+    },
+    {
+      "id": "base-drain",
+      "name": "Original drain",
+      "file": "reference/base-drain.glb",
+      "levels": [
+        {
+          "triangles": 144,
+          "vertices": 288
+        }
+      ],
+      "bounds": [
+        [
+          -0.445,
+          0.0005,
+          -0.21
+        ],
+        [
+          0.445,
+          0.037,
+          0.21
+        ]
+      ],
+      "dimensions": [
+        0.89,
+        0.0365,
+        0.42
+      ],
+      "rawBytes": 10832,
+      "bytes": 3328
+    },
+    {
+      "id": "base-case",
+      "name": "Original case",
+      "file": "reference/base-case.glb",
+      "levels": [
+        {
+          "triangles": 336,
+          "vertices": 288
+        }
+      ],
+      "bounds": [
+        [
+          -0.285,
+          0.011,
+          -0.2509
+        ],
+        [
+          0.285,
+          0.409,
+          0.2675
+        ]
+      ],
+      "dimensions": [
+        0.57,
+        0.398,
+        0.5184
+      ],
+      "rawBytes": 13132,
+      "bytes": 4192
+    },
+    {
+      "id": "base-shelter",
+      "name": "Original shelter",
+      "file": "reference/base-shelter.glb",
+      "levels": [
+        {
+          "triangles": 204,
+          "vertices": 408
+        }
+      ],
+      "bounds": [
+        [
+          -1.58,
+          0.02,
+          -1.025
+        ],
+        [
+          1.58,
+          3.021,
+          1.075
+        ]
+      ],
+      "dimensions": [
+        3.16,
+        3.001,
+        2.1
+      ],
+      "rawBytes": 14912,
+      "bytes": 4236
+    },
+    {
+      "id": "base-kit",
+      "name": "Original kit",
+      "file": "reference/base-kit.glb",
+      "levels": [
+        {
+          "triangles": 360,
+          "vertices": 336
+        }
+      ],
+      "bounds": [
+        [
+          -0.295,
+          0.03,
+          -0.1915
+        ],
+        [
+          0.295,
+          0.286,
+          0.2505
+        ]
+      ],
+      "dimensions": [
+        0.59,
+        0.256,
+        0.442
+      ],
+      "rawBytes": 14764,
+      "bytes": 4392
+    },
+    {
+      "id": "base-trauma",
+      "name": "Original trauma",
+      "file": "reference/base-trauma.glb",
+      "levels": [
+        {
+          "triangles": 384,
+          "vertices": 384
+        }
+      ],
+      "bounds": [
+        [
+          -0.295,
+          0.03,
+          -0.1915
+        ],
+        [
+          0.295,
+          0.29,
+          0.2505
+        ]
+      ],
+      "dimensions": [
+        0.59,
+        0.26,
+        0.442
+      ],
+      "rawBytes": 16404,
+      "bytes": 4636
+    },
+    {
+      "id": "base-sedge",
+      "name": "Original sedge",
+      "file": "reference/base-sedge.glb",
+      "levels": [
+        {
+          "triangles": 136,
+          "vertices": 180
+        }
+      ],
+      "bounds": [
+        [
+          -0.4335,
+          -0.0589,
+          -0.2476
+        ],
+        [
+          0.3589,
+          0.4055,
+          0.2335
+        ]
+      ],
+      "dimensions": [
+        0.7923,
+        0.4645,
+        0.4811
+      ],
+      "rawBytes": 7712,
+      "bytes": 3796
+    },
+    {
+      "id": "base-hydrant",
+      "name": "Original hydrant",
+      "file": "reference/base-hydrant.glb",
+      "levels": [
+        {
+          "triangles": 24,
+          "vertices": 48
+        }
+      ],
+      "bounds": [
+        [
+          -0.13,
+          0,
+          -0.13
+        ],
+        [
+          0.13,
+          0.87,
+          0.13
+        ]
+      ],
+      "dimensions": [
+        0.26,
+        0.87,
+        0.26
+      ],
+      "rawBytes": 2648,
+      "bytes": 2168
+    },
+    {
+      "id": "base-terminal",
+      "name": "Original terminal",
+      "file": "reference/base-terminal.glb",
+      "levels": [
+        {
+          "triangles": 24,
+          "vertices": 48
+        }
+      ],
+      "bounds": [
+        [
+          -0.175,
+          0,
+          -0.15
+        ],
+        [
+          0.175,
+          0.44,
+          0.15
+        ]
+      ],
+      "dimensions": [
+        0.35,
+        0.44,
+        0.3
+      ],
+      "rawBytes": 2648,
+      "bytes": 2184
+    }
+  ]
+}

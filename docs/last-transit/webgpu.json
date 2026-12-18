@@ -1,0 +1,587 @@
+{
+  "browser": "159.0.8154.108",
+  "readyMs": 27989,
+  "errors": [],
+  "scene": {
+    "home": {
+      "x": -19.41,
+      "z": 7.86,
+      "yaw": 2.774904492390017,
+      "pitch": -0.062,
+      "y": 0,
+      "roll": 0,
+      "vmIn": 1,
+      "vx": 0,
+      "vy": 0,
+      "vz": 0,
+      "grounded": true
+    },
+    "spot": {
+      "x": -21,
+      "z": 12,
+      "ry": -1.1,
+      "kind": "van",
+      "paint": [
+        0.49,
+        0.52,
+        0.48
+      ],
+      "roll": 0.023571428571428573
+    },
+    "api": "webgpu",
+    "adapter": [
+      "amd",
+      "rdna-3"
+    ],
+    "quality": 2,
+    "cars": 7
+  },
+  "beforeMemory": {
+    "usedSize": 64610036,
+    "totalSize": 68743168,
+    "embedderHeapUsedSize": 23307816,
+    "backingStorageSize": 656188174,
+    "attributes": 1310,
+    "attributesSize": 222147912,
+    "geometries": 313,
+    "indexAttributes": 289,
+    "indexAttributesSize": 41985288,
+    "indirectStorageAttributes": 0,
+    "indirectStorageAttributesSize": 0,
+    "programs": 142,
+    "programsSize": 3707370,
+    "readbackBuffers": 0,
+    "readbackBuffersSize": 0,
+    "renderTargets": 29,
+    "storageAttributes": 1,
+    "storageAttributesSize": 11943936,
+    "textures": 199,
+    "texturesSize": 977832396,
+    "uniformBuffers": 1470,
+    "uniformBuffersSize": 1609808,
+    "total": 1259226710
+  },
+  "load": {
+    "loadMs": 19.900000035762787,
+    "modelBytes": 241912,
+    "atlasBytes": 614026
+  },
+  "timing": [
+    {
+      "look": "photo",
+      "runs": [
+        {
+          "upgraded": 0,
+          "msPerFrame": 9.049999997019768,
+          "drawCalls": 679,
+          "triangles": 4188746
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 5.237499997019768,
+          "drawCalls": 677,
+          "triangles": 4088746
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 5.387499995529652,
+          "drawCalls": 677,
+          "triangles": 4088746
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 4.962499998509884,
+          "drawCalls": 679,
+          "triangles": 4188746
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 5.537500001490116,
+          "drawCalls": 679,
+          "triangles": 4188746
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 5.212499998509884,
+          "drawCalls": 677,
+          "triangles": 4088746
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 6.262500002980232,
+          "drawCalls": 677,
+          "triangles": 4088746
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 6.837499998509884,
+          "drawCalls": 679,
+          "triangles": 4188746
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 6.5250000059604645,
+          "drawCalls": 679,
+          "triangles": 4188746
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 5.387500002980232,
+          "drawCalls": 677,
+          "triangles": 4088746
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 6.737499997019768,
+          "drawCalls": 677,
+          "triangles": 4088746
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 5.675000004470348,
+          "drawCalls": 679,
+          "triangles": 4188746
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 5.762499995529652,
+          "drawCalls": 679,
+          "triangles": 4188746
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 5.7750000059604645,
+          "drawCalls": 677,
+          "triangles": 4088746
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 6.512500002980232,
+          "drawCalls": 677,
+          "triangles": 4088746
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 6.274999998509884,
+          "drawCalls": 679,
+          "triangles": 4188746
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 6.149999998509884,
+          "drawCalls": 679,
+          "triangles": 4188746
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 5.625,
+          "drawCalls": 677,
+          "triangles": 4088746
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 5.75,
+          "drawCalls": 677,
+          "triangles": 4088746
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 6.087499998509884,
+          "drawCalls": 679,
+          "triangles": 4188746
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 6.012500002980232,
+          "drawCalls": 679,
+          "triangles": 4188746
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 6.524999998509884,
+          "drawCalls": 677,
+          "triangles": 4088746
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 6.575000002980232,
+          "drawCalls": 677,
+          "triangles": 4088746
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 7.487500004470348,
+          "drawCalls": 679,
+          "triangles": 4188746
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 5.737499997019768,
+          "drawCalls": 679,
+          "triangles": 4188746
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 5.75,
+          "drawCalls": 677,
+          "triangles": 4088746
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 5.6875,
+          "drawCalls": 677,
+          "triangles": 4088746
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 5.962499998509884,
+          "drawCalls": 679,
+          "triangles": 4188746
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 6.2750000059604645,
+          "drawCalls": 679,
+          "triangles": 4188746
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 6.012500002980232,
+          "drawCalls": 677,
+          "triangles": 4088746
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 5.875,
+          "drawCalls": 677,
+          "triangles": 4088746
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 5.762500002980232,
+          "drawCalls": 679,
+          "triangles": 4188746
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 5.925000004470348,
+          "drawCalls": 679,
+          "triangles": 4188746
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 6.087499998509884,
+          "drawCalls": 677,
+          "triangles": 4088746
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 5.875,
+          "drawCalls": 677,
+          "triangles": 4088746
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 6.25,
+          "drawCalls": 679,
+          "triangles": 4188746
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 6.074999995529652,
+          "drawCalls": 679,
+          "triangles": 4188746
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 6.75,
+          "drawCalls": 677,
+          "triangles": 4088746
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 5.487500004470348,
+          "drawCalls": 677,
+          "triangles": 4088746
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 5.862500004470348,
+          "drawCalls": 679,
+          "triangles": 4188746
+        }
+      ]
+    },
+    {
+      "look": "neon",
+      "runs": [
+        {
+          "upgraded": 0,
+          "msPerFrame": 7.899999998509884,
+          "drawCalls": 644.125,
+          "triangles": 4279930.25
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 7.700000002980232,
+          "drawCalls": 644.25,
+          "triangles": 4196217.25
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 7.287500001490116,
+          "drawCalls": 643.75,
+          "triangles": 4185694
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 7.674999997019768,
+          "drawCalls": 644.25,
+          "triangles": 4282332.5
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 8.012499995529652,
+          "drawCalls": 646.125,
+          "triangles": 4296190.75
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 7.675000004470348,
+          "drawCalls": 643.5,
+          "triangles": 4183265.25
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 7.2125000059604645,
+          "drawCalls": 642.125,
+          "triangles": 4179930.25
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 7.4375,
+          "drawCalls": 646.25,
+          "triangles": 4296217.25
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 8.512500002980232,
+          "drawCalls": 645.75,
+          "triangles": 4285694
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 9.800000004470348,
+          "drawCalls": 642.25,
+          "triangles": 4182332.5
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 7,
+          "drawCalls": 644.125,
+          "triangles": 4196190.75
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 7.774999998509884,
+          "drawCalls": 645.5,
+          "triangles": 4283265.25
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 8.200000002980232,
+          "drawCalls": 644.125,
+          "triangles": 4279930.25
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 7.862500004470348,
+          "drawCalls": 644.25,
+          "triangles": 4196217.25
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 8.274999998509884,
+          "drawCalls": 643.75,
+          "triangles": 4185694
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 9.712500005960464,
+          "drawCalls": 644.25,
+          "triangles": 4282332.5
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 8,
+          "drawCalls": 646.125,
+          "triangles": 4296190.75
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 7.837499998509884,
+          "drawCalls": 643.5,
+          "triangles": 4183265.25
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 7.574999995529652,
+          "drawCalls": 642.125,
+          "triangles": 4179930.25
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 8.3125,
+          "drawCalls": 646.25,
+          "triangles": 4296217.25
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 8.087500005960464,
+          "drawCalls": 645.75,
+          "triangles": 4285694
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 7.862499997019768,
+          "drawCalls": 642.25,
+          "triangles": 4182332.5
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 7.762500002980232,
+          "drawCalls": 644.125,
+          "triangles": 4196190.75
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 8,
+          "drawCalls": 645.5,
+          "triangles": 4283265.25
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 7.837499998509884,
+          "drawCalls": 644.125,
+          "triangles": 4279930.25
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 7.75,
+          "drawCalls": 644.25,
+          "triangles": 4196217.25
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 7.425000004470348,
+          "drawCalls": 643.75,
+          "triangles": 4185694
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 8.149999998509884,
+          "drawCalls": 644.25,
+          "triangles": 4282332.5
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 7.824999995529652,
+          "drawCalls": 646.125,
+          "triangles": 4296190.75
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 8.175000004470348,
+          "drawCalls": 643.5,
+          "triangles": 4183265.25
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 8.050000004470348,
+          "drawCalls": 642.125,
+          "triangles": 4179930.25
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 8.487499997019768,
+          "drawCalls": 646.25,
+          "triangles": 4296217.25
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 8.012500002980232,
+          "drawCalls": 645.75,
+          "triangles": 4285694
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 7.287500001490116,
+          "drawCalls": 642.25,
+          "triangles": 4182332.5
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 6.899999998509884,
+          "drawCalls": 644.125,
+          "triangles": 4196190.75
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 8.512499995529652,
+          "drawCalls": 645.5,
+          "triangles": 4283265.25
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 7.300000004470348,
+          "drawCalls": 644.125,
+          "triangles": 4279930.25
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 7.5250000059604645,
+          "drawCalls": 644.25,
+          "triangles": 4196217.25
+        },
+        {
+          "upgraded": 1,
+          "msPerFrame": 7.25,
+          "drawCalls": 643.75,
+          "triangles": 4185694
+        },
+        {
+          "upgraded": 0,
+          "msPerFrame": 7.512500002980232,
+          "drawCalls": 644.25,
+          "triangles": 4282332.5
+        }
+      ]
+    }
+  ],
+  "afterMemory": {
+    "usedSize": 65249132,
+    "totalSize": 67956736,
+    "embedderHeapUsedSize": 23465224,
+    "backingStorageSize": 657201976,
+    "attributes": 1314,
+    "attributesSize": 222704936,
+    "geometries": 314,
+    "indexAttributes": 290,
+    "indexAttributesSize": 42112200,
+    "indirectStorageAttributes": 0,
+    "indirectStorageAttributesSize": 0,
+    "programs": 146,
+    "programsSize": 3780234,
+    "readbackBuffers": 0,
+    "readbackBuffersSize": 0,
+    "renderTargets": 29,
+    "storageAttributes": 1,
+    "storageAttributesSize": 11943936,
+    "textures": 203,
+    "texturesSize": 1000196424,
+    "uniformBuffers": 1475,
+    "uniformBuffersSize": 1613200,
+    "total": 1282350930
+  },
+  "worldUnchanged": true
+}

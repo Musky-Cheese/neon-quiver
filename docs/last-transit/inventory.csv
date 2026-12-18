@@ -1,0 +1,87 @@
+file,bytes,dimensions_or_scene_triangles,material_count,encoding_or_features
+ads/app-icon-1024.png,986652,1024x1024,,png
+ads/keyart-1920x1080.png,2852432,1920x1080,,png
+ads/logo-stacked-dark.png,2056673,2400x900,,png
+ads/logo-stacked-transparent.png,1419167,2400x900,,png
+ads/logo-wordmark-transparent.png,1135361,3200x480,,png
+ads/screenshot-boss-1920x1080.png,2988551,1920x1080,,png
+ads/screenshot-horde-1920x1080.png,2913753,1920x1080,,png
+ads/social-1200x628.jpg,177155,1200x628,,jpeg
+ads/social-1200x628.png,1114624,1200x628,,png
+ads/sponsors/TEMPLATE-1024x512.png,195589,1024x512,,png
+ads/square-1080x1080.png,1626946,1080x1080,,png
+ads/story-1080x1920.png,2642107,1080x1920,,png
+baked/garden/lightmap.webp,469916,2048x2048,,webp
+baked/garden/manifest.json,946,,,json
+baked/garden/probes.bin,460800,,,bin
+baked/reflections/amber.webp,153324,768x1024,,webp
+baked/reflections/blackout.webp,142654,768x1024,,webp
+baked/reflections/dawn.webp,171046,768x1024,,webp
+baked/reflections/neon.webp,198374,768x1024,,webp
+baked/reflections/noir.webp,163560,768x1024,,webp
+baked/reflections/photo.webp,201320,768x1024,,webp
+baked/reflections/smog.webp,127954,768x1024,,webp
+docs/infected-bite.jpg,111852,1280x752,,jpeg
+favicon-64.png,14708,64x64,,png
+icon-192.png,64935,192x192,,png
+icon-512.png,316753,512x512,,png
+models/car_sedan.glb,269040,40000,0,KHR_mesh_quantization KHR_meshopt_compression
+models/car_van.glb,335460,50000,0,KHR_mesh_quantization KHR_meshopt_compression
+models/gaits.json,35493,,,json
+models/mz_alpha.glb,797080,15621,1,KHR_mesh_quantization KHR_meshopt_compression
+models/mz_alpha.lod,24806,,,lod
+models/mz_boss.glb,368208,15167,1,EXT_texture_webp KHR_mesh_quantization KHR_meshopt_compression
+models/mz_boss.lod,11420,,,lod
+models/mz_brute.glb,448940,15367,1,EXT_texture_webp KHR_mesh_quantization KHR_meshopt_compression
+models/mz_brute.lod,11565,,,lod
+models/mz_climber.glb,283088,15596,1,EXT_texture_webp KHR_mesh_quantization KHR_meshopt_compression
+models/mz_climber.lod,11847,,,lod
+models/mz_runner.glb,373336,15932,1,EXT_texture_webp KHR_mesh_quantization KHR_meshopt_compression
+models/mz_runner.lod,11693,,,lod
+models/mz_screamer.glb,421288,15055,1,EXT_texture_webp KHR_mesh_quantization KHR_meshopt_compression
+models/mz_screamer.lod,11506,,,lod
+models/mz_spitter.glb,389140,14415,1,EXT_texture_webp KHR_mesh_quantization KHR_meshopt_compression
+models/mz_spitter.lod,10514,,,lod
+models/mz_walker.glb,362860,16087,1,EXT_texture_webp KHR_mesh_quantization KHR_meshopt_compression
+models/mz_walker.lod,12089,,,lod
+models/mz_walker_dock.glb,462440,16390,1,EXT_texture_webp KHR_mesh_quantization KHR_meshopt_compression
+models/mz_walker_dock.lod,11944,,,lod
+models/mz_walker_vendor.glb,423248,15117,1,EXT_texture_webp KHR_mesh_quantization KHR_meshopt_compression
+models/mz_walker_vendor.lod,17700,,,lod
+models/prop_azalea.glb,726532,5025,1,KHR_mesh_quantization KHR_meshopt_compression
+models/prop_boxwood.glb,823708,10144,1,KHR_mesh_quantization KHR_meshopt_compression
+models/prop_hedge.glb,613892,4729,1,EXT_texture_webp KHR_mesh_quantization KHR_meshopt_compression
+models/prop_hydrangea.glb,809864,8834,1,KHR_mesh_quantization KHR_meshopt_compression
+models/prop_kasuga.glb,436424,10000,1,EXT_texture_webp KHR_mesh_quantization KHR_meshopt_compression
+models/prop_shrub.glb,724620,6400,1,KHR_mesh_quantization KHR_meshopt_compression
+models/prop_yukimi.glb,484184,9000,1,KHR_mesh_quantization KHR_meshopt_compression
+models/scenery-lod.json,136663,,,json
+models/street_ambulance.glb,1613844,23498 / 7600 / 1900,1,EXT_texture_webp KHR_mesh_quantization KHR_meshopt_compression
+models/street_cart.glb,2073148,25038 / 7798 / 2197,1,EXT_texture_webp KHR_mesh_quantization KHR_meshopt_compression
+models/street_chair.glb,1154520,22400 / 7400 / 3300,1,EXT_texture_webp KHR_mesh_quantization KHR_meshopt_compression
+models/street_forklift.glb,916168,21400 / 6200 / 1420,1,EXT_texture_webp KHR_mesh_quantization KHR_meshopt_compression
+models/street_gurney.glb,871912,17400 / 5100 / 1850,1,EXT_texture_webp KHR_mesh_quantization KHR_meshopt_compression
+models/street_police.glb,1741808,26500 / 8800 / 2200,1,EXT_texture_webp KHR_mesh_quantization KHR_meshopt_compression
+models/street_pump.glb,1182140,24200 / 7800 / 2280,1,EXT_texture_webp KHR_mesh_quantization KHR_meshopt_compression
+models/street_scanner.glb,925476,15100 / 5100 / 1200,1,EXT_texture_webp KHR_mesh_quantization KHR_meshopt_compression
+models/street_scooter.glb,879176,18400 / 5700 / 2000,1,EXT_texture_webp KHR_mesh_quantization KHR_meshopt_compression
+models/street_vending.glb,1607016,13090 / 3700 / 950,1,EXT_texture_webp KHR_mesh_quantization KHR_meshopt_compression
+models/tree.glb,1902408,11173,1,EXT_texture_webp KHR_mesh_quantization KHR_meshopt_compression
+models/zombie.glb,396640,51669,0,KHR_mesh_quantization KHR_meshopt_compression
+models/zombie_clips.json,407,,,json
+textures/albedo.jpg,1525468,1024x8192,,jpeg
+textures/garden-albedo.webp,858316,1024x8192,,webp
+textures/garden-normal.webp,758972,1024x8192,,webp
+textures/garden-orm.webp,154332,512x4096,,webp
+textures/mz_alpha.webp,232474,1024x1024,,webp
+textures/mz_boss.webp,193318,1024x1024,,webp
+textures/mz_brute.webp,199302,1024x1024,,webp
+textures/mz_climber.webp,165058,1024x1024,,webp
+textures/mz_runner.webp,173640,1024x1024,,webp
+textures/mz_screamer.webp,166248,1024x1024,,webp
+textures/mz_spitter.webp,166068,1024x1024,,webp
+textures/mz_walker.webp,173356,1024x1024,,webp
+textures/mz_walker_dock.webp,172916,1024x1024,,webp
+textures/mz_walker_vendor.webp,178860,1024x1024,,webp
+textures/normal.jpg,1957343,1024x8192,,jpeg
+textures/orm.jpg,316403,512x4096,,jpeg
