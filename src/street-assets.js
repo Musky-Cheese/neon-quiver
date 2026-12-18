@@ -3,7 +3,34 @@
 const STREET_ASSETS = new Map();
 const STREET_MODELS = ['police', 'vending', 'cart', 'forklift', 'ambulance', 'chair', 'scanner', 'gurney', 'scooter', 'pump'];
 
-async function loadStreetAssets() {
+// Load the shared atlas once. Keep the surface samples and the showroom out of game boot.
+// Each entry has an LOD size factor. Solid props keep their distant silhouette.
+const TRANSIT_MODELS = {
+  rescue: 1.3, courier: 1.3, sedan: 1.2, bench: .72, 'bench-broken': .72,
+  mast: 1, bin: .46, cordon: .84, barrier: .84, freight: .58,
+  hydrant: .42, 'hydrant-oxide': .42, trauma: .36, kit: .36, case: .36,
+  grid: .45, 'grid-rust': .45, drain: .4
+};
+async function loadTransitAssets() {
+  if (new URLSearchParams(location.search).get('transit') === '0') return;
+  try {
+    const { openTransit } = await import('./assets/last-transit/library.js');
+    const lib = await openTransit();
+    await Promise.all(Object.entries(TRANSIT_MODELS).map(async ([kind, size]) => {
+      try {
+        const { levels, material } = await lib.load(kind);
+        if (levels.length !== 3 || levels.some(g => !g.attributes.uv)) throw Error('Incomplete LODs');
+        const range = ['trauma','kit','case','grid','grid-rust','drain'].includes(kind) ? 46 : 165;
+        STREET_ASSETS.set('transit-' + kind, { geos: levels, mat: material, size, range, spots: [] });
+      } catch (err) { console.warn('Using original street prop', kind, err.message); }
+    }));
+  } catch (err) { console.warn('Using original street props', err.message); }
+}
+
+function loadStreetAssets() {
+  return Promise.all([loadTransitAssets(), loadStreetModels()]);
+}
+async function loadStreetModels() {
   const loader = new GLBLoader();
   await Promise.all(STREET_MODELS.map(async kind => {
     const key = 'street_' + kind;
@@ -62,38 +89,57 @@ function isCheckpoint(s) {
   return (s.x === 15 && s.z === -17) || (s.x === -2.8 && s.z === -58);
 }
 
+// Exact slots keep both police checkpoints and the rest of the wreck fleet intact.
+function transitVehicle(s) {
+  if (s.kind === 'van') {
+    if (s.x === -21 && s.z === 12) return 'rescue';
+    if (s.x === 57 && s.z === 2.6) return 'courier';
+  }
+  if (s.kind === 'sedan' && ((s.x === 24 && s.z === 22) || (s.x === -55 && s.z === -3))) return 'sedan';
+}
+
+function placeTransit(kind, x, z, yaw = 0, y = 0, scale = 1) {
+  return placeStreetAsset('transit-' + kind, x, z, yaw, y, scale);
+}
+
 function placeRebirth(kind,x,z,yaw=0,y=0) {
   return placeStreetAsset(kind,x,z,yaw,y);
 }
-function placeStreetAsset(kind, x, z, yaw, y=0) {
+function placeStreetAsset(kind, x, z, yaw, y=0, scale=1) {
   const model = STREET_ASSETS.get(kind);
   if (!model) return false;
-  model.spots.push({ x, z, yaw, y, level: 2 });
+  model.spots.push({ x, z, yaw, y, scale, level: 2 });
   return true;
 }
 
 function buildStreetAssets() {
-  for (const kind of STREET_MODELS) {
-    const model = STREET_ASSETS.get(kind);
-    if (!model?.spots.length) continue;
-    const { geos, mat, spots } = model;
+  // All Last Transit models share one material and vertex format, so use one batch.
+  function build(kind, keys) {
+    const models = keys.map(k => STREET_ASSETS.get(k)).filter(m => m?.spots.length);
+    if (!models.length) return;
+    const geos = models.flatMap(m => m.geos);
     const vertices = geos.reduce((s, g) => s + g.attributes.position.count, 0);
     const indices = geos.reduce((s, g) => s + g.index.count, 0);
-    const batch = new THREE.BatchedMesh(spots.length, vertices, indices, mat);
-    model.ids = geos.map(g => batch.addGeometry(g));
-    for (const spot of spots) {
-      const id = batch.addInstance(model.ids[spot.level]);
-      batch.setMatrixAt(id, new THREE.Matrix4().makeRotationY(spot.yaw).setPosition(spot.x, spot.y, spot.z));
-      spot.id = id;
+    const count = models.reduce((s, m) => s + m.spots.length, 0);
+    const batch = new THREE.BatchedMesh(count, vertices, indices, models[0].mat);
+    const matrix = new THREE.Matrix4(), scale = new THREE.Vector3();
+    for (const model of models) {
+      model.ids = model.geos.map(g => batch.addGeometry(g));
+      for (const spot of model.spots) {
+        spot.id = batch.addInstance(model.ids[spot.level]);
+        matrix.makeRotationY(spot.yaw).scale(scale.setScalar(spot.scale));
+        batch.setMatrixAt(spot.id, matrix.setPosition(spot.x, spot.y, spot.z));
+      }
+      model.batch = batch;
+      model.geos = null; // BatchedMesh owns copies of the attributes now.
     }
     batch.name = 'street-asset-' + kind;
     batch.matrixAutoUpdate = false; batch.castShadow = true; batch.receiveShadow = true;
     batch.computeBoundingSphere(); batch.userData.streamRadius = 1e5;
     scene.add(batch); WORLD_MESHES.push(batch);
-    model.batch = batch;
-    // BatchedMesh owns copies of the attributes now.
-    model.geos = null;
   }
+  for (const kind of STREET_MODELS) build(kind, [kind]);
+  build('transit', Object.keys(TRANSIT_MODELS).map(k => 'transit-' + k));
 }
 
 function updateStreetLODs(cam) {
@@ -101,10 +147,11 @@ function updateStreetLODs(cam) {
   const factor = SETTINGS.quality === 1 ? 0.72 : SETTINGS.quality === 3 ? 1.24 : 1;
   for (const [kind, model] of STREET_ASSETS) {
     if (!model.batch) continue;
-    const size = factor * (kind === 'police' ? 1.45 : 1);
+    const size = factor * (model.size || (kind === 'police' ? 1.45 : 1));
     for (const s of model.spots) {
-      const d = Math.hypot(s.x - cam[0], s.z - cam[2], cam[1] - s.y - 1) / size;
-      const visible = d < (kind==='ambulance' || kind==='forklift' ? 115 : 78);
+      const distance = Math.hypot(s.x - cam[0], s.z - cam[2], cam[1] - s.y - 1);
+      const d = distance / size;
+      const visible = model.range ? distance < model.range : d < (kind==='ambulance' || kind==='forklift' ? 115 : 78);
       if (visible !== s.visible) { model.batch.setVisibleAt(s.id,visible); s.visible=visible; }
       if (!visible) continue;
       const next = d < (s.level === 0 ? 12 : 10) ? 0 : d < (s.level === 2 ? 29 : 34) ? 1 : 2;

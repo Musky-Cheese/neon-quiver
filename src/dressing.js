@@ -168,11 +168,15 @@ function dressStreet(g,{fx,fz,face,span,industrial,tenement,height}) {
   p([[u,top,.392],[u,top-.269,.392],[u,top-.48,.176],[u,.392,.176],[u,.21,.391]],.063,R()>.58?oxide:zinc);
   for(let y=.52;y<top-.5;y+=1.828)box(u,y,.137,.185,.061,.298,iron);
   const c=u-side*.458;
-  box(c,1.323,.151,.58,.823,.281,cab,8);
-  box(c,1.323,.305,.534,.77,.043,cab);
-  for(let j=0;j<5;j++)box(c,1.028+j*.042,.335,.368,.019,.035,ink);
-  box(c,1.553,.34,.239,.086,.02,[.74,.41,.048],11);
-  box(c,1.556,.355,.134,.018,.012,ink);
+  const yaw={'+z':0,'-z':Math.PI,'+x':Math.PI/2,'-x':-Math.PI/2}[face];
+  const [gx,gy,gz]=world(c,.91,.15);
+  if(!placeTransit(industrial || tenement ? 'grid-rust' : 'grid',gx,gz,yaw,gy)){
+    box(c,1.323,.151,.58,.823,.281,cab,8);
+    box(c,1.323,.305,.534,.77,.043,cab);
+    for(let j=0;j<5;j++)box(c,1.028+j*.042,.335,.368,.019,.035,ink);
+    box(c,1.553,.34,.239,.086,.02,[.74,.41,.048],11);
+    box(c,1.556,.355,.134,.018,.012,ink);
+  }
   p([[c,.943,.193],[c,.682,.193],[u,.406,.184]],.022,iron);
   // Ribbed service well. The glass sits 21 cm behind the outer frame.
   const v=-u+side*.68,h=top+1.28;
@@ -185,8 +189,11 @@ function dressStreet(g,{fx,fz,face,span,industrial,tenement,height}) {
   for(let i=0;i<4;i++)box(v,h+.39-.078*i,.27,2.27,.024,.148,iron);
   // A kerb drain, grit and bent paper at the curb. Keep walkable doors clear.
   const y=Math.abs(fx)<45&&Math.abs(fz)<45?.166:.029;
-  box(u,y,.675,.89,.023,.42,ink);
-  for(let i=-5;i<=5;i++)box(u+i*.078,y+.014,.675,.044,.022,.379,zinc);
+  const [dx,dy,dz]=world(u,y-.018,.675);
+  if(!placeTransit('drain',dx,dz,yaw,dy)){
+    box(u,y,.675,.89,.023,.42,ink);
+    for(let i=-5;i<=5;i++)box(u+i*.078,y+.014,.675,.044,.022,.379,zinc);
+  }
   for(let i=0;i<17;i++){
     const a=u-side*(R()*1.83-.29),d=.31+R()*.93,w=.023+R()**3*.158;
     const front=(face==='+x'||face==='-z');

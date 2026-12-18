@@ -521,7 +521,15 @@ function buildCity() {
           g.blob(M4.trs(M, q[0], sz * 0.55, q[2], 0, spin, 0, 1, 1, 1), sz, sz * 0.62, sz * 0.8, 0.22, seed, tone, 0, 15, 9, 6);
         }
       }
-      if (RC() < 0.25) { const q = P(rc(-span / 2 + 1, span / 2 - 1), 0, 1.6); B(q[0], 0.4, q[2], 0.26, 0.8, 0.26, [0.55, 0.08, 0.05], 0, 11); B(q[0], 0.82, q[2], 0.2, 0.1, 0.2, [0.55, 0.08, 0.05], 0, 11); WORLD.circles.push({ x: q[0], z: q[2], r: 0.2, h: 0.85 }); }   // hydrant
+      if (RC() < 0.25) {
+        const [x,,z] = P(rc(-span / 2 + 1, span / 2 - 1), 0, 1.6);
+        // The older hydrants line the market beyond the inner ring.
+        if (!placeTransit(x > RING ? 'hydrant-oxide' : 'hydrant', x, z, ry)) {
+          B(x, 0.4, z, 0.26, 0.8, 0.26, [0.55, 0.08, 0.05], 0, 11);
+          B(x, 0.82, z, 0.2, 0.1, 0.2, [0.55, 0.08, 0.05], 0, 11);
+        }
+        WORLD.circles.push({ x, z, r: 0.2, h: 0.85 });
+      }
       if (RC() < 0.3) { const q = P(rc(-span / 2 + 1, span / 2 - 1), 0, 1.3); B(q[0], 0.55, q[2], tx ? 0.5 : 0.45, 1.1, tz ? 0.5 : 0.45, [0.12, 0.25, 0.5], 0, 8); B(q[0], 0.8, q[2] , tx ? 0.35 : 0.46, 0.2, tz ? 0.35 : 0.46, [0.7, 0.8, 0.85], 0.2, 10); WORLD.circles.push({ x: q[0], z: q[2], r: 0.3, h: 1.1 }); }   // newspaper box
       g = pg;
     }

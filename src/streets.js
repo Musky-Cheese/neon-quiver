@@ -120,6 +120,7 @@ function dressStreets(g, B) {
       for (const dx of [-0.52, 0.16]) {
         const px = x + dx,
           color = dx < 0 ? brass : iron;
+        if (placeTransit('case', px, z, 0.12, 0.04)) continue;
         g.rbox(M4.trs(m, px, 0.245, z, 0, 0.12, 0, 1, 1, 1), 0.57, 0.38, 0.42, 0.045, color, 0, 4, 2);
         for (const u of [-0.17, 0.17]) B(px + u, 0.25, z, 0.042, 0.398, 0.461, tar, 0, 4, 0.12);
         B(px, 0.26, z + 0.246, 0.14, 0.07, 0.03, ivory, 0.1);

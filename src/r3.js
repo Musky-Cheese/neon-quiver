@@ -756,7 +756,9 @@ async function loadMeshyCars() {
   // Only two checkpoint wrecks become cruisers. Keep the original carSpots
   // for collision, navigation, ambient occlusion and the rest of the fleet.
   const originals = spots.filter(s => {
-    return !(isCheckpoint(s) && placeStreetAsset('police', s.x, s.z, s.ry));
+    if (isCheckpoint(s)) return !placeStreetAsset('police', s.x, s.z, s.ry);
+    const kind = transitVehicle(s);
+    return !kind || !placeTransit(kind, s.x, s.z, s.ry + Math.PI);
   });
   const kinds = ['sedan', 'van'].filter(kind => originals.some(s => s.kind === kind));
   const built = await Promise.all(kinds.map(async (kind) => {

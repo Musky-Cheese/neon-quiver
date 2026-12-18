@@ -3053,7 +3053,34 @@ if (CLUSTERED) renderer.lighting = new NQClusterLighting();
 const STREET_ASSETS = new Map();
 const STREET_MODELS = ['police', 'vending', 'cart', 'forklift', 'ambulance', 'chair', 'scanner', 'gurney', 'scooter', 'pump'];
 
-async function loadStreetAssets() {
+// Load the shared atlas once. Keep the surface samples and the showroom out of game boot.
+// Each entry has an LOD size factor. Solid props keep their distant silhouette.
+const TRANSIT_MODELS = {
+  rescue: 1.3, courier: 1.3, sedan: 1.2, bench: .72, 'bench-broken': .72,
+  mast: 1, bin: .46, cordon: .84, barrier: .84, freight: .58,
+  hydrant: .42, 'hydrant-oxide': .42, trauma: .36, kit: .36, case: .36,
+  grid: .45, 'grid-rust': .45, drain: .4
+};
+async function loadTransitAssets() {
+  if (new URLSearchParams(location.search).get('transit') === '0') return;
+  try {
+    const { openTransit } = await import('./assets/last-transit/library.js');
+    const lib = await openTransit();
+    await Promise.all(Object.entries(TRANSIT_MODELS).map(async ([kind, size]) => {
+      try {
+        const { levels, material } = await lib.load(kind);
+        if (levels.length !== 3 || levels.some(g => !g.attributes.uv)) throw Error('Incomplete LODs');
+        const range = ['trauma','kit','case','grid','grid-rust','drain'].includes(kind) ? 46 : 165;
+        STREET_ASSETS.set('transit-' + kind, { geos: levels, mat: material, size, range, spots: [] });
+      } catch (err) { console.warn('Using original street prop', kind, err.message); }
+    }));
+  } catch (err) { console.warn('Using original street props', err.message); }
+}
+
+function loadStreetAssets() {
+  return Promise.all([loadTransitAssets(), loadStreetModels()]);
+}
+async function loadStreetModels() {
   const loader = new GLBLoader();
   await Promise.all(STREET_MODELS.map(async kind => {
     const key = 'street_' + kind;
@@ -3112,38 +3139,57 @@ function isCheckpoint(s) {
   return (s.x === 15 && s.z === -17) || (s.x === -2.8 && s.z === -58);
 }
 
+// Exact slots keep both police checkpoints and the rest of the wreck fleet intact.
+function transitVehicle(s) {
+  if (s.kind === 'van') {
+    if (s.x === -21 && s.z === 12) return 'rescue';
+    if (s.x === 57 && s.z === 2.6) return 'courier';
+  }
+  if (s.kind === 'sedan' && ((s.x === 24 && s.z === 22) || (s.x === -55 && s.z === -3))) return 'sedan';
+}
+
+function placeTransit(kind, x, z, yaw = 0, y = 0, scale = 1) {
+  return placeStreetAsset('transit-' + kind, x, z, yaw, y, scale);
+}
+
 function placeRebirth(kind,x,z,yaw=0,y=0) {
   return placeStreetAsset(kind,x,z,yaw,y);
 }
-function placeStreetAsset(kind, x, z, yaw, y=0) {
+function placeStreetAsset(kind, x, z, yaw, y=0, scale=1) {
   const model = STREET_ASSETS.get(kind);
   if (!model) return false;
-  model.spots.push({ x, z, yaw, y, level: 2 });
+  model.spots.push({ x, z, yaw, y, scale, level: 2 });
   return true;
 }
 
 function buildStreetAssets() {
-  for (const kind of STREET_MODELS) {
-    const model = STREET_ASSETS.get(kind);
-    if (!model?.spots.length) continue;
-    const { geos, mat, spots } = model;
+  // All Last Transit models share one material and vertex format, so use one batch.
+  function build(kind, keys) {
+    const models = keys.map(k => STREET_ASSETS.get(k)).filter(m => m?.spots.length);
+    if (!models.length) return;
+    const geos = models.flatMap(m => m.geos);
     const vertices = geos.reduce((s, g) => s + g.attributes.position.count, 0);
     const indices = geos.reduce((s, g) => s + g.index.count, 0);
-    const batch = new THREE.BatchedMesh(spots.length, vertices, indices, mat);
-    model.ids = geos.map(g => batch.addGeometry(g));
-    for (const spot of spots) {
-      const id = batch.addInstance(model.ids[spot.level]);
-      batch.setMatrixAt(id, new THREE.Matrix4().makeRotationY(spot.yaw).setPosition(spot.x, spot.y, spot.z));
-      spot.id = id;
+    const count = models.reduce((s, m) => s + m.spots.length, 0);
+    const batch = new THREE.BatchedMesh(count, vertices, indices, models[0].mat);
+    const matrix = new THREE.Matrix4(), scale = new THREE.Vector3();
+    for (const model of models) {
+      model.ids = model.geos.map(g => batch.addGeometry(g));
+      for (const spot of model.spots) {
+        spot.id = batch.addInstance(model.ids[spot.level]);
+        matrix.makeRotationY(spot.yaw).scale(scale.setScalar(spot.scale));
+        batch.setMatrixAt(spot.id, matrix.setPosition(spot.x, spot.y, spot.z));
+      }
+      model.batch = batch;
+      model.geos = null; // BatchedMesh owns copies of the attributes now.
     }
     batch.name = 'street-asset-' + kind;
     batch.matrixAutoUpdate = false; batch.castShadow = true; batch.receiveShadow = true;
     batch.computeBoundingSphere(); batch.userData.streamRadius = 1e5;
     scene.add(batch); WORLD_MESHES.push(batch);
-    model.batch = batch;
-    // BatchedMesh owns copies of the attributes now.
-    model.geos = null;
   }
+  for (const kind of STREET_MODELS) build(kind, [kind]);
+  build('transit', Object.keys(TRANSIT_MODELS).map(k => 'transit-' + k));
 }
 
 function updateStreetLODs(cam) {
@@ -3151,10 +3197,11 @@ function updateStreetLODs(cam) {
   const factor = SETTINGS.quality === 1 ? 0.72 : SETTINGS.quality === 3 ? 1.24 : 1;
   for (const [kind, model] of STREET_ASSETS) {
     if (!model.batch) continue;
-    const size = factor * (kind === 'police' ? 1.45 : 1);
+    const size = factor * (model.size || (kind === 'police' ? 1.45 : 1));
     for (const s of model.spots) {
-      const d = Math.hypot(s.x - cam[0], s.z - cam[2], cam[1] - s.y - 1) / size;
-      const visible = d < (kind==='ambulance' || kind==='forklift' ? 115 : 78);
+      const distance = Math.hypot(s.x - cam[0], s.z - cam[2], cam[1] - s.y - 1);
+      const d = distance / size;
+      const visible = model.range ? distance < model.range : d < (kind==='ambulance' || kind==='forklift' ? 115 : 78);
       if (visible !== s.visible) { model.batch.setVisibleAt(s.id,visible); s.visible=visible; }
       if (!visible) continue;
       const next = d < (s.level === 0 ? 12 : 10) ? 0 : d < (s.level === 2 ? 29 : 34) ? 1 : 2;
@@ -3244,33 +3291,40 @@ function propHoverCarProc(g, R, x, z, ry, paint, variant = 0) {
 function propBench(g, R, x, z, face, len = 1.9) {
   const ry = { '+z': 0, '-z': Math.PI, '+x': Math.PI / 2, '-x': -Math.PI / 2 }[face];
   const P = pT(M4.create(), x, 0, z, ry), wood = [0.27 + R() * 0.05, 0.15, 0.08], frame = [0.07, 0.07, 0.08], h = len / 2;
-  for (const sx of [-h + 0.14, h - 0.14]) {
-    const path = [[sx, 0.02, 0.24], [sx, 0.42, 0.22], [sx, 0.44, 0.1], [sx, 0.45, -0.18], [sx, 0.55, -0.26], [sx, 0.92, -0.33]].map(p => pPt(P, ...p));
-    g.tube(path, [0.028, 0.028, 0.028, 0.028, 0.028, 0.025], frame, 0, 4, 6, true);
-    g.tube([[sx, 0.45, -0.18], [sx, 0.2, -0.22], [sx, 0.02, -0.26]].map(p => pPt(P, ...p)), [0.026, 0.026, 0.026], frame, 0, 4, 6, true);
-    g.rbox(pChild(P, sx, 0.012, 0), 0.1, 0.024, 0.62, 0.01, frame, 0, 4, 1);
-    // armrest
-    g.tube([[sx, 0.45, 0.12], [sx, 0.66, 0.1], [sx, 0.68, -0.12], [sx, 0.6, -0.22]].map(p => pPt(P, ...p)), [0.022, 0.022, 0.022, 0.022], frame, 0, 4, 6, true);
+  const seat = x === -3.4 && z === 12.5 ? 'bench-broken' : 'bench';
+  if (len !== 1.9 || !placeTransit(seat, x, z, ry)) {
+    for (const sx of [-h + 0.14, h - 0.14]) {
+      const path = [[sx, 0.02, 0.24], [sx, 0.42, 0.22], [sx, 0.44, 0.1], [sx, 0.45, -0.18], [sx, 0.55, -0.26], [sx, 0.92, -0.33]].map(p => pPt(P, ...p));
+      g.tube(path, [0.028, 0.028, 0.028, 0.028, 0.028, 0.025], frame, 0, 4, 6, true);
+      g.tube([[sx, 0.45, -0.18], [sx, 0.2, -0.22], [sx, 0.02, -0.26]].map(p => pPt(P, ...p)), [0.026, 0.026, 0.026], frame, 0, 4, 6, true);
+      g.rbox(pChild(P, sx, 0.012, 0), 0.1, 0.024, 0.62, 0.01, frame, 0, 4, 1);
+      // armrest
+      g.tube([[sx, 0.45, 0.12], [sx, 0.66, 0.1], [sx, 0.68, -0.12], [sx, 0.6, -0.22]].map(p => pPt(P, ...p)), [0.022, 0.022, 0.022, 0.022], frame, 0, 4, 6, true);
+    }
+    for (let i = 0; i < 5; i++) g.rbox(pChild(P, 0, 0.475, 0.19 - i * 0.092), len, 0.04, 0.078, 0.014, wood, 0, 13, 1);
+    for (let i = 0; i < 3; i++) g.rbox(pChild(P, 0, 0.62 + i * 0.11, -0.25 - i * 0.025, 0, -0.22), len, 0.04, 0.09, 0.014, wood, 0, 13, 1);
   }
-  for (let i = 0; i < 5; i++) g.rbox(pChild(P, 0, 0.475, 0.19 - i * 0.092), len, 0.04, 0.078, 0.014, wood, 0, 13, 1);
-  for (let i = 0; i < 3; i++) g.rbox(pChild(P, 0, 0.62 + i * 0.11, -0.25 - i * 0.025, 0, -0.22), len, 0.04, 0.09, 0.014, wood, 0, 13, 1);
   pFoot(x, z, ry, -h, h, -0.2, 0.25, 0.52, 'wood');          // seat: stand on it
   pFoot(x, z, ry, -h, h, -0.36, -0.2, 0.95, 'wood');         // backrest: stops you walking off the back
 }
 
 /* ---------- litter bin ---------- */
 function propBin(g, R, x, z, col = [0.08, 0.12, 0.1]) {
-  g.lathe(pT(PM.a, x, 0, z), [[0.22, 0], [0.26, 0.05], [0.28, 0.8], [0.3, 0.82], [0.3, 0.86], [0.26, 0.86], [0.26, 0.86, [0.02, 0.02, 0.02]], [0, 0.84, [0.02, 0.02, 0.02]]], col, 0, 15, 16, false, false);
-  g.ring(M4.trs(PM.a, x, 0.7, z, 0, 0, 0, 1, 1, 1), NEON.lime, 1.4, 0, 0.285, 0.008, 24, 3);
+  if (!placeTransit('bin', x, z, Math.atan2(-x, -z))) {
+    g.lathe(pT(PM.a, x, 0, z), [[0.22, 0], [0.26, 0.05], [0.28, 0.8], [0.3, 0.82], [0.3, 0.86], [0.26, 0.86], [0.26, 0.86, [0.02, 0.02, 0.02]], [0, 0.84, [0.02, 0.02, 0.02]]], col, 0, 15, 16, false, false);
+    g.ring(M4.trs(PM.a, x, 0.7, z, 0, 0, 0, 1, 1, 1), NEON.lime, 1.4, 0, 0.285, 0.008, 24, 3);
+  }
   WORLD.circles.push({ x, z, r: 0.3, h: 0.86 });
 }
 
 /* ---------- street lamp: turned post, collar, blade head with diffuser ---------- */
 function propLamp(g, x, z) {
-  g.lathe(pT(PM.a, x, 0, z), [[0.24, 0], [0.24, 0.12], [0.16, 0.2], [0.1, 0.55], [0.085, 5.8], [0.1, 5.85], [0.1, 6.0], [0.075, 6.05], [0.065, 6.95], [0.1, 7.0]], [0.09, 0.09, 0.11], 0, 4, 12, true, false);
-  g.rbox(pT(PM.a, x, 7.05, z), 1.7, 0.18, 0.46, 0.08, [0.08, 0.08, 0.1], 0, 4, 2);
-  g.rbox(pT(PM.a, x, 6.94, z), 1.46, 0.04, 0.32, 0.02, [0.8, 0.95, 1.0], 4, 0, 1);
-  g.rbox(pT(PM.a, x, 7.16, z), 0.5, 0.06, 0.2, 0.03, NEON.cyan, 1.5, 0, 1);
+  if (!placeTransit('mast', x, z)) {
+    g.lathe(pT(PM.a, x, 0, z), [[0.24, 0], [0.24, 0.12], [0.16, 0.2], [0.1, 0.55], [0.085, 5.8], [0.1, 5.85], [0.1, 6.0], [0.075, 6.05], [0.065, 6.95], [0.1, 7.0]], [0.09, 0.09, 0.11], 0, 4, 12, true, false);
+    g.rbox(pT(PM.a, x, 7.05, z), 1.7, 0.18, 0.46, 0.08, [0.08, 0.08, 0.1], 0, 4, 2);
+    g.rbox(pT(PM.a, x, 6.94, z), 1.46, 0.04, 0.32, 0.02, [0.8, 0.95, 1.0], 4, 0, 1);
+    g.rbox(pT(PM.a, x, 7.16, z), 0.5, 0.06, 0.2, 0.03, NEON.cyan, 1.5, 0, 1);
+  }
   WORLD.circles.push({ x, z, r: 0.25, h: 7 });
   WORLD.lights.push({ p: [x, 6.4, z], r: 20, c: [1.2, 1.5, 2.0], kind: 'lamp' });
   WORLD.halos.push({ p: [x, 6.8, z], s: 2.6, c: [-1, 0, 0] });
@@ -3278,10 +3332,13 @@ function propLamp(g, x, z) {
 
 /* ---------- jersey barrier: cast profile, reflector strips ---------- */
 function propBarrier(g, x, z, rot) {
-  const prof = [[-0.35, 0], [0.35, 0], [0.34, 0.07], [0.13, 0.3], [0.1, 0.98], [0.08, 1.0], [-0.08, 1.0], [-0.1, 0.98], [-0.13, 0.3], [-0.34, 0.07]];
-  const m = pT(PM.a, x, 0, z, rot ? 0 : Math.PI / 2);
-  g.extrude(m, prof, 3.16, CONC, 0, 16);
-  for (const sx of [-1, 1]) g.rbox(pChild(pT(M4.create(), x, 0, z, rot ? 0 : Math.PI / 2), sx * 0.113, 0.74, 0, 0, sx * 0.03), 0.012, 0.1, 2.9, 0.004, NEON.amber, 1.8, 0, 1);
+  const plaza = Math.abs(x) < 33 && Math.abs(z) < 33;
+  if (!plaza || !placeTransit(x < 0 ? 'cordon' : 'barrier', x, z, rot ? Math.PI / 2 : 0)) {
+    const prof = [[-0.35, 0], [0.35, 0], [0.34, 0.07], [0.13, 0.3], [0.1, 0.98], [0.08, 1.0], [-0.08, 1.0], [-0.1, 0.98], [-0.13, 0.3], [-0.34, 0.07]];
+    const m = pT(PM.a, x, 0, z, rot ? 0 : Math.PI / 2);
+    g.extrude(m, prof, 3.16, CONC, 0, 16);
+    for (const sx of [-1, 1]) g.rbox(pChild(pT(M4.create(), x, 0, z, rot ? 0 : Math.PI / 2), sx * 0.113, 0.74, 0, 0, sx * 0.03), 0.012, 0.1, 2.9, 0.004, NEON.amber, 1.8, 0, 1);
+  }
   const sx = rot ? 0.7 : 3.2, sz = rot ? 3.2 : 0.7;
   WORLD.boxes.push({ x0: x - sx / 2, x1: x + sx / 2, y0: 0, y1: 1.0, z0: z - sz / 2, z1: z + sz / 2 });
 }
@@ -3328,6 +3385,7 @@ function propDumpster(g, R, x, z, ry, solid) {
   for (let i = 0; i < 4; i++) g.blob(pT(PM.a, x + (R() - 0.5) * 2.8, 0.26, z + (R() - 0.5) * 2.8, R() * 6), 0.34 + R() * 0.12, 0.28, 0.32, 0.18, R() * 99, [0.025, 0.025, 0.03], 0, 15, 10, 6);
 }
 function propCrate(g, x, y, z, s, ry) {
+  if (placeTransit('freight', x, z, ry, y - s / 2, s)) return;
   const P = pT(M4.create(), x, y, z, ry), wood = [0.24, 0.16, 0.08], edge = [0.17, 0.11, 0.06], t = 0.07, h = s / 2 - t / 2;
   g.rbox(P, s - 0.04, s - 0.04, s - 0.04, 0.02, wood, 0, 13, 1);
   for (const a of [-h, h]) for (const b of [-h, h]) {
@@ -4568,11 +4626,15 @@ function dressStreet(g,{fx,fz,face,span,industrial,tenement,height}) {
   p([[u,top,.392],[u,top-.269,.392],[u,top-.48,.176],[u,.392,.176],[u,.21,.391]],.063,R()>.58?oxide:zinc);
   for(let y=.52;y<top-.5;y+=1.828)box(u,y,.137,.185,.061,.298,iron);
   const c=u-side*.458;
-  box(c,1.323,.151,.58,.823,.281,cab,8);
-  box(c,1.323,.305,.534,.77,.043,cab);
-  for(let j=0;j<5;j++)box(c,1.028+j*.042,.335,.368,.019,.035,ink);
-  box(c,1.553,.34,.239,.086,.02,[.74,.41,.048],11);
-  box(c,1.556,.355,.134,.018,.012,ink);
+  const yaw={'+z':0,'-z':Math.PI,'+x':Math.PI/2,'-x':-Math.PI/2}[face];
+  const [gx,gy,gz]=world(c,.91,.15);
+  if(!placeTransit(industrial || tenement ? 'grid-rust' : 'grid',gx,gz,yaw,gy)){
+    box(c,1.323,.151,.58,.823,.281,cab,8);
+    box(c,1.323,.305,.534,.77,.043,cab);
+    for(let j=0;j<5;j++)box(c,1.028+j*.042,.335,.368,.019,.035,ink);
+    box(c,1.553,.34,.239,.086,.02,[.74,.41,.048],11);
+    box(c,1.556,.355,.134,.018,.012,ink);
+  }
   p([[c,.943,.193],[c,.682,.193],[u,.406,.184]],.022,iron);
   // Ribbed service well. The glass sits 21 cm behind the outer frame.
   const v=-u+side*.68,h=top+1.28;
@@ -4585,8 +4647,11 @@ function dressStreet(g,{fx,fz,face,span,industrial,tenement,height}) {
   for(let i=0;i<4;i++)box(v,h+.39-.078*i,.27,2.27,.024,.148,iron);
   // A kerb drain, grit and bent paper at the curb. Keep walkable doors clear.
   const y=Math.abs(fx)<45&&Math.abs(fz)<45?.166:.029;
-  box(u,y,.675,.89,.023,.42,ink);
-  for(let i=-5;i<=5;i++)box(u+i*.078,y+.014,.675,.044,.022,.379,zinc);
+  const [dx,dy,dz]=world(u,y-.018,.675);
+  if(!placeTransit('drain',dx,dz,yaw,dy)){
+    box(u,y,.675,.89,.023,.42,ink);
+    for(let i=-5;i<=5;i++)box(u+i*.078,y+.014,.675,.044,.022,.379,zinc);
+  }
   for(let i=0;i<17;i++){
     const a=u-side*(R()*1.83-.29),d=.31+R()*.93,w=.023+R()**3*.158;
     const front=(face==='+x'||face==='-z');
@@ -9786,7 +9851,15 @@ function buildCity() {
           g.blob(M4.trs(M, q[0], sz * 0.55, q[2], 0, spin, 0, 1, 1, 1), sz, sz * 0.62, sz * 0.8, 0.22, seed, tone, 0, 15, 9, 6);
         }
       }
-      if (RC() < 0.25) { const q = P(rc(-span / 2 + 1, span / 2 - 1), 0, 1.6); B(q[0], 0.4, q[2], 0.26, 0.8, 0.26, [0.55, 0.08, 0.05], 0, 11); B(q[0], 0.82, q[2], 0.2, 0.1, 0.2, [0.55, 0.08, 0.05], 0, 11); WORLD.circles.push({ x: q[0], z: q[2], r: 0.2, h: 0.85 }); }   // hydrant
+      if (RC() < 0.25) {
+        const [x,,z] = P(rc(-span / 2 + 1, span / 2 - 1), 0, 1.6);
+        // The older hydrants line the market beyond the inner ring.
+        if (!placeTransit(x > RING ? 'hydrant-oxide' : 'hydrant', x, z, ry)) {
+          B(x, 0.4, z, 0.26, 0.8, 0.26, [0.55, 0.08, 0.05], 0, 11);
+          B(x, 0.82, z, 0.2, 0.1, 0.2, [0.55, 0.08, 0.05], 0, 11);
+        }
+        WORLD.circles.push({ x, z, r: 0.2, h: 0.85 });
+      }
       if (RC() < 0.3) { const q = P(rc(-span / 2 + 1, span / 2 - 1), 0, 1.3); B(q[0], 0.55, q[2], tx ? 0.5 : 0.45, 1.1, tz ? 0.5 : 0.45, [0.12, 0.25, 0.5], 0, 8); B(q[0], 0.8, q[2] , tx ? 0.35 : 0.46, 0.2, tz ? 0.35 : 0.46, [0.7, 0.8, 0.85], 0.2, 10); WORLD.circles.push({ x: q[0], z: q[2], r: 0.3, h: 1.1 }); }   // newspaper box
       g = pg;
     }
@@ -10035,14 +10108,18 @@ function evacuation(g,B,board){
   };
   function kit(x,z,medical){
     const c=medical?red:rand()>.5?gold:[.071,.12,.119];
-    g.rbox(M4.trs(m,x,.152,z,0,0,0,1,1,1),.59,.242,.367,.047,c,0,4,2);
-    for(const side of [-1,1]){
-      box(x+side*.21,.158,z,.041,.256,.383,metal);
-      box(x+side*.061,.16,z+.206,.018,.024,.066,chalk);
+    if(!placeTransit(medical?'trauma':'kit',x,z,0,.02)){
+      g.rbox(M4.trs(m,x,.152,z,0,0,0,1,1,1),.59,.242,.367,.047,c,0,4,2);
+      for(const side of [-1,1]){
+        box(x+side*.21,.158,z,.041,.256,.383,metal);
+        box(x+side*.061,.16,z+.206,.018,.024,.066,chalk);
+      }
+      box(x,.16,z+.24,.146,.025,.021,metal);
+      if(medical){
+        box(x,.283,z,.069,.012,.21,chalk);box(x,.284,z,.22,.012,.063,chalk);
+      }
     }
-    box(x,.16,z+.24,.146,.025,.021,metal);
     if(medical){
-      box(x,.283,z,.069,.012,.21,chalk);box(x,.284,z,.22,.012,.063,chalk);
       for(let i=0;i<7;i++){
         const px=x+.48+rand()*.68,pz=z-.31+rand()*.68;
         g.cyl(M4.trs(m,px,.061,pz,0,rand()*3,1.57,.052,.134,.052),chalk,0,4,7);
@@ -10062,14 +10139,17 @@ function evacuation(g,B,board){
     if(isCheckpoint(s))continue;
     if(s.kind==='van'&&i%2){
       s.paint=[.49,.52,.48];
-      const local=(u,y,v,w,h,d,c)=>{const [a,b]=at(u,v);box(a,y,b,w,h,d,c,ry)};
-      for(const side of [-1,1]){
-        local(1.126*side,1.1,.76,.043,.17,3.51,red);
-        local(1.118*side,1.83,.85,.039,.58,.172,red);
-        local(1.12*side,1.83,.85,.039,.172,.58,red);
+      const mounted=transitVehicle(s)==='rescue' && STREET_ASSETS.has('transit-rescue');
+      if(!mounted){
+        const local=(u,y,v,w,h,d,c)=>{const [a,b]=at(u,v);box(a,y,b,w,h,d,c,ry)};
+        for(const side of [-1,1]){
+          local(1.126*side,1.1,.76,.043,.17,3.51,red);
+          local(1.118*side,1.83,.85,.039,.58,.172,red);
+          local(1.12*side,1.83,.85,.039,.172,.58,red);
+        }
+        local(0,2.777,-.56,1.47,.122,.28,metal);
       }
-      local(0,2.777,-.56,1.47,.122,.28,metal);
-      const [a,b]=at(0,-.56);rescueBars.push({x:a,z:b,ry});
+      const [a,b]=at(0,-.56);rescueBars.push({x:a,z:b,ry,mounted});
       kit(...at(1.49,1.2),true);
     }else if(i%3===0)kit(...at(-1.28,.21),false);
     // Loose wiper, a half-detached sill and rust flakes at the wheel arch.
@@ -10103,7 +10183,7 @@ function warningBars(t){
     for(const side of [-1,1]){
       const k=(side<0?p<.146:p>.27&&p<.4)&&Math.sin(t*.88+a.z)>-.65?1:.027;
       const c=side<0?[1,.021,.009]:[.018,.19,1],x=a.x+side*.45*Math.cos(a.ry),z=a.z-side*.45*Math.sin(a.ry);
-      drawItem(MESH.box,M4.trs(poolM(),x,2.887,z,0,a.ry,0,.618,.133,.238),c,c.map(v=>v*k*2.78));
+      if(!a.mounted)drawItem(MESH.box,M4.trs(poolM(),x,2.887,z,0,a.ry,0,.618,.133,.238),c,c.map(v=>v*k*2.78));
       if(k===1)dynL([x,2.95,z],5,c[0]*1.8,c[1]*1.8,c[2]*1.8);
     }
   }
@@ -10441,6 +10521,7 @@ function dressStreets(g, B) {
       for (const dx of [-0.52, 0.16]) {
         const px = x + dx,
           color = dx < 0 ? brass : iron;
+        if (placeTransit('case', px, z, 0.12, 0.04)) continue;
         g.rbox(M4.trs(m, px, 0.245, z, 0, 0.12, 0, 1, 1, 1), 0.57, 0.38, 0.42, 0.045, color, 0, 4, 2);
         for (const u of [-0.17, 0.17]) B(px + u, 0.25, z, 0.042, 0.398, 0.461, tar, 0, 4, 0.12);
         B(px, 0.26, z + 0.246, 0.14, 0.07, 0.03, ivory, 0.1);
@@ -22691,7 +22772,9 @@ async function loadMeshyCars() {
   // Only two checkpoint wrecks become cruisers. Keep the original carSpots
   // for collision, navigation, ambient occlusion and the rest of the fleet.
   const originals = spots.filter(s => {
-    return !(isCheckpoint(s) && placeStreetAsset('police', s.x, s.z, s.ry));
+    if (isCheckpoint(s)) return !placeStreetAsset('police', s.x, s.z, s.ry);
+    const kind = transitVehicle(s);
+    return !kind || !placeTransit(kind, s.x, s.z, s.ry + Math.PI);
   });
   const kinds = ['sedan', 'van'].filter(kind => originals.some(s => s.kind === kind));
   const built = await Promise.all(kinds.map(async (kind) => {
