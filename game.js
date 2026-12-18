@@ -3292,7 +3292,8 @@ function propBench(g, R, x, z, face, len = 1.9) {
   const ry = { '+z': 0, '-z': Math.PI, '+x': Math.PI / 2, '-x': -Math.PI / 2 }[face];
   const P = pT(M4.create(), x, 0, z, ry), wood = [0.27 + R() * 0.05, 0.15, 0.08], frame = [0.07, 0.07, 0.08], h = len / 2;
   const seat = x === -3.4 && z === 12.5 ? 'bench-broken' : 'bench';
-  if (len !== 1.9 || !placeTransit(seat, x, z, ry)) {
+  // The garden benches are part of the baked lightmap's triangle layout.
+  if (len !== 1.9 || districtAt(x, z)?.id === 'garden' || !placeTransit(seat, x, z, ry)) {
     for (const sx of [-h + 0.14, h - 0.14]) {
       const path = [[sx, 0.02, 0.24], [sx, 0.42, 0.22], [sx, 0.44, 0.1], [sx, 0.45, -0.18], [sx, 0.55, -0.26], [sx, 0.92, -0.33]].map(p => pPt(P, ...p));
       g.tube(path, [0.028, 0.028, 0.028, 0.028, 0.028, 0.025], frame, 0, 4, 6, true);

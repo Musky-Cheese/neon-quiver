@@ -12,6 +12,7 @@ module.exports = async (p, save) => {
     });
     const index = (list,x,z) => list.findIndex(([a,b]) => Math.hypot(x-a,z-b) < .001);
     const added = slots(transit), rescue = index(added,-21,12);
+    const inGarden = added.filter(([x,z]) => N.districtAt(x,z)?.id === 'garden');
     const cars = N.WORLD.carSpots.map(({x,z}) => {
       const counts = [added,slots(original),slots(police)].map(list =>
         list.filter(([a,b]) => Math.hypot(x-a,z-b)<.001).length);
@@ -25,13 +26,14 @@ module.exports = async (p, save) => {
     }
     const kinds = new Set();
     for(let i=0;i<transit.instanceCount;i++) kinds.add(Math.floor(transit.getGeometryIdAt(i)/3));
-    return {cars,stream,instances:transit.instanceCount,models:kinds.size,
+    return {cars,stream,inGarden,instances:transit.instanceCount,models:kinds.size,
       atlas:!!(transit.material.vertexColors && transit.material.map && transit.material.normalMap &&
         transit.material.roughnessMap && transit.material.emissiveMap)};
   });
   save('transit', state);
   assert.ok(state.atlas);
   assert.equal(state.models, 18);
+  assert.deepEqual(state.inGarden, [], 'Preserve the original garden lightmap geometry');
   for(const {x,z,counts} of state.cars) {
     const checkpoint = (x===15 && z===-17) || (x===-2.8 && z===-58);
     const upgraded = [[-21,12],[57,2.6],[24,22],[-55,-3]].some(([a,b]) => x===a && z===b);
