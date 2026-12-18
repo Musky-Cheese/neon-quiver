@@ -257,14 +257,14 @@ function buildDistricts(C) {
   const arc = []; for (let i = 0; i <= 8; i++) { const a = -Math.PI / 2 + i / 8 * Math.PI / 2; arc.push([190 + Math.cos(a) * 8, -92 + Math.sin(a) * 8]); }
   track([[32, -100], [190, -100]]); track(arc); track([[198, -92], [198, -52]]);
   // buffer stop where the line ends at the docks
-  B(198, 0.6, -51, 3.2, 1.2, 0.6, [0.3, 0.22, 0.04], 0, 8); B(198, 1.3, -50.7, 3, 0.2, 0.1, NEON.red, 2); solid(196.4, 199.6, 0, 1.2, -51.3, -50.7);
+  solid(196.4, 199.6, 0, 1.2, -51.3, -50.7);
   CENTRAL.freight(C.getG(), container);
   crates(104, -95.5); crates(146, -105.5); barrier(88, -95, 0); barrier(178, -104, 1); barrier(195, -70, 0);
   burnBarrel(110, -95); burnBarrel(185, -95); dumpster(60, -106.2, 0);
   for (const [x, z] of [[110, -95], [185, -95], [140, -106]]) WORLD.steam.push([x, 0.1, z]);
   // signal masts along the line: red aspect, the line is closed
-  for (const x of [50, 96, 142, 182]) { B(x, 3, -107, 0.25, 6, 0.25, [0.1, 0.1, 0.11], 0, 4); B(x, 5.8, -106.8, 0.6, 1.2, 0.35, [0.05, 0.05, 0.05]); B(x, 6.1, -106.6, 0.22, 0.22, 0.05, NEON.red, 4); WORLD.circles.push({ x, z: -107, r: 0.2, h: 6 }); }
-  B(203, 3, -80, 0.25, 6, 0.25, [0.1, 0.1, 0.11], 0, 4); B(202.8, 6.1, -80, 0.05, 0.22, 0.22, NEON.red, 4);
+  for (const x of [50, 96, 142, 182]) { B(x, 3, -107, 0.25, 6, 0.25, [0.1, 0.1, 0.11], 0, 4); WORLD.circles.push({ x, z: -107, r: 0.2, h: 6 }); }
+  B(203, 3, -80, 0.25, 6, 0.25, [0.1, 0.1, 0.11], 0, 4);
   flood(84, -106); flood(134, -94); flood(192, -106); flood(204, -66);
   // gantry sign over the yard end of the cut
   for (const gz of [-107.4, -92.6]) { B(33, 4.5, gz, 0.5, 9, 0.5, [0.3, 0.2, 0.03], 0, 4); WORLD.circles.push({ x: 33, z: gz, r: 0.35, h: 9 }); }
