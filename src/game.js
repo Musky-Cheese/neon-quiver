@@ -523,10 +523,14 @@ function drawProjectiles() {
   for (const a of PROJ) {
     const A = ARROWS[a.type], d = a.dir; const L = 0.78;
     const bx = a.x - d[0] * L, by = a.y - d[1] * L, bz = a.z - d[2] * L;
-    drawItem(MESH.box, M4.align(poolM(), bx, by, bz, a.x, a.y, a.z, 0.02, 0.02), [0.08, 0.08, 0.09]);
-    const fl = a.stuck ? Math.max(0.3, 1 - a.stuckT / 14) : 1;
-    drawItem(MESH.box, M4.align(poolM(), bx, by, bz, bx + d[0] * 0.14, by + d[1] * 0.14, bz + d[2] * 0.14, 0.05, 0.05), A.color, [A.glow[0] * 0.6 * fl, A.glow[1] * 0.6 * fl, A.glow[2] * 0.6 * fl]);
-    if (!a.stuck) drawItem(MESH.cone, M4.align(poolM(), a.x - d[0] * 0.07, a.y - d[1] * 0.07, a.z - d[2] * 0.07, a.x, a.y, a.z, 0.05, 0.05), A.color, A.glow);
+    const fl=a.stuck?Math.max(.25,1-a.stuckT/14):1;
+    drawItem(MESH.nqShaft,M4.align(poolM(),bx,by,bz,a.x,a.y,a.z,1,1),UNPAINTED);
+    // Only the nock and the live tip emit. Attached and flying projectiles
+    // share the same shaft, fletchings and exactly the same collision tip.
+    drawItem(MESH.cyl,M4.align(poolM(),bx,by,bz,bx+d[0]*.056,by+d[1]*.056,bz+d[2]*.056,.017,.017),
+      A.color,A.glow.map(v=>v*.61*fl));
+    if(!a.stuck&&a.type)drawItem(MESH.cyl,M4.align(poolM(),a.x-d[0]*.076,a.y-d[1]*.076,a.z-d[2]*.076,
+      a.x-d[0]*.052,a.y-d[1]*.052,a.z-d[2]*.052,.024,.024),A.color,A.glow);
   }
 }
 

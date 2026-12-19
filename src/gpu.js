@@ -1007,15 +1007,55 @@ function nqSurface(material, builder) {
       rough.assign(mix(rough,.23,polish));
       base.addAssign(vec3(.075,.068,.055).mul(polish));
     });
-    // Fade the two thread directions as either falls below the pixel grid.
-    // This keeps thin plates from sparkling during camera motion.
-    const grain = vec2(p.y.add(p.x),p.y.sub(p.z)).mul(155);
-    const span = fwidth(grain).toVar();
-    const coverage = smoothstep(1.12,3.12,max(span.x,span.y)).oneMinus();
-    const weave = sin(grain.x).mul(sin(grain.y)).mul(coverage);
-    base.mulAssign(weave.mul(0.13).add(1));
-    rough.assign(clampT(rough.add(weave.mul(0.09)).add(0.08), 0.28, 0.89));
-    bumpH.addAssign(weave.mul(0.00012));
+    // The sleeve has a joint-normalised frame. Bring its coordinates back
+    // into metres to shade the straps at the same scale as the safety leads.
+    const cuff=stepT(49.5,mat),finish=mat.sub(cuff.mul(10)).toVar();
+    const L=p.mul(mix(vec3(1),vec3(.085,.55,.08),cuff));
+    const patch=vec2(L.x.add(L.z.mul(.57)),L.y.sub(L.z.mul(.49))).toVar();
+    const footprint=max(fwidth(patch).x,fwidth(patch).y).toVar();
+    const resolved=smoothstep(.00063,.0023,footprint).oneMinus().toVar();
+    const weave=sin(patch.x.add(patch.y).mul(2180)).mul(cos(patch.x.sub(patch.y).mul(2140))).mul(resolved).toVar();
+    If(mat.greaterThan(39.5),()=>{
+      const alloy=finish.greaterThan(40.5).and(finish.lessThan(41.5));
+      const fibre=finish.greaterThan(41.5).and(finish.lessThan(42.5));
+      const soft=finish.greaterThan(42.5).and(finish.lessThan(43.5));
+      const fabric=finish.greaterThan(44.5);
+      const oxid=vn(patch.mul(vec2(147,110))).sub(.5).toVar();
+      const smooth=vn(patch.mul(vec2(12,22))).toVar();
+      const tooth=vn(patch.mul(vec2(88,1140))).sub(.5).mul(resolved).toVar();
+      emis.assign(iemit.mul(mx).mul(dynK));
+      envK.mulAssign(1.29);
+      rough.assign(select(alloy,float(.26),select(soft.or(fabric),float(.805),float(.426))));
+      metal.assign(select(alloy,float(.77),select(soft.or(fabric),float(0),float(.19))));
+      rimK.assign(.31);
+      base.mulAssign(oxid.mul(.203).add(smooth.mul(.14)).add(.94));
+      rough.addAssign(oxid.mul(.14).add(tooth.mul(.17)));
+      bumpH.assign(tooth.mul(.00006).add(oxid.mul(.000091)));
+      If(fibre.or(fabric),()=>{
+        const twill=sin(patch.x.sub(patch.y.mul(.88)).mul(1530)).mul(resolved);
+        base.mulAssign(weave.mul(.31).add(twill.mul(.127)).add(1));
+        bumpH.addAssign(weave.mul(.000125));
+        rough.addAssign(twill.mul(.103));
+      });
+      If(finish.lessThan(41.5),()=>{
+        const nick=smoothstep(.79,.95,vn(vec2(patch.x.add(patch.y.mul(.62)).mul(880),patch.y.mul(60))));
+        const mark=nick.mul(resolved).mul(smoothstep(.29,.65,smooth));
+        base.addAssign(vec3(.16,.146,.13).mul(mark));
+        rough.subAssign(mark.mul(.14));
+        const uv=patch.mul(146),cell=floor(uv),at=fract(uv).sub(.5).sub(h21(cell).sub(.5).mul(.49));
+        const bead=smoothstep(.278,.085,length(at)).mul(smoothstep(.685,.775,h21(cell.add(5.1))))
+          .mul(NQN.uRain).mul(resolved);
+        rough.assign(mix(rough,.138,bead));
+        bumpH.addAssign(bead.mul(.00043));
+      });
+    }).ElseIf(M(5.5,7.5),()=>{
+      const thread=sin(p.y.add(p.x).mul(217)).mul(cos(p.y.sub(p.z).mul(206)));
+      const amount=thread.mul(smoothstep(.006,.018,footprint).oneMinus());
+      base.mulAssign(amount.mul(.071).add(vn(p.xy.mul(57)).mul(.207)).add(.885));
+      bumpH.addAssign(amount.mul(.000062));
+      rough.addAssign(amount.mul(.059).add(.105));
+    });
+    rough.assign(clampT(rough,.139,.924));
   }
   // Material detail shared by all Looks. Only merged geometry needs these rules.
   if (facadeOn) {

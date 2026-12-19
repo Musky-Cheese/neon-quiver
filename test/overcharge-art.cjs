@@ -11,7 +11,7 @@ function block(k,a,b){
 if(process.argv.includes('--compare')){
   const old=require('node:child_process').execFileSync('git',['show','0f2cc8c:src/bow.js'],{encoding:'utf8'});
   const anchors=bow=>new Function(block('engine',"'use strict';",'/* ---------------- renderer')+'\n'+bow+'\n'+`
-    const MESH={},MODEL={},drawItem=()=>{},poolM=()=>M4.create(),VM_ITEMS={},upLv=()=>3,PLAYER={vmIn:1,fov:70};
+    const MESH={},MODEL={},SETTINGS={camera:'classic'},drawItem=()=>{},poolM=()=>M4.create(),VM_ITEMS={},upLv=()=>3,PLAYER={vmIn:1,fov:70};
     const cam=M4.trs(M4.create(),-4,2,13,.01,2,.32,1,1,1),output=[];
     for(const type of [0,2,3,4,6,7,8]) for(const state of ['ready','drawing','release','reload','letdown']){
       for(const t of [0,.12,.44,.58,.9,1]){
@@ -63,7 +63,8 @@ const code=[
   block('world','function updateSupplies','\n}')+'}',
   block('world','function drawSupplies','\n}')+'}',
   block('objectives','function drawObjectives','function drawFieldObjectiveHUD'),
-  `const MESH={box:'box',metal:'metal',cyl:'cyl',ring:'ring',cone:'cone',sphere:'sphere'};
+  `const MESH={box:'box',metal:'metal',cyl:'cyl',ring:'ring',cone:'cone',sphere:'sphere',
+     nqNocked:'nocked',nqKnuckles:'knuckles',nqFingers:'fingers',nqRiser:'riser',nqCuff:'cuff',nqCam:'cam',nqLeaf0:'leaf0',nqLeaf1:'leaf1',nqLeaf2:'leaf2',nqLeaf3:'leaf3'};
    const MODEL={g_left:'left',g_right:'right',g_forearm:'sleeve'}, NEON={amber:[1,.55,.11],cyan:[.1,.8,.93]};
    const WORLD={lights:[],boxes:[],supplies:[]}, OBJ={}, SETTINGS={quality:2}, counts={};
    const PLAYER={x:0,z:30,y:0,maxHp:100,hp:97,ammo:Array(9).fill(0),quiverMax:20,vmIn:1,fov:70};
@@ -115,6 +116,8 @@ const code=[
    }
    for(const [mesh,cap] of Object.entries({box:96,metal:80,cyl:64,cone:12,ring:12,sphere:8}))
      assert.ok(counts[mesh]<=cap,'unwarmed '+mesh);
+   for(const [mesh,n] of Object.entries({nocked:1,fingers:1,knuckles:1,riser:1,cam:2,cuff:2,leaf0:2,leaf1:2,leaf2:2,leaf3:2}))
+     assert.equal(counts[mesh],n,'missing hardware '+mesh);
    GEO_EMIT=[];
    const g=new Geo();
    const cache={kind:'cache',x:-33,z:34},terminal={kind:'terminal',x:9.5,z:4.5,ry:-.6};

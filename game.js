@@ -1647,15 +1647,55 @@ function nqSurface(material, builder) {
       rough.assign(mix(rough,.23,polish));
       base.addAssign(vec3(.075,.068,.055).mul(polish));
     });
-    // Fade the two thread directions as either falls below the pixel grid.
-    // This keeps thin plates from sparkling during camera motion.
-    const grain = vec2(p.y.add(p.x),p.y.sub(p.z)).mul(155);
-    const span = fwidth(grain).toVar();
-    const coverage = smoothstep(1.12,3.12,max(span.x,span.y)).oneMinus();
-    const weave = sin(grain.x).mul(sin(grain.y)).mul(coverage);
-    base.mulAssign(weave.mul(0.13).add(1));
-    rough.assign(clampT(rough.add(weave.mul(0.09)).add(0.08), 0.28, 0.89));
-    bumpH.addAssign(weave.mul(0.00012));
+    // The sleeve has a joint-normalised frame. Bring its coordinates back
+    // into metres to shade the straps at the same scale as the safety leads.
+    const cuff=stepT(49.5,mat),finish=mat.sub(cuff.mul(10)).toVar();
+    const L=p.mul(mix(vec3(1),vec3(.085,.55,.08),cuff));
+    const patch=vec2(L.x.add(L.z.mul(.57)),L.y.sub(L.z.mul(.49))).toVar();
+    const footprint=max(fwidth(patch).x,fwidth(patch).y).toVar();
+    const resolved=smoothstep(.00063,.0023,footprint).oneMinus().toVar();
+    const weave=sin(patch.x.add(patch.y).mul(2180)).mul(cos(patch.x.sub(patch.y).mul(2140))).mul(resolved).toVar();
+    If(mat.greaterThan(39.5),()=>{
+      const alloy=finish.greaterThan(40.5).and(finish.lessThan(41.5));
+      const fibre=finish.greaterThan(41.5).and(finish.lessThan(42.5));
+      const soft=finish.greaterThan(42.5).and(finish.lessThan(43.5));
+      const fabric=finish.greaterThan(44.5);
+      const oxid=vn(patch.mul(vec2(147,110))).sub(.5).toVar();
+      const smooth=vn(patch.mul(vec2(12,22))).toVar();
+      const tooth=vn(patch.mul(vec2(88,1140))).sub(.5).mul(resolved).toVar();
+      emis.assign(iemit.mul(mx).mul(dynK));
+      envK.mulAssign(1.29);
+      rough.assign(select(alloy,float(.26),select(soft.or(fabric),float(.805),float(.426))));
+      metal.assign(select(alloy,float(.77),select(soft.or(fabric),float(0),float(.19))));
+      rimK.assign(.31);
+      base.mulAssign(oxid.mul(.203).add(smooth.mul(.14)).add(.94));
+      rough.addAssign(oxid.mul(.14).add(tooth.mul(.17)));
+      bumpH.assign(tooth.mul(.00006).add(oxid.mul(.000091)));
+      If(fibre.or(fabric),()=>{
+        const twill=sin(patch.x.sub(patch.y.mul(.88)).mul(1530)).mul(resolved);
+        base.mulAssign(weave.mul(.31).add(twill.mul(.127)).add(1));
+        bumpH.addAssign(weave.mul(.000125));
+        rough.addAssign(twill.mul(.103));
+      });
+      If(finish.lessThan(41.5),()=>{
+        const nick=smoothstep(.79,.95,vn(vec2(patch.x.add(patch.y.mul(.62)).mul(880),patch.y.mul(60))));
+        const mark=nick.mul(resolved).mul(smoothstep(.29,.65,smooth));
+        base.addAssign(vec3(.16,.146,.13).mul(mark));
+        rough.subAssign(mark.mul(.14));
+        const uv=patch.mul(146),cell=floor(uv),at=fract(uv).sub(.5).sub(h21(cell).sub(.5).mul(.49));
+        const bead=smoothstep(.278,.085,length(at)).mul(smoothstep(.685,.775,h21(cell.add(5.1))))
+          .mul(NQN.uRain).mul(resolved);
+        rough.assign(mix(rough,.138,bead));
+        bumpH.addAssign(bead.mul(.00043));
+      });
+    }).ElseIf(M(5.5,7.5),()=>{
+      const thread=sin(p.y.add(p.x).mul(217)).mul(cos(p.y.sub(p.z).mul(206)));
+      const amount=thread.mul(smoothstep(.006,.018,footprint).oneMinus());
+      base.mulAssign(amount.mul(.071).add(vn(p.xy.mul(57)).mul(.207)).add(.885));
+      bumpH.addAssign(amount.mul(.000062));
+      rough.addAssign(amount.mul(.059).add(.105));
+    });
+    rough.assign(clampT(rough,.139,.924));
   }
   // Material detail shared by all Looks. Only merged geometry needs these rules.
   if (facadeOn) {
@@ -17113,10 +17153,9 @@ const BOW = {
   swayT: 0, lagX: 0, lagY: 0, walkPhase: 0, walkAmt: 0, sprintAmt: 0, kick: 0, tipWorld: [0, 0, 0], handWorld: [0, 0, 0],
 };
 const BRACE = 0.13, DRAWLEN = 0.42, ARROW_LEN = 0.78, VM_SCALE = 0.92;
-const LIMB_L = [0.1, 0.1, 0.095, 0.09, 0.085, 0.075];
-const LIMB_REST = [0.10, 0.16, 0.22, 0.30, 0.38, -0.6];
-const LIMB_BEND = [0.05, 0.11, 0.19, 0.27, 0.36, 0.22];
-const LIMB_W = [0.032, 0.03, 0.027, 0.024, 0.021, 0.018];
+const LIMB_L = [.100,.095,.090,.085];
+const LIMB_REST = [.109,.191,.266,.352];
+const LIMB_BEND = [.129,.214,.314,.428];
 
 function bowStartDraw() {
   if (BOW.state !== 'ready' || HOOK.state === 'reel' || HOOK.state === 'fly') return false;
@@ -17166,7 +17205,7 @@ function updateBow(dt, input) {
 // ---- viewmodel rendering -------------------------------------------------
 const _bc = M4.create(), _bm = M4.create(), _lm = M4.create();
 function vm(mesh, local, col, emit, skin) { const m = poolM(); M4.mul(m, _bm, local); drawItem(mesh, m, col, emit, 0, VM_ITEMS, skin); return m; }
-const GAUNT_DARK = [.038,.044,.058], GAUNT_PLATE = [.27,.327,.392];
+const GAUNT_DARK = [.041,.044,.04], GAUNT_PLATE = [.136,.149,.153], UNPAINTED=[1,1,1];
 function vmBox(x, y, z, sx, sy, sz, col, emit, rx = 0, ry = 0, rz = 0, mesh = MESH.box) { M4.trs(_lm, x, y, z, rx, ry, rz, sx, sy, sz); return vm(mesh, _lm, col, emit); }
 function vmSeg(a, b, w, t, col, emit, mesh = MESH.box, ref) { if (ref) M4.align(_lm, a[0], a[1], a[2], b[0], b[1], b[2], w, t, ref[0], ref[1], ref[2]); else M4.align(_lm, a[0], a[1], a[2], b[0], b[1], b[2], w, t, 1, 0, 0); return vm(mesh, _lm, col, emit); }
 
@@ -17252,21 +17291,8 @@ function drawArrowModel(nock, dir, type, up, alpha = 1, emitBoost = 1) {
   const A = ARROWS[type], level = type ? Math.max(1,upLv(KIT_IDS[type])) : 0;
   const at = t => [nock[0]+dir[0]*t,nock[1]+dir[1]*t,nock[2]+dir[2]*t];
   const tip = at(ARROW_LEN), front = at(ARROW_LEN-.10);
-  const cross = norm3([up[1]*dir[2]-up[2]*dir[1],up[2]*dir[0]-up[0]*dir[2],up[0]*dir[1]-up[1]*dir[0]]);
-  const glow = A.glow.map(v=>v*(.35+.07*Math.sin(BOW.swayT*5))*emitBoost);
-  vmSeg(nock, front, .010,.010, KIT.slate,null,MESH.cyl);
-  // Three swept sails and a copper end cap. Keep the centre of the sight clear.
-  for (let i=0; i<3; i++) {
-    const a = i/3*TAU+.52;
-    const radial = up.map((v,j)=>v*Math.cos(a)+cross[j]*Math.sin(a));
-    const vane = (t,r)=>at(t).map((v,j)=>v+radial[j]*r);
-    vmSeg(vane(.013,.012),vane(.084,.010),.0018,.014,i ? KIT.shell : A.color,
-          i ? null : glow,MESH.box,radial);
-    vmSeg(vane(.08,.010),vane(.116,.005),.0018,.009,KIT.coal,null,MESH.box,radial);
-  }
-  vmSeg(at(-.010),at(.011),.015,.015,KIT.brass,null,MESH.cyl);
-  vmSeg(at(.115),at(.154),.013,.013,KIT.shell,null,MESH.cyl);
-  vmSeg(at(.151),at(.161),.014,.014,A.color,glow,MESH.cyl);
+  const glow=A.glow.map(v=>v*(.35+.07*Math.sin(BOW.swayT*5))*emitBoost);
+  vmSeg(nock,front,1,1,UNPAINTED,glow,MESH.nqNocked,up);
   // Rank teeth read at the near end, even with the far end foreshortened.
   for (let i=0; i<level; i++) {
     const t=.172+.014*i;
@@ -17284,12 +17310,13 @@ function gearReceipt(colour) { KIT_PULSE.t = BOW.swayT; KIT_PULSE.colour = colou
 function drawSleeve(a,b,w,h,led) {
   const arm = M4.align(poolM(),...a,...b,w,h,0,0,1);
   const frame = vm(MODEL.g_forearm,arm,GAUNT_PLATE,led,GAUNT_DARK);
+  drawItem(MESH.nqCuff,frame,UNPAINTED,null,0,VM_ITEMS);
   const elapsed = BOW.swayT - KIT_PULSE.t;
   for (let i=0;i<4;i++) {
     const k = elapsed>=0 && elapsed<.62 ? Math.max(0,1-Math.abs(elapsed-.10*i-.09)*4) : 0;
     const energy = clamp(4*BOW.draw-i,0,1);
     const light = led.map((v,j)=>v*(.10+.52*energy)*(1-k)+KIT_PULSE.colour[j]*k*.68);
-    const panel = M4.trs(_lm,0,-.345+i*.036,.568,0,0,0,.273-i*.036,.016,.008);
+    const panel = M4.trs(_lm,0,(-189+19.7*i)/550,.641,0,0,0,.219-i*.02,.012,.008);
     drawItem(MESH.box,M4.mul(poolM(),frame,panel),KIT.slate,light,0,VM_ITEMS);
   }
 }
@@ -17300,6 +17327,7 @@ function drawHand(pos, carrying, led) {
   M4.trs(_lm,...pos,0,0,roll,S,S,S);
   const wrist = M4.pt(_lm,.05,-.03,.075,[]);
   vm(MODEL.g_right,_lm,GAUNT_PLATE,led,GAUNT_DARK);
+  vm(MESH.nqFingers,_lm,UNPAINTED,null);
   drawSleeve(wrist,[pos[0]+.24,pos[1]-.22,pos[2]+.50],.084,.078,led);
 }
 
@@ -17339,70 +17367,34 @@ function drawBowViewmodel(camM, time, player) {
   // ---- limbs
   const tips = [];
   const glowK = 0.35 + d * 0.6 + (B.state === 'release' ? Math.exp(-B.t * 20) * 1.5 : 0);
-  const limbGlow = A.glow.map(v=>v*glowK*.36);
-  const led = A.glow.map(v=>v*(.27+.16*d));
-  for (const s of [1, -1]) {
-    let p = [0, s * 0.11, 0.008]; let camP = null;
-    for (let i = 0; i < 6; i++) {
-      const th = LIMB_REST[i] + LIMB_BEND[i] * bend;
-      const q = [0, p[1] + s * LIMB_L[i] * Math.cos(th), p[2] + LIMB_L[i] * Math.sin(th)];
-      // split limbs: two carbon blades with glowing belly strips
-      const lw = LIMB_W[i], off = lw * 0.55;
-      for (const sx of [-1, 1]) {
-        const pa = [p[0] + sx * off, p[1], p[2]], qa = [q[0] + sx * off, q[1], q[2]];
-        vmSeg(pa,qa,lw*.59,.022,KIT.coal,null,MESH.metal,[0,0,1]);
-        if (i < 5) {
-          const inset = t=>[pa[0],lerp(pa[1],qa[1],t)-s*Math.sin(th)*.0115,lerp(pa[2],qa[2],t)+Math.cos(th)*.0115];
-          vmSeg(inset(.095),inset(.91),lw*.117,.002,A.color,limbGlow,MESH.box,[0,0,1]);
-          vmSeg(inset(-.04),inset(.05),lw*.62,.003,i===0?KIT.brass:KIT.shell,null,MESH.metal,[0,0,1]);
-        }
-      }
-      if (i === 4) camP = q;
-      p = q;
+  const limbGlow = A.glow.map(v=>v*glowK*.34);
+  const led = A.glow.map(v=>v*(.22+.19*d));
+  vmBox(0,0,0,1,1,1,UNPAINTED,led,0,0,0,MESH.nqRiser);
+  for(const s of [1,-1]){
+    let p=[0,s*.211,.011];
+    for(let i=0;i<LIMB_L.length;i++){
+      const th=LIMB_REST[i]+LIMB_BEND[i]*bend;
+      const q=[0,p[1]+s*LIMB_L[i]*Math.cos(th),p[2]+LIMB_L[i]*Math.sin(th)];
+      const frame=M4.align(_lm,...p,...q,1,1);
+      // align normally stretches the unit Y axis. These meshes have
+      // physical lengths so only their centre and rotation change.
+      for(let j=4;j<7;j++)frame[j]/=LIMB_L[i];
+      vm(MESH['nqLeaf'+i],frame,UNPAINTED,limbGlow);
+      p=q;
     }
-    // Openwork wheels. The spokes follow the existing limb bend.
-    for (const side of [-1,1]) {
-      vmBox(side*.006,camP[1],camP[2],.04,.080,.04,KIT.shell,null,0,0,Math.PI/2,MESH.ring);
-      vmBox(side*.010,camP[1],camP[2],.039,.022,.039,A.color,limbGlow,0,0,Math.PI/2,MESH.ring);
+    const spin=s*(bend*2.87+.31);
+    vmBox(...p,1,1,1,UNPAINTED,null,spin,0,Math.PI/2,MESH.nqCam);
+    const tangent=Math.atan2(nockZ-p[2],Math.abs(p[1]-.02));
+    tips.push([0,p[1]+s*.037*Math.sin(tangent),p[2]+.037*Math.cos(tangent)]);
+    for(const u of [-1,1]){
+      const eye=[-.035+u*.005,-.08,.091];
+      const end=[.01*u*s,p[1]+s*.006,p[2]-.029+u*.004];
+      vmSeg(end,eye,.0022,.0022,u<0?KIT.coal:KIT.slate,null,MESH.cyl);
     }
-    for (let j=0;j<5;j++) {
-      const a=TAU*j/5-s*bend*2;
-      vmSeg(camP,[0,camP[1]+.04*Math.sin(a),camP[2]+.04*Math.cos(a)],.006,.016,
-            j===0?KIT.brass:KIT.slate,null,MESH.metal);
-    }
-    vmBox(...camP,.022,.031,.022,KIT.brass,null,0,0,Math.PI/2,MESH.cyl);
-    tips.push([camP[0], camP[1] + s * 0.005, camP[2] + 0.027]);
   }
-  // ---- riser
-  const rc = KIT.slate;
-  vmBox(0, 0.1, -0.012, 0.03, 0.12, 0.05, rc, null, -0.25, 0, 0, MESH.metal);   // upper riser (sweeps forward)
-  vmBox(0, -0.1, -0.012, 0.03, 0.12, 0.05, rc, null, 0.25, 0, 0, MESH.metal);   // lower riser
-  vmBox(0, 0.01, -0.03, 0.026, 0.1, 0.03, rc, null, 0, 0, 0, MESH.metal);        // spine
-  vmBox(0, 0.16, 0.004, 0.04, 0.03, 0.04, [0.08, 0.08, 0.1], null, 0, 0, 0, MESH.metal); // limb pockets
-  vmBox(0, -0.16, 0.004, 0.04, 0.03, 0.04, [0.08, 0.08, 0.1], null, 0, 0, 0, MESH.metal);
-  vmBox(0, -0.035, 0.012, 0.04, 0.1, 0.06, [0.05, 0.05, 0.06]);                   // grip
-  for (const s of [-1,1]) {
-    vmBox(.016,s*.105,-.012,.005,.085,.010,A.color,led,-s*.25);
-    vmBox(0,s*.158,.016,.060,.033,.027,KIT.shell,null,0,0,0,MESH.metal);
-    vmBox(0,s*.158,.030,.026,.016,.004,KIT.coal);
-    for (const side of [-1,1]) {
-      vmBox(.020*side,s*.158,.030,.010,.004,.010,KIT.brass,null,Math.PI/2,0,0,MESH.cyl);
-      vmBox(.020*side,s*.158,.032,.005,.001,.005,KIT.coal,null,Math.PI/2,0,0,MESH.cyl);
-    }
-    vmBox(0,s*.158,.033,.016,.004,.002,A.color,led);
-  }
-  vmBox(0.012, 0.018, -0.004, 0.012, 0.008, 0.04, [0.2, 0.2, 0.22]);            // arrow shelf
-  // sight
-  vmBox(-0.035, 0.07, -0.03, 0.05, 0.012, 0.012, rc, null, 0, 0, 0, MESH.metal);
-  vmBox(-.062,.07,-.03,.022,.11,.022,KIT.shell,null,Math.PI/2,0,0,MESH.ring);
-  vmBox(-.062,.07,-.025,.020,.023,.020,KIT.brass,null,Math.PI/2,0,0,MESH.ring);
-  vmBox(-.062,.059,-.03,.0018,.022,.0018,KIT.coal);
-  vmBox(-.062,.07,-.03,.0035,.0035,.0035,A.color,led,0,0,0,MESH.sphere);
-  // stabilizer
-  vmSeg([0, -0.07, -0.02], [0, -0.075, -0.3], 0.012, 0.012, [0.08, 0.08, 0.09], null, MESH.cyl, [1, 0, 0]);
-  vmSeg([0, -0.075, -0.3], [0, -0.076, -0.34], 0.028, 0.028, [0.12, 0.12, 0.14], A.glow.map(v => v * 0.35), MESH.cyl, [1, 0, 0]);
   // ---- left cyber gauntlet wrapped round the grip
   M4.trs(_lm,0,-.035,.012,0,0,0,1,1,1); vm(MODEL.g_left,_lm,GAUNT_PLATE,led,GAUNT_DARK);
+  vm(MESH.nqKnuckles,_lm,UNPAINTED,null);
   drawSleeve([-.006,-.101,.045],[-.16,-.34,.5],.086,.08,led);
 
   // ---- arrow + right hand
@@ -17429,15 +17421,17 @@ function drawBowViewmodel(camM, time, player) {
   }
   // string (two segments from cams to nock / hand)
   const sp = (B.state === 'ready' || B.state === 'drawing' || B.state === 'letdown') ? nock : [0.012, 0.02, nockZ];
-  const strCol = [0.6, 0.65, 0.7], strE = [A.glow[0] * 0.2 * (0.5 + d), A.glow[1] * 0.2 * (0.5 + d), A.glow[2] * 0.2 * (0.5 + d)];
-  for (const tip of tips) {
-    const flutter = B.state==='release' ? .010*Math.sin(B.t*168)*Math.exp(-B.t*24) : 0;
-    const mid = [(sp[0]+tip[0])*.5+flutter,(sp[1]+tip[1])*.5,(sp[2]+tip[2])*.5];
-    vmSeg(tip,mid,.00235,.00235,strCol,strE);
-    vmSeg(mid,sp,.00235,.00235,strCol,strE);
+  const strCol=[.134,.119,.089];
+  for(const tip of tips){
+    const flutter=B.state==='release'?.009*Math.sin(B.t*168)*Math.exp(-B.t*24):0;
+    const mid=[(sp[0]+tip[0])*.5+flutter,(sp[1]+tip[1])*.5,(sp[2]+tip[2])*.5];
+    const along=f=>sp.map((p,i)=>lerp(p,mid[i],f));
+    vmSeg(tip,mid,.00215,.00215,strCol,null,MESH.cyl);
+    vmSeg(mid,sp,.00215,.00215,strCol,null,MESH.cyl);
+    vmSeg(sp,along(.31),.00336,.00336,KIT.coal,null,MESH.cyl);
+    for(const f of [.034,.246,.298])vmSeg(along(f),along(f+.012),.004,.004,
+      f<.1?KIT.brass:KIT.ivory,f<.1?led:null,MESH.cyl);
   }
-  // cable guard
-  vmSeg([tips[0][0] + 0.004, tips[0][1], tips[0][2] - 0.02], [tips[1][0] + 0.004, tips[1][1], tips[1][2] - 0.02], 0.002, 0.002, [0.25, 0.25, 0.28], null);
   if (arrowNock) {
     const tip = drawArrowModel(arrowNock, arrowDir, B.type, arrowUp, 1, carrying ? 0.7 : 1 + d);
     vmToWorld(camM, tip, B.tipWorld);
@@ -17454,6 +17448,312 @@ function vmToWorld(camM, p, out) {
   const k = Math.tan(PLAYER.fov * Math.PI / 360) / Math.tan(VM_FOV * Math.PI / 360);
   M4.pt(camM, _vc[0] * k, _vc[1] * k, _vc[2], out);
 }
+
+// NQ 07 / field kit. Dimensions below are millimetres. Each rigid assembly
+// is built once. Only the limbs, spools, cables and player change pose.
+function buildBowHardware(){
+  const paint=40, alloy=41, fibre=42, rubber=43, ink=44, webbing=45, thread=46;
+  const oxide=[.066,.076,.08],black=[.014,.016,.018],ash=[.179,.198,.208],grey=[.094,.107,.121],
+    titanium=[.45,.46,.44],brass=[.407,.198,.061],warm=[.67,.284,.073],steel=[.228,.229,.224],
+    ivory=[.68,.669,.56],cloth=[.068,.067,.056],olive=[.106,.102,.073],carbon=[.041,.048,.056];
+  const half=Math.PI/2,mat=(x,y,z,a=0,b=0,c=0,w=1,h=1,d=1)=>M4.trs(M4.create(),x,y,z,a,b,c,w,h,d);
+  let g=new Geo();
+  function finish(name,x=1000,y=x,z=x) {
+    if(name==='nqCuff')for(let i=10;i<g.v.length;i+=11)g.v[i]+=10;
+    const geo=g.build();
+    geo.scale(1/x,1/y,1/z);
+    MESH[name]=geo;
+    g=new Geo();
+  }
+  function box(x,y,z,w,h,d,r,c,m=paint,a=0,b=0,l=0,e=0){
+    const start=g.v.length;
+    if(r)g.rbox(mat(x,y,z,a,b,l),w,h,d,r,c,e,m,1);
+    else g.box(mat(x,y,z,a,b,l,w,h,d),c,e,m);
+    // Exposed bevels wear to a lighter substrate. Object-space variation
+    // is independent of the camera, the clock and the gameplay random seed.
+    if(r&&m===paint)for(let i=start;i<g.v.length;i+=11){
+      const v=g.v, side=Math.max(Math.abs(v[i+3]),Math.abs(v[i+4]),Math.abs(v[i+5]));
+      const polish=Math.max(0,.987-side)*(.16+.25*Math.abs(Math.sin(v[i]*2+v[i+1]+v[i+2]*3)));
+      for(let k=6;k<9;k++)v[i+k]+=polish;
+    }
+  }
+  function rod(a,b,r,c,m=paint,n=8,e=0){
+    g.cyl(M4.align(M4.create(),...a,...b,r*2,r*2),c,e,m,n);
+  }
+  function bar(a,b,w,d,r,c,m=paint){
+    const M=M4.align(M4.create(),...a,...b,1,1);
+    const l=Math.hypot(M[4],M[5],M[6]);
+    for(let i=4;i<7;i++)M[i]/=l;
+    g.rbox(M,w,l,d,r,c,0,m,1);
+  }
+  function bolt(x,y,z,r=5,c=steel){
+    // A buried seat, chamfered washer and a genuinely recessed hex socket.
+    const axis=mat(x,y,z,half,0,0,r,r,r);
+    g.lathe(axis,[[1.34,-.26,black],[1.34,.01,black],[1.24,.11,oxide],[1,.14,c],[.89,.08,black],
+      [.88,.16,black],[.85,.31,c],[.72,.43,titanium],[.39,.43,c],[.32,.36,oxide]],c,0,alloy,12,false);
+    g.lathe(axis,[[.44,.437,oxide],[.37,.403,black],[.35,.20,black]],black,0,rubber,6);
+  }
+  function lead(pts,r,c,m=paint,e=0){
+    g.tube(pts,pts.map(()=>r),c,e,m,7);
+  }
+  function diode(x,y,z,w,h,e=1){
+    box(x,y,z,w+2,h+2,1.1,.5,black,rubber);
+    box(x,y,z+.63,w,h,.33,0,ash,ink,0,0,0,e);
+  }
+  function band(y,r,w,c,m=paint,lip=.9){
+    g.lathe(mat(0,y,0),[[r-3,-w/2,black],[r-lip,-w/2,c],[r,-w/2+lip,c],[r,w/2-lip,c],[r-lip,w/2,c],[r-3,w/2,black]],c,0,m,24,false);
+  }
+  // Injection moulded grip, flared palm stop and split fingers on the rest.
+  g.lathe(mat(0,-33,12,0,0,0,.76,1,1),[[23,-58],[32,-52],[33,-46],[27,-41],[23,26],[18,37],[18,49]],black,0,rubber,18,true,true);
+  for(let i=0;i<12;i++)g.lathe(mat(0,-71+5.1*i,12,0,0,0,.78,1,1),[[26.5-.32*i,-2],[27-.32*i,0],[26.5-.32*i,2]],oxide,0,webbing,16,false);
+  box(-7,4,-10,26,67,38,6,oxide);
+  box(12,12,-4,30,6,22,1.4,grey);
+  for(const s of [-1,1])rod([14+s*1.2,13,0],[14+s*8.5,22,0],1.15,steel,alloy);
+  // Pocketed riser. The forward fork and the web face have different
+  // setbacks so the openings show parallax when the bow turns sideways.
+  for(const s of [-1,1]){
+    const P=(x,y,z)=>[x,y*s,z];
+    const root=s===1?[-13,38,-6]:[0,-79,-9];
+    const fork=P(-6,111,-31),ankle=P(-4,170,-27);
+    bar(root,fork,27,29,4.7,grey);
+    bar(fork,ankle,22,27,5,oxide);
+    bar(ankle,P(1,216,10),29,19,4.2,grey);
+    for(const u of [-1,1]){
+      const shoulder=P(-6+u*19,122,9), bridge=P(-4+u*23,181,6);
+      bar(root,shoulder,11,18,2.6,grey);
+      bar(shoulder,bridge,10,19,2.8,oxide);
+      bar(bridge,P(u*19,215,19),12,21,2.1,grey);
+      bar(P(u*18-4,126,4),P(u*8-4,152,-26),8,14,2.1,oxide);
+      bar(P(u*8-4,152,-26),bridge,8,12,2.1,oxide);
+      bar(P(-6+u*19,120,4),P(-3+u*20,170,-4),10,9,2,ash);
+      bolt(-6+u*19,122*s,18,3.9);
+      box(-4+u*23,181*s,15.6,7,10,1.6,.7,black,rubber);
+      bolt(-4+u*23,181*s,16.5,3,brass);
+    }
+    bar(P(-22,122,3),P(17,122,3),17,15,3,ash);
+    bar(P(-23,128,5),P(16,175,2),7,11,1.8,grey);
+    bar(P(16,128,5),P(-24,175,2),6,9,1.4,steel,alloy);
+    box(-3,s*111,13,19,30,11,2.2,oxide);
+    box(-3,s*109,18.8,14,17,1.4,.5,black,rubber);
+    diode(-3,s*107,19.6,7,2,1);
+    bolt(-3,s*117,19.6,3.4);
+    // The yoke surrounds both limb roots. Warm anodised edge, carbon
+    // saddle and alignment arrows are separate at grazing angles.
+    box(0,s*209,11,59,32,28,5.1,oxide);
+    box(0,s*216,9,65,13,32,3.5,ash);
+    box(0,s*209,24,43,27,8,2.8,black,rubber);
+    box(0,s*210,28,26,22,3,.9,ash);
+    bolt(0,210*s,29.5,7,steel);
+    for(const u of [-1,1]){
+      box(u*23,207*s,24,13,37,5,1.8,grey);
+      bolt(u*23,208*s,26.5,4.8,brass);
+      box(u*23,217*s,26.85,8,1.3,1,0,ivory,ink);
+      box(u*23,223*s,24,10,4,7,1.9,brass,alloy);
+    }
+    // Twin bus contacts and routed, insulated wire, returning to the hub.
+    lead([P(-12,83,-3),P(-23,96,4),P(-30,124,6),P(-31,163,7),P(-28,197,19)],1.7,black,rubber);
+    lead([P(-14,87,2),P(-26,99,8),P(-33,124,8),P(-34,163,8),P(-29,197,21)],1.13,warm,rubber);
+    box(-31,149*s,7,10,6,7,1.3,ash);
+    bolt(-31,149*s,10,2.25);
+  }
+  // Sight rail, threaded carriage and its elevation witness marks.
+  box(-28,78,-12,38,18,14,2.6,ash);
+  box(-42,85,-3,13,77,14,2.2,oxide);
+  box(-44,86,4.3,6,66,1,.25,black);
+  for(let j=0;j<17;j++)box(-44.5,56+3.78*j,5,j%4?2:5,.83,.45,0,j%4?steel:ivory,ink);
+  for(const y of [52,118])bolt(-42,y,5,3);
+  box(-52,84,3,23,13,14,1.7,grey);
+  bolt(-50,84,10,4.6,brass);
+  rod([-74,94,-2],[-74,115,-2],4.5,black,alloy);
+  for(let y=111;y<=117;y+=2)rod([-74,y,-2],[-74,y+1.42,-2],7.1,y===115?brass:grey,alloy,14);
+  // Baffled rear aperture. Concentric faces instead of an opaque reticle.
+  const sight=mat(-79,84,-2,half);
+  g.lathe(sight,[[26,-15],[29,-13],[29,-8],[27,-5,grey],[27,5],[29,7],[29,11],[28,12,steel],[25,12,grey],
+    [24,10,black],[23,9,black],[23,6,warm],[24,5,warm],[24,3,black],[24,-12,black],[26,-15]],oxide,0,paint,40,false);
+  for(let j=0;j<12;j++){
+    const a=j*TAU/12,l=j%3?1.6:3.5;
+    box(-79+26*Math.sin(a),84+26*Math.cos(a),10.2,1.2,l,.64,0,ivory,ink,0,0,-a);
+  }
+  for(const i of [-1,0,1]){
+    const y=84+i*6,x=-79+Math.abs(i)*4;
+    rod([-99,y,-2],[x,y,-2],.85,black,paint,6);
+    rod([x,y,-3],[x,y,2],i?1:1.48,ivory,ink,9,i?.37:2.3);
+  }
+  lead([[-88,57,-8],[-89,51,-6],[-77,46,-6],[-56,42,-4],[-32,45,-3],[-22,55,-2]],1.5,black,rubber);
+  // Damped long rod and slide. The crossed cables pass through two eyes.
+  rod([0,-73,8],[0,-73,-315],6.6,carbon,fibre,12);
+  g.lathe(mat(0,-73,-290,-half),[[7,-12],[14,-9],[15,-7],[15,-4],[13,-2,brass],[13,1,brass],[14.5,3],[14.5,31],[13,34],[10,36]],oxide,0,paint,20);
+  for(let i=0;i<5;i++)rod([0,-73,-294-5*i],[0,-73,-296-5*i],15.1,grey,alloy,16);
+  rod([0,-96,-13],[-35,-80,91],3.5,carbon,fibre);
+  box(-35,-80,91,23,16,16,3.4,black);
+  for(const side of [-1,1])bolt(-35+side*5,-80,98,3.2,steel);
+  finish('nqRiser');
+
+  // Four pairs of continuous, tapered carbon leaf sections. Each segment
+  // bends about its contact with the previous one as the string pays out.
+  const width=[20.4,19,17.5,16,12], offset=[19.8,18.4,16.5,14.6,12.4];
+  for(let i=0;i<4;i++){
+    const h=LIMB_L[i]*1000;
+    for(const s of [-1,1]){
+      const x=offset[i]*s,dx=(offset[i+1]-offset[i])*s,theta=-Math.atan2(dx,h);
+      const shape=mat(x+dx/2,0,0,0,0,theta);
+      g.rbox(shape,width[i],h+2.1,16-i*1.3,2.1,carbon,0,fibre,2,[width[i+1]/width[i],.92]);
+      // Lamination seam inside each edge. The serial plate and sighting
+      // stripes stop at the collar, leaving the rest of the blade unpainted.
+      for(const j of [-1,1]){
+        const a=x+s*j*width[i]*.495,b=x+dx+s*j*width[i+1]*.495;
+        bar([a,-h/2,1],[b,h/2,1],.66,1.32,.18,j>0?ash:oxide,alloy);
+      }
+      const z=8-i*.65;
+      if(i===0){
+        box(x,-31,z,20,35,4,1.4,grey);
+        box(x,-16,z+2,19,3,1.1,.4,brass,alloy);
+        bolt(x,-31,z+2,5.4,steel);
+        box(x,-22,z+2,12,1.5,1,.15,ivory,ink);
+        box(x,-1,z+.14,18,17,.68,0,s===1?warm:ash,ink,0,0,theta);
+        for(let k=0;k<3;k++)box(x-5+k*5,0,z+.52,2.8,16,.28,0,oxide,ink,0,0,-.28);
+        diode(x+dx*.65,21,z-.25,2.1,18,.55);
+      }else if(i===1){
+        for(let k=0;k<11;k++)box(x+dx*.19,-37+3.45*k,z-.1,k%3?8:4,1.8,.56,0,k===0?warm:steel,ink,0,0,theta);
+        box(x+dx*.8,27,z-.33,10,3,.39,0,ivory,ink,0,0,theta);
+      }else if(i===3){
+        box(x+dx*.91,31,0,14,27,21,2.65,grey);
+        bolt(x+dx*.94,34,10.4,4,steel);
+      }
+    }
+    finish('nqLeaf'+i);
+  }
+  // Eccentric axle, six spokes, string track and two bus cable grooves.
+  g.lathe(null,[[34,-7],[39,-7],[40,-5],[37,-4],[37,-2],[40,-1],[40,1],[37,2],[37,4],[40,5],[39,7],[34,7],[33,6],[33,-6],[34,-7]],grey,0,alloy,40,false);
+  for(let i=0;i<6;i++){
+    const a=TAU*i/6,b=a+.35;
+    bar([7*Math.sin(a),0,7*Math.cos(a)],[35*Math.sin(b),0,35*Math.cos(b)],5,8,1.25,i?oxide:brass,alloy);
+  }
+  g.lathe(null,[[7,-22],[8,-21],[8,-18],[6,-17],[6,-8],[11,-7],[11,7],[6,8],[6,17],[8,18],[8,21],[7,22]],brass,0,alloy,16,true,true);
+  finish('nqCam');
+
+  // The sleeve uses the normalized joint frame in drawSleeve. Its creases,
+  // stitching and load-bearing nylon strap sit proud of the original shell.
+  for(const s of [-1,1]){
+    const y=s===1?-96:7,r=s===1?44:47;
+    band(y,r+2,33,black,rubber,1.6);
+    band(y,r+3,26,s===1?olive:cloth,webbing);
+    for(const u of [-1,1]){
+      band(y+u*11,r+3.55,2.4,cloth,thread,.42);
+      for(let j=-8;j<=8;j++){
+        const arc=t=>[(r+4)*Math.sin(t),y+u*9,(r+4)*Math.cos(t)];
+        rod(arc(.125*j),arc(.125*j+.078),.46,[.298,.247,.159],thread,4);
+      }
+    }
+    // Open buckle carrying the webbing over the forearm.
+    const bx=s>0?-11:13,bz=r+3;
+    for(const u of [-1,1]){
+      box(bx+u*13,y,bz,4,37,6,1.5,grey,alloy);
+      box(bx,y+u*16,bz,27,4,6,1.55,steel,alloy);
+    }
+    box(bx,y,bz+1.2,24,22,3.3,1.55,cloth,webbing);
+    box(bx-3,y,bz+2.9,4.6,29,4,1.27,ash,alloy);
+    for(let i=-1;i<=1;i++)box(bx+6,y+i*5,bz+2.85,2.1,2,1.15,.3,black,rubber);
+  }
+  // Rubber dust boot and inner cuff. A short orange pull tab and cross stitch.
+  for(let j=0;j<5;j++)band(-247+4.4*j,41+1.1*Math.sin(2*j),3.7,j===2?oxide:black,rubber,1.2);
+  box(-25,-215,33,18,39,4,1.3,cloth,webbing,.12,-.59,.18);
+  box(-25,-216,35,13,30,3,.8,warm,webbing,.12,-.59,.18);
+  // Recessed instrument, two rails, countersunk screws and a marked bezel.
+  box(0,-157,44,41,103,7,3.2,oxide);
+  box(0,-157,47,35,97,4,1.75,grey);
+  box(0,-157,48.8,31,87,2.4,1.2,black,rubber);
+  for(const u of [-1,1]){
+    box(u*18.3,-157,48,2.7,75,3,.8,steel,alloy);
+    for(const j of [-1,1])bolt(u*14,-157+j*45,49.1,2.35,steel);
+    for(let j=0;j<13;j++)box(u*13.2,-187+j*5.1,50.2,j%4===0?3.2:1.7,.75,.5,0,j===12?warm:ash,ink);
+  }
+  for(let j=0;j<4;j++)box(0,-189+j*19.7,50.25,22,12,1.45,1.05,oxide);
+  box(-6,-116,50,9,2,.88,0,warm,ink);
+  for(let j=0;j<4;j++)box(3+j*2.6,-116,50,1.1,2,.88,0,steel,ink);
+  // Rear plate on the open portion of the shell. Service slots, fasteners,
+  // a ribbed impact pad and interleaved ceramic protection.
+  for(const [y,r] of [[-48,46],[92,49]]){
+    box(0,y,r,53,83,9,4.3,oxide);
+    box(0,y,r+3.7,47,78,5.1,2.15,grey);
+    for(const j of [-1,1])for(const u of [-1,1])bolt(u*18.4,y+j*33,r+6.55,3.35);
+    box(0,y,r+6,34,58,3.8,1.72,black,rubber);
+    for(let j=0;j<6;j++)box(0,y-23+j*9,r+7.9,30,5,2.9,1.4,j===5?ash:oxide,rubber,-.12,0,-.08);
+    for(const u of [-1,1])box(u*29,y,r-8,12,67,5,1.3,black,rubber,0,u*.65);
+  }
+  finish('nqCuff',85,550,80);
+
+  // These contact patches follow the same phalanx landmarks as the
+  // sculpted glove. Reinforced seams break up the knuckles at full draw.
+  function pad(a,b,r,isThumb=false){
+    const axis=M4.align(M4.create(),...a,...b,1,1,1,0,0);
+    const len=Math.hypot(axis[4],axis[5],axis[6]);
+    for(let i=4;i<7;i++)axis[i]/=len;
+    const point=(t,u,rho)=>M4.pt(axis,rho*Math.cos(u),t*len,rho*Math.sin(u),[]);
+    const profile=[[r*.81,-.5*len,black],[r,-.42*len,cloth],[r*1.04,-.29*len],[r*1.02,.29*len],[r*.97,.39*len],[r*.81,.46*len,black]];
+    g.lathe(axis,profile,isThumb?olive:oxide,0,webbing,18,false);
+    for(let j=-1;j<=1;j++){
+      const t=j*.20;
+      g.lathe(axis,[[1.011*r,t*len-.64,black],[1.047*r,t*len-.39],[1.047*r,t*len+.25],[1.01*r,t*len+.39,black]],
+        isThumb?cloth:grey,0,rubber,18,false);
+    }
+    for(let j=0;j<4;j++){
+      const a=TAU*j/4+.28;
+      lead([point(-.46,a,.824*r),point(-.29,a,1.022*r),point(.29,a,1.013*r),point(.41,a,.896*r)],.48,cloth,thread);
+      for(let k=-2;k<=1;k++)rod(point(k*.14,a,r*1.049),point(k*.14+.091,a,r*1.049),.195,isThumb?steel:grey,thread,4);
+    }
+  }
+  pad([55,21,33],[51,33,16],13.35,true);
+  pad([51,33,16],[40,36,4],11.7,true);
+  for(let j=0;j<3;j++){
+    const y=13-20.5*j;
+    pad([33,y,38],[11,y,8],13.1-.35*j);
+    pad([11,y,8],[-4,y,-6],11.8-.4*j);
+  }
+  finish('nqFingers');
+  pad([32,13,31],[34,27,7],13.6,true);
+  pad([34,27,7],[27,29,-9],11.5,true);
+  for(let i=0;i<4;i++){
+    const y=21-i*20.5;
+    pad([-24,y,37],[-35,y-2,5],13.1-i*.53);
+  }
+  finish('nqKnuckles');
+
+  // Satin carbon, translucent polymer nock with a slot for the string,
+  // feather-cut elastomer vanes and indexing stripes around the foot.
+  g.lathe(null,[[3,-338],[4.8,-330],[4.8,300],[5.2,305],[5.2,338],[4.85,341]],carbon,0,fibre,18);
+  g.lathe(null,[[5,-339],[6.75,-335],[6.75,-330],[5.3,-329],[5.3,-323],[6,-321],[6,-318],[4.9,-316]],brass,0,alloy,16);
+  for(const s of [-1,1])box(3.9*s,-339,0,4.7,16,10,1.9,ash,ink,0,0,0,.83);
+  for(let i=0;i<3;i++){
+    const vane=mat(0,-298,0,0,TAU*i/3-.47,0);
+    const colour=i===0?warm:i===1?grey:oxide;
+    g.extrude(vane,[[4.3,-31],[14.7,-30],[17.6,-24],[17.8,-10],[15.2,8],[10.6,32],[5,65],[4.3,65]],1.22,colour,0,rubber);
+    for(const s of [-1,1]){
+      const at=(x,y)=>M4.pt(vane,x,y,s*.66,[]);
+      rod(at(11,-26),at(7,41),.76,i===1?ash:black,rubber);
+      rod(at(14,-24),at(11,19),.46,i===0?ivory:grey,paint);
+      for(let j=0;j<3;j++)rod(at(5,-21+4.6*j),at(14,-14+4.6*j),.54,ash,ink);
+    }
+  }
+  for(const [y,h,r,c,m] of [[-237,12,5.3,black,rubber],[-228,4,5.6,brass,alloy],[-212,21,5.15,ash,paint],
+      [-199,4,5.4,black,rubber],[-192,6,5.45,steel,alloy],[278,19,5.18,grey,paint],[296,5,5.35,brass,alloy]]){
+    g.lathe(mat(0,y,0),[[4.75,-h*.55],[r,-h*.43],[r,h*.43],[4.75,h*.55]],c,0,m,16,false);
+  }
+  for(let j=0;j<7;j++)band(-221+j*2.9,5.37,j%3===0?1.53:.75,j===0?warm:black,paint,.14);
+  for(let j=0;j<5;j++)band(301+j*6,5.53,3,black,rubber,.64);
+  g.lathe(null,[[5.2,-189],[5.6,-188],[5.6,-182],[5,-181]],grey,.82,ink,14,false);
+  finish('nqNocked',1000,680,1000);
+
+  // A single instanced shaft, foot and three swept vanes in local Y. The
+  // glowing nock is a separate instance, so the fletching stays opaque.
+  g.cyl(mat(0,-48,0,0,0,0,10.8,684,10.8),carbon,0,4,10);
+  g.cyl(mat(0,321,0,0,0,0,13,68,13),steel,0,4,10);
+  g.cyl(mat(0,366,0,0,0,0,21,48,21),steel,0,4,6,0,.5,true);
+  for(let i=0;i<3;i++)g.extrude(mat(0,-345,0,0,TAU*i/3,0),[[4,-39],[15,-36],[19,-28],[16,13],[5,69],[4,69]],1.65,i===0?warm:ash,0,0);
+  for(let j=0;j<3;j++)g.cyl(mat(0,-257+j*8,0,0,0,0,12,4,12),j?ivory:brass,0,4,8);
+  finish('nqShaft',1000,780,1000);
+}
+buildBowHardware();
 
 /* ============================================================
    Grappling hook (Q): fire at any wall, pole, crane or container within 36 m,
@@ -23679,7 +23979,7 @@ function warmShaders() {
   // regrown mid-game (the first flame, the first helmet knocked off, a crowded blast) used to stall the frame for every pass it
   // then entered. The bow's batches are built the same way by drawing it once now.
   // Reserve busy-wave capacity so a resize cannot invalidate the warmed passes.
-  for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MODEL.jaw, 16], [MODEL.brute_helmet, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
+  for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MESH.nqShaft, 128], [MODEL.jaw, 16], [MODEL.brute_helmet, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
   // Reserve for the most detailed special and both wrist panels before the first swap.
   for (const [geo, cap] of [[MESH.box,96], [MESH.metal,80], [MESH.cyl,64], [MESH.cone,12], [MESH.ring,12], [MESH.sphere,8]]) growBatch(batchFor(geo, true), cap);
   const showBow = GAME.showBowInTitle; GAME.showBowInTitle = true;
@@ -25117,10 +25417,14 @@ function drawProjectiles() {
   for (const a of PROJ) {
     const A = ARROWS[a.type], d = a.dir; const L = 0.78;
     const bx = a.x - d[0] * L, by = a.y - d[1] * L, bz = a.z - d[2] * L;
-    drawItem(MESH.box, M4.align(poolM(), bx, by, bz, a.x, a.y, a.z, 0.02, 0.02), [0.08, 0.08, 0.09]);
-    const fl = a.stuck ? Math.max(0.3, 1 - a.stuckT / 14) : 1;
-    drawItem(MESH.box, M4.align(poolM(), bx, by, bz, bx + d[0] * 0.14, by + d[1] * 0.14, bz + d[2] * 0.14, 0.05, 0.05), A.color, [A.glow[0] * 0.6 * fl, A.glow[1] * 0.6 * fl, A.glow[2] * 0.6 * fl]);
-    if (!a.stuck) drawItem(MESH.cone, M4.align(poolM(), a.x - d[0] * 0.07, a.y - d[1] * 0.07, a.z - d[2] * 0.07, a.x, a.y, a.z, 0.05, 0.05), A.color, A.glow);
+    const fl=a.stuck?Math.max(.25,1-a.stuckT/14):1;
+    drawItem(MESH.nqShaft,M4.align(poolM(),bx,by,bz,a.x,a.y,a.z,1,1),UNPAINTED);
+    // Only the nock and the live tip emit. Attached and flying projectiles
+    // share the same shaft, fletchings and exactly the same collision tip.
+    drawItem(MESH.cyl,M4.align(poolM(),bx,by,bz,bx+d[0]*.056,by+d[1]*.056,bz+d[2]*.056,.017,.017),
+      A.color,A.glow.map(v=>v*.61*fl));
+    if(!a.stuck&&a.type)drawItem(MESH.cyl,M4.align(poolM(),a.x-d[0]*.076,a.y-d[1]*.076,a.z-d[2]*.076,
+      a.x-d[0]*.052,a.y-d[1]*.052,a.z-d[2]*.052,.024,.024),A.color,A.glow);
   }
 }
 

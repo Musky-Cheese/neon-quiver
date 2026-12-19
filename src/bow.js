@@ -21,10 +21,9 @@ const BOW = {
   swayT: 0, lagX: 0, lagY: 0, walkPhase: 0, walkAmt: 0, sprintAmt: 0, kick: 0, tipWorld: [0, 0, 0], handWorld: [0, 0, 0],
 };
 const BRACE = 0.13, DRAWLEN = 0.42, ARROW_LEN = 0.78, VM_SCALE = 0.92;
-const LIMB_L = [0.1, 0.1, 0.095, 0.09, 0.085, 0.075];
-const LIMB_REST = [0.10, 0.16, 0.22, 0.30, 0.38, -0.6];
-const LIMB_BEND = [0.05, 0.11, 0.19, 0.27, 0.36, 0.22];
-const LIMB_W = [0.032, 0.03, 0.027, 0.024, 0.021, 0.018];
+const LIMB_L = [.100,.095,.090,.085];
+const LIMB_REST = [.109,.191,.266,.352];
+const LIMB_BEND = [.129,.214,.314,.428];
 
 function bowStartDraw() {
   if (BOW.state !== 'ready' || HOOK.state === 'reel' || HOOK.state === 'fly') return false;
@@ -74,7 +73,7 @@ function updateBow(dt, input) {
 // ---- viewmodel rendering -------------------------------------------------
 const _bc = M4.create(), _bm = M4.create(), _lm = M4.create();
 function vm(mesh, local, col, emit, skin) { const m = poolM(); M4.mul(m, _bm, local); drawItem(mesh, m, col, emit, 0, VM_ITEMS, skin); return m; }
-const GAUNT_DARK = [.038,.044,.058], GAUNT_PLATE = [.27,.327,.392];
+const GAUNT_DARK = [.041,.044,.04], GAUNT_PLATE = [.136,.149,.153], UNPAINTED=[1,1,1];
 function vmBox(x, y, z, sx, sy, sz, col, emit, rx = 0, ry = 0, rz = 0, mesh = MESH.box) { M4.trs(_lm, x, y, z, rx, ry, rz, sx, sy, sz); return vm(mesh, _lm, col, emit); }
 function vmSeg(a, b, w, t, col, emit, mesh = MESH.box, ref) { if (ref) M4.align(_lm, a[0], a[1], a[2], b[0], b[1], b[2], w, t, ref[0], ref[1], ref[2]); else M4.align(_lm, a[0], a[1], a[2], b[0], b[1], b[2], w, t, 1, 0, 0); return vm(mesh, _lm, col, emit); }
 
@@ -160,21 +159,8 @@ function drawArrowModel(nock, dir, type, up, alpha = 1, emitBoost = 1) {
   const A = ARROWS[type], level = type ? Math.max(1,upLv(KIT_IDS[type])) : 0;
   const at = t => [nock[0]+dir[0]*t,nock[1]+dir[1]*t,nock[2]+dir[2]*t];
   const tip = at(ARROW_LEN), front = at(ARROW_LEN-.10);
-  const cross = norm3([up[1]*dir[2]-up[2]*dir[1],up[2]*dir[0]-up[0]*dir[2],up[0]*dir[1]-up[1]*dir[0]]);
-  const glow = A.glow.map(v=>v*(.35+.07*Math.sin(BOW.swayT*5))*emitBoost);
-  vmSeg(nock, front, .010,.010, KIT.slate,null,MESH.cyl);
-  // Three swept sails and a copper end cap. Keep the centre of the sight clear.
-  for (let i=0; i<3; i++) {
-    const a = i/3*TAU+.52;
-    const radial = up.map((v,j)=>v*Math.cos(a)+cross[j]*Math.sin(a));
-    const vane = (t,r)=>at(t).map((v,j)=>v+radial[j]*r);
-    vmSeg(vane(.013,.012),vane(.084,.010),.0018,.014,i ? KIT.shell : A.color,
-          i ? null : glow,MESH.box,radial);
-    vmSeg(vane(.08,.010),vane(.116,.005),.0018,.009,KIT.coal,null,MESH.box,radial);
-  }
-  vmSeg(at(-.010),at(.011),.015,.015,KIT.brass,null,MESH.cyl);
-  vmSeg(at(.115),at(.154),.013,.013,KIT.shell,null,MESH.cyl);
-  vmSeg(at(.151),at(.161),.014,.014,A.color,glow,MESH.cyl);
+  const glow=A.glow.map(v=>v*(.35+.07*Math.sin(BOW.swayT*5))*emitBoost);
+  vmSeg(nock,front,1,1,UNPAINTED,glow,MESH.nqNocked,up);
   // Rank teeth read at the near end, even with the far end foreshortened.
   for (let i=0; i<level; i++) {
     const t=.172+.014*i;
@@ -192,12 +178,13 @@ function gearReceipt(colour) { KIT_PULSE.t = BOW.swayT; KIT_PULSE.colour = colou
 function drawSleeve(a,b,w,h,led) {
   const arm = M4.align(poolM(),...a,...b,w,h,0,0,1);
   const frame = vm(MODEL.g_forearm,arm,GAUNT_PLATE,led,GAUNT_DARK);
+  drawItem(MESH.nqCuff,frame,UNPAINTED,null,0,VM_ITEMS);
   const elapsed = BOW.swayT - KIT_PULSE.t;
   for (let i=0;i<4;i++) {
     const k = elapsed>=0 && elapsed<.62 ? Math.max(0,1-Math.abs(elapsed-.10*i-.09)*4) : 0;
     const energy = clamp(4*BOW.draw-i,0,1);
     const light = led.map((v,j)=>v*(.10+.52*energy)*(1-k)+KIT_PULSE.colour[j]*k*.68);
-    const panel = M4.trs(_lm,0,-.345+i*.036,.568,0,0,0,.273-i*.036,.016,.008);
+    const panel = M4.trs(_lm,0,(-189+19.7*i)/550,.641,0,0,0,.219-i*.02,.012,.008);
     drawItem(MESH.box,M4.mul(poolM(),frame,panel),KIT.slate,light,0,VM_ITEMS);
   }
 }
@@ -208,6 +195,7 @@ function drawHand(pos, carrying, led) {
   M4.trs(_lm,...pos,0,0,roll,S,S,S);
   const wrist = M4.pt(_lm,.05,-.03,.075,[]);
   vm(MODEL.g_right,_lm,GAUNT_PLATE,led,GAUNT_DARK);
+  vm(MESH.nqFingers,_lm,UNPAINTED,null);
   drawSleeve(wrist,[pos[0]+.24,pos[1]-.22,pos[2]+.50],.084,.078,led);
 }
 
@@ -247,70 +235,34 @@ function drawBowViewmodel(camM, time, player) {
   // ---- limbs
   const tips = [];
   const glowK = 0.35 + d * 0.6 + (B.state === 'release' ? Math.exp(-B.t * 20) * 1.5 : 0);
-  const limbGlow = A.glow.map(v=>v*glowK*.36);
-  const led = A.glow.map(v=>v*(.27+.16*d));
-  for (const s of [1, -1]) {
-    let p = [0, s * 0.11, 0.008]; let camP = null;
-    for (let i = 0; i < 6; i++) {
-      const th = LIMB_REST[i] + LIMB_BEND[i] * bend;
-      const q = [0, p[1] + s * LIMB_L[i] * Math.cos(th), p[2] + LIMB_L[i] * Math.sin(th)];
-      // split limbs: two carbon blades with glowing belly strips
-      const lw = LIMB_W[i], off = lw * 0.55;
-      for (const sx of [-1, 1]) {
-        const pa = [p[0] + sx * off, p[1], p[2]], qa = [q[0] + sx * off, q[1], q[2]];
-        vmSeg(pa,qa,lw*.59,.022,KIT.coal,null,MESH.metal,[0,0,1]);
-        if (i < 5) {
-          const inset = t=>[pa[0],lerp(pa[1],qa[1],t)-s*Math.sin(th)*.0115,lerp(pa[2],qa[2],t)+Math.cos(th)*.0115];
-          vmSeg(inset(.095),inset(.91),lw*.117,.002,A.color,limbGlow,MESH.box,[0,0,1]);
-          vmSeg(inset(-.04),inset(.05),lw*.62,.003,i===0?KIT.brass:KIT.shell,null,MESH.metal,[0,0,1]);
-        }
-      }
-      if (i === 4) camP = q;
-      p = q;
+  const limbGlow = A.glow.map(v=>v*glowK*.34);
+  const led = A.glow.map(v=>v*(.22+.19*d));
+  vmBox(0,0,0,1,1,1,UNPAINTED,led,0,0,0,MESH.nqRiser);
+  for(const s of [1,-1]){
+    let p=[0,s*.211,.011];
+    for(let i=0;i<LIMB_L.length;i++){
+      const th=LIMB_REST[i]+LIMB_BEND[i]*bend;
+      const q=[0,p[1]+s*LIMB_L[i]*Math.cos(th),p[2]+LIMB_L[i]*Math.sin(th)];
+      const frame=M4.align(_lm,...p,...q,1,1);
+      // align normally stretches the unit Y axis. These meshes have
+      // physical lengths so only their centre and rotation change.
+      for(let j=4;j<7;j++)frame[j]/=LIMB_L[i];
+      vm(MESH['nqLeaf'+i],frame,UNPAINTED,limbGlow);
+      p=q;
     }
-    // Openwork wheels. The spokes follow the existing limb bend.
-    for (const side of [-1,1]) {
-      vmBox(side*.006,camP[1],camP[2],.04,.080,.04,KIT.shell,null,0,0,Math.PI/2,MESH.ring);
-      vmBox(side*.010,camP[1],camP[2],.039,.022,.039,A.color,limbGlow,0,0,Math.PI/2,MESH.ring);
+    const spin=s*(bend*2.87+.31);
+    vmBox(...p,1,1,1,UNPAINTED,null,spin,0,Math.PI/2,MESH.nqCam);
+    const tangent=Math.atan2(nockZ-p[2],Math.abs(p[1]-.02));
+    tips.push([0,p[1]+s*.037*Math.sin(tangent),p[2]+.037*Math.cos(tangent)]);
+    for(const u of [-1,1]){
+      const eye=[-.035+u*.005,-.08,.091];
+      const end=[.01*u*s,p[1]+s*.006,p[2]-.029+u*.004];
+      vmSeg(end,eye,.0022,.0022,u<0?KIT.coal:KIT.slate,null,MESH.cyl);
     }
-    for (let j=0;j<5;j++) {
-      const a=TAU*j/5-s*bend*2;
-      vmSeg(camP,[0,camP[1]+.04*Math.sin(a),camP[2]+.04*Math.cos(a)],.006,.016,
-            j===0?KIT.brass:KIT.slate,null,MESH.metal);
-    }
-    vmBox(...camP,.022,.031,.022,KIT.brass,null,0,0,Math.PI/2,MESH.cyl);
-    tips.push([camP[0], camP[1] + s * 0.005, camP[2] + 0.027]);
   }
-  // ---- riser
-  const rc = KIT.slate;
-  vmBox(0, 0.1, -0.012, 0.03, 0.12, 0.05, rc, null, -0.25, 0, 0, MESH.metal);   // upper riser (sweeps forward)
-  vmBox(0, -0.1, -0.012, 0.03, 0.12, 0.05, rc, null, 0.25, 0, 0, MESH.metal);   // lower riser
-  vmBox(0, 0.01, -0.03, 0.026, 0.1, 0.03, rc, null, 0, 0, 0, MESH.metal);        // spine
-  vmBox(0, 0.16, 0.004, 0.04, 0.03, 0.04, [0.08, 0.08, 0.1], null, 0, 0, 0, MESH.metal); // limb pockets
-  vmBox(0, -0.16, 0.004, 0.04, 0.03, 0.04, [0.08, 0.08, 0.1], null, 0, 0, 0, MESH.metal);
-  vmBox(0, -0.035, 0.012, 0.04, 0.1, 0.06, [0.05, 0.05, 0.06]);                   // grip
-  for (const s of [-1,1]) {
-    vmBox(.016,s*.105,-.012,.005,.085,.010,A.color,led,-s*.25);
-    vmBox(0,s*.158,.016,.060,.033,.027,KIT.shell,null,0,0,0,MESH.metal);
-    vmBox(0,s*.158,.030,.026,.016,.004,KIT.coal);
-    for (const side of [-1,1]) {
-      vmBox(.020*side,s*.158,.030,.010,.004,.010,KIT.brass,null,Math.PI/2,0,0,MESH.cyl);
-      vmBox(.020*side,s*.158,.032,.005,.001,.005,KIT.coal,null,Math.PI/2,0,0,MESH.cyl);
-    }
-    vmBox(0,s*.158,.033,.016,.004,.002,A.color,led);
-  }
-  vmBox(0.012, 0.018, -0.004, 0.012, 0.008, 0.04, [0.2, 0.2, 0.22]);            // arrow shelf
-  // sight
-  vmBox(-0.035, 0.07, -0.03, 0.05, 0.012, 0.012, rc, null, 0, 0, 0, MESH.metal);
-  vmBox(-.062,.07,-.03,.022,.11,.022,KIT.shell,null,Math.PI/2,0,0,MESH.ring);
-  vmBox(-.062,.07,-.025,.020,.023,.020,KIT.brass,null,Math.PI/2,0,0,MESH.ring);
-  vmBox(-.062,.059,-.03,.0018,.022,.0018,KIT.coal);
-  vmBox(-.062,.07,-.03,.0035,.0035,.0035,A.color,led,0,0,0,MESH.sphere);
-  // stabilizer
-  vmSeg([0, -0.07, -0.02], [0, -0.075, -0.3], 0.012, 0.012, [0.08, 0.08, 0.09], null, MESH.cyl, [1, 0, 0]);
-  vmSeg([0, -0.075, -0.3], [0, -0.076, -0.34], 0.028, 0.028, [0.12, 0.12, 0.14], A.glow.map(v => v * 0.35), MESH.cyl, [1, 0, 0]);
   // ---- left cyber gauntlet wrapped round the grip
   M4.trs(_lm,0,-.035,.012,0,0,0,1,1,1); vm(MODEL.g_left,_lm,GAUNT_PLATE,led,GAUNT_DARK);
+  vm(MESH.nqKnuckles,_lm,UNPAINTED,null);
   drawSleeve([-.006,-.101,.045],[-.16,-.34,.5],.086,.08,led);
 
   // ---- arrow + right hand
@@ -337,15 +289,17 @@ function drawBowViewmodel(camM, time, player) {
   }
   // string (two segments from cams to nock / hand)
   const sp = (B.state === 'ready' || B.state === 'drawing' || B.state === 'letdown') ? nock : [0.012, 0.02, nockZ];
-  const strCol = [0.6, 0.65, 0.7], strE = [A.glow[0] * 0.2 * (0.5 + d), A.glow[1] * 0.2 * (0.5 + d), A.glow[2] * 0.2 * (0.5 + d)];
-  for (const tip of tips) {
-    const flutter = B.state==='release' ? .010*Math.sin(B.t*168)*Math.exp(-B.t*24) : 0;
-    const mid = [(sp[0]+tip[0])*.5+flutter,(sp[1]+tip[1])*.5,(sp[2]+tip[2])*.5];
-    vmSeg(tip,mid,.00235,.00235,strCol,strE);
-    vmSeg(mid,sp,.00235,.00235,strCol,strE);
+  const strCol=[.134,.119,.089];
+  for(const tip of tips){
+    const flutter=B.state==='release'?.009*Math.sin(B.t*168)*Math.exp(-B.t*24):0;
+    const mid=[(sp[0]+tip[0])*.5+flutter,(sp[1]+tip[1])*.5,(sp[2]+tip[2])*.5];
+    const along=f=>sp.map((p,i)=>lerp(p,mid[i],f));
+    vmSeg(tip,mid,.00215,.00215,strCol,null,MESH.cyl);
+    vmSeg(mid,sp,.00215,.00215,strCol,null,MESH.cyl);
+    vmSeg(sp,along(.31),.00336,.00336,KIT.coal,null,MESH.cyl);
+    for(const f of [.034,.246,.298])vmSeg(along(f),along(f+.012),.004,.004,
+      f<.1?KIT.brass:KIT.ivory,f<.1?led:null,MESH.cyl);
   }
-  // cable guard
-  vmSeg([tips[0][0] + 0.004, tips[0][1], tips[0][2] - 0.02], [tips[1][0] + 0.004, tips[1][1], tips[1][2] - 0.02], 0.002, 0.002, [0.25, 0.25, 0.28], null);
   if (arrowNock) {
     const tip = drawArrowModel(arrowNock, arrowDir, B.type, arrowUp, 1, carrying ? 0.7 : 1 + d);
     vmToWorld(camM, tip, B.tipWorld);
