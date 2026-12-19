@@ -17,11 +17,11 @@ function objReset() { OBJ.cur = null; OBJ.armed = false; OBJ.delay = 0; OBJ.last
 function objWaveStart(wave) {
   OBJ.cur = null; OBJ.armed = wave >= 3 && wave % 5 !== 0 && Math.random() < 0.75; OBJ.delay = rand(8, 18);
 }
-function objOpenSpot() {
+function objOpenSpot(type) {
   for (let t = 0; t < 30; t++) {
     const p = navSpawnPoint(25, 55); let ok = true;
     for (const [ox, oz] of [[2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]]) { const k = navIdx(p[0] + ox, p[1] + oz); if (k < 0 || NAV.block[k]) { ok = false; break; } }
-    if (ok) return p;
+    if(ok&&(type!=='nest'||broodSite(p[0],p[1])))return p;
   }
   return navSpawnPoint(25, 55);
 }
@@ -77,14 +77,15 @@ function objStart(type) {
     }
     type='drop';
   }
-  const [x, z] = objOpenSpot(), w = GAME.wave;
+  const [x, z] = objOpenSpot(type), w = GAME.wave;
   if (type === 'uplink') {
     OBJ.cur = { type, x, z, r: 5, need: 20, prog: 0, limit: 60, t: 0, spawnT: 3 };
     GAME.showBanner('FIELD OBJECTIVE', 'HOLD THE DATA UPLINK · 20s INSIDE THE RING', OBJ_COL.uplink);
   } else if (type === 'nest') {
     const hp = 420 + w * 70;
-    OBJ.cur = { type, x, z, hp, maxHp: hp, t: 0, spawnT: 2, flash: 0, y: 1.1 };
-    GAME.showBanner('FIELD OBJECTIVE', 'DESTROY THE HIVE NEST BEFORE IT FLOODS THE STREETS', OBJ_COL.nest);
+    const base=groundAt(x,z,.16,.24);
+    OBJ.cur={type,x,z,base,hp,maxHp:hp,t:0,spawnT:5.2,flash:0,y:base+1.1,prevented:0,chill:0,flare:0};
+    GAME.showBanner('FIELD OBJECTIVE', 'HIVE NEST  ·  SHOOT A GOLD VENT TO STOP THE NEXT PAIR', OBJ_COL.nest);
   } else if (type === 'bounty') {
     // a brute that shrugs off arrows, or a runner that's hard to pin down: either way it keeps calling its pack
     const s = navSpawnPoint(32, 60), brute = Math.random() < 0.55;
@@ -159,14 +160,7 @@ function updateObjectives(dt) {
     if (o.prog >= o.need) objFinish(true);
     else if (o.t > o.limit || GAME.intermission) objFinish(false);
   } else if (o.type === 'nest') {
-    o.flash = Math.max(0, o.flash - dt);
-    o.spawnT -= dt;
-    if (o.spawnT <= 0) {
-      o.spawnT = Math.max(3.5, 7 - GAME.wave * 0.15);
-      if (GAME.aliveCount() < maxAlive) for (let k = 0; k < 2; k++) { const a = Math.random() * TAU; GAME.spawnExtra(Math.random() < 0.35 ? 'runner' : 'walker', o.x + Math.cos(a) * 2.2, o.z + Math.sin(a) * 2.2); }
-      burst(o.x, 0.6, o.z, 24, [0.35, 0.02, 0.05], 5, 0.8, 0.12, 6, 1.2, 1);
-    }
-    if (Math.random() < dt * 8) emit(o.x + rand(-1, 1), 0.2, o.z + rand(-1, 1), rand(-0.2, 0.2), rand(0.4, 1.2), rand(-0.2, 0.2), rand(1, 2), [0.12, 0.02, 0.08], rand(0.2, 0.4), -0.2, 0.6, 0.5, 0.5);
+    hiveStep(o,dt);
   } else if (o.type === 'bounty') {
     const a = o.a;
     if (!a || a.dead || ZOMBIES.indexOf(a) < 0) { OBJ.cur = null; return; }   // cleared some other way (new game, debug)
@@ -198,17 +192,12 @@ function updateObjectives(dt) {
   }
 }
 // arrows and blasts against the nest
-function objNestHit(seg0, seg1, so) {
-  const o = OBJ.cur; if (!o || o.type !== 'nest') return -1;
-  const c = [o.x, o.y, o.z], r = 1.25;
-  return segPointDist2(seg0, seg1, c, so) < r * r ? so.s : -1;
-}
 function objNestDamage(dmg, hx, hy, hz) {
   const o = OBJ.cur; if (!o || o.type !== 'nest') return;
   o.hp -= dmg; o.flash = 0.12; GAME.hitMarker(false, false);
   burst(hx, hy, hz, 14, [0.4, 0.02, 0.2], 5, 0.6, 0.08, 8, 1.3, 1);
   floatText(hx, hy + 0.3, hz, Math.round(dmg).toString(), '#ff9ce8', 1);
-  if (o.hp <= 0) { const x = o.x, z = o.z; objFinish(true); explode(x, 1, z,6,true,'Hive rupture'); }   // finish first: the blast must not hit the dead nest again
+  if (o.hp <= 0) { const x = o.x, z = o.z; objFinish(true); explode(x, o.y, z,6,true,'Hive rupture'); }   // finish first: the blast must not hit the dead nest again
 }
 function objBlast(x, y, z, R, dmg) {
   const o = OBJ.cur; if (!o || o.type !== 'nest') return;
@@ -227,10 +216,7 @@ function drawObjectives(time) {
     drawItem(MESH.cyl, M4.trs(poolM(), o.x, 20, o.z, 0, 0, 0, 0.1 + f * 0.2, 36, 0.1 + f * 0.2), [0.6, 1, 0.3], [0.8, 2.2 * (0.4 + f), 0.3]);
     for (let i = 0; i < 24; i++) { const a = i / 24 * TAU + time * 0.3; drawItem(MESH.box, M4.trs(poolM(), o.x + Math.cos(a) * o.r, 0.05, o.z + Math.sin(a) * o.r, 0, -a, 0, 0.9, 0.05, 0.12), [0.6, 1, 0.3], i / 24 < f ? [1.2, 3, 0.4] : [0.2, 0.5, 0.08]); }
   } else if (o.type === 'nest') {
-    const p = 1 + 0.08 * Math.sin(time * 3.2), hf = o.hp / o.maxHp, fl = o.flash > 0 ? 1.8 : 1;
-    drawItem(MESH.sphere, M4.trs(poolM(), o.x, o.y, o.z, 0, time * 0.2, 0, 1.25 * p, 1.05 * p, 1.25 * p), [0.14, 0.03, 0.06], [0.6 * fl * (0.5 + 0.5 * Math.sin(time * 3.2)), 0.02, 0.35 * fl]);
-    for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + 0.4, s = 0.45 + 0.1 * Math.sin(time * 2 + i); drawItem(MESH.sphere, M4.trs(poolM(), o.x + Math.cos(a) * 1.3, 0.35, o.z + Math.sin(a) * 1.3, 0, 0, 0, s, s * 0.7, s), [0.1, 0.02, 0.05], [0.9 * hf, 0.05, 0.6 * hf]); }
-    drawItem(MESH.sphere, M4.trs(poolM(), o.x, o.y + 0.2, o.z + 0.9, 0, 0, 0, 0.35, 0.35, 0.35), [1, 0.3, 0.9], [3.2 * fl, 0.4, 2.6 * fl]);
+    drawHive(o);
   } else if (o.type === 'bounty') {
     // a gold halo turning over the Alpha's head
     const a = o.a; if (!a || a.dead) return; const k = 0.7 + 0.3 * Math.sin(time * 6);
@@ -321,7 +307,12 @@ function drawFieldObjectiveHUD(hx, W, H) {
       'SHOOT THE ROOF SIREN  ·  '+seconds+'s LEFT';
   }
   else if (o.type === 'uplink') { f = o.prog / o.need; label = d < o.r ? `UPLINK ${Math.ceil(o.need - o.prog)}s · HOLD THE RING` : `REACH THE UPLINK · ${Math.max(0, Math.ceil(o.limit - o.t))}s LEFT`; }
-  else if (o.type === 'nest') { f = o.hp / o.maxHp; label = 'DESTROY THE HIVE NEST'; }
+  else if(o.type==='nest'){
+    f=o.hp/o.maxHp;
+    label=o.chill?'FROZEN  ·  HIT A BLUE VENT   '+o.chill.toFixed(1)+' s':
+      broodOpen(o)?'FULL DRAW  ·  HIT A GOLD VENT   '+o.spawnT.toFixed(1)+' s':
+      'DESTROY NEST  ·  NEXT PAIR   '+o.spawnT.toFixed(1)+' s';
+  }
   else if (o.type === 'bounty') { f = o.a ? o.a.hp / o.a.maxHp : 0; label = `BOUNTY · ${o.a ? o.a.alpha : ''} · ${Math.max(0, Math.ceil(o.limit - o.t))}s`; }
   else { f = o.prog / o.need; label = !o.landed ? 'SUPPLY DROP INBOUND' : d < 2.4 ? (o.prog > 0 ? 'CRACKING THE CRATE · KEEP HOLDING E' : 'HOLD E TO CRACK THE CRATE') : `REACH THE DROP · ${Math.max(0, Math.ceil(o.limit - o.t))}s LEFT`; }
   hx.font = '600 12px "IBM Plex Mono", monospace'; hx.textAlign = 'center';

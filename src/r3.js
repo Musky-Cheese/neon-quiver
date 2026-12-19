@@ -338,6 +338,17 @@ function updateLights3(cam) {
   }
   for (const f of nearbyWorld('fires', cam[0], cam[2], 42)) if ((f.x - cam[0]) * (f.x - cam[0]) + (f.z - cam[2]) * (f.z - cam[2]) < 40 * 40) { const tt = NQU.uTime.value, fl = 0.72 + 0.18 * Math.sin(tt * 17 + f.x) * Math.sin(tt * 7.3 + f.z) + 0.1 * Math.sin(tt * 31 + f.z * 3); dynP(f.x, f.y + 0.6, f.z, 9, 2.2 * fl, 0.95 * fl, 0.25 * fl); }
   for (const z of ZOMBIES) if (z.burn > 0) dynP(z.x, z.y + 1.2 * z.scale, z.z, 5, 1.55, .54, .106);
+  if(OBJ.cur?.type==='nest'&&(OBJ.cur.x-cam[0])**2+(OBJ.cur.z-cam[2])**2<43**2){
+    const o=OBJ.cur,lit=broodOpen(o),k=.65+.13*Math.sin(3.1*o.t)+o.flash;
+    for(const port of BROOD_PORTS){
+      const r=1.49;
+      const x=o.x+port.s*r,z=o.z+port.c*r;
+      if((x-cam[0])*port.s+(z-cam[2])*port.c>2.3)continue;
+      if(o.chill)dynP(x,o.base+port.y,z,3.8,.084*k,.458*k,.91*k);
+      else if(lit)dynP(x,o.base+port.y,z,3.9,1.06*k,.296*k,.053*k);
+      else dynP(x,o.base+.68,z,3.3,.424*k,.016*k,.109*k);
+    }
+  }
   if (GAME.boss && !GAME.boss.dead) dynL(GAME.boss.core, 9, 2.4, 0.4, 2.2);
   for (const p of PICKUPS) {
     const g = p.kind === 'health' ? MED_GLOW : ARROWS[p.at].glow;
@@ -1741,7 +1752,7 @@ function warmShaders() {
   // single invisible instance during the warm-up. Uploading even the rare batches here avoids first-use buffer allocation
   // during a fight. The bow's batches are built the same way by drawing it once now.
   // Reserve busy-wave capacity so a resize cannot invalidate the warmed passes.
-  for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MESH.nqShaft, 128], [MESH.medPouch, 24], [MESH.quiverBag, 40], [MESH.chargeCage, 24], [MESH.holoRing, 3], [MESH.holoCore,1], [MESH.holoFan,1], [MODEL.jaw, 16], [MODEL.brute_helmet, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
+  for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MESH.nqShaft, 128], [MESH.medPouch, 24], [MESH.quiverBag, 40], [MESH.chargeCage, 24], [MESH.broodRoot,1], [MESH.broodPort,5], [MESH.broodSac,10], [MESH.broodLeaf,10], [MESH.holoRing, 3], [MESH.holoCore,1], [MESH.holoFan,1], [MODEL.jaw, 16], [MODEL.brute_helmet, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
   // Reserve for the most detailed special and both wrist panels before the first swap.
   for (const [geo, cap] of [[MESH.box,96], [MESH.metal,80], [MESH.cyl,64], [MESH.cone,12], [MESH.ring,12], [MESH.sphere,8]]) growBatch(batchFor(geo, true), cap);
   const showBow = GAME.showBowInTitle; GAME.showBowInTitle = true;

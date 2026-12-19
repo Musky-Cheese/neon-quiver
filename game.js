@@ -1648,7 +1648,7 @@ const SURFACE_IDS={
   park:[0,4,8,11,12,13,14,15,16,17,19,20,28,30],
   stalls:[0,4,8,10,11,13,15,30,35,43,46,47,48,49,50,51],
   city:[0,1,2,3,4,8,9,10,11,12,13,15,16,17,19,20,21,22,23,24,28,29,30,35,36,37,38,39,41,42,43,44,45,49,52,54],
-  inst:[0,4,6,7,47,48,49],
+  inst:[0,4,6,7,47,48,49,57],
   vm:[0,4,7,40,41,42,43,44,45,46,50,51,53,54,55,56]
 };
 function surfaceIDs(material,object){
@@ -2684,7 +2684,21 @@ function nqSurface(material, builder) {
       emis.assign(base.mul(light));
     }
   }
-  if(kind==='inst')If(mat.greaterThan(46.5),()=>{
+  if(kind==='inst')If(mat.greaterThan(56.5),()=>{
+    // Resin and vascular film. The mask is carried in local space by
+    // both halves of the shell, including the cold exposed membranes.
+    const p=attribute('position','vec3');
+    const uv=vec2(p.x.add(p.z.mul(.454)),p.y.add(p.z.mul(.78)));
+    const fibre=vn(uv.mul(vec2(62,23))).toVar();
+    const mist=vn(uv.mul(179)).toVar();
+    const detail=smoothstep(.002,.014,max(fwidth(uv).x,fwidth(uv).y)).oneMinus();
+    const damage=fibre.mul(.81).add(mist.mul(.39)).sub(.59).mul(detail);
+    base.mulAssign(damage.mul(.93).add(1));
+    rough.assign(damage.mul(.33).add(.304));
+    metal.assign(.008);rimK.assign(.28);
+    bumpH.assign(damage.mul(.00275));
+    emis.assign(iemit.mul(clampT(mx,0,1)).mul(dynK.add(.09)).mul(damage.mul(.66).add(1)));
+  }).ElseIf(mat.greaterThan(46.5),()=>{
     // Archer's fatigues. A small local fabric weave is filtered out before
     // it can alias. Moisture collects first on the toe and shin hardware.
     const loc=attribute('position','vec3'),point=vec2(loc.x.add(loc.z.mul(.617)),loc.y.add(loc.z.mul(.54))).toVar();
@@ -15263,6 +15277,21 @@ const AUD = {
     this.tone('sine',477,99,.413,.158,o);
     this.burst('bandpass',943,369,1.7,.126,.106,o);
   },
+  nestPulse(place,kind){
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(place,9.5);
+    if(kind==='open'){
+      this.burst('bandpass',510,1610,1.16,.532,.216,o,t,.061);
+      for(const d of [0,.245])this.tone('triangle',107,52,.269,.145,o,t+d,.014);
+    }else if(kind==='break'){
+      this.burst('bandpass',2760,480,1.93,.273,.258,o);
+      this.tone('sine',236,44,.277,.291,o,t+.014,.026);
+      this.burst('highpass',3830,986,.94,.313,.166,o,t+.026,.012);
+    }else{
+      this.burst('lowpass',1600,308,.74,.358,.341,o);
+      this.tone('sine',95,36,.755,.252,o);
+    }
+  },
   breakPane(place){
     if(!this.ctx)return;
     const t=this.now(),o=this.out(place,5.47);
@@ -25381,10 +25410,24 @@ function buildNav() {
 // Dijkstra with a binary heap settles every cell once; the old label-correcting FIFO re-expanded cells many times
 // and gave the same field. Cells at or past maxCost are never expanded, so the field is identical either way.
 const NB_DI = new Int32Array([1, -1, 0, 0, 1, 1, -1, -1]), NB_DJ = new Int32Array([0, 0, 1, -1, 1, -1, 1, -1]), NB_C = new Int32Array([10, 10, 10, 10, 14, 14, 14, 14]);
+// Some rooftops and interior pockets are wider than the five-cell
+// steering search. Anchor a flood to the closest reachable street in
+// those rare cases. This path runs once per flood, never per pursuer.
+function navSource(px,pz){
+  const k=navIdx(px,pz);
+  if(k>=0&&NAV.free[k]>=0&&!NAV.block[NAV.free[k]])return NAV.free[k];
+  const i=(px-NAV.x0)/NAV.cell-.5,j=(pz-NAV.z0)/NAV.cell-.5;
+  let nearest=-1,best=Infinity;
+  for(const cell of NAV.walk){
+    const x=(cell%NAV.w)-i,z=Math.floor(cell/NAV.w)-j,d=x*x+z*z;
+    if(d<best&&!NAV.block[cell]){nearest=cell;best=d}
+  }
+  return nearest;
+}
 function navUpdate(px, pz) {
   updateFloorNav(px,pz);
   const D = NAV.dist, B = NAV.block, W = NAV.w, H = NAV.h, touched = NAV.touched;
-  let s = navIdx(px, pz); if (s >= 0 && B[s]) s = NAV.free[s];
+  const s=navSource(px,pz);
   if (s === NAV.lastS && s >= 0) return;   // same start cell as the last flood over a static grid: the field is unchanged
   for (let i = 0; i < touched.length; i++) D[touched[i]] = NAV_INF;
   touched.length = 0; NAV.lastS = s; NAV.gen++;
@@ -25440,7 +25483,10 @@ function navTarget(x, z, out) {
   if (k < 0) return false;
   navCenter(k, out); return D[k] !== NAV_INF;
 }
-function navNearestPoint(x, z) { let k = navIdx(clamp(x, NAV.x0 + 1, WORLD_BOUNDS.x1), clamp(z, NAV.z0 + 1, WORLD_BOUNDS.z1)); if (k < 0 || NAV.block[k]) k = navNearestFree(k < 0 ? navIdx(0, 14) : k); if (k < 0) return [0, 14]; return navCenter(k, [0, 0]); }
+function navNearestPoint(x,z){
+  const k=navSource(x,z);
+  return k<0?[0,14]:navCenter(k,[0,0]);
+}
 // a spawn point out of sight, 26–60 m of walking from the player
 function navSpawnPoint(minD = 26, maxD = 62) {
   let best = null, bestScore = -1;
@@ -26840,6 +26886,336 @@ function buildSupplyCases() {
 }
 buildSupplyCases();
 
+// The brood grows through a ruptured utility collar. Four shared meshes
+// keep its shell, breathing sacs and port shutters out of the CPU pose path.
+const BROOD_PORTS=[.00,1.17,2.48,3.68,5.03].map((yaw,i)=>({
+  yaw,s:Math.sin(yaw),c:Math.cos(yaw),y:[1.244,1.145,1.387,1.135,1.327][i]
+}));
+const BROOD_RADIUS=1.047, BROOD_OPEN=2.18;
+function buildHive(){
+  let g=new Geo();
+  const form=(x,y,z,rx=0,ry=0,rz=0,w=1,h=1,d=1)=>M4.trs(M4.create(),x,y,z,rx,ry,rz,w,h,d);
+  const save=name=>{
+    const v=g.v;
+    for(let i=0;i<v.length;i+=11){
+      if(v[i+10]!==57)continue;
+      const x=v[i],y=v[i+1],z=v[i+2];
+      const lobes=.5+.5*Math.sin(41*x+Math.sin(y*18)+z*29)*Math.sin(32*y+21*z);
+      const m=clamp(.48+z*3.32,.04,1);
+      if(name==='broodPort'){
+        const core=(1-zEase(Math.hypot(x,y*.85),.084,.239))*(z>.067?1:.09);
+        v[i+9]=v[i+9]>0?(.11+.77*core)*(.43+lobes*.56):0;
+      }else if(name==='broodSac'){
+        v[i+9]=v[i+9]>0?m*(.18+.54*lobes):0;
+      }
+      const depth=name==='broodRoot'?clamp((Math.hypot(x,z)-.54)*1.86,.34,1):m*.59+.4;
+      for(let k=6;k<=8;k++)v[i+k]*=(.71+lobes*.39)*depth;
+    }
+    MESH[name]=g.build();g=new Geo();
+  };
+  const R=mulberry(465825),jitter=()=>R()*2-1;
+  const pitch=[.041,.016,.024],skin=[.223,.042,.064],scar=[.268,.101,.084],
+    ivory=[.55,.341,.211],marrow=[.247,.084,.07],lip=[.41,.023,.104],
+    rind=[.058,.024,.036],iron=[.068,.085,.088],rust=[.234,.101,.048],
+    wet=57,shell=47,steel=49;
+  const arc=(a,r,y,t=0)=>[Math.sin(a)*r+Math.cos(a)*t,y,Math.cos(a)*r-Math.sin(a)*t];
+  // Cast iron seating, split flange and torn warning paint. Spurs of
+  // mycelium thread through the fastener holes and follow the kerb.
+  g.cyl(form(0,.077,0,0,0,0,2.34,.137,2.34),iron,0,steel,56);
+  g.ring(form(0,.148,0),rust,0,steel,1.106,.056,54,7);
+  for(let i=0;i<29;i++){
+    const a=i*TAU/29;
+    if([5,6,11,12,25].includes(i))continue;
+    const high=i%9===4;
+    const [x,y,z]=arc(a,1.132,.115+(high?.18:0));
+    g.rbox(form(x,y,z,high?-.29:0,a,.039*jitter()),.221,high?.474:.153,.132,.021,
+      i%4===0?[.425,.215,.047]:iron,0,steel,1);
+    const m=arc(a,high?1.156:1.11,y+(high?.236:.093));
+    g.cyl(form(...m,0,a,0,.058,.034,.058),iron,0,steel,6);
+  }
+  for(let i=0;i<29;i++){
+    const a=(i+R()*.89)*TAU/29,h=.06+R()*.08,reach=1.51+R()*.84,tip=.24*jitter();
+    const pts=[arc(a,.61,.399),arc(a,.992,.32),arc(a,1.222,.187,.06*jitter()),
+      arc(a,1.32,.084,tip*.64),arc(a,reach*.924,.041,tip),arc(a,reach,.027,tip+.1*jitter()),
+      arc(a,reach+.24,.015,tip+.16*jitter())];
+    g.tube(pts,[h,1.13*h,.8*h,.7*h,.29*h,.023,.006],i%3?rind:marrow,0,wet,7);
+    if(i%2===1){
+      const branch=pts.slice(1,4).concat([arc(a+.19,reach-.31,.028,tip),arc(a+.27,reach-.21,.012,tip)]);
+      g.tube(branch,[.061,.046,.032,.021,.002],i%5?scar:lip,i%5?0:3,wet);
+    }
+    g.blob(form(...arc(a,1.031,.229),0,a,-.08),.203,.107+R()*.193,.374,.218,i,pitch,0,shell,8,6);
+  }
+  // The sac is mottled in the vertex colours, with a denser specular
+  // web on the raised seams. Lobe valleys frame the five active ports.
+  g.blob(form(.013,1.035,-.015),1.009,1.059,.989,.092,5,skin,1.61,wet,44,27,1);
+  for(let j=0;j<5;j++){
+    const port=BROOD_PORTS[j],a=port.yaw+.604;
+    g.blob(form(...arc(a,.856,.848),-.226,a,.08*jitter()),.333,.653,.316,.179,j+33,rind,.33,shell,15,12,1);
+    const side=j%2?1:-1;
+    for(let k=0;k<8;k++){
+      const r=.581-k*.045,b=a-.171+.022*k;
+      const p=arc(b,r,1.816+.084*jitter());
+      g.blob(form(...p,side*.28,b,.18),.167,.242,.143,.1,37*k+j,k%3===0?lip:rind,2.55,wet,9,7,1);
+    }
+    for(let k=-2;k<=2;k++){
+      const d=a+.086*k;
+      const r=.054-.009*Math.abs(k);
+      const p=[arc(d,1.173,.235),arc(d,1.138,.408,.04*side),arc(d,1.231,.823,.083*side),arc(d,1.206,1.161,.056),
+        arc(d,.98,1.49),arc(d,.78,1.772,-.1),arc(d,.486,2.005,-.057),arc(d,.169,2.113,.04)];
+      const run=[],radii=[],points=[r*.25,r*1.39,r*1.25,r,r*1.36,r*.92,r*.59,.007];
+      for(let p0=0;p0<7;p0++)for(let n=0;n<3;n++){
+        const t=n/3,pt=[0,0,0];
+        for(let l=0;l<3;l++){
+          const a=p[Math.max(0,p0-1)][l],b=p[p0][l],c=p[p0+1][l],d=p[Math.min(7,p0+2)][l];
+          pt[l]=.5*(2*b+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t)+.008*jitter();
+        }
+        run.push(pt);radii.push(lerp(points[p0],points[p0+1],t)*(1+.143*jitter()));
+      }
+      run.push(p[7]);radii.push(.006);
+      g.tube(run,radii,k===0?ivory:k%2?scar:pitch,0,wet,8);
+      if(k%2)for(let i=5;i<17;i+=2)g.blob(form(...run[i]),r*.87,r*.59,r*1.26,.21,i,marrow,0,wet,7,4);
+    }
+    // Crusted riblets and needle ends follow the flank, tangential to the
+    // largest sacs instead of reading as rings of identical spheres.
+    for(let k=0;k<7;k++){
+      const h=.864+.125*k,rad=1.16-Math.max(0,h-1)*.298;
+      const t=a+.03*jitter()+k*.023;
+      const q=[arc(t-.25,rad-.19,h-.1),arc(t-.11,rad,h),arc(t,rad+.067,h+.04),arc(t+.16,rad+.035,h+.065),arc(t+.29,rad-.065,h+.193+.21*R())];
+      g.tube(q,[.037,.067,.061,.049,.002],scar,0,wet,8,true,[rind,marrow,scar,marrow,ivory]);
+    }
+    const offset=port.yaw,level=port.y;
+    // Ring ridge and the tiny vessels converging on each port.
+    for(let k=0;k<3;k++){
+      const pts=[],radii=[];
+      for(let n=0;n<=28;n++){
+        const t=TAU*n/28;
+        const r=.303+.043*k+.012*Math.cos(7*t+j);
+        pts.push(arc(offset,1.002-k*.047+.018*Math.sin(t*3+j),level+Math.sin(t)*r*1.1,Math.cos(t)*r));
+        radii.push(.045+.014*Math.sin(5*t+j)-k*.006);
+      }
+      g.tube(pts,radii,k===2?lip:k===1?scar:rind,k===2?3.35:0,wet,7,false);
+    }
+    for(let k=0;k<11;k++){
+      const b=offset-.42+.084*k;
+      g.tube([arc(b,1.089,.31),arc(b,1.016,.52,.055),arc(b,1.01,.793,.042),
+          arc(b,.954,level-.06)], [.019,.013,.008,.004],k%4?marrow:lip,k%4?.21:3.98,wet,5);
+    }
+  }
+  // Asymmetrical crown. Leave a recessed throat at the top.
+  for(let j=0;j<14;j++){
+    const a=TAU*j/14,r=.59+.103*jitter();
+    g.tube([arc(a,r+.18,1.44),arc(a,r+.06,1.742),
+      arc(a,r,1.96),arc(a,r-.06,2.08,.067),arc(a,r-.14,2.1+.401*R(),.14)],
+      [.093,.162,.119,.053,.005],rind,0,shell,10,true,[rind,pitch,marrow,rind,j%3?scar:ivory]);
+  }
+  save('broodRoot');
+
+  // Contracting nodules share a local origin. Ridge tubes are attached
+  // to this mesh, so the membrane carries them through the breath cycle.
+  g.blob(form(0,0,0),.221,.293,.199,.17,428,lip,1.83,wet,18,13,1);
+  for(let k=0;k<6;k++){
+    const t=(k-2.5)*.056;
+    g.tube([[t,-.227,.046],[t+.011,-.151,.139],[t-.012,-.05,.201],[t, .029,.202],
+      [t-.034,.151,.132],[t,.189,.002]],[.007,.018,.012,.009,.018,.007],k%3?rind:scar,0,wet);
+  }
+  save('broodSac');
+
+  // Chitin leaves hinge away from a soft target. Local -Y points
+  // from the hinge towards the seam. Roll the lower half by pi.
+  g.blob(form(0,-.158,.074,-.201),.309,.22,.127,.082,26,scar,0,shell,23,14);
+  for(let i=0;i<11;i++){
+    const u=(i-5)/5,w=.055*Math.sqrt(1-.681*u*u);
+    const t=.283*u,h=.332-.133*u*u;
+    g.tube([[t*.51,.062,-.04],[t*.94,-.05,.13-.05*u*u],
+      [t,-.176,.206-.075*u*u],[t*.926,-h+.038,.178],[t*.786,-h-.037*R(),.13]],
+      [w*.46,w,w*.938,w*.68,.006],rind,0,wet,8,true,[pitch,rind,i%2?marrow:rind,scar,ivory]);
+  }
+  save('broodLeaf');
+
+  g.blob(form(0,0,0),.234,.261,.165,.068,17,[.72,.263,.061],.23,wet,22,16);
+  for(let i=0;i<14;i++){
+    const a=i*2.4,r=.041+.147*R();
+    g.blob(form(r*Math.sin(a),r*Math.cos(a),.162-.238*r),.04,.056,.044,.07,i,[.482,.059,.034],.55,wet,8,6);
+  }
+  // Shallow vessels branch across the luminous surface. Keep the
+  // centre mostly uncovered, including when the target is oblique.
+  for(let i=0;i<13;i++){
+    const a=i*TAU/13,r=R()*.054+.052,bend=.054*jitter();
+    const radius=[.233,.207,.171,.142,.116,r];
+    const q=radius.map((w,j)=>{
+      const t=a+Math.sin(i+2*j)*.099+bend*j;
+      return [Math.sin(t)*w,1.064*Math.cos(t)*w,.013+.168*Math.sqrt(Math.max(0,1-w*w/.056))];
+    });
+    g.tube(q,[.013,.01,.008,.005,.003,.0016],i%3?marrow:rind,0,wet,5);
+  }
+  save('broodPort');
+}
+buildHive();
+
+function broodOpen(o){return o.spawnT<=BROOD_OPEN||o.chill>0}
+function drawHive(o){
+  const base=o.base||0,rise=o.flare||0,glass=o.chill>0,open=broodOpen(o);
+  const phase=o.t*3.1,beat=Math.sin(phase)+.52*Math.sin(2*phase-1.7);
+  const pulse=1+.052*beat;
+  const fl=Math.max(0,(o.flash||0)/.12);
+  const tone=glass?[.47,.84,1.24]:[1,1,1];
+  drawItem(MESH.broodRoot,M4.trs(poolM(),o.x,base,o.z,0,0,0,1,1,1),
+    tone,glass?[.014,.141,.226]:[.115,.002,.032],fl*.146);
+  for(let i=0;i<BROOD_PORTS.length;i++){
+    const {s,c,y,yaw}=BROOD_PORTS[i],at=(r,h,rx,roll,w,d,l)=>
+      M4.trs(poolM(),o.x+s*r,base+h,o.z+c*r,rx,yaw,roll,w,d,l);
+    // Independent pressure waves reach neighbouring valves a little later.
+    const k=1+.092*Math.sin(phase+i*4.79),v=.32+.16*Math.sin(i*3.11+phase);
+    const a=yaw+.612;
+    drawItem(MESH.broodSac,M4.trs(poolM(),o.x+Math.sin(a)*1.003,base+.692+(i%3)*.234,o.z+Math.cos(a)*1.003,
+      0,a,.35*Math.sin(i*3),1.1*k,pulse,k),tone,
+      glass?[.047,.28,.64]:[v,.001,v*.395]);
+    drawItem(MESH.broodSac,at(1.04,.454,.13,i*.7,1.09,k,.96*k),
+      tone,glass?[.04,.16,.46]:[v*.5,.001,v*.53]);
+    const lit=open?1.11+.24*beat:.03;
+    drawItem(MESH.broodPort,at(BROOD_RADIUS,y,0,i*.64,k,k,pulse),
+      open?[1,.98,.87]:[.34,.11,.17],
+      glass?[.41,1.53,2.79]:[lit*2.28,lit*.72,lit*.079],fl*.176);
+    for(const side of [-1,1]){
+      const h=y+.336*side;
+      drawItem(MESH.broodLeaf,at(1.048,h,side*(-.008-1.12*rise-.028*beat*rise),
+        side>0?0:Math.PI,1,1,1),tone,null,fl*.159);
+    }
+  }
+}
+// First segment entry into the volume, including a point already inside
+// the shell. The former closest-point test could resolve after a target
+// that stood on the far side of the nest.
+function broodEntry(x,y,z,dx,dy,dz,rx,ry,rz){
+  x/=rx;y/=ry;z/=rz;dx/=rx;dy/=ry;dz/=rz;
+  const b=x*dx+y*dy+z*dz,c=x*x+y*y+z*z-1;
+  if(c<=0)return 0;
+  if(b>=0)return Infinity;
+  const a=dx*dx+dy*dy+dz*dz,d=b*b-a*c;
+  if(d<0||a<1e-12)return Infinity;
+  const t=(-b-Math.sqrt(d))/a;
+  return t<=1?t:Infinity;
+}
+function objNestHit(start,end,out){
+  const o=OBJ.cur;if(o?.type!=='nest')return -1;
+  const x=start[0]-o.x,z=start[2]-o.z,y=start[1]-(o.base||0);
+  const dx=end[0]-start[0],dy=end[1]-start[1],dz=end[2]-start[2];
+  if(Math.abs(x)>1.72+Math.abs(dx)||Math.abs(z)>1.72+Math.abs(dz))return -1;
+  let best=broodEntry(x,y-1.03,z,dx,dy,dz,1,1.12,1);
+  const collar=broodEntry(x,y-.387,z,dx,dy,dz,1.254,.485,1.254);
+  if(collar<best)best=collar;
+  out.port=-1;
+  const open=broodOpen(o);
+  for(let i=0;i<BROOD_PORTS.length;i++){
+    const {s,c,y:h}=BROOD_PORTS[i];
+    // Work in the local frame of each opening so an oblique shot cannot
+    // activate the valve on the far side. Only count its exposed surface.
+    const t=broodEntry(x*c-z*s,y-h,x*s+z*c-BROOD_RADIUS,
+      dx*c-dz*s,dy,dx*s+dz*c,open?.235:.314,open?.262:.368,open?.173:.182);
+    if(t<best){best=t;out.port=open?i:-1}
+  }
+  return best===Infinity?-1:best;
+}
+// Dynamic occupation without invalidating the city flood. Turn a pursuer
+// tangentially before hard contact so the body cannot pin a line of them.
+function avoidHive(z,dx,dz){
+  const o=OBJ.cur;
+  if(o?.type!=='nest'||z.y>o.base+2.2)return;
+  const x=z.x-o.x,w=z.z-o.z,d=x*x+w*w;
+  if(d>16||d<.001||x*dx+w*dz>=0)return;
+  const side=x*dz-w*dx;
+  if(Math.abs(side)>1.55+.28*z.scale)return;
+  const spin=Math.abs(side)>.051?Math.sign(side):z.side;
+  const k=spin*(1-zEase(d,3.7,16))/Math.sqrt(d);
+  _sep[0]-=w*k*1.5;_sep[1]+=x*k*1.5;
+}
+function blockHive(o,r){
+  const h=OBJ.cur;
+  if(h?.type!=='nest'||o.y>h.base+2.18||o.y<h.base-1.95)return;
+  const x=o.x-h.x,z=o.z-h.z,d=x*x+z*z,reach=r+1.222;
+  if(d>=reach*reach)return;
+  const f=reach/(Math.sqrt(d)||1);
+  o.x=h.x+x*f;o.z=h.z+(d>0?z*f:reach);
+}
+function hiveStep(o,dt){
+  o.flash=Math.max(0,o.flash-dt);
+  o.chill=Math.max(0,(o.chill||0)-dt);
+  if(!o.chill)o.spawnT-=dt;
+  if(o.spawnT<=0){
+    o.spawnT=Math.max(3.7,7-.15*GAME.wave);
+    o.warned=false;
+    // The pair emerges on navigable ground. Never exceed the live cap,
+    // intersect a wall, or spawn touching the archer.
+    const angle=Math.random()*TAU;
+    let count=0;
+    for(let j=0;j<16&&count<2&&GAME.aliveCount()<GAME.maxAlive();j++){
+      const a=angle+j*2.4,r=j<7?2.37:3.24;
+      const x=o.x+Math.cos(a)*r,z=o.z+Math.sin(a)*r;
+      if((x-PLAYER.x)**2+(z-PLAYER.z)**2<3.12**2||!navOpen(x,z)||
+        Math.abs(groundAt(x,z,o.base,.33)-o.base)>.34||
+        rayWorld(o.x,o.y,o.z,x-o.x,0,z-o.z,r)!==null||
+        ZOMBIES.some(b=>!b.dead&&(x-b.x)**2+(z-b.z)**2<1.4))continue;
+      GAME.spawnExtra(Math.random()<.35?'runner':'walker',x,z);
+      burst(x,o.base+.54,z,14,[.42,.022,.164],4,.62,.114,6,1.2,1);
+      count++;
+    }
+    AUD.nestPulse(PLAYER.at(o.x,o.z,o.y),'spawn');
+  }
+  if(!o.warned&&o.spawnT<=BROOD_OPEN+.16){
+    o.warned=true;
+    AUD.nestPulse(PLAYER.at(o.x,o.z,o.y),'open');
+  }
+  const u=o.chill||o.spawnT<BROOD_OPEN+.31;
+  o.flare=clamp((o.flare||0)+(u?1:-1)*dt*3.6,0,1);
+  if(fxRand()<dt*8*fxBudget()){
+    const a=fxRand()*TAU,hot=broodOpen(o);
+    if(hot||fxRand()>.61)fxSmoke(o.x+.24*Math.cos(a),o.base+2.01,o.z+.24*Math.sin(a),
+      fxRange(-.19,.19),fxRange(.54,.86),fxRange(-.19,.19),.93,.116,.34,
+      o.chill?FX_COLD:[.35,.091,.102],.35);
+    else emit(o.x+1.19*Math.cos(a),o.base+.28,o.z+1.19*Math.sin(a),fxRange(-.18,.18),fxRange(.4,1.5),fxRange(-.18,.18),
+      .8,[.52,.021,.242],.029,0,.2,.73,.57);
+  }
+}
+function strikeHive(o,a,basic,port,x,y,z){
+  const cryo=a.type===AT.FROST;
+  const crit=port>=0&&broodOpen(o)&&a.power===1;
+  if(crit){
+    o.spawnT=Math.max(3.7,7-.15*GAME.wave);
+    o.warned=false;o.flare=1;
+    o.prevented=(o.prevented||0)+1;
+    o.chill=0;
+    GAME.toast('HIVE INTERRUPTED  ·  3× DAMAGE','#ffca68');
+    flashLight(x,y,z,[4.7,1.41,.2],5,.219);
+    AUD.nestPulse(PLAYER.at(x,z,y),'break');
+  }
+  if(cryo){
+    // A Cryo shot can pry the ports open even between cycles.
+    o.chill=Math.max(o.chill||0,2.35+.35*Math.max(1,upLv('cryo')));
+    fxCrystalBurst(x,y,z,17);
+  }
+  if(a.tok){
+    // A shaft embedded in living tissue is spent. The highest recovery
+    // tier still owns its return token, without retaining the entire flight.
+    a.tok.proj=null;
+  }
+  objNestDamage(basic*(crit?3:1),x,y,z);
+  if(crit)GAME.hitMarker(true,o.hp<=0);
+  AUD.hit(crit,PLAYER.at(x,z,y));
+}
+
+
+function broodSite(x,z){
+  const floor=groundAt(x,z,.16,.24);
+  if(waterAt(x,z)||rayWorld(x,floor+.14,z,0,1,0,2.45)!==null)return false;
+  for(let j=0;j<12;j++){
+    const a=j*TAU/12,dx=Math.sin(a),dz=Math.cos(a);
+    if(rayWorld(x,floor+.74,z,dx,0,dz,1.8)!==null||
+       !navOpen(x+dx*2,z+dz*2)||Math.abs(groundAt(x+dx*2,z+dz*2,floor,.04)-floor)>.055)
+      return false;
+  }
+  return true;
+}
+
 // Walking kit at 1:1 scale. Each piece is rigid between two joints. The
 // boot is measured up from its tread, the gaiter and pants up from a joint.
 // Shape profiles and the fittings below are in millimetres.
@@ -27456,6 +27832,7 @@ function pushOutCircle(o, rad) {
     const dx = o.x - c.x, dz = o.z - c.z, d2 = dx * dx + dz * dz, R = rad + c.r;
     if (d2 < R * R && d2 > 1e-8) { const d = Math.sqrt(d2), k = (R - d) / d; o.x += dx * k; o.z += dz * k; }
   }
+  if(typeof OBJ!=='undefined'&&OBJ.cur?.type==='nest')blockHive(o,rad);
   if(o.z>225)sakuraLimit(o,rad);
 }
 // closest-point distance² between segments p1-q1 and p2-q2
@@ -27848,7 +28225,9 @@ function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
   if (dl > 1e-3) { dx /= dl; dz /= dl; } else { dx = Math.sin(z.yaw); dz = Math.cos(z.yaw); }
   if (spd > 0) {
     if(z.steerX===undefined || (z.x-PLAYER.x)**2+(z.z-PLAYER.z)**2<576 || (STEPN.n+(z.seed*7|0))%3===0){
-      zSpacing(z,_sep);z.steerX=_sep[0];z.steerZ=_sep[1];
+      zSpacing(z,_sep);
+      if(OBJ.cur?.type==='nest')avoidHive(z,dx,dz);
+      z.steerX=_sep[0];z.steerZ=_sep[1];
     }
     const steerGain = z.pathMetres != null ? .38 : 1;
     dx+=z.steerX*steerGain;dz+=z.steerZ*steerGain;
@@ -29318,11 +29697,11 @@ function objReset() { OBJ.cur = null; OBJ.armed = false; OBJ.delay = 0; OBJ.last
 function objWaveStart(wave) {
   OBJ.cur = null; OBJ.armed = wave >= 3 && wave % 5 !== 0 && Math.random() < 0.75; OBJ.delay = rand(8, 18);
 }
-function objOpenSpot() {
+function objOpenSpot(type) {
   for (let t = 0; t < 30; t++) {
     const p = navSpawnPoint(25, 55); let ok = true;
     for (const [ox, oz] of [[2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]]) { const k = navIdx(p[0] + ox, p[1] + oz); if (k < 0 || NAV.block[k]) { ok = false; break; } }
-    if (ok) return p;
+    if(ok&&(type!=='nest'||broodSite(p[0],p[1])))return p;
   }
   return navSpawnPoint(25, 55);
 }
@@ -29378,14 +29757,15 @@ function objStart(type) {
     }
     type='drop';
   }
-  const [x, z] = objOpenSpot(), w = GAME.wave;
+  const [x, z] = objOpenSpot(type), w = GAME.wave;
   if (type === 'uplink') {
     OBJ.cur = { type, x, z, r: 5, need: 20, prog: 0, limit: 60, t: 0, spawnT: 3 };
     GAME.showBanner('FIELD OBJECTIVE', 'HOLD THE DATA UPLINK · 20s INSIDE THE RING', OBJ_COL.uplink);
   } else if (type === 'nest') {
     const hp = 420 + w * 70;
-    OBJ.cur = { type, x, z, hp, maxHp: hp, t: 0, spawnT: 2, flash: 0, y: 1.1 };
-    GAME.showBanner('FIELD OBJECTIVE', 'DESTROY THE HIVE NEST BEFORE IT FLOODS THE STREETS', OBJ_COL.nest);
+    const base=groundAt(x,z,.16,.24);
+    OBJ.cur={type,x,z,base,hp,maxHp:hp,t:0,spawnT:5.2,flash:0,y:base+1.1,prevented:0,chill:0,flare:0};
+    GAME.showBanner('FIELD OBJECTIVE', 'HIVE NEST  ·  SHOOT A GOLD VENT TO STOP THE NEXT PAIR', OBJ_COL.nest);
   } else if (type === 'bounty') {
     // a brute that shrugs off arrows, or a runner that's hard to pin down: either way it keeps calling its pack
     const s = navSpawnPoint(32, 60), brute = Math.random() < 0.55;
@@ -29460,14 +29840,7 @@ function updateObjectives(dt) {
     if (o.prog >= o.need) objFinish(true);
     else if (o.t > o.limit || GAME.intermission) objFinish(false);
   } else if (o.type === 'nest') {
-    o.flash = Math.max(0, o.flash - dt);
-    o.spawnT -= dt;
-    if (o.spawnT <= 0) {
-      o.spawnT = Math.max(3.5, 7 - GAME.wave * 0.15);
-      if (GAME.aliveCount() < maxAlive) for (let k = 0; k < 2; k++) { const a = Math.random() * TAU; GAME.spawnExtra(Math.random() < 0.35 ? 'runner' : 'walker', o.x + Math.cos(a) * 2.2, o.z + Math.sin(a) * 2.2); }
-      burst(o.x, 0.6, o.z, 24, [0.35, 0.02, 0.05], 5, 0.8, 0.12, 6, 1.2, 1);
-    }
-    if (Math.random() < dt * 8) emit(o.x + rand(-1, 1), 0.2, o.z + rand(-1, 1), rand(-0.2, 0.2), rand(0.4, 1.2), rand(-0.2, 0.2), rand(1, 2), [0.12, 0.02, 0.08], rand(0.2, 0.4), -0.2, 0.6, 0.5, 0.5);
+    hiveStep(o,dt);
   } else if (o.type === 'bounty') {
     const a = o.a;
     if (!a || a.dead || ZOMBIES.indexOf(a) < 0) { OBJ.cur = null; return; }   // cleared some other way (new game, debug)
@@ -29499,17 +29872,12 @@ function updateObjectives(dt) {
   }
 }
 // arrows and blasts against the nest
-function objNestHit(seg0, seg1, so) {
-  const o = OBJ.cur; if (!o || o.type !== 'nest') return -1;
-  const c = [o.x, o.y, o.z], r = 1.25;
-  return segPointDist2(seg0, seg1, c, so) < r * r ? so.s : -1;
-}
 function objNestDamage(dmg, hx, hy, hz) {
   const o = OBJ.cur; if (!o || o.type !== 'nest') return;
   o.hp -= dmg; o.flash = 0.12; GAME.hitMarker(false, false);
   burst(hx, hy, hz, 14, [0.4, 0.02, 0.2], 5, 0.6, 0.08, 8, 1.3, 1);
   floatText(hx, hy + 0.3, hz, Math.round(dmg).toString(), '#ff9ce8', 1);
-  if (o.hp <= 0) { const x = o.x, z = o.z; objFinish(true); explode(x, 1, z,6,true,'Hive rupture'); }   // finish first: the blast must not hit the dead nest again
+  if (o.hp <= 0) { const x = o.x, z = o.z; objFinish(true); explode(x, o.y, z,6,true,'Hive rupture'); }   // finish first: the blast must not hit the dead nest again
 }
 function objBlast(x, y, z, R, dmg) {
   const o = OBJ.cur; if (!o || o.type !== 'nest') return;
@@ -29528,10 +29896,7 @@ function drawObjectives(time) {
     drawItem(MESH.cyl, M4.trs(poolM(), o.x, 20, o.z, 0, 0, 0, 0.1 + f * 0.2, 36, 0.1 + f * 0.2), [0.6, 1, 0.3], [0.8, 2.2 * (0.4 + f), 0.3]);
     for (let i = 0; i < 24; i++) { const a = i / 24 * TAU + time * 0.3; drawItem(MESH.box, M4.trs(poolM(), o.x + Math.cos(a) * o.r, 0.05, o.z + Math.sin(a) * o.r, 0, -a, 0, 0.9, 0.05, 0.12), [0.6, 1, 0.3], i / 24 < f ? [1.2, 3, 0.4] : [0.2, 0.5, 0.08]); }
   } else if (o.type === 'nest') {
-    const p = 1 + 0.08 * Math.sin(time * 3.2), hf = o.hp / o.maxHp, fl = o.flash > 0 ? 1.8 : 1;
-    drawItem(MESH.sphere, M4.trs(poolM(), o.x, o.y, o.z, 0, time * 0.2, 0, 1.25 * p, 1.05 * p, 1.25 * p), [0.14, 0.03, 0.06], [0.6 * fl * (0.5 + 0.5 * Math.sin(time * 3.2)), 0.02, 0.35 * fl]);
-    for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + 0.4, s = 0.45 + 0.1 * Math.sin(time * 2 + i); drawItem(MESH.sphere, M4.trs(poolM(), o.x + Math.cos(a) * 1.3, 0.35, o.z + Math.sin(a) * 1.3, 0, 0, 0, s, s * 0.7, s), [0.1, 0.02, 0.05], [0.9 * hf, 0.05, 0.6 * hf]); }
-    drawItem(MESH.sphere, M4.trs(poolM(), o.x, o.y + 0.2, o.z + 0.9, 0, 0, 0, 0.35, 0.35, 0.35), [1, 0.3, 0.9], [3.2 * fl, 0.4, 2.6 * fl]);
+    drawHive(o);
   } else if (o.type === 'bounty') {
     // a gold halo turning over the Alpha's head
     const a = o.a; if (!a || a.dead) return; const k = 0.7 + 0.3 * Math.sin(time * 6);
@@ -29622,7 +29987,12 @@ function drawFieldObjectiveHUD(hx, W, H) {
       'SHOOT THE ROOF SIREN  ·  '+seconds+'s LEFT';
   }
   else if (o.type === 'uplink') { f = o.prog / o.need; label = d < o.r ? `UPLINK ${Math.ceil(o.need - o.prog)}s · HOLD THE RING` : `REACH THE UPLINK · ${Math.max(0, Math.ceil(o.limit - o.t))}s LEFT`; }
-  else if (o.type === 'nest') { f = o.hp / o.maxHp; label = 'DESTROY THE HIVE NEST'; }
+  else if(o.type==='nest'){
+    f=o.hp/o.maxHp;
+    label=o.chill?'FROZEN  ·  HIT A BLUE VENT   '+o.chill.toFixed(1)+' s':
+      broodOpen(o)?'FULL DRAW  ·  HIT A GOLD VENT   '+o.spawnT.toFixed(1)+' s':
+      'DESTROY NEST  ·  NEXT PAIR   '+o.spawnT.toFixed(1)+' s';
+  }
   else if (o.type === 'bounty') { f = o.a ? o.a.hp / o.a.maxHp : 0; label = `BOUNTY · ${o.a ? o.a.alpha : ''} · ${Math.max(0, Math.ceil(o.limit - o.t))}s`; }
   else { f = o.prog / o.need; label = !o.landed ? 'SUPPLY DROP INBOUND' : d < 2.4 ? (o.prog > 0 ? 'CRACKING THE CRATE · KEEP HOLDING E' : 'HOLD E TO CRACK THE CRATE') : `REACH THE DROP · ${Math.max(0, Math.ceil(o.limit - o.t))}s LEFT`; }
   hx.font = '600 12px "IBM Plex Mono", monospace'; hx.textAlign = 'center';
@@ -33183,6 +33553,17 @@ function updateLights3(cam) {
   }
   for (const f of nearbyWorld('fires', cam[0], cam[2], 42)) if ((f.x - cam[0]) * (f.x - cam[0]) + (f.z - cam[2]) * (f.z - cam[2]) < 40 * 40) { const tt = NQU.uTime.value, fl = 0.72 + 0.18 * Math.sin(tt * 17 + f.x) * Math.sin(tt * 7.3 + f.z) + 0.1 * Math.sin(tt * 31 + f.z * 3); dynP(f.x, f.y + 0.6, f.z, 9, 2.2 * fl, 0.95 * fl, 0.25 * fl); }
   for (const z of ZOMBIES) if (z.burn > 0) dynP(z.x, z.y + 1.2 * z.scale, z.z, 5, 1.55, .54, .106);
+  if(OBJ.cur?.type==='nest'&&(OBJ.cur.x-cam[0])**2+(OBJ.cur.z-cam[2])**2<43**2){
+    const o=OBJ.cur,lit=broodOpen(o),k=.65+.13*Math.sin(3.1*o.t)+o.flash;
+    for(const port of BROOD_PORTS){
+      const r=1.49;
+      const x=o.x+port.s*r,z=o.z+port.c*r;
+      if((x-cam[0])*port.s+(z-cam[2])*port.c>2.3)continue;
+      if(o.chill)dynP(x,o.base+port.y,z,3.8,.084*k,.458*k,.91*k);
+      else if(lit)dynP(x,o.base+port.y,z,3.9,1.06*k,.296*k,.053*k);
+      else dynP(x,o.base+.68,z,3.3,.424*k,.016*k,.109*k);
+    }
+  }
   if (GAME.boss && !GAME.boss.dead) dynL(GAME.boss.core, 9, 2.4, 0.4, 2.2);
   for (const p of PICKUPS) {
     const g = p.kind === 'health' ? MED_GLOW : ARROWS[p.at].glow;
@@ -34586,7 +34967,7 @@ function warmShaders() {
   // single invisible instance during the warm-up. Uploading even the rare batches here avoids first-use buffer allocation
   // during a fight. The bow's batches are built the same way by drawing it once now.
   // Reserve busy-wave capacity so a resize cannot invalidate the warmed passes.
-  for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MESH.nqShaft, 128], [MESH.medPouch, 24], [MESH.quiverBag, 40], [MESH.chargeCage, 24], [MESH.holoRing, 3], [MESH.holoCore,1], [MESH.holoFan,1], [MODEL.jaw, 16], [MODEL.brute_helmet, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
+  for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MESH.nqShaft, 128], [MESH.medPouch, 24], [MESH.quiverBag, 40], [MESH.chargeCage, 24], [MESH.broodRoot,1], [MESH.broodPort,5], [MESH.broodSac,10], [MESH.broodLeaf,10], [MESH.holoRing, 3], [MESH.holoCore,1], [MESH.holoFan,1], [MODEL.jaw, 16], [MODEL.brute_helmet, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
   // Reserve for the most detailed special and both wrist panels before the first swap.
   for (const [geo, cap] of [[MESH.box,96], [MESH.metal,80], [MESH.cyl,64], [MESH.cone,12], [MESH.ring,12], [MESH.sphere,8]]) growBatch(batchFor(geo, true), cap);
   const showBow = GAME.showBowInTitle; GAME.showBowInTitle = true;
@@ -36034,7 +36415,7 @@ function updateProjectiles(dt) {
       for (let L = 0; L < 8; L += 2) if (segSegDist2(_seg0, _seg1, z[LEG_SEGS[L]], z[LEG_SEGS[L + 1]], _so) < lr * lr && _so.s < best - 0.02) { best = _so.s; hitKind = 'z'; hitZ = z; hitPart = 'legs'; }
     }
     // the hive nest (field objective)
-    { const t = objNestHit(_seg0, _seg1, _so); if (t >= 0 && t < best) { best = t; hitKind = 'n'; } }
+    { const t=objNestHit(_seg0,_seg1,_so); if(t>=0&&t<best){best=t;hitKind='n';hitPart=_so.port} }
     // ground
     if (ny <= 0.02) { const t = (a.y - 0.02) / (a.y - ny); if (t < best) { best = t; hitKind = 'w'; } }
     // boxes (slab test)
@@ -36067,7 +36448,8 @@ function updateProjectiles(dt) {
       }
     }
     if (hitKind === 'n') {
-      const nd = arrowDamage(a, A); objNestDamage(nd, hx, hy, hz); countShot(a); GAME.hits++; AUD.hit(false, PLAYER.at(hx, hz, hy));
+      const nd=arrowDamage(a,A);countShot(a);GAME.hits++;
+      strikeHive(OBJ.cur,a,nd,hitPart,hx,hy,hz);
       if (a.type === AT.BLAST) blastAt(hx, hy, hz); else if (a.type === AT.FROST) cryoAt(hx, hy, hz, null); else if (a.type === AT.SHOCK) shockAt(hx, hy, hz, null, nd); else if (a.type === AT.TRACER) tracerAt(hx, hz, null);
       PROJ.splice(i, 1); continue;
     }

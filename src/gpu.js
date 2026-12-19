@@ -370,7 +370,7 @@ const SURFACE_IDS={
   park:[0,4,8,11,12,13,14,15,16,17,19,20,28,30],
   stalls:[0,4,8,10,11,13,15,30,35,43,46,47,48,49,50,51],
   city:[0,1,2,3,4,8,9,10,11,12,13,15,16,17,19,20,21,22,23,24,28,29,30,35,36,37,38,39,41,42,43,44,45,49,52,54],
-  inst:[0,4,6,7,47,48,49],
+  inst:[0,4,6,7,47,48,49,57],
   vm:[0,4,7,40,41,42,43,44,45,46,50,51,53,54,55,56]
 };
 function surfaceIDs(material,object){
@@ -1406,7 +1406,21 @@ function nqSurface(material, builder) {
       emis.assign(base.mul(light));
     }
   }
-  if(kind==='inst')If(mat.greaterThan(46.5),()=>{
+  if(kind==='inst')If(mat.greaterThan(56.5),()=>{
+    // Resin and vascular film. The mask is carried in local space by
+    // both halves of the shell, including the cold exposed membranes.
+    const p=attribute('position','vec3');
+    const uv=vec2(p.x.add(p.z.mul(.454)),p.y.add(p.z.mul(.78)));
+    const fibre=vn(uv.mul(vec2(62,23))).toVar();
+    const mist=vn(uv.mul(179)).toVar();
+    const detail=smoothstep(.002,.014,max(fwidth(uv).x,fwidth(uv).y)).oneMinus();
+    const damage=fibre.mul(.81).add(mist.mul(.39)).sub(.59).mul(detail);
+    base.mulAssign(damage.mul(.93).add(1));
+    rough.assign(damage.mul(.33).add(.304));
+    metal.assign(.008);rimK.assign(.28);
+    bumpH.assign(damage.mul(.00275));
+    emis.assign(iemit.mul(clampT(mx,0,1)).mul(dynK.add(.09)).mul(damage.mul(.66).add(1)));
+  }).ElseIf(mat.greaterThan(46.5),()=>{
     // Archer's fatigues. A small local fabric weave is filtered out before
     // it can alias. Moisture collects first on the toe and shin hardware.
     const loc=attribute('position','vec3'),point=vec2(loc.x.add(loc.z.mul(.617)),loc.y.add(loc.z.mul(.54))).toVar();

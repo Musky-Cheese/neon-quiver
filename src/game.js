@@ -280,7 +280,7 @@ function updateProjectiles(dt) {
       for (let L = 0; L < 8; L += 2) if (segSegDist2(_seg0, _seg1, z[LEG_SEGS[L]], z[LEG_SEGS[L + 1]], _so) < lr * lr && _so.s < best - 0.02) { best = _so.s; hitKind = 'z'; hitZ = z; hitPart = 'legs'; }
     }
     // the hive nest (field objective)
-    { const t = objNestHit(_seg0, _seg1, _so); if (t >= 0 && t < best) { best = t; hitKind = 'n'; } }
+    { const t=objNestHit(_seg0,_seg1,_so); if(t>=0&&t<best){best=t;hitKind='n';hitPart=_so.port} }
     // ground
     if (ny <= 0.02) { const t = (a.y - 0.02) / (a.y - ny); if (t < best) { best = t; hitKind = 'w'; } }
     // boxes (slab test)
@@ -313,7 +313,8 @@ function updateProjectiles(dt) {
       }
     }
     if (hitKind === 'n') {
-      const nd = arrowDamage(a, A); objNestDamage(nd, hx, hy, hz); countShot(a); GAME.hits++; AUD.hit(false, PLAYER.at(hx, hz, hy));
+      const nd=arrowDamage(a,A);countShot(a);GAME.hits++;
+      strikeHive(OBJ.cur,a,nd,hitPart,hx,hy,hz);
       if (a.type === AT.BLAST) blastAt(hx, hy, hz); else if (a.type === AT.FROST) cryoAt(hx, hy, hz, null); else if (a.type === AT.SHOCK) shockAt(hx, hy, hz, null, nd); else if (a.type === AT.TRACER) tracerAt(hx, hz, null);
       PROJ.splice(i, 1); continue;
     }

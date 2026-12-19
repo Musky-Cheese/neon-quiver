@@ -95,10 +95,24 @@ function buildNav() {
 // Dijkstra with a binary heap settles every cell once; the old label-correcting FIFO re-expanded cells many times
 // and gave the same field. Cells at or past maxCost are never expanded, so the field is identical either way.
 const NB_DI = new Int32Array([1, -1, 0, 0, 1, 1, -1, -1]), NB_DJ = new Int32Array([0, 0, 1, -1, 1, -1, 1, -1]), NB_C = new Int32Array([10, 10, 10, 10, 14, 14, 14, 14]);
+// Some rooftops and interior pockets are wider than the five-cell
+// steering search. Anchor a flood to the closest reachable street in
+// those rare cases. This path runs once per flood, never per pursuer.
+function navSource(px,pz){
+  const k=navIdx(px,pz);
+  if(k>=0&&NAV.free[k]>=0&&!NAV.block[NAV.free[k]])return NAV.free[k];
+  const i=(px-NAV.x0)/NAV.cell-.5,j=(pz-NAV.z0)/NAV.cell-.5;
+  let nearest=-1,best=Infinity;
+  for(const cell of NAV.walk){
+    const x=(cell%NAV.w)-i,z=Math.floor(cell/NAV.w)-j,d=x*x+z*z;
+    if(d<best&&!NAV.block[cell]){nearest=cell;best=d}
+  }
+  return nearest;
+}
 function navUpdate(px, pz) {
   updateFloorNav(px,pz);
   const D = NAV.dist, B = NAV.block, W = NAV.w, H = NAV.h, touched = NAV.touched;
-  let s = navIdx(px, pz); if (s >= 0 && B[s]) s = NAV.free[s];
+  const s=navSource(px,pz);
   if (s === NAV.lastS && s >= 0) return;   // same start cell as the last flood over a static grid: the field is unchanged
   for (let i = 0; i < touched.length; i++) D[touched[i]] = NAV_INF;
   touched.length = 0; NAV.lastS = s; NAV.gen++;
@@ -154,7 +168,10 @@ function navTarget(x, z, out) {
   if (k < 0) return false;
   navCenter(k, out); return D[k] !== NAV_INF;
 }
-function navNearestPoint(x, z) { let k = navIdx(clamp(x, NAV.x0 + 1, WORLD_BOUNDS.x1), clamp(z, NAV.z0 + 1, WORLD_BOUNDS.z1)); if (k < 0 || NAV.block[k]) k = navNearestFree(k < 0 ? navIdx(0, 14) : k); if (k < 0) return [0, 14]; return navCenter(k, [0, 0]); }
+function navNearestPoint(x,z){
+  const k=navSource(x,z);
+  return k<0?[0,14]:navCenter(k,[0,0]);
+}
 // a spawn point out of sight, 26–60 m of walking from the player
 function navSpawnPoint(minD = 26, maxD = 62) {
   let best = null, bestScore = -1;

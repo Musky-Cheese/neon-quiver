@@ -122,6 +122,7 @@ function pushOutCircle(o, rad) {
     const dx = o.x - c.x, dz = o.z - c.z, d2 = dx * dx + dz * dz, R = rad + c.r;
     if (d2 < R * R && d2 > 1e-8) { const d = Math.sqrt(d2), k = (R - d) / d; o.x += dx * k; o.z += dz * k; }
   }
+  if(typeof OBJ!=='undefined'&&OBJ.cur?.type==='nest')blockHive(o,rad);
   if(o.z>225)sakuraLimit(o,rad);
 }
 // closest-point distance² between segments p1-q1 and p2-q2
@@ -514,7 +515,9 @@ function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
   if (dl > 1e-3) { dx /= dl; dz /= dl; } else { dx = Math.sin(z.yaw); dz = Math.cos(z.yaw); }
   if (spd > 0) {
     if(z.steerX===undefined || (z.x-PLAYER.x)**2+(z.z-PLAYER.z)**2<576 || (STEPN.n+(z.seed*7|0))%3===0){
-      zSpacing(z,_sep);z.steerX=_sep[0];z.steerZ=_sep[1];
+      zSpacing(z,_sep);
+      if(OBJ.cur?.type==='nest')avoidHive(z,dx,dz);
+      z.steerX=_sep[0];z.steerZ=_sep[1];
     }
     const steerGain = z.pathMetres != null ? .38 : 1;
     dx+=z.steerX*steerGain;dz+=z.steerZ*steerGain;

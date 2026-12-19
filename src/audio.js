@@ -253,6 +253,21 @@ const AUD = {
     this.tone('sine',477,99,.413,.158,o);
     this.burst('bandpass',943,369,1.7,.126,.106,o);
   },
+  nestPulse(place,kind){
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(place,9.5);
+    if(kind==='open'){
+      this.burst('bandpass',510,1610,1.16,.532,.216,o,t,.061);
+      for(const d of [0,.245])this.tone('triangle',107,52,.269,.145,o,t+d,.014);
+    }else if(kind==='break'){
+      this.burst('bandpass',2760,480,1.93,.273,.258,o);
+      this.tone('sine',236,44,.277,.291,o,t+.014,.026);
+      this.burst('highpass',3830,986,.94,.313,.166,o,t+.026,.012);
+    }else{
+      this.burst('lowpass',1600,308,.74,.358,.341,o);
+      this.tone('sine',95,36,.755,.252,o);
+    }
+  },
   breakPane(place){
     if(!this.ctx)return;
     const t=this.now(),o=this.out(place,5.47);
