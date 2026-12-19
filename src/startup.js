@@ -78,7 +78,7 @@ async function prepareTitle(){
   // Generate both sets before the surface arrays stream in, exactly as in
   // production. Three groups textures by identity when it builds a graph.
   const draw=()=>{render(GAME.time);warmShaders();};
-  if (b.isWebGLBackend) await preparePrograms(async ()=>{
+  const stages=async ()=>{
     // Keep the original placeholder bindings through all dry runs. r186
     // groups texture references by UUID while building the shader graph.
     try {
@@ -95,13 +95,14 @@ async function prepareTitle(){
       R3.prime='main'; warmShaders();
     } finally {R3.prime=null;}
     loadUltraTextures(); loadClouds();
-  },'Linking programs',.73,.87);
+  };
+  if (b.isWebGLBackend) await preparePrograms(stages,'Linking programs',.73,.87);
   else {
     const submit=b.draw, create=b.createRenderPipeline, pending=[];
     try {
       b.draw=()=>{};
       b.createRenderPipeline=function(ro){create.call(this,ro,pending);};
-      draw();
+      await stages();
     } finally {
       b.draw=submit; b.createRenderPipeline=create;
     }
@@ -110,7 +111,7 @@ async function prepareTitle(){
       await p;
       ++done;
       if(done%4===0 || done===pending.length)
-        await bootStep('City and effects · '+done+' / '+pending.length,.51+.36*done/pending.length,.16);
+        await bootStep('City and effects · '+done+' / '+pending.length,.73+.14*done/pending.length,.16);
     }));
     REFL_CACHE.valid=false; warmShadows();
   }

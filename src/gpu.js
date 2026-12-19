@@ -310,7 +310,7 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
       return tot;
     })();
   }
-  customProgramCacheKey() { const d = this.defines; return 'nqg-' + this.nqKind + (d.NQ_STREET ? '-street' : '') + (d.NQ_ZTEX ? '-tex' : '') + (d.NQ_CARDS ? '-cards' : '') + (d.NQ_TREE ? '-tree' : '') + (d.NQ_MAPGLOW ? '-glow' + d.NQ_MAPGLOW : '') + (d.NQ_LM ? '-lm' : ''); }
+  customProgramCacheKey() { const d = this.defines; return 'nqg-' + this.nqKind + (d.NQ_STREET ? '-street' : '') + (d.NQ_ZTEX ? '-tex' : '') + (d.NQ_CARDS ? '-cards' : '') + (d.NQ_TREE ? '-tree' : '') + (d.NQ_STONE ? '-stone' : '') + (d.NQ_CAR ? '-car' : '') + (d.NQ_MAPGLOW ? '-glow' + d.NQ_MAPGLOW : '') + (d.NQ_LM ? '-lm' : ''); }
   setupLightingModel() { return new NQLighting(); }
   setupDiffuseColor(builder) { nqSurface(this, builder); }
   setupOutput(builder, out) { return super.setupOutput(builder, nqFog(this, out)); }
@@ -319,6 +319,12 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
 /* ---- the surface: material id -> albedo, roughness, metal, emission, bump ---- */
 function nqSurface(material, builder) {
   const kind = material.nqKind, D = material.defines, zp = kind === 'zombie', vm = kind === 'vm', inst = kind === 'inst' || vm, city = !zp && !vm;
+  // A scan uses exactly one finish. The untextured wrecks only use
+  // four. Skip impossible graph branches at build time, before the driver
+  // compiles the world, mirror, and cube variants of each material.
+  const fixed = zp ? (D.NQ_ZTEX ? 25 : 6) : D.NQ_TREE ? 26 : D.NQ_STONE ? 27 :
+    D.NQ_STREET || D.NQ_CARDS || kind==='turf' ? 0 : null;
+  const facadeOn = kind === 'static' && !material.map && fixed===null && !D.NQ_CAR;
   const geo = builder.geometry, ca = geo.getAttribute('color');
   const col = ca ? (ca.itemSize === 4 ? attribute('color', 'vec4') : vec4(attribute('color', 'vec3'), 1)) : vec4(0, 0, 0, 1);
   const W = positionWorld, N0 = NQP.N0, T = NQN.uTime;
@@ -334,7 +340,7 @@ function nqSurface(material, builder) {
     tint.assign(bodyTint.element(pi)); skin.assign(bodySkin.element(pi)); if(!D.NQ_ZTEX)iemit.assign(zRef('uPE', 'vec3').element(pi)); flash.assign(zRef('uFlash', 'float'));
   } else {
     const nqm = attribute('nqm', 'vec2'); mx.assign(nqm.x); mat.assign(nqm.y);
-    if(kind==='static'&&!material.map&&!D.NQ_TREE&&!D.NQ_CARDS)If(mx.lessThan(-3.99),()=>{
+    if(facadeOn)If(mx.lessThan(-3.99),()=>{
       const packed=mx.negate().sub(4).toVar();
       roomUV.assign(vec3(fract(packed),fract(mat).mul(4),floor(packed).add(2)));
       mat.assign(floor(mat));mx.assign(0);
@@ -391,7 +397,7 @@ function nqSurface(material, builder) {
     If(weight.greaterThan(0),()=>{
       const inK=city?nqIn:indoorAt(W.x,W.z,W.y),P=vm?cameraPosition:W;
       const baked=prCube(P.add(N0.mul(.3)),N0,inK).toVar();
-      if(kind==='static'&&!hasMap&&!D.NQ_TREE&&!D.NQ_CARDS){
+      if(facadeOn){
         If(N0.y.greaterThan(.6).and(W.y.lessThan(.12)).and(nqIn.lessThan(.5)),()=>{
           const t=PRT.lm.sample(W.xz.sub(PRU.gB.xy).mul(PRU.gB.z).mul(.5)).level(0).rgb;
           baked.assign(t.mul(t).mul(PRU.lmRange));
@@ -411,7 +417,7 @@ function nqSurface(material, builder) {
   const fcW = select(abs(N0.x).greaterThan(0.5), vec2(W.z, W.y), vec2(W.x, W.y)).toVar();
   const M = (a, b) => mat.greaterThan(a).and(mat.lessThan(b));
   const streak = float(0).toVar();   // rain streaks down walls: only facades, corrugated, glass, car paint and cast concrete pay for them
-  If(M(0.5, 1.5).or(M(7.5, 11.5)).or(M(15.5, 16.5)), () => { streak.assign(vn(vec2(fcW.x.mul(3.1), fcW.y.mul(0.08).sub(T.mul(0.02)))).mul(vn(vec2(fcW.x.mul(11.7), fcW.y.mul(0.3)))).mul(nqIn.oneMinus())); });
+  if(fixed===null) If(M(0.5, 1.5).or(M(7.5, 11.5)).or(M(15.5, 16.5)), () => { streak.assign(vn(vec2(fcW.x.mul(3.1), fcW.y.mul(0.08).sub(T.mul(0.02)))).mul(vn(vec2(fcW.x.mul(11.7), fcW.y.mul(0.3)))).mul(nqIn.oneMinus())); });
   const pud2 = (s, k, wide) => max(smoothstep(...wide, vn(W.xz.mul(s))), smoothstep(0.8, 0.5, nqOcc).mul(k));
   // petals and leaves lying where the trees dropped them, in drifts; pb: a light scatter of petals everywhere (the gardens)
   const litter = (pb = 0) => {
@@ -422,9 +428,17 @@ function nqSurface(material, builder) {
       emis.addAssign(lc.rgb.mul(lc.a).mul(leafK.oneMinus()).mul(NQN.uNeon.mul(0.06).add(0.03)));   // petals glow faintly, like the canopy
     });
   };
-  // Facades only come on the merged city geometry (untextured static), so zombies, the bow, instanced and textured models
-  // never compile this branch: it is the heaviest one, and every variant that carried it cost seconds at load.
-  const facadeOn = kind === 'static' && !hasMap && !D.NQ_TREE && !D.NQ_CARDS;
+  // Keep a runtime material switch only on batches of mixed surfaces.
+  let branches=null, matched=false;
+  function surface(a,b,fn){
+    if(fixed!==null){
+      if(fixed>a && fixed<b){matched=true;fn();}
+      return;
+    }
+    if(D.NQ_CAR && ![4,10,15,25].some(id=>id>a && id<b))return;
+    const test=M(a,b);
+    branches=branches?branches.ElseIf(test,fn):If(test,fn);
+  }
   if(kind==='turf'){
     const variation=vn(W.xz.mul(1.23)).mul(.642).add(.73);
     const green=smoothstep(.017,.089,base.g.sub(base.r));
@@ -433,8 +447,8 @@ function nqSurface(material, builder) {
     const scatter=mx.mul(2.71).add(.14).mul(green.mul(.599).add(.52));
     emis.assign(base.mul(scatter).mul(NQN.uNeon.mul(.097).add(.061)));
     rough.assign(wet1.mul(-.324).add(.855));rimK.assign(.161);
-  }else If(facadeOn ? M(0.5, 1.5).or(M(8.5, 9.5)) : float(0).greaterThan(1), () => {   // facades with windows (concrete panels or brick)
-    if (!facadeOn) return;
+  }
+  if(facadeOn)branches=If(M(0.5, 1.5).or(M(8.5, 9.5)), () => {   // facades with windows (concrete panels or brick)
     If(abs(N0.y).lessThan(0.5), () => {
       const fc = fcW, cell = fc.div(vec2(2.4, 3.3)), id = floor(cell).toVar(), f = fract(cell).toVar();
       // Far windows span a few pixels, so hard window edges, mullions, blinds and the room parallax resolved to a different
@@ -580,13 +594,16 @@ function nqSurface(material, builder) {
       metal.assign(mix(mix(spd.mul(0.3), 0.45, frame), 0.2, glass)); envK.assign(NQN.uEnvK.mul(mix(mix(mix(streak.add(0.6), 1.4, spd), 1, frame), 1.6, glass)));
       nqTL.assign(select(brk, float(2), float(1))); nqTS.assign(win.oneMinus().mul(mix(0.9, 0.3, spd)));
     }).ElseIf(mat.greaterThan(8.5), () => { base.mulAssign(0.8); });
-  }).ElseIf(M(1.5,3.5),()=>{
+  });
+  surface(1.5,3.5,()=>{
     if(facadeOn)streetMaterial(mat.lessThan(2.5),W,N0,footprints,wet1,T,nqTL,nqTS);
-  }).ElseIf(M(3.5, 4.5), () => {      // brushed metal
+  });
+  surface(3.5, 4.5, () => {      // brushed metal
     const br = vn(vec2(fcW.x.mul(60), fcW.y.mul(1.5)));
     rough.assign(br.mul(.174).add(.268).sub(wet1.mul(.052))); metal.assign(.72); rimK.assign(1); bumpH.assign(br.mul(0.0015));
     base.mulAssign(vn(W.xz.mul(2.1).add(W.y)).mul(0.2).add(0.9));
-  }).ElseIf(M(7.5, 8.5), () => {      // corrugated / painted steel: ribs, rust, scratches
+  });
+  surface(7.5, 8.5, () => {      // corrugated / painted steel: ribs, rust, scratches
     if (!city) return;
     const along = select(abs(N0.y).greaterThan(0.5), W.x, fcW.x), rib = sin(along.mul(25.1));
     const rust = smoothstep(0.55, 0.8, vn(fcW.mul(1.3).add(N0.xz.mul(5))).add(streak.mul(0.4)));
@@ -594,28 +611,33 @@ function nqSurface(material, builder) {
     const brushed = vn(fcW.mul(vec2(19,4))).mul(.095).add(.91);
     base.assign(mix(base.mul(rib.mul(.085).add(.915)).mul(brushed),vec3(.16,.07,.03),rust.mul(.56)).mul(oxidation.mul(-.25).add(1)));
     bumpH.assign(rib.mul(.003)); rough.assign(mix(.56,.86,rust)); metal.assign(rust.oneMinus().mul(.29)); rimK.assign(.6);
-  }).ElseIf(M(9.5, 10.5), () => {     // glass: dark, glossy, streaked with rain
+  });
+  surface(9.5, 10.5, () => {     // glass: dark, glossy, streaked with rain
     if (!city) return;
     base.mulAssign(0.35); rough.assign(streak.mul(0.14).mul(wetK).add(0.04)); metal.assign(0); envK.assign(NQN.uEnvK.mul(2.4)); rimK.assign(0.6); bumpH.assign(streak.mul(0.0015));
-  }).ElseIf(M(10.5, 11.5), () => {    // car paint: clear coat, fine scratches, road grime low down
+  });
+  surface(10.5, 11.5, () => {    // car paint: clear coat, fine scratches, road grime low down
     if (!city) return;
     const scr = smoothstep(0.93, 1.0, vn(vec2(fcW.x.mul(38), fcW.y.mul(2.5).add(N0.y.mul(7)))));
     const dirt = smoothstep(0.95, 0.15, W.y).mul(vn(W.xz.mul(3).add(W.y.mul(2))).mul(0.55).add(0.45));
     base.assign(mix(base, vec3(0.05, 0.045, 0.04), dirt.mul(0.65)).add(scr.mul(0.1)));
     rough.assign(mix(0.24, 0.75, dirt).add(streak.mul(0.05).mul(wetK))); metal.assign(mix(0.3, 0.05, dirt)); envK.assign(NQN.uEnvK.mul(mix(1.8, 0.6, dirt))); rimK.assign(1); bumpH.assign(scr.mul(-0.0008));
-  }).ElseIf(M(11.5, 12.5), () => {    // bark: deep ridges, moss creeping up from the planter
+  });
+  surface(11.5, 12.5, () => {    // bark: deep ridges, moss creeping up from the planter
     if (!city) return;
     const rid = abs(vn(W.xz.mul(11).add(W.y.mul(1.7))).sub(0.5)).mul(2);
     const moss = smoothstep(1.6, 0.4, W.y).mul(vn(W.xz.mul(5).add(W.y.mul(4))));
     base.assign(mix(base.mul(rid.mul(0.6).add(0.55)), vec3(0.05, 0.09, 0.03), moss.mul(0.7)));
     bumpH.assign(rid.mul(0.012)); rough.assign(0.92); rimK.assign(0.4);
-  }).ElseIf(M(12.5, 13.5), () => {    // wood slats: grain, darker and slicker when wet
+  });
+  surface(12.5, 13.5, () => {    // wood slats: grain, darker and slicker when wet
     if (!city) return;
     const gr = vn(vec2(W.x.add(W.z).mul(3.1), W.y.mul(40))).mul(0.5).add(vn(W.xz.mul(23)).mul(0.5));
     const up = wetK.mul(stepT(0.5, N0.y));
     base.mulAssign(gr.mul(0.45).add(0.7).mul(mix(1, 0.72, up)));
     bumpH.assign(gr.mul(0.002)); rough.assign(mix(0.62, 0.35, up)); rimK.assign(0.5);
-  }).ElseIf(M(13.5, 14.5), () => {    // foliage: mottled leaves, light glowing through the canopy
+  });
+  surface(13.5, 14.5, () => {    // foliage: mottled leaves, light glowing through the canopy
     if (!city) return;
     const pinkF = base.r.greaterThan(base.g.mul(1.35)).toVar();
     const an = abs(N0), lp = select(an.y.greaterThan(max(an.x, an.z)), W.xz, select(an.x.greaterThan(an.z), W.zy, W.xy)).toVar();
@@ -637,10 +659,12 @@ function nqSurface(material, builder) {
     emis.addAssign(base.mul(NQN.uNeon).mul(0.3)); rough.assign(mix(0.7, 0.4, dome)); rimK.assign(1.4);
     emis.addAssign(base.mul(ndv.oneMinus()).mul(ndv.oneMinus()).mul(NQN.uNeon.mul(0.6).add(0.25)).mul(select(pinkF, float(1.3), float(0.8))));   // thin leaves let the city light through at the edges
     bumpH.assign(dome.mul(0.012).sub(edgeL.oneMinus().mul(0.006)));
-  }).ElseIf(M(14.5, 15.5), () => {    // moulded plastic / rubber
+  });
+  surface(14.5, 15.5, () => {    // moulded plastic / rubber
     if (!city) return;
     base.mulAssign(vn(W.xz.mul(4).add(W.y.mul(3))).mul(0.22).add(0.88)); rough.assign(0.55); metal.assign(0); rimK.assign(0.7);
-  }).ElseIf(M(28.5, 29.5), () => {    // flooded station platform, damp even in the covered section
+  });
+  surface(28.5, 29.5, () => {    // flooded station platform, damp even in the covered section
     if (!city) return;
     const p = W.xz.mul(vec2(1.25, 1.67)), cell = floor(p);
     const joint = abs(fract(p).sub(.5));
@@ -654,7 +678,8 @@ function nqSurface(material, builder) {
     wetRefl.assign(water.mul(.59));
     bumpH.assign(seam.mul(-.004).add(grain.mul(.002)).mul(water.mul(-.8).add(1)));
     nqTL.assign(7); nqTS.assign(water.mul(-.48).add(.76));
-  }).ElseIf(M(15.5, 16.5), () => {    // cast concrete: aggregate, pits, wet tops
+  });
+  surface(15.5, 16.5, () => {    // cast concrete: aggregate, pits, wet tops
     if (!city) return;
     const ag = vn(W.xz.mul(1.7).add(W.y.mul(1.3))).mul(0.25).add(vn(W.xz.mul(9).add(W.y.mul(7))).mul(0.12));
     const pit = smoothstep(0.78, 0.9, vn(W.xz.mul(31).add(W.y.mul(29)))).mul(stepT(159,W.z).oneMinus()), top = stepT(0.5, N0.y);
@@ -677,20 +702,23 @@ function nqSurface(material, builder) {
       bumpH.mulAssign(film.mul(-0.58).add(1));
       nqTS.assign(film.mul(-0.6).add(0.78));
     });
-  }).ElseIf(M(16.5, 17.5), () => {    // moss lawn strewn with fallen blossom
+  });
+  surface(16.5, 17.5, () => {    // moss lawn strewn with fallen blossom
     if (!city) return;
     const n1 = vn(W.xz.mul(0.9)), n2 = vn(W.xz.mul(7.3)), n3 = vn(W.xz.mul(31));
     base.mulAssign(n1.mul(0.5).add(0.6).add(n2.mul(0.25)).sub(n3.mul(0.15)));
     const bare = smoothstep(.45,.83,n1.mul(.61).add(n2.mul(.36)).add(n3.mul(.16)));
     base.assign(mix(base,vec3(.113,.077,.043).mul(n3.add(.36)),bare.mul(.54)));
     bumpH.assign(n3.mul(0.004).add(n2.mul(0.006))); rough.assign(mix(0.9, 0.55, wet1.mul(0.6))); rimK.assign(0.2);
-  }).ElseIf(M(18.5, 19.5), () => {    // overgrown lawn: patchy weeds, bare mud, wet sheen
+  });
+  surface(18.5, 19.5, () => {    // overgrown lawn: patchy weeds, bare mud, wet sheen
     if (!city) return;
     const n1 = vn(W.xz.mul(0.7)), n2 = vn(W.xz.mul(6.1)), n3 = vn(W.xz.mul(27));
     base.mulAssign(n1.mul(0.6).add(0.5).add(n2.mul(0.3)).sub(n3.mul(0.15)));
     base.assign(mix(base, vec3(0.05, 0.04, 0.03), smoothstep(0.55, 0.75, vn(W.xz.mul(0.35).add(4.2))).mul(0.8)));
     bumpH.assign(n3.mul(0.005).add(n2.mul(0.006))); rough.assign(mix(0.92, 0.6, wet1.mul(0.5))); rimK.assign(0.2);
-  }).ElseIf(M(22.5, 23.5), () => {    // harbour: black oily water, long swell, rain rings, a rainbow fuel sheen
+  });
+  surface(22.5, 23.5, () => {    // harbour: black oily water, long swell, rain rings, a rainbow fuel sheen
     if (!city) return;
     If(W.x.greaterThan(228).and(W.y.lessThan(-.51)),()=>{
       harbourFinish(W,T);
@@ -701,7 +729,8 @@ function nqSurface(material, builder) {
       bumpH.assign(nqRipple(W.xz.mul(1.6), T).mul(0.003).mul(max(NQN.uRain, 0.2)).add(sw.mul(0.03)).add(vn(W.xz.mul(0.9).add(T.mul(0.15))).sub(0.5).mul(0.02)));
       rough.assign(0.05); metal.assign(0); envK.assign(NQN.uEnvK.mul(1.8)); rimK.assign(0); wetRefl.assign(0.9);
     });
-  }).ElseIf(M(24.5, 25.5), () => {
+  });
+  surface(24.5, 25.5, () => {
     if (zp && D.NQ_ZTEX) {   // Meshy-scanned zombie: the texture carries skin, clothes and gore (uPT tone, uPS.x Cryo frost: rig.js)
       // Anchor everything to the bind pose. The scan already has individual
       // scars, lips and fabric. Its luminance carries the intact fine detail.
@@ -884,7 +913,8 @@ function nqSurface(material, builder) {
       metal.assign(rustM.oneMinus().mul(0.22)); envK.assign(NQN.uEnvK.mul(mix(1.5, 0.25, max(rustM, dirt)))); rimK.assign(0.9);
       bumpH.assign(scr.mul(-0.0008).add(rustM.mul(n2).mul(0.003)));
     }
-  }).ElseIf(M(5.5, 7.5), () => {      // sculpted characters / armour: rgb = (ao, cloth mask, blood mask)
+  });
+  surface(5.5, 7.5, () => {      // sculpted characters / armour: rgb = (ao, cloth mask, blood mask)
     const ao = C.r, clm = C.g, bl = C.b.toVar();
     base.assign(mix(skin, tint, clm));
     if (zp) { bl.assign(smoothstep(0.3, 0.95, bl)); base.assign(mix(base, vec3(0.085, 0.01, 0.007), bl.mul(0.85))); }   // blood in stains and runs
@@ -934,13 +964,15 @@ function nqSurface(material, builder) {
       emis.addAssign(vec3(0.5, 0.07, 0.045).mul(bl.mul(bl).mul(tooth.oneMinus())).mul(vn(q.xy.mul(5).add(q.z)).mul(0.25).add(0.55)));   // open wounds glow faintly
       rimK.assign(mix(rimK, 1.35, bl));
     }
-  }).ElseIf(M(19.5, 20.5), () => {    // painted plaster: soft mottling, scuffed low down, faint roller texture
+  });
+  surface(19.5, 20.5, () => {    // painted plaster: soft mottling, scuffed low down, faint roller texture
     if (!city) return;
     const n1 = vn(fcW.mul(1.3).add(N0.xz.mul(3))), n2 = vn(fcW.mul(9)), n3 = vn(vec2(fcW.x.mul(40), fcW.y.mul(2)));
     base.mulAssign(n1.mul(0.14).add(0.9).sub(n2.mul(0.05)).sub(n3.mul(0.03)).mul(smoothstep(0.45, 0, W.y).mul(0.3).mul(stepT(0.5, abs(N0.y)).oneMinus()).oneMinus()));
     rough.assign(n2.mul(-0.08).add(0.85)); rimK.assign(0.15); bumpH.assign(n2.mul(0.0006).add(n3.mul(0.0003)));
     nqTL.assign(6); nqTS.assign(0.7);
-  }).ElseIf(M(25.5, 26.5), () => {    // textured Meshy tree (nqm.x: 1 on the leaves, 0 on the bark): the scan's own colour, matte, clumps a shade apart
+  });
+  surface(25.5, 26.5, () => {    // textured Meshy tree (nqm.x: 1 on the leaves, 0 on the bark): the scan's own colour, matte, clumps a shade apart
     if (!city) return;
     const leaf = mx, clump = vn(W.xz.mul(1.7).add(W.y.mul(1.3))).toVar();
     // Blue ambient light all but extinguishes the dark green scan. Give only
@@ -952,26 +984,32 @@ function nqSurface(material, builder) {
     emis.assign(jade.mul(veins).mul(leaf).mul(density).mul(NQN.uNeon.mul(.16).add(.11)));
     const wetBark = wet1.mul(leaf.oneMinus());
     base.mulAssign(wetBark.mul(-0.25).add(1)); rough.assign(mix(mix(0.82, 0.55, wetBark), 0.92, leaf)); rimK.assign(mix(0.3, 0.55, leaf));
-  }).ElseIf(M(26.5, 27.5), () => {    // Meshy stone lantern (nqm.x: its paper fire box): weathered granite, darker in the rain, the paper lit from inside
+  });
+  surface(26.5, 27.5, () => {    // Meshy stone lantern (nqm.x: its paper fire box): weathered granite, darker in the rain, the paper lit from inside
     if (!city) return;
     const glow = mx, fl = sin(T.mul(7.3).add(W.x.mul(3.1))).mul(0.035).add(sin(T.mul(12.7).add(W.z.mul(2.3))).mul(0.025)).add(0.94);
     base.mulAssign(wet1.mul(-0.3).add(1).mul(glow.mul(-0.4).add(1)));
     emis.assign(vec3(1.78, 0.85, 0.29).mul(glow).mul(fl).mul(NQN.uNeon.mul(0.55).add(0.48)));
     rough.assign(mix(mix(0.9, 0.48, wet1), 0.75, glow)); rimK.assign(0.2);
-  }).ElseIf(facadeOn ? M(51.5,54.5) : float(0).greaterThan(1),()=>{
-    if(facadeOn)courtFinish(W,N0,mat,wet1);
-  }).ElseIf(facadeOn ? M(45.5,51.5) : float(0).greaterThan(1),()=>{
-    if(facadeOn)marketFinish(W,N0,mat);
-  }).ElseIf(facadeOn ? M(44.5,45.5) : float(0).greaterThan(1),()=>{
-    if(facadeOn)clinicFinish(W,N0);
-  }).ElseIf(facadeOn ? M(40.5,44.5) : float(0).greaterThan(1),()=>{
-    if(facadeOn)stationFinish(W,N0,mat,mx,T);
-  }).ElseIf(facadeOn ? M(36.5,39.5) : float(0).greaterThan(1), () => {
-    if(facadeOn)residentialSurfaces(W,N0,fcW,T,wet1,mat,mx,C.rgb,nqTL,nqTS);
-  }).ElseIf(facadeOn ? M(35.5, 36.5) : float(0).greaterThan(1), () => {
+  });
+  if(facadeOn)surface(51.5,54.5,()=>{
+    courtFinish(W,N0,mat,wet1);
+  });
+  if(facadeOn)surface(45.5,51.5,()=>{
+    marketFinish(W,N0,mat);
+  });
+  if(facadeOn)surface(44.5,45.5,()=>{
+    clinicFinish(W,N0);
+  });
+  if(facadeOn)surface(40.5,44.5,()=>{
+    stationFinish(W,N0,mat,mx,T);
+  });
+  if(facadeOn)surface(36.5,39.5, () => {
+    residentialSurfaces(W,N0,fcW,T,wet1,mat,mx,C.rgb,nqTL,nqTS);
+  });
+  if(facadeOn)surface(35.5, 36.5, () => {
     // Catch basin. The city mirror lies at street level, a metre below
     // the water. Use local light and sky reflection at this surface.
-    if (!facadeOn) return;
     const r=length(W.xz), edge=smoothstep(3.12,3.52,r);
     const swell=sin(r.mul(18).sub(T.mul(4.8)).add(vn(W.xz.mul(2)).mul(3.8)));
     const cross=sin(dot(W.xz,vec2(14.6,23.3)).add(swell).add(T.mul(2.6)));
@@ -982,14 +1020,14 @@ function nqSurface(material, builder) {
     emis.assign(vec3(.014,.32,.512).mul(caustic.add(edge.mul(.19))).mul(NQN.uNeon));
     rough.assign(rain.mul(.047).add(.083));metal.assign(.014);
     envK.assign(NQN.uEnvK.mul(1.76)); rimK.assign(0); wetRefl.assign(0);
-  }).ElseIf(facadeOn ? M(34.5, 35.5) : float(0).greaterThan(1), () => {
-    if (!facadeOn) return;
+  });
+  if(facadeOn)surface(34.5, 35.5, () => {
     const weave = vn(W.xz.add(W.y).mul(145)), dye = vn(W.xz.mul(2.2).add(W.y));
     base.mulAssign(weave.mul(0.23).add(dye.mul(0.26)).add(0.75));
     emis.assign(base.mul(0.18).mul(NQN.uNeon)); rough.assign(0.87);
     bumpH.assign(weave.mul(0.00062)); envK.assign(0.18);
-  }).ElseIf(facadeOn ? M(29.5, 30.5) : float(0).greaterThan(1), () => {   // garden and market paper lanterns
-    if (!facadeOn) return;
+  });
+  if(facadeOn)surface(29.5, 30.5, () => {   // garden and market paper lanterns
     // The bulb is behind a diffusely transmitting skin. More layers overlap at
     // grazing angles and the top and bottom hoops block some of the light.
     const h = mx.sub(0.5).mul(2).toVar(), facing = abs(dot(N0, normalize(cameraPosition.sub(W)))).toVar();
@@ -1016,8 +1054,8 @@ function nqSurface(material, builder) {
     const power = NQN.uNeon.mul(0.29).add(0.96);
     emis.assign(mix(base, hot, bulb).mul(bulb.mul(1.7).add(0.22)).mul(power).mul(transmission));
     base.mulAssign(transmission.mul(0.16)); rough.assign(0.93); envK.assign(0.05);
-  }).ElseIf(facadeOn ? M(27.5, 28.5) : float(0).greaterThan(1), () => {    // kawara roof tiles: round cover tiles over concave pans in overlapping courses, smoke-fired silver grey
-    if (!facadeOn) return;   // static city geometry only: kept out of the zombie, viewmodel, instanced and textured variants
+  });
+  if(facadeOn)surface(27.5, 28.5, () => {    // kawara roof tiles: round cover tiles over concave pans in overlapping courses, smoke-fired silver grey
     // u runs along the eave (across the tile rows), v up the slope in courses; on near-vertical faces (the ridge's stacked
     // noshi tiles) the courses close up to thin layers. The relief fades to its average where a tile is under ~4 px.
     const sl = length(N0.xz).toVar(), tA = select(sl.greaterThan(0.08), N0.xz.div(max(sl, 1e-4)), vec2(0, 1));
@@ -1036,7 +1074,8 @@ function nqSurface(material, builder) {
     const wp = wet1.mul(pan.mul(0.5).add(0.5));   // rain runs in the pans
     base.mulAssign(wp.mul(-0.3).add(1));
     rough.assign(mix(0.5, 0.16, wp)); metal.assign(0.18); envK.assign(NQN.uEnvK.mul(mix(1.1, 2.0, wet1))); rimK.assign(0.5);
-  }).ElseIf(M(20.5, 22.5), () => {    // indoor floor tiles (22: checkerboard): grout, per-tile tone, polished but scuffed
+  });
+  surface(20.5, 22.5, () => {    // indoor floor tiles (22: checkerboard): grout, per-tile tone, polished but scuffed
     if (!city) return;
     const q = W.xz.div(select(mat.greaterThan(21.5), float(0.33), float(0.6))), gd = abs(fract(q).sub(0.5)), fw = max(fwidth(q), vec2(1e-4));
     const grout = smoothstep(fw.x.mul(-1.2).add(0.482), 0.494, max(gd.x, gd.y));
@@ -1044,15 +1083,18 @@ function nqSurface(material, builder) {
     If(mat.greaterThan(21.5), () => { base.assign(mix(base, vec3(0.025, 0.025, 0.03), gmod(floor(q.x).add(floor(q.y)), float(2)))); });
     base.assign(mix(base.mul(tv).mul(scuff.mul(-0.25).add(1)), vec3(0.06, 0.055, 0.05), grout.mul(0.8)));
     rough.assign(mix(mix(0.18, 0.55, scuff), 0.95, grout)); envK.assign(NQN.uEnvK.mul(1.6)); rimK.assign(0.1); bumpH.assign(grout.mul(-0.002));
-  }).ElseIf(M(23.5, 24.5), () => {    // beacons and hazard lights: a short flash on each light's own beat
+  });
+  surface(23.5, 24.5, () => {    // beacons and hazard lights: a short flash on each light's own beat
     if (!city) return;
     const ph = h21(floor(W.xz.mul(0.5)).add(floor(W.y.mul(0.25)))), cyc = fract(T.mul(ph.mul(0.35).add(0.5)).add(ph));
     emis.mulAssign(smoothstep(0, 0.04, cyc).mul(smoothstep(0.16, 0.34, cyc).oneMinus()).mul(1.7).add(0.06)); rimK.assign(0);
-  }).ElseIf(M(4.5, 5.5), () => {      // hologram
+  });
+  surface(4.5, 5.5, () => {      // hologram
     if (!city) return;
     const sl = sin(W.y.mul(60).add(T.mul(8))).mul(0.35).add(0.65);
     emis.addAssign(base.mul(sl).mul(1.6)); base.assign(vec3(0));
-  }).Else(() => {
+  });
+  function uncoated(){
     // The green canopy uses soft, upward normals on both sides of the
     // folded sprays. A full grazing rim would light entire back faces.
     if (D.NQ_CARDS) {
@@ -1065,7 +1107,9 @@ function nqSurface(material, builder) {
       rimK.assign(select(foliage, float(.035), float(1)));
       rough.assign(select(foliage, float(.94), float(.72)));
     } else rimK.assign(1);
-  });
+  }
+  if(branches)branches.Else(uncoated);
+  else if(!matched && kind!=='turf')uncoated();
   if (D.NQ_STREET) {
     // glTF roughness is green, metallic blue. Rain polishes exposed surfaces.
     const mr = materialReference('roughnessMap', 'texture').rgb;
@@ -1230,7 +1274,7 @@ function nqSurface(material, builder) {
     // High and Ultra: CC0 photo detail, triplanar. Never compiled into the textured Meshy models (trees, bushes, lanterns): none
     // of their material ids picks a layer, and its three texture arrays took the batched trees to 17 samplers on Ultra, one past
     // WebGPU's per-stage limit, so their pipeline failed and the trees went missing
-    if (!hasMap && kind!=='turf') If(NQN.uTexOn.greaterThan(0.5).and(nqTL.greaterThan(-0.5)).and(nqTS.greaterThan(0.01)), () => {
+    if (!hasMap && fixed===null && !D.NQ_CAR) If(NQN.uTexOn.greaterThan(0.5).and(nqTL.greaterThan(-0.5)).and(nqTS.greaterThan(0.01)), () => {
       const li = int(nqTL.add(0.5)), sc = NQN.uTexS.element(li), mean = NQN.uTexM.element(li);
       const tr = nqTri(li, W, N0, sc.x);
       const det = pow(tr.a, vec3(2.2)).div(max(mean.rgb, vec3(0.02)));          // photo detail relative to the layer's average colour

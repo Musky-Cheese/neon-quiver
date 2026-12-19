@@ -837,6 +837,7 @@ async function loadMeshyCars() {
   // three culls them car by car for every camera, and the lot is one program with a per-car paint colour.
   let nv = 0, ni = 0; for (const g of Object.values(geos)) { nv += g.attributes.position.count; ni += g.index.count; }
   const batch = new THREE.BatchedMesh(list.length, nv, ni, nqMaterial('static')), gid = {};
+  batch.material.defines.NQ_CAR = 1;
   for (const [kind, g] of Object.entries(geos)) gid[kind] = batch.addGeometry(g);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
   for (const s of list) {
@@ -963,6 +964,7 @@ async function loadMeshyProps() {
       if (tex) { mat.map = tex; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; }
       if (sm.normalMap) { mat.normalMap = sm.normalMap; mat.normalScale.set(1, 1); }
       if (mid === 26) mat.defines.NQ_TREE = 1;
+      else mat.defines.NQ_STONE = 1;
       mat.needsUpdate = true;
       const list = spots.filter(s => s.kind === kind);
       const {batch,gid} = sceneryBatch(geo,mat,list,MODEL_VER['prop_' + kind],mid === 26 ? 39 : 48);

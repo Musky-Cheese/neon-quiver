@@ -47,7 +47,7 @@ module.exports.instrument=src=>{
       if(val?.then)return val.finally(done);
       done();return val;
     };
-    ${['loadModels','loadStreetAssets','loadZombieRig','loadMeshyCars','loadMeshyTrees','loadMeshyProps','loadMeshyZombies','buildCity','buildWorld3','buildStreetAssets','buildNav','warmShaders','warmMeshyZombies','toTitle'].map(n=>n+'=timed("'+n+'",'+n+');').join('\n')}
+    ${['loadModels','loadStreetAssets','loadZombieRig','loadMeshyCars','loadMeshyTrees','loadMeshyProps','loadMeshyZombies','buildCity','buildWorld3','buildOcclusion','addWorldChunks','buildSigns','buildCommerceBatches','buildNeonLights','installDressing','buildBlossoms','buildLakeFoliage','buildStreetDetail','buildStreetAssets','buildNav','warmShaders','warmMeshyZombies','toTitle'].map(n=>n+'=timed("'+n+'",'+n+');').join('\n')}
     ${process.env.REFRESH_MIRROR ? "const warmAll=warmShaders;warmShaders=function(){REFL_CACHE.valid=false;return warmAll()};" : ""}
     let renders=0;
     const draw=render, wrapped=timed('render',draw);

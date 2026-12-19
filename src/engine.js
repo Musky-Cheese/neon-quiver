@@ -357,7 +357,14 @@ class Geo {
   build() {
     const n = this.n, v = this.v;
     const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), nqm = new Float32Array(n * 2);
-    for (let i = 0; i < n; i++) { const o = i * 11; pos.set(v.slice(o, o + 3), i * 3); nor.set(v.slice(o + 3, o + 6), i * 3); col.set(v.slice(o + 6, o + 9), i * 3); nqm[i * 2] = v[o + 9]; nqm[i * 2 + 1] = v[o + 10]; }
+    // Deinterleave without allocating three short-lived arrays per vertex.
+    for (let i = 0; i < n; i++) {
+      const o = i * 11, j = i * 3;
+      pos[j] = v[o];   pos[j+1] = v[o+1]; pos[j+2] = v[o+2];
+      nor[j] = v[o+3]; nor[j+1] = v[o+4]; nor[j+2] = v[o+5];
+      col[j] = v[o+6]; col[j+1] = v[o+7]; col[j+2] = v[o+8];
+      nqm[i*2] = v[o+9]; nqm[i*2+1] = v[o+10];
+    }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('nqm', new THREE.BufferAttribute(nqm, 2));
