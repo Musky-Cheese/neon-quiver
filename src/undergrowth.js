@@ -214,6 +214,29 @@ function growTerrain(){
       add(t,x,z,size,size);
     }
   }
+  // Height changes from short turf to seed heads in the lee of the fence.
+  // Keep blade tips clear of paths, steps, scooters and fire bowls.
+  const lawn=mulberry(66104);
+  for(const row of STREET_DETAIL.homes){
+    const s=Math.cos(row.yaw),street=row.z<129?116:142;
+    const front=row.z+s*row.d/2;
+    const edge=Math.abs(front-street)-2.32;
+    const tall=row.burnt?.194:row.boarded?1.305:.61+lawn()*.48;
+    for(let side of [-1,1])for(let u=.98;u<5.284;u+=.377)for(let v=.429;v<edge;v+=.39){
+      const a=(u+lawn()*.27)*side,b=v+(lawn()-.5)*.287;
+      const x=row.x+a,z=front+s*b;
+      if(Math.abs(a)<1.98&&b<2.74)continue;
+      if(row.burnt&&Math.hypot(a+s*row.gs*2.5,b-3)<.682)continue;
+      if(mask[Math.floor((z-72)*4)*512+Math.floor((x+64)*4)])continue;
+      const verge=Math.max(0,1.095-Math.abs(b-4.4))*(row.open?.361:1);
+      const cluster=.51+.231*Math.cos(x*3.41-z*1.267)+.21*Math.cos(z*1.53+x*1.115);
+      if(lawn()>.326+.605*cluster+.43*verge)continue;
+      const size=.459+lawn()*.377,growth=tall*(.27+.56*cluster+.576*verge);
+      add('grass',x,z,size,growth);
+      if(growth>.739&&lawn()<.316) add('sedge',x,z,size*.83,growth*.72);
+      if(growth>.764&&lawn()<.099) add(cluster>.447?'aster':'chicory',x,z,size,size*.94);
+    }
+  }
   const E=new THREE.Matrix4(),I=new THREE.Matrix4();
   for(const [key,{type,list}] of groups){
     // All six species share a wind shader. No per-cell render objects.

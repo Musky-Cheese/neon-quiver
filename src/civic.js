@@ -106,33 +106,45 @@ function civicDetail(){
   for(const [x,z] of CIVIC_DRAINS){
     const p=new Site(x,0,z);
     for(const u of [-1,1]){
-      p.box(0,.052,u*.334,1.638,.026,.042,C.hull,4);
-      p.box(u*.795,.056,0,.047,.03,.714,C.grey,4);
-      for(const v of [-1,1])p.post(u*.795,.076,v*.316,.017,.013,C.tin,4,6);
+      p.box(0,.027,u*.334,1.638,.013,.042,C.hull,4);
+      p.box(u*.795,.029,0,.047,.015,.714,C.grey,4);
+      for(const v of [-1,1])p.post(u*.795,.037,v*.316,.017,.007,C.tin,4,6);
     }
-    for(const zz of [-.09,.12])p.box(0,.05,zz,1.613,.041,.029,C.hull,4);
+    for(const zz of [-.09,.12])p.box(0,.028,zz,1.613,.009,.029,C.hull,4);
     sidewalkDebris(p.at(0,.024,.754),random,11);
     discardedForms(p,.022,random);
   }
 }
-function manhole(p,y,R){
-  const C=FERRIC;
-  p.post(0,y,0,.421,.013,C.dark,15,28);
-  p.post(0,y+.008,0,.407,.014,C.grey,4,28);
-  p.post(0,y+.016,0,.367,.01,C.hull,4,28);
-  for(let i=-4;i<=4;i++){
-    for(let j=-3;j<=3;j++){
-      if(i*i*1.3+j*j>18)continue;
-      p.box(i*.069,y+.022,j*.076,.05,.009,.017,C.grey,4,(i+j)%2?.72:-.72);
+// A cast frame set slightly below the block face, with a rolled lip,
+// recessed lifting slots and two foundry patterns. One seeded roll per lid.
+function manhole(site,y,R){
+  const C=FERRIC,dice=R(),rib=dice<.52;
+  const p=site.at(0,y,0,(dice-.45)*1.6);
+  const seal=[.047,.041,.032],iron=[.094,.087,.078],rust=[.115,.062,.039],shiny=[.209,.196,.169];
+  p.lathe(0,0,0,[[.482,-.011],[.438,.002,seal],[.425,.003,seal],[.416,.007,rust],[.411,.009,shiny],
+    [.373,.009,iron],[.367,.006],[.363,.001,C.black],[.354,.001,C.black],[.348,.008,shiny],
+    [.324,.008,iron],[.319,.005,seal],[.106,.005,iron],[.103,.009,shiny],[.098,.009,iron],
+    [.094,.006,seal]],iron,4,36);
+  for(let j=0;j<8;j++){
+    const u=p.at(0,0,0,j*TAU/8);
+    u.post(0,.0095,.392,.015,.003,C.black,4,9);
+    u.post(0,.011,.392,.009,.004,j===3?rust:C.grey,4,6);
+    if(j%4===0){
+      u.box(0,.006,.27,.098,.003,.038,C.black,15);
+      for(const s of [-1,1])u.box(0,.009,.27+s*.022,.105,.006,.007,shiny,4);
     }
   }
-  for(let j=0;j<8;j++){
-    const a=TAU*j/8;
-    p.post(.386*Math.cos(a),y+.019,.386*Math.sin(a),.013,.012,C.tin,4,6);
+  for(let i=-5;i<=5;i++)for(let j=-5;j<=5;j++){
+    const u=i*.054,v=j*.052,d=u*u+v*v;
+    if(d>.296**2||d<.124**2||(!i&&Math.abs(j)===5))continue;
+    const worn=(i*i+j*17)%9;
+    p.box(u,.0075,v,.039,.006,.012,worn===2?rust:worn>4?shiny:C.grey,4,
+      rib?(i%2?.785:-.785):(j%2?Math.PI/2:0));
   }
-  for(const side of [-1,1])p.box(0,y+.027,side*.27,.104,.014,.039,C.black);
-  p.box(0,y+.027,0,.217,.01,.078,C.grey,4);
-  p.box(0,y+.034,0,.131,.008,.035,R()>.52?C.copper:C.hull,4);
+  // Raised 7 in the boss, with an angled tail and a tooling nick.
+  p.box(0,.008,-.046,.094,.006,.017,shiny,4);
+  p.box(.009,.008,.008,.018,.006,.117,shiny,4,-.48);
+  p.box(.011,.008,.002,.057,.006,.012,shiny,4);
 }
 function sidewalkDebris(p,R,count){
   const C=FERRIC;

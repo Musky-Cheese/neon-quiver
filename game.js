@@ -6011,6 +6011,36 @@ function houseJoinery(box,x,z,w,d,h,trim,burnt,boarded,garage) {
   }
 }
 
+// Closed lots have two unbroken rails, inset pickets, an occasional
+// replacement slat and weathered end grain. Keep the gate at least 1.8 m.
+function picketFence(g,P,x,z,v,burnt,box){
+  const U=mulberry(Math.floor(pHash(x,z,87)*0x7fffffff));
+  const kind=Math.floor(U()*4);
+  const paint=burnt?[.061,.052,.046]:[[.44,.414,.354],[.215,.16,.114],[.199,.243,.22],[.366,.356,.303]][kind];
+  const total=kind===1?12:kind===2?15:14,half=.049+U()*.033;
+  const base=.848+U()*.095,arc=(U()-.298)*.161;
+  for(const s of [-1,1]){
+    const end=s*5.144;
+    box(end,.501,v,.143,1.002,.133,paint,0,13);
+    box(end,1.012,v,.165,.045,.146,paint.map(a=>a*.63),0,13);
+    for(const y of [.308,.671])box(s*3.063,y,v-.031,4.136,.079,.067,paint.map(a=>a*.72),0,13);
+    for(let j=0;j<total;j++){
+      const t=(j+.5)/total,fx=s*(1.047+4.019*t)+(U()-.5)*.025;
+      const a=half*(.911+U()*.18),snap=U()<(burnt?.416:.066);
+      const tilt=(U()-.5)*(snap?.104:.032),h=base-arc*4*t*(1-t)+(U()-.5)*.038;
+      const f=snap?.42+U()*.326:h,lo=Math.min(.043,f-.26)-U()*.024;
+      const lift=.772+U()*.331;
+      const col=!burnt&&U()<.047?[.301,.197,.104]:paint.map(a=>a*lift);
+      const plank=[[-a,lo],[a,lo]];
+      if(snap)plank.push([a,f-.049],[-a,f+.036]);
+      else if(kind===1)plank.push([a,h-.069],[0,h],[-a,h-.069]);
+      else if(kind===3)plank.push([a,h],[-a,h]);
+      else plank.push([a,h-.029],[a-.024,h],[.024-a,h],[-a,h-.029]);
+      g.extrude(pChild(P,fx,0,v+.024,0,0,tilt),plank,.045,col,0,13);
+    }
+  }
+}
+
 function propHouse(g, R, x, z, face, solid) {
   const ry = face === '+z' ? 0 : Math.PI, fz = face === '+z' ? 1 : -1;
   const burnt = R() < 0.15, two = R() < 0.55, w = 7.5 + R() * 1.5, lotDepth = 7 + R() * 1.2, h = two ? 5.8 : 3.2;
@@ -6066,12 +6096,13 @@ function propHouse(g, R, x, z, face, solid) {
     STREET_DETAIL.homes.push({x,z:z-fz,yaw:ry,row,w,d,h,rise,chimney,burnt,boarded,garage:gar?gs:0,parking,gs,trim,lap});
   // front yard: picket fence with a gate gap, a hedge, bins, a wrecked car in the drive
   const fzl = d / 2 + 3.4;
-  for (let fx = -5.2; fx <= 5.2; fx += 0.32) if (Math.abs(fx) > 0.9) box(fx, 0.45, fzl, 0.08, 0.9, 0.04, burnt ? [0.05, 0.05, 0.05] : [0.5, 0.49, 0.46], 0, 13);
-  for (const fy of [0.3, 0.7]) for (const s of [-1, 1]) box(s * 3.05, fy, fzl, 4.3, 0.06, 0.05, [0.45, 0.44, 0.41], 0, 13);
+  picketFence(g,P,x,z,fzl,burnt,box);
   if (R() < 0.7) {   // a hedge, or a few garden bushes, along the front of the house (the two rolls the old blob took)
     R(); R();
     const hp = pPt(P, -gs * 3.2, 0, d / 2 + 1.6), pick = pHash(hp[0], hp[2], 41);
-    if (pick < 0.4) propHedge(hp[0], hp[2], ry, 3.0, 0.95 + pHash(hp[0], hp[2], 43) * 0.3, 47);
+    // Leave a clear patch round the burn barrel in a scorched garden.
+    if (burnt) { const b=pPt(P,-gs*4.52,0,d/2+.87); propBush(b[0],b[2],.594,72,0); }
+    else if (pick < 0.4) propHedge(hp[0], hp[2], ry, 3.0, 0.95 + pHash(hp[0], hp[2], 43) * 0.3, 47);
     else { const n = pick < 0.75 ? 3 : 2; for (let i = 0; i < n; i++) { const bp = pPt(P, -gs * 3.2 + (i - (n - 1) / 2) * (3.2 / n) + (pHash(hp[0], hp[2], 50 + i) - 0.5) * 0.4, 0, d / 2 + 1.6 + (pHash(hp[0], hp[2], 60 + i) - 0.5) * 0.5); propBush(bp[0], bp[2], 1, 70 + i, 0.4); } }
   }
   const wp = pPt(P, gs * (w / 2 + 1.9), 0, d / 2 + 1.5);
@@ -7508,33 +7539,45 @@ function civicDetail(){
   for(const [x,z] of CIVIC_DRAINS){
     const p=new Site(x,0,z);
     for(const u of [-1,1]){
-      p.box(0,.052,u*.334,1.638,.026,.042,C.hull,4);
-      p.box(u*.795,.056,0,.047,.03,.714,C.grey,4);
-      for(const v of [-1,1])p.post(u*.795,.076,v*.316,.017,.013,C.tin,4,6);
+      p.box(0,.027,u*.334,1.638,.013,.042,C.hull,4);
+      p.box(u*.795,.029,0,.047,.015,.714,C.grey,4);
+      for(const v of [-1,1])p.post(u*.795,.037,v*.316,.017,.007,C.tin,4,6);
     }
-    for(const zz of [-.09,.12])p.box(0,.05,zz,1.613,.041,.029,C.hull,4);
+    for(const zz of [-.09,.12])p.box(0,.028,zz,1.613,.009,.029,C.hull,4);
     sidewalkDebris(p.at(0,.024,.754),random,11);
     discardedForms(p,.022,random);
   }
 }
-function manhole(p,y,R){
-  const C=FERRIC;
-  p.post(0,y,0,.421,.013,C.dark,15,28);
-  p.post(0,y+.008,0,.407,.014,C.grey,4,28);
-  p.post(0,y+.016,0,.367,.01,C.hull,4,28);
-  for(let i=-4;i<=4;i++){
-    for(let j=-3;j<=3;j++){
-      if(i*i*1.3+j*j>18)continue;
-      p.box(i*.069,y+.022,j*.076,.05,.009,.017,C.grey,4,(i+j)%2?.72:-.72);
+// A cast frame set slightly below the block face, with a rolled lip,
+// recessed lifting slots and two foundry patterns. One seeded roll per lid.
+function manhole(site,y,R){
+  const C=FERRIC,dice=R(),rib=dice<.52;
+  const p=site.at(0,y,0,(dice-.45)*1.6);
+  const seal=[.047,.041,.032],iron=[.094,.087,.078],rust=[.115,.062,.039],shiny=[.209,.196,.169];
+  p.lathe(0,0,0,[[.482,-.011],[.438,.002,seal],[.425,.003,seal],[.416,.007,rust],[.411,.009,shiny],
+    [.373,.009,iron],[.367,.006],[.363,.001,C.black],[.354,.001,C.black],[.348,.008,shiny],
+    [.324,.008,iron],[.319,.005,seal],[.106,.005,iron],[.103,.009,shiny],[.098,.009,iron],
+    [.094,.006,seal]],iron,4,36);
+  for(let j=0;j<8;j++){
+    const u=p.at(0,0,0,j*TAU/8);
+    u.post(0,.0095,.392,.015,.003,C.black,4,9);
+    u.post(0,.011,.392,.009,.004,j===3?rust:C.grey,4,6);
+    if(j%4===0){
+      u.box(0,.006,.27,.098,.003,.038,C.black,15);
+      for(const s of [-1,1])u.box(0,.009,.27+s*.022,.105,.006,.007,shiny,4);
     }
   }
-  for(let j=0;j<8;j++){
-    const a=TAU*j/8;
-    p.post(.386*Math.cos(a),y+.019,.386*Math.sin(a),.013,.012,C.tin,4,6);
+  for(let i=-5;i<=5;i++)for(let j=-5;j<=5;j++){
+    const u=i*.054,v=j*.052,d=u*u+v*v;
+    if(d>.296**2||d<.124**2||(!i&&Math.abs(j)===5))continue;
+    const worn=(i*i+j*17)%9;
+    p.box(u,.0075,v,.039,.006,.012,worn===2?rust:worn>4?shiny:C.grey,4,
+      rib?(i%2?.785:-.785):(j%2?Math.PI/2:0));
   }
-  for(const side of [-1,1])p.box(0,y+.027,side*.27,.104,.014,.039,C.black);
-  p.box(0,y+.027,0,.217,.01,.078,C.grey,4);
-  p.box(0,y+.034,0,.131,.008,.035,R()>.52?C.copper:C.hull,4);
+  // Raised 7 in the boss, with an angled tail and a tooling nick.
+  p.box(0,.008,-.046,.094,.006,.017,shiny,4);
+  p.box(.009,.008,.008,.018,.006,.117,shiny,4,-.48);
+  p.box(.011,.008,.002,.057,.006,.012,shiny,4);
 }
 function sidewalkDebris(p,R,count){
   const C=FERRIC;
@@ -8686,6 +8729,7 @@ function residentialDetail(){
     else {
       residentialWalls(s,p,row,R);
       householdUtilities(s,p,row,R);
+      dressDoorstep(p.at(0,0,row.d/2),row);
     }
   }
   overheadService();
@@ -8980,7 +9024,9 @@ function householdUtilities(s,p,row,R){
     p.sag([-.953,h-.127,front+.153],[2.081,h-.124,front+.114],.642,.01,C.copper,15,10,.09);
     for(let i=0;i<24;i++){
       const a=i%2?-1:1,x=a*(1.698+R()*1.907);
-      p.box(x,.114+R()*.066,front+.506+R()*1.817,.043+R()*.156,.064,.062+.761*R(),i%2?C.dark:C.hull,13,R()*6.2,R()*.06);
+      const width=.043+R()*.133,z=front+.506+R()*1.817;
+      const thick=.036+R()*.041,len=.062+.761*R(),yaw=R()*6.2,tilt=R()*.06;
+      p.box(x,.011+(thick+len*Math.sin(tilt))*.5,z,width,thick,len,i%2?C.dark:C.hull,13,yaw,tilt);
     }
     return;
   }
@@ -9016,12 +9062,102 @@ function householdUtilities(s,p,row,R){
   }
   // Porch fittings and a rain chain on a few lots.
   if(R()>.651){
-    const x=-1.655;
-    p.post(x,1.778,front+1.906,.006,2.493,C.black,4,5);
+    const x=-1.696;
+    // End the chain in a fluted basin resting on the lawn.
+    const pot=p.at(x,0,front+1.94);
+    pot.lathe(0,0,0,[[.11,.008],[.159,.027],[.197,.193],[.199,.21,C.tin],[.17,.212,C.grey],
+      [.143,.098,C.dark]],C.hull,4,10);
+    pot.post(0,.171,0,.164,.007,C.navy,10,16);
+    pot.post(0,1.604,0,.007,2.946,C.black,4,5);
+    for(let j=0;j<4;j++)pot.lathe(0,.162+j*.112,0,[[.014,0],[.041,.038]],C.copper,4,7,0,0,false);
     for(let j=0;j<16;j++){
-      p.lathe(x,.544+j*.15,front+1.906,[[.012,0],[.046,.041],[.053,.053]],C.copper,4,7,0,0,false);
+      p.lathe(x,.606+j*.15,front+1.94,[[.012,0],[.046,.041],[.053,.053]],C.copper,4,7,0,0,false);
     }
   }
+}
+
+// Deliveries along the route of the last evacuation bus. The paper is
+// tucked under the band and the label faces the person opening the door.
+function dressDoorstep(p,row){
+  const C=FERRIC,{gs:u,burnt,boarded,x,z}=row;
+  const stop=STREET_DETAIL.homes.indexOf(row);
+  if(burnt)return;
+  if([4,10,20,29].includes(stop)){
+    const box=p.at(u*.949,.701,.679,.238*u);
+    const ply=[.319,.178,.084],flap=[.394,.242,.132],tape=[.426,.296,.151];
+    box.box(0,.117,0,.445,.234,.327,ply,15);
+    for(const t of [-1,1]){
+      box.box(t*.112,.236,0,.219,.006,.329,flap,15);
+      box.box(t*.178,.099,.164,.034,.163,.004,C.oxide,15);
+      box.box(t*.179,.172,.166,.033,.016,.004,C.gold);
+      box.box(t*.119,.118,t*.164,.032,.235,.005,C.copper,15);
+      box.box(t*.119,.241,0,.032,.005,.331,C.copper,15);
+      box.box(t*.119,.118,-t*.165,.032,.235,.005,C.copper,15);
+    }
+    box.box(0,.24,0,.061,.002,.323,tape,15);
+    box.box(0,.214,.164,.061,.056,.003,tape,15);
+    box.box(.055,.076,.164,.156,.084,.004,C.chalk,15,0,0,.037);
+    for(let k=0;k<19;k++)
+      box.box(.028+.0067*k,.07+.00025*k,.167,k%3===0?.004:.0018,.041,.002,C.black);
+    for(let i=0;i<4;i++)box.box(.005,.059+i*.011,.167,i%2?.022:.029,.003,.002,C.hull);
+    if(stop===10||stop===29)return;
+    // An uncollected morning edition.
+    const q=box.at(0,.245,0,-.153);
+    q.box(0,.008,0,.251,.016,.296,C.chalk,15);
+    for(const side of [-1,1])q.box(side*.047,.014,.144,.149,.007,.008,C.paper,15);
+    q.label(0,.018,0,.245,.293,'last-edition',drawLastEdition,.558,0,-Math.PI/2);
+    q.box(.062,.02,0,.007,.003,.297,C.copper,15);
+  }else if([9,13,19,26].includes(stop)){
+    const part=p.at(u*.994,.701,.72);
+    for(const i of [-1,1]){
+      const shoe=part.at(i*.089,0,.041*i,.266*i-.081*u);
+      const boot=boarded?C.oxide:C.sage;
+      shoe.round(0,.018,0,.143,.034,.29,.013,C.rubber,15);
+      shoe.round(0,.069,.028,.132,.084,.227,.031,boot,15);
+      shoe.round(0,.069,.106,.131,.077,.07,.024,C.black,15);
+      shoe.lathe(0,0,-.068,[[.064,.022],[.07,.081],[.056,.148],[.074,.279],[.075,.316],
+        [.077,.318,C.amber],[.077,.332,C.gold],[.061,.332,C.grey],[.051,.168,C.black]],boot,15,11);
+      shoe.box(0,.327,-.142,.028,.058,.012,C.oxide,15);
+      for(let j=0;j<5;j++)shoe.box(0,.02,.109-j*.059,.146,.019,.02,C.hull,15);
+    }
+  }
+  if(boarded&&pHash(x,z,95)<.7){
+    const sheet=p.at(-.053,1.794,.122,0,0,.071*u);
+    sheet.box(0,0,0,.262,.343,.006,C.paper);
+    sheet.label(0,0,.005,.25,.331,'evacuation',drawRelocation,.542);
+    for(let i of [-1,1])sheet.box(.099*i,.158,.009,.047,.054,.004,C.tin,15,0,0,i*.31);
+  }
+}
+function drawLastEdition(c){
+  c.fillStyle='#ded7b9';c.fillRect(0,0,512,512);
+  c.fillStyle='#222922';c.font='bold 52px Georgia,serif';
+  c.fillText('The Sector Post',21,61,465);
+  c.fillRect(21,74,470,6);
+  c.font='bold 22px Arial';c.fillText('SECTOR 7     /     FINAL EDITION',21,105);
+  c.fillStyle='#86281e';c.fillRect(21,120,470,92);
+  c.fillStyle='#f3e2bd';c.font='900 60px Arial';c.fillText('LAST BUS AT DAWN',31,189,452);
+  c.fillStyle='#716e5d';c.fillRect(21,226,295,156);
+  c.fillStyle='#2c3028';c.fillRect(21,349,295,33);
+  for(let i=0;i<13;i++)c.fillRect(21+i*22,356,24,-36-(i*67)%84);
+  c.fillStyle='#c6ba94';c.fillRect(89,306,185,45);
+  c.fillStyle='#151c17';for(let j=0;j<7;j++)c.fillRect(94+j*25,312,21,18);
+  for(let x of [123,238]){c.beginPath();c.arc(x,350,12,0,Math.PI*2);c.fill()}
+  c.font='bold 20px Arial';c.fillText('Station closes at first light',21,405,293);
+  for(let k=0;k<3;k++)for(let i=k===2?0:15;i<23;i++){
+    c.fillRect(21+k*159,228+i*12,119+(i*39+k*11)%34,5);
+  }
+}
+function drawRelocation(c){
+  c.fillStyle='#eab24b';c.fillRect(0,0,512,512);
+  c.fillStyle='#32271f';c.fillRect(0,0,512,107);
+  c.fillStyle='#f3cf80';c.font='bold 83px Arial';c.fillText('EVACUATE',22,82,465);
+  c.fillStyle='#362819';c.font='bold 36px Arial';c.fillText('TRANSIT AUTHORITY',23,156);
+  c.fillRect(23,172,458,6);
+  c.font='bold 67px Arial';c.fillText('SECTOR  07',24,251);
+  c.font='bold 46px Arial';c.fillText('CENTRAL STATION',23,313,466);
+  c.font='bold 34px Arial';c.fillText('FINAL DEPARTURE   05:45',24,362,459);
+  for(let i=0;i<6;i++)c.fillRect(24,388+i*13,375+i*12%72,5);
+  for(let i=0;i<17;i++)c.fillRect(i*31,484,17,28);
 }
 
 function overheadService(){
@@ -9761,6 +9897,29 @@ function growTerrain(){
     if(high>.75&&z>84&&R()<(bright?.053:.022)&&X<47){
       const t=Math.sin(x*.447+z*.262)>.204?'chicory':'aster',size=.53+R()*.582;
       add(t,x,z,size,size);
+    }
+  }
+  // Height changes from short turf to seed heads in the lee of the fence.
+  // Keep blade tips clear of paths, steps, scooters and fire bowls.
+  const lawn=mulberry(66104);
+  for(const row of STREET_DETAIL.homes){
+    const s=Math.cos(row.yaw),street=row.z<129?116:142;
+    const front=row.z+s*row.d/2;
+    const edge=Math.abs(front-street)-2.32;
+    const tall=row.burnt?.194:row.boarded?1.305:.61+lawn()*.48;
+    for(let side of [-1,1])for(let u=.98;u<5.284;u+=.377)for(let v=.429;v<edge;v+=.39){
+      const a=(u+lawn()*.27)*side,b=v+(lawn()-.5)*.287;
+      const x=row.x+a,z=front+s*b;
+      if(Math.abs(a)<1.98&&b<2.74)continue;
+      if(row.burnt&&Math.hypot(a+s*row.gs*2.5,b-3)<.682)continue;
+      if(mask[Math.floor((z-72)*4)*512+Math.floor((x+64)*4)])continue;
+      const verge=Math.max(0,1.095-Math.abs(b-4.4))*(row.open?.361:1);
+      const cluster=.51+.231*Math.cos(x*3.41-z*1.267)+.21*Math.cos(z*1.53+x*1.115);
+      if(lawn()>.326+.605*cluster+.43*verge)continue;
+      const size=.459+lawn()*.377,growth=tall*(.27+.56*cluster+.576*verge);
+      add('grass',x,z,size,growth);
+      if(growth>.739&&lawn()<.316) add('sedge',x,z,size*.83,growth*.72);
+      if(growth>.764&&lawn()<.099) add(cluster>.447?'aster':'chicory',x,z,size,size*.94);
     }
   }
   const E=new THREE.Matrix4(),I=new THREE.Matrix4();
@@ -17825,8 +17984,8 @@ function buildCity() {
   }
   // Receipts, municipal notices and discarded tickets collect at drains.
   for (const [x,z] of CIVIC_DRAINS) {
-    B(x,0.033,z,1.6,0.023,0.69,[0.018,0.02,0.027]);
-    for (let i=-7;i<=7;i++) B(x+i*0.1,0.051,z,0.05,0.038,0.65,steel,0,4);
+    B(x,.021,z,1.614,.007,.694,[.008,.009,.011]);
+    for (let i=-7;i<=7;i++) B(x+i*.1,.028,z,.054,.011,.66,steel,0,4);
     if (Math.abs(x)<7 && Math.abs(z)<15) WORLD.steam.push([x,0.08,z]);
   }
   // crashed hover-cars (props.js)

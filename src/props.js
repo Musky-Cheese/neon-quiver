@@ -514,6 +514,36 @@ function houseJoinery(box,x,z,w,d,h,trim,burnt,boarded,garage) {
   }
 }
 
+// Closed lots have two unbroken rails, inset pickets, an occasional
+// replacement slat and weathered end grain. Keep the gate at least 1.8 m.
+function picketFence(g,P,x,z,v,burnt,box){
+  const U=mulberry(Math.floor(pHash(x,z,87)*0x7fffffff));
+  const kind=Math.floor(U()*4);
+  const paint=burnt?[.061,.052,.046]:[[.44,.414,.354],[.215,.16,.114],[.199,.243,.22],[.366,.356,.303]][kind];
+  const total=kind===1?12:kind===2?15:14,half=.049+U()*.033;
+  const base=.848+U()*.095,arc=(U()-.298)*.161;
+  for(const s of [-1,1]){
+    const end=s*5.144;
+    box(end,.501,v,.143,1.002,.133,paint,0,13);
+    box(end,1.012,v,.165,.045,.146,paint.map(a=>a*.63),0,13);
+    for(const y of [.308,.671])box(s*3.063,y,v-.031,4.136,.079,.067,paint.map(a=>a*.72),0,13);
+    for(let j=0;j<total;j++){
+      const t=(j+.5)/total,fx=s*(1.047+4.019*t)+(U()-.5)*.025;
+      const a=half*(.911+U()*.18),snap=U()<(burnt?.416:.066);
+      const tilt=(U()-.5)*(snap?.104:.032),h=base-arc*4*t*(1-t)+(U()-.5)*.038;
+      const f=snap?.42+U()*.326:h,lo=Math.min(.043,f-.26)-U()*.024;
+      const lift=.772+U()*.331;
+      const col=!burnt&&U()<.047?[.301,.197,.104]:paint.map(a=>a*lift);
+      const plank=[[-a,lo],[a,lo]];
+      if(snap)plank.push([a,f-.049],[-a,f+.036]);
+      else if(kind===1)plank.push([a,h-.069],[0,h],[-a,h-.069]);
+      else if(kind===3)plank.push([a,h],[-a,h]);
+      else plank.push([a,h-.029],[a-.024,h],[.024-a,h],[-a,h-.029]);
+      g.extrude(pChild(P,fx,0,v+.024,0,0,tilt),plank,.045,col,0,13);
+    }
+  }
+}
+
 function propHouse(g, R, x, z, face, solid) {
   const ry = face === '+z' ? 0 : Math.PI, fz = face === '+z' ? 1 : -1;
   const burnt = R() < 0.15, two = R() < 0.55, w = 7.5 + R() * 1.5, lotDepth = 7 + R() * 1.2, h = two ? 5.8 : 3.2;
@@ -569,12 +599,13 @@ function propHouse(g, R, x, z, face, solid) {
     STREET_DETAIL.homes.push({x,z:z-fz,yaw:ry,row,w,d,h,rise,chimney,burnt,boarded,garage:gar?gs:0,parking,gs,trim,lap});
   // front yard: picket fence with a gate gap, a hedge, bins, a wrecked car in the drive
   const fzl = d / 2 + 3.4;
-  for (let fx = -5.2; fx <= 5.2; fx += 0.32) if (Math.abs(fx) > 0.9) box(fx, 0.45, fzl, 0.08, 0.9, 0.04, burnt ? [0.05, 0.05, 0.05] : [0.5, 0.49, 0.46], 0, 13);
-  for (const fy of [0.3, 0.7]) for (const s of [-1, 1]) box(s * 3.05, fy, fzl, 4.3, 0.06, 0.05, [0.45, 0.44, 0.41], 0, 13);
+  picketFence(g,P,x,z,fzl,burnt,box);
   if (R() < 0.7) {   // a hedge, or a few garden bushes, along the front of the house (the two rolls the old blob took)
     R(); R();
     const hp = pPt(P, -gs * 3.2, 0, d / 2 + 1.6), pick = pHash(hp[0], hp[2], 41);
-    if (pick < 0.4) propHedge(hp[0], hp[2], ry, 3.0, 0.95 + pHash(hp[0], hp[2], 43) * 0.3, 47);
+    // Leave a clear patch round the burn barrel in a scorched garden.
+    if (burnt) { const b=pPt(P,-gs*4.52,0,d/2+.87); propBush(b[0],b[2],.594,72,0); }
+    else if (pick < 0.4) propHedge(hp[0], hp[2], ry, 3.0, 0.95 + pHash(hp[0], hp[2], 43) * 0.3, 47);
     else { const n = pick < 0.75 ? 3 : 2; for (let i = 0; i < n; i++) { const bp = pPt(P, -gs * 3.2 + (i - (n - 1) / 2) * (3.2 / n) + (pHash(hp[0], hp[2], 50 + i) - 0.5) * 0.4, 0, d / 2 + 1.6 + (pHash(hp[0], hp[2], 60 + i) - 0.5) * 0.5); propBush(bp[0], bp[2], 1, 70 + i, 0.4); } }
   }
   const wp = pPt(P, gs * (w / 2 + 1.9), 0, d / 2 + 1.5);
