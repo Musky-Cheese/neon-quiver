@@ -38384,6 +38384,7 @@ const GAME = {
   best: loadLS('nq_best', 0), bestWave: loadLS('nq_bestwave', 0), time: 0, playT: 0, bossCount: 0, clearT: 0, bannerT: 0, banner: null, lastType: 0, frozen: false,
   boss: null, bossPending: 0, breach:null, hm: { t: 0, head: false, kill: false }, startT: 0, toasts: [],
   newGame() {
+    resetBudget();
     infectedReset(); resetCameraRig(); resetAlarms(); resetGlassBays(); resetWindfall(); resetImpacts();
     AUD.setMusicScreen(false);
     for (const k of ['wave', 'score', 'scrap', 'kills', 'headshots', 'shots', 'hits', 'onTarget', 'combo', 'comboT', 'bossCount']) this[k] = 0;
@@ -38959,24 +38960,51 @@ function step(dt) {
 const AUTO_RATIOS = [1,1,.92,.84,.76,.68,.59,.5];
 const PERF = { scale: 1, pressure: 0, reduced: false };
 function resetBudget(q=SETTINGS.quality,res=SETTINGS.res) {
-  Object.assign(PERF,{q,res,scale:1,pressure:0,reduced:false,level:0,acc:0,n:0,late:0,calm:0,hold:6,probe:false,slip:0,slow:0,prior:0,plateau:0});
+  Object.assign(PERF,{q,res,scale:1,pressure:0,reduced:false,level:0,acc:0,n:0,late:0,calm:0,hold:6,probe:false,slip:0,slow:0,prior:0,plateau:0,
+    steady:0,period:0,lastPeriod:0,paced:0,locked:false,floor:0,delay:0});
 }
 function trackBudget(raw) {
   const p=PERF;
   if(p.q!==SETTINGS.quality||p.res!==SETTINGS.res)resetBudget();
   if(p.res!=='auto'||window.__NQ_CAPTURE||GAME.state!=='playing'||raw<=0||raw>=.5||document.hidden)return;
+  // A fixed 30 or 40 Hz presentation interval can look like an overloaded
+  // machine forever. Count tightly spaced intervals independently of the
+  // mean. Mixed 16.7/33.3 ms delivery should still seek a higher frame rate.
+  if(raw>=.0245&&raw<=.0339){
+    if(!p.period||Math.abs(raw-p.period)>.00065){p.period=raw;p.steady=0}
+    p.steady++;
+  }
   p.acc+=Math.min(raw,.052);p.n++;
   if(raw>.0181)p.late++;
   const mean=p.acc/p.n;
   // If nearly every frame misses 30 fps, react in the first short window.
-  const urgent=p.n===20&&p.late>=16&&mean>.034;
+  const urgent=p.n===20&&p.late>=16&&p.steady<16&&mean>.034;
   if(!urgent&&p.n<60)return;
   // Several isolated misses in consecutive windows can add up to a
   // persistent slowdown. A single bad frame in an otherwise clean run
   // should never cause a resize or look like spare time for an upgrade.
   const busy=p.late&&mean>.01685;
   p.slip=busy?p.slip+Math.min(2,p.late):0;
-  if(urgent||(p.late>=4&&mean>.0176)||p.slip>=4){
+  const even=p.n===60&&p.steady>=58&&Math.abs(mean-p.period)<.00055&&
+    (!p.lastPeriod||Math.abs(p.period-p.lastPeriod)<.00065);
+  p.steady=0;
+  p.paced=even?p.paced+1:0;
+  if(p.locked&&!even){
+    // If recovering detail causes real misses, keep the last successful
+    // step. Retry cautiously. Faster pacing releases the limit immediately.
+    if(urgent||mean>p.lastPeriod+.00055){
+      p.floor=Math.min(AUTO_RATIOS.length-1,p.level+1);
+      p.delay=16;
+    }else p.floor=p.delay=0;
+    p.locked=false;
+  }
+  p.lastPeriod=p.n===60?p.period:0;
+  if(even&&p.paced>=5){
+    p.locked=true;
+    if(p.delay&&!--p.delay)p.floor=0;
+    p.level=Math.max(p.floor,p.level-1);
+    p.probe=false;p.calm=0;p.hold=6;p.prior=0;p.slip=0;p.slow=0;p.plateau=0;
+  }else if(urgent||(p.late>=4&&mean>.0176)||p.slip>=4){
     p.slip=0;
     // On a CPU-bound turn, an obscured tab or a momentary GPU spike,
     // blindly chasing missed vblanks all the way to 50% only loses detail.
@@ -39000,7 +39028,7 @@ function trackBudget(raw) {
     // Keep counting at native resolution so a later scene change can't
     // be mistaken for an unsuccessful probe.
     if(p.level||p.probe)p.calm++;
-    p.plateau=0;p.slow=0;p.prior=0;
+    p.plateau=0;p.slow=0;p.prior=0;p.floor=p.delay=0;
     // Restore a heavily undersampled scene promptly after the load leaves.
     const recover=p.level>=4?Math.min(p.hold,2+Math.floor(p.hold/9)):p.hold;
     if(p.level&&(mean<.0125||p.calm>=recover)){
@@ -39075,7 +39103,9 @@ function render(time) {
   const native=Math.min(cap,density);
   const base=q===1&&auto?Math.min(native,Math.sqrt(921600/(cw*ch))):
     q>=3&&!auto?Math.min(cap,2.25,density*1.5):native;
-  PERF.basePixels=cw*ch*base*base;
+  const pixels=cw*ch*native*native;
+  if(auto&&PERF.viewport&&Math.abs(pixels/PERF.viewport-1)>.28)resetBudget();
+  PERF.viewport=pixels;PERF.basePixels=cw*ch*base*base;
   const scene=base*(auto?Math.sqrt(PERF.scale):SETTINGS.res/100);
   // Evaluate the lens transform and reconstruct from linear HDR in one
   // sampling step. A browser resize after gamma and grain loses fine detail.

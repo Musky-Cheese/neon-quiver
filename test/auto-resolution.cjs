@@ -58,4 +58,27 @@ assert.equal(p.level,4,'Persistent small misses on High should not collapse to 5
 run(120);assert.equal(p.level,3,'Recover detail quickly after sustained pressure');
 run(200,20);assert.equal(p.level,7,'Very slow devices can use the final steps');
 run(480,110);assert.equal(p.level,0);
+// A 30 Hz cap is indistinguishable from missed vblanks until several
+// lighter steps fail to buy a single faster frame. Then probe back up.
+for(const hz of [29.97,30,40]){
+  run(180, i=>1/hz+Math.sin(i*2.5)*.00014);
+  assert.ok(p.level>=2,'Still respond to genuine initial load');
+  run(420,i=>i%75===7?.049:1/hz);
+  assert.equal(p.level,0,'Regain detail at a fixed presentation cadence');
+  run(180,hz);assert.equal(p.level,0,'Hold stable 30 and 40 Hz');
+  run(60,60);assert.ok(!p.locked);
+}
+run(180,30);run(120,40);
+assert.ok(p.level>0,'A change in cadence is a real improvement');
+run(420,120);assert.equal(p.level,0);
+run(720,i=>i%3===0?1/60:1/30);
+assert.ok(p.level>=3&&!p.locked,'A variable load is not a cap');
+run(600,120);assert.equal(p.level,0);
+run(360,30);assert.ok(p.locked);
+run(60,i=>i%8===0?.05:1/30);
+assert.ok(!p.locked&&p.floor>0,'Restore a safe step when recovery is too expensive');
+const threshold=p.floor;
+run(720,30);assert.equal(p.level,threshold,'Keep the last sustainable quality');
+run(960,30);assert.equal(p.level,0,'Regain full detail when the cap persists');
+run(60,20);assert.ok(!p.locked&&p.level>=4);
 console.log('Auto resolution passed',frames,'frame intervals');
