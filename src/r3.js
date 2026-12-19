@@ -277,7 +277,7 @@ function updateLights3(cam) {
     else if (d < 55 * 55) { l.fd = l.fw > 0 ? d * STAT_STICK : d; l.ftick = R3.tick; _stat.push(l); }
   }
   _lampsNear.sort(byLD);   // by the d² just measured
-  const sunCadence = SETTINGS.quality >= 3 ? 1 : PERF.pressure > 0.55 || ZOMBIES.length >= 24 ? 3 : 2;
+  const sunCadence = SETTINGS.quality >= 3 ? (PERF.reduced ? 2 : 1) : PERF.pressure > 0.55 || ZOMBIES.length >= 24 ? 3 : 2;
   if (SHADOW_CACHE.sunX !== ox || SHADOW_CACHE.sunZ !== oz || R3.tick - SHADOW_CACHE.frame >= sunCadence) {
     sun.shadow.needsUpdate = true; SHADOW_CACHE.sunX = ox; SHADOW_CACHE.sunZ = oz; SHADOW_CACHE.frame = R3.tick;
   }
@@ -290,10 +290,10 @@ function updateLights3(cam) {
     }
     if (T.pr) { sp.lamp = null; s.intensity = 0; continue; }   // Photorealism: daylight, the lamps are off and their shadow maps idle
     if (sp.lamp !== l) { sp.lamp = l; s.shadow.needsUpdate = true; }
-    // Ultra keeps shadows fresh (3 of every 4 lamps refresh each frame) without forcing every shadow map to redraw
+    // Ultra keeps shadows fresh (half the lamps refresh on each frame) without forcing every shadow map to redraw
     // in the same frame every frame — that all-at-once cost was compounding with heavy single-frame spikes (e.g. a
     // multi-kill AOE hit) into visible stalls. High refreshes each lamp every third frame (every fourth under load).
-    else { const cadence = SETTINGS.quality >= 3 ? 2 : PERF.pressure > 0.55 ? 4 : 3; if ((i + R3.tick) % cadence === 0) s.shadow.needsUpdate = true; }
+    else { const cadence = SETTINGS.quality >= 3 ? (PERF.reduced ? 3 : 2) : PERF.pressure > 0.55 ? 4 : 3; if ((i + R3.tick) % cadence === 0) s.shadow.needsUpdate = true; }
     if (!l) { s.intensity = 0; continue; }
     s.position.set(l.p[0], l.p[1], l.p[2]); s.target.position.set(l.p[0] + 0.01, 0, l.p[2] + 0.01);
     s.color.setRGB(T.lamp[0], T.lamp[1], T.lamp[2]); const fault=Math.sin(l.p[0]*5+l.p[2]*3);
@@ -1367,11 +1367,11 @@ function renderReflection(r) {
   const dx = cm[12] - pm[12], dy = cm[13] - pm[13], dz = cm[14] - pm[14];
   const movedFar = dx * dx + dy * dy + dz * dz > 16;
   const turnedFar = Math.abs(cm[0] - pm[0]) + Math.abs(cm[2] - pm[2]) + Math.abs(cm[8] - pm[8]) + Math.abs(cm[10] - pm[10]) > 0.7;
-  const cadence = SETTINGS.quality >= 3 ? 1 : SETTINGS.quality === 1 ? 4 : PERF.pressure > 0.55 || ZOMBIES.length >= 24 ? 3 : 2;
-  // On High, offset regular mirror refreshes from the sun pass. If the
+  const cadence = SETTINGS.quality >= 3 ? (PERF.reduced ? 2 : 1) : SETTINGS.quality === 1 ? 4 : PERF.pressure > 0.55 || ZOMBIES.length >= 24 ? 3 : 2;
+  // Offset throttled mirror refreshes from the sun pass. If the
   // schedules collide, defer once. Camera jumps and invalidations still win.
   const age = R3.tick - REFL_CACHE.frame;
-  const overlap = SETTINGS.quality === 2 && SHADOW_CACHE.frame === R3.tick;
+  const overlap = SETTINGS.quality >= 2 && cadence > 1 && SHADOW_CACHE.frame === R3.tick;
   const stale = age >= cadence && (!overlap || age > cadence);
   const mode = SETTINGS.quality;
   const refresh = R3.warming || R3.primeBatches || !REFL_CACHE.valid || REFL_CACHE.quality !== mode || movedFar || turnedFar || stale;

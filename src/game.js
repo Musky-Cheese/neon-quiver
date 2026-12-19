@@ -1070,34 +1070,45 @@ function step(dt) {
   if ((GAME.state === 'playing') && BOW.hasVisibleArrow && BOW.type === 2 && Math.random() < dt * 20) { const p = BOW.tipWorld; emit(p[0], p[1], p[2], rand(-0.2, 0.2), rand(-0.2, 0.2), rand(-0.2, 0.2), 0.2, [2, 0.3, 2], 0.03, 0, 3); }
 }
 
-const PERF = { scale: 1, acc: 0, n: 0, pressure: 0, fAcc: 0, fN: 0, fSlow: 0, calm: 0 };
+// Auto starts at native density. Spend the first step of headroom on
+// reflections, shafts and shadow updates before resampling the main image.
+// These are pixel ratios, not area ratios. Keep resolution changes discrete
+// so a stable workload doesn't constantly reset temporal history.
+const AUTO_RATIOS = [1,1,.92,.84,.76,.68,.59,.5];
+const PERF = { scale: 1, pressure: 0, reduced: false };
+function resetBudget(q=SETTINGS.quality,res=SETTINGS.res) {
+  Object.assign(PERF,{q,res,scale:1,pressure:0,reduced:false,level:0,acc:0,n:0,late:0,calm:0,hold:6,probe:false});
+}
+function trackBudget(raw) {
+  const p=PERF;
+  if(p.q!==SETTINGS.quality||p.res!==SETTINGS.res)resetBudget();
+  if(p.res!=='auto'||window.__NQ_CAPTURE||GAME.state!=='playing'||raw<=0||raw>=.5||document.hidden)return;
+  p.acc+=Math.min(raw,.052);p.n++;
+  if(raw>.0181)p.late++;
+  const mean=p.acc/p.n;
+  // If nearly every frame misses 30 fps, react in the first short window.
+  const urgent=p.n===20&&p.late>=16&&mean>.034;
+  if(!urgent&&p.n<60)return;
+  if(urgent||(p.late>=5&&mean>.0181)){
+    if(p.probe)p.hold=Math.min(60,p.hold*2);
+    p.level=Math.min(AUTO_RATIOS.length-1,p.level+(urgent?2:1));
+    p.calm=0;p.probe=false;
+  }else if(mean<.0173&&p.late<=2){
+    // Spare frames can fund an immediate step up. At a capped refresh rate,
+    // probe slowly and back off exponentially if the faster setting fails.
+    if(p.level&&(mean<.0125||++p.calm>=p.hold)){
+      p.level--;p.probe=true;p.calm=0;
+    }else if(p.calm>=3){p.probe=false}
+  }else p.calm=0;
+  p.pressure=p.level?Math.min(1,.5+.077*p.level):0;
+  p.scale=AUTO_RATIOS[p.level]**2;
+  p.acc=0;p.n=0;p.late=0;
+}
 const FRAME_ERR = { n: 0 };
 function frame(now) {
   requestAnimationFrame(frame);
   now /= 1000; const raw = now - lastT; let dt = Math.min(0.05, raw); lastT = now;
-  if (SETTINGS.res !== 'auto') PERF.scale = 1;
-  else if (!window.__NQ_CAPTURE && GAME.state === 'playing' && raw < 0.5) {
-    PERF.acc += raw; PERF.n++;
-    // back up: at once with frames to spare (a high-refresh screen), or after three windows in a row (~4.5 s) at a 60 Hz
-    // screen's vsync, which is as fast as frames can show there: one heavy moment never costs a fast PC the rest of the run
-    if (PERF.n >= 90) {
-      const avg = PERF.acc / PERF.n; PERF.pressure = lerp(PERF.pressure, clamp((avg - 1 / 60) / 0.018, 0, 1), 0.5);
-      if (avg > 0.024 && PERF.scale > 0.25) { PERF.scale *= 0.8; PERF.calm = 0; }
-      else if (avg < 0.012 && PERF.scale < 1) PERF.scale = Math.min(1, PERF.scale * 1.15);
-      else if (avg < 0.0175) { if (++PERF.calm >= 3 && PERF.scale < 1) { PERF.scale = Math.min(1, PERF.scale * 1.15); PERF.calm = 0; } }
-      else PERF.calm = 0;
-      PERF.acc = 0; PERF.n = 0;
-    }
-    // fast path for genuinely slow machines: a third of a second where nearly every frame misses 30 fps steps the
-    // resolution down right away instead of waiting out the 1.5 s window (a lone hitch never qualifies; scaling back
-    // up still only happens through the slow window above, so fast frames render exactly as before)
-    PERF.fAcc += raw; PERF.fN++; if (raw > 0.028) PERF.fSlow++;
-    if (PERF.fN >= 20) {
-      const avg = PERF.fAcc / PERF.fN;
-      if (PERF.fSlow >= 16 && avg > 0.034 && PERF.scale > 0.25) { PERF.scale *= 0.8; PERF.calm = 0; PERF.pressure = lerp(PERF.pressure, clamp((avg - 1 / 60) / 0.018, 0, 1), 0.5); PERF.acc = 0; PERF.n = 0; }
-      PERF.fAcc = 0; PERF.fN = 0; PERF.fSlow = 0;
-    }
-  }
+  trackBudget(raw);
   if (GAME.noLoop) return;
   const c0 = performance.now();
   try {
@@ -1142,13 +1153,13 @@ function setCamera(time) {
   return [x, y, z];
 }
 function render(time) {
-  // resolution: up to native 4K (Ultra supersamples at 1.5x), times the Resolution setting: Auto scales the pixel
+  // resolution: up to native 4K (fixed Ultra supersamples at 1.5x), times the Resolution setting: Auto scales the pixel
   // count down when frames run slow and back up when they don't; a fixed percentage scales width and height.
   // Auto scales this screen's own pixel count: scaling the 4K cap instead only ever bit on screens near 4K, so a slow
   // laptop's 1-2 MP window never got a pixel fewer however far PERF.scale fell
   const q = SETTINGS.quality, auto = SETTINGS.res === 'auto';
   const cw = canvas.clientWidth || 1, ch = canvas.clientHeight || 1;
-  let dpr = Math.min(2, devicePixelRatio || 1); if (q >= 3) dpr = Math.min(2.25, dpr * 1.5);
+  let dpr = Math.min(2, devicePixelRatio || 1); if (q >= 3 && !auto) dpr = Math.min(2.25, dpr * 1.5);
   if (cw * ch * dpr * dpr > 8.3e6) dpr = Math.sqrt(8.3e6 / (cw * ch));
   if (auto && q === 1) dpr = Math.min(dpr, Math.sqrt(921600 / (cw * ch)));
   dpr *= auto ? Math.sqrt(PERF.scale) : SETTINGS.res / 100;
@@ -1200,7 +1211,7 @@ function wireUI() {
     });
   }
   for (const id of ['quality', 'quality2']) { const s = $(id); s.addEventListener('change', () => { SETTINGS.quality = [1, 2, 3].includes(+s.value) ? +s.value : 2; saveLS('nq_settings', SETTINGS); syncQualityUI(); }); }
-  for (const id of ['res', 'res2']) { const s = $(id); s.addEventListener('change', () => { SETTINGS.res = s.value === 'auto' ? 'auto' : +s.value; PERF.scale = 1; PERF.acc = 0; PERF.n = 0; saveLS('nq_settings', SETTINGS); syncQualityUI(); }); }
+  for (const id of ['res', 'res2']) { const s = $(id); s.addEventListener('change', () => { SETTINGS.res = s.value === 'auto' ? 'auto' : +s.value; resetBudget(); saveLS('nq_settings', SETTINGS); syncQualityUI(); }); }
   syncQualityUI();
   syncMusicBtn();
   wireMenu();
