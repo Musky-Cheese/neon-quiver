@@ -353,6 +353,7 @@ function updateProjectiles(dt) {
       a.x = hx - a.dir[0] * 0.05; a.y = hy - a.dir[1] * 0.05; a.z = hz - a.dir[2] * 0.05;
       a.stuck = true; a.stuckT = 0;
       const material = fxSurface(hitSurface,hx,hy,hz);
+      if(hy<.68&&a.type!==AT.BLAST)stirWindfall(hx,hy,hz,.81,.776+1.78*a.power);
       const spot=a.contact=signal?{x:hx,y:hy,z:hz}:impactSite(hx,hy,hz,a.dir,material);
       if(signal){countShot(a);hitAlarm(signal,a,hx,hy,hz)}
       a.embed=material==='wood'?.115:material==='metal'?.031:.058;
@@ -433,6 +434,7 @@ function explode(x, y, z, R = 6, knock = true, source='Blast arrow', tank=false)
   objBlast(x, y, z, R, 160 * PLAYER.dmgMult);
   AUD.explode(PLAYER.at(x, z, y), q); shake(clamp(1.2 - Math.hypot(x - PLAYER.x, z - PLAYER.z) / 30, 0.15, 0.9) * (0.5 + 0.5 * q));
   fxDetonate(x,y,z,R);
+  stirWindfall(x,y,z,R*1.14,7.38,true);
   for (const zz of zombieCandidates(x - R * 1.4, x + R * 1.4, z - R * 1.4, z + R * 1.4)) {
     if (zz.dead) continue; const d = Math.hypot(zz.x - x, (zz.y + 1) - y, zz.z - z);
     if (d < R * (zz.type === 'boss' ? 1.4 : 1) && pressureHit(x,y,z,zz)) { const k = 1 - d / (R * 1.4); const dir = [(zz.x - x) / (d || 1), 0, (zz.z - z) / (d || 1)];
@@ -602,7 +604,7 @@ const GAME = {
   best: loadLS('nq_best', 0), bestWave: loadLS('nq_bestwave', 0), time: 0, playT: 0, bossCount: 0, clearT: 0, bannerT: 0, banner: null, lastType: 0, frozen: false,
   boss: null, bossPending: 0, breach:null, hm: { t: 0, head: false, kill: false }, startT: 0, toasts: [],
   newGame() {
-    infectedReset(); resetCameraRig(); resetAlarms(); resetGlassBays();
+    infectedReset(); resetCameraRig(); resetAlarms(); resetGlassBays(); resetWindfall(); resetImpacts();
     AUD.setMusicScreen(false);
     for (const k of ['wave', 'score', 'scrap', 'kills', 'headshots', 'shots', 'hits', 'onTarget', 'combo', 'comboT', 'bossCount']) this[k] = 0;
     PLAYER.lastHit=null;PLAYER.captor=null;this.front=this.previousFront=null;this.breach=null;
@@ -1157,6 +1159,7 @@ function step(dt) {
     for (const z of ZOMBIES) if (z.moveName) zContact(z,PLAYER);
     if(GAME.state==='playing')tickAlarms(dt);
     updateProjectiles(dt); updateArcs(dt); updateZProj(dt); updateFires(dt); updatePickups(dt); updateDebris(dt);
+    updateWindfall(dt);
   }
   if (GAME.state !== 'paused') { updateParticles(dt); updateLights(dt); updateFloats(dt); updateDecals(dt); }
   if (NAV.ready) { NAV.t -= dt; if (NAV.t <= 0 && GAME.state !== 'title') { NAV.t = 0.3; navUpdate(PLAYER.x, PLAYER.z); } }
@@ -1300,7 +1303,7 @@ function render(time) {
   // ---- collect draws (rigs of zombies that left the list were released in step's syncRigs)
   drawCityDynamic(time);
   for (const z of ZOMBIES) if(bodyLOD(z,cam))drawZombie(z, time);
-  drawDebris();
+  drawDebris(); drawWindfall(cam);
   drawProjectiles(); drawArcs(); drawZProj(); drawSlamWarning(); drawCoreWarning(); drawPickups(time); drawSupplies(time); drawObjectives(time); drawHazards(time); drawHook();
   if (GAME.state === 'playing' || GAME.state === 'paused' || GAME.state === 'shop' || (GAME.state === 'over' && PLAYER.deathT < 0.6) || GAME.showBowInTitle) drawBowViewmodel(camM, time, PLAYER);
   drawArcher();
@@ -1361,7 +1364,7 @@ function wireUI() {
 }
 function toTitle() {
   GAME.saveBest(); objReset(); GAME.intermission = false; GAME.interT = 0; GAME.toSpawn = 0; GAME.bossPending = 0; GAME.breach=null; HOOK.state = 'idle'; HOOK.aiming = false;
-  GAME.state = 'title'; resetAlarms(); resetGlassBays(); ZOMBIES.length = 0; DECALS.length = 0; resetImprints(); DEBRIS.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; GAME.boss = null; $('bossbar').hidden = true; hazReset();
+  GAME.state = 'title'; resetAlarms(); resetGlassBays(); resetWindfall(); resetImpacts(); ZOMBIES.length = 0; DECALS.length = 0; resetImprints(); DEBRIS.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; GAME.boss = null; $('bossbar').hidden = true; hazReset();
   stagePlaza();
   setScreen('title'); updateTitleStats(); AUD.intensity = 0.35; AUD.setMusicScreen(true);
 }
@@ -1434,7 +1437,7 @@ async function boot() {
     loadMeshyProps(),
   ]);
   buildStreetAssets();
-  indexContacts();
+  indexContacts();seedWindfall();
   const breeds=loadMeshyZombies();
   await bootStep('Preparing graphics', .50, 3);
   gpuCheck();
@@ -1469,6 +1472,7 @@ async function boot() {
 /* ---------------- capture / debug API (used to render ad assets) ---------------- */
 window.NQ = {
   sakura: {shore:SAKURA_SHORE, deep:SAKURA_DEEP, trail:SAKURA_TRAIL, links:SAKURA_LINKS, crosses:sakuraCrosses, inside:sakuraInside, limit:sakuraLimit, water:SAKURA_WATER, map:MINI},
+  PART,DLIGHTS,FLOATS,SHAKE,WINDFALL,resetWindfall,stirWindfall,scuffWindfall,updateWindfall,looseClear,looseHeight,
   FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT, rescueBars, ALARM, rescueHit, GLASS_BAYS,
   ARCHER, CONTACTS, contactSurface, SKY_VOLUME, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, surfaceIDs, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },

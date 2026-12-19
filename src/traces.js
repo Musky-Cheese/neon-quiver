@@ -156,7 +156,7 @@ function wetStep(x,y,z,yaw,body=null,side=1){
     else mark(x,y+.034,z,.148,.29,yaw,false,4);
   }
   const flooded=waterAt(x,z);
-  if(!flooded)placeTread(x,y,z,yaw,body,side,inside);
+  if(!flooded){placeTread(x,y,z,yaw,body,side,inside);scuffWindfall(x,y,z,body)}
   if(inside||(!flooded&&(WX.wet<.61||THEME.rain<.2||WX.cover>.21)))return;
   if(!body||fxRand()<.21){
     stepRings[stepIndex++%3].value.set(x,z,GAME.time,y);

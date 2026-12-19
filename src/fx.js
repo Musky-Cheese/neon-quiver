@@ -25,6 +25,13 @@ function burst(x, y, z, n, col, speed, life, size, grav = 9, drag = 1, up = 0) {
     emit(x, y, z, Math.cos(th) * s * sp, u * sp + up, Math.sin(th) * s * sp, life * (0.5 + Math.random() * 0.5), col, size * (0.6 + Math.random() * 0.8), grav, drag);
   }
 }
+function resetImpacts(){
+  // Retry can arrive in the middle of a detonation. Retire the live
+  // prefix and the lights together before taking another camera pose.
+  for(const p of PART.p)p.alive=false;
+  _pi=PART.n=PART.alive=DLIGHTS.length=FLOATS.length=ARCS.length=0;
+  SHAKE.amt=0;GAME.hm.t=0;HOOK.aiming=false;
+}
 function updateParticles(dt) {
   let n = 0; const d = PART.data, P = PART.p, live = PART.alive; let seen = 0;
   for (let i = 0; i < MAXP && seen < live; i++) {   // stop once every live particle has been seen: the pool is mostly dead slots
