@@ -1434,6 +1434,19 @@ const prCube = (P, N, inK) => {
     .add(face(select(N.z.greaterThanEqual(0), float(4), float(5))).mul(n2.z)).mul(PRU.pRange);
 };
 class NQLighting extends THREE.PhysicalLightingModel {
+  direct(data,builder) {
+    // The active light list is fixed so cameras and presets can share
+    // pipelines. A large part of a street still lies outside each lamp's
+    // finite cone. Reject zero-contribution pixels before shadow filtering
+    // and the physical lighting model, including the forward WebGL path.
+    const n=data.lightNode,l=n.light;
+    if(!l?.isSpotLight&&!l?.isPointLight)return super.direct(data,builder);
+    const v=n.getLightVector(builder),range=n.cutoffDistanceNode;
+    let inside=dot(v,normalView).greaterThan(0)
+      .and(range.lessThanEqual(0).or(dot(v,v).lessThan(range.mul(range))));
+    if(l.isSpotLight)inside=inside.and(dot(data.lightDirection,THREE.TSL.lightTargetDirection(l)).greaterThan(n.coneCosNode));
+    If(inside,()=>{super.direct(data,builder)});
+  }
   indirect(builder) {   // sky visibility and envK scale the ambient and the env map
     const c = builder.context, mat=builder.material;
     // Rough, occluded surfaces should never inherit a bright sky from across a wall.
@@ -4600,7 +4613,7 @@ function cloudLight(sky,d,md,h,cloudTint,glow,legacyOpacity,aurora){
    - each cluster lists its nearest lights first, so a crowded far cluster drops distant lights, never close ones;
    - a light with userData.src (the neon, r3.js buildNeonLights) is a small glowing body of that radius, lit with
      1 / (d^2 + src^2): bright along the wall it hangs on, without the hot point a bare 1 / d^2 burns into the bricks.
-     Every other light keeps three's usual falloff, so the lamps, shops and flashes look exactly as they did.
+     The ordinary point lights all use unit decay. Lamps and shadows keep their own three.js path.
    Lights with intensity 0 are skipped, so a pool can be parked by zeroing it, without changing the scene's light list
    (which would rebuild every material). Shadow-casting lights stay on three's own path.
    ============================================================ */
@@ -4617,11 +4630,12 @@ class NQClusterNode extends THREE.LightsNode {
     this._lightsTexture = new THREE.DataTexture(data, CL.MAX, 2, THREE.RGBAFormat, THREE.FloatType);
     this._zData = new Float32Array(CL.NZ * 4);
     this._zTexture = new THREE.DataTexture(this._zData, CL.NZ, 1, THREE.RGBAFormat, THREE.FloatType);
+    this._positions = new Float32Array(CL.MAX*3);
     this._viewZ = new Float32Array(CL.MAX); this._order = []; this._active = [];
     this._count = T.uniform(0, 'int');
     const G = (n, v, t) => T.uniform(v, t).setName(n).setGroup(T.renderGroup);
     this._zn = G('clZn', CL.ZN); this._zf = G('clZf', CL.ZF); this._far = G('clFar', 1000);
-    this._view = G('clView', new THREE.Matrix4(), 'mat4'); this._proj = G('clProj', new THREE.Matrix4(), 'mat4');
+    this._proj = G('clProj', new THREE.Matrix4(), 'mat4');
     this._target = G('clTarget', new THREE.Vector2(1, 1));
     this._build();
     this.updateBeforeType = THREE.NodeUpdateType.RENDER;
@@ -4635,12 +4649,18 @@ class NQClusterNode extends THREE.LightsNode {
     for (const l of this.clusteredLights) if (l.intensity > 0 && l.visible && act.length < CL.MAX) act.push(l);
     const n = act.length, vz = this._viewZ, ord = this._order; ord.length = n;
     this._count.value = n;
-    for (let i = 0; i < n; i++) { _clV.setFromMatrixPosition(act[i].matrixWorld).applyMatrix4(camera.matrixWorldInverse); vz[i] = _clV.z; ord[i] = i; }
+    // Transform once per emitter and view. The grid builder and fragment
+    // shader can both read the same camera-space positions directly.
+    const xyz=this._positions;
+    for (let i=0;i<n;i++) {
+      _clV.setFromMatrixPosition(act[i].matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+      _clV.toArray(xyz,3*i); vz[i]=_clV.z; ord[i]=i;
+    }
     ord.sort((a, b) => vz[b] - vz[a]);   // nearest first (view z is negative in front)
     for (let i = 0; i < n; i++) {
       const l = act[ord[i]], o = i * 4, k = l.intensity, s = l.userData.src;
-      _clV.setFromMatrixPosition(l.matrixWorld);
-      data[o] = _clV.x; data[o + 1] = _clV.y; data[o + 2] = _clV.z; data[o + 3] = l.distance;
+      const j=ord[i]*3;
+      data[o]=xyz[j];data[o+1]=xyz[j+1];data[o+2]=xyz[j+2];data[o+3]=l.distance;
       data[line + o] = l.color.r * k; data[line + o + 1] = l.color.g * k; data[line + o + 2] = l.color.b * k; data[line + o + 3] = s ? -s : l.decay;
     }
     this._lightsTexture.needsUpdate = true;
@@ -4659,8 +4679,9 @@ class NQClusterNode extends THREE.LightsNode {
     if (rt) this._target.value.set(rt.width, rt.height); else { renderer.getDrawingBufferSize(_clSize); this._target.value.copy(_clSize); }
     this.updateLightsTexture(camera);
     this._far.value = camera.far;
-    this._view.value = camera.matrixWorldInverse; this._proj.value = camera.projectionMatrix;
+    this._proj.value = camera.projectionMatrix;
     renderer.compute(this._compute);
+    if(CL.inspect)CL.inspect(this,camera,this._grid);
   }
   setLights(lights) {
     const C = this.clusteredLights, M = this.materialLights; let m = 0, c = 0;
@@ -4671,12 +4692,13 @@ class NQClusterNode extends THREE.LightsNode {
   getBuiltinLights() { return this.materialLights; }
   _light(index) {
     const T = THREE.TSL, a = T.textureLoad(this._lightsTexture, T.ivec2(index, 0)), b = T.textureLoad(this._lightsTexture, T.ivec2(index, 1));
-    return { position: a.xyz, viewPosition: this._view.mul(T.vec4(a.xyz, 1)).xyz, distance: a.w, color: b.rgb, decay: b.w };
+    return { viewPosition: a.xyz, distance: a.w, color: b.rgb, decay: b.w };
   }
   _build() {
-    const T = THREE.TSL, { Fn, If, Loop, Return, int, float, vec3, ivec2, ivec4, min, max, pow, log, clamp, dot, instanceIndex } = T;
+    const T = THREE.TSL, { Fn, If, Loop, Break, int, float, vec3, ivec2, min, max, log, clamp, dot, instanceIndex } = T;
     const { NX, NY, NZ, CHUNKS, PER } = CL, count = NX * NY * NZ;
     const idx = T.attributeArray(new Int32Array(count * CHUNKS * 4), 'ivec4').setName('nqClusterLights');
+    this._grid=idx.value;
     const slot = (base, s) => { s = int(s); return idx.element(base.mul(CHUNKS).add(s.div(4))).element(s.mod(4)); };
     const lnZ = log(float(CL.ZF / CL.ZN));
     this._compute = Fn(() => {
@@ -4689,15 +4711,17 @@ class NQClusterNode extends THREE.LightsNode {
       const zf = cz.equal(NZ - 1).select(this._far, this._zn.mul(T.exp(float(cz.add(1)).mul(lnZ.div(NZ))))).negate();
       const sxn = zn.negate().mul(ifx), sxf = zf.negate().mul(ifx), syn = zn.negate().mul(ify), syf = zf.negate().mul(ify);
       const bmin = vec3(min(x0.mul(sxn), x0.mul(sxf)), min(y0.mul(syn), y0.mul(syf)), zf), bmax = vec3(max(x1.mul(sxn), x1.mul(sxf)), max(y1.mul(syn), y1.mul(syf)), zn);
-      Loop(CHUNKS, ({ i }) => { idx.element(instanceIndex.mul(CHUNKS).add(i)).assign(ivec4(0)); });
       const n = int(0).toVar(), zr = T.textureLoad(this._zTexture, ivec2(cz, 0)), a = int(zr.x), b = int(zr.y);
       Loop(CL.MAX, ({ i }) => {
         const li = a.add(i);
-        If(n.greaterThanEqual(PER).or(li.greaterThanEqual(b)), () => { Return(); });
+        If(n.greaterThanEqual(PER).or(li.greaterThanEqual(b)), () => { Break(); });
         const { viewPosition, distance } = this._light(li);
         const d = viewPosition.sub(max(bmin, min(viewPosition, bmax)));
         If(dot(d, d).lessThanEqual(distance.mul(distance)), () => { slot(instanceIndex, n).assign(li.add(1)); n.addAssign(1); });
       });
+      // The fragment loop stops at its first zero. Write one terminator
+      // instead of clearing almost 12 MB per pass, even in empty cells.
+      If(n.lessThan(PER),()=>{slot(instanceIndex,n).assign(int(0));});
     })().compute(count).setName('NQ clustered lights');
     // fragment -> its cluster, in fractions of whatever target is being drawn
     this._cluster = Fn(() => {
@@ -4714,15 +4738,17 @@ class NQClusterNode extends THREE.LightsNode {
     super.setupLights(builder, lightNodes);
     Fn(() => {
       Loop(CL.PER, ({ i }) => {
-        const li = this._slot(i);
+        const li = this._slot(i).toVar();
         If(li.equal(int(0)), () => { Break(); });
         const { color, decay, viewPosition, distance } = this._light(li.sub(1));
         const lv = viewPosition.sub(T.positionView), d2 = dot(lv, lv);
-        If(d2.lessThanEqual(distance.mul(distance)), () => {
+        const inRange=d2.lessThanEqual(distance.mul(distance));
+        // The standard direct lobe is zero behind the shading normal.
+        If(pbr?inRange.and(dot(T.normalView,lv).greaterThan(0)):inRange, () => {
           // three's window (Frostbite eq. 26) on both kinds; a glowing body (neon, decay < 0 holds its radius) falls off as
-          // 1 / (d^2 + r^2), every other light as three's 1 / max(d^decay, 0.01). One BRDF evaluation either way.
+          // 1 / (d^2 + r^2), point flashes as 1 / max(d, 0.01).
           const w = d2.div(distance.mul(distance)), win = w.mul(w).oneMinus().clamp().pow2();
-          const att = T.select(decay.lessThan(0), float(1).div(d2.add(decay.mul(decay))), T.pow(T.sqrt(d2), max(decay, 0)).max(0.01).reciprocal());
+          const att = T.select(decay.lessThan(0), float(1).div(d2.add(decay.mul(decay))), T.inverseSqrt(d2.max(.0001)));
           if (!pbr) { builder.lightsNode.setupDirectLight(builder, this, { lightDirection: lv.normalize(), lightColor: color.mul(att.mul(win)) }); return; }
           // A glowing body's highlight on a near-mirror (wet glass, polished paint) is the tube's own shape, which the mirror
           // and env map already draw; as a point it burned a pin-sharp star the streaks smeared across the frame. Karis's

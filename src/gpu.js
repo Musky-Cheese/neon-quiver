@@ -156,6 +156,19 @@ const prCube = (P, N, inK) => {
     .add(face(select(N.z.greaterThanEqual(0), float(4), float(5))).mul(n2.z)).mul(PRU.pRange);
 };
 class NQLighting extends THREE.PhysicalLightingModel {
+  direct(data,builder) {
+    // The active light list is fixed so cameras and presets can share
+    // pipelines. A large part of a street still lies outside each lamp's
+    // finite cone. Reject zero-contribution pixels before shadow filtering
+    // and the physical lighting model, including the forward WebGL path.
+    const n=data.lightNode,l=n.light;
+    if(!l?.isSpotLight&&!l?.isPointLight)return super.direct(data,builder);
+    const v=n.getLightVector(builder),range=n.cutoffDistanceNode;
+    let inside=dot(v,normalView).greaterThan(0)
+      .and(range.lessThanEqual(0).or(dot(v,v).lessThan(range.mul(range))));
+    if(l.isSpotLight)inside=inside.and(dot(data.lightDirection,THREE.TSL.lightTargetDirection(l)).greaterThan(n.coneCosNode));
+    If(inside,()=>{super.direct(data,builder)});
+  }
   indirect(builder) {   // sky visibility and envK scale the ambient and the env map
     const c = builder.context, mat=builder.material;
     // Rough, occluded surfaces should never inherit a bright sky from across a wall.
