@@ -275,26 +275,7 @@ function soupHouse(p,hands,shop,R){
   const towel=hands.at(1.009,1.231,d-.84,.13);
   towel.box(0,.013,0,.216,.026,.239,C.paper,15);
   towel.box(-.065,.027,0,.014,.005,.238,C.red,15);
-  for(let a=1.6-half,n=0;a<half-1.4;a+=1.3,n++){
-    if(n%3===2){
-      cafeCup(hands,a-.029,1.165,d-2.489,4,salt,1);
-      continue;
-    }
-    const place=hands.at(a,1.166,d-2.4,0);
-    cafeCup(place,-.337,0,-.135,1,C.tin);
-    place.post(-.337,.062,-.135,.043,.004,[.116,.064,.011],10,10);
-    place.post(.278,.067,-.112,.048,.134,C.dark,13,9);
-    for(let j=0;j<8;j++){
-      place.post(.278+R()*.051-.027,.174,-.112+R()*.05-.025,.006,.225+R()*.024,
-        j%3?C.tin:C.copper,13,4,R()*.077-.039,R()*.134-.067);
-    }
-    for(let j=0;j<3;j++){
-      const nori=place.at(-.061+.033*j,.146,.071,.3-.104*j,-.32,-.09+j*.066);
-      nori.box(0,0,0,.039,.071,.006,C.green,15);
-    }
-    place.box(.187,.012,-.241,.094,.008,.132,C.chalk,15,-.12);
-    for(let j=0;j<5;j++)place.box(.187,.018,-.211-j*.014,.055-R()*.011,.003,.006,C.grey,0,-.12);
-  }
+  setNoodleCounter(hands,shop);
 }
 
 // Folded leaves have a real midrib and droop under their own weight.

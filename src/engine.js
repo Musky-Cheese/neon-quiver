@@ -226,7 +226,8 @@ class Geo {
         this._vert(m, (R + r * cv) * cu, r * sv, (R + r * cv) * su, cv * cu, sv, cv * su, c, e, mat);
       }
     }
-    for (let s = 0; s < seg; s++) for (let t = 0; t < tube; t++) { const a = base + s * (tube + 1) + t, b = a + tube + 1; this.i.push(a, b, a + 1, a + 1, b, b + 1); }
+    // Around the Y axis the minor-then-major tangent order faces out.
+    for (let s = 0; s < seg; s++) for (let t = 0; t < tube; t++) { const a = base + s * (tube + 1) + t, b = a + tube + 1; this.i.push(a, a + 1, b, a + 1, b + 1, b); }
   }
   /* ---- modeling kit for props (m must be rigid: rotation + translation only) ---- */
   // re-orient triangles [i0, i1) so each faces along its vertices' normals
