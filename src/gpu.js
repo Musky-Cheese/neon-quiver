@@ -1295,8 +1295,11 @@ function nqSurface(material, builder) {
     const L=p.mul(mix(vec3(1),vec3(.085,.55,.08),cuff));
     const patch=vec2(L.x.add(L.z.mul(.57)),L.y.sub(L.z.mul(.49))).toVar();
     const footprint=max(fwidth(patch).x,fwidth(patch).y).toVar();
-    const resolved=smoothstep(.00063,.0023,footprint).oneMinus().toVar();
-    const weave=sin(patch.x.add(patch.y).mul(2180)).mul(cos(patch.x.sub(patch.y).mul(2140))).mul(resolved).toVar();
+    const resolved=smoothstep(.00056,.00192,footprint).oneMinus().toVar();
+    // A glove can go from a few centimetres to half a metre away in
+    // one draw. Fade the two thread directions before they alias.
+    const fine=smoothstep(.00021,.00062,footprint).oneMinus().toVar();
+    const weave=sin(patch.x.add(patch.y).mul(3850)).mul(cos(patch.x.sub(patch.y).mul(4260))).mul(fine).toVar();
     If(mat.greaterThan(39.5),()=>{
       const alloy=finish.greaterThan(40.5).and(finish.lessThan(41.5));
       const fibre=finish.greaterThan(41.5).and(finish.lessThan(42.5));
@@ -1314,10 +1317,10 @@ function nqSurface(material, builder) {
       rough.addAssign(oxid.mul(.14).add(tooth.mul(.17)));
       bumpH.assign(tooth.mul(.00006).add(oxid.mul(.000091)));
       If(fibre.or(fabric),()=>{
-        const twill=sin(patch.x.sub(patch.y.mul(.88)).mul(1530)).mul(resolved);
-        base.mulAssign(weave.mul(.31).add(twill.mul(.127)).add(1));
-        bumpH.addAssign(weave.mul(.000125));
-        rough.addAssign(twill.mul(.103));
+        const twill=sin(patch.x.sub(patch.y.mul(.88)).mul(2130).add(oxid.mul(1.73))).mul(resolved);
+        base.mulAssign(weave.mul(.21).add(twill.mul(.065)).add(1));
+        bumpH.addAssign(weave.mul(.000043));
+        rough.addAssign(twill.mul(.068));
       });
       If(finish.lessThan(41.5),()=>{
         const nick=smoothstep(.79,.95,vn(vec2(patch.x.add(patch.y.mul(.62)).mul(880),patch.y.mul(60))));
@@ -2230,8 +2233,12 @@ function buildPostGPU(q) {
   const vm = vmP.getTextureNode('output');
   // Shoulder rolloff for the close-up composite. Retain the hue of the LEDs.
   const peak = max(vm.r,max(vm.g,vm.b));
-  const gear = vm.rgb.div(max(peak.sub(.12),0).mul(.85).add(1));
-  col = mix(col, gear, clampT(vm.a, 0, 1));
+  const coverage=clampT(vm.a,0,1);
+  const occlusion=q>1?gloveShadow(vmP,coverage):float(1);
+  // MSAA has already premultiplied the gear against transparent black.
+  // Multiplying it by coverage twice darkens the cable and shaft edges.
+  const gear = vm.rgb.mul(occlusion).div(max(peak.sub(.12),0).mul(.85).add(1));
+  col = col.mul(coverage.oneMinus()).add(gear);
   // Reject invalid samples before filtering. Roll high peaks smoothly toward 6 in
   // linear light, with one gain for all channels so a glint keeps its hue.
   const comb = convertToTexture(Fn(() => {
@@ -2316,16 +2323,39 @@ function buildPostGPU(q) {
     });
     const lens = OPTICS.lens, radius=dot(cc.mul(cc),lens.yz).toVar();
     const u = lensUV(u0.add(lOff)).toVar();
-    // Lateral dispersion in pixels grows with radius, never with resolution.
-    const ab = U.uDmg.mul(.006).mul(r2).mul(4).add(U.uAberr)
-      .add(lens.w.mul(1.82).add(.41).div(U.uRes.x).mul(radius));
-    const c = vec3(S(u.add(cc.mul(ab))).r, S(u).g, S(u.sub(cc.mul(ab))).b).toVar();
-    {   // contrast-adaptive sharpen: pulls back the softness of MSAA + upscaling, eased off on already-contrasty edges
-      const px = vec2(1).div(U.uRes), n = S(u.add(vec2(0, px.y))), s = S(u.sub(vec2(0, px.y))), e = S(u.add(vec2(px.x, 0))), w = S(u.sub(vec2(px.x, 0)));
-      const mn = min(min(min(n, s), min(e, w)), c), mxv = max(max(max(n, s), max(e, w)), c);
-      const amp = sqrt(clampT(min(mn, vec3(2).sub(mxv)).div(max(mxv, vec3(1e-4))), 0, 1)).mul(U.uSharp);
-      c.assign(max(c.add(n.add(s).add(e).add(w).mul(amp.negate()).mul(0.25)).div(vec3(1).sub(amp)), vec3(0)));
+    // Map the lens footprint once. A mild cubic phase correction recovers
+    // contrast lost to the second linear filter away from pixel centres.
+    // Work on the scene alone, before bloom and lens water. A shared luma
+    // gain keeps fine wires and the coloured edges of signs neutral.
+    const px=vec2(1).div(U.uRes).toVar(), phase=fract(u.mul(U.uRes).sub(.5)).toVar();
+    const curve=phase.mul(phase).mul(vec2(3).sub(phase.mul(2)));
+    const uvDetail=u.add(curve.sub(phase).mul(px).mul(U.uSharp).mul(.76)).toVar();
+    const image=pt=>comb.sample(pt).rgb.toVar();
+    const c=image(uvDetail);
+    {
+      const y=rgb=>dot(rgb,vec3(.2126,.7152,.0722)).toVar();
+      const dx=vec2(px.x,0),dy=vec2(0,px.y);
+      const a=y(c), n=y(image(uvDetail.add(dy))),s=y(image(uvDetail.sub(dy))),
+        e=y(image(uvDetail.add(dx))),w=y(image(uvDetail.sub(dx)));
+      const lo=min(min(n,s),min(e,w)).toVar(),hi=max(max(n,s),max(e,w)).toVar();
+      const range=max(a,hi).sub(min(a,lo)).toVar();
+      const edge=range.div(max(hi,a).add(.006));
+      const detail=a.sub(n.add(s).add(e).add(w).mul(.25));
+      // Limit overshoot in linear light. Skip flat dark patches and avoid
+      // magnifying specular sparkle or drawing a black halo round emitters.
+      const gain=U.uSharp.mul(1.35).mul(smoothstep(.00035,.004,a))
+        .mul(smoothstep(.38,1,edge).mul(-.67).add(1));
+      const bound=min(range.mul(.24),a.mul(.34)).toVar();
+      const delta=clampT(detail.mul(gain),bound.negate(),bound);
+      c.mulAssign(delta.div(max(.0002,a)).add(1));
     }
+    // The optical centre stays free of lateral dispersion at all times.
+    const ab = U.uDmg.mul(.006).mul(r2).mul(4).add(U.uAberr)
+      .add(lens.w.mul(.64).div(U.uRes.x).mul(radius));
+    const fringe=cc.mul(ab);
+    c.addAssign(vec3(image(u.add(fringe)).r.sub(comb.sample(u).r),0,
+      image(u.sub(fringe)).b.sub(comb.sample(u).b)).mul(.49));
+    c.assign(max(c,vec3(0)).add(blT.sample(u).rgb));
     If(lM.add(lFr).add(U.uLensFog).greaterThan(0.002), () => {   // the lens's damp film and frost soften what's behind them; drops stay sharp
       const fogK = clampT(U.uLensFog.mul(lM.oneMinus()).mul(lClr.oneMinus()).add(lFr.mul(0.85)), 0, 1);
       If(fogK.greaterThan(0.002), () => {
@@ -2351,16 +2381,16 @@ function buildPostGPU(q) {
       });
       c.mulAssign(lSh.add(1));
     });
-    // Lens softness affects the corners. During a pan integrate a short,
-    // symmetric shutter along the turn, fading out where the player aims.
+    // Short exposure only while turning. Neither a stationary camera nor
+    // drawing the bow defocuses the street, glove or incoming threats.
     if(q>1){
-      const periphery=smoothstep(.04,.85,radius);
-      const scatter=periphery.mul(lens.w).mul(1.42).add(U.uFocus.mul(smoothstep(.065,.44,radius)).mul(.91));
-      const d=vec2(.65,.38).mul(scatter).div(U.uRes);
-      const turn=OPTICS.travel.mul(smoothstep(.008,.28,radius)).toVar();
-      const a=turn.mul(.47).add(d), b=turn.mul(.19).add(vec2(d.x,d.y.negate()));
-      const taps=S(u.add(a)).add(S(u.sub(a))).mul(.19).add(S(u.add(b)).add(S(u.sub(b))).mul(.31));
-      c.assign(mix(c,taps,clampT(scatter.mul(.62).add(length(turn).mul(123)),0,.76)));
+      const travel=OPTICS.travel;
+      If(dot(travel,travel).greaterThan(.00000004),()=>{
+        const periphery=smoothstep(.065,.72,radius);
+        const turn=travel.mul(periphery).mul(.37).toVar();
+        const taps=S(u.add(turn)).add(S(u.sub(turn))).mul(.5);
+        c.assign(mix(c,taps,min(.26,length(turn).mul(143)).mul(U.uFocus.mul(-.71).add(1))));
+      });
     }
     {   // the lens: streaks (a long faint tail over a short bright core, cooled the way anamorphic coatings tint them) and film
       // halation, the red-orange fringe light scatters into round bright things off the film base

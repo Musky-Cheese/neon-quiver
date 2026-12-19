@@ -34,6 +34,8 @@ module.exports=async(p,shot)=>{
     return [i,document.querySelector('#look').selectedIndex,document.querySelector('#look2').selectedIndex];
   });
   assert.equal(await state(),'title');
+  assert.equal(await p.inputValue('#sharpness'),'0.65');
+  assert.equal(await p.textContent('#pixels'), await p.evaluate(()=>'Rendering at '+NQ.R3.W+' × '+NQ.R3.H));
   const dims=p.viewportSize(), order=await p.locator('#look option').evaluateAll(o=>o.map(x=>x.value));
   assert.equal(order.length,7);
   const start=(await lookIndex())[0];
@@ -68,7 +70,7 @@ module.exports=async(p,shot)=>{
   }
   await p.setViewportSize(dims);
   await click('openSettings');
-  for(const k of ['sens','volMaster','volSfx','volMusic','volAmb']){
+  for(const k of ['sens','sharpness','volMaster','volSfx','volMusic','volAmb']){
     const slider=p.locator('#'+k), was=+await slider.inputValue();
     await slider.press('ArrowLeft');
     const actual=+await slider.inputValue();

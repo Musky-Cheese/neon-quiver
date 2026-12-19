@@ -13,7 +13,7 @@ function drawItem(mesh, m, col, emit, flash = 0, list = WORLD_ITEMS, skin) { if 
 
 /* ---------------- settings (per-viewer) ---------------- */
 // quality: 1 = Performance, 2 = High, 3 = Ultra. res: 'auto' (resolution scales itself when frames run slow) or a fixed percentage
-const SETTINGS = { sens: 1, music: true, volMaster: 1, volSfx: 1, volMusic: 1, volAmb: 1, quality: 2, res: 'auto', look: 'noir', readout: 'field', camera: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'steady' : 'body', v: 2 };
+const SETTINGS = { sens: 1, sharpness: .65, music: true, volMaster: 1, volSfx: 1, volMusic: 1, volAmb: 1, quality: 2, res: 'auto', look: 'noir', readout: 'field', camera: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'steady' : 'body', v: 2 };
 const QUALITY_NAMES = { 1: 'Performance', 2: 'High', 3: 'Ultra' }, RES_STEPS = [100, 85, 75, 67, 50];
 function loadLS(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
 function saveLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
@@ -27,6 +27,7 @@ if (![1, 2, 3].includes(SETTINGS.quality)) SETTINGS.quality = 2;
 if (SETTINGS.res !== 'auto' && !RES_STEPS.includes(SETTINGS.res)) SETTINGS.res = 'auto';
 if (!['body','steady','classic'].includes(SETTINGS.camera)) SETTINGS.camera='steady';
 if (!['field','full','minimal'].includes(SETTINGS.readout)) SETTINGS.readout='field';
+if (!Number.isFinite(SETTINGS.sharpness) || SETTINGS.sharpness < 0 || SETTINGS.sharpness > 1) SETTINGS.sharpness=.65;
 if (!THEME_ORDER.includes(SETTINGS.look)) SETTINGS.look = 'noir';
 if (!(+SETTINGS.sens > 0 && +SETTINGS.sens < 100)) SETTINGS.sens = 1;
 // A Look preview link must not change the player's preference on the next settings save.
@@ -170,6 +171,7 @@ function fireArrow(power) {
     pierce: type === AT.PIERCE ? UPG.pierce[upLv('piercer')] : 0,
     split: type === AT.SCATTER ? UPG.split[upLv('splitter')] : 0, tok: null,
   };
+  if(BOW.state==='release'&&power===1&&BOW.quick)a.quick=BOW.quick;
   if (type === 0) a.tok = recToken(a);   // standard arrows can be picked up again
   PROJ.push(a);
   AUD.release(power, type); shake(0.04 + power * 0.05);
@@ -185,7 +187,7 @@ function splitArrow(a) {
   for (let k = 0; k < n; k++) {
     const off = (n === 1 ? 0 : (k / (n - 1) - 0.5) * 2) * cone + rand(-0.008, 0.008), up = rand(-0.3, 0.3) * cone;
     const jx = d[0] + rx * off, jy = d[1] + up, jz = d[2] + rz * off, jl = Math.hypot(jx, jy, jz);
-    PROJ.push({ x: a.x, y: a.y, z: a.z, vx: jx / jl * sp, vy: jy / jl * sp, vz: jz / jl * sp, type: AT.SCATTER, power: a.power, hits: [], age: 0, stuck: false, stuckT: 0, dir: [jx / jl, jy / jl, jz / jl], stuckZ: null, life: 1.2, pierce: 0, split: 0, tok: null });
+    PROJ.push({ x: a.x, y: a.y, z: a.z, vx: jx / jl * sp, vy: jy / jl * sp, vz: jz / jl * sp, type: AT.SCATTER, power: a.power, quick:a.quick, hits: [], age: 0, stuck: false, stuckT: 0, dir: [jx / jl, jy / jl, jz / jl], stuckZ: null, life: 1.2, pierce: 0, split: 0, tok: null });
   }
   fxFan(a,rx,rz);
   AUD.split(PLAYER.at(a.x,a.z,a.y));
@@ -294,6 +296,7 @@ function updateProjectiles(dt) {
     }
     if (hitKind === 'z') {
       const z = hitZ; a.hits.push(z);
+      quickHit(a);
       const dmgBase = arrowDamage(a, A);
       const mult = hitPart === 'head' ? (z.type === 'boss' ? 1.8 : 2.6) : hitPart === 'core' ? 2.2 : 1;
       const dmg = dmgBase * mult;
@@ -580,7 +583,7 @@ const GAME = {
     }
     applyUpgrades(); PLAYER.hp = PLAYER.maxHp; PLAYER.lastHurt = -99; PLAYER.captor=null; PLAYER.fling = false; PLAYER.peakY = 0; HOOK.state = 'idle'; HOOK.cd = 0;
     PLAYER.ammo = newAmmo(); PLAYER.ammo[0] = PLAYER.quiverMax; Object.assign(PLAYER, { stam: PLAYER.stamMax, stamT: 0, winded: false, crouch: 0, eyeH: EYE, swayX: 0, swayY: 0 });
-    Object.assign(BOW, { draw: 0, state: 'ready', t: 0, type: 0, nextType: -1, hold: 0, walkPhase:0, walkAmt:0, sprintAmt:0, lagX:0,lagY:0,kick:0 });
+    Object.assign(BOW, { draw: 0, redrawing:false, swapFrom:0, quick:null, carryOld:false, relFrom:0, state: 'ready', t: 0, type: 0, nextType: -1, hold: 0, walkPhase:0, walkAmt:0, sprintAmt:0, lagX:0,lagY:0,kick:0 });
     PLAYER.fov=78; PLAYER.roll=0; resetArcher();
     this.state = 'playing'; this.startT = this.time; setScreen(null); updateQuiverHUD(); hudScore(); hudWave();
     objReset(); wxReset(); resetBlackout(); hazReset(); PLAYER.sink = 0;
@@ -693,13 +696,13 @@ const GAME = {
   showBanner(title, sub, color) { this.banner = { title, sub, color }; this.bannerT = 3; },
   openShop() {
     if (this.state !== 'playing') return;
-    this.state = 'shop'; AUD.drawStop(); INPUT.mouseDown = false; INPUT.keys = {}; syncReadout(); HOOK.aiming = false; HOOK.aim = null; BOW.state = 'ready'; BOW.draw = 0;
+    this.state = 'shop'; AUD.drawStop(); INPUT.mouseDown = false; INPUT.keys = {}; syncReadout(); HOOK.aiming = false; HOOK.aim = null; BOW.state = 'ready'; BOW.draw = 0; BOW.quick=null; BOW.hold=0;
     if (BOW.nextType >= 0) { BOW.type = BOW.nextType; BOW.nextType = -1; } BOW.carryOld = false;   // finish a half-done arrow swap
     if (document.exitPointerLock) document.exitPointerLock(); setScreen('shop'); armoryOpen(); AUD.armory();
   },
   closeShop() { if (this.state !== 'shop') return; setScreen(null); this.state = 'playing'; requestLock(); if (!this.intermission) this.startWave(); },   // Esc keeps the countdown running
   startNow() { this.intermission = false; this.interT = 0; this.closeShop(); },
-  pause() { if (this.state !== 'playing') return; this.state = 'paused'; AUD.drawStop(); INPUT.mouseDown = false; if (BOW.state === 'drawing') BOW.state = 'letdown'; setScreen('pause'); if (document.exitPointerLock && INPUT.locked) document.exitPointerLock(); },
+  pause() { if (this.state !== 'playing') return; this.state = 'paused'; AUD.drawStop(); INPUT.mouseDown = false; BOW.redrawing=false; BOW.hold=0; if (BOW.state === 'drawing') BOW.state = 'letdown'; setScreen('pause'); if (document.exitPointerLock && INPUT.locked) document.exitPointerLock(); },
   // best score and wave: on death, and whenever a run is left (quit, graphics reset, closing the tab)
   saveBest() {
     if (this.score > this.best) { this.best = this.score; saveLS('nq_best', this.best); }
@@ -820,12 +823,30 @@ function drawHUD2D(time) {
     hx.moveTo(cx, cy + gap); hx.lineTo(cx, cy + gap + len); hx.moveTo(cx, cy - gap - len * 0.6); hx.lineTo(cx, cy - gap);
     if(!minimal)hx.stroke();
     hx.fillStyle='#fff'; hx.beginPath(); hx.arc(cx,cy,minimal?1.7:1.45,0,TAU); hx.fill();
-    // draw power arc
-    if (d > 0) { hx.lineWidth = full?3:1.7; hx.globalAlpha = 0.9; hx.beginPath(); hx.arc(cx, cy, ring, -Math.PI / 2, -Math.PI / 2 + TAU * d); hx.stroke();
+    // Arc follows projectile energy input. The contracted sight still
+    // follows the eye, so zoom and launch direction stay independent.
+    if (d > 0) { hx.lineWidth = full?3:1.7; hx.globalAlpha = 0.9; hx.beginPath(); hx.arc(cx, cy, ring, -Math.PI / 2, -Math.PI / 2 + TAU * BOW.draw); hx.stroke();
       hx.globalAlpha = 0.18; hx.beginPath(); hx.arc(cx, cy, ring, 0, TAU); hx.stroke(); hx.globalAlpha = 1;
+      if(BOW.draw<1){
+        // First notch marks minimum release power.
+        const a=TAU*.2-Math.PI*.5, ux=Math.cos(a),uy=Math.sin(a);
+        hx.lineWidth=1.6;hx.globalAlpha=BOW.draw>=.2?.79:.52;
+        hx.beginPath();hx.moveTo(cx+ux*(ring-2.3),cy+uy*(ring-2.3));hx.lineTo(cx+ux*(ring+2.3),cy+uy*(ring+2.3));hx.stroke();hx.globalAlpha=1;
+      }else if(BOW.hold<.22){
+        const k=BOW.hold/.22;
+        hx.lineWidth=1.3;hx.globalAlpha=(1-k)*.78;
+        hx.beginPath();hx.arc(cx,cy,ring+3.4+3*k,0,TAU);hx.stroke();hx.globalAlpha=1;
+      }
+      if(inQuickWindow(BOW)&&upLv('quick')){
+        hx.lineWidth=2.45; hx.strokeStyle='#ffc175'; hx.beginPath();
+        hx.arc(cx,cy,ring,-Math.PI/2,-Math.PI/2+TAU*(1-BOW.hold*4)); hx.stroke();
+      }
       if (BOW.draw >= 1 && (full || BOW.hold>2.2)) { hx.font = '700 11px "Quiver Cn", sans-serif'; hx.fillStyle = col; hx.fillText(BOW.hold > 2.2 ? 'STEADY…' : 'FULL DRAW', cx, cy + ring + 16); } }
     hx.shadowBlur = 0;
-    // arrow drop hint (ticks under the crosshair)
+    if(BOW.quick?.rate>1&&!minimal){
+      hx.fillStyle='#ffc175';hx.font='700 11px "Quiver Cn", sans-serif';
+      hx.fillText('QUICK NOCK',cx,cy+ring+15);
+    }
     // hit marker
     if (GAME.hm.t > 0) { const k = GAME.hm.t / 0.18, r0 = 8 + (1 - k) * 4, r1 = r0 + 7; hx.strokeStyle = GAME.hm.kill ? '#ff3040' : GAME.hm.head ? '#ffd23a' : '#ffffff'; hx.lineWidth = GAME.hm.kill ? 3 : 2; hx.globalAlpha = k;
       hx.beginPath(); for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { hx.moveTo(cx + sx * r0, cy + sy * r0); hx.lineTo(cx + sx * r1, cy + sy * r1); } hx.stroke(); hx.globalAlpha = 1; }
@@ -1080,7 +1101,7 @@ function step(dt) {
 const AUTO_RATIOS = [1,1,.92,.84,.76,.68,.59,.5];
 const PERF = { scale: 1, pressure: 0, reduced: false };
 function resetBudget(q=SETTINGS.quality,res=SETTINGS.res) {
-  Object.assign(PERF,{q,res,scale:1,pressure:0,reduced:false,level:0,acc:0,n:0,late:0,calm:0,hold:6,probe:false,slip:0});
+  Object.assign(PERF,{q,res,scale:1,pressure:0,reduced:false,level:0,acc:0,n:0,late:0,calm:0,hold:6,probe:false,slip:0,slow:0,prior:0,plateau:0});
 }
 function trackBudget(raw) {
   const p=PERF;
@@ -1099,8 +1120,21 @@ function trackBudget(raw) {
   p.slip=busy?p.slip+Math.min(2,p.late):0;
   if(urgent||(p.late>=4&&mean>.0176)||p.slip>=4){
     p.slip=0;
-    if(p.probe)p.hold=Math.min(60,p.hold*2);
-    p.level=Math.min(AUTO_RATIOS.length-1,p.level+(urgent?2:1));
+    // On a CPU-bound turn, an obscured tab or a momentary GPU spike,
+    // blindly chasing missed vblanks all the way to 50% only loses detail.
+    // Track benefit per step. Below 84%, give weak gains time to settle.
+    // A genuine sub-30 FPS load can still use the entire ladder.
+    const stalled=p.level>=3 && p.prior>0 && mean>=p.prior*.953;
+    p.plateau=stalled?p.plateau+1:0;
+    p.slow=mean>.0208?p.slow+1:0;
+    const shortfall=mean>.024 || p.slow>=2;
+    const floor=p.basePixels>3.9e6?6:p.basePixels>2.6e6?5:4;
+    const limit=mean>=.031||urgent?7:shortfall?(p.plateau>=2?floor:6):floor;
+    if(p.probe)p.hold=Math.min(30,p.hold*2);
+    if(p.level<limit||p.probe||urgent){
+      p.prior=mean;
+      p.level=Math.min(AUTO_RATIOS.length-1,p.level+(urgent?2:1));
+    }
     p.calm=0;p.probe=false;
   }else if(mean<.0173&&!p.late){
     // Spare frames can fund an immediate step up. At a capped refresh rate,
@@ -1108,7 +1142,10 @@ function trackBudget(raw) {
     // Keep counting at native resolution so a later scene change can't
     // be mistaken for an unsuccessful probe.
     if(p.level||p.probe)p.calm++;
-    if(p.level&&(mean<.0125||p.calm>=p.hold)){
+    p.plateau=0;p.slow=0;p.prior=0;
+    // Restore a heavily undersampled scene promptly after the load leaves.
+    const recover=p.level>=4?Math.min(p.hold,2+Math.floor(p.hold/9)):p.hold;
+    if(p.level&&(mean<.0125||p.calm>=recover)){
       p.level--;p.probe=true;p.calm=0;
     }else if(p.calm>=3){
       p.probe=false;
@@ -1178,6 +1215,7 @@ function render(time) {
   let dpr = Math.min(2, devicePixelRatio || 1); if (q >= 3 && !auto) dpr = Math.min(2.25, dpr * 1.5);
   if (cw * ch * dpr * dpr > 8.3e6) dpr = Math.sqrt(8.3e6 / (cw * ch));
   if (auto && q === 1) dpr = Math.min(dpr, Math.sqrt(921600 / (cw * ch)));
+  PERF.basePixels=cw*ch*dpr*dpr;
   dpr *= auto ? Math.sqrt(PERF.scale) : SETTINGS.res / 100;
   if (window.__NQ_CAPTURE) dpr = window.__NQ_CAPTURE_DPR || 1;
   const W = Math.max(1, Math.round(cw * dpr)), H = Math.max(1, Math.round(ch * dpr));
@@ -1216,7 +1254,14 @@ function wireUI() {
   for (const [k, b] of VOLS) for (const id of [k, k + '2']) { const s = $(id); s.value = SETTINGS[k];
     s.addEventListener('input', () => { AUD.init(); SETTINGS[k] = +s.value; $(k).value = $(k + '2').value = s.value; AUD.setVolume(b, s.value); saveLS('nq_settings', SETTINGS); });
     if (b === 'sfx' || b === 'master') s.addEventListener('change', () => AUD.thunk()); }   // a sample hit to judge the level by
-  for (const id of ['sens', 'sens2']) { const s = $(id); s.value = SETTINGS.sens; s.addEventListener('input', () => { SETTINGS.sens = +s.value; $('sens').value = $('sens2').value = s.value; saveLS('nq_settings', SETTINGS); }); }
+  for (const key of ['sens','sharpness']) for (const id of [key,key+'2']) {
+    const s = $(id); s.value = SETTINGS[key];
+    s.addEventListener('input', () => {
+      SETTINGS[key] = +s.value;
+      $(key).value = $(key+'2').value = s.value;
+      saveLS('nq_settings',SETTINGS);
+    });
+  }
   for (const id of ['look', 'look2']) { const s = $(id); s.innerHTML = THEME_ORDER.map(k => `<option value="${k}">${THEMES[k].name}</option>`).join(''); s.value = initialLook; s.addEventListener('change', () => { SETTINGS.look = s.value; setTheme(s.value); $('look').value = $('look2').value = s.value; saveLS('nq_settings', SETTINGS); }); }
   for (const id of ['camera','camera2']) {
     const select=$(id); select.value=SETTINGS.camera;

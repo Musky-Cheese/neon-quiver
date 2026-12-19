@@ -2,6 +2,30 @@
 // resolved world depth, with no additional city draw. Ultra has a full GTAO
 // prepass, while Performance relies on the static occlusion field.
 const CONTACT={strength:uniform(1)};
+// The first-person lens has a different near plane and field of view.
+// Re-use its resolved coverage and depth. A pair of equal and opposite
+// slopes cancels across a plane, leaving just recessed contact folds.
+// Reject the background, the string at a distance and missing samples.
+function gloveShadow(passNode,coverage){
+  const depth=passNode.getTextureNode('depth');
+  return Fn(()=>{
+    const factor=float(1).toVar();
+    If(coverage.greaterThan(.12),()=>{
+      const z=uv=>float(.02).div(max(.0004,float(1).sub(depth.sample(uv).r.mul(1-.02/50)))).toVar();
+      const d=z(screenUV),res=GRADE_U.uRes;
+      const gap=clampT(res.y.mul(.0032).div(max(.15,d)),2,11).toVar();
+      const shade=float(0).toVar();
+      for(const [x,y] of [[1,0],[0,1],[.365,.365],[.365,-.365]]){
+        const du=vec2(x,y).mul(gap).div(res);
+        const a=d.sub(z(screenUV.add(du))),b=d.sub(z(screenUV.sub(du)));
+        const weight=t=>smoothstep(.001,.011,t).mul(smoothstep(.015,.06,t).oneMinus());
+        shade.addAssign(weight(a).mul(smoothstep(-.009,-.001,b)).add(weight(b).mul(smoothstep(-.009,-.001,a))));
+      }
+      factor.assign(float(1).sub(min(.42,shade.mul(.134))));
+    });
+    return factor;
+  })();
+}
 function contactShadow(world){
   const source=world.getTextureNode('depth'), res=GRADE_U.uRes;
   const depthAt=pt=>float(.03).div(max(.00002143,float(1).sub(source.sample(pt).r.mul(1-.03/1400))));

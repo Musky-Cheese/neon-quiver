@@ -198,6 +198,35 @@ const AUD = {
     n.og.gain.cancelScheduledValues(t); n.og.gain.setValueAtTime(n.og.gain.value || 0.0001, t); n.og.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
     n.s.stop(t + 0.1); n.o.stop(t + 0.1);
   },
+  anchor(type) {
+    // The stop lands against the cable. One event per completed stroke.
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(-.18);
+    this.burst('bandpass',2630,770,1.43,.041,.154,o,t,.001);
+    this.tone('triangle',380,163,.074,.085,o,t+.003,.002);
+    this.tone('sine',type?1750:1340,941,.076,.043,o,t+.008,.002);
+  },
+  letDown(draw){
+    this.drawStop();
+    if(!this.ctx||draw<.055)return;
+    const t=this.now(),o=this.out(.21);
+    this.burst('bandpass',1100+810*draw,485,5,.036+draw*.236,.105,o,t,.007);
+    this.tone('sine',172+draw*137,92,.027+.14*draw,.022+draw*.028,o,t);
+  },
+  ratchet(){
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(.28);
+    for(let i=0;i<3;i++){
+      this.burst('bandpass',1580+430*i,900,1.9,.031,.15,o,t+i*.031,.001);
+      this.tone('triangle',695+220*i,555+219*i,.056,.068,o,t+.006+i*.031,.001);
+    }
+  },
+  slide(type){
+    if(!this.ctx)return;
+    const o=this.out(.29);
+    this.burst('bandpass',2730,770,3.8,.123,.129,o);
+    this.burst('highpass',6900,1800,1.1,.098,type?.021:.015,o);
+  },
   release(power, type) {
     if (!this.ctx) return; this.drawStop(); const t = this.now();
     this.tone('triangle', 180 + power * 60, 60, 0.22, 0.5 * (0.5 + power * 0.5));
@@ -216,7 +245,13 @@ const AUD = {
     if (type === 7) { this.tone('sawtooth', 1600, 3200, 0.12, 0.04); this.burst('highpass', 5000, 7000, 3, 0.12, 0.08); }
     if (type === 8) { this.tone('sine', 2200, 2600, 0.1, 0.05); }
   },
-  nock() { if (!this.ctx) return; const t = this.now(); this.burst('bandpass', 2500, 2500, 6, 0.05, 0.12); this.tone('square', 1800, 1700, 0.03, 0.03, this.sfx, t + 0.02); },
+  nock(type) {
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(-.1);
+    this.burst('bandpass',2880,1230,2.9,.043,.19,o,t,.001);
+    this.tone('triangle',575,244,.105,.083,o,t+.001,.001);
+    this.tone('sine',type?2140:1780,1450,.047,.067,o,t+.012,.001);
+  },
   quiver() { if (!this.ctx) return; this.burst('bandpass', 1800, 900, 2, 0.18, 0.08); },
   hit(head, pan, armor = false) {
     if (!this.ctx) return;

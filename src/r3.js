@@ -1499,7 +1499,7 @@ function profFrame(cpuMs) {
   for (const [k, a] of Object.entries(GPU_PROF.acc)) { if (!a.n) continue; const m = a.s / a.n; gpu += m; lines.push(`  ${k.padEnd(14)} ${m.toFixed(2)} ms`); a.s = 0; a.n = 0; }
   const alive = ZOMBIES.filter(z => !z.dead).length;
   const gpuT = !PROF.ts ? 'timestamp queries unavailable' : GPU_PROF.ok ? gpu.toFixed(2) + ' ms' : 'waiting for timestamps';
-  PROF.el.textContent = `${BACKEND_NAME()}  GPU ${gpuT}\n${lines.join('\n')}\nCPU frame ${(PROF.cpu / PROF.n).toFixed(2)} ms\ncalls ${PROF.calls}  tris ${(PROF.tris / 1e6).toFixed(2)}M\nzombies ${alive}  chunks ${WORLD_STREAM.active}/${WORLD_MESHES.length}  quality ${QUALITY_NAMES[SETTINGS.quality]}  res ${SETTINGS.res === 'auto' ? 'auto ' + Math.round(PERF.scale * 100) : SETTINGS.res}%  textures ${ULTRA.state}`;
+  PROF.el.textContent = `${BACKEND_NAME()}  GPU ${gpuT}\n${lines.join('\n')}\nCPU frame ${(PROF.cpu / PROF.n).toFixed(2)} ms\ncalls ${PROF.calls}  tris ${(PROF.tris / 1e6).toFixed(2)}M\nzombies ${alive}  chunks ${WORLD_STREAM.active}/${WORLD_MESHES.length}  quality ${QUALITY_NAMES[SETTINGS.quality]}  res ${SETTINGS.res === 'auto' ? 'auto ' + Math.round(Math.sqrt(PERF.scale) * 100) : SETTINGS.res}%  ${R3.W}×${R3.H}  textures ${ULTRA.state}`;
   PROF.cpu = 0; PROF.n = 0;
 }
 const BACKEND_NAME = () => NQ_BACKEND === 'webgpu' ? 'WebGPU' : 'WebGL2 (compatibility)';
@@ -1720,7 +1720,13 @@ function colourStreetAir(x, z, T) {
 }
 function render3(time, W, H, fov, cam) {
   if (R3.quality !== SETTINGS.quality) { R3.primeBatches=true; applyQuality3(SETTINGS.quality); R3.quality = SETTINGS.quality; }
-  if (R3.W !== W || R3.H !== H) { renderer.setSize(W, H, false); R3.W = W; R3.H = H; }
+  if (R3.W !== W || R3.H !== H) {
+    renderer.setSize(W, H, false); R3.W = W; R3.H = H;
+    for(const id of ['pixels','pixels2']) {
+      const label=$(id);
+      if(label) label.textContent='Rendering at '+W+' × '+H;
+    }
+  }
   if (canvas.width !== W || canvas.height !== H) renderer.setSize(W, H, false);
   // cameras
   camera.matrixWorld.fromArray(camM); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
@@ -1795,7 +1801,7 @@ function updateLens(T, time) {
   KIT_BIAS.value.set(...T.sunDir).normalize().multiplyScalar(.079);
   const U = GRADE_U;
   U.uLensWind.value = (WX.wind+WX.gust)*Math.cos(PLAYER.yaw);
-  U.uLensDrop.value = LENS.wet; U.uLensRun.value = LENS.run * Math.min(1, LENS.wet * 1.5); U.uLensFog.value = LENS.wet * .093; U.uLensFrost.value = LENS.frost;
+  U.uLensDrop.value = LENS.wet; U.uLensRun.value = LENS.run * Math.min(1, LENS.wet * 1.5); U.uLensFog.value = LENS.wet * .025; U.uLensFrost.value = LENS.frost;
 }
 /* ---- the frame: wet-street mirror, then the RenderPipeline (gpu.js buildPostGPU) ---- */
 const _clr = new THREE.Color();
@@ -1810,7 +1816,7 @@ function renderGPU(T, W, H, time) {
   U.uExpo.value = T.expo * updateEye(T) * (1 + WX.flash * .64);
   adaptPasses();
   if(GPOST.shaft && sun.shadow.map)GPOST.shaft.map.value=sun.shadow.map.depthTexture;
-  U.uSat.value = T.sat; U.uGrade.value.set(...T.grade); U.uLift.value.set(...T.lift); U.uAberr.value = 0; U.uFocus.value = GAME.state === 'playing' && BOW.state === 'drawing' ? easeOut(BOW.draw) : 0; U.uRes.value.set(W, H); U.uSharp.value = SETTINGS.quality===1?.32:.245;
+  U.uSat.value = T.sat; U.uGrade.value.set(...T.grade); U.uLift.value.set(...T.lift); U.uAberr.value = 0; U.uFocus.value = GAME.state === 'playing' && BOW.state === 'drawing' ? easeOut(BOW.draw) : 0; U.uRes.value.set(W, H); U.uSharp.value = SETTINGS.sharpness;
   U.uStreak.value = T.streak; U.uStreakThr.value = T.streakThr;
   U.uHal.value = T.halation; U.uWhite.value = T.white;
   updateLens(T, time);

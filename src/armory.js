@@ -20,6 +20,8 @@ const ARMORY = [
   { id: 'aim', cat: 'bow', name: 'Steady Aim', tag: 'Bow', desc: 'Less sway while holding a full draw, so long shots across the plaza actually land.', base: 'Normal sway', effects: ['Sway reduced 20%', 'Sway reduced 35%', 'Sway reduced 50%', 'No sway while crouched'], costs: [90, 150, 220, 320], icon: 'M12 3v5M12 16v5M3 12h5M16 12h5M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8' },
   { id: 'recovery', cat: 'bow', name: 'Arrow Recovery', tag: 'Bow', desc: 'Pull spent arrows back into the quiver without walking over every single one.', base: 'Pick up arrows by hand', effects: ['Auto-collect within 2 m', 'Auto-collect within 4 m', 'Auto-collect within 6 m', 'Spent arrows return after 10 s'], costs: [70, 120, 180, 260], icon: 'M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4' },
 
+  { id: 'quick', cat: 'bow', name: 'Quick Nock', tag: 'Bow', desc: 'Fire during the gold quarter-second at full draw. Hit an infected before the next arrow seats to shorten the reload.', base: 'Normal reload', effects: ['Cut remaining reload by 10%', 'Cut remaining reload by 20%', 'Cut remaining reload by 30%'], costs: [105, 175, 255], icon: 'M3 6l6 6-6 6M10 6l6 6-6 6M21 5v14' },
+
   { id: 'regen', cat: 'survival', name: 'Slow Regen', tag: 'Survival', desc: 'Regain health after six seconds without taking damage. A fresh hit resets the delay.', base: '1 HP every 4 s after 6 s out of combat', effects: ['1 HP every 3.5 s', '1 HP every 3 s', '1 HP every 2.5 s'], costs: [150, 240, 360], icon: 'M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10zM12 9v6M9 12h6' },
   { id: 'maxhp', cat: 'survival', name: 'Max Health', tag: 'Survival', desc: 'Raises your health ceiling so one surprise bite from behind is not the end of the run.', base: '100 HP', effects: ['115 HP', '130 HP', '150 HP'], costs: [120, 200, 300], icon: 'M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z' },
   { id: 'armor', cat: 'survival', name: 'Armor Plating', tag: 'Survival', desc: 'Lightweight plates under the jacket that soak part of every bite and swipe.', base: 'No armor', effects: ['Blocks 10% of damage', 'Blocks 20% of damage', 'Blocks 30% of damage'], costs: [140, 220, 330], icon: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z' },
@@ -38,6 +40,7 @@ const ALLOT = { [AT.PIERCE]: 4, [AT.BLAST]: 2, [AT.SHOCK]: 3, [AT.FROST]: 3, [AT
 // ---- what each level actually does in game (index = level; matches the Now / Next copy above) ----
 const UPG = {
   draw: [1.0, 0.9, 0.8, 0.7, 0.6],          // seconds to full draw
+  quick: [0, .10, .20, .30],               // fraction of remaining nocking time saved by a timed hit
   power: [1, 1.15, 1.3, 1.5, 1.75],         // full-draw damage multiplier (scales with how far you drew)
   quiver: [20, 25, 30, 36, 42],             // standard arrows carried into each wave
   sway: [1, 0.8, 0.65, 0.5, 0.5],           // aim sway at full draw (Lv 4: none while crouched)
