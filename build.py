@@ -54,7 +54,7 @@ CONSTS += 'const REF_SITES = %s;\n' % json.dumps(ref_sites, separators=(',', ':'
 CONSTS += 'const REF_VER = "%s";\n' % ref_id
 with open(os.path.join(SND_DIR, 'infected.json'), encoding='utf8') as f:
     CONSTS += 'const INFECTED_TAKES = ' + json.dumps(json.load(f)) + ';\n'
-CONSTS += 'const CLOUD_VER = "' + hashlib.sha1(open(os.path.join(root, 'textures', 'cloud-field.webp'), 'rb').read()).hexdigest()[:10] + '";\n'
+CONSTS += 'const CLOUD_VER = "' + hashlib.sha1(b''.join(open(os.path.join(root, 'textures', 'cloud-'+key+'.webp'), 'rb').read() for key in ('field','front','high'))).hexdigest()[:10] + '";\n'
 js = IMPORTS + CONSTS + '\n'.join(S(f) for f in SRC)
 open(os.path.join(root, 'game.js'), 'w', encoding='utf-8', newline='\n').write(js)   # LF + UTF-8 on every OS, so a Windows build and a cloud build are byte-identical
 boot = S('boot.js').replace('/*__GAME__*/""', json.dumps('game.js?v=' + hashlib.sha1(js.encode()).hexdigest()[:10]))

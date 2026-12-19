@@ -10,6 +10,7 @@ module.exports=async(p,save)=>{
  fs.mkdirSync(out,{recursive:true});
  for(const k of (process.env.LOOKS||'photo,neon,noir,blackout,dawn,amber,smog').split(',')){
   await p.evaluate(k=>{NQ.SETTINGS.look=k;NQ.setTheme(k);resetScene([0,170,Math.PI]);NQ.renderOnce()},k);
+  await p.waitForFunction(()=>NQ.CLOUDS.state==='ready');
   if(k==='photo')await p.waitForFunction(()=>NQ.PR.state==='ready');
   const data=Buffer.alloc(W*H*3),summary=[];
   if(tiles.length!==240)throw Error('Wrong number of cameras');

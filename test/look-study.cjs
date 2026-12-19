@@ -22,7 +22,7 @@ module.exports=async(page,save)=>{
       const N=NQ;
       N.SETTINGS.look=look;N.setTheme(look);resetScene([0,25,0]);N.renderOnce();
     },look);
-    await page.waitForFunction(k=>NQ.REFLECT.key===k&&NQ.REFLECT.ready&&(k!=='photo'||NQ.PR.state==='ready'),look,{timeout:120000});
+    await page.waitForFunction(k=>NQ.REFLECT.key===k&&NQ.REFLECT.ready&&NQ.CLOUDS.state==='ready'&&(k!=='photo'||NQ.PR.state==='ready'),look,{timeout:120000});
     for(const [i,key] of views.entries()){
       assert.ok(poses[key],key);
       const {image,...data}=await page.evaluate(async({i,j,key,look,pt,torch,frames,raw,weather,sharp,show,without})=>{

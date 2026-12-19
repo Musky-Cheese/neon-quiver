@@ -319,6 +319,18 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
       const rim = pow(ndv.oneMinus(), 3).mul(kind === 'vm' ? 0.25 : 1);
       const inner=zp&&this.defines.NQ_ZTEX?select(abs(attribute('color','vec4').w.sub(2.5)).lessThan(.65),float(.12),float(1)):float(1);
       const tot = NQP.emis.add(NQN.uRimCol.mul(rim).mul(inner).mul(0.35).add(NQP.base.mul(NQN.uRimCol).mul(1.6).mul(rim).mul(0.6)).mul(NQP.rimK)).toVar();
+      if(kind==='vm'){
+        // Light returned by the chest and the open side of the weapon.
+        // Bias rough cloth at grazing angles, keeping the metalwork dark
+        // between its specular highlights. The contact pass follows this.
+        const side=dot(N,vec3(.659,.671,.338)).mul(.46).add(.563);
+        const fiber=smoothstep(.47,.78,NQP.rough).mul(NQP.metal.oneMinus());
+        const wrap=mix(1,NQP.skyGain,.567).mul(side.mul(.78).add(.545));
+        const reflected=mix(PRU.ambLo,PRU.ambHi,side);
+        const bounce=reflected.mul(PRU.day.mul(-.784).add(1.063)).add(vec3(.028,.025,.019));
+        const sheen=ndv.oneMinus().mul(ndv.oneMinus()).mul(fiber).mul(.031);
+        tot.addAssign(bounce.mul(wrap).mul(NQP.base.add(sheen)).mul(NQP.occ));
+      }
       if (zp) {   // readability: a soft camera-side fill that fades with distance, and the city's neon edging the silhouette
         const zd = length(positionWorld.sub(cameraPosition));
         const near=smoothstep(1.9,7,zd).oneMinus();
@@ -1782,7 +1794,7 @@ function nqSurface(material, builder) {
 /* ---- after lighting: fog (thinner high up), the glowing air round nearby lights, the hit flash ---- */
 function nqFog(material, out) {
   const W = positionWorld, d = length(W.sub(cameraPosition)), c = out.rgb.toVar();
-  const fog = exp(d.mul(NQN.uFogDen).negate()).oneMinus().mul(mix(1, 0.55, clampT(W.y.div(180), 0, 1)));
+  const fog = exp(d.mul(smoothstep(.36,8.7,d).mul(.64).add(.36)).mul(NQN.uFogDen).negate()).oneMinus().mul(mix(1, 0.55, clampT(W.y.div(180), 0, 1)));
   c.assign(mix(c, NQN.uFogCol, clampT(fog, 0, 1)));
   // A shallow illuminated layer in the street canyons. Approximate the path through
   // it with two height samples, fading for elevated cameras and nearby surfaces.
@@ -1807,7 +1819,7 @@ function nqFog(material, out) {
       c.mulAssign(mix(1,shoulder,nearBeam));
     }else c.mulAssign(beam.mul(.18).add(1));
     const bank=sin(W.z.mul(.51).add(NQN.uTime.mul(.22))).mul(.21).add(.72);
-    const layer=smoothstep(.1,2.36,W.y).oneMinus().mul(bank).mul(mist.y).mul(low)
+    const layer=smoothstep(.1,1.97,W.y).oneMinus().mul(bank).mul(mist.y).mul(low)
       .mul(smoothstep(3,25,d)).mul(NQN.uRain.mul(.057).add(.114));
     c.assign(mix(c,NQN.uFogCol.mul(1.18),layer.mul(.69)));
     c.addAssign(vec3(1,.92,.73).mul(beam).mul(depth).mul(NQN.uRain.mul(.019).add(.017).add(layer.mul(.15))));
@@ -1885,24 +1897,39 @@ function skyMaterialGPU(U) {
     c.assign(cloud.colour);
     const through=cloud.through.toVar();
     const stars=R(U.uStars,'float').mul(through).toVar();
-    If(mode.greaterThan(0), () => {
-      // Stereographic star field. The poles and the join at north stay smooth.
-      const st = d.xz.div(max(h,0).add(1)).mul(168).toVar();
-      const cell = floor(st), seed = h21(cell).toVar();
-      const delta = fract(st).sub(vec2(h21(cell.add(14)), h21(cell.sub(7))).mul(.68).add(.16));
-      const r2 = dot(delta,delta).toVar();
-      const sparkle = sin(T.mul(.74).add(seed.mul(175))).mul(.16).add(.84);
-      const light = exp(r2.mul(-238)).add(exp(r2.mul(-47)).mul(.084))
-        .mul(smoothstep(.966,1,seed)).mul(smoothstep(.13,.55,h));
-      c.addAssign(vec3(.57,.71,1).mul(light).mul(stars).mul(sparkle));
-    }).Else(() => {
-      const sp = floor(vec2(atan(d.z, d.x).mul(180), h.mul(180)));
-      const st = stepT(0.9975, h21(sp)).mul(smoothstep(0.25, 0.6, h));
-      c.addAssign(vec3(0.8, 0.85, 1).mul(st).mul(stars).mul(sin(T.mul(3).add(sp.x)).mul(0.5).add(0.5)));
+    If(stars.greaterThan(.002), () => {
+      // Resolve a star as a small distribution of light, fading from a
+      // white core into a warmer or cooler halo. Grid cells never draw
+      // their own silhouettes, even during camera rotation.
+      const st=d.xz.div(max(h,0).add(1)).mul(174).toVar();
+      const cell=floor(st), seed=h21(cell).toVar();
+      const delta=fract(st).sub(vec2(h21(cell.add(14)),h21(cell.sub(7))).mul(.64).add(.18));
+      const r2=dot(delta,delta).toVar();
+      const bright=h21(cell.add(vec2(8.47,29.83)));
+      const sparkle=sin(T.mul(.74).add(seed.mul(175))).mul(.094).add(.91);
+      const size=bright.mul(.57).add(.77);
+      const light=exp(r2.mul(-249).div(size)).add(exp(r2.mul(-54)).mul(.086))
+        .mul(smoothstep(.962,1,seed)).mul(smoothstep(.129,.517,h));
+      const star=mix(vec3(.56,.691,1),vec3(1,.868,.704),h21(cell.add(7)));
+      c.addAssign(star.mul(light).mul(stars).mul(sparkle));
     });
-    const core=smoothstep(.999967,.999986,mm).mul(through).mul(3.4);
+    const phase=CLOUDS.frame.w;
+    const core=smoothstep(.999972,.99999,mm).mul(through).mul(3.4).toVar();
+    If(phase.greaterThan(0),()=>{
+      core.assign(0);
+      If(mm.greaterThan(.9998),()=>{
+        const right=normalize(cross(md,vec3(0,1,0)));
+        const up=cross(right,md);
+        const p=vec2(dot(d,right),dot(d,up)).mul(100).toVar();
+        const r2=dot(p,p).toVar(),z=sqrt(max(0,r2.oneMinus()));
+        const lit=max(.042,z.mul(phase).add(p.x.mul(sqrt(max(0,phase.mul(phase).oneMinus())))));
+        const mare=vn(p.mul(2.67).add(vec2(7,9))).mul(.62).add(vn(p.mul(6.3)).mul(.38));
+        const disk=smoothstep(.788,1.152,r2).oneMinus().mul(mare.mul(.719).add(.61));
+        core.assign(lit.mul(disk).mul(1.795).mul(through));
+      });
+    });
     const mie=pow(mm,1450).mul(.54).add(pow(mm,79).mul(.114)).add(pow(mm,9).mul(.043));
-    c.addAssign(disc.mul(core.add(mie.mul(through.mul(.71).add(.29)))));
+    c.addAssign(disc.mul(core.add(mie.mul(through.mul(.71).add(.29)).mul(select(phase.greaterThan(0),float(.33),float(1))))));
     return vec4(c, 1);
   })();
   return m;

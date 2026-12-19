@@ -3,35 +3,81 @@
 const CLOUDS={
   tex:texture(filteredPlaceholder(GPU_BLACK.clone())), state:'idle',
   params:uniform(new THREE.Vector4()), sunlight:uniform(new THREE.Color()),
-  drift:uniform(new THREE.Vector2()), tick:-1, x:0, z:0, strength:0
+  frame:uniform(new THREE.Vector4()),drift:uniform(new THREE.Vector2()),
+  active:'',want:'',generation:0,sources:new Map(),tick:-1, x:0, z:0, strength:0
 };
 const CLOUD_PROFILE={
   // base opacity, diffuse component, warm/light-facing component
   photo:[.896,.646, [1.37,1.24,1.14]], dawn:[.98,.74,[1.65,1.01,.61]],
-  smog:[.86,.79,[.23,.215,.177]], amber:[.96,.62,[1.38,.531,.17]],
+  smog:[.86,.79,[.23,.215,.177]], amber:[.957,.53,[1.419,.679,.27]],
   neon:[.74,.56,[.115,.098,.21]], noir:[1,.57,[.074,.098,.132]],
   blackout:[.86,.46,[.067,.094,.16]]
 };
-function loadClouds(){
-  const a=CLOUDS;
-  if(a.state!=='idle')return;
+// The optical field is shared by day and night, with different strata for
+// unsettled skies and for the much higher, thinner dawn cloud deck.
+// Panorama azimuth in degrees, handedness, angular stretch and moon phase.
+const CLOUD_DECK={
+  photo:   ['field',  18, 1,1,   0],
+  dawn:    ['high',  -2, 1,1,   0],
+  amber:   ['high',   8,-1,1,   0],
+  smog:    ['front',-42,-1,.87, 0],
+  noir:    ['front',  6, 1,1,   .83],
+  neon:    ['field', 29,-1,.89, .62],
+  blackout:['high', -17, 1,1,   .91]
+};
+function loadClouds(key=THEME_ORDER.find(k=>THEMES[k]===THEME)){
+  const a=CLOUDS, name=CLOUD_DECK[key][0];
+  if(name===a.want)return;
+  const generation=++a.generation;
+  a.want=name;
+  if(a.active===name){a.state='ready';return}
   a.state='loading';
-  new THREE.TextureLoader().load('textures/cloud-field.webp?v='+CLOUD_VER,t=>{
-    t.flipY=false; t.wrapS=THREE.RepeatWrapping; t.wrapT=THREE.ClampToEdgeWrapping;
-    t.colorSpace=THREE.NoColorSpace; t.minFilter=THREE.LinearMipmapLinearFilter;
-    t.magFilter=THREE.LinearFilter; t.needsUpdate=true;
-    a.tex.value=t;a.state='ready';ENV_DIRTY=true;
-  },undefined,()=>{a.state='unavailable'});
+  // Keep only compressed bytes for inactive decks. Use a single texture
+  // object so queued rendering and quality switches keep a live binding.
+  const load=async()=>{
+    if(!a.sources.has(name)){
+      a.sources.set(name,fetch('textures/cloud-'+name+'.webp?v='+CLOUD_VER).then(r=>{
+        if(!r.ok)throw Error('HTTP '+r.status);
+        return r.blob();
+      }));
+    }
+    const blob=await a.sources.get(name);
+    if(generation!==a.generation)return;
+    const image=await createImageBitmap(blob,{colorSpaceConversion:'none',premultiplyAlpha:'none'});
+    if(generation!==a.generation){image.close();return}
+    if(image.width!==4096||image.height!==1024){image.close();throw Error('Invalid cloud dimensions')}
+    let t=a.tex.value,old=null;
+    if(!a.active){
+      t=new THREE.Texture(image);
+      t.flipY=false;t.wrapS=THREE.RepeatWrapping;t.wrapT=THREE.ClampToEdgeWrapping;
+      t.colorSpace=THREE.NoColorSpace;t.minFilter=THREE.LinearMipmapLinearFilter;
+      t.magFilter=THREE.LinearFilter;a.tex.value=t;
+    }else{old=t.image;t.image=image}
+    t.needsUpdate=true;
+    old?.close();
+    a.active=name;a.state='ready';ENV_DIRTY=true;
+  };
+  a.job=load().catch(e=>{
+    a.sources.delete(name);
+    if(generation===a.generation){
+      a.state='unavailable';
+      console.warn('Using fallback cloud layer',e.message);
+    }
+  });
 }
 function setClouds(T,time,H){
   const key=THEME_ORDER.find(k=>THEMES[k]===T), c=CLOUDS, profile=CLOUD_PROFILE[key];
+  if(!R3.prime)loadClouds(key);
   const dt=c.tick<0?0:clamp(time-c.tick,0,.125);c.tick=time;
-  const speed=.00056+WX.wind*.00078+WX.gust*.0013;
-  c.x+=dt*speed;c.z+=dt*speed*.43;
-  c.drift.value.set(Math.sin(c.x)*.87,Math.sin(c.z)*.42);
+  const deck=CLOUD_DECK[key];
+  c.frame.value.set(deck[1]/360,deck[2],deck[3],deck[4]);
+  // Advection in the same world coordinates as the falling rain. The
+  // cloud base is far above the smoke so its angular motion is slower.
+  const speed=deck[0]==='front'?.0108:deck[0]==='field'?.0055:.0039;
+  c.x+=dt*WX.flowX*speed;c.z+=dt*WX.flowZ*speed;
+  c.drift.value.set(Math.sin(c.x)*.746,Math.sin(c.z)*.746);
   const storm=WX.storm*.77+wxRainK()*.17;
-  c.params.value.set(c.state==='ready'?profile[0]:0,profile[1],storm,
-    Math.max(0,Math.log2(1024/H)));
+  c.params.value.set(c.active?profile[0]:0,profile[1],storm,Math.max(0,Math.log2(1024/H)));
   c.sunlight.value.setRGB(...profile[2]);
 }
 function cloudLight(sky,d,md,h,cloudTint,glow,legacyOpacity,aurora){
@@ -40,10 +86,10 @@ function cloudLight(sky,d,md,h,cloudTint,glow,legacyOpacity,aurora){
   If(params.x.greaterThan(0),()=>{
     // Elevation and bearing in the moving cloud's frame. Explicit mip level
     // avoids the vertical derivative seam at the far side of the panorama.
-    const wind=CLOUDS.drift;
-    const q=normalize(vec3(d.xz.add(wind.mul(max(0,h))),h)).toVar();
-    const az=atan(q.y,q.x).sub(atan(md.z,md.x)).mul(1/(2*Math.PI)).add(.5);
-    const el=THREE.TSL.asin(clampT(q.z,0,1)).mul(2/Math.PI);
+    const wind=CLOUDS.drift,frame=CLOUDS.frame;
+    const q=normalize(vec3(d.xz.sub(wind.mul(max(0,h))),h)).toVar();
+    const az=atan(q.y,q.x).sub(atan(md.z,md.x)).mul(frame.y).mul(1/(2*Math.PI)).add(.5).add(frame.x);
+    const el=THREE.TSL.asin(clampT(q.z,0,1)).mul(2/Math.PI).mul(frame.z);
     const st=vec2(az,el);
     const low=CLOUDS.tex.sample(st).level(params.w).rgb.toVar();
     const high=CLOUDS.tex.sample(vec2(az.add(.31).sub(wind.y.mul(.5)),el.mul(.67).add(.14))).level(params.w.add(1)).rgb;
