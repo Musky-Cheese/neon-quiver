@@ -5617,7 +5617,7 @@ function drawGlassHint(ctx,W,H){
     ctx.fillStyle='#071319d6';ctx.fillRect((W-width)/2,cy-11,width,22);
     ctx.fillStyle='#ffe1a8';ctx.fillText(msg,W/2,cy);
     ctx.restore();
-    return;
+    return true;
   }
 }
 
@@ -17370,7 +17370,7 @@ function indexContacts(){
     if(indexed.has(key))return indexed.get(key);
     const g=mesh.geometry,p=g.attributes.position?.array,i=g.index?.array;
     if(!p||!i||g.attributes.position.itemSize!==3)return;
-    const range=pose?mesh.getGeometryRangeAt(id):{indexStart:0,indexCount:i.length};
+    const range=pose&&mesh.isBatchedMesh?mesh.getGeometryRangeAt(id):{indexStart:0,indexCount:i.length};
     const start=range.indexStart,end=start+range.indexCount;
     const blocks=new Float32Array(6*Math.ceil(range.indexCount/SURFACE_RUN));
     let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
@@ -17400,7 +17400,7 @@ function indexContacts(){
     const cx=x+(c*(x0+x1)+s*(z0+z1))*scale*.5,cz=z+(c*(z0+z1)-s*(x0+x1))*scale*.5;
     const rx=(Math.abs(c)*(x1-x0)+Math.abs(s)*(z1-z0))*scale*.5+.45;
     const rz=(Math.abs(c)*(z1-z0)+Math.abs(s)*(x1-x0))*scale*.5+.45;
-    const group={p,i,blocks,kind,c,s,scale,x,y,z,start,end};
+    const group={p,i,blocks,kind,c,s,scale,x,y,z,start,end,dial:pose?.dial};
     for(let k=Math.floor((cz-rz)/12);k<=Math.floor((cz+rz)/12);k++)
       for(let j=Math.floor((cx-rx)/12);j<=Math.floor((cx+rx)/12);j++){
         const key=k*65536+j;
@@ -17411,6 +17411,8 @@ function indexContacts(){
   for(const m of WORLD_MESHES)if(/^(near|props|garden|suburbs|glass)-/.test(m.name))
     add(m,0,null,m.name.split('-')[0]);
   for(const p of COMMERCE.placements)if(COMMERCE.batch)add(COMMERCE.batch,p.recipe[0],p,'commerce');
+  const wreck={id:'tank-wreck',geometry:MESH.tankWreck};
+  for(const t of WORLD.tanks)add(wreck,0,t,'wreck');
   for(const [key,m] of STREET_ASSETS)if(m.batch)for(const p of m.spots)add(m.batch,m.ids[0],p,key);
 }
 const faceRay=new THREE.Ray(),facePoint=new THREE.Vector3(),faceN=new THREE.Vector3();
@@ -17422,6 +17424,7 @@ function contactSurface(x,y,z,dir,reach=.23){
   let closest=2*reach+.0001,found=null;
   const [dx,dy,dz]=dir,[a,b,d]=faceTri;
   for(const g of groups){
+    if(g.dial!=null&&WORLD.tanks[g.dial].alive===(g.kind==='wreck'))continue;
     const {p,i,c,s,scale,blocks:t}=g;
     const u=((x-g.x)*c-(z-g.z)*s)/scale,v=(y-g.y)/scale,w=((z-g.z)*c+(x-g.x)*s)/scale;
     const r=reach/scale;
@@ -17441,7 +17444,7 @@ function contactSurface(x,y,z,dir,reach=.23){
         if(dot>0)faceN.negate();
         closest=dist;
         const h=dist-reach;
-        found={x:x+h*dx,y:y+h*dy,z:z+h*dz,nx:faceN.x*c+faceN.z*s,ny:faceN.y,nz:faceN.z*c-faceN.x*s,kind:g.kind};
+        found={x:x+h*dx,y:y+h*dy,z:z+h*dz,nx:faceN.x*c+faceN.z*s,ny:faceN.y,nz:faceN.z*c-faceN.x*s,kind:g.kind,dial:g.dial};
       }
     }
   }
@@ -17562,7 +17565,7 @@ function imprintAtlas(){
   return map;
 }
 function buildImprints(){
-  const cap=CONTACTS.limit,g=PLANE.clone(),map=imprintAtlas();
+  const cap=CONTACTS.limit+WORLD.tanks.length,g=PLANE.clone(),map=imprintAtlas();
   g.setAttribute('iPrint',new THREE.InstancedBufferAttribute(new Float32Array(cap*4),4).setUsage(THREE.DynamicDrawUsage));
   const mat=basicGPU({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
     blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,
@@ -17572,7 +17575,21 @@ function buildImprints(){
     const loc=vec2(mix(uv().x,uv().x.oneMinus(),stepT(0,info.w)),uv().y);
     const at=loc.mul(.976).add(.012).add(info.xy).div(vec2(4,2));
     const masks=texture(map,at).rgb.toVar();
-    const fade=info.z.mul(smoothstep(10,22,length(positionWorld.sub(cameraPosition))).oneMinus());
+    const d=length(positionWorld.sub(cameraPosition));
+    const fade=info.z.mul(smoothstep(10,22,d).oneMinus()).toVar();
+    If(info.y.lessThan(-.5),()=>{
+      // Scorch consumes reflected light instead of laying an opaque
+      // disc over the road. Char follows the hot gases out of the pad.
+      const p=loc.sub(.5).mul(2),r=length(p).toVar(),u=positionWorld.xz;
+      const n=vn(u.mul(.86)).mul(.57).add(vn(u.mul(4.5)).mul(.27))
+        .add(vn(u.mul(27)).mul(.16));
+      const flow=vn(p.div(max(.03,r)).mul(11)).mul(.21);
+      const radial=r.add(n.sub(.5).mul(.428)).add(flow);
+      const soot=smoothstep(.34,.937,radial).oneMinus().mul(smoothstep(.16,.44,r))
+        .mul(n.mul(-.416).add(1.03));
+      masks.assign(vec3(soot,0,0));
+      fade.assign(smoothstep(27,41,d).oneMinus().mul(info.z));
+    });
     const sky=PRU.ambHi.mul(.43).add(PRU.ambLo.mul(.36)).add(vec3(.008));
     const light=sky.add(PRU.day.mul(.18)).mul(abs(info.w));
     const lit=light.mul(masks.g.mul(.58).add(masks.b.mul(.22)));
@@ -17598,7 +17615,7 @@ function imprint(hit,w,h,angle,tile,side,light,opacity,life){
     rot,new THREE.Vector3(w,h,1));
   const marks=CONTACTS.marks;
   if(marks.length>=CONTACTS.limit)marks.shift();
-  marks.push({m:m.elements,x,y,z,tile,side,light,opacity,start:GAME.time,life});
+  marks.push({m:m.elements,x,y,z,tile,side,light,opacity,dial:hit.dial,start:GAME.time,life});
 }
 function placeTread(x,y,z,yaw,body,side,inside){
   if(body&&(body.crawl||body.lame||SETTINGS.quality===1))return;
@@ -17640,6 +17657,11 @@ function syncImprints(){
   if(!mesh)return;
   let count=0;
   const info=mesh.geometry.attributes.iPrint;
+  for(const t of WORLD.tanks)if(!t.alive&&(t.x-PLAYER.x)**2+(t.z-PLAYER.z)**2<46**2){
+    t.soot??=M4.trs(M4.create(),t.x,.027,t.z,-Math.PI*.5,t.yaw,0,11.71,10.87,1);
+    mesh.instanceMatrix.array.set(t.soot,count*16);
+    info.setXYZW(count++,0,-1,.94,0);
+  }
   for(let j=marks.length-1;j>=0;j--){
     const q=marks[j],t=GAME.time-q.start;
     if(t>q.life||t<0||q.tile<2&&WX.cover<.041){marks.splice(j,1);continue}
@@ -24569,8 +24591,9 @@ function petroPlant(C) {
     lathe(x,0,z,[[1.94,0],[1.94,.18],[1.86,.29]],steel,16,32);
     rim(x,.194,z,1.9,.031,gold);
     cylinder(x,.94,z,2.86,1.29,[.039,.026,.021],8,0,0,20);
-    const circle={x,z,r:1.6,h:4.5}, model=commerceInstance('pc7-day',x,0,z,yaw,g=>dayTank(g,false),60,g=>dayTank(g,true));
-    const t={...circle,circle,model,yaw,visible:true,alive:true,fuse:0,cook:null,burnT:0,deadWave:-99};
+    const circle={x,z,r:1.6,h:4.5,dial:WORLD.tanks.length}, model=commerceInstance('pc7-day',x,0,z,yaw,g=>dayTank(g,false),60,g=>dayTank(g,true));
+    const t={...circle,circle,model,yaw,dialX:Math.sin(yaw),dialZ:Math.cos(yaw),cooled:0,visible:true,alive:true,fuse:0,cook:null,burnT:0,deadWave:-99};
+    model.dial=t.dial;
     WORLD.circles.push(circle); WORLD.tanks.push(t);
     // Amber maintenance lights mark each pad at road level.
     for(const side of [-1,1]){
@@ -31201,7 +31224,7 @@ function waterAt(x, z) {
 
 function hazReset() {
   HAZ.ice.length = 0;
-  for (const t of WORLD.tanks) { t.alive = true; t.fuse = 0; t.cook = null; t.burnT = 0; t.deadWave = -99; t.circle.h = t.h; }
+  for (const t of WORLD.tanks) { t.alive = true; t.fuse = 0; t.cooled=0; t.cook = null; t.scrap=null; t.burnT = 0; t.deadWave = -99; t.circle.h = t.h; }
 }
 
 /* ---------------- fuel tanks ---------------- */
@@ -31212,8 +31235,9 @@ function tankAt(x, y, z, pad) {
 function tankIgnite(t, fuse, cookAt) {
   if (!t.alive) return;
   if (t.fuse > 0 && t.fuse <= fuse) return;
-  if (cookAt && !(t.fuse > 0)) { const d = Math.hypot(t.x - PLAYER.x, t.z - PLAYER.z); if (d < 70) AUD.tankHiss(PLAYER.at(t.x, t.z), 1 - d / 80); }
-  t.fuse = fuse; if (cookAt) t.cook = cookAt;
+  if(cookAt&&t.cooled>0)return;
+  t.cook=cookAt;
+  t.fuse=fuse;t.alert=0;
 }
 // any explosion (Plasma, the hive nest, another tank) sets off the tanks it reaches
 function hazBlast(x, z, R, y = 0) {
@@ -31229,6 +31253,8 @@ function hazFrost(x, z) {
   for (const f of WORLD.floods) if (x > f.x0 - 5 && x < f.x1 + 5 && z > f.z0 - 5 && z < f.z1 + 5) wet = true;
   if (wet) { HAZ.ice.push({ x, z, r: 5, t: 14 }); if (HAZ.ice.length > 6) HAZ.ice.shift(); }
   for (const t of WORLD.tanks) if (t.alive && t.cook && Math.hypot(t.x - x, t.z - z) < 5 + t.r) {
+    if(t.cook.life)GAME.toast('GAUGE COOLED  ·  COUNTDOWN STOPPED','#83dcff');
+    t.cooled=4.2;
     t.fuse = 0; t.cook = null; burst(t.x, 2.5, t.z, 30, [0.8, 1.6, 2.4], 3, 0.8, 0.12, 1, 1.5);
     for (const f of FIRES) if (Math.hypot(f.x - t.x, f.z - t.z) < t.r + 1.6) f.t = 0;   // and the fire at its foot, or it cooks again
   }
@@ -31252,7 +31278,8 @@ function tankBlast(t) {
   }
   const hurt = pd < R ? Math.round(46 * (1 - pd / R) ** 1.2) : 0;
   if (hurt > 0 && GAME.state === 'playing' && !PLAYER.dead && pressureHit(x,1.8,z,PLAYER)) PLAYER.hurt(hurt, x, z,'Fuel tank');
-  for (let i = PROJ.length - 1; i >= 0; i--) { const a = PROJ[i]; if (a.stuck && a.y > 1.5 && Math.hypot(a.x - x, a.z - z) < t.r + 0.6) PROJ.splice(i, 1); }   // arrows in its wall go with it
+  retireTankSkin(t);
+  throwTankScrap(t);
   for (let i = 0; i < 7; i++) { const a = Math.random() * TAU, rr = rand(1.9, 5.5); FIRES.push({ x: x + Math.cos(a) * rr, z: z + Math.sin(a) * rr, t: rand(6, 11) }); }
   hazBlast(x,z,R-1.5,1.8);
   pressureGlass(x,1.8,z,R);
@@ -31267,20 +31294,31 @@ function updateHazards(dt) {
   for (const t of WORLD.tanks) {
     const d2 = (t.x - px) ** 2 + (t.z - pz) ** 2;
     if (t.alive) {
+      if(t.cooled>0)t.cooled=Math.max(0,t.cooled-dt);
       if (!(t.fuse > 0)) {   // ground fire lapping at the base starts one cooking
         if (slow) for (const f of FIRES) if (Math.hypot(f.x - t.x, f.z - t.z) < t.r + 1.3) { tankIgnite(t, TANK_COOK, { x: f.x, y: 0.9, z: f.z, nx: 0, nz: 0 }); break; }
         continue;
       }
       t.fuse -= dt;
       const c = t.cook;
-      if (c && d2 < 90 * 90) for (let k = 0; k < 3; k++) if (Math.random() < dt * 30) emit(c.x, c.y, c.z, c.nx * rand(4, 8) + rand(-0.6, 0.6), rand(0.4, 1.8), c.nz * rand(4, 8) + rand(-0.6, 0.6), rand(0.25, 0.45), [3, 1.2 + Math.random() * 0.5, 0.2], rand(0.2, 0.4), -1.5, 1.4, -0.3);
-      if (c && d2 < 35 * 35 && Math.random() < dt * 5) AUD.tick();
+      if(c&&d2<90*90){
+        const budget=fxBudget(),speed=fxRange(1.83,3.22);
+        if(fxRand()<dt*31*budget)fxVapour(c.x,c.y,c.z,c.nx*speed,fxRange(.01,.3),c.nz*speed,
+          fxRange(.33,.56),.12,.639,[.423,.346,.237],.42);
+        if(fxRand()<dt*21*budget)fxEmber(c.x,c.y,c.z,c.nx*speed+fxRange(-.6,.6),
+          fxRange(.41,2.27),c.nz*speed+fxRange(-.6,.6),.314,.016,5.2,[2.56,.754,.1]);
+      }
+      if(c&&d2<70*70&&(t.alert-=dt)<=0&&t.fuse>0){
+        const delay=t.fuse<.61?.163:.351;
+        t.alert+=delay;
+        AUD.tankHiss(PLAYER.at(c.x,c.z,c.y),1-Math.sqrt(d2)/80,Math.min(delay,t.fuse));
+      }
       if (t.fuse <= 0) tankBlast(t);
     } else {
       if (t.burnT > 0) {
         t.burnT -= dt;
         if (d2 < 90**2) fxFireAir(t.x,1.44,t.z,3.2,dt*Math.min(1,t.burnT/6),true);
-      } else if (slow && GAME.wave >= t.deadWave + TANK_RESPAWN_WAVES && d2 > 30 * 30) { t.alive = true; t.circle.h = t.h; }
+      } else if (slow && GAME.wave >= t.deadWave + TANK_RESPAWN_WAVES && d2 > 30 * 30) { retireTankSkin(t); t.scrap=null; t.alive = true; t.circle.h = t.h; }
     }
   }
   // water pouring out of the Metro's broken pipes
@@ -31302,7 +31340,7 @@ function updateHazards(dt) {
   const d = PLAYER.district;
   if (GAME.state === 'playing' && d && !HAZ.hinted[d.id]) {
     if (d.id === 'metro' && PLAYER.wading) { HAZ.hinted.metro = true; GAME.toast('FLOOD WATER SLOWS EVERYONE · CRYO FREEZES IT OVER', '#9fe7ff'); }
-    if (d.id === 'refinery') { HAZ.hinted.refinery = true; GAME.toast('FUEL TANKS BLOW TO BLAST ARROWS · KEEP YOUR DISTANCE', '#ffb52e'); }
+    if (d.id === 'refinery') { HAZ.hinted.refinery = true; GAME.toast('FULL DRAW AT AMBER GAUGES  ·  BLAST ARROWS IGNITE THE SHELL', '#ffb52e'); }
   }
   const id = GAME.state === 'title' ? '' : districtAt(px, pz).id;
   AUD.hazAmb(id === 'metro' ? 1 : 0, id === 'refinery' ? 1 : 0, dt);
@@ -31314,7 +31352,8 @@ function drawHazards(time) {
   for (const t of WORLD.tanks) {
     if ((t.x - px) ** 2 + (t.z - pz) ** 2 > 170 * 170) continue;
     if (t.alive) {
-      const heat = t.fuse > 0 ? clamp(1 - t.fuse / TANK_COOK, 0, 1) : 0, g = heat * heat, E = [2.4 * g, 0.7 * g, 0.12 * g];
+      drawTankDial(t,(t.x-px)**2+(t.z-pz)**2,time);
+      const heat = t.fuse > 0 ? clamp(1 - t.fuse / (t.cook?.life||TANK_COOK), 0, 1) : 0, g = heat * heat, E = [2.4 * g, 0.7 * g, 0.12 * g];
       // The cool shell and its fittings use the city's batched steel shader.
       if (heat > 0) {
         for (const y of [.96, 3.24, 3.96])
@@ -31324,7 +31363,7 @@ function drawHazards(time) {
       drawItem(MESH.sphere, M4.trs(poolM(), t.x - .5 * Math.cos(t.yaw), 5.02, t.z + .5 * Math.sin(t.yaw), 0, 0, 0, .22, .22, .22),
         [1, .15, .1], on ? [4, .4, .3] : [.3, .02, .02]);
     } else {
-      drawItem(MESH.cyl, M4.trs(poolM(), t.x, 0.018, t.z, 0, 0, 0, 9, 0.01, 9), [0.012, 0.01, 0.009]);   // scorched ground
+      drawTankRuin(t);
     }
   }
   // Ice, flares and burning hulls share the particle batch in fxCombustion.
@@ -31363,10 +31402,13 @@ Object.assign(AUD, {
     setTimeout(()=>pan.disconnect(),5500);
   },
   wade(k = 1) { if (!this.ctx) return; this.burst('bandpass', 750, 280, 1.1, 0.24, 0.09 * k); this.burst('highpass', 2600, 1500, 0.8, 0.14, 0.035 * k); },
-  tankHiss(pan, k = 1) {
-    if (!this.ctx) return; const o = this.out(pan), t = this.now();
-    this.burst('highpass', 3200, 5500, 1.2, TANK_COOK, 0.2 * k, o);
-    for (let i = 0; i < 4; i++) this.tone('square', 1320, 1320, 0.09, 0.05 * k, o, t + i * 0.36);
+  // Schedule only the current pulse. The next one follows the listener,
+  // speeds up near detonation and can be cancelled by a Cryo shot.
+  tankHiss(pan,k=1,delay=.35) {
+    if(!this.ctx)return;
+    const o=this.out(pan),t=this.now();
+    this.burst('highpass',3200,5500,1.2,delay,.18*k,o);
+    this.tone('square',delay<.2?1610:1320,1320,.071,.041*k,o,t);
   },
   tankBoom(p) {   // p: the tank's position; on top of the blast core's own explode(), a bigger one and a long low boom
     if (!this.ctx) return; const o = this.out(p, 18);
@@ -31389,6 +31431,226 @@ Object.assign(AUD, {
     if (metroK > 0) { H.drip -= dt; if (H.drip <= 0) { H.drip = rand(0.2, 1.1); this.tone('sine', rand(1000, 1800), rand(500, 800), 0.08, 0.035, this.amb, t, 0.003); } }
   },
 });
+
+// Two bolt-on pressure dials share the fittings on each removable day
+// tank. Their lenses are discs, so a hit on the curved shell beside a
+// gauge won't trip it. Both faces read the same tank and countdown.
+const DIAL={r:.254,y:1.77,z:1.671,seconds:2.8,draw:.94};
+function buildTankDial(){
+  const g=new Geo(),mt=(x,y,z,r=0,h=1,w=1,d=1)=>M4.trs(M4.create(),x,y,z,0,0,r,w,h,d);
+  const black=[.011,.017,.019],navy=[.026,.039,.051],steel=[.268,.269,.217],
+    yellow=[.741,.339,.052],line=[.689,.63,.486],brown=[.176,.091,.046];
+  const disk=(x,y,z,r,h,c,m=49,s=40)=>g.cyl(M4.trs(M4.create(),x,y,z,Math.PI*.5,0,0,2*r,h,2*r),c,0,m,s);
+  const ring=(r,z,t,c)=>g.ring(M4.trs(M4.create(),0,0,z,Math.PI*.5,0,0,1,1,1),c,0,49,r,t,40,6);
+  const bar=(x,y,z,w,h,d,a,c,e=0)=>g.box(mt(x,y,z,a,h,w,d),c,e,48);
+  disk(0,0,-.024,.309,.039,navy);
+  disk(0,0,-.008,.277,.017,black,48);
+  ring(.303,-.01,.009,brown);
+  ring(.292,-.004,.012,steel);
+  ring(.249,.002,.007,black);
+  // A mechanical scale with a guarded red sector and asymmetric stops.
+  for(let i=0;i<=36;i++){
+    const a=-2.34+4.68*i/36,r=i%4?.213:.201;
+    const paint=i>=29?[.91,.05,.008]:i>=24?yellow:line;
+    bar(r*Math.sin(a),r*Math.cos(a),.003,i%4?.0047:.009,i%4?.025:.051,.003,-a,paint,.28);
+    if(i%4===0)disk(.153*Math.sin(a),.153*Math.cos(a),.003,.006,.004,paint,48,6);
+  }
+  for(const s of [-1,1]){
+    disk(s*.176,-.158,.008,.014,.013,steel,49,10);
+    bar(s*.176,-.158,.015,.021,.004,.003,.69*s,black);
+    bar(.037*s,-.132,.005,.018,.097,.006,s*.765,yellow,.54);
+  }
+  bar(0,-.165,.006,.088,.017,.006,0,yellow,.54);
+  bar(0,-.129,.007,.012,.032,.008,0,line,.57);
+  disk(0,-.151,.007,.006,.008,line,48,7);
+  disk(0,0,.023,.037,.043,steel,49,16);
+  disk(0,0,.047,.017,.011,brown,49,10);
+  bar(0,0,.055,.022,.004,.004,.72,black);
+  MESH.tankDial=g.build();
+}
+buildTankDial();
+function drawTankDial(t,d2,time){
+  if(d2>67*67)return;
+  const cook=t.fuse>0,ice=t.cooled>0;
+  const k=cook?1-clamp(t.fuse/(t.cook?.life||TANK_COOK),0,1):0;
+  const pulse=.5+.5*Math.sin(cook?time*31:time*2.1+t.z);
+  const lamp=cook?[2.6+pulse*2.4,.037,.003]:ice?[.031,.76,1.7]:[.838+pulse*.38,.266+pulse*.081,.017];
+  const arm=ice?-1.61:cook?1.31+k*.97+.024*Math.sin(time*38):.56+.13*Math.cos(t.x)+pulse*.03;
+  for(const side of [1,-1]){
+    const yaw=t.yaw+(side===1?0:Math.PI),s=side*t.dialX,c=side*t.dialZ;
+    const pose=(x,z,rx,rz,w,h,d)=>M4.trs(poolM(),t.x+s*(DIAL.z+z)+c*x,DIAL.y,t.z+c*(DIAL.z+z)-s*x,rx,yaw,rz,w,h,d);
+    drawItem(MESH.tankDial,pose(0,0,0,0,1,1,1),UNPAINTED);
+    const r=.267;
+    drawItem(MESH.ring,pose(0,.002,Math.PI/2,0,r,.229,r),[.471,.375,.233],lamp);
+    const needle=pose(Math.sin(arm)*.071,.019,0,-arm,.013,.248,.011);
+    needle[13]+=.071*Math.cos(arm);
+    drawItem(MESH.box,needle,[.72,.538,.275],[.467,.116,.017]);
+  }
+}
+// Fraction along a chord or a unit ray. Accept the outward face only.
+function tankDialHit(t,x,y,z,dx,dy,dz,limit){
+  if(!t.alive)return Infinity;
+  const s=t.dialX,c=t.dialZ;
+  const ox=x-t.x,oz=z-t.z,speed=dx*s+dz*c;
+  if(Math.abs(speed)<1e-7)return Infinity;
+  const hit=(-Math.sign(speed)*DIAL.z-ox*s-oz*c)/speed;
+  if(hit<0||hit>limit)return Infinity;
+  const u=(ox+dx*hit)*c-(oz+dz*hit)*s,v=y+dy*hit-DIAL.y;
+  return u*u+v*v<=DIAL.r*DIAL.r?hit:Infinity;
+}
+function tripDial(t,a,x,y,z){
+  if(!t.alive||t.fuse>0||t.cooled>0||a.power<DIAL.draw||!(a.type===AT.STD||a.type===AT.PIERCE))return;
+  const side=Math.sign((x-t.x)*t.dialX+(z-t.z)*t.dialZ);
+  tankIgnite(t,DIAL.seconds,{x,y,z,nx:t.dialX*side,nz:t.dialZ*side,life:DIAL.seconds});
+  countShot(a);
+  zNoise(x,z,21);
+}
+function dialHint(ctx,W,H){
+  const p=PLAYER;
+  let target=null,range=31,danger=null,watch=null;
+  for(const t of WORLD.tanks){
+    if(!t.alive||t.fuse<=0)continue;
+    const d2=(p.x-t.x)**2+(p.z-t.z)**2;
+    if(d2<=TANK_BLAST_R**2){
+      if(!danger||t.fuse<danger.fuse)danger=t;
+    }else if(t.cook?.life&&d2<=32**2&&(!watch||t.fuse<watch.fuse))watch=t;
+  }
+  // A nearby blast always wins over a faster countdown outside its radius.
+  danger=danger||watch;
+  if(!danger&&BOW.state!=='drawing')return;
+  if(!danger)for(const t of WORLD.tanks){
+    const u=t.x-p.x,w=t.z-p.z;
+    if(!t.alive||u*u+w*w>33*33)continue;
+    const y=p.y+p.eyeH-(p.sink||0);
+    const pitch=p.pitch+p.swayY,yaw=p.yaw+p.swayX;
+    const xdir=-Math.sin(yaw)*Math.cos(pitch),zdir=-Math.cos(yaw)*Math.cos(pitch),ydir=Math.sin(pitch);
+    const h=tankDialHit(t,p.x,y,p.z,xdir,ydir,zdir,range);
+    if(h>=range||rayWorld(p.x,y,p.z,xdir,ydir,zdir,h-.017)!==null)continue;
+    range=h;target=t;
+  }
+  if(!danger&&!target)return;
+  const t=danger||target,can=BOW.type===AT.STD||BOW.type===AT.PIERCE;
+  const clear=TANK_BLAST_R-Math.hypot(t.x-p.x,t.z-p.z);
+  const urgent=clear>0;
+  const warn=urgent?'MOVE '+(Math.ceil(clear*10)/10).toFixed(1)+' m TO CLEAR':t.cook?'GAUGE   /   CRYO TO STOP':'TANK BLAST';
+  const label=danger?warn+'    '+(Math.ceil(t.fuse*10)/10).toFixed(1)+' s':
+    BOW.type===AT.BLAST?'BLAST   /   CLEAR 9 m':
+    t.cooled>0?'COOLING   '+t.cooled.toFixed(1)+' s':
+    !can?'GAUGE   /   STANDARD OR PIERCER':
+    (BOW.draw>=DIAL.draw?'TRIP GAUGE':'FULL DRAW')+'   /   2.8 s   /   9 m';
+  ctx.save();
+  ctx.font='600 11px "IBM Plex Mono", monospace';
+  const w=ctx.measureText(label).width+18,y=H*.5+69;
+  ctx.fillStyle='#071319e0';ctx.fillRect((W-w)/2,y-11,w,22);
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillStyle=danger&&urgent?'#ff8476':t.cooled?'#94eaff':'#ffcd78';
+  ctx.fillText(label,W/2,y);
+  if(danger)ctx.fillRect((W-w)/2,y+10,w*t.fuse/(t.cook?.life||TANK_COOK),2);
+  ctx.restore();
+  return true;
+}
+
+// Torn double wall, bent maintenance ladder and severed pipes. The
+// original footing is permanent. Only the exposed skin and debris change.
+function buildTankWreck(){
+  let g=new Geo();
+  const M=(x,y,z,a=0,b=0,c=0,w=1,h=1,d=1)=>M4.trs(M4.create(),x,y,z,a,b,c,w,h,d);
+  const rand=mulberry(9003),ash=[.039,.035,.036],edge=[.219,.174,.134],
+    blue=[.054,.097,.096],rust=[.123,.068,.034],paint=[.29,.271,.226],iron=[.062,.056,.055];
+  const tint=(c,k)=>c.map(x=>x*k);
+  const strip=(a,b,c,d,col,back=false)=>{
+    const u=b.map((x,i)=>x-a[i]),v=d.map((x,i)=>x-a[i]);
+    const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+    const l=Math.hypot(...n)||1;
+    g.quad(null,a,b,c,d,n.map(x=>x/l),col,0,49);
+    if(back)g.quad(null,d,c,b,a,n.map(x=>-x/l),ash,0,49);
+  };
+  const wire=(p,r,c)=>g.tube(p,p.map(()=>r),c,0,49,7);
+  const n=81,form=[];
+  for(let i=0;i<n;i++){
+    const a=i*TAU/n,s=Math.sin(a),c=Math.cos(a),u=.5+.5*Math.cos(9*a+.7);
+    const top=1.37+.394*u+.56*rand()**2;
+    const flare=.126*u+.174*rand(),w=.104*(rand()-.5);
+    const point=(r,y,k=0)=>[s*r+c*k,y,c*r-s*k];
+    form.push([point(1.533,.288),point(1.548,.524+.036*s),point(1.517,.863+.045*Math.sin(3*a)),
+      point(1.491+w,1.192+.17*u),point(1.462+w+flare*.55,1.29+(top-1.29)*.67,w),
+      point(1.455+flare,top,w*1.37),point(1.438+flare,top-.012,w*1.34),
+      point(1.421,1.384),point(1.389,1.163)]);
+  }
+  for(let i=0;i<n;i++){
+    const l=form[i],r=form[(i+1)%n],m=.74+.32*rand()+.12*Math.sin(i*.49);
+    for(const [j,c] of [rust,blue,paint,iron,ash,edge,iron,ash].entries()){
+      const k=.32+.68*(.5+.5*Math.sin(i*.418+j*1.7));
+      strip(l[j],r[j],r[j+1],l[j+1],tint(c,m*(j===2?k:.91)),j===4);
+    }
+    if(i%9===1)wire([l[3],l[4],l[5]],.014,rust);
+  }
+  const hoops=form.map((pts,i)=>pts[2].map((v,k)=>k===1?v+.11+.043*Math.sin(i*.36):v*1.013));
+  wire([...hoops,hoops[0]],.032,iron);
+  for(const side of [1,-1]){
+    wire([[-1.59,.33,side*.255],[-1.59,.78,side*.255],[-1.629,1.23,side*.26],[-1.629,1.34,side*.294],
+      [-1.744,1.43+side*.17,side*.4],[-1.784,1.26+side*.19,side*.48]],.038,side<0?iron:rust);
+    wire([[1.58,.25,side*.112],[1.58,.76,side*.112],[1.58,.94,side*.112],[1.638,1.14,side*.14],
+      [1.67,1.49+.08*side,side*.229]],.061,iron);
+  }
+  for(let i=0;i<3;i++)wire([[-1.594-i*.014,.55+i*.302,-.264],[-1.618-i*.014,.541+i*.307,.261]],.024,edge);
+  // Scorched top doubles as the physical seat of the flame column.
+  g.cyl(M(0,1.556,0,0,0,0,2.886,.081,2.886),ash,0,48,36);
+  for(let i=0;i<9;i++){
+    const a=i*2.41;
+    g.box(M(Math.sin(a)*.89,1.598,Math.cos(a)*.89,rand()*.22,a,rand()*.13,.496,.055,.839),i%3?iron:ash,0,49);
+  }
+  MESH.tankWreck=g.build();
+  g=new Geo();
+  // Pressed, curved shards. Both skins remain visible while tumbling.
+  const shape=[[-.224,.003,.081],[-.196,.027,-.126],[-.018,.081,-.167],[.196,.011,-.118],[.25,.003,.12],[.043,.042,.091]];
+  strip(shape[0],shape[1],shape[2],shape[5],paint,true);
+  strip(shape[5],shape[2],shape[3],shape[4],rust,true);
+  wire([shape[0],shape[5],shape[4]],.013,iron);
+  MESH.tankScrap=g.build();
+}
+buildTankWreck();
+function retireTankSkin(t){
+  for(let i=PROJ.length-1;i>=0;i--){
+    const a=PROJ[i];
+    if(a.tank!==t.dial)continue;
+    if(a.tok)a.tok.proj=null;
+    PROJ.splice(i,1);
+  }
+  const m=CONTACTS.marks;
+  for(let i=m.length-1;i>=0;i--)if(m[i].dial===t.dial)m.splice(i,1);
+}
+function throwTankScrap(t){
+  const rnd=mulberry(38714+t.dial*73),pieces=t.scrap=[];
+  for(let i=0;i<8;i++){
+    const yaw=i*TAU/8+t.yaw+rnd()*.53;
+    const s=Math.sin(yaw),c=Math.cos(yaw);
+    const start=1.89,x=t.x+start*s,z=t.z+start*c;
+    const r=1.28+rnd()*2.29;
+    const side=rnd()>.5?1:-1;
+    if(rayWorld(x,.36,z,s,0,c,r+.42)!==null||rayWorld(x,1.79,z,s,0,c,r+.42)!==null)continue;
+    const floor=groundAt(x+r*s,z+r*c,.16,.264);
+    const hit=contactSurface(x+r*s,floor+.04,z+r*c,verticalRay,.113);
+    if(floor>.189||hit&&hit.ny<.97)continue;
+    const y=(hit?.y??Math.max(.022,floor))+.016;
+    const height=1.28+rnd()*1.51,up=1.39+1.27*rnd();
+    const landing=(up+Math.sqrt(up*up+19.62*(height-y)))/9.81;
+    pieces.push({s,c,x,z,y,r,yaw,up,height,landing,side,spin:side*TAU*(rnd()>.5?1:2)});
+  }
+}
+function drawTankRuin(t){
+  const yaw=t.yaw;
+  drawItem(MESH.tankWreck,M4.trs(poolM(),t.x,0,t.z,0,yaw,0,1,1,1),UNPAINTED);
+  const time=TANK_BURN-t.burnT;
+  if(time>2&&(t.x-PLAYER.x)**2+(t.z-PLAYER.z)**2>58**2)return;
+  if(t.scrap)for(const p of t.scrap){
+    const v=clamp(time/p.landing,0,1),u=clamp((time-p.landing)/.278,0,1);
+    const r=p.r*(.904*v+.096*(2*u-u*u));
+    const y=v<1?p.height+p.up*time-4.905*time*time:p.y+.343*u*(1-u);
+    const a=p.side*(1-v)*1.52-.29*Math.sin(u*Math.PI);
+    drawItem(MESH.tankScrap,M4.trs(poolM(),p.x+p.s*r,y,p.z+p.c*r,a,p.yaw+p.spin*v,p.spin*(1-v),1,1,1),UNPAINTED);
+  }
+}
 
 // CC BY 4.0. The 100STYLE Dataset by Ian Mason. See MOTION-CREDITS.md.
 // Decode once. One normalized phase per stride, zero is left initial contact.
@@ -36063,7 +36325,7 @@ function warmShaders() {
   // single invisible instance during the warm-up. Uploading even the rare batches here avoids first-use buffer allocation
   // during a fight. The bow's batches are built the same way by drawing it once now.
   // Reserve busy-wave capacity so a resize cannot invalidate the warmed passes.
-  for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MESH.nqShaft, 128], [MESH.windForm, 32], [MESH.windLeaf, 80], [MESH.medPouch, 24], [MESH.quiverBag, 40], [MESH.chargeCage, 24], [MESH.broodRoot,1], [MESH.broodPort,5], [MESH.broodSac,10], [MESH.broodLeaf,10], [MESH.holoRing, 3], [MESH.holoCore,1], [MESH.holoFan,1], [MODEL.jaw, 16], [MODEL.brute_helmet, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
+  for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MESH.nqShaft, 128], [MESH.windForm, 32], [MESH.windLeaf, 80], [MESH.medPouch, 24], [MESH.quiverBag, 40], [MESH.chargeCage, 24], [MESH.tankDial,20], [MESH.tankWreck,10], [MESH.tankScrap,80], [MESH.broodRoot,1], [MESH.broodPort,5], [MESH.broodSac,10], [MESH.broodLeaf,10], [MESH.holoRing, 3], [MESH.holoCore,1], [MESH.holoFan,1], [MODEL.jaw, 16], [MODEL.brute_helmet, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
   // Reserve for the most detailed special and the charge panel before the first swap.
   for (const [geo, cap] of [[MESH.box,96], [MESH.metal,80], [MESH.cyl,64], [MESH.cone,12], [MESH.ring,12], [MESH.sphere,8]]) growBatch(batchFor(geo, true), cap);
   growBatch(batchFor(MESH.nqFieldRiser,true),1);
@@ -37619,7 +37881,7 @@ function flyShaft(a,remaining){
     _seg0[0]=a.x;_seg0[1]=a.y;_seg0[2]=a.z;
     const nx=a.x+a.vx*dt,ny=a.y+(a.vy-.5*g*dt)*dt,nz=a.z+a.vz*dt;
     _seg1[0]=nx;_seg1[1]=ny;_seg1[2]=nz;
-    let hitSurface = null;
+    let hitSurface=null,dial=null;
     // --- find earliest hit
     let best = 1.01, hitKind = null, hitZ = null, hitPart = null; const segL = Math.hypot(nx - a.x, ny - a.y, nz - a.z) || 1e-3;
     // zombies
@@ -37652,13 +37914,17 @@ function flyShaft(a,remaining){
     // circles (vertical cylinders)
     for (const c of nearCircles) {
       const t=roundHit(c,a.x,a.y,a.z,nx-a.x,ny-a.y,nz-a.z,1);
-      if(t<=best){best=t;hitKind='w';hitSurface=c;}
+      const tank=c.dial==null?null:WORLD.tanks[c.dial];
+      const q=tank?tankDialHit(tank,a.x,a.y,a.z,nx-a.x,ny-a.y,nz-a.z,1):Infinity;
+      if(Math.min(t,q)<=best){
+        best=Math.min(t,q);hitKind='w';hitSurface=c;dial=q<=t?tank:null;
+      }
     }
     let signal=null;
     if(Math.max(a.y,ny)>1.2)for(const van of rescueBars){
       const t=rescueHit(van,_seg0,_seg1,_so);
       if(t>=best)continue;
-      best=t;hitKind='w';hitSurface=van;signal=_so.bar?van:null;
+      best=t;hitKind='w';hitSurface=van;dial=null;signal=_so.bar?van:null;
     }
     const elapsed=dt*(hitKind?clamp(best,0,1):1);
     a.age+=elapsed;remaining-=elapsed;
@@ -37735,7 +38001,9 @@ function flyShaft(a,remaining){
       a.stuck = true; a.stuckT = remaining;
       const material = fxSurface(hitSurface,hx,hy,hz);
       if(hy<.68&&a.type!==AT.BLAST)stirWindfall(hx,hy,hz,.81,.776+1.78*a.power);
-      const spot=a.contact=signal?{x:hx,y:hy,z:hz}:impactSite(hx,hy,hz,a.dir,material);
+      if(hitSurface?.dial!=null)a.tank=hitSurface.dial;
+      const spot=a.contact=signal||dial?{x:hx,y:hy,z:hz}:impactSite(hx,hy,hz,a.dir,material);
+      if(dial)tripDial(dial,a,hx,hy,hz);
       if(signal){countShot(a);hitAlarm(signal,a,hx,hy,hz)}
       a.embed=material==='wood'?.115:material==='metal'?.031:.058;
       fxSurfaceHit(spot?.x??hx,spot?.y??hy,spot?.z??hz,a.dir,spot?.kind==='glass'?'glass':material);
@@ -38263,10 +38531,11 @@ function drawHUD2D(time) {
     hx.fillStyle = 'rgba(8,6,16,0.7)'; hx.fillRect(p[0] - w / 2 - 1, p[1] - 1, w + 2, 5); hx.fillStyle = k > 0.5 ? '#a6ff3a' : k > 0.25 ? '#ffb52e' : '#ff3040'; hx.fillRect(p[0] - w / 2, p[1], w * k, 3);
   }
   hx.globalAlpha = 1;
+  let actionHint=false;
   if(!minimal&&GAME.state==='playing'){
     drawAlarmHints(hx,W,H);
     drawSpentHint(hx,W,H);
-    drawGlassHint(hx,W,H);
+    actionHint=dialHint(hx,W,H)||drawGlassHint(hx,W,H);
   }
   drawMarks(W, H);
   // floating numbers
@@ -38333,7 +38602,7 @@ function drawHUD2D(time) {
     hx.font = '600 13px "IBM Plex Mono", monospace';
     GAME.toasts.forEach((t,i) => {
       const w = Math.min(W*.78, hx.measureText(t.text).width + 22);
-      const y = H / 2 + 84 + i * 25 + Math.max(0,t.t-1.45)*30;
+      const y = H / 2 + (actionHint?101:84) + i * 25 + Math.max(0,t.t-1.45)*30;
       hx.globalAlpha = Math.min(1,t.t*3) * (1-i*.12);
       hx.fillStyle = '#071220d9'; hx.fillRect(cx-w/2,y-11,w,22);
       hx.fillStyle = t.color; hx.fillRect(cx-w/2,y-11,2,22); hx.fillText(t.text,cx,y,w-14);

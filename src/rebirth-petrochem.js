@@ -199,8 +199,9 @@ function petroPlant(C) {
     lathe(x,0,z,[[1.94,0],[1.94,.18],[1.86,.29]],steel,16,32);
     rim(x,.194,z,1.9,.031,gold);
     cylinder(x,.94,z,2.86,1.29,[.039,.026,.021],8,0,0,20);
-    const circle={x,z,r:1.6,h:4.5}, model=commerceInstance('pc7-day',x,0,z,yaw,g=>dayTank(g,false),60,g=>dayTank(g,true));
-    const t={...circle,circle,model,yaw,visible:true,alive:true,fuse:0,cook:null,burnT:0,deadWave:-99};
+    const circle={x,z,r:1.6,h:4.5,dial:WORLD.tanks.length}, model=commerceInstance('pc7-day',x,0,z,yaw,g=>dayTank(g,false),60,g=>dayTank(g,true));
+    const t={...circle,circle,model,yaw,dialX:Math.sin(yaw),dialZ:Math.cos(yaw),cooled:0,visible:true,alive:true,fuse:0,cook:null,burnT:0,deadWave:-99};
+    model.dial=t.dial;
     WORLD.circles.push(circle); WORLD.tanks.push(t);
     // Amber maintenance lights mark each pad at road level.
     for(const side of [-1,1]){

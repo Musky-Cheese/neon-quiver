@@ -272,7 +272,7 @@ function flyShaft(a,remaining){
     _seg0[0]=a.x;_seg0[1]=a.y;_seg0[2]=a.z;
     const nx=a.x+a.vx*dt,ny=a.y+(a.vy-.5*g*dt)*dt,nz=a.z+a.vz*dt;
     _seg1[0]=nx;_seg1[1]=ny;_seg1[2]=nz;
-    let hitSurface = null;
+    let hitSurface=null,dial=null;
     // --- find earliest hit
     let best = 1.01, hitKind = null, hitZ = null, hitPart = null; const segL = Math.hypot(nx - a.x, ny - a.y, nz - a.z) || 1e-3;
     // zombies
@@ -305,13 +305,17 @@ function flyShaft(a,remaining){
     // circles (vertical cylinders)
     for (const c of nearCircles) {
       const t=roundHit(c,a.x,a.y,a.z,nx-a.x,ny-a.y,nz-a.z,1);
-      if(t<=best){best=t;hitKind='w';hitSurface=c;}
+      const tank=c.dial==null?null:WORLD.tanks[c.dial];
+      const q=tank?tankDialHit(tank,a.x,a.y,a.z,nx-a.x,ny-a.y,nz-a.z,1):Infinity;
+      if(Math.min(t,q)<=best){
+        best=Math.min(t,q);hitKind='w';hitSurface=c;dial=q<=t?tank:null;
+      }
     }
     let signal=null;
     if(Math.max(a.y,ny)>1.2)for(const van of rescueBars){
       const t=rescueHit(van,_seg0,_seg1,_so);
       if(t>=best)continue;
-      best=t;hitKind='w';hitSurface=van;signal=_so.bar?van:null;
+      best=t;hitKind='w';hitSurface=van;dial=null;signal=_so.bar?van:null;
     }
     const elapsed=dt*(hitKind?clamp(best,0,1):1);
     a.age+=elapsed;remaining-=elapsed;
@@ -388,7 +392,9 @@ function flyShaft(a,remaining){
       a.stuck = true; a.stuckT = remaining;
       const material = fxSurface(hitSurface,hx,hy,hz);
       if(hy<.68&&a.type!==AT.BLAST)stirWindfall(hx,hy,hz,.81,.776+1.78*a.power);
-      const spot=a.contact=signal?{x:hx,y:hy,z:hz}:impactSite(hx,hy,hz,a.dir,material);
+      if(hitSurface?.dial!=null)a.tank=hitSurface.dial;
+      const spot=a.contact=signal||dial?{x:hx,y:hy,z:hz}:impactSite(hx,hy,hz,a.dir,material);
+      if(dial)tripDial(dial,a,hx,hy,hz);
       if(signal){countShot(a);hitAlarm(signal,a,hx,hy,hz)}
       a.embed=material==='wood'?.115:material==='metal'?.031:.058;
       fxSurfaceHit(spot?.x??hx,spot?.y??hy,spot?.z??hz,a.dir,spot?.kind==='glass'?'glass':material);
@@ -916,10 +922,11 @@ function drawHUD2D(time) {
     hx.fillStyle = 'rgba(8,6,16,0.7)'; hx.fillRect(p[0] - w / 2 - 1, p[1] - 1, w + 2, 5); hx.fillStyle = k > 0.5 ? '#a6ff3a' : k > 0.25 ? '#ffb52e' : '#ff3040'; hx.fillRect(p[0] - w / 2, p[1], w * k, 3);
   }
   hx.globalAlpha = 1;
+  let actionHint=false;
   if(!minimal&&GAME.state==='playing'){
     drawAlarmHints(hx,W,H);
     drawSpentHint(hx,W,H);
-    drawGlassHint(hx,W,H);
+    actionHint=dialHint(hx,W,H)||drawGlassHint(hx,W,H);
   }
   drawMarks(W, H);
   // floating numbers
@@ -986,7 +993,7 @@ function drawHUD2D(time) {
     hx.font = '600 13px "IBM Plex Mono", monospace';
     GAME.toasts.forEach((t,i) => {
       const w = Math.min(W*.78, hx.measureText(t.text).width + 22);
-      const y = H / 2 + 84 + i * 25 + Math.max(0,t.t-1.45)*30;
+      const y = H / 2 + (actionHint?101:84) + i * 25 + Math.max(0,t.t-1.45)*30;
       hx.globalAlpha = Math.min(1,t.t*3) * (1-i*.12);
       hx.fillStyle = '#071220d9'; hx.fillRect(cx-w/2,y-11,w,22);
       hx.fillStyle = t.color; hx.fillRect(cx-w/2,y-11,2,22); hx.fillText(t.text,cx,y,w-14);

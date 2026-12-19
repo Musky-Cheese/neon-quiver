@@ -314,6 +314,6 @@ function drawGlassHint(ctx,W,H){
     ctx.fillStyle='#071319d6';ctx.fillRect((W-width)/2,cy-11,width,22);
     ctx.fillStyle='#ffe1a8';ctx.fillText(msg,W/2,cy);
     ctx.restore();
-    return;
+    return true;
   }
 }

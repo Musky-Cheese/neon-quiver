@@ -22,7 +22,7 @@ function waterAt(x, z) {
 
 function hazReset() {
   HAZ.ice.length = 0;
-  for (const t of WORLD.tanks) { t.alive = true; t.fuse = 0; t.cook = null; t.burnT = 0; t.deadWave = -99; t.circle.h = t.h; }
+  for (const t of WORLD.tanks) { t.alive = true; t.fuse = 0; t.cooled=0; t.cook = null; t.scrap=null; t.burnT = 0; t.deadWave = -99; t.circle.h = t.h; }
 }
 
 /* ---------------- fuel tanks ---------------- */
@@ -33,8 +33,9 @@ function tankAt(x, y, z, pad) {
 function tankIgnite(t, fuse, cookAt) {
   if (!t.alive) return;
   if (t.fuse > 0 && t.fuse <= fuse) return;
-  if (cookAt && !(t.fuse > 0)) { const d = Math.hypot(t.x - PLAYER.x, t.z - PLAYER.z); if (d < 70) AUD.tankHiss(PLAYER.at(t.x, t.z), 1 - d / 80); }
-  t.fuse = fuse; if (cookAt) t.cook = cookAt;
+  if(cookAt&&t.cooled>0)return;
+  t.cook=cookAt;
+  t.fuse=fuse;t.alert=0;
 }
 // any explosion (Plasma, the hive nest, another tank) sets off the tanks it reaches
 function hazBlast(x, z, R, y = 0) {
@@ -50,6 +51,8 @@ function hazFrost(x, z) {
   for (const f of WORLD.floods) if (x > f.x0 - 5 && x < f.x1 + 5 && z > f.z0 - 5 && z < f.z1 + 5) wet = true;
   if (wet) { HAZ.ice.push({ x, z, r: 5, t: 14 }); if (HAZ.ice.length > 6) HAZ.ice.shift(); }
   for (const t of WORLD.tanks) if (t.alive && t.cook && Math.hypot(t.x - x, t.z - z) < 5 + t.r) {
+    if(t.cook.life)GAME.toast('GAUGE COOLED  ·  COUNTDOWN STOPPED','#83dcff');
+    t.cooled=4.2;
     t.fuse = 0; t.cook = null; burst(t.x, 2.5, t.z, 30, [0.8, 1.6, 2.4], 3, 0.8, 0.12, 1, 1.5);
     for (const f of FIRES) if (Math.hypot(f.x - t.x, f.z - t.z) < t.r + 1.6) f.t = 0;   // and the fire at its foot, or it cooks again
   }
@@ -73,7 +76,8 @@ function tankBlast(t) {
   }
   const hurt = pd < R ? Math.round(46 * (1 - pd / R) ** 1.2) : 0;
   if (hurt > 0 && GAME.state === 'playing' && !PLAYER.dead && pressureHit(x,1.8,z,PLAYER)) PLAYER.hurt(hurt, x, z,'Fuel tank');
-  for (let i = PROJ.length - 1; i >= 0; i--) { const a = PROJ[i]; if (a.stuck && a.y > 1.5 && Math.hypot(a.x - x, a.z - z) < t.r + 0.6) PROJ.splice(i, 1); }   // arrows in its wall go with it
+  retireTankSkin(t);
+  throwTankScrap(t);
   for (let i = 0; i < 7; i++) { const a = Math.random() * TAU, rr = rand(1.9, 5.5); FIRES.push({ x: x + Math.cos(a) * rr, z: z + Math.sin(a) * rr, t: rand(6, 11) }); }
   hazBlast(x,z,R-1.5,1.8);
   pressureGlass(x,1.8,z,R);
@@ -88,20 +92,31 @@ function updateHazards(dt) {
   for (const t of WORLD.tanks) {
     const d2 = (t.x - px) ** 2 + (t.z - pz) ** 2;
     if (t.alive) {
+      if(t.cooled>0)t.cooled=Math.max(0,t.cooled-dt);
       if (!(t.fuse > 0)) {   // ground fire lapping at the base starts one cooking
         if (slow) for (const f of FIRES) if (Math.hypot(f.x - t.x, f.z - t.z) < t.r + 1.3) { tankIgnite(t, TANK_COOK, { x: f.x, y: 0.9, z: f.z, nx: 0, nz: 0 }); break; }
         continue;
       }
       t.fuse -= dt;
       const c = t.cook;
-      if (c && d2 < 90 * 90) for (let k = 0; k < 3; k++) if (Math.random() < dt * 30) emit(c.x, c.y, c.z, c.nx * rand(4, 8) + rand(-0.6, 0.6), rand(0.4, 1.8), c.nz * rand(4, 8) + rand(-0.6, 0.6), rand(0.25, 0.45), [3, 1.2 + Math.random() * 0.5, 0.2], rand(0.2, 0.4), -1.5, 1.4, -0.3);
-      if (c && d2 < 35 * 35 && Math.random() < dt * 5) AUD.tick();
+      if(c&&d2<90*90){
+        const budget=fxBudget(),speed=fxRange(1.83,3.22);
+        if(fxRand()<dt*31*budget)fxVapour(c.x,c.y,c.z,c.nx*speed,fxRange(.01,.3),c.nz*speed,
+          fxRange(.33,.56),.12,.639,[.423,.346,.237],.42);
+        if(fxRand()<dt*21*budget)fxEmber(c.x,c.y,c.z,c.nx*speed+fxRange(-.6,.6),
+          fxRange(.41,2.27),c.nz*speed+fxRange(-.6,.6),.314,.016,5.2,[2.56,.754,.1]);
+      }
+      if(c&&d2<70*70&&(t.alert-=dt)<=0&&t.fuse>0){
+        const delay=t.fuse<.61?.163:.351;
+        t.alert+=delay;
+        AUD.tankHiss(PLAYER.at(c.x,c.z,c.y),1-Math.sqrt(d2)/80,Math.min(delay,t.fuse));
+      }
       if (t.fuse <= 0) tankBlast(t);
     } else {
       if (t.burnT > 0) {
         t.burnT -= dt;
         if (d2 < 90**2) fxFireAir(t.x,1.44,t.z,3.2,dt*Math.min(1,t.burnT/6),true);
-      } else if (slow && GAME.wave >= t.deadWave + TANK_RESPAWN_WAVES && d2 > 30 * 30) { t.alive = true; t.circle.h = t.h; }
+      } else if (slow && GAME.wave >= t.deadWave + TANK_RESPAWN_WAVES && d2 > 30 * 30) { retireTankSkin(t); t.scrap=null; t.alive = true; t.circle.h = t.h; }
     }
   }
   // water pouring out of the Metro's broken pipes
@@ -123,7 +138,7 @@ function updateHazards(dt) {
   const d = PLAYER.district;
   if (GAME.state === 'playing' && d && !HAZ.hinted[d.id]) {
     if (d.id === 'metro' && PLAYER.wading) { HAZ.hinted.metro = true; GAME.toast('FLOOD WATER SLOWS EVERYONE · CRYO FREEZES IT OVER', '#9fe7ff'); }
-    if (d.id === 'refinery') { HAZ.hinted.refinery = true; GAME.toast('FUEL TANKS BLOW TO BLAST ARROWS · KEEP YOUR DISTANCE', '#ffb52e'); }
+    if (d.id === 'refinery') { HAZ.hinted.refinery = true; GAME.toast('FULL DRAW AT AMBER GAUGES  ·  BLAST ARROWS IGNITE THE SHELL', '#ffb52e'); }
   }
   const id = GAME.state === 'title' ? '' : districtAt(px, pz).id;
   AUD.hazAmb(id === 'metro' ? 1 : 0, id === 'refinery' ? 1 : 0, dt);
@@ -135,7 +150,8 @@ function drawHazards(time) {
   for (const t of WORLD.tanks) {
     if ((t.x - px) ** 2 + (t.z - pz) ** 2 > 170 * 170) continue;
     if (t.alive) {
-      const heat = t.fuse > 0 ? clamp(1 - t.fuse / TANK_COOK, 0, 1) : 0, g = heat * heat, E = [2.4 * g, 0.7 * g, 0.12 * g];
+      drawTankDial(t,(t.x-px)**2+(t.z-pz)**2,time);
+      const heat = t.fuse > 0 ? clamp(1 - t.fuse / (t.cook?.life||TANK_COOK), 0, 1) : 0, g = heat * heat, E = [2.4 * g, 0.7 * g, 0.12 * g];
       // The cool shell and its fittings use the city's batched steel shader.
       if (heat > 0) {
         for (const y of [.96, 3.24, 3.96])
@@ -145,7 +161,7 @@ function drawHazards(time) {
       drawItem(MESH.sphere, M4.trs(poolM(), t.x - .5 * Math.cos(t.yaw), 5.02, t.z + .5 * Math.sin(t.yaw), 0, 0, 0, .22, .22, .22),
         [1, .15, .1], on ? [4, .4, .3] : [.3, .02, .02]);
     } else {
-      drawItem(MESH.cyl, M4.trs(poolM(), t.x, 0.018, t.z, 0, 0, 0, 9, 0.01, 9), [0.012, 0.01, 0.009]);   // scorched ground
+      drawTankRuin(t);
     }
   }
   // Ice, flares and burning hulls share the particle batch in fxCombustion.
@@ -184,10 +200,13 @@ Object.assign(AUD, {
     setTimeout(()=>pan.disconnect(),5500);
   },
   wade(k = 1) { if (!this.ctx) return; this.burst('bandpass', 750, 280, 1.1, 0.24, 0.09 * k); this.burst('highpass', 2600, 1500, 0.8, 0.14, 0.035 * k); },
-  tankHiss(pan, k = 1) {
-    if (!this.ctx) return; const o = this.out(pan), t = this.now();
-    this.burst('highpass', 3200, 5500, 1.2, TANK_COOK, 0.2 * k, o);
-    for (let i = 0; i < 4; i++) this.tone('square', 1320, 1320, 0.09, 0.05 * k, o, t + i * 0.36);
+  // Schedule only the current pulse. The next one follows the listener,
+  // speeds up near detonation and can be cancelled by a Cryo shot.
+  tankHiss(pan,k=1,delay=.35) {
+    if(!this.ctx)return;
+    const o=this.out(pan),t=this.now();
+    this.burst('highpass',3200,5500,1.2,delay,.18*k,o);
+    this.tone('square',delay<.2?1610:1320,1320,.071,.041*k,o,t);
   },
   tankBoom(p) {   // p: the tank's position; on top of the blast core's own explode(), a bigger one and a long low boom
     if (!this.ctx) return; const o = this.out(p, 18);
