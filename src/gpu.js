@@ -36,7 +36,16 @@ function filteredPlaceholder(t){
 const GPU_MIRROR=filteredPlaceholder(GPU_BLACK.clone());
 const GPU_ALBEDO=surfaceStandIn(),GPU_NORMAL=surfaceStandIn();
 const GPU_CITY=filteredPlaceholder(new THREE.DataArrayTexture(new Uint8Array([255,0,0,0,0,0,0,0]),1,1,2));
-const TEXN = { occ: texture(GPU_CITY), indoor: texture(GPU_BLACK), refl: texture(GPU_MIRROR), texA: texture(GPU_ALBEDO), texN: texture(GPU_NORMAL) };
+// Samples of these uploaded maps use explicit, pre-oriented UVs.
+// Their data can be replaced, but the transforms are always identity.
+// A TextureNode clone normally registers an object update per sample to
+// write the UV matrix and vertical flip. Keep render targets on that path.
+class CityMapNode extends THREE.TextureNode {
+  constructor(...args){super(...args);this.setUpdateMatrix(false)}
+  setupUV(builder,coord){return builder.isFlipY()?coord.toVar():coord}
+}
+const cityMap=source=>THREE.TSL.nodeObject(new CityMapNode(source));
+const TEXN = { occ: cityMap(GPU_CITY), indoor: cityMap(GPU_BLACK), refl: texture(GPU_MIRROR), texA: cityMap(GPU_ALBEDO), texN: cityMap(GPU_NORMAL) };
 function gpuSyncTextures() {
   TEXN.occ.value = NQU.uOcc.value || GPU_CITY; TEXN.indoor.value = NQU.uIndoor.value || GPU_BLACK;
   TEXN.texA.value = NQU.uTexA.value || GPU_ALBEDO; TEXN.texN.value = NQU.uTexN.value || GPU_NORMAL;
@@ -133,7 +142,7 @@ const NQP = {
    so choosing a different Look does not rebuild the city and character
    pipelines. The hall's chart material alone consumes the extra uv1. ---- */
 const PR_PROBE0 = new THREE.Data3DTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, 1); PR_PROBE0.needsUpdate = true;
-const PRT = { lm: texture(filteredPlaceholder(GPU_BLACK.clone())), probe: THREE.TSL.texture3D(filteredPlaceholder(PR_PROBE0)) };
+const PRT = { lm: cityMap(filteredPlaceholder(GPU_BLACK.clone())), probe: THREE.TSL.texture3D(filteredPlaceholder(PR_PROBE0)) };
 const PRU = {
   day: uniform(0),
   on: uniform(0),                                         // 0: sun + sky only; 1: baked light inside the section

@@ -1413,7 +1413,16 @@ function filteredPlaceholder(t){
 const GPU_MIRROR=filteredPlaceholder(GPU_BLACK.clone());
 const GPU_ALBEDO=surfaceStandIn(),GPU_NORMAL=surfaceStandIn();
 const GPU_CITY=filteredPlaceholder(new THREE.DataArrayTexture(new Uint8Array([255,0,0,0,0,0,0,0]),1,1,2));
-const TEXN = { occ: texture(GPU_CITY), indoor: texture(GPU_BLACK), refl: texture(GPU_MIRROR), texA: texture(GPU_ALBEDO), texN: texture(GPU_NORMAL) };
+// Samples of these uploaded maps use explicit, pre-oriented UVs.
+// Their data can be replaced, but the transforms are always identity.
+// A TextureNode clone normally registers an object update per sample to
+// write the UV matrix and vertical flip. Keep render targets on that path.
+class CityMapNode extends THREE.TextureNode {
+  constructor(...args){super(...args);this.setUpdateMatrix(false)}
+  setupUV(builder,coord){return builder.isFlipY()?coord.toVar():coord}
+}
+const cityMap=source=>THREE.TSL.nodeObject(new CityMapNode(source));
+const TEXN = { occ: cityMap(GPU_CITY), indoor: cityMap(GPU_BLACK), refl: texture(GPU_MIRROR), texA: cityMap(GPU_ALBEDO), texN: cityMap(GPU_NORMAL) };
 function gpuSyncTextures() {
   TEXN.occ.value = NQU.uOcc.value || GPU_CITY; TEXN.indoor.value = NQU.uIndoor.value || GPU_BLACK;
   TEXN.texA.value = NQU.uTexA.value || GPU_ALBEDO; TEXN.texN.value = NQU.uTexN.value || GPU_NORMAL;
@@ -1510,7 +1519,7 @@ const NQP = {
    so choosing a different Look does not rebuild the city and character
    pipelines. The hall's chart material alone consumes the extra uv1. ---- */
 const PR_PROBE0 = new THREE.Data3DTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, 1); PR_PROBE0.needsUpdate = true;
-const PRT = { lm: texture(filteredPlaceholder(GPU_BLACK.clone())), probe: THREE.TSL.texture3D(filteredPlaceholder(PR_PROBE0)) };
+const PRT = { lm: cityMap(filteredPlaceholder(GPU_BLACK.clone())), probe: THREE.TSL.texture3D(filteredPlaceholder(PR_PROBE0)) };
 const PRU = {
   day: uniform(0),
   on: uniform(0),                                         // 0: sun + sky only; 1: baked light inside the section
@@ -4240,7 +4249,7 @@ function reflectionTile(i){
 const REFLECT={
   centres:uniformArray(REF_CENTRES.map((v,i)=>new THREE.Vector4(...v,reflectionTile(i)[0])),'vec4').setGroup(renderGroup),
   boxes:uniformArray(REF_BOXES.map((v,i)=>new THREE.Vector4(...v,reflectionTile(i)[1])),'vec4').setGroup(renderGroup),
-  tex:texture(filteredPlaceholder(GPU_BLACK.clone())),gain:uniform(0),layer:uniform(0),
+  tex:cityMap(filteredPlaceholder(GPU_BLACK.clone())),gain:uniform(0),layer:uniform(0),
   key:'',ready:false,cache:new Map(),sources:new Map(),serial:0,fade:0,field:false,
   mirror:uniform(new THREE.Matrix4(),'mat4').setGroup(renderGroup)
 };
@@ -4482,17 +4491,22 @@ function makeMeter(world) {
     return vec4(lum,gain.sub(1),avg.sub(1),1);
   })();
   const quad=new THREE.QuadMesh(mat);quad.name='Luminance';
-  let next=0,last=-1;
+  let next=0,last=-1,prepared=false;
   return {
     gain:state.sample(vec2(.5)).level(0).g.add(1),
     reset(){state.value=GPU_BLACK;last=-1},
     update(T,now){
-      if(R3.warming||GAME.state==='title'||(window.__NQ_CAPTURE&&!ADAPT.live)||WX.flash>.02)return;
+      // Compile the luminance pass with the rest of the post graph.
+      // Do not expose a loading image to the next sample or its history.
+      const prime=R3.warming&&!prepared&&last<0;
+      if(!prime&&(R3.warming||GAME.state==='title'||(window.__NQ_CAPTURE&&!ADAPT.live)||WX.flash>.02))return;
       if(last>=0&&now-last<.045)return;
       const target=pair[next],prev=renderer.getRenderTarget();
       param.value.set(T.middle,T.pr?.268:.235,last<0?.0167:clamp(now-last,0,.137));
       renderer.setRenderTarget(target);
       try {quad.render(renderer)} finally {renderer.setRenderTarget(prev)}
+      prepared=true;
+      if(prime)return;
       state.value=target.texture;next^=1;last=now;ADAPT.samples++;
     },
     // Diagnostics explicitly request a sample outside the game loop.
@@ -5057,9 +5071,60 @@ class NQClusterNode extends THREE.LightsNode {
 class NQClusterLighting extends THREE.Lighting {
   createNode(lights = []) { return new NQClusterNode().setLights(lights); }
 }
-// WebGPU only: the WebGL2 backend has no storage buffers in fragment shaders, so it keeps three's forward lights
+
+// The WebGL2 path has a fixed pool of sixteen point lights shared
+// with the air pass. Use the existing arrays so the compiler emits one
+// physical lobe per material. This pool has finite ranges,
+// unit decay and the same layer mask across all cameras.
+// Spotlights and shadow casters stay on their ordinary Three.js path.
+class NQForwardNode extends THREE.LightsNode {
+  static get type(){return 'NQForwardNode'}
+  constructor(){
+    super();this.fixed=[];this.pooled=false;
+  }
+  setLights(list){
+    const fixed=this.fixed;
+    let j=0;
+    this.pooled=false;
+    for(const l of list){
+      if(l.isPointLight&&l.userData.nqPool===true&&!l.castShadow)this.pooled=true;
+      else fixed[j++]=l;
+    }
+    fixed.length=j;
+    return super.setLights(list);
+  }
+  getBuiltinLights(){return this.fixed}
+  setupLights(builder, nodes){
+    if(!this.pooled)return super.setupLights(builder,nodes);
+    const T=THREE.TSL,{Fn,Loop,dot,If}=T;
+    const lm=builder.context.reflectedLight;
+    lm.directDiffuse.toStack();lm.directSpecular.toStack();
+    const pbr=!!builder.material?.isMeshStandardMaterial;
+    super.setupLights(builder,nodes);
+    Fn(()=>{
+      Loop(AIR.count,({i})=>{
+        // Use this pass's camera for the bow, street, mirror and cube faces.
+        const a=AIR.posN.element(i).toVar();
+        const lv=T.cameraViewMatrix.mul(T.vec4(a.xyz,1)).xyz.sub(T.positionView).toVar();
+        const d2=dot(lv,lv).toVar(), radius2=a.w.mul(a.w);
+        const inside=d2.lessThan(radius2);
+        If(pbr?inside.and(dot(T.normalView,lv).greaterThan(0)):inside,()=>{
+          // Unit decay with the engine's smooth fourth-power cutoff.
+          const w=d2.div(radius2),fade=w.mul(w).oneMinus().clamp().pow2();
+          const gain=T.inverseSqrt(d2.max(.0001)).mul(fade);
+          builder.lightsNode.setupDirectLight(builder,this,{
+            lightDirection:lv.normalize(),lightColor:AIR.colN.element(i).rgb.mul(gain)
+          });
+        });
+      });
+    },'void')();
+  }
+}
+class NQForwardLighting extends THREE.Lighting {
+  createNode(lights=[]){return new NQForwardNode().setLights(lights)}
+}
 const CLUSTERED = NQ_BACKEND === 'webgpu';
-if (CLUSTERED) renderer.lighting = new NQClusterLighting();
+renderer.lighting = CLUSTERED ? new NQClusterLighting() : new NQForwardLighting();
 
 /* Textured street props. Keep registration separate from collision and navigation.
    The city builder uses its original visuals when an optional file is missing. */
@@ -35563,7 +35628,7 @@ const hemi = new THREE.HemisphereLight(0xffffff, 0x000000, Math.PI); hemi.layers
 const sun = new THREE.DirectionalLight(0xffffff, Math.PI); sun.layers.enableAll(); scene.add(sun); scene.add(sun.target);
 sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -52, right: 52, top: 52, bottom: -52, near: 1, far: 260 }); sun.shadow.bias = -.00024; sun.shadow.normalBias = .032; sun.shadow.radius = 2.35;
 const PL = [];
-for (let i = 0; i < MAX_PL; i++) { const l = new THREE.PointLight(0xffffff, 0, 10, 1); l.layers.enableAll(); scene.add(l); PL.push(l); }
+for (let i = 0; i < MAX_PL; i++) { const l = new THREE.PointLight(0xffffff, 0, 10, 1); l.userData.nqPool=true; l.layers.enableAll(); scene.add(l); PL.push(l); }
 const SPOTS = [];      // pool of spot lights parked on the nearest street lamps / floodlights
 const N_SPOTS = 6, N_SHADOW_SPOTS = 4;
 const SHADOW_CACHE = { sunX: Infinity, sunZ: Infinity, frame: -1, high: false };

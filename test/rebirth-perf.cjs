@@ -46,7 +46,7 @@ module.exports=async(p,save)=>{
      // this first-view delay separately from the 120 warmed frame intervals.
      await frame();await frame();await frame();
      const prepareMs=performance.now()-prep;
-     const cpu=[],raf=[],step=[],draw=[],triangles=[];
+     const cpu=[],raf=[],step=[],draw=[],submissions=[],triangles=[];
      N.GPU_PROF.acc={};let prev=await frame();
      for(let i=0;i<120;i++){
        const start=performance.now();
@@ -59,8 +59,10 @@ module.exports=async(p,save)=>{
        if(name==='transition')N.pose({x:point[0]+i*.165,z:1,yaw:point[2]});
        else N.pose({yaw:point[2]+.118*Math.sin(i/39)});
        N.step(dt);step.push(performance.now()-start);
-       const a=R.info.render.calls,b=R.info.render.triangles;
-       N.renderOnce();draw.push(R.info.render.calls-a);triangles.push(R.info.render.triangles-b);
+       // r186 increments calls once per render pass, and drawCalls on
+       // geometry submission. The profiler disables per-pass resets.
+       const a=R.info.render.calls,b=R.info.render.triangles,c=R.info.render.drawCalls;
+       N.renderOnce();draw.push(R.info.render.calls-a);submissions.push(R.info.render.drawCalls-c);triangles.push(R.info.render.triangles-b);
        cpu.push(performance.now()-start);
        const now=await frame();raf.push(now-prev);prev=now;
      }
@@ -68,7 +70,7 @@ module.exports=async(p,save)=>{
      const stats=a=>{const v=a.slice().sort((x,y)=>x-y);return {mean:v.reduce((s,n)=>s+n,0)/v.length,p50:v[59],p95:v[113],p99:v[118],max:v[119]}};
      const gpu=Object.fromEntries(Object.entries(N.GPU_PROF.acc).map(([k,v])=>[k,v.s/v.n]));
      return {prepareMs,weather:fixed,quality:N.SETTINGS.quality,resolution:N.SETTINGS.res,
-       camera:N.SETTINGS.camera,renderSize:[N.R3.W,N.R3.H],fps:1000/stats(raf).mean,raf:stats(raf),cpu:stats(cpu),step:stats(step),draw:stats(draw).mean,
+       camera:N.SETTINGS.camera,renderSize:[N.R3.W,N.R3.H],fps:1000/stats(raf).mean,raf:stats(raf),cpu:stats(cpu),step:stats(step),draw:stats(draw).mean,drawCalls:stats(submissions).mean,
        tris:stats(triangles).mean,gpu,heap:performance.memory?.usedJSHeapSize,
        geo:R.info.memory.geometries,textures:R.info.memory.textures,actors:N.ZOMBIES.length};
    },{name,point:points[name] || [0,30,0],weather});

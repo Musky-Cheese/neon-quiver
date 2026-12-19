@@ -43,6 +43,7 @@ The title and pause screens both open the illustrated Field Guide. Use the arrow
 - Falls follow the last stride and the direction of impact. Boots, palms and elbows catch the pavement. Nearby landings make one weighted sound. Standard headshots leave the shaft in place, while a high-power Piercer or Blast can break pieces away. On dry pavement a resting skeleton stays put. After 14 seconds it releases recoverable arrows and can retire behind the player. The 24-second lifetime and 26-body limit still apply.
 - Early reflections and filtering follow obstruction, including a pane broken while a sound is already playing. Nearby voices reuse room sends. Outdoor flames, loose papers, snow and runoff use the same weather state as the first-person kit.
 - Six street charts, four height layers, 34 shop interiors and 240 local reflection views per Look cover the static city. Real-time lighting, the street mirror, shadows and weather respond to movement. The probes are finite samples. Small reflections can differ from the actual scene.
+- The renderer samples the city's packed maps at fixed texture coordinates. Those maps can still stream and change with the preset. Render targets keep the camera-specific orientation they need. WebGL2 evaluates the 16 local point lights in a shared loop, while spotlights and their shadows stay separate. Exposure shaders are prepared behind the loading screen and the first gameplay sample starts at neutral gain.
 - The game packs texture layers on a worker while the renderer prepares the scene. Browsers without an available worker run the same packer in short steps on the page. Sound buffers are prepared without playing audio. The game also paints the HUD behind the loading art before the first click.
 - The renderer releases redundant CPU copies after upload, specializes material programs, reuses texture allocations across preset switches and skips exterior work for views contained inside shops. See the [rendering guide](camera-and-lighting.md) for limits on resolution, antialiasing and the Ultra preset.
 
@@ -74,6 +75,9 @@ foreach ($api in 'webgpu','webgl') {
   node test/rebirth.cjs "../qa/$api-particles" $api test test/particle-screen.cjs
 }
 $env:LOOK = 'noir'
+foreach ($api in 'webgpu','webgl') {
+  node test/rebirth.cjs "../qa/$api-exposure" $api test test/pass-contract.cjs
+}
 node test/rebirth.cjs ../qa/grid webgpu test test/cluster-coverage.cjs
 node test/rebirth.cjs ../qa/siren webgpu test test/last-call.cjs
 node test/rebirth.cjs ../qa/landing webgpu test test/landing.cjs

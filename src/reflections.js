@@ -16,7 +16,7 @@ function reflectionTile(i){
 const REFLECT={
   centres:uniformArray(REF_CENTRES.map((v,i)=>new THREE.Vector4(...v,reflectionTile(i)[0])),'vec4').setGroup(renderGroup),
   boxes:uniformArray(REF_BOXES.map((v,i)=>new THREE.Vector4(...v,reflectionTile(i)[1])),'vec4').setGroup(renderGroup),
-  tex:texture(filteredPlaceholder(GPU_BLACK.clone())),gain:uniform(0),layer:uniform(0),
+  tex:cityMap(filteredPlaceholder(GPU_BLACK.clone())),gain:uniform(0),layer:uniform(0),
   key:'',ready:false,cache:new Map(),sources:new Map(),serial:0,fade:0,field:false,
   mirror:uniform(new THREE.Matrix4(),'mat4').setGroup(renderGroup)
 };

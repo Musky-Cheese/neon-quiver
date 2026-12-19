@@ -190,6 +190,57 @@ class NQClusterNode extends THREE.LightsNode {
 class NQClusterLighting extends THREE.Lighting {
   createNode(lights = []) { return new NQClusterNode().setLights(lights); }
 }
-// WebGPU only: the WebGL2 backend has no storage buffers in fragment shaders, so it keeps three's forward lights
+
+// The WebGL2 path has a fixed pool of sixteen point lights shared
+// with the air pass. Use the existing arrays so the compiler emits one
+// physical lobe per material. This pool has finite ranges,
+// unit decay and the same layer mask across all cameras.
+// Spotlights and shadow casters stay on their ordinary Three.js path.
+class NQForwardNode extends THREE.LightsNode {
+  static get type(){return 'NQForwardNode'}
+  constructor(){
+    super();this.fixed=[];this.pooled=false;
+  }
+  setLights(list){
+    const fixed=this.fixed;
+    let j=0;
+    this.pooled=false;
+    for(const l of list){
+      if(l.isPointLight&&l.userData.nqPool===true&&!l.castShadow)this.pooled=true;
+      else fixed[j++]=l;
+    }
+    fixed.length=j;
+    return super.setLights(list);
+  }
+  getBuiltinLights(){return this.fixed}
+  setupLights(builder, nodes){
+    if(!this.pooled)return super.setupLights(builder,nodes);
+    const T=THREE.TSL,{Fn,Loop,dot,If}=T;
+    const lm=builder.context.reflectedLight;
+    lm.directDiffuse.toStack();lm.directSpecular.toStack();
+    const pbr=!!builder.material?.isMeshStandardMaterial;
+    super.setupLights(builder,nodes);
+    Fn(()=>{
+      Loop(AIR.count,({i})=>{
+        // Use this pass's camera for the bow, street, mirror and cube faces.
+        const a=AIR.posN.element(i).toVar();
+        const lv=T.cameraViewMatrix.mul(T.vec4(a.xyz,1)).xyz.sub(T.positionView).toVar();
+        const d2=dot(lv,lv).toVar(), radius2=a.w.mul(a.w);
+        const inside=d2.lessThan(radius2);
+        If(pbr?inside.and(dot(T.normalView,lv).greaterThan(0)):inside,()=>{
+          // Unit decay with the engine's smooth fourth-power cutoff.
+          const w=d2.div(radius2),fade=w.mul(w).oneMinus().clamp().pow2();
+          const gain=T.inverseSqrt(d2.max(.0001)).mul(fade);
+          builder.lightsNode.setupDirectLight(builder,this,{
+            lightDirection:lv.normalize(),lightColor:AIR.colN.element(i).rgb.mul(gain)
+          });
+        });
+      });
+    },'void')();
+  }
+}
+class NQForwardLighting extends THREE.Lighting {
+  createNode(lights=[]){return new NQForwardNode().setLights(lights)}
+}
 const CLUSTERED = NQ_BACKEND === 'webgpu';
-if (CLUSTERED) renderer.lighting = new NQClusterLighting();
+renderer.lighting = CLUSTERED ? new NQClusterLighting() : new NQForwardLighting();
