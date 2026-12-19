@@ -388,7 +388,7 @@ const SURFACE_IDS={
   park:[0,4,8,11,12,13,14,15,16,17,19,20,28,30],
   stalls:[0,4,8,10,11,13,15,30,35,43,46,47,48,49,50,51],
   city:[0,1,2,3,4,8,9,10,11,12,13,15,16,17,19,20,21,22,23,24,28,29,30,35,36,37,38,39,41,42,43,44,45,49,52,54],
-  inst:[0,4,6,7,47,48,49,57],
+  inst:[0,4,6,7,47,48,49,57,58,59],
   vm:[0,4,7,40,41,42,43,44,45,46,50,51,53,54,55,56]
 };
 function surfaceIDs(material,object){
@@ -1429,19 +1429,42 @@ function nqSurface(material, builder) {
     }
   }
   if(kind==='inst')If(mat.greaterThan(56.5),()=>{
-    // Resin and vascular film. The mask is carried in local space by
-    // both halves of the shell, including the cold exposed membranes.
-    const p=attribute('position','vec3');
-    const uv=vec2(p.x.add(p.z.mul(.454)),p.y.add(p.z.mul(.78)));
-    const fibre=vn(uv.mul(vec2(62,23))).toVar();
-    const mist=vn(uv.mul(179)).toVar();
-    const detail=smoothstep(.002,.014,max(fwidth(uv).x,fwidth(uv).y)).oneMinus();
-    const damage=fibre.mul(.81).add(mist.mul(.39)).sub(.59).mul(detail);
-    base.mulAssign(damage.mul(.93).add(1));
-    rough.assign(damage.mul(.33).add(.304));
-    metal.assign(.008);rimK.assign(.28);
-    bumpH.assign(damage.mul(.00275));
-    emis.assign(iemit.mul(clampT(mx,0,1)).mul(dynK.add(.09)).mul(damage.mul(.66).add(1)));
+    // A dry keratin rind wraps the elastic inner sacs. Keep every
+    // texture in mesh coordinates so it follows the flexing shutters.
+    const p=attribute('position','vec3'),shell=mat.greaterThan(57.5).and(mat.lessThan(58.5));
+    const uv=vec2(p.x.add(p.z.mul(.451)),p.y.add(p.z.mul(.789))).toVar();
+    const width=max(fwidth(uv).x,fwidth(uv).y).toVar();
+    const broad=vn(uv.mul(vec2(13,7))).toVar();
+    const f=uv.add(vec2(broad,vn(uv.mul(24))).sub(.5).mul(vec2(.048,.017))).toVar();
+    const fibre=vn(f.mul(vec2(79,28))).toVar();
+    const mist=vn(uv.mul(219)).toVar();
+    const detail=smoothstep(.002,.012,width).oneMinus();
+    const crack=abs(fibre.sub(.5));
+    const line=smoothstep(.013,.084,crack).oneMinus().mul(detail).toVar();
+    const grain=mist.sub(.5).mul(smoothstep(.001,.006,width).oneMinus());
+    const damage=fibre.sub(.5).mul(detail).add(grain.mul(.53)).toVar();
+    const lap=abs(sin(p.y.mul(141).add(p.x.mul(41)).add(broad.mul(8)).add(fibre.mul(2.3))));
+    const strata=smoothstep(.062,.473,lap).oneMinus().mul(detail);
+    const flakes=smoothstep(.53,.88,fibre.add(grain.mul(.31))).mul(detail);
+    const local=select(shell,strata.mul(.36),line.mul(.44));
+    base.mulAssign(clampT(damage.mul(.98).add(broad.mul(.548)).add(.77).sub(local),.24,1.53));
+    const salt=vec3(.18,.094,.055).mul(flakes).mul(strata.add(.046));
+    base.addAssign(select(shell,salt,vec3(.028,.005,.003).mul(line)));
+    rough.assign(clampT(mix(select(shell,.429,.23),.211,broad.mul(.84)).add(damage.mul(.296)).add(local.mul(.41)),.12,.614));
+    metal.assign(.012);rimK.assign(select(shell,.175,.326));
+    bumpH.assign(damage.mul(.00253).sub(local.mul(.00311)).add(grain.mul(.00137)));
+    // Unlit plates occlude the internal glow. Only the vascular
+    // membrane and veins have positive transmission weights.
+    const through=clampT(mx,0,1).mul(dynK.add(.117)).mul(damage.mul(.66).add(.98)).mul(line.mul(-.56).add(1));
+    emis.assign(iemit.mul(through).mul(mix(vec3(1),vec3(1.04,.78,.51),broad)));
+    If(mat.greaterThan(58.5),()=>{
+      const core=smoothstep(.057,.159,p.z);
+      const curl=vn(f.mul(21.4).add(broad.mul(2.42))).toVar();
+      const tissue=clampT(curl.mul(.78).add(damage.mul(.55)).add(.58),.19,1.61);
+      base.mulAssign(mix(vec3(.22,.076,.057),vec3(.91,.711,.55),core).mul(tissue));
+      emis.mulAssign(tissue.mul(.64).add(.48).mul(core.mul(1.74).add(1.09)));
+      rough.assign(clampT(curl.mul(.21).add(.114),.14,.289));
+    });
   }).ElseIf(mat.greaterThan(46.5),()=>{
     // Archer's fatigues. A small local fabric weave is filtered out before
     // it can alias. Moisture collects first on the toe and shin hardware.

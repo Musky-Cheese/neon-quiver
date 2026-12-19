@@ -10,7 +10,7 @@ function buildHive(){
   const save=name=>{
     const v=g.v;
     for(let i=0;i<v.length;i+=11){
-      if(v[i+10]!==57)continue;
+      if(v[i+10]<57)continue;
       const x=v[i],y=v[i+1],z=v[i+2];
       const lobes=.5+.5*Math.sin(41*x+Math.sin(y*18)+z*29)*Math.sin(32*y+21*z);
       const m=clamp(.48+z*3.32,.04,1);
@@ -20,8 +20,13 @@ function buildHive(){
       }else if(name==='broodSac'){
         v[i+9]=v[i+9]>0?m*(.18+.54*lobes):0;
       }
-      const depth=name==='broodRoot'?clamp((Math.hypot(x,z)-.54)*1.86,.34,1):m*.59+.4;
-      for(let k=6;k<=8;k++)v[i+k]*=(.71+lobes*.39)*depth;
+      const root=name==='broodRoot';
+      const depth=root?clamp((Math.hypot(x,z)-.54)*1.86,.34,1):m*.59+.4;
+      const stain=root?clamp(.54+y*.99,.46,1):1;
+      const ridge=clamp((v[i+4]+.58)*.78,0,1);
+      const rough=v[i+10]===58;
+      const relief=(.71+lobes*.39)*depth*stain*(rough?.66+ridge*.59:1);
+      for(let k=6;k<=8;k++)v[i+k]*=relief;
     }
     MESH[name]=g.build();g=new Geo();
   };
@@ -29,7 +34,7 @@ function buildHive(){
   const pitch=[.041,.016,.024],skin=[.223,.042,.064],scar=[.268,.101,.084],
     ivory=[.55,.341,.211],marrow=[.247,.084,.07],lip=[.41,.023,.104],
     rind=[.058,.024,.036],iron=[.068,.085,.088],rust=[.234,.101,.048],
-    wet=57,shell=47,steel=49;
+    wet=57,shell=58,steel=49;
   const arc=(a,r,y,t=0)=>[Math.sin(a)*r+Math.cos(a)*t,y,Math.cos(a)*r-Math.sin(a)*t];
   // Cast iron seating, split flange and torn warning paint. Spurs of
   // mycelium thread through the fastener holes and follow the kerb.
@@ -55,7 +60,22 @@ function buildHive(){
       const branch=pts.slice(1,4).concat([arc(a+.19,reach-.31,.028,tip),arc(a+.27,reach-.21,.012,tip)]);
       g.tube(branch,[.061,.046,.032,.021,.002],i%5?scar:lip,i%5?0:3,wet);
     }
-    g.blob(form(...arc(a,1.031,.229),0,a,-.08),.203,.107+R()*.193,.374,.218,i,pitch,0,shell,8,6);
+    // Ragged mantle, with loose scales embedded in the same broken
+    // utility cover. Interrupt its outline at the exposed steel ribs.
+    const height=.122+R()*.189,broken=i%9===4||i%7===2;
+    const at=broken?.898:.988+.075*Math.sin(5*a+1.1);
+    g.blob(form(...arc(a,at,.192),-.37,a,.278*Math.sin(3.42*i)),
+      .21,height,broken?.255:.413,.216,i,i%4?pitch:rind,0,shell,13,9);
+    if(broken)continue;
+    for(let k=0;k<3;k++){
+      const q=a+.061*(k-1),r=at+.213+.053*Math.cos(2.39*i+k);
+      const x=arc(q-.055,at+.051,.264+height*.89);
+      const y=arc(q,r,.214+height*.36);
+      const z=arc(q+.044,r+.145,.083);
+      g.tube([arc(q-.06,at-.065,.357),x,y,z,arc(q+.077,r+.254,.025)],
+        [.006,.024,.036,.016,.002],k===1?marrow:rind,0,shell,6,true,
+        [rind,scar,k===1?marrow:pitch,rind,iron]);
+    }
   }
   // The sac is mottled in the vertex colours, with a denser specular
   // web on the raised seams. Lobe valleys frame the five active ports.
@@ -144,10 +164,16 @@ function buildHive(){
   }
   save('broodLeaf');
 
-  g.blob(form(0,0,0),.234,.261,.165,.068,17,[.72,.263,.061],.23,wet,22,16);
+  g.blob(form(0,0,0),.234,.261,.165,.068,17,[.72,.263,.061],.23,59,32,22);
   for(let i=0;i<14;i++){
     const a=i*2.4,r=.041+.147*R();
     g.blob(form(r*Math.sin(a),r*Math.cos(a),.162-.238*r),.04,.056,.044,.07,i,[.482,.059,.034],.55,wet,8,6);
+  }
+  // A thin amber rim follows the surface round to the hinge line.
+  for(let j=0;j<19;j++){
+    const a=TAU*j/19,r=.19+.017*Math.sin(5.4*j);
+    g.blob(form(Math.sin(a)*r,Math.cos(a)*r*1.07,.081,0,0,-a),.023,.041,.042,.24,j+59,
+      j%3?marrow:scar,.175,wet,7,5);
   }
   // Shallow vessels branch across the luminous surface. Keep the
   // centre mostly uncovered, including when the target is oblique.
@@ -158,7 +184,16 @@ function buildHive(){
       const t=a+Math.sin(i+2*j)*.099+bend*j;
       return [Math.sin(t)*w,1.064*Math.cos(t)*w,.013+.168*Math.sqrt(Math.max(0,1-w*w/.056))];
     });
-    g.tube(q,[.013,.01,.008,.005,.003,.0016],i%3?marrow:rind,0,wet,5);
+    g.tube(q,[.012,.008,.006,.004,.002,.0012],i%3?marrow:rind,0,wet,6);
+    if(i%4){
+      const pts=[q[2]];
+      for(let j=1;j<=5;j++){
+        const x=q[2][0]+(q[3][0]-q[2][0])*j*.42+.017*j*Math.cos(a);
+        const y=q[2][1]+(q[3][1]-q[2][1])*j*.42-.016*j*Math.sin(a);
+        pts.push([x,y,.009+.166*Math.sqrt(Math.max(0,1-x*x/.0548-y*y/.068))]);
+      }
+      g.tube(pts,[.005,.004,.0037,.003,.002,.001],marrow,0,wet,5);
+    }
   }
   save('broodPort');
 }
@@ -172,7 +207,7 @@ function drawHive(o){
   const fl=Math.max(0,(o.flash||0)/.12);
   const tone=glass?[.47,.84,1.24]:[1,1,1];
   drawItem(MESH.broodRoot,M4.trs(poolM(),o.x,base,o.z,0,0,0,1,1,1),
-    tone,glass?[.014,.141,.226]:[.115,.002,.032],fl*.146);
+    tone,glass?[.014,.141,.226]:[.119,.004,.026],fl*.146);
   for(let i=0;i<BROOD_PORTS.length;i++){
     const {s,c,y,yaw}=BROOD_PORTS[i],at=(r,h,rx,roll,w,d,l)=>
       M4.trs(poolM(),o.x+s*r,base+h,o.z+c*r,rx,yaw,roll,w,d,l);
@@ -187,7 +222,7 @@ function drawHive(o){
     const lit=open?1.11+.24*beat:.03;
     drawItem(MESH.broodPort,at(BROOD_RADIUS,y,0,i*.64,k,k,pulse),
       open?[1,.98,.87]:[.34,.11,.17],
-      glass?[.41,1.53,2.79]:[lit*2.28,lit*.72,lit*.079],fl*.176);
+      glass?[.41,1.53,2.79]:[lit*2.42,lit*1.044,lit*.102],fl*.176);
     for(const side of [-1,1]){
       const h=y+.336*side;
       drawItem(MESH.broodLeaf,at(1.048,h,side*(-.008-1.12*rise-.028*beat*rise),
