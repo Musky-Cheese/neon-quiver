@@ -3,12 +3,19 @@
 // A world-space lookup field keeps the chosen pair stable as the eye moves.
 const REF_CENTRES=REF_SITES.map(site=>site.slice(1,4));
 const REF_BOXES=REF_SITES.map(site=>site.slice(4,7));
-const REF_W=1536,REF_H=3840;
+const REF_W=1536,REF_H=3456;
+// A 64px PMREM only uses the lower LEFT of its tile for the three
+// rougher mip levels. The empty 96x128 rectangle beside them holds a
+// complete 32px capture. The last 48 captures use three short rows.
+// Bake and runtime both read these offsets, relative to the 64px band.
+function reflectionTile(i){
+  if(i<96)return [i%8*192,Math.floor(i/8)*256];
+  if(i<192)return [i%8*192+96,Math.floor((i-96)/8)*256];
+  return [(i-192)%16*96,2944+Math.floor((i-192)/16)*128];
+}
 const REFLECT={
-  centres:uniformArray(REF_CENTRES.map((v,i)=>new THREE.Vector4(...v,
-    i<96?i%8*192:(i-96)%16*96)),'vec4').setGroup(renderGroup),
-  boxes:uniformArray(REF_BOXES.map((v,i)=>new THREE.Vector4(...v,
-    i<96?Math.floor(i/8)*256:2944+Math.floor((i-96)/16)*128)),'vec4').setGroup(renderGroup),
+  centres:uniformArray(REF_CENTRES.map((v,i)=>new THREE.Vector4(...v,reflectionTile(i)[0])),'vec4').setGroup(renderGroup),
+  boxes:uniformArray(REF_BOXES.map((v,i)=>new THREE.Vector4(...v,reflectionTile(i)[1])),'vec4').setGroup(renderGroup),
   tex:texture(filteredPlaceholder(GPU_BLACK.clone())),gain:uniform(0),layer:uniform(0),
   key:'',ready:false,cache:new Map(),sources:new Map(),serial:0,fade:0,field:false,
   mirror:uniform(new THREE.Matrix4(),'mat4').setGroup(renderGroup)

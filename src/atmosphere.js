@@ -74,14 +74,16 @@ function updateEye(T) {
     inside=Math.max(inside,t*t*(3-2*t));
   }
   ADAPT.inside=inside;
-  const goal=lerp(1,T.interior*(T.pr?1:.94),inside);
+  const shade=ADAPT.shade=skyShelter(p[12],p[13],p[14]);
+  const gain=1+shade*(T.pr?.387:.155);
+  const goal=lerp(gain,T.interior*(T.pr?1:.94),inside);
   const tau=goal>ADAPT.scale?.62:.244;
   ADAPT.scale=fixed?goal:lerp(ADAPT.scale,goal,1-Math.exp(-dt/tau));
   SHAFT.inverse.value.copy(camera.projectionMatrixInverse);
   SHAFT.pose.value.copy(camera.matrixWorld);
   SHAFT.direction.value.set(...T.sunDir).normalize();
   SHAFT.colour.value.set(...T.shaft).multiplyScalar(1+WX.precip*.26);
-  SHAFT.mist.value.set(T.mist,1-.89*inside,T.horizon);
+  SHAFT.mist.value.set(T.mist,(1-.89*inside)*(1-.44*shade),T.horizon);
   return ADAPT.scale;
 }
 // Interleaved gradient jitter stays put when the camera stops. Integrate only

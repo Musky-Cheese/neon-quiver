@@ -123,7 +123,7 @@ const nqTri = (L, W, N, sc) => {
    Values the surface code works out and the later stages need (bump height, emission, rim, wet mirror, sky
    visibility...) travel as shader-wide properties. */
 const NQP = {
-  nap: property('float', 'nqNap'),
+  nap: property('float', 'nqNap'),skyGain:property('float','nqSkyGain'),
   base: property('vec3', 'nqBase'), emis: property('vec3', 'nqEmis'), rough: property('float', 'nqRough'), metal: property('float', 'nqMetal'),
   rimK: property('float', 'nqRimK'), envK: property('float', 'nqEnvK'), bump: property('float', 'nqBump'), wetRefl: property('float', 'nqWetRefl'),
   occ: property('float', 'nqOcc'), gi: property('vec3', 'nqGI'), texN: property('vec3', 'nqTexN'), texK: property('float', 'nqTexK'), flash: property('float', 'nqFlash'), N0: property('vec3', 'nqN0'),
@@ -186,7 +186,7 @@ class NQLighting extends THREE.PhysicalLightingModel {
     }).Else(()=>{
       c.iblIrradiance.mulAssign(NQP.envK.mul(.25).mul(NQP.occ));
       c.radiance.mulAssign(NQP.envK.mul(mix(1,NQP.occ,.6)));
-      c.irradiance.mulAssign(NQP.occ);
+      c.irradiance.mulAssign(NQP.occ.mul(NQP.skyGain));
     });
     super.indirect(builder);
     if(mat.nqKind==='turf'||mat.defines.NQ_CARDS||(!mat.map&&mat.nqKind==='static')){
@@ -324,7 +324,12 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
         const near=smoothstep(1.9,7,zd).oneMinus();
         const fill=ndv.mul(.56).add(.44).mul(NQP.occ).mul(smoothstep(8,38,zd).oneMinus());
         const direction=dot(N,vec3(-.414,.697,.586)).mul(.48).add(.53);
-        tot.addAssign(NQP.base.mul(NQN.uZFill).mul(fill).mul(direction.mul(1.75).add(.91)));
+        // Soft bounce on the cheek and temple. Anchor the reflected lobe
+        // to the sky opening behind the actor as well as the observer.
+        const skin=zp&&this.defines.NQ_ZTEX?clampT(attribute('color','vec4').w,0,1):float(0);
+        const wrap=mix(1,NQP.skyGain,.49).mul(skin.mul(.57).add(1));
+        const fillTone=mix(vec3(1),vec3(1.1,.978,.906),skin);
+        tot.addAssign(NQP.base.mul(NQN.uZFill).mul(fillTone).mul(fill).mul(wrap).mul(direction.mul(1.974).add(.88)));
         // Continuous reflected colour follows the silhouette. At arm's length
         // favour real lights, preserving the long-range cue in darker Looks.
         const rz=pow(ndv.oneMinus(),3.4).mul(smoothstep(-.58,.26,N.y))
@@ -1760,6 +1765,9 @@ function nqSurface(material, builder) {
       emis.addAssign(vec3(.064,.136,.19).mul(coat));
     });
   }
+  NQP.skyGain.assign(1);
+  if(zp||vm||inst||D.NQ_STREET||D.NQ_CAR||(facadeOn&&!D.NQ_PARK&&!D.NQ_LM))
+    skyVolume(W,N0,roomUV,zp,vm);
   // alpha: the blossom cards cut their flowers out of the atlas (alpha test, or alpha-to-coverage under MSAA)
   let a = hasMap ? mapS.a : float(1);
   const at = material.nqAlphaTest || material.alphaTest;

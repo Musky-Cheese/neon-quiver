@@ -41,8 +41,8 @@ SITES=[
     ('Market lane', 58,2.19,0, 16,9,6),
     ('South lane', 0,2.08,55, 6,8,17),
     ('Central station', 0,2.45,-139.2, 25,9,14),
-    ('Central car', -.25,1.73,-148.79, 7,1.11,1.51),
-    ('Flooded car', -99.25,1.79,-105.37, 1.53,1.2,8),
+    ('Central car', -.25,1.73,-148.75, 7.51,1.11,1.51),
+    ('Flooded car', -99.25,1.79,-102.25, 1.53,1.2,7.51),
     ('Clinic', -116.66,1.91,126.43, 11,3.84,11),
     ('Triage', -104,2.39,85.5, 12,3.35,5.55),
     ('Quay', 211.6,2.22,-.33, 19,8,18),
@@ -83,6 +83,22 @@ SITES=[
     ('East upper', 104,22,1, 31,23,31)
 ]
 
+# Use six of the small cameras for the remaining rail cars. Looking
+# down an aisle through seats and partitions cannot be approximated by
+# an exterior capture. The last two cover the relocated cottage and the
+# underside of the viaduct. The atlas dimensions and slot count stay fixed.
+EXTRA_ROOMS=[
+    ('Central west car', -15.25,1.73,-148.75, 7.51,1.11,1.51),
+    ('Central east car', 14.75,1.73,-148.75, 7.51,1.11,1.51),
+    ('Evacuation west car', -15.25,1.73,-163.75, 7.51,1.11,1.51),
+    ('Evacuation east car', -.25,1.73,-163.75, 7.51,1.11,1.51),
+    ('Flooded north car', -99.25,1.79,-117.25, 1.53,1.2,7.51),
+    ('Flooded south car', -99.25,1.79,-87.25, 1.53,1.2,7.51),
+    ('East cottage', 28.464,1.76,133.89, 4.06,1.61,4.05),
+]
+EXTRA_STREETS=[('Viaduct', -.23,2.27,77.18, 7.32,4.16,7.2)]
+
+
 def unit_vectors(count):
     n=np.arange(count)
     y=(n+.5)*2/count-1
@@ -102,6 +118,7 @@ def survey(layout,folder):
         l=d if abs(dz)>.5 else r['w']
         h=r['h']
         captures.append((r['type']+' '+str(i),x,min(2.09,h*.5),z,w*.5,h*.5,l*.5))
+    captures.extend(EXTRA_ROOMS + EXTRA_STREETS)
     # Look for a free camera inside each volume. The preferred location is
     # the floor-plan centre, unless obstructed by kiosks, seats or railings.
     scene=rtcore_scene.EmbreeScene()
@@ -213,11 +230,11 @@ def field(layout,captures,points):
     top=np.zeros((3,height,width),dtype='f')
     ix=np.rint((points[0]-X[0])*2).astype(int)
     iz=np.rint((points[1]-Z[0])*2).astype(int)
-    for i in range(192):
-        if i>=96:captures.append(fill_gaps(top,points,ix,iz,gates,captures))
+    for i in range(240):
+        if i==len(captures):captures.append(fill_gaps(top,points,ix,iz,gates,captures))
         if 58<=i<62:continue
         name,x,y,z,w,h,d=captures[i]
-        interior=i in (0,1,2,22,23,34) or 62<=i<96
+        interior=i in (0,1,2,22,23,34) or 62<=i<96+len(EXTRA_ROOMS)
         rx,rz=(w+.67,d+.67) if interior else (w*1.88,d*1.88)
         a,b=np.searchsorted(X,[x-rx,x+rx])
         c,e=np.searchsorted(Z,[z-rz,z+rz])
@@ -232,7 +249,13 @@ def field(layout,captures,points):
             extent=np.maximum(abs(dx),abs(dz))
             strength=ease(1.83,.98,extent)
             score=strength/(1+.873*(dx*dx+dz*dz))
-            if i>=96:score*=.854
+            if i>=96:
+                # Parallax bounds can span a whole street. Restrict the
+                # influence of a small camera to its own surroundings so
+                # tightly clustered cameras cannot all tie for third place.
+                radius=64 if i<184 else 10 if i<192 else 6.5
+                span=((xx-x)**2+(zz-z)**2)/(radius*radius)
+                score*=(.854 if i<184 else .91)/(1+span)
             # A room on the other side of masonry must not inherit the
             # street. Walk the footprint field along each centre line.
             visible=np.ones_like(xx,dtype=bool)

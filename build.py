@@ -49,7 +49,7 @@ ref_dir = os.path.join(root, 'baked', 'reflections')
 ref_id = hashlib.sha1(b''.join(open(os.path.join(ref_dir, f), 'rb').read() for f in sorted(os.listdir(ref_dir)) if f.endswith('.webp'))).hexdigest()[:10] if os.path.isdir(ref_dir) else '0'
 with open(os.path.join(ref_dir, 'sites.json'), encoding='utf8') as f:
     ref_sites = json.load(f)
-assert len(ref_sites)==192
+assert len(ref_sites)==240
 CONSTS += 'const REF_SITES = %s;\n' % json.dumps(ref_sites, separators=(',', ':'))
 CONSTS += 'const REF_VER = "%s";\n' % ref_id
 with open(os.path.join(SND_DIR, 'infected.json'), encoding='utf8') as f:
