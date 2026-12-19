@@ -113,8 +113,7 @@ function drawGripHand(B,led,dE,settle){
   const thumb=[[6,-47,57],[23,-21,44],[29,-3,24],[27+snap*3,2-2*pressure,5]];
   gloveDigit(pose,thumb,12.41,-1,.67);
   const wrist=[-.011,-.084,.079],elbow=[-.16,-.34,.5];
-  wristFold(wrist,elbow,pressure*.71+snap*.22);
-  drawSleeve(wrist,elbow,.086,.08,led,-1);
+  drawSleeve(wrist,elbow,.086,.08,led,-1,pressure*.71+snap*.22);
 }
 function drawHand(pos,carrying,led,tips,nock,dir) {
   const B=BOW,g=drawGrip(B);
@@ -141,6 +140,5 @@ function drawHand(pos,carrying,led,tips,nock,dir) {
   gloveDigit(pose,thumb,12.15,1,pinch*.9);
   const wrist=M4.pt(palm,.049,-.026,.092,[]);
   const elbow=[pos[0]+.24,pos[1]-.22,pos[2]+.50];
-  wristFold(wrist,elbow,.29+.61*g.press+.47*pinch);
-  drawSleeve(wrist,elbow,.084,.078,led,1);
+  drawSleeve(wrist,elbow,.084,.078,led,1,.29+.61*g.press+.47*pinch);
 }

@@ -26680,7 +26680,7 @@ function drawArrowModel(nock, dir, type, up, alpha = 1, emitBoost = 1) {
 // shell. A collection briefly sweeps its colour through the same strips.
 const KIT_PULSE = { t:-10, colour:KIT.foil };
 function gearReceipt(colour) { KIT_PULSE.t = BOW.swayT; KIT_PULSE.colour = colour; }
-function drawSleeve(a,b,w,h,led,side) {
+function drawSleeve(a,b,w,h,led,side,squeeze) {
   // The wrist follows the bow. As it turns, guide the elbow back towards
   // the shoulder in camera space so a sleeve never swings up past the lens.
   const end=M4.pt(_bc,...b,[]);
@@ -26692,7 +26692,14 @@ function drawSleeve(a,b,w,h,led,side) {
     end[2]=lerp(end[2],-.116,k);
     b=M4.pt(M4.invert(poolM(),_bc),...end,[]);
   }
+  wristFold(a,b,squeeze);
   const arm = M4.align(poolM(),...a,...b,w,h,0,0,1);
+  if(side>0){
+    const turn=.053*handLoad(BOW)+.11*squeeze+.036*BOW.kick;
+    const sleeve=M4.trs(poolM(),0,0,0,0,turn,0,1,1,1);
+    vm(MESH.nqSleeve,M4.mul(poolM(),arm,sleeve),UNPAINTED,null);
+    return;
+  }
   const frame = vm(MODEL.g_forearm,arm,GAUNT_PLATE,led,GAUNT_DARK);
   drawItem(MESH.nqCuff,frame,UNPAINTED,null,0,VM_ITEMS);
   const elapsed = BOW.swayT - KIT_PULSE.t;
@@ -26882,12 +26889,14 @@ function drawBowViewmodel(camM, time, player) {
   for(const tip of tips){
     const flutter=B.state==='release'?(B.recurve?.011:.009)*Math.sin(B.t*(B.recurve?148:168))*Math.exp(-B.t*24):0;
     const mid=[(sp[0]+tip[0])*.5+flutter,(sp[1]+tip[1])*.5,(sp[2]+tip[2])*.5];
-    const along=f=>sp.map((p,i)=>lerp(p,mid[i],f));
+    // Keep the serving and the nocking points fixed as the limbs bend.
+    const k=.088/Math.hypot(mid[0]-sp[0],mid[1]-sp[1],mid[2]-sp[2]);
+    const end=sp.map((p,i)=>lerp(p,mid[i],k));
     vmSeg(tip,mid,.00215,.00215,strCol,null,MESH.cyl);
-    vmSeg(mid,sp,.00215,.00215,strCol,null,MESH.cyl);
-    vmSeg(sp,along(.31),.00336,.00336,KIT.coal,null,MESH.cyl);
-    for(const f of [.034,.246,.298])vmSeg(along(f),along(f+.012),.004,.004,
-      f<.1?KIT.brass:KIT.ivory,f<.1?led:null,MESH.cyl);
+    vmSeg(mid,end,.00215,.00215,strCol,null,MESH.cyl);
+    const binding=M4.align(_lm,...sp,...end,1,1,1,0,0);
+    for(let j=4;j<7;j++)binding[j]/=.088;
+    vm(MESH.nqServing,binding,UNPAINTED,led);
   }
   if (arrowNock) {
     const tip = drawArrowModel(arrowNock, arrowDir, B.type, arrowUp, 1, carrying ? 0.7 : 1 + d);
@@ -26919,7 +26928,7 @@ function buildBowHardware(){
   const half=Math.PI/2,mat=(x,y,z,a=0,b=0,c=0,w=1,h=1,d=1)=>M4.trs(M4.create(),x,y,z,a,b,c,w,h,d);
   let g=new Geo();
   function finish(name,x=1000,y=x,z=x) {
-    if(name==='nqCuff')for(let i=10;i<g.v.length;i+=11)g.v[i]+=10;
+    if(name==='nqCuff'||name==='nqSleeve')for(let i=10;i<g.v.length;i+=11)g.v[i]+=10;
     const geo=g.build();
     geo.scale(1/x,1/y,1/z);
     MESH[name]=geo;
@@ -27210,6 +27219,12 @@ function buildBowHardware(){
   for(let j=0;j<5;j++)band(-247+4.4*j,41+1.1*Math.sin(2*j),3.7,j===2?oxide:black,rubber,1.2);
   box(-25,-215,33,18,39,4,1.3,cloth,webbing,.12,-.59,.18);
   box(-25,-216,35,13,30,3,.8,warm,webbing,.12,-.59,.18);
+  // Crossed lock stitches on the bracer pull tab follow its pitched face.
+  const pull=mat(-25,-216,35,.12,-.59,.18);
+  for(const s of [-1,1]){
+    const at=t=>M4.pt(pull,s*(t-.5)*9,(t-.5)*19,1.56,[]);
+    for(let i=0;i<5;i++)rod(at(i/5),at((i+.78)/5),.36,cloth,thread,4);
+  }
   // Recessed instrument, two rails, countersunk screws and a marked bezel.
   box(0,-157,44,41,103,7,3.2,oxide);
   box(0,-157,47,35,97,4,1.75,grey);
@@ -27233,6 +27248,94 @@ function buildBowHardware(){
     for(const u of [-1,1])box(u*29,y,r-8,12,67,5,1.3,black,rubber,0,u*.65);
   }
   finish('nqCuff',85,550,80);
+
+  // The string hand needs room to turn and fold back into the quiver.
+  // A light, gathered sleeve here leaves the rigid bracer on the bow arm.
+  // Local rings follow the ulna into the thicker muscle belly. Pinch
+  // the weave against the elastic wristband, not into a round pipe.
+  {
+    const inked=[.094,.128,.124],edge=[.108,.125,.11],twill=[.114,.124,.101];
+    const N=40,step=64;
+    const ease=x=>{const t=Math.max(0,Math.min(1,x));return t*t*(3-2*t)};
+    function clothPoint(y,a,bias=0){
+      const c=Math.cos(a),s=Math.sin(a),t=(y+275)/550;
+      const muscle=Math.sin(Math.min(1,t*.87)*Math.PI),expand=ease((y+197)/53);
+      const wide=34.7+9.1*muscle+3.1*t;
+      const f=y+29*c+13*Math.sin(2*a+.07*y);
+      const across=y*.102+1.52*s+.74*Math.cos(a*3-.035*y);
+      const small=Math.sin(.066*f+2*s),ripple=Math.cos(across);
+      const pinch=(1-Math.abs(Math.sin(.049*y+1.74*s+.42*Math.sin(a*4))))**4;
+      const pocket=(.57+.43*Math.sin(a*3+.045*y))*Math.cos(5*a+.043*y);
+      const fold=3.45*small+2.48*ripple-4.1*pinch+pocket*2.17;
+      const leather=34+2*ease((y+272)/15)+1.1*Math.sin(.25*y);
+      const tight=ease((y+238)/5)*(1-ease((y+181)/12));
+      const r=leather*(1-expand)+(wide+4.6+fold)*expand+bias;
+      const rad=r+(35-r)*tight;
+      const x=rad*s*(1+.046*expand)+muscle*expand*3.7;
+      const z=rad*c*(1-.034*expand)-2.5*muscle*expand;
+      const tone=(1-.27*tight)*(.88+.32*(fold/7)*expand+.077*Math.sin(a*4+.007*y));
+      return {p:[x,y,z],tone};
+    }
+    const delta=(a,b)=>a.p.map((v,k)=>v-b.p[k]);
+    for(let k=0;k<=step;k++)for(let j=0;j<N;j++){
+      const t=k/step,y=-275+550*t,a=TAU*j/N;
+      const {p,tone}=clothPoint(y,a);
+      const u=delta(clothPoint(y,a+.002),clothPoint(y,a-.002)),
+        v=delta(clothPoint(y+.32,a),clothPoint(y-.32,a));
+      const normal=[-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]];
+      const d=Math.hypot(...normal);
+      const seam=Math.sin(a+.86*t+.606);
+      const clothColour=y< -201?inked:seam>0?twill:edge;
+      const b=g._vert(null,...p,...normal.map(q=>q/d),clothColour.map(q=>q*tone),0,webbing);
+      if(k>0){
+        const d=j===N-1?b-j:b+1;
+        g.i.push(b-N,d-N,b,d-N,d,b);
+      }
+    }
+    // Long flat-felled seam. Follow the same creases on its return lip.
+    for(const da of [0,.073]){
+      const pts=[];
+      for(let k=11;k<=step;k++){
+        const t=k/step,y=-275+550*t;
+        pts.push(clothPoint(y,-.86*t-.606+da,da?.51:1.13).p);
+      }
+      g.tube(pts,pts.map(()=>da?.54:1.48),da?olive:oxide,0,thread,5);
+    }
+    // Rolled rib-knit edge, bound elastic and asymmetric ladder lock.
+    band(-257,38.4,22,black,rubber,2.5);
+    for(let i=0;i<4;i++)band(-264+i*4.5,38.6,2.95,i===1?olive:cloth,thread,.8);
+    band(-208,38.6,67,black,rubber,2.4);
+    band(-208,39.7,57,olive,webbing,1.5);
+    for(const y of [-231,-185]){
+      band(y,40,2.52,twill,thread,.71);
+      for(let i=-7;i<7;i++){
+        const at=a=>[40*Math.sin(a),y+Math.sign(-208-y)*2.6,40*Math.cos(a)];
+        rod(at(i*.175),at(i*.175+.11),.54,[.242,.223,.149],thread,4);
+      }
+    }
+    // Nylon closure and a sewn unit patch. Read 07 along the arm.
+    box(-7,-208,38.7,39,40,6,2.6,cloth,webbing,0,-.182,0);
+    const point=(u,v,w)=>M4.pt(tag,-v,u,w,[]);
+    const tag=mat(-7,-208,41.3,0,-.182,0);
+    box(-7,-208,41.3,32,33,2.1,1.02,black,rubber,0,-.182);
+    const stripe=(x,y,l,h,c,m=ink)=>box(...point(x,y,1.19),h,l,.51,0,c,m,0,-.182);
+    for(const v of [-1,1]){
+      stripe(0,v*13.6,28,1,olive,thread);
+      stripe(v*14,0,1,26,olive,thread);
+    }
+    stripe(0,-10,23,2.16,warm);
+    for(const [x,y,w,h] of [[-5.7,7.5,8,2.64],[-5.7,-5,8,2.64],[-9,1.25,2.6,13],[-2.5,1.25,2.6,13],[5.7,7.5,8.8,2.64]])
+      stripe(x,y,w,h,[.47,.451,.352]);
+    const seven=M4.mul(M4.create(),tag,mat(-1.06,6.32,1.19,0,0,-.34,14.8,2.73,.52));
+    g.box(seven,[.47,.451,.352],0,ink);
+    // Rubberized cord exit, folded grab tab and blackened D ring.
+    box(22,-214,31,15,44,5.8,2.14,oxide,rubber,0,.62);
+    const loop=[[18,-229,36],[26,-229,31],[31,-223,27],[32,-196,26],[28,-190,30],[18,-190,36]];
+    lead(loop,1.54,steel,alloy);
+    box(25,-210,31,13,25,3.5,1.43,ash,webbing,0,.671);
+    box(26,-210,32.3,10,16,1.68,.66,brass,webbing,0,.671);
+    finish('nqSleeve',85,550,80);
+  }
 
   // Glove sections are separate instanced pieces. Local Y follows the
   // bone, X is the back of the hand. The extended ends overlap inside the
@@ -27357,11 +27460,29 @@ function buildBowHardware(){
   }
   finish('nqFlex');
 
+  // Wound centre serving, 88 mm on each side of the nock. The nocking
+  // points have a hard shoulder and the fine turns catch the grazing light.
+  const wrap=[[1.56,-44],[1.56,-38.8],[1.91,-38.35,brass],[1.96,-37.8,brass],
+    [1.96,-35.8,ash,.31],[1.88,-35.1,brass],[1.58,-34.7]];
+  for(let j=0;j<36;j++){
+    const y=-34.56+j*2.05,edge=j===27||j===33;
+    wrap.push([1.514,y,edge?grey:black],[1.664,y+.56,edge?ivory:j%3?oxide:cloth],
+      [1.636,y+1.56,edge?ivory:oxide]);
+  }
+  wrap.push([1.53,39],[1.74,39.34,brass],[1.74,41.1,brass],[1.38,42.4],[.99,44]);
+  g.lathe(null,wrap,black,0,thread,14,false);
+  finish('nqServing');
+
   // Satin carbon, translucent polymer nock with a slot for the string,
   // feather-cut elastomer vanes and indexing stripes around the foot.
   g.lathe(null,[[3,-338],[4.8,-330],[4.8,300],[5.2,305],[5.2,338],[4.85,341]],carbon,0,fibre,18);
   g.lathe(null,[[5,-339],[6.75,-335],[6.75,-330],[5.3,-329],[5.3,-323],[6,-321],[6,-318],[4.9,-316]],brass,0,alloy,16);
-  for(const s of [-1,1])box(3.9*s,-339,0,4.7,16,10,1.9,ash,ink,0,0,0,.83);
+  for(const s of [-1,1]){
+    // A narrow light pipe inside each cheek keeps a clear central slot.
+    box(3.9*s,-339,0,4.7,16,10,1.9,grey,rubber);
+    box(3.9*s,-346.18,0,3.1,2.26,7.21,.94,ash,ink,0,0,0,.38);
+    for(const z of [-1,1])box(4.2*s,-339,4.87*z,1.8,10.54,.49,0,oxide,ink,0,0,0,.093);
+  }
   for(let i=0;i<3;i++){
     const vane=mat(0,-298,0,0,TAU*i/3-.47,0);
     const colour=i===0?warm:i===1?grey:oxide;
@@ -27508,8 +27629,7 @@ function drawGripHand(B,led,dE,settle){
   const thumb=[[6,-47,57],[23,-21,44],[29,-3,24],[27+snap*3,2-2*pressure,5]];
   gloveDigit(pose,thumb,12.41,-1,.67);
   const wrist=[-.011,-.084,.079],elbow=[-.16,-.34,.5];
-  wristFold(wrist,elbow,pressure*.71+snap*.22);
-  drawSleeve(wrist,elbow,.086,.08,led,-1);
+  drawSleeve(wrist,elbow,.086,.08,led,-1,pressure*.71+snap*.22);
 }
 function drawHand(pos,carrying,led,tips,nock,dir) {
   const B=BOW,g=drawGrip(B);
@@ -27536,8 +27656,7 @@ function drawHand(pos,carrying,led,tips,nock,dir) {
   gloveDigit(pose,thumb,12.15,1,pinch*.9);
   const wrist=M4.pt(palm,.049,-.026,.092,[]);
   const elbow=[pos[0]+.24,pos[1]-.22,pos[2]+.50];
-  wristFold(wrist,elbow,.29+.61*g.press+.47*pinch);
-  drawSleeve(wrist,elbow,.084,.078,led,1);
+  drawSleeve(wrist,elbow,.084,.078,led,1,.29+.61*g.press+.47*pinch);
 }
 
 // Retrieval and navigation for the actual shafts still in the world.
@@ -35941,7 +36060,7 @@ function warmShaders() {
   // during a fight. The bow's batches are built the same way by drawing it once now.
   // Reserve busy-wave capacity so a resize cannot invalidate the warmed passes.
   for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MESH.nqShaft, 128], [MESH.windForm, 32], [MESH.windLeaf, 80], [MESH.medPouch, 24], [MESH.quiverBag, 40], [MESH.chargeCage, 24], [MESH.broodRoot,1], [MESH.broodPort,5], [MESH.broodSac,10], [MESH.broodLeaf,10], [MESH.holoRing, 3], [MESH.holoCore,1], [MESH.holoFan,1], [MODEL.jaw, 16], [MODEL.brute_helmet, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
-  // Reserve for the most detailed special and both wrist panels before the first swap.
+  // Reserve for the most detailed special and the charge panel before the first swap.
   for (const [geo, cap] of [[MESH.box,96], [MESH.metal,80], [MESH.cyl,64], [MESH.cone,12], [MESH.ring,12], [MESH.sphere,8]]) growBatch(batchFor(geo, true), cap);
   growBatch(batchFor(MESH.nqFieldRiser,true),1);
   for(let i=0;i<REC_REST.length;i++)growBatch(batchFor(MESH['nqFieldLimb'+i],true),2);

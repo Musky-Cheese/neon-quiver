@@ -213,7 +213,7 @@ function drawArrowModel(nock, dir, type, up, alpha = 1, emitBoost = 1) {
 // shell. A collection briefly sweeps its colour through the same strips.
 const KIT_PULSE = { t:-10, colour:KIT.foil };
 function gearReceipt(colour) { KIT_PULSE.t = BOW.swayT; KIT_PULSE.colour = colour; }
-function drawSleeve(a,b,w,h,led,side) {
+function drawSleeve(a,b,w,h,led,side,squeeze) {
   // The wrist follows the bow. As it turns, guide the elbow back towards
   // the shoulder in camera space so a sleeve never swings up past the lens.
   const end=M4.pt(_bc,...b,[]);
@@ -225,7 +225,14 @@ function drawSleeve(a,b,w,h,led,side) {
     end[2]=lerp(end[2],-.116,k);
     b=M4.pt(M4.invert(poolM(),_bc),...end,[]);
   }
+  wristFold(a,b,squeeze);
   const arm = M4.align(poolM(),...a,...b,w,h,0,0,1);
+  if(side>0){
+    const turn=.053*handLoad(BOW)+.11*squeeze+.036*BOW.kick;
+    const sleeve=M4.trs(poolM(),0,0,0,0,turn,0,1,1,1);
+    vm(MESH.nqSleeve,M4.mul(poolM(),arm,sleeve),UNPAINTED,null);
+    return;
+  }
   const frame = vm(MODEL.g_forearm,arm,GAUNT_PLATE,led,GAUNT_DARK);
   drawItem(MESH.nqCuff,frame,UNPAINTED,null,0,VM_ITEMS);
   const elapsed = BOW.swayT - KIT_PULSE.t;
@@ -415,12 +422,14 @@ function drawBowViewmodel(camM, time, player) {
   for(const tip of tips){
     const flutter=B.state==='release'?(B.recurve?.011:.009)*Math.sin(B.t*(B.recurve?148:168))*Math.exp(-B.t*24):0;
     const mid=[(sp[0]+tip[0])*.5+flutter,(sp[1]+tip[1])*.5,(sp[2]+tip[2])*.5];
-    const along=f=>sp.map((p,i)=>lerp(p,mid[i],f));
+    // Keep the serving and the nocking points fixed as the limbs bend.
+    const k=.088/Math.hypot(mid[0]-sp[0],mid[1]-sp[1],mid[2]-sp[2]);
+    const end=sp.map((p,i)=>lerp(p,mid[i],k));
     vmSeg(tip,mid,.00215,.00215,strCol,null,MESH.cyl);
-    vmSeg(mid,sp,.00215,.00215,strCol,null,MESH.cyl);
-    vmSeg(sp,along(.31),.00336,.00336,KIT.coal,null,MESH.cyl);
-    for(const f of [.034,.246,.298])vmSeg(along(f),along(f+.012),.004,.004,
-      f<.1?KIT.brass:KIT.ivory,f<.1?led:null,MESH.cyl);
+    vmSeg(mid,end,.00215,.00215,strCol,null,MESH.cyl);
+    const binding=M4.align(_lm,...sp,...end,1,1,1,0,0);
+    for(let j=4;j<7;j++)binding[j]/=.088;
+    vm(MESH.nqServing,binding,UNPAINTED,led);
   }
   if (arrowNock) {
     const tip = drawArrowModel(arrowNock, arrowDir, B.type, arrowUp, 1, carrying ? 0.7 : 1 + d);

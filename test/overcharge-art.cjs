@@ -94,7 +94,7 @@ const code=[
   block('objectives','function drawObjectives','function drawFieldObjectiveHUD'),
   `const MESH={box:'box',metal:'metal',cyl:'cyl',ring:'ring',cone:'cone',sphere:'sphere',
      medPouch:'aid',quiverBag:'bag',chargeCage:'cage',
-     nqNocked:'nocked',nqBowPalm:'bowPalm',nqDrawPalm:'drawPalm',nqFlex:'fold',nqProximal:'base',nqMedial:'middle',nqDistal:'end',nqRiser:'riser',nqCuff:'cuff',nqCam:'cam',nqLeaf0:'leaf0',nqLeaf1:'leaf1',nqLeaf2:'leaf2',nqLeaf3:'leaf3'};
+     nqNocked:'nocked',nqBowPalm:'bowPalm',nqDrawPalm:'drawPalm',nqFlex:'fold',nqProximal:'base',nqMedial:'middle',nqDistal:'end',nqRiser:'riser',nqCuff:'cuff',nqSleeve:'jacket',nqServing:'serving',nqCam:'cam',nqLeaf0:'leaf0',nqLeaf1:'leaf1',nqLeaf2:'leaf2',nqLeaf3:'leaf3'};
    const verticalRay=[0,-1,0], contactSurface=()=>null;
    const MODEL={g_left:'left',g_right:'right',g_forearm:'sleeve'}, NEON={amber:[1,.55,.11],cyan:[.1,.8,.93]};
    const WORLD={lights:[],boxes:[],supplies:[]}, OBJ={}, SETTINGS={quality:2}, counts={};
@@ -163,7 +163,7 @@ const code=[
    }
    for(const [mesh,cap] of Object.entries({box:96,metal:80,cyl:64,cone:12,ring:12,sphere:8}))
      assert.ok(counts[mesh]<=cap,'unwarmed '+mesh);
-   for(const [mesh,n] of Object.entries({nocked:1,base:10,middle:10,end:10,fold:2,bowPalm:1,drawPalm:1,riser:1,cam:2,cuff:2,leaf0:2,leaf1:2,leaf2:2,leaf3:2}))
+   for(const [mesh,n] of Object.entries({nocked:1,base:10,middle:10,end:10,fold:2,bowPalm:1,drawPalm:1,riser:1,cam:2,cuff:1,jacket:1,sleeve:1,serving:2,leaf0:2,leaf1:2,leaf2:2,leaf3:2}))
      assert.equal(counts[mesh],n,'missing hardware '+mesh);
    GEO_EMIT=[];
    const g=new Geo();
