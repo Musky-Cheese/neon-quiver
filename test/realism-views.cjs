@@ -41,7 +41,7 @@ module.exports=async (p,save)=>{
         Object.assign(N.PLAYER,{fov:78,dmgFlash:0,dead:false,swayX:0,swayY:0});
         if(!wet)Object.assign(N.WX,{state:'dry',forced:'dry',precip:0,wet:.29,snow:0,cover:0,flash:0});
         if(wet==='snow')Object.assign(N.WX,{state:'snow',forced:'snow',snow:1,precip:.65,cover:.87,wet:.26,flash:0});
-        Object.assign(N.LENS,{t:-1,chk:0,wet:0,run:0,frost:0});
+        Object.assign(N.LENS,{t:-1,chk:0,wet:0,run:0,frost:0,shell:wet==='snow'?.15:wet?.56:0,powder:wet==='snow'?.79:0});
         N.DBG.noVM=vm==='off'||(!vm&&!['spawn','gate','plaza','street','gear','draw','reach','shot','aim'].includes(name));
         if(['gate','shot','aim','reach'].includes(name)){
           const a=name==='reach'?2.8:name==='gate'?9:5.6;

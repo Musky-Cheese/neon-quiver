@@ -45,7 +45,7 @@ function growBatch(b, need) {
   const im = new THREE.Mesh(g,projected?projectorGPU():b.vm?MAT.vm:MAT.inst);
   if(projected)im.renderOrder=4;
   g.instanceCount=0;
-  im.frustumCulled = false; im.castShadow = !b.vm&&!projected; im.receiveShadow=!b.vm&&!projected; im.matrixAutoUpdate = false;   // identity, never moves
+  im.frustumCulled = false; im.castShadow = !b.vm&&!projected; im.receiveShadow=!projected; im.matrixAutoUpdate = false;   // identity, never moves
   if (b.vm) im.layers.set(LAYER_VM);
   if (b.im) { scene.remove(b.im); b.im.geometry.dispose(); }
   scene.add(im); b.im = im; b.cap = cap;
@@ -1700,7 +1700,7 @@ function render3(time, W, H, fov, cam) {
 /* ---- weather on the lens (gpu.js grade): water builds up while rain or snow reaches the camera, dries off under cover ----
    Covered means indoors or under anything solid overhead (an awning, a bridge, a roof), checked a few times a second. Drops
    land faster looking up into the rain; frost takes its time to grow and melts quickly once you're inside. */
-const LENS = { t: -1, chk: 0, cover: 0, wet: 0, run: 0, frost: 0 };
+const LENS = { shell:0, powder:0, t: -1, chk: 0, cover: 0, wet: 0, run: 0, frost: 0 };
 function updateLens(T, time) {
   const dt = LENS.t < 0 ? 0 : clamp(time - LENS.t, 0, 0.25); LENS.t = time;
   const m = camera.matrixWorld.elements, x = m[12], y = m[13], z = m[14];
@@ -1715,6 +1715,16 @@ function updateLens(T, time) {
   LENS.wet = ease(LENS.wet, open * Math.min(1, rk * up + sk * 0.3), 3.5, LENS.cover ? 4 : 7);
   LENS.run = ease(LENS.run, open * clamp((rk - 0.35) * 1.6, 0, 1), 6, 2.5);
   LENS.frost = ease(LENS.frost, open * sk, 30, LENS.cover ? 7 : 18);
+  // Cloth dries after the lens. Accumulated snow melts back into the film.
+  const wasSnow=LENS.powder;
+  LENS.powder=T.pr?0:ease(wasSnow,open*Math.min(1,sk*1.37),12,LENS.cover?7:17);
+  LENS.shell=T.pr?0:ease(LENS.shell,open*Math.min(1,rk+sk*.26),2.2,LENS.cover?18:29);
+  LENS.shell=Math.min(1,LENS.shell+Math.max(0,wasSnow-LENS.powder)*.65);
+  // The bowstring's snap shakes powder off without turning it into water.
+  const shakeOff=BOW.kick*3.27+BOW.sprintAmt*.24+BOW.walkAmt*.045;
+  LENS.powder*=Math.exp(-dt*shakeOff);
+  KIT_WEATHER.value.set(LENS.shell,LENS.powder);
+  KIT_BIAS.value.set(...T.sunDir).normalize().multiplyScalar(.079);
   const U = GRADE_U;
   U.uLensWind.value = (WX.wind+WX.gust)*Math.cos(PLAYER.yaw);
   U.uLensDrop.value = LENS.wet; U.uLensRun.value = LENS.run * Math.min(1, LENS.wet * 1.5); U.uLensFog.value = LENS.wet * .093; U.uLensFrost.value = LENS.frost;

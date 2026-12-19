@@ -12,6 +12,7 @@ const { Fn, If, Loop, Discard, float, int, vec2, vec3, vec4, uniform, uniformArr
 
 /* ---- the shared uniforms (NQU, engine.js) as nodes: each one reads its NQU entry at every render call ---- */
 const NQN = {};
+const KIT_WEATHER=uniform(new THREE.Vector2()),KIT_BIAS=uniform(new THREE.Vector3());
 for (const [k, t] of Object.entries({ uTime: 'float', uFogCol: 'color', uFogDen: 'float', uNeon: 'float', uWin: 'float', uWinWarm: 'float', uGrid: 'float', uDyn: 'float',
   uDynVM: 'float', uWet: 'float', uRimCol: 'color', uEnvK: 'float', uAirK: 'float', uZFill: 'float', uZRim: 'float', uWind: 'float', uReflOn: 'float', uRain: 'float',
   uOccB: 'vec4', uPaper: 'float', uWindowTile:'float', uTexOn: 'float', uSnowCov: 'float', uUpCol: 'color' })) NQN[k] = uniform(NQU[k].value, t).setGroup(renderGroup).onRenderUpdate(() => NQU[k].value);
@@ -1323,11 +1324,6 @@ function nqSurface(material, builder) {
         const mark=nick.mul(resolved).mul(smoothstep(.29,.65,smooth));
         base.addAssign(vec3(.16,.146,.13).mul(mark));
         rough.subAssign(mark.mul(.14));
-        const uv=patch.mul(146),cell=floor(uv),at=fract(uv).sub(.5).sub(h21(cell).sub(.5).mul(.49));
-        const bead=smoothstep(.278,.085,length(at)).mul(smoothstep(.685,.775,h21(cell.add(5.1))))
-          .mul(NQN.uRain).mul(resolved);
-        rough.assign(mix(rough,.138,bead));
-        bumpH.addAssign(bead.mul(.00043));
       });
     }).ElseIf(M(5.5,7.5),()=>{
       const thread=sin(p.y.add(p.x).mul(217)).mul(cos(p.y.sub(p.z).mul(206)));
@@ -1335,6 +1331,45 @@ function nqSurface(material, builder) {
       base.mulAssign(amount.mul(.071).add(vn(p.xy.mul(57)).mul(.207)).add(.885));
       bumpH.addAssign(amount.mul(.000062));
       rough.addAssign(amount.mul(.059).add(.105));
+    });
+    // Work in object-space metres, including instanced unit cylinders and
+    // the deforming cuff. Rain stays on the surface through the draw cycle.
+    const scale=axis=>length(attribute(axis,'vec4').xyz);
+    const coord=varying(p.mul(vec3(scale('iX'),scale('iY'),scale('iZ'))),'kitMetric');
+    const at=vec2(coord.x.add(coord.z.mul(.713)),coord.y.sub(coord.z.mul(.634)));
+    const aa=max(fwidth(at).x,fwidth(at).y).toVar();
+    If(KIT_WEATHER.x.add(KIT_WEATHER.y).greaterThan(.003),()=>{
+      const top=smoothstep(-.49,.86,N0.y),upper=smoothstep(.13,.88,N0.y);
+      const nylon=select(M(5.5,7.5).or(finish.greaterThan(44.5)),float(1),float(0));
+      const film=KIT_WEATHER.x.mul(top.mul(.74).add(.26));
+      const blot=vn(at.mul(77)).mul(.547).add(vn(at.mul(22)).mul(.453)).toVar();
+      const patchy=film.mul(smoothstep(.07,.54,blot.add(film.mul(.31))));
+      base.mulAssign(patchy.mul(nylon.mul(-.206).sub(.078)).add(1));
+      rough.assign(mix(rough,min(rough,nylon.mul(.274).add(.22)),patchy.mul(.76)));
+      // Each cell grows a lens from the centre. Both radius and film vary,
+      // leaving isolated droplets in the clear spaces between damp patches.
+      const cell=at.mul(vec2(129,111)),id=floor(cell),jitter=vec2(h21(id),h21(id.add(3.718)));
+      const r=fract(cell).sub(.5).sub(jitter.sub(.5).mul(.42));
+      const seed=h21(id.sub(7.312));
+      const size=seed.mul(seed).mul(.191).add(.072);
+      const beaded=smoothstep(.432,.584,seed.add(patchy.mul(.365)));
+      const k=dot(r,r).div(size.mul(size));
+      const bead=smoothstep(.13,1,k).oneMinus().mul(beaded)
+        .mul(smoothstep(.00067,.00245,aa).oneMinus()).mul(patchy).mul(nylon.mul(-.63).add(1));
+      rough.assign(mix(rough,.116,bead));
+      bumpH.addAssign(bead.mul(.00069));
+      metal.mulAssign(bead.mul(-.58).add(1));
+      // Break up the leading edge with sub-centimetre granules. Filter the
+      // finest layer across the limbs and keep faceted panels under the snow.
+      const fine=vn(at.mul(547)).sub(.5).mul(smoothstep(.00072,.0021,aa).oneMinus());
+      const crystals=vn(at.mul(201)).sub(.5).mul(.38).add(fine.mul(.53));
+      const depth=blot.mul(.71).add(crystals).add(KIT_WEATHER.y.mul(.26)).add(upper.mul(.152));
+      const ice=KIT_WEATHER.y.mul(upper).mul(smoothstep(.692,.895,depth));
+      const cover=ice.mul(smoothstep(.19,.42,blot)).mul(.927);
+      base.assign(mix(base,vec3(.514,.571,.614).mul(crystals.mul(.48).add(1)),cover));
+      rough.assign(mix(rough,.716,cover));
+      bumpH.addAssign(cover.mul(.00099));
+      metal.mulAssign(cover.oneMinus());emis.mulAssign(cover.oneMinus());
     });
     rough.assign(clampT(rough,.139,.924));
   }
@@ -1640,6 +1675,8 @@ function nqFog(material, out) {
 function gpuCutout(m, at) { m.nqAlphaTest = at; m.maskShadowNode = texture(m.map).a.greaterThan(at); }
 function nqMaterial(kind) {   // kind: 'static' | 'inst' | 'vm' | 'zombie'
   const m = new NQMaterial(kind); m.vertexColors = true;
+  // Clear the coarse arm proxy in the sunlight before testing the receiver.
+  if(kind==='vm')m.receivedShadowPositionNode=positionWorld.add(KIT_BIAS);
   m.userData.u = kind === 'zombie' ? { uPT: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uPS: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uPE: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uHide: { value: new Array(ZPARTS).fill(0) }, uFlash: { value: 0 }, uSeed: { value: 0 }, uDye: { value: new THREE.Vector3(1,1,1) }, uDamp: { value: 0 }, uFrost: { value: 0 } } : {};
   return m;
 }
