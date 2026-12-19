@@ -1,7 +1,7 @@
 // Fixed, walkable detail. Geometry is authored in local metre coordinates
 // and gathered into cells with material-compatible geometry. No decoration
 // registers a collision shape, navigation link, interactable or random roll.
-const STREET_DETAIL={batches:new Map(),plots:[],meshes:[],prints:new Map(),triangles:0};
+const STREET_DETAIL={batches:new Map(),plots:[],homes:[],meshes:[],prints:new Map(),triangles:0};
 const FERRIC={
   black:[.016,.019,.021],hull:[.058,.068,.077],dark:[.044,.04,.037],
   grey:[.135,.143,.141],tin:[.345,.336,.303],zinc:[.29,.313,.337],
@@ -89,6 +89,7 @@ class Site {
 function buildStreetDetail(){
   civicDetail();
   dressRetail();
+  residentialDetail();
   const d=STREET_DETAIL;
   for(const [key,{g,kind}] of d.batches){
     if(!g.n)continue;

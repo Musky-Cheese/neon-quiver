@@ -146,3 +146,78 @@ function glazingFilm(uv,time,rain){
   const film=smoothstep(.024,.002,abs(line)).mul(fade).mul(rain).mul(smoothstep(1.1,2.3,span).oneMinus());
   return vec3(pin.add(film),pin.mul(c.x).add(film.mul(line).mul(4)),pin.mul(c.y).add(film.mul(.041)));
 }
+
+// Small-lot housing uses real reveals. Do not apply the high-rise pattern to a
+// cottage. Two-material roof and wall relief share the existing PBR array.
+function residentialSurfaces(W,N,wall,T,wet,mat,mx,C,layer,strength){
+  const {base,emis,bump,rough,envK,metal,rimK}=NQP;
+  const dist=length(W.sub(cameraPosition)),near=smoothstep(21,69,dist).oneMinus().toVar();
+  If(mat.lessThan(37.5),()=>{
+    const level=W.y.mul(6.36),id=floor(level);
+    const width=max(.013,fwidth(level).mul(.57)),joint=smoothstep(.01,width.add(.049),fract(level)).oneMinus().mul(near);
+    const grain=vn(wall.mul(vec2(1.095,44.57))),crust=vn(wall.mul(6.4));
+    const pigment=vn(vec2(wall.x.mul(.77),id.mul(39.4)));
+    const chips=smoothstep(.719,.857,crust.add(grain.mul(.074))).mul(near);
+    const green=smoothstep(.31,1.216,W.y).oneMinus().mul(crust);
+    const wash=vn(wall.mul(vec2(6.8,.537))).mul(.146).add(.881);
+    const tint=grain.mul(.097).add(pigment.mul(.197)).add(.842);
+    base.assign(mix(base.mul(tint),vec3(.079,.047,.025),chips.mul(.66))
+      .mul(wash).mul(joint.mul(-.52).add(1)).mul(wet.mul(-.16).add(1)));
+    base.assign(mix(base,vec3(.038,.055,.024),green.mul(.731)));
+    bump.assign(near.mul(fract(level).oneMinus().mul(.0072).sub(joint.mul(.0036)).add(grain.mul(.0021))));
+    rough.assign(wet.mul(-.29).add(.787));If(NQN.uTexOn.greaterThan(1.5),()=>{layer.assign(8);strength.assign(.51)});
+  }).ElseIf(mat.lessThan(38.5),()=>{
+    const u=W.x.mul(2.978),v=W.y.div(max(.26,abs(N.z))).mul(5.88);
+    const row=floor(v),uni=u.add(fract(row.mul(.5)));
+    const uv=vec2(uni,v).toVar(),q=abs(fract(uv).sub(.5)).toVar();
+    const delta=max(fwidth(uv),vec2(.001));
+    const shingle=vec2(floor(uni),row);
+    const a=h21(shingle),b=h21(shingle.add(54.21));
+    const seam=smoothstep(.455,.491,q.y.add(delta.y.mul(.36)))
+      .add(smoothstep(.484,.5,q.x).mul(.7)).mul(near).min(1);
+    const felt=vn(W.xz.mul(85)),lichen=smoothstep(.654,.892,vn(W.xz.mul(1.22)).add(felt.mul(.147)));
+    const aging=near.mul(a.mul(.381).sub(.154)).add(felt.mul(.187)).add(.874);
+    base.assign(mix(base.mul(aging).mul(seam.mul(-.586).add(1)),vec3(.071,.083,.036),lichen.mul(.577)));
+    base.mulAssign(wet.mul(-.346).add(1));
+    bump.assign(near.mul(fract(v).oneMinus().mul(.012).add(b.mul(.004)).add(felt.mul(.003)).sub(seam.mul(.007))));
+    rough.assign(mix(.844,.297,wet.mul(lichen.mul(-.546).add(1))));
+    metal.assign(.028);envK.assign(NQN.uEnvK.mul(1.12));If(NQN.uTexOn.greaterThan(1.5),()=>{layer.assign(12);strength.assign(.591)});
+  }).Else(()=>{
+    // Local pane coordinates are independent of the house rotation. Intersect
+    // the view ray with a box behind the sash, then project the curtains at
+    // 12 cm, furniture at 1.6 m and a pendant shade near the centre.
+    const uv=vec2(mx,fract(mat).mul(4)).toVar(),view=normalize(W.sub(cameraPosition));
+    const tangent=vec3(N.z,0,N.x.negate()),angle=max(dot(view,N).negate(),.074);
+    const dx=dot(view,tangent).div(angle),dy=view.y.div(angle);
+    const slope=vec2(dx,dy).toVar(),eye=uv.sub(.5).mul(vec2(1.516,1.353));
+    const roomScale=vec2(1.87,1.426);
+    const safe=mix(vec2(.001),slope,stepT(vec2(.001),abs(slope)));
+    const t=sign(safe).mul(roomScale).sub(eye).div(safe);
+    const depth=min(min(t.x,t.y),3.31).toVar();
+    const hit=eye.add(slope.mul(depth));
+    const side=stepT(t.x,depth),ceiling=stepT(t.y,depth).mul(stepT(0,dy));
+    const shade=hit.y.mul(.132).add(.504).mul(side.mul(-.43).add(1));
+    const inside=eye.add(slope.mul(1.596));
+    const cab=stepT(1.596,depth).mul(smoothstep(.52,.567,abs(inside.x.sub(C.g.mul(2).sub(1)))).oneMinus())
+      .mul(smoothstep(.26,.293,inside.y).oneMinus());
+    const point=eye.add(slope.mul(1.35)).sub(vec2(C.b.sub(.5),.794));
+    const lamp=smoothstep(.132,.238,length(point.mul(vec2(.894,1.714)))).oneMinus()
+      .mul(stepT(1.35,depth)).add(stepT(.012,abs(point.x)).oneMinus().mul(stepT(0,point.y)).mul(.24));
+    const ambient=mix(shade,.581,ceiling).mul(cab.mul(-.838).add(1)).add(lamp.mul(1.82));
+    const cloth=uv.add(slope.mul(.081)),fold=sin(cloth.x.mul(74).add(C.g.mul(16)));
+    const edge=smoothstep(.06,.297,cloth.y).mul(C.b.mul(.196));
+    const drape=smoothstep(C.g.mul(.265).add(.093),C.g.mul(.265).add(.121),min(cloth.x,cloth.x.oneMinus()).sub(edge)).oneMinus();
+    const opaque=mix(drape,smoothstep(.33,.36,cloth.y.sub(C.b.mul(.431))),stepT(.567,C.g));
+    const fibres=select(C.g.greaterThan(.567),sin(cloth.y.mul(111)).mul(.213).add(.431),fold.mul(.226).add(.691));
+    const bevel=smoothstep(0,.092,min(min(uv.x,uv.x.oneMinus()),min(uv.y,uv.y.oneMinus()))).mul(.53).add(.463);
+    const glow=mix(.52,mix(ambient,fibres,opaque),near).mul(bevel);
+    const beads=glazingFilm(wall,T,NQN.uRain).x.mul(near);
+    const dirt=vn(wall.mul(vec2(7.45,.981)));
+    base.assign(mix(vec3(.018,.029,.036),vec3(.091,.091,.074),opaque.mul(.57))
+      .mul(glow.mul(.834).add(.615)).add(dirt.mul(.009)).add(beads.mul(.057)));
+    emis.assign(mix(vec3(.246,.421,.618),vec3(1.04,.468,.161),C.b.mul(.778).add(.219))
+      .mul(C.r).mul(glow).mul(NQN.uWin.mul(.829).add(.039)));
+    rough.assign(dirt.mul(.093).add(beads.mul(.083)).add(.076));metal.assign(.172);
+    envK.assign(NQN.uEnvK.mul(2.59));rimK.assign(.281);bump.assign(beads.mul(.00061));
+  });
+}

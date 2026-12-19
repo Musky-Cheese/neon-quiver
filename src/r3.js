@@ -1401,7 +1401,11 @@ function applyQuality3(q) {
 }
 function selectSpotLights(q) {
   const U = q >= 3;
-  const count = U ? N_SPOTS : q === 1 ? 1 : N_SHADOW_SPOTS;
+  // On a 16-texture WebGPU device the clustered light list, surfaces,
+  // probes and sky leave space for the sun and five shadow maps. The last
+  // lamp stays in the pool as an unshadowed fill. WebGL uses a separate path.
+  const compact = NQ_BACKEND==='webgpu' && renderer.backend.device.limits.maxSampledTexturesPerShaderStage<17;
+  const count = U ? N_SPOTS-(compact?1:0) : q === 1 ? 1 : N_SHADOW_SPOTS;
   const ms = U ? 2048 : q === 1 ? 512 : 1024;
   SPOTS.forEach((sp, i) => {
     const active = i < count ? sp.caster : sp.fill;

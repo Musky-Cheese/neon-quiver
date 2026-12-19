@@ -888,6 +888,8 @@ function nqSurface(material, builder) {
     base.mulAssign(wet1.mul(-0.3).add(1).mul(glow.mul(-0.4).add(1)));
     emis.assign(vec3(1.78, 0.85, 0.29).mul(glow).mul(fl).mul(NQN.uNeon.mul(0.55).add(0.48)));
     rough.assign(mix(mix(0.9, 0.48, wet1), 0.75, glow)); rimK.assign(0.2);
+  }).ElseIf(facadeOn ? M(36.5,39.5) : float(0).greaterThan(1), () => {
+    if(facadeOn)residentialSurfaces(W,N0,fcW,T,wet1,mat,mx,C.rgb,nqTL,nqTS);
   }).ElseIf(facadeOn ? M(35.5, 36.5) : float(0).greaterThan(1), () => {
     // Catch basin. The city mirror lies at street level, a metre below
     // the water. Use local light and sky reflection at this surface.
@@ -1133,7 +1135,7 @@ function nqSurface(material, builder) {
       base.mulAssign(mix(1, tr.ro.x, nqTS.mul(0.59)));                              // baked cavity occlusion
       rough.assign(clampT(mix(rough, rough.mul(tr.ro.y).div(max(mean.a, 0.05)), nqTS.mul(0.7)), 0.03, 1));
       texN.assign(tr.n); texK.assign(nqTS.mul(sc.y));
-      if (facadeOn) If(nqTL.equal(12), () => {
+      if (facadeOn) If(nqTL.equal(12).and(mat.lessThan(36)), () => {
         // The slate displacement is in ORM.b. A slower field breaks tile repetition.
         const basin = vn(W.xz.mul(.83).add(vn(W.xz.mul(2.6)).mul(.59))).mul(.55)
           .add(tr.ro.b.mul(.36)).add(nqOcc.mul(.09));

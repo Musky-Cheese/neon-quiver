@@ -525,13 +525,16 @@ function propHouse(g, R, x, z, face, solid) {
   const wall = burnt ? [0.05, 0.045, 0.04] : SIDING[Math.floor(R() * SIDING.length)], trim = burnt ? [0.03, 0.03, 0.03] : [0.36, 0.35, 0.33];
   const box = (lx, ly, lz, sx, sy, sz, c, e, mat, lry = 0, lrx = 0) => g.box(M4.mul(PM.c, P, M4.trs(PM.b, lx, ly, lz, lrx, lry, 0, sx, sy, sz)), c, e, mat);
   // Scuffed plaster under the fitted sash windows.
-  box(0, h / 2, -1, w, h, d, wall, 0, burnt ? 16 : 20);
+  const lap=!burnt && pHash(x,z,528)<.67;
+  box(0, h / 2, -1, w, h, d, wall, 0, burnt ? 16 : lap ? 37 : 20);
   box(0, 0.25, -1, w + 0.3, 0.5, d + 0.3, [0.16, 0.16, 0.16], 0, 16);                                     // foundation
   // roof: gable across the width, or charred rafters when burnt
+  let rise=0,chimney=false;
   if (!burnt) {
     const rh = 1.8 + R() * 0.8, roof = R() < 0.5 ? [0.09, 0.08, 0.08] : [0.12, 0.07, 0.06];
     g.extrude(M4.mul(PM.c, P, pT(PM.b, 0, h, -1, Math.PI / 2)), [[-d / 2 - 0.5, 0], [d / 2 + 0.5, 0], [0, rh]], w + 0.6, roof, 0, 8);
-    if (R() < 0.6) box(w * 0.28, h + rh * 0.7, -1.5, 0.6, 1.8, 0.6, [0.18, 0.1, 0.08], 0, 9);           // chimney
+    rise=rh; chimney=R()<.6;
+    if (chimney) box(w * 0.28, h + rh * 0.7, -1.5, 0.6, 1.8, 0.6, [0.18, 0.1, 0.08], 0, 9);           // chimney
   } else for (let i = 0; i < 5; i++) box(-w / 2 + 0.6 + i * (w - 1.2) / 4, h + 0.8, -1, 0.14, 0.14, d + 0.8, [0.02, 0.02, 0.02], 0, 16, 0, 0.5 * (i % 2 ? 1 : -1));
   // porch, door, steps
   box(0, 0.35, d / 2 - 0.1, 3.2, 0.7, 1.8, [0.2, 0.15, 0.1], 0, 13);
@@ -556,6 +559,10 @@ function propHouse(g, R, x, z, face, solid) {
   const gar = R() < 0.4, gs = R() < 0.5 ? 1 : -1;
   if (gar) { box(gs * (w / 2 + 1.9), 1.5, -0.5, 3.6, 3.0, 6, wall, 0, 16); box(gs * (w / 2 + 1.9), 1.2, 2.51, 3.0, 2.4, 0.06, [0.22, 0.22, 0.22], 0, 8); }
   houseJoinery(box,x,z,w,d,h,trim,burnt,boarded,gar?gs:0);
+  // Ghost lots only consume the original generator's draws. The two open
+  // cottages occupying those sites register their own coordinates.
+  if(GEO_EMIT&&typeof STREET_DETAIL!=='undefined')
+    STREET_DETAIL.homes.push({x,z:z-fz,yaw:ry,w,d,h,rise,chimney,burnt,boarded,garage:gar?gs:0,gs,trim,lap});
   // front yard: picket fence with a gate gap, a hedge, bins, a wrecked car in the drive
   const fzl = d / 2 + 3.4;
   for (let fx = -5.2; fx <= 5.2; fx += 0.32) if (Math.abs(fx) > 0.9) box(fx, 0.45, fzl, 0.08, 0.9, 0.04, burnt ? [0.05, 0.05, 0.05] : [0.5, 0.49, 0.46], 0, 13);

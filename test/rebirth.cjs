@@ -28,7 +28,7 @@ const tours={
  try{
  const errors=[],height=+(process.env.H||720),width=Math.round(height*16/9);
  const p=await b.newPage({viewport:{width,height}});
- if(process.env.SHADER_STATS)await p.addInitScript(require('./shader-budget.cjs').install);
+ if(process.env.SHADER_STATS)await p.addInitScript(require('./shader-budget.cjs').install,!!process.env.BASE_LIMITS);
  if(process.env.BOOT_TRACE)await p.addInitScript(require('./overcharge-profile.cjs'));
  if(process.env.DIAG){
    const stages=[];
