@@ -11582,6 +11582,64 @@ function outdoorBounce(W,N,inRoom,roomUV){
   });
 }
 
+// Shops have a continuous floor, lid, flanks and back. Their only opening
+// is the front, even after breaking both glass bays. Use that whole face as
+// the portal. A view touching it by even a fraction keeps the entire street.
+const SHOP_VIEW={
+  rooms:[],frustum:new THREE.Frustum(),vp:new THREE.Matrix4(),
+  masked:[],active:null,count:0,enabled:true
+};
+function indexShopViews(){
+  const S=SHOP_VIEW;
+  S.rooms.length=0;
+  for(const p of ROOM_LIGHT.plots){
+    const right=p.surfaces[0].u,back=p.surfaces[0].v;
+    const min=new THREE.Vector3(p.x-Math.abs(right[0])*.5,0,p.z-Math.abs(right[2])*.5);
+    const max=new THREE.Vector3(p.x+Math.abs(right[0])*.5,p.h,p.z+Math.abs(right[2])*.5);
+    const portal=new THREE.Box3(min.clone(),max.clone()).expandByScalar(.27);
+    min.x+=Math.min(0,back[0]);min.z+=Math.min(0,back[2]);
+    max.x+=Math.max(0,back[0]);max.z+=Math.max(0,back[2]);
+    const bounds=new THREE.Box3(min,max),pad=bounds.clone().expandByScalar(1.14);
+    // Streaming groups in city coordinates only. Never mask a moving
+    // actor or assume a batch's vertices are in world space.
+    const outside=[];
+    for(const m of WORLD_MESHES){
+      if(m.layers.mask!==1||!m.frustumCulled||m.isBatchedMesh||m.isInstancedMesh||m.matrixAutoUpdate)continue;
+      const g=m.geometry,b=g.userData.cullBox||g.boundingBox;
+      if(b?!pad.intersectsBox(b):g.boundingSphere&&!pad.intersectsSphere(g.boundingSphere))outside.push(m);
+    }
+    S.rooms.push({p,bounds,portal,outside});
+  }
+}
+function maskShopView(){
+  const S=SHOP_VIEW;
+  S.active=null;S.count=0;
+  if(!S.enabled||R3.prime||R3.warming||R3.primeBatches)return false;
+  const e=camera.matrixWorld.elements,x=e[12],y=e[13],z=e[14];
+  if(y<.23||y>4.08)return false;
+  for(const room of S.rooms){
+    const {min:a,max:b}=room.bounds;
+    if(y>b.y-.22||x<a.x+.41||x>b.x-.41||z<a.z+.41||z>b.z-.41)continue;
+    S.vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    S.frustum.setFromProjectionMatrix(S.vp,camera.coordinateSystem,camera.reversedDepth);
+    if(S.frustum.intersectsBox(room.portal))return false;
+    // The shadow cameras still see these objects on the street-caster
+    // layer. Keep the normal CPU streaming list and lighting unchanged.
+    for(const mesh of room.outside)if(mesh.visible&&mesh.layers.mask===1){
+      S.masked.push(mesh);
+      mesh.layers.set(STREET_CAST.layer);
+    }
+    S.active=room;S.count=S.masked.length;
+    return true;
+  }
+  return false;
+}
+function restoreShopView(){
+  const a=SHOP_VIEW.masked;
+  for(const mesh of a)mesh.layers.mask=1;
+  a.length=0;
+}
+
 // Inward-facing rectangles at stations and public buildings. Pack UVs
 // into the same two spare channels as the shop shells. Geometry is static
 // and shared across all lighting modes, including the fallback renderer.
@@ -36711,11 +36769,13 @@ function renderGPU(T, W, H, time) {
     GPU_PROF.tag = 'reflection';
     const view=camera.matrixWorld.elements;
     const closedHall=Math.abs(view[12])<7.41&&view[14]>213.12&&view[14]<222.94&&view[13]<4.42&&view[10]<-.72;
-    if (THEME.wet > 0.2 && (!closedHall||R3.warming||R3.primeBatches)) renderReflection(renderer); else { NQU.uReflOn.value = 0; TEXN.refl.value = GPU_MIRROR; }
+    const enclosed=maskShopView();
+    if(enclosed)REFL_CACHE.valid=false;
+    if (THEME.wet > 0.2 && !enclosed && (!closedHall||R3.warming||R3.primeBatches)) renderReflection(renderer); else { NQU.uReflOn.value = 0; TEXN.refl.value = GPU_MIRROR; }
     GPU_PROF.tag = null; renderer.setRenderTarget(null);
     const f = T.fog; renderer.setClearColor(_clr.setRGB(f[0], f[1], f[2]), 0);   // alpha 0: the bow pass lays over the world by its alpha
     if (R3.prime !== 'mirror') { GPOST.pipe.render(); GPOST.meter.update(T,ADAPT.last); }
-  } finally { scene.matrixWorldAutoUpdate = true; }
+  } finally { restoreShopView(); scene.matrixWorldAutoUpdate = true; }
   if (PROF.ts) gpuProfPoll();
 }
 
@@ -39382,7 +39442,7 @@ async function boot() {
     loadMeshyProps(),
   ]);
   buildStreetAssets();
-  indexContacts();seedWindfall();
+  indexContacts();seedWindfall();indexShopViews();
   const breeds=loadMeshyZombies();
   await bootStep('Preparing graphics', .50, 3);
   gpuCheck();
@@ -39419,7 +39479,7 @@ window.NQ = {
   sakura: {shore:SAKURA_SHORE, deep:SAKURA_DEEP, trail:SAKURA_TRAIL, links:SAKURA_LINKS, crosses:sakuraCrosses, inside:sakuraInside, limit:sakuraLimit, water:SAKURA_WATER, map:MINI},
   PART,DLIGHTS,FLOATS,SHAKE,WINDFALL,resetWindfall,stirWindfall,scuffWindfall,updateWindfall,looseClear,looseHeight,
   FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT, rescueBars, ALARM, rescueHit, GLASS_BAYS,
-  ARCHER, CONTACTS, contactSurface, SKY_VOLUME, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, surfaceIDs, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
+  ARCHER, CONTACTS, contactSurface, SKY_VOLUME, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, SHOP_VIEW, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, surfaceIDs, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },
   fire(t, power = 1) { BOW.type = t; fireArrow(power); },
   OBJ, objStart, MUT, MUTS, mutRoll, AUD, infectedCall, ADS, HOOK, hookFire, hookAim, ULTRA, NQU, WX, LENS, HAZ, waterAt, districtAt, DISTRICTS, WORLD_BOUNDS,
