@@ -275,8 +275,8 @@ function stationFinish(W,N,mat,mx,T){
   const U=select(across,W.z,W.x),V=select(across,W.x,W.z);
   const grain=vec2(U,V).toVar();
   const p=vec2(U,select(abs(N.y).greaterThan(.51),V,W.y)).toVar();
-  const d=length(W.sub(cameraPosition));
-  const visible=smoothstep(1.3,6,d).oneMinus();
+  const d=length(W.sub(cameraPosition)).toVar();
+  const visible=smoothstep(1.3,6,d).oneMinus().toVar();
   const textile=smoothstep(.61,3.42,d).oneMinus();
   If(mat.lessThan(41.5),()=>{
     // Loop-pile with broken bars of pale yarn. Fibres converge to the
@@ -395,7 +395,7 @@ function marketFinish(W,N,mat){
   const range=length(cameraPosition.sub(W));
   const near=smoothstep(.55,2.29,range).oneMinus().toVar();
   const noise=vn(p.mul(137)).toVar(),patch=vn(p.mul(29)).toVar();
-  const grain=noise.sub(.5).mul(near);
+  const grain=noise.sub(.5).mul(near).toVar();
   const shine=NQN.uEnvK;
   If(mat.lessThan(46.5),()=>{
     // Wax over dimpled citrus peel.

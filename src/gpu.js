@@ -413,7 +413,9 @@ function nqSurface(material, builder) {
       NQP.gi.assign(mix(ambient,baked,weight));
     });
   });
-  const wetK = (zp?zRef('uDamp','float'):NQN.uWet.mul(nqIn.oneMinus())).toVar(), wet1 = clampT(wetK, 0, 1);
+  // Material branches share this clamped value. Hoist its assignment
+  // before the first branch so later materials never read a zero temporary.
+  const wetK = (zp?zRef('uDamp','float'):NQN.uWet.mul(nqIn.oneMinus())).toVar(), wet1 = clampT(wetK, 0, 1).toVar();
   const fcW = select(abs(N0.x).greaterThan(0.5), vec2(W.z, W.y), vec2(W.x, W.y)).toVar();
   const M = (a, b) => mat.greaterThan(a).and(mat.lessThan(b));
   const streak = float(0).toVar();   // rain streaks down walls: only facades, corrugated, glass, car paint and cast concrete pay for them
@@ -672,7 +674,7 @@ function nqSurface(material, builder) {
     // ragged silhouette: leaves at grazing angles fall away between the gaps
     const ndv = abs(dot(N0, normalize(cameraPosition.sub(W)))).toVar();
     Discard(F2.sub(F1).lessThan(ndv.oneMinus().mul(0.25).add(0.1)).and(ndv.lessThan(0.45)).and(vn(W.xz.mul(3.3).add(W.y.mul(2.9))).greaterThan(0.3)));
-    const clump = vn(W.xz.mul(1.4).add(W.y.mul(1.7)));
+    const clump = vn(W.xz.mul(1.4).add(W.y.mul(1.7))).toVar();
     If(pinkF, () => { base.assign(mix(base, mix(vec3(1, 0.78, 0.86), vec3(0.86, 0.36, 0.55), hv), 0.65).mul(clump.mul(0.45).add(0.62))); })   // white to deep pink petals
       .Else(() => { base.mulAssign(mix(vec3(0.62, 0.72, 0.5), vec3(1.25, 1.12, 0.62), hv).mul(clump.mul(0.6).add(0.55))); });                   // dark to sunlit, yellowing leaves
     base.mulAssign(mix(clump.mul(0.3).add(0.62), 1, edgeL).mul(dome.mul(0.3).add(0.8)));
@@ -1276,7 +1278,7 @@ function nqSurface(material, builder) {
     If(M(7.5,8.5),()=>{nqTL.assign(4);nqTS.assign(.37)});
     If(M(3.5,4.5).and(mx.lessThan(.02)),()=>{nqTL.assign(3);nqTS.assign(.163)});
     const garden = W.z.greaterThan(159).and(W.z.lessThan(315)).and(abs(W.x).lessThan(64));
-    const surfaces = NQN.uTexOn.greaterThan(1.5);
+    const surfaces = NQN.uTexOn.greaterThan(1.5).toVar();
     If(M(.24,.26), () => {
       const fibres = vn(fcW.mul(vec2(31,78))).mul(.12).add(.94);
       const sunward = smoothstep(0,1,abs(N0.x)).mul(.55).add(.77);
@@ -1314,19 +1316,37 @@ function nqSurface(material, builder) {
         nqTL.assign(select(C.g.greaterThan(C.r),float(14),float(13))); nqTS.assign(.73);
       }).ElseIf(M(15.5,16.5), () => {
         const path = mat.greaterThan(16.1);
-        If(surfaces, () => { nqTL.assign(select(path,float(12),float(15))); nqTS.assign(.82); });
+        const quarried=mat.greaterThan(16.03).and(mat.lessThan(16.1));
+        // The geometry already supplies grout and edge gaps. Cut the top
+        // faces from solid stone instead of projecting mortar over a joint.
+        If(surfaces,()=>{
+          nqTL.assign(select(path.or(quarried),float(15),float(14)));
+          nqTS.assign(select(path,float(.574),select(quarried,float(.923),float(.812))));
+        });
         If(path, () => {
-          const worn = smoothstep(.19,.96,abs(W.x.sub(sin(W.z.mul(.29)).mul(.21)))).oneMinus();
-          base.mulAssign(worn.mul(-.24).add(1));
-          // Broad mineral variation, independent of the repeating scanned slate.
-          const vein = vn(W.xz.mul(vec2(1.6,3.8)).add(vn(W.xz.mul(3)).mul(.75)));
-          base.mulAssign(mix(vec3(.64,.69,.77),vec3(1.19,1.13,1.02),vein));
-          bumpH.assign(vein.mul(.0015));
+          const centre=sin(W.z.mul(.29)).mul(.21);
+          const worn=smoothstep(.21,1.07,abs(W.x.sub(centre))).oneMinus();
+          base.mulAssign(worn.mul(-.232).add(.903));
+          const cut=vec2(W.x.add(W.z.mul(.67)),W.z.sub(W.x.mul(.67)));
+          const jag=vn(cut.mul(34.8)).toVar();
+          const vein=vn(cut.mul(vec2(.9,4.2)).add(vn(cut.mul(4)).mul(.436))).toVar();
+          base.mulAssign(mix(vec3(.647,.697,.742),vec3(1.083,1.12,1.069),vein));
+          const fleck=smoothstep(.621,.838,jag).mul(smoothstep(.14,.62,vein));
+          base.mulAssign(fleck.mul(-.233).add(1));
+          bumpH.assign(vein.mul(.0026).add(jag.mul(.0018)).sub(fleck.mul(.0031)));
         }).Else(() => {
-          const shade = clampT(nqOcc.oneMinus().add(N0.z.mul(-.32)).add(.32),0,1);
-          const moss = smoothstep(.4,.78,vn(W.xz.mul(2.9).add(W.y.mul(4))).add(shade.mul(.2)))
-            .mul(smoothstep(.03,.68,W.y).oneMinus()).mul(shade);
-          base.assign(mix(base,vec3(.061,.086,.033),moss.mul(.86)));
+          const shade=clampT(nqOcc.oneMinus().add(N0.z.mul(-.32)).add(.32),0,1);
+          const pool=length(W.xz.sub(vec2(-11,192)).div(vec2(11.14,7.81)));
+          const near=smoothstep(.9,1.11,pool).oneMinus();
+          const foot=vn(W.xz.mul(9.6).add(W.y.mul(16))).toVar();
+          const tide=smoothstep(.056,.146,W.y.sub(foot.mul(.033))).oneMinus().mul(near);
+          const moss=smoothstep(.394,.824,vn(W.xz.mul(2.9).add(W.y.mul(4))).add(shade.mul(.2)).add(foot.mul(.133)))
+            .mul(smoothstep(.03,.68,W.y).oneMinus()).mul(shade.add(tide.mul(.33)));
+          const grit=vn(vec2(W.x.add(W.z),W.y.add(W.z.mul(.671))).mul(132));
+          const salt=smoothstep(.668,.85,grit).mul(foot);
+          base.assign(mix(base,vec3(.044,.068,.022),clampT(moss.mul(.793),0,1)));
+          base.mulAssign(tide.mul(-.535).add(.914).add(salt.mul(.31)));
+          rough.assign(mix(rough,.455,tide));bumpH.addAssign(salt.mul(.00167));
         });
       });
     });
@@ -1352,17 +1372,21 @@ function nqSurface(material, builder) {
     // WebGPU's per-stage limit, so their pipeline failed and the trees went missing
     if (!hasMap && fixed===null && !D.NQ_CAR) If(NQN.uTexOn.greaterThan(0.5).and(nqTL.greaterThan(-0.5)).and(nqTS.greaterThan(0.01)), () => {
       const li = int(nqTL.add(0.5)), sc = NQN.uTexS.element(li), mean = NQN.uTexM.element(li);
-      const tr = nqTri(li, W, N0, sc.x);
+      const flagstone=nqTL.equal(15).and(mat.greaterThan(16.1)).and(mat.lessThan(16.32)).toVar();
+      const frequency=facadeOn?sc.x.mul(select(flagstone,1.462,1)).toVar():sc.x;
+      const tr=nqTri(li,W,N0,frequency);
       const det = pow(tr.a, vec3(2.2)).div(max(mean.rgb, vec3(0.02)));          // photo detail relative to the layer's average colour
       base.mulAssign(mix(vec3(1), clampT(det, 0, 3), nqTS));
       nqOcc.mulAssign(mix(1,tr.ro.x,nqTS.mul(.38)));
       base.mulAssign(mix(1, tr.ro.x, nqTS.mul(0.59)));                              // baked cavity occlusion
       rough.assign(clampT(mix(rough, rough.mul(tr.ro.y).div(max(mean.a, 0.05)), nqTS.mul(0.7)), 0.03, 1));
       texN.assign(tr.n); texK.assign(nqTS.mul(sc.y));
-      if (facadeOn) If(nqTL.equal(12).and(mat.lessThan(36)), () => {
-        // The slate displacement is in ORM.b. A slower field breaks tile repetition.
+      if (facadeOn) If(flagstone, () => {
+        // Low areas collect rain. Read the original slate displacement
+        // separately so the cracks in the cobbles stay out of the albedo.
+        const slate=wearSample(W.xz.mul(.473),12);
         const basin = vn(W.xz.mul(.83).add(vn(W.xz.mul(2.6)).mul(.59))).mul(.55)
-          .add(tr.ro.b.mul(.36)).add(nqOcc.mul(.09));
+          .add(slate.mul(.36)).add(nqOcc.mul(.09));
         const water = smoothstep(.45,.535,basin).oneMinus().mul(wet1).mul(smoothstep(.8,.98,N0.y));
         wetRefl.assign(water.mul(.91));
         rough.assign(mix(max(.59,rough),.36,water));
@@ -1578,7 +1602,8 @@ function skyMaterialGPU(U) {
     const md=normalize(R(U.uDiscDir,'vec3')), mm=clampT(dot(d,md),0,1);
     const cloud=cloudLight(c,d,md,h,R(U.uCloud,'color'),glow,cl,mode);
     c.assign(cloud.colour);
-    const stars=R(U.uStars,'float').mul(cloud.through);
+    const through=cloud.through.toVar();
+    const stars=R(U.uStars,'float').mul(through).toVar();
     If(mode.greaterThan(0), () => {
       // Stereographic star field. The poles and the join at north stay smooth.
       const st = d.xz.div(max(h,0).add(1)).mul(168).toVar();
@@ -1594,7 +1619,6 @@ function skyMaterialGPU(U) {
       const st = stepT(0.9975, h21(sp)).mul(smoothstep(0.25, 0.6, h));
       c.addAssign(vec3(0.8, 0.85, 1).mul(st).mul(stars).mul(sin(T.mul(3).add(sp.x)).mul(0.5).add(0.5)));
     });
-    const through=cloud.through;
     const core=smoothstep(.999967,.999986,mm).mul(through).mul(3.4);
     const mie=pow(mm,1450).mul(.54).add(pow(mm,79).mul(.114)).add(pow(mm,9).mul(.043));
     c.addAssign(disc.mul(core.add(mie.mul(through.mul(.71).add(.29)))));
@@ -1812,7 +1836,7 @@ function fxCloudNode(p,s,c,explosive) {
 }
 // The sheet lies in world XZ, so perspective foreshortens it like the water.
 function fxIceNode(p,s,c) {
-  const q=p.mul(5.4).add(s.y), r=length(p), dust=vn(q.mul(19));
+  const q=p.mul(5.4).add(s.y).toVar(), r=length(p), dust=vn(q.mul(19)).toVar();
   const field=q.add(dust.mul(.026)), cell=floor(field), frac=fract(field);
   // Distance to the two closest sites. A thin band of crushed white ice
   // forms where the plates meet. The order of both assignments is important.
@@ -1899,7 +1923,10 @@ function particlesGPU(data) {
 // rain: the drop buffer wrapped round the camera, falling, slanted by the wind, dry under ceilings (r3.js rainGeo)
 const RAIN_U = { uAlpha: uniform(0.5), uRainCol: uniform(new THREE.Color()), uDens: uniform(0.7), uWind: uniform(0.4) };
 const SNOW_U = { uAlpha: uniform(0.9), uCol: uniform(new THREE.Color()), uDens: uniform(0), uDrift: uniform(0), uPx: uniform(1) };
-const indoorAt = (x, z, y) => NQN.uOccB.z.greaterThan(0).select(stepT(max(y,float(.1)), TEXN.indoor.sample(vec2(x, z).sub(NQN.uOccB.xy).mul(NQN.uOccB.zw)).level(0).r.mul(25.5)),float(0));
+// Evaluate the position in the same scope as the vertex transform, even
+// before the roof map is ready. A zero mapping scale means open sky.
+const indoorAt = (x,z,y) => stepT(.000001,NQN.uOccB.z).mul(stepT(max(y,float(.1)),
+  TEXN.indoor.sample(vec2(x,z).sub(NQN.uOccB.xy).mul(NQN.uOccB.zw)).level(0).r.mul(25.5)));
 function rainGPU(geo) {
   const U = RAIN_U, m = new THREE.LineBasicNodeMaterial({ transparent: true, depthWrite: false, ...ADD }); m.fog = false;
   const P = attribute('position', 'vec3'), a2 = attribute('aP2', 'vec2'), T = NQN.uTime, cp = cameraPosition, S = 50;

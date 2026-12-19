@@ -178,7 +178,7 @@ function prepareDaylight(){
 async function prLoad() {
   PR.state = 'loading';
   try {
-    const get = async (f, as) => { PR.step = 'fetch ' + f; const r = await fetch(PR_DIR + f); PR.step = 'read ' + f; if (!r.ok) throw new Error(f + ' ' + r.status); return r[as](); };
+    const get = async (f, as) => { PR.step = 'fetch ' + f; const r = await fetch(PR_DIR + f + '?v=' + PR_VER); PR.step = 'read ' + f; if (!r.ok) throw new Error(f + ' ' + r.status); return r[as](); };
     PR.step = 'manifest'; const man = await get('manifest.json', 'json');
     if (!PR.on) { PR.state = 'idle'; return; }
     const [w, h, d] = prProbeDims();

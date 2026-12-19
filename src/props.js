@@ -418,22 +418,13 @@ function propShrine(g, x, z, solid) {
   for (const sx of [-0.9, 0.9]) WORLD.lights.push({ p: [x + sx, 3.05, z - 3.2], r: 6, c: [1.15, 0.32, 0.19], shop: true });
 }
 function propSteppingStone(g, R, x, z) {
-  g.blob(pT(PM.a, x, 0.08, z, R() * 6), 0.5, 0.16, 0.44, 0.15, R() * 99, [0.22, 0.22, 0.21], 0, 16, 10, 6);
+  gardenTread(g,x,z,R()*6,R()*99);
   // Traversable stone treads, using the same step allowance as the bridge.
   WORLD.boxes.push({x0:x-.36,x1:x+.36,z0:z-.32,z1:z+.32,y0:0,y1:.2,walkable:true});
 }
 // flat stone path along a polyline (flagstones with gaps)
 function propPath(g, R, pts, w, y = 0.018) {
-  for (let i = 0; i < pts.length - 1; i++) {
-    const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 1.1));
-    for (let k = 0; k < n; k++) {
-      const t = (k + 0.5) / n, px = ax + (bx - ax) * t, pz = az + (bz - az) * t, ry = Math.atan2(bx - ax, bz - az);
-      const sh = 0.85 + R() * 0.2, c = 0.19 + R() * 0.05;
-      // Leave the buried underside open for the reflected camera below the ground.
-      g.box(M4.trs(PM.a, px + (R() - 0.5) * 0.08, y, pz + (R() - 0.5) * 0.08, 0,
-        ry + (R() - 0.5) * 0.12, 0, w * sh, 0.04, L / n * 0.9), [c, c, c * 0.95], 0, 16.25, true);
-    }
-  }
+  gardenPaving(g,R,pts,w,y);
 }
 function inPond(x, z) { return waterAt(x, z) > 0; }   // any water you wade through (see hazards.js)
 function inKoiPond(x,z) {

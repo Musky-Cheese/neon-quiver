@@ -1,7 +1,7 @@
 /* Sakura's three basins. Surface vertices carry depth in metres and an
    obstruction weight for small eddies. One optical model and one reflection
    target serve all three, independent of the wet-street material. */
-const SAKURA_WATER = { level: .035, meshes: [], surfaces: new Map() };
+const SAKURA_WATER = { level: .035, meshes: [], surfaces: new Map(), stones:[], pads:[] };
 function sakuraWaterTri(kind, a, b, c) {
   const area = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]);
   if (Math.abs(area) < 1e-9) return;
@@ -108,10 +108,56 @@ function sakuraKoi(p, t, rx, rz, size, pigment, aa) {
   return vec4(mix(vec3(.18, .20, .17), pigment, red), mask);
 }
 
+// Store the intersections of actual stone rings with the water level.
+// The profile folds into an inexpensive 2.5 cm contact field, with
+// separate widths for occlusion beneath a pad and capillarity at a rim.
+function pondContour(rings){
+  const line=[],y=SAKURA_WATER.level;
+  for(const p of rings){
+    let i=1;
+    while(i<p.length&&p[i][1]<y)i++;
+    if(i===p.length||p[0][1]>y)return;
+    const a=p[i-1],b=p[i],k=(y-a[1])/(b[1]-a[1]);
+    line.push([lerp(a[0],b[0],k),lerp(a[2],b[2],k)]);
+  }
+  SAKURA_WATER.stones.push(line);
+}
+function pondContactMap(){
+  const W=1024,H=768,cv=document.createElement('canvas');cv.width=W;cv.height=H;
+  const ink=cv.getContext('2d'),out=document.createElement('canvas');out.width=W;out.height=H;
+  const ctx=out.getContext('2d',{willReadFrequently:true});
+  ink.fillStyle='#fff';
+  function stamp(line){
+    ink.beginPath();
+    for(const [x,z] of line)ink.lineTo((x+24)/26*W,(z-182)/20*H);
+    ink.closePath();
+  }
+  // Land beyond the shoreline. Keep the receiving side transparent.
+  if(SAKURA_POOL.length){
+    stamp(SAKURA_POOL);ink.rect(0,0,W,H);ink.fill('evenodd');
+  }
+  for(const line of SAKURA_WATER.stones){stamp(line);ink.fill()}
+  ink.globalAlpha=.63;
+  for(const pad of SAKURA_WATER.pads){stamp(pad);ink.fill()}
+  const blur=r=>{
+    ctx.clearRect(0,0,W,H);ctx.filter='blur('+r+'px)';ctx.drawImage(cv,0,0);
+    return ctx.getImageData(0,0,W,H).data;
+  };
+  const near=blur(1.41),broad=blur(6.67),raw=new Uint8Array(W*H*4);
+  for(let j=0;j<H;j++)for(let i=0;i<W;i++){
+    const k=(j*W+i)*4;
+    raw[k]=near[k+3];raw[k+1]=broad[k+3];
+    raw[k+2]=clamp(128+near[k+(i===0?3:-1)]-near[k+(i===W-1?3:7)],0,255);
+    raw[k+3]=clamp(128+near[k+3-(j?W*4:0)]-near[k+3+(j<H-1?W*4:0)],0,255);
+  }
+  const t=new THREE.DataTexture(raw,W,H,THREE.RGBAFormat);
+  t.magFilter=t.minFilter=THREE.LinearFilter;t.needsUpdate=true;
+  return t;
+}
 function sakuraWaterMaterial() {
   const m = basicGPU({ depthTest: true, depthWrite: true, side: THREE.FrontSide });
   m.name = 'Sakura water';
-  const tile = texture(sakuraWaterTile());
+  const tile = texture(sakuraWaterTile()),rim = texture(pondContactMap());
   // World and projected coordinates are already final. Skip eleven identity
   // UV matrices while leaving the backend's render-target Y flip intact.
   const read = (source, st) => source.sample(st).setUpdateMatrix(false);
@@ -151,6 +197,16 @@ function sakuraWaterMaterial() {
     const slope = main.rg.sub(.5).add(vec2(crosswind.g.sub(.5), float(.5).sub(crosswind.r)).mul(.67))
       .add(fine.rg.sub(.5).mul(wind.mul(.34).add(.52))).mul(speed)
       .add(curl.mul(.009)).toVar();
+    const rimUV=p.sub(vec2(-24,182)).div(vec2(26,20)).toVar();
+    const boundary=vec2(0).toVar(),shade=float(0).toVar();
+    If(pond.greaterThan(.5),()=>{
+      const sample=read(rim,rimUV).level(0).toVar();
+      boundary.assign(sample.xy);
+      slope.addAssign(sample.zw.sub(128/255).mul(.193).mul(close));
+      // Refraction of direct sunlight shortens the offset under water.
+      const shadow=read(rim,rimUV.add(discDir.xz.mul(vec2(.0097,.0125)))).level(0);
+      shade.assign(shadow.g.mul(.82).add(sample.g.mul(.18)));
+    });
     const rainfall = min(NQN.uRain, 1).mul(open).mul(close);
     const rings = vec2(0).toVar();
     If(rainfall.greaterThan(.004), () => {
@@ -177,10 +233,20 @@ function sakuraWaterMaterial() {
     const lightSlope = clampT(dot(normal.xz, discDir.xz).mul(7), -.27, .31);
     const scatter = lightSlope.mul(lake.mul(.65).add(.49)).add(1);
     const contact = smoothstep(.02, .27, depth.add(gravel.sub(.5).mul(.085)));
+    const shale=wave(bed.mul(.163).add(grit.mul(.012))).a;
     const rock = mix(vec3(.057, .086, .087), vec3(.20, .247, .227), gravel)
       .mul(grit.mul(.66).add(.61)).mul(caustic.mul(.56).add(.85)).mul(contact.mul(.46).add(.49));
     const trans = exp(path.mul(vec3(-3.7, -2.48, -2.08)));
     const body = mix(tint.mul(scatter), rock, trans).toVar();
+    If(pond.greaterThan(.5),()=>{
+      const silt=shale.mul(.49).add(gravel.mul(.21)).add(.623);
+      const green=mix(vec3(.643,.848,.607),vec3(.973,.941,.849),shale);
+      const rockColour=mix(vec3(.061,.072,.047),vec3(.232,.191,.113),gravel);
+      const sandy=rockColour.mul(silt).mul(caustic.mul(.62).add(.638)).mul(contact);
+      const depthTint=vec3(.012,.04,.038).mul(scatter).mul(green).mul(grit.mul(.24).add(.829));
+      body.assign(mix(depthTint,sandy,exp(path.mul(vec3(-2.89,-2.17,-1.945)))));
+      body.mulAssign(boundary.g.mul(-.447).add(1).mul(shade.mul(-.74).add(1)));
+    });
     If(pond.greaterThan(.5).and(close.greaterThan(.01)), () => {
       const q = p.add(bent.mul(.31)).sub(vec2(-11, 192)), aa = fp.mul(3.1).add(.023);
       const k1 = sakuraKoi(q, t.mul(.116).add(.7), 4.5, 3.2, .233, vec3(.38, .083, .018), aa);
@@ -210,10 +276,11 @@ function sakuraWaterMaterial() {
     const reflection = mix(horizon,rc,valid.mul(.93));
     const sunlight = max(0, dot(normal.mul(ndv.mul(2)).sub(v), normalize(discDir)));
     const glint = disc.mul(pow(sunlight, 325)).mul(.24).mul(open).mul(sky);
-    const amount = fresnel.mul(.69).add(.105).mul(bank.mul(-.22).add(1));
+    const amount = fresnel.mul(.69).add(.105).mul(bank.mul(-.22).add(1))
+      .mul(boundary.r.mul(-.548).add(1));
     const glimmer = max(0, dot(rings, vec2(.73, -.64))).add(length(rings).mul(.34));
     const colour = mix(body, reflection.mul(vec3(.86, .95, 1)), amount)
-      .add(glint).add(vec3(.044, .078, .104).mul(glimmer)).toVar();
+      .add(glint).add(vec3(.044, .078, .104).mul(glimmer)).mul(boundary.r.mul(-.407).add(1)).toVar();
 
     // Sparse floating petals with pointed base and a small notch, advected
     // through a jittered field. The largest is 36 mm across its long axis.
