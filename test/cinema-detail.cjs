@@ -14,10 +14,11 @@ module.exports=async(p,save)=>{
    for(let i=0;i<67;i++){N.renderOnce();if(i%6===0)await new Promise(r=>setTimeout(r,17))}
    await N.renderer.backend.device?.queue.onSubmittedWorkDone();
    const jpg=snap();
-   const eye=[N.EYE.luminance,N.EYE.meter,N.EYE.samples-before,N.GRADE_U.uExpo.value];
+   const [luminance,gain,meter]=await N.GPOST.meter.sample();
+   const eye=[luminance,meter,N.EYE.samples-before,N.GRADE_U.uExpo.value*gain];
    N.PLAYER.ammo[2]=12;N.fire(2,.88);N.step(1/60);N.renderOnce();
    const shot=N.PROJ.length;
-   if(!shot||N.ZOMBIES.length!==3||!eye.every(Number.isFinite)||!eye[2])throw Error(k+' live check '+JSON.stringify([shot,N.ZOMBIES.length,eye]));
+   if(!shot||N.ZOMBIES.length!==3||!eye.every(Number.isFinite)||!eye[2]||!(luminance>0&&gain>=.736&&gain<1.461))throw Error(k+' live check '+JSON.stringify([shot,N.ZOMBIES.length,eye]));
    N.bow('ready',0,0);N.EYE.live=false;
    return {jpg,eye,shot,actors:N.ZOMBIES.length};
   },k);

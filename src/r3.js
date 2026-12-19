@@ -1746,7 +1746,7 @@ function renderGPU(T, W, H, time) {
     if (THEME.wet > 0.2 && (!closedHall||R3.warming||R3.primeBatches)) renderReflection(renderer); else { NQU.uReflOn.value = 0; TEXN.refl.value = GPU_BLACK; }
     GPU_PROF.tag = null; renderer.setRenderTarget(null);
     const f = T.fog; renderer.setClearColor(_clr.setRGB(f[0], f[1], f[2]), 0);   // alpha 0: the bow pass lays over the world by its alpha
-    if (R3.prime !== 'mirror') { GPOST.pipe.render(); readMeter(); }
+    if (R3.prime !== 'mirror') { GPOST.pipe.render(); GPOST.meter.update(T,ADAPT.last); }
   } finally { scene.matrixWorldAutoUpdate = true; }
   if (PROF.ts) gpuProfPoll();
 }

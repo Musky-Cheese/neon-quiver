@@ -1,4 +1,4 @@
-// Run with LOOK=photo. Captures changing quality, the real asynchronous meter
+// Run with LOOK=photo. Captures changing quality, the GPU exposure meter
 // and the indoor threshold independently of the locked comparison cameras.
 const fs=require('fs'),path=require('path');
 module.exports=async(p,save)=>{
@@ -33,13 +33,15 @@ module.exports=async(p,save)=>{
   const frame=()=>new Promise(r=>requestAnimationFrame(r));
   N.EYE.live=true;N.PR.k=1;
   const ramp=[];
+  let sample=[0,1,1];
   for(let i=0;i<256;i++){
     const z=211+Math.min(1,Math.max(0,(i-45)/53))*5.15;
     N.pose({...home,z,y:Math.min(1.16,Math.max(0,z-211.5)*.77),yaw:Math.PI,pitch:-.12});
     N.step(1/60);N.renderOnce();await frame();
-    ramp.push([z,N.GRADE_U.uExpo.value,N.EYE.meter,N.EYE.samples,N.EYE.inside]);
+    if(i%20===4||i===255)sample=await N.GPOST.meter.sample();
+    ramp.push([z,N.GRADE_U.uExpo.value*sample[1],sample[2],N.EYE.samples,N.EYE.inside,...sample]);
   }
-  if(N.EYE.samples<2||!Number.isFinite(N.EYE.luminance)||ramp.at(-1)[1]<ramp[44][1]*1.12)throw Error('Adaptation '+JSON.stringify(N.EYE));
+  if(N.EYE.samples<2||!ramp.every(row=>row.every(Number.isFinite))||sample[0]<=0||sample[1]===1||ramp.at(-1)[1]<ramp[44][1]*1.12)throw Error('Adaptation '+JSON.stringify(N.EYE));
   let lit=null;
   if(N.GPOST.shaft){
     const rt=N.GPOST.shaft.light.renderTarget;
@@ -53,7 +55,8 @@ module.exports=async(p,save)=>{
   const outside=[];
   for(let i=0;i<90;i++){
     N.renderOnce();await frame();
-    outside.push([N.EYE.luminance,N.EYE.meter,N.GRADE_U.uExpo.value]);
+    if(i%20===4||i===89)sample=await N.GPOST.meter.sample();
+    outside.push([sample[0],sample[2],N.GRADE_U.uExpo.value*sample[1]]);
   }
   N.EYE.live=false;
   if(outside.at(-1)[0]<.012||outside.at(-1)[2]>=ramp.at(-1)[1]*.87)throw Error('Exposure did not recover');

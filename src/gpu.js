@@ -2335,7 +2335,7 @@ function buildPostGPU(q) {
     // Gradual falloff from the entrance pupil occurs *before* exposure.
     // A specular glint remains white even near the edge of the sensor.
     const edgeEV=radius.mul(lens.w).mul(.36);
-    c.mulAssign(U.uExpo.div(edgeEV.add(1).pow(2)));
+    c.mulAssign(U.uExpo.mul(meter.gain).div(edgeEV.add(1).pow(2)));
     {   // highlights burn toward white the way film and the eye see a hot neon tube: the colour stays in the glow round it
       const mc = max(max(c.r, c.g), c.b);
       c.assign(mix(c, vec3(mc).mul(0.92).add(c.mul(0.08)), smoothstep(1.4, 9, mc).mul(U.uWhite)));
