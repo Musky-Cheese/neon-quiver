@@ -16134,6 +16134,17 @@ const AUD = {
     this.tone('sine',339,426,.14,.103,o,t);
     this.tone('sine',701,849,.106,.035,o,t+.018);
   },
+  fallThump(place,weight,wet,big){
+    if(!this.ctx)return;
+    const t=this.now();
+    // Swarming packs often hit the ground in the same frame.
+    if(t-(this.lastFall??-1)<.051)return;
+    this.lastFall=t;
+    const o=this.out(place,3.4),k=weight*(big?1.24:1);
+    this.burst('lowpass',740,157,.78,.141,.19*k,o,t,.008);
+    this.tone('sine',big?71:111,42,.128,.127*k,o,t+.003);
+    this.burst('bandpass',wet?2360:1046,wet?478:396,1.05,wet?.273:.143,.083*k,o,t+.024,.026);
+  },
   swing(place,big){
     if(!this.ctx)return;
     const t=this.now(),o=this.out(place,3);
@@ -28081,7 +28092,7 @@ function trimShafts(active){
   }
   return k;
 }
-// Preserve arrows when the body sinks away or the corpse limit is
+// Preserve arrows when a body ages out or the corpse limit is
 // reached. Rest both ends on the same surface instead of suspending
 // them over the edge of a kerb. Never create another recovery token.
 function shedShafts(z){
@@ -29167,7 +29178,7 @@ const ZTYPES = {
   screamer: { hp: 48, hpW: 6, speed: [1.7, 2.1], dmg: 6, scale: 1, score: 200, scrap: 11, eyes: [0.85, 0.25, 1], reach: 1.3, atk: 0.85 },
   climber: { hp: 38, hpW: 5, speed: [3.4, 4.2], dmg: 16, scale: 0.92, score: 220, scrap: 11, eyes: [0.6, 1, 0.15], reach: 1.4, atk: 0.6 },
 };
-// how long a corpse holds before it starts sinking, and before it's finally removed (blood pools use DECAL_LIFE/DECAL_CAP in fx.js)
+// Keep bodies in place. Release shafts and retire behind the player from 14 s, with hard limits on age and population.
 const CORPSE_SETTLE = 14, CORPSE_LIFE = 24, CORPSE_CAP = 26;
 // dead skin across every complexion: pallid, ashen, olive, brown, deep brown, sallow, livid, jaundiced
 const SKINS = [[0.36, 0.3, 0.25], [0.31, 0.29, 0.27], [0.25, 0.19, 0.14], [0.15, 0.095, 0.07], [0.085, 0.055, 0.042], [0.29, 0.28, 0.2], [0.27, 0.2, 0.24], [0.33, 0.27, 0.16]];
@@ -29229,6 +29240,7 @@ function spawnZombie(type, x, z, wave) {
     R: { roll: 0, rv: 0, h: 0, hv: 0, t: 0, tv: 0, y: 0, yv: 0, l: 0, lv: 0 }, stumble: 0, legDmg: 0, crawl: false, crawlT: 0,
     // death physics
     dv: V0(), pitch: 0, pitchV: 0, roll: 0, rollV: 0, crumple: 0, crumpleMode: false, neckBleed: 0, fallBack: false,
+    turnFall:0,fold:0,landed:false,settled:false,contactAt:0,plants:null,
     head: V0(), a: V0(), b: V0(), core: V0(), hipL: V0(), knL: V0(), ftL: V0(), hipR: V0(), knR: V0(), ftR: V0(),
   };
   // what each body looks like and how it moves: clothes, build, gait
@@ -29328,31 +29340,22 @@ function damageZombie(z, dmg, part, hitPos, dir, arrowType, power = 1, explosive
 }
 function killZombie(z, part, dir, arrowType, hitPos, power = 1, explosive = false) {
   zBreak(z); z.dead = true; z.state = 'dying'; z.dieT = 0; z.burn = Math.min(z.burn, 1.5);
-  const fx = Math.sin(z.yaw), fz = Math.cos(z.yaw);
-  const along = dir ? dir[0] * fx + dir[2] * fz : -1;          // >0: shot from behind -> falls forward
-  const force = explosive ? rand(6, 9) : 1.6 + 2.8 * power;
-  z.fallBack = along < 0;
+  // Ordinary shafts stay attached to the actual struck surface. Heavy
+  // penetrating and explosive hits can still separate damaged armour.
   // head trauma
   if (part === 'head' && z.type !== 'boss') {
     if (z.type === 'brute' && !z.helmetGone) { z.helmetGone = true; spawnDebris(MODEL.brute_helmet, z.head, [(dir ? dir[0] : 0) * 5, 3.5, (dir ? dir[2] : 0) * 5], z.scale, [0.2, 0.19, 0.22], [0.1, 0.1, 0.12], [2.4, 0.2, 0.5]); }
-    else if (Math.random() < 0.5) { z.jawGone = true; spawnDebris(MODEL.jaw, z.head, [(dir ? dir[0] : 0) * 3 + rand(-1, 1), 2.5, (dir ? dir[2] : 0) * 3 + rand(-1, 1)], z.scale, z.skin, z.skin, null); bloodBurst(z.head[0], z.head[1] - 0.08, z.head[2], dir, 30, 1.2); }
-    else { z.headless = true; z.neckBleed = 1.6; bloodBurst(z.head[0], z.head[1], z.head[2], dir, 60, 1.6, 1.3); }
+    else if(arrowType===AT.BLAST||arrowType===AT.PIERCE&&power>.87){
+      if(fxRand()<.5){z.jawGone = true; spawnDebris(MODEL.jaw, z.head, [(dir?.[0]||0)*3+fxRange(-1,1), 2.5, (dir?.[2]||0)*3+fxRange(-1,1)], z.scale, z.skin, z.skin, null); bloodBurst(z.head[0], z.head[1] - 0.08, z.head[2], dir, 30, 1.2); }
+      else {z.headless=true;z.neckBleed=1.6;bloodBurst(...z.head,dir,48,1.39,1.13);}
+    }
   }
   // pinned to a wall: a strong arrow that exits into geometry close behind the target
   if (!explosive && arrowType !== 2 && power > 0.75 && dir && hitPos && !z.crawl && (z.type === 'walker' || z.type === 'runner')) {
     const t = rayWorld(hitPos[0], hitPos[1], hitPos[2], dir[0], 0, dir[2], 1.7);
     if (t !== null) { z.wallPin = { x: z.x + dir[0] * (t - 0.28), z: z.z + dir[2] * (t - 0.28), t: 0, yaw: Math.atan2(-dir[0], -dir[2]) }; }
   }
-  if (!z.wallPin) {
-    const d = dir || [-fx, 0, -fz];
-    z.dv = [d[0] * force * (z.type === 'brute' ? 0.5 : 1), explosive ? rand(3, 5) : 0.2, d[2] * force * (z.type === 'brute' ? 0.5 : 1)];
-    if (z.type === 'boss') z.dv = [0, 0, 0];
-    z.crumpleMode = !z.crawl && !explosive && (force < 3.2 || z.burn > 0) && Math.random() < 0.6;
-    const sgn = along >= 0 ? 1 : -1;
-    z.pitchSign = z.crumpleMode ? (Math.random() < 0.6 ? 1 : -1) : sgn;
-    z.pitchV = z.crumpleMode ? 0 : z.pitchSign * (force * (explosive ? 1.1 : 0.55));
-    z.rollV = rand(-1, 1) * (explosive ? 3 : 0.8); z.rollT = rand(-0.35, 0.35);
-  }
+  if(!z.wallPin)startFall(z,part,dir,power,explosive);
   GAME.onKill(z, part, arrowType);
 }
 function updateReact(z, dt) {
@@ -29378,26 +29381,10 @@ function updateDying(z, dt) {
     const P = z.wallPin; P.t += dt;
     const k = Math.min(1, dt * 18); z.x = lerp(z.x, P.x, k); z.z = lerp(z.z, P.z, k);
     let dy = ((P.yaw - z.yaw + Math.PI) % TAU + TAU) % TAU - Math.PI; z.yaw += dy * Math.min(1, dt * 10);
-    if (z.dieT > CORPSE_SETTLE) z.y -= dt * 0.5;
     return;
   }
-  if (z.crawl) { z.pitch = 0; if (z.dieT > CORPSE_SETTLE) z.y -= dt * 0.5; return; }
-  // translate with the hit's momentum, slide to a stop on the ground
-  z.x += z.dv[0] * dt; z.z += z.dv[2] * dt; z.y += z.dv[1] * dt;
-  const fl = z.floor || 0;
-  if (z.y > fl + 0.001) z.dv[1] -= 12 * dt; else { z.y = Math.max(z.y, z.dieT > 3.4 ? z.y : fl); z.dv[1] = Math.max(0, z.dv[1]); const f = Math.max(0, 1 - 5 * dt); z.dv[0] *= f; z.dv[2] *= f; }
-  // a body that has come to rest, and that the last push left where it was, needs no push against the static world
-  if (!(z._pq && z.x === z._px && z.y === z._py && z.z === z._pz)) { const x0 = z.x, z0 = z.z; pushOutCircle(z, 0.28 * z.scale); z._px = z.x; z._py = z.y; z._pz = z.z; z._pq = z.x === x0 && z.z === z0; }
-  // crumple: knees give first, then the body tips over
-  if (z.crumpleMode && z.crumple < 1) { z.crumple = Math.min(1, z.crumple + dt * 2.6); if (z.crumple > 0.7 && z.pitchV === 0) z.pitchV = z.pitchSign * 0.6; }
-  const lim = 1.5;
-  if (Math.abs(z.pitch) < lim || z.y > fl + 0.05) {
-    z.pitchV += z.pitchSign * (4 + 9 * Math.abs(Math.sin(z.pitch))) * dt * (z.crumpleMode && z.crumple < 0.7 ? 0 : 1);
-    z.pitch += z.pitchV * dt;
-    if (Math.abs(z.pitch) >= lim && z.y <= fl + 0.05) { z.pitch = lim * Math.sign(z.pitch); z.pitchV = -z.pitchV * 0.18; if (Math.abs(z.pitchV) > 0.8) { shakeNear(z, 0.08); bloodBurst(z.x, fl + 0.1, z.z, null, 6, 0.6); } else z.pitchV = 0; }
-  }
-  z.roll = clamp(z.roll + z.rollV * dt, -0.6, 0.6); z.rollV *= Math.max(0, 1 - 3 * dt);
-  if (z.dieT > CORPSE_SETTLE) z.y -= dt * 0.55;
+  if (z.crawl) { z.pitch = 0; return; }
+  stepFall(z,dt);
 }
 function shakeNear(z, a) { const d = Math.hypot(z.x - PLAYER.x, z.z - PLAYER.z); if (d < 10) shake(a * (1 - d / 10)); }
 
@@ -29450,8 +29437,11 @@ function updateZombies(dt, time) {
     }
     if (z.state === 'dying') {
       updateDying(z, dt);
-      if (z.dieT > CORPSE_SETTLE && z.quiver) shedShafts(z);
-      if (z.dieT > CORPSE_LIFE) ZOMBIES.splice(i, 1);
+      if (z.dieT > CORPSE_SETTLE) {
+        if(z.quiver)shedShafts(z);
+        const away=(z.x-P.x)*Math.sin(P.yaw)+(z.z-P.z)*Math.cos(P.yaw);
+        if(z.dieT>CORPSE_LIFE||away>2.58*z.scale)ZOMBIES.splice(i,1);
+      }
       continue;
     }
     // the specials keep their distance on purpose, so time spent in their own range counts as progress
@@ -30127,13 +30117,16 @@ function zPose(z, time) {
       headRx = lerp(headRx, 0.2, limp); shL = lerp(shL, -1.4, limp); shR = lerp(shR, -2.8, limp); elL = elR = -0.1;
     } else {
       rootRx = z.pitch; rootRz = z.roll;
-      const b = z.crumple;
-      hipY -= 0.5 * b; knLa = lerp(knLa, 1.6, b); knRa = lerp(knRa, 1.4, b); hipLa = lerp(hipLa, -0.9, b); hipRa = lerp(hipRa, -0.7, b); lean += 0.45 * b;
+      const knee=(z.fold||0)*zEase(z.dieT,.026,.234)*(1-zEase(Math.abs(z.pitch),.52,1.39));
+      const b=Math.max(knee,z.crumple*(1-zEase(Math.abs(z.pitch),.63,1.39)));
+      hipY-=.299*b*b+.069*b; knLa = lerp(knLa, 1.6, b); knRa = lerp(knRa, 1.4, b); hipLa = lerp(hipLa, -0.9, b); hipRa = lerp(hipRa, -0.7, b); lean += 0.45 * b;
       // arms and head lag behind the fall
-      const fling = z.fallBack ? -2.7 : -0.25;
+      const fling = z.fallBack ? -1.62 : -1.03;
       shL = lerp(shL, fling + Math.sin(z.seed) * 0.4, limp); shR = lerp(shR, fling + Math.cos(z.seed) * 0.5, limp); spread = lerp(spread, 0.55, limp); elL = elR = lerp(elL, -0.2, limp);
       headRx += -z.pitchV * 0.08; lean -= z.pitchV * 0.04;
-      if (Math.abs(z.pitch) > 1.3) { hipLa *= 0.3; hipRa *= 0.3; knLa = Math.min(knLa, 0.4); knRa = Math.min(knRa, 0.25); }
+      const unweight=zEase(Math.abs(z.pitch),1.04,1.46);
+      hipLa*=1-.7*unweight;hipRa*=1-.7*unweight;
+      knLa-=unweight*Math.max(0,knLa-.4);knRa-=unweight*Math.max(0,knRa-.25);
     }
   }
   const roll = T === 'walker' && !dying ? Math.sin(time * 2.1 + z.seed) * 0.18 + 0.12 : Math.sin(time * 3 + z.seed) * 0.05 * (dying ? 0 : 1);
@@ -30656,7 +30649,7 @@ function zImpulse(z, part, hit, dir, power, blast) {
   if (along > 0) z.R.tv += along * power * 9;
   if (z.hp > 0 && z.hp < z.maxHp * 0.52) z.fury = 2.2;
   if (
-    !z.crawl &&
+    z.hp>0 && !z.crawl &&
     (z.type === 'walker' || z.type === 'runner') &&
     (blast || (part === 'legs' && power > 0.78 && z.mv > 2.5))
   ) {
@@ -32876,17 +32869,277 @@ function crawlPose(z, r) {
   }
 }
 
+// Preserve the velocity of the last real step. When the feet catch, the
+// incoming stride and direction of impact decide which way the hips rotate.
+// An arrow can knock someone off balance. Blasts can also lift the root.
+function startFall(z,part,dir,power,blast){
+  const s=Math.sin(z.yaw),c=Math.cos(z.yaw),mass=z.type==='brute'?.54:1;
+  const boss=z.type==='boss',leg=part==='legs',v=z.mvx||0,w=z.mvz||0;
+  const dx=dir?.[0]??-s,dz=dir?.[2]??-c;
+  const drive=clamp(s*v+c*w,-7.5,7.5),lateral=clamp(c*v-s*w,-5,5);
+  const hit=dx*s+dz*c,side=dx*c-dz*s;
+  // Derive variation from the actor. Changing the particle budget or
+  // the number of simulated frames must not change a landing.
+  const push=(blast?5.3+Math.sin(z.seed*37.82):.31+power*(leg?.35:.86))*mass;
+  const step=blast?.37:.74;
+  z.dv=boss?[0,0,0]:[step*v+dx*push,blast?(3.12+.72*Math.sin(z.seed*12.14))*Math.sqrt(mass):0,step*w+dz*push];
+  const off=blast?push:mass*(.91+power*.88);
+  const ahead=drive*(leg?.922:.66)+hit*off;
+  const across=lateral*.69+side*off;
+  const momentum=Math.hypot(ahead,across);
+  z.crumpleMode=!z.crawl&&!blast&&!boss&&(leg||z.burn>0||(!dir||power<.51)&&momentum<1.91);
+  const sign=leg&&drive>.94?1:Math.abs(ahead)>.16?Math.sign(ahead):hit<0?-1:1;
+  z.pitchSign=sign;z.fallBack=sign<0;
+  z.pitchV=sign*(blast?2.3+.286*push:boss?1.33:clamp(.82+.203*momentum+.188*power,.79,2.54));
+  z.rollV=clamp(.6*Math.sin(z.seed*5.16)-across*.448,-1.72,1.72);
+  z.turnFall=boss?0:clamp(Math.atan2(across*sign,Math.max(.38,ahead*sign)),-1.26,1.26);
+  z.fold=leg?.85:blast?.089:clamp(.43+.031*Math.abs(drive),.41,.67);
+  z.settled=false;z.landed=false;z.contactAt=0;
+  if(!blast&&!z.vault&&z.climbState==='ground')fallSupport(z);
+  if(z.climbState!=='ground'||z.vault){
+    z.floor=groundAt(z.x,z.z,z.y-.316,.17);
+    z.climbState='ground';z.vault=null;
+  }
+}
+function fallContact(z,speed,floor){
+  const x=z.x+Math.sin(z.yaw)*z.pitchSign*z.scale;
+  const p=z.z+Math.cos(z.yaw)*z.pitchSign*z.scale;
+  const close=(x-PLAYER.x)**2+(p-PLAYER.z)**2;
+  if(close<30*30){
+    const force=clamp(.11*speed*z.scale,.28,1.25);
+    AUD.fallThump(PLAYER.at(x,p,floor+.172),force,waterAt(x,p)>0,z.type==='brute');
+    if(close<8*8)shakeNear(z,.052*force);
+  }
+}
+// Reserve space for the falling torso as its horizontal extent grows. A
+// wall should stop the leading shoulder and let the feet slide away from
+// the point of contact. Keep the component of momentum along the wall.
+const fallBarrier={body:null};
+function slideFall(z,dt){
+  const a=Math.abs(z.pitch);
+  if(a<.075||z.type==='boss'||z.settled)return;
+  const dx=Math.sin(z.yaw)*z.pitchSign,dz=Math.cos(z.yaw)*z.pitchSign;
+  const length=(.16+1.754*Math.sin(a))*z.scale;
+  const t=rayWorld(z.x,(z.floor||0)+.438*z.scale,z.z,dx,0,dz,length,fallBarrier);
+  if(t===null||t<.001||t>length-.0001)return;
+  const b=fallBarrier.body,x=z.x+t*dx,p=z.z+t*dz;
+  let nx=0,nz=0;
+  if(b.r){
+    nx=(x-b.x)/b.r;nz=(p-b.z)/b.r;
+  }else{
+    const u=Math.min(Math.abs(x-b.x0),Math.abs(x-b.x1));
+    const v=Math.min(Math.abs(p-b.z0),Math.abs(p-b.z1));
+    if(u<v)nx=-Math.sign(dx);else nz=-Math.sign(dz);
+  }
+  const offset=Math.min(dt*13,(length-t)*Math.max(0,-dx*nx-dz*nz));
+  z.x+=nx*offset;z.z+=nz*offset;
+  const v=z.dv,into=v[0]*nx+v[2]*nz;
+  if(into<0){
+    v[0]-=1.116*into*nx;v[2]-=1.116*into*nz;
+    if(!z.landed&&into<-.88){
+      z.pitchV*=.64;
+      z.rollV+=clamp((nx*dz-nz*dx)*into*.33,-.6,.6);
+    }
+  }
+}
+
+// Integrate the fall at most 1/120 s at a time, including ground crossings.
+// The old angle guard could miss the floor if a blast pitched the torso
+// beyond horizontal while the feet were still airborne.
+function stepFall(z,dt){
+  const fl=z.floor||0;
+  if(z.settled&&Math.abs(z.y-fl)<.001)return;
+  const steps=Math.max(1,Math.ceil(dt*120)),h=dt/steps;
+  const v=z.dv,sign=z.pitchSign;
+  for(let j=0;j<steps;j++){
+    const age=z.dieT-(steps-j-1)*h;
+    const air=z.y>fl+.001||v[1]>0;
+    if(air){z.y+=v[1]*h-4.905*h*h;v[1]-=9.81*h}
+    if(z.y<=fl+.001&&v[1]<=0){z.y=fl;v[1]=0}
+    const drag=air?.41:z.landed?11.4:5.36;
+    const decay=Math.exp(-drag*h),travel=(1-decay)/drag;
+    z.x+=v[0]*travel;z.z+=v[2]*travel;
+    v[0]*=decay;v[2]*=decay;
+    const turn=z.turnFall*(1-Math.exp(-7.24*h));
+    z.yaw+=turn;z.turnFall-=turn;
+    const lift=z.crumpleMode?zEase(age,.084,.345):1;
+    if(z.crumpleMode)z.crumple=zEase(age,.021,.304);
+    const th=Math.abs(z.pitch);
+    if(air&&!z.landed){
+      z.pitchV*=Math.exp(-1.36*h);
+    }else{
+      const g=(z.landed?8.51:2.82+8.74*Math.sin(th))/Math.max(.8,z.scale);
+      z.pitchV+=g*h*sign*lift;
+    }
+    z.pitch+=h*z.pitchV*lift;
+    if(sign*z.pitch>=1.5){
+      z.pitch=sign*1.5;
+      if(air)z.pitchV=0;
+      else if(!z.landed){
+        z.landed=true;z.contactAt=age;
+        fallContact(z,Math.max(3.6,Math.abs(z.pitchV)),fl);
+        z.pitchV=-sign*Math.min(.667,Math.abs(z.pitchV)*.121);
+      }else z.pitchV=0;
+    }
+    z.roll=clamp(z.roll+z.rollV*h,-.53,.53);
+    z.rollV*=Math.exp((z.landed?-15:-4.7)*h);
+  }
+  if(v[0]**2+v[2]**2<.00036)v[0]=v[2]=0;
+  slideFall(z,dt);
+  if(!(z._pq&&z.x===z._px&&z.y===z._py&&z.z===z._pz)){
+    const x0=z.x,z0=z.z;
+    pushOutCircle(z,.28*z.scale);
+    z._px=z.x;z._py=z.y;z._pz=z.z;z._pq=z.x===x0&&z.z===z0;
+  }
+  z.settled=z.landed&&z.pitchV===0&&v[0]===0&&v[1]===0&&v[2]===0&&Math.abs(z.turnFall)<.002;
+}
+
+// Transfer the last heel and toe contacts from locomotion to the fall.
+// As the torso tips, unload the trailing shoe first. The hinge solver uses
+// the mesh's current root rotation, including any offset from a nearby wall.
+function fallSupport(z){
+  if(!z.rig||z.type==='boss'||z.crawl||(z.x-PLAYER.x)**2+(z.z-PLAYER.z)**2>26**2)return;
+  const feet=z.plants={};
+  for(const k of LEG_SIDES){
+    const [x,y,p]=z['ft'+k];
+    if(Math.abs(x-z.x)+Math.abs(p-z.z)>1.53*z.scale||y<z.y-.34)continue;
+    const floor=groundAt(x,p,z.y,.046);
+    if(Math.abs(floor-z.y)>.23)continue;
+    feet[k]={x,z:p,y:floor,start:clamp(y-floor,0,.31),tx:z.x,tz:z.z};
+  }
+}
+const fallRoot=new THREE.Quaternion(),fallHip=new THREE.Vector3();
+const fallUpper=new THREE.Quaternion(),fallLower=new THREE.Quaternion(),fallAnkle=new THREE.Quaternion();
+function fallingLegs(z,r){
+  const a=Math.abs(z.pitch),feet=z.plants;
+  if(!feet||a>1.394||z.dieT>1.52)return;
+  const mesh=r.mesh,b=r.B,hip=b.pelvis;
+  const scale=z.scale,s=Math.sin(z.yaw),c=Math.cos(z.yaw);
+  fallRoot.copy(mesh.quaternion).invert();
+  for(const k of LEG_SIDES){
+    const f=feet[k];if(!f)continue;
+    const side=k==='L'?-1:1;
+    const slip=zEase(a,.26,1.18);
+    const load=zEase(z.dieT,.003,.082)*(1-zEase(a,side===z.side?.69:.86,1.39));
+    if(!load)continue;
+    const top=b['hip'+k],low=b['knee'+k],shoe=r.shoes[k],ankle=b['ankle'+k];
+    fallHip.copy(top.position).applyQuaternion(hip.quaternion).add(hip.position);
+    const pitch=clamp(z.pitch*(side===z.side?.93:.65),-.42,1.12);
+    const end=pitch>0?shoe.toe:-shoe.heel;
+    const sole=shoe.depth*Math.cos(pitch)+end*Math.sin(pitch);
+    const roll=end*(1-Math.cos(pitch))+shoe.depth*Math.sin(pitch);
+    const drag=.318+.682*slip;
+    const x=f.x+(z.x-f.tx)*drag+s*scale*roll;
+    const p=f.z+(z.z-f.tz)*drag+c*scale*roll;
+    const step=side===z.side?0:z.fold*zEase(z.dieT,.042,.24)*(1-zEase(a,.74,1.23));
+    const y=f.y+scale*(sole+step*.172)+f.start*(1-zEase(z.dieT,.004,.159));
+    ikGoal.set(x-z.x,y-mesh.position.y,p-z.z).multiplyScalar(1/scale).applyQuaternion(fallRoot);
+    ikHint.set(side*(.14+step*.36),.08,1);
+    fallUpper.copy(top.quaternion);fallLower.copy(low.quaternion);fallAnkle.copy(ankle.quaternion);
+    twoLink(top,low,hip.quaternion,fallHip,ikGoal,shoe.shin,ikHint);
+    ankle.quaternion.copy(ikQ2).invert().multiply(fallRoot).multiply(qEuler(pitch,z.yaw+.055*side,0));
+    top.quaternion.slerp(fallUpper,1-load);
+    low.quaternion.slerp(fallLower,1-load);
+    ankle.quaternion.slerp(fallAnkle,1-load);
+  }
+}
+
+// Move a contact point along an arc around its closest joint. In the
+// parent's space, the second row of the world transform is the plane
+// normal. That keeps the solve valid for non-uniform shoulder scales.
+const fallInverse=new THREE.Matrix4(),fallNormal=new THREE.Vector3();
+const fallArm=new THREE.Vector3(),fallAxis=new THREE.Vector3();
+function moveContact(joint,x,y,p,floor,limit,weight=0){
+  if(y>=floor){
+    if(!weight)return;
+    floor=lerp(y,floor,weight);
+  }
+  if(Math.abs(floor-y)<.0005)return;
+  const parent=joint.parent.matrixWorld,e=parent.elements;
+  fallNormal.set(e[1],e[5],e[9]);
+  fallInverse.copy(parent).invert();
+  fallArm.set(x,y,p).applyMatrix4(fallInverse).sub(joint.position);
+  const length=fallArm.length()*fallNormal.length();
+  if(length<.001)return;
+  const py=joint.matrixWorld.elements[13];
+  const arc=Math.asin(clamp((floor-py)/length,-1,1))-Math.asin(clamp((y-py)/length,-1,1));
+  fallAxis.crossVectors(fallArm,fallNormal);
+  if(fallAxis.lengthSq()<1e-9)return;
+  joint.quaternion.premultiply(fallUpper.setFromAxisAngle(fallAxis.normalize(),clamp(arc,-limit,limit)));
+  joint.updateMatrix();joint.updateMatrixWorld(true);
+}
+// Rotate the foot or bend the knee about the local X hinge, staying on
+// the same side of the arc as the incoming pose.
+function catchSole(joint,e,shoe,y,lo,hi){
+  const t=e[9]<0?shoe.toe:-shoe.heel,d=shoe.depth;
+  const h=e[13]-e[5]*d+e[9]*t;
+  if(h>=y)return;
+  const m=joint.matrixWorld,a=m.elements;
+  fallInverse.copy(m).invert();
+  fallArm.set(e[12]-e[4]*d+e[8]*t,h,e[14]-e[6]*d+e[10]*t).applyMatrix4(fallInverse);
+  const r=fallArm.y*a[5]+fallArm.z*a[9],s=fallArm.y*a[9]-fallArm.z*a[5];
+  if(s<0&&lo===0)return;
+  const phase=Math.atan2(s,r);
+  const arc=phase-Math.sign(phase)*Math.acos(clamp((y-h+r)/Math.max(.001,Math.hypot(r,s)),-1,1));
+  addRot(joint,clamp(arc,lo,hi),0,0);
+  joint.updateMatrix();joint.updateMatrixWorld(true);
+}
+function fallLimits(z,r){
+  if(z.wallPin||z.crawl||z.type==='boss'||(z.x-PLAYER.x)**2+(z.z-PLAYER.z)**2>26**2)return;
+  const B=r.B,s=z.scale,y=Math.min(z.floor||0,z.y)-(z.sink||0),tip=Math.abs(z.pitch);
+  // Let unsupported hands, boots and elbows settle separately after the
+  // torso. The upper arm reaches the floor before the forearm rolls over.
+  const rest=z.landed?zEase(z.dieT-z.contactAt,.027,.267):0;
+  const clear=rest*(1-zEase(Math.abs(z.rag?.pitch||0),.04,.31));
+  for(const k of LEG_SIDES){
+    const ankle=B['ankle'+k],shoe=r.shoes[k],e=ankle.matrixWorld.elements;
+    const d=shoe.depth;
+    if(clear||e[13]-d*e[5]+Math.min(e[9]*shoe.toe,-e[9]*shoe.heel)<y-.001){
+      if(tip<.75&&e[13]<y+d*s){
+        moveContact(B['hip'+k],e[12],e[13],e[14],y+d*s,.209);
+      }
+      if(tip<1.17){
+        const level=Math.atan2(e[9],e[5]);
+        const turn=Math.min(Math.abs(level),.76)*(1-zEase(tip,.51,1.17));
+        catchSole(ankle,e,shoe,y,-turn,turn);
+      }
+      if(tip>.61&&!z.fallBack)catchSole(B['knee'+k],e,shoe,y,0,.41*zEase(tip,.61,.87));
+      const t=e[9]<0?shoe.toe:-shoe.heel;
+      const h=e[13]-e[5]*d+e[9]*t;
+      if(h<y-.001||clear)moveContact(B['hip'+k],e[12]-d*e[4]+e[8]*t,h,e[14]-d*e[6]+e[10]*t,y,.29,clear);
+    }
+    const kn=B['knee'+k].matrixWorld.elements;
+    if(kn[13]<y+.055*s)moveContact(B['hip'+k],kn[12],kn[13],kn[14],y+.055*s,.21);
+    if(tip<1.27&&e[13]-e[5]*d+Math.min(e[9]*shoe.toe,-e[9]*shoe.heel)<y-.003){
+      // The knee may have cleared a floor higher than the plant. Bring
+      // the trailing shoe back over the same plane.
+      catchSole(B['knee'+k],e,shoe,y,0,.39);
+    }
+    const g=B['grip'+k]?.matrixWorld.elements;
+    if(!g)continue;
+    const a=B['shoulder'+k],b=B['elbow'+k].matrixWorld.elements;
+    const l=g[5]>0?.076:0;
+    moveContact(a,g[12]-l*g[4],g[13]-l*g[5],g[14]-l*g[6],y+.024*s,.74,clear*.75);
+    moveContact(a,b[12],b[13],b[14],y+.052*s,.54,clear);
+    if(clear){
+      const j=g[5]>0?.076:0;
+      moveContact(B['elbow'+k],g[12]-j*g[4],g[13]-j*g[5],g[14]-j*g[6],y+.032*s,.79,clear*clear);
+    }
+  }
+}
+
 // A small angular spring follows the simulated fall, independent of draw
 // rate. Keep the existing collision, root momentum and lifetime authoritative.
 function collapseFollow(z, r, P, dt, w) {
   if (z.crawl || z.wallPin || z.type === 'boss') return 0;
   const B = r.B, back = z.fallBack, angle = Math.abs(z.pitch);
-  const reach = zEase(angle, 0.07, 0.85) * w, land = zEase(angle, 0.83, 1.49) * w;
+  const ground=1-zEase(z.y-(z.floor||0),.027,.284);
+  const reach=zEase(angle,.07,.85)*w,land=zEase(angle,.83,1.49)*w*ground;
   const near = GAME.state === 'lab' || (z.x - PLAYER.x) ** 2 + (z.z - PLAYER.z) ** 2 < 18 ** 2;
   let lag = 0;
   if (near && z.dieT < 1.7) {
     const a = z.follow || (z.follow = { x: 0, v: 0, struck: false });
-    if (!a.struck && angle > 1.44) {
+    if (!a.struck && angle > 1.44 && ground>.84) {
       a.struck = true;
       a.v = 3.3 * z.pitchSign;
     }
@@ -32905,7 +33158,7 @@ function collapseFollow(z, r, P, dt, w) {
   for (const k of LEG_SIDES) {
     const side = k === 'L' ? -1 : 1, leading = side === z.side;
     const protect = back ? -0.54 : -1.57;
-    const rest = back ? 0.052 : 0.057;
+    const rest = back ? .201+side*z.side*.08 : .057;
     blendRot(B['shoulder' + k], reach, lerp(protect, rest, land) + lag * 0.5,
       0, side * (leading ? 0.63 : 1.12));
     blendRot(B['elbow' + k], reach, -0.12 - 0.84 * guard - (leading ? 0.08 : 0), -side * 0.16, 0);
@@ -32987,7 +33240,8 @@ function beginTransition(z, r, driven, dt) {
   if (key !== 'gait') {
     z.motion.L.locked = z.motion.R.locked = z.motion.L.ready = z.motion.R.ready = false;
   }
-  if (r.mode && r.mode !== key && key !== 'raw' && key !== 'dead') {
+  if (r.mode !== key) r.deathFrom=null;
+  if (r.mode && r.mode !== key && key !== 'raw') {
     const bones = r.mesh.skeleton.bones;
     const fade =
       r.fade ||
@@ -32998,6 +33252,7 @@ function beginTransition(z, r, driven, dt) {
       });
     for (let i = 0; i < bones.length; i++) fade.q[i].copy(bones[i].quaternion);
     fade.start.copy(b.position);
+    if(key==='dead')r.deathFrom=fade;
     // The collider has already begun to fall. Carry the last supported
     // height into the takeoff blend while the trailing heel clears the lip.
     if (key === 'air' && r.mode === 'gait')
@@ -34504,7 +34759,7 @@ function makeRig(z) {
   r.mesh.castShadow=true;if(r.mz)r.mesh.geometry=r.mz.geo;
   r.clothX=r.clothY=r.clothZ=r.clothVX=r.clothVY=r.clothVZ=0;
   r.gazeStamp=-1;
-  r.gx=r.gy=r.leftLid=r.rightLid=r.urge=r.gazeStep=r.open=undefined; r.mixer.stopAllAction(); r.sampleValid=false;r.mode=null;if(r.fade)r.fade.t=r.fade.duration;r.driven=false; r.cur = null; r.procW = 0;
+  r.gx=r.gy=r.leftLid=r.rightLid=r.urge=r.gazeStep=r.open=undefined; r.mixer.stopAllAction(); r.sampleValid=false;r.mode=null;r.deathFrom=null;if(r.fade)r.fade.t=r.fade.duration;r.driven=false; r.cur = null; r.procW = 0;
   scene.add(r.mesh);
   z.rig = r; ZRIG.live.add(z);
   return r;
@@ -34726,10 +34981,20 @@ function poseZombieRig(z, dt, time) {
     B.elbowR.scale.set(0.78, 1.14, 0.78);
   }
   const dying = z.state === 'dying';
+  // Never accumulate a hit offset into the next sample of a fall. Blend
+  // each frame from the exact pose at impact, including the ankle joints.
+  const start=dying&&r.deathFrom;
   r.procW = dying ? Math.min(1, r.procW + dt / 0.22) : Math.max(0, r.procW - dt / 0.3);
   if (dt === 0 && dying) r.procW = Math.max(r.procW, 0.001);
-  const w = r.procW;
-  if (w < 1 && !z.labClip) {
+  const w=dying&&!start?1:smooth(r.procW);
+  if(start&&w<1){
+    const bones=r.mesh.skeleton.bones;
+    for(let i=0;i<bones.length;i++)bones[i].quaternion.copy(start.q[i]);
+    B.pelvis.position.copy(start.start);
+    B.ankleL.quaternion.slerp(neutralQ,w);
+    B.ankleR.quaternion.slerp(neutralQ,w);
+  }
+  if (!dying && w < 1 && !z.labClip) {
     // additive hit reactions over the clip
     const legs = R.l;
     addRot(B.neck, R.h, 0, 0);
@@ -34807,9 +35072,11 @@ function poseZombieRig(z, dt, time) {
   const facing = z.climbState === 'perch' && !dying
     ? z.wallFacing + wrapA(z.yaw - z.wallFacing) * zEase(z.perchT, 0.48, 0.72) : z.yaw;
   m.rotation.set(P.rootRx, facing, P.rootRz, 'YXZ');
+  if(dying&&z.plants)fallingLegs(z,r);
   m.scale.setScalar(z.scale);
   for (const o of r.nodes) o.updateMatrix(); // same result as the renderer's auto-update, done once here
   m.updateMatrixWorld(true);
+  if(dying)fallLimits(z,r);
   r.poseN++;
   // ---------- hit volumes from the skeleton ----------
   const hs = z.type === 'boss' ? 0.85 : 1;
@@ -34832,7 +35099,7 @@ function poseZombieRig(z, dt, time) {
   M4.pt(B.hipR.matrixWorld.elements, 0, 0, 0, z.hipR);
   M4.pt(B.kneeR.matrixWorld.elements, 0, 0, 0, z.knR);
   M4.pt(B.kneeR.matrixWorld.elements, 0, fy, 0, z.ftR);
-  if (driven) {
+  if (driven || dying&&z.plants) {
     M4.pt(B.ankleL.matrixWorld.elements, 0, -r.shoes.L.depth, 0, z.ftL);
     M4.pt(B.ankleR.matrixWorld.elements, 0, -r.shoes.R.depth, 0, z.ftR);
   }
@@ -36330,7 +36597,11 @@ function envHide(on) {
   else { partPoints.visible = ENV.vis; rainLines.visible = true; snowPts.visible = true; NQU.uReflOn.value = ENV.refl; }
   if(CONTACTS.mesh)CONTACTS.mesh.visible=!on&&CONTACTS.mesh.count>0;
   if(footShade)footShade.visible=!on&&footShade.count>0;
-  for (const z of ZRIG.live) if (z.rig) z.rig.mesh.visible = !on;
+  for(const z of ZRIG.live)if(z.rig){
+    const r=z.rig;
+    if(on){r.envVisible=r.mesh.visible;r.mesh.visible=false}
+    else r.mesh.visible=r.envVisible;
+  }
   // Restore the exact state, including zero-area stand-ins for the jaw and
   // armour. Dropping these here forced a full graph build on the first hit.
   for (const b of BATCHES[0].values()) if (b.im) {
@@ -39379,7 +39650,15 @@ function step(dt) {
       // Animation LOD: full rate close up; progressively lower only where distance and fog hide the difference.
       z._pdt = (z._pdt || 0) + dt;
       const zd2 = (z.x - PLAYER.x) ** 2 + (z.z - PLAYER.z) ** 2, phase = STEPN.n + (z.seed * 10 | 0);
-      if (z.rig && z.state === 'dying' && z.dieT > 4 && z.dieT < CORPSE_SETTLE && phase % 12) continue;
+      if(z.rig&&z.state==='dying'){
+        // Clothing and facial motion finish after the contact springs.
+        // Leave the final palette on the GPU until the rig is recycled.
+        if(z.settled&&z.dieT>2.16&&(z.sink<.0005||z.sink>.4995)){
+          const detail=zd2<18**2?3:zd2<=26**2?2:1;
+          if(z.restDetail>=detail&&z.restY===z.y){z._pdt=0;continue}
+          z.restDetail=detail;z.restY=z.y;
+        }else if(z.dieT>4&&phase%12)continue;
+      }
       if(z.rig && zd2>144 && phase%2 && z.state==='walk' &&
         (z.x-PLAYER.x)*Math.sin(PLAYER.yaw)+(z.z-PLAYER.z)*Math.cos(PLAYER.yaw)>3) continue;
       // Keep active strikes, falls and fresh hits on the simulation clock.

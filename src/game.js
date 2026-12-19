@@ -1235,7 +1235,15 @@ function step(dt) {
       // Animation LOD: full rate close up; progressively lower only where distance and fog hide the difference.
       z._pdt = (z._pdt || 0) + dt;
       const zd2 = (z.x - PLAYER.x) ** 2 + (z.z - PLAYER.z) ** 2, phase = STEPN.n + (z.seed * 10 | 0);
-      if (z.rig && z.state === 'dying' && z.dieT > 4 && z.dieT < CORPSE_SETTLE && phase % 12) continue;
+      if(z.rig&&z.state==='dying'){
+        // Clothing and facial motion finish after the contact springs.
+        // Leave the final palette on the GPU until the rig is recycled.
+        if(z.settled&&z.dieT>2.16&&(z.sink<.0005||z.sink>.4995)){
+          const detail=zd2<18**2?3:zd2<=26**2?2:1;
+          if(z.restDetail>=detail&&z.restY===z.y){z._pdt=0;continue}
+          z.restDetail=detail;z.restY=z.y;
+        }else if(z.dieT>4&&phase%12)continue;
+      }
       if(z.rig && zd2>144 && phase%2 && z.state==='walk' &&
         (z.x-PLAYER.x)*Math.sin(PLAYER.yaw)+(z.z-PLAYER.z)*Math.cos(PLAYER.yaw)>3) continue;
       // Keep active strikes, falls and fresh hits on the simulation clock.

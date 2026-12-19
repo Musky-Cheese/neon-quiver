@@ -1341,7 +1341,11 @@ function envHide(on) {
   else { partPoints.visible = ENV.vis; rainLines.visible = true; snowPts.visible = true; NQU.uReflOn.value = ENV.refl; }
   if(CONTACTS.mesh)CONTACTS.mesh.visible=!on&&CONTACTS.mesh.count>0;
   if(footShade)footShade.visible=!on&&footShade.count>0;
-  for (const z of ZRIG.live) if (z.rig) z.rig.mesh.visible = !on;
+  for(const z of ZRIG.live)if(z.rig){
+    const r=z.rig;
+    if(on){r.envVisible=r.mesh.visible;r.mesh.visible=false}
+    else r.mesh.visible=r.envVisible;
+  }
   // Restore the exact state, including zero-area stand-ins for the jaw and
   // armour. Dropping these here forced a full graph build on the first hit.
   for (const b of BATCHES[0].values()) if (b.im) {

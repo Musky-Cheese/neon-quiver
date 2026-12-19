@@ -12,7 +12,7 @@ function zImpulse(z, part, hit, dir, power, blast) {
   if (along > 0) z.R.tv += along * power * 9;
   if (z.hp > 0 && z.hp < z.maxHp * 0.52) z.fury = 2.2;
   if (
-    !z.crawl &&
+    z.hp>0 && !z.crawl &&
     (z.type === 'walker' || z.type === 'runner') &&
     (blast || (part === 'legs' && power > 0.78 && z.mv > 2.5))
   ) {

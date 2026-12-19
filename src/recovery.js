@@ -25,7 +25,7 @@ function trimShafts(active){
   }
   return k;
 }
-// Preserve arrows when the body sinks away or the corpse limit is
+// Preserve arrows when a body ages out or the corpse limit is
 // reached. Rest both ends on the same surface instead of suspending
 // them over the edge of a kerb. Never create another recovery token.
 function shedShafts(z){

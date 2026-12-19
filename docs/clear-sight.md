@@ -40,6 +40,7 @@ The title and pause screens both open the illustrated Field Guide. Use the arrow
 - The first-person draw rig solves each finger against a moving string. A separately timed reload returns to the nock. The projectile uses the gameplay basis at release. Pose adjustments leave that basis alone.
 - Splitting, piercing, gravity and contact are integrated over elapsed flight time. Piercing preserves unused time in the step. An impact can move the remaining path to the far side of an opened pane.
 - The infected use additional face geometry, eye and mouth materials, foot loading, delayed cloth and a recovery pose on a miss. Nearby agents can pass one another and break a diversion on contact, a blocked route or a hit. The defeat screen identifies the attack.
+- Falls follow the last stride and the direction of impact. Boots, palms and elbows catch the pavement. Nearby landings make one weighted sound. Standard headshots leave the shaft in place, while a high-power Piercer or Blast can break pieces away. On dry pavement a resting skeleton stays put. After 14 seconds it releases recoverable arrows and can retire behind the player. The 24-second lifetime and 26-body limit still apply.
 - Early reflections and filtering follow obstruction, including a pane broken while a sound is already playing. Nearby voices reuse room sends. Outdoor flames, loose papers, snow and runoff use the same weather state as the first-person kit.
 - Six street charts, four height layers, 34 shop interiors and 240 local reflection views per Look cover the static city. Real-time lighting, the street mirror, shadows and weather respond to movement. The probes are finite samples. Small reflections can differ from the actual scene.
 - The renderer releases redundant CPU copies after upload, specializes material programs, reuses texture allocations across preset switches and skips exterior work for views contained inside shops. See the [rendering guide](camera-and-lighting.md) for limits on resolution, antialiasing and the Ultra preset.
@@ -70,6 +71,8 @@ foreach ($api in 'webgpu','webgl') {
 $env:LOOK = 'noir'
 node test/rebirth.cjs ../qa/grid webgpu test test/cluster-coverage.cjs
 node test/rebirth.cjs ../qa/siren webgpu test test/last-call.cjs
+node test/rebirth.cjs ../qa/landing webgpu test test/landing.cjs
+node test/rebirth.cjs ../qa/contacts webgpu test test/fall-contacts.cjs
 node test/rebirth.cjs ../qa/flight webgpu test test/shaft-clock.cjs
 node test/rebirth.cjs ../qa/run webgpu test test/sector-run.cjs
 $env:FRAME = 'recurve'

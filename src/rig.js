@@ -164,7 +164,7 @@ function makeRig(z) {
   r.mesh.castShadow=true;if(r.mz)r.mesh.geometry=r.mz.geo;
   r.clothX=r.clothY=r.clothZ=r.clothVX=r.clothVY=r.clothVZ=0;
   r.gazeStamp=-1;
-  r.gx=r.gy=r.leftLid=r.rightLid=r.urge=r.gazeStep=r.open=undefined; r.mixer.stopAllAction(); r.sampleValid=false;r.mode=null;if(r.fade)r.fade.t=r.fade.duration;r.driven=false; r.cur = null; r.procW = 0;
+  r.gx=r.gy=r.leftLid=r.rightLid=r.urge=r.gazeStep=r.open=undefined; r.mixer.stopAllAction(); r.sampleValid=false;r.mode=null;r.deathFrom=null;if(r.fade)r.fade.t=r.fade.duration;r.driven=false; r.cur = null; r.procW = 0;
   scene.add(r.mesh);
   z.rig = r; ZRIG.live.add(z);
   return r;
@@ -386,10 +386,20 @@ function poseZombieRig(z, dt, time) {
     B.elbowR.scale.set(0.78, 1.14, 0.78);
   }
   const dying = z.state === 'dying';
+  // Never accumulate a hit offset into the next sample of a fall. Blend
+  // each frame from the exact pose at impact, including the ankle joints.
+  const start=dying&&r.deathFrom;
   r.procW = dying ? Math.min(1, r.procW + dt / 0.22) : Math.max(0, r.procW - dt / 0.3);
   if (dt === 0 && dying) r.procW = Math.max(r.procW, 0.001);
-  const w = r.procW;
-  if (w < 1 && !z.labClip) {
+  const w=dying&&!start?1:smooth(r.procW);
+  if(start&&w<1){
+    const bones=r.mesh.skeleton.bones;
+    for(let i=0;i<bones.length;i++)bones[i].quaternion.copy(start.q[i]);
+    B.pelvis.position.copy(start.start);
+    B.ankleL.quaternion.slerp(neutralQ,w);
+    B.ankleR.quaternion.slerp(neutralQ,w);
+  }
+  if (!dying && w < 1 && !z.labClip) {
     // additive hit reactions over the clip
     const legs = R.l;
     addRot(B.neck, R.h, 0, 0);
@@ -467,9 +477,11 @@ function poseZombieRig(z, dt, time) {
   const facing = z.climbState === 'perch' && !dying
     ? z.wallFacing + wrapA(z.yaw - z.wallFacing) * zEase(z.perchT, 0.48, 0.72) : z.yaw;
   m.rotation.set(P.rootRx, facing, P.rootRz, 'YXZ');
+  if(dying&&z.plants)fallingLegs(z,r);
   m.scale.setScalar(z.scale);
   for (const o of r.nodes) o.updateMatrix(); // same result as the renderer's auto-update, done once here
   m.updateMatrixWorld(true);
+  if(dying)fallLimits(z,r);
   r.poseN++;
   // ---------- hit volumes from the skeleton ----------
   const hs = z.type === 'boss' ? 0.85 : 1;
@@ -492,7 +504,7 @@ function poseZombieRig(z, dt, time) {
   M4.pt(B.hipR.matrixWorld.elements, 0, 0, 0, z.hipR);
   M4.pt(B.kneeR.matrixWorld.elements, 0, 0, 0, z.knR);
   M4.pt(B.kneeR.matrixWorld.elements, 0, fy, 0, z.ftR);
-  if (driven) {
+  if (driven || dying&&z.plants) {
     M4.pt(B.ankleL.matrixWorld.elements, 0, -r.shoes.L.depth, 0, z.ftL);
     M4.pt(B.ankleR.matrixWorld.elements, 0, -r.shoes.R.depth, 0, z.ftR);
   }

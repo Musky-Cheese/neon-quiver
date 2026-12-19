@@ -25,9 +25,14 @@ module.exports=async(p,save)=>{
   let [a,t]=kill();
   n.run(870);
   const shot=t.proj;
-  check(shot?.drop?.spent&&!a.quiver&&t.z===null&&shot.tok===t&&!t.done,'Transferred when sinking',a.dieT);
+  check(shot?.drop?.spent&&!a.quiver&&t.z===null&&shot.tok===t&&!t.done,'Transferred on retirement',a.dieT);
   check(shot&&shot.y>.01&&shot.y<.13&&Math.abs(Math.hypot(...shot.dir)-1)<.0001,'Surface contact',shot?.y);
-  n.run(650);
+  const seen=a.rig?.poseN;
+  n.run(210);
+  check(n.ZOMBIES.includes(a)&&a.y===a.floor&&a.rig.poseN===seen,'Dry ground and sleeping skeleton',a.y,a.floor);
+  n.pose({...home,yaw:Math.PI});n.run(2);
+  check(!n.ZOMBIES.includes(a)&&!a.rig,'Retired out of sight');
+  n.run(438);
   check(!n.ZOMBIES.includes(a)&&n.PROJ.includes(shot)&&P.ammo[0]===19,'Survives corpse expiry');
   n.pose({x:shot.x,z:shot.z});n.run(3);
   check(t.done&&P.ammo[0]===20&&!n.PROJ.includes(shot),'Single transfer');

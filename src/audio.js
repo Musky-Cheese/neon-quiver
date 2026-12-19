@@ -248,6 +248,17 @@ const AUD = {
     this.tone('sine',339,426,.14,.103,o,t);
     this.tone('sine',701,849,.106,.035,o,t+.018);
   },
+  fallThump(place,weight,wet,big){
+    if(!this.ctx)return;
+    const t=this.now();
+    // Swarming packs often hit the ground in the same frame.
+    if(t-(this.lastFall??-1)<.051)return;
+    this.lastFall=t;
+    const o=this.out(place,3.4),k=weight*(big?1.24:1);
+    this.burst('lowpass',740,157,.78,.141,.19*k,o,t,.008);
+    this.tone('sine',big?71:111,42,.128,.127*k,o,t+.003);
+    this.burst('bandpass',wet?2360:1046,wet?478:396,1.05,wet?.273:.143,.083*k,o,t+.024,.026);
+  },
   swing(place,big){
     if(!this.ctx)return;
     const t=this.now(),o=this.out(place,3);

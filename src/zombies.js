@@ -13,7 +13,7 @@ const ZTYPES = {
   screamer: { hp: 48, hpW: 6, speed: [1.7, 2.1], dmg: 6, scale: 1, score: 200, scrap: 11, eyes: [0.85, 0.25, 1], reach: 1.3, atk: 0.85 },
   climber: { hp: 38, hpW: 5, speed: [3.4, 4.2], dmg: 16, scale: 0.92, score: 220, scrap: 11, eyes: [0.6, 1, 0.15], reach: 1.4, atk: 0.6 },
 };
-// how long a corpse holds before it starts sinking, and before it's finally removed (blood pools use DECAL_LIFE/DECAL_CAP in fx.js)
+// Keep bodies in place. Release shafts and retire behind the player from 14 s, with hard limits on age and population.
 const CORPSE_SETTLE = 14, CORPSE_LIFE = 24, CORPSE_CAP = 26;
 // dead skin across every complexion: pallid, ashen, olive, brown, deep brown, sallow, livid, jaundiced
 const SKINS = [[0.36, 0.3, 0.25], [0.31, 0.29, 0.27], [0.25, 0.19, 0.14], [0.15, 0.095, 0.07], [0.085, 0.055, 0.042], [0.29, 0.28, 0.2], [0.27, 0.2, 0.24], [0.33, 0.27, 0.16]];
@@ -75,6 +75,7 @@ function spawnZombie(type, x, z, wave) {
     R: { roll: 0, rv: 0, h: 0, hv: 0, t: 0, tv: 0, y: 0, yv: 0, l: 0, lv: 0 }, stumble: 0, legDmg: 0, crawl: false, crawlT: 0,
     // death physics
     dv: V0(), pitch: 0, pitchV: 0, roll: 0, rollV: 0, crumple: 0, crumpleMode: false, neckBleed: 0, fallBack: false,
+    turnFall:0,fold:0,landed:false,settled:false,contactAt:0,plants:null,
     head: V0(), a: V0(), b: V0(), core: V0(), hipL: V0(), knL: V0(), ftL: V0(), hipR: V0(), knR: V0(), ftR: V0(),
   };
   // what each body looks like and how it moves: clothes, build, gait
@@ -174,31 +175,22 @@ function damageZombie(z, dmg, part, hitPos, dir, arrowType, power = 1, explosive
 }
 function killZombie(z, part, dir, arrowType, hitPos, power = 1, explosive = false) {
   zBreak(z); z.dead = true; z.state = 'dying'; z.dieT = 0; z.burn = Math.min(z.burn, 1.5);
-  const fx = Math.sin(z.yaw), fz = Math.cos(z.yaw);
-  const along = dir ? dir[0] * fx + dir[2] * fz : -1;          // >0: shot from behind -> falls forward
-  const force = explosive ? rand(6, 9) : 1.6 + 2.8 * power;
-  z.fallBack = along < 0;
+  // Ordinary shafts stay attached to the actual struck surface. Heavy
+  // penetrating and explosive hits can still separate damaged armour.
   // head trauma
   if (part === 'head' && z.type !== 'boss') {
     if (z.type === 'brute' && !z.helmetGone) { z.helmetGone = true; spawnDebris(MODEL.brute_helmet, z.head, [(dir ? dir[0] : 0) * 5, 3.5, (dir ? dir[2] : 0) * 5], z.scale, [0.2, 0.19, 0.22], [0.1, 0.1, 0.12], [2.4, 0.2, 0.5]); }
-    else if (Math.random() < 0.5) { z.jawGone = true; spawnDebris(MODEL.jaw, z.head, [(dir ? dir[0] : 0) * 3 + rand(-1, 1), 2.5, (dir ? dir[2] : 0) * 3 + rand(-1, 1)], z.scale, z.skin, z.skin, null); bloodBurst(z.head[0], z.head[1] - 0.08, z.head[2], dir, 30, 1.2); }
-    else { z.headless = true; z.neckBleed = 1.6; bloodBurst(z.head[0], z.head[1], z.head[2], dir, 60, 1.6, 1.3); }
+    else if(arrowType===AT.BLAST||arrowType===AT.PIERCE&&power>.87){
+      if(fxRand()<.5){z.jawGone = true; spawnDebris(MODEL.jaw, z.head, [(dir?.[0]||0)*3+fxRange(-1,1), 2.5, (dir?.[2]||0)*3+fxRange(-1,1)], z.scale, z.skin, z.skin, null); bloodBurst(z.head[0], z.head[1] - 0.08, z.head[2], dir, 30, 1.2); }
+      else {z.headless=true;z.neckBleed=1.6;bloodBurst(...z.head,dir,48,1.39,1.13);}
+    }
   }
   // pinned to a wall: a strong arrow that exits into geometry close behind the target
   if (!explosive && arrowType !== 2 && power > 0.75 && dir && hitPos && !z.crawl && (z.type === 'walker' || z.type === 'runner')) {
     const t = rayWorld(hitPos[0], hitPos[1], hitPos[2], dir[0], 0, dir[2], 1.7);
     if (t !== null) { z.wallPin = { x: z.x + dir[0] * (t - 0.28), z: z.z + dir[2] * (t - 0.28), t: 0, yaw: Math.atan2(-dir[0], -dir[2]) }; }
   }
-  if (!z.wallPin) {
-    const d = dir || [-fx, 0, -fz];
-    z.dv = [d[0] * force * (z.type === 'brute' ? 0.5 : 1), explosive ? rand(3, 5) : 0.2, d[2] * force * (z.type === 'brute' ? 0.5 : 1)];
-    if (z.type === 'boss') z.dv = [0, 0, 0];
-    z.crumpleMode = !z.crawl && !explosive && (force < 3.2 || z.burn > 0) && Math.random() < 0.6;
-    const sgn = along >= 0 ? 1 : -1;
-    z.pitchSign = z.crumpleMode ? (Math.random() < 0.6 ? 1 : -1) : sgn;
-    z.pitchV = z.crumpleMode ? 0 : z.pitchSign * (force * (explosive ? 1.1 : 0.55));
-    z.rollV = rand(-1, 1) * (explosive ? 3 : 0.8); z.rollT = rand(-0.35, 0.35);
-  }
+  if(!z.wallPin)startFall(z,part,dir,power,explosive);
   GAME.onKill(z, part, arrowType);
 }
 function updateReact(z, dt) {
@@ -224,26 +216,10 @@ function updateDying(z, dt) {
     const P = z.wallPin; P.t += dt;
     const k = Math.min(1, dt * 18); z.x = lerp(z.x, P.x, k); z.z = lerp(z.z, P.z, k);
     let dy = ((P.yaw - z.yaw + Math.PI) % TAU + TAU) % TAU - Math.PI; z.yaw += dy * Math.min(1, dt * 10);
-    if (z.dieT > CORPSE_SETTLE) z.y -= dt * 0.5;
     return;
   }
-  if (z.crawl) { z.pitch = 0; if (z.dieT > CORPSE_SETTLE) z.y -= dt * 0.5; return; }
-  // translate with the hit's momentum, slide to a stop on the ground
-  z.x += z.dv[0] * dt; z.z += z.dv[2] * dt; z.y += z.dv[1] * dt;
-  const fl = z.floor || 0;
-  if (z.y > fl + 0.001) z.dv[1] -= 12 * dt; else { z.y = Math.max(z.y, z.dieT > 3.4 ? z.y : fl); z.dv[1] = Math.max(0, z.dv[1]); const f = Math.max(0, 1 - 5 * dt); z.dv[0] *= f; z.dv[2] *= f; }
-  // a body that has come to rest, and that the last push left where it was, needs no push against the static world
-  if (!(z._pq && z.x === z._px && z.y === z._py && z.z === z._pz)) { const x0 = z.x, z0 = z.z; pushOutCircle(z, 0.28 * z.scale); z._px = z.x; z._py = z.y; z._pz = z.z; z._pq = z.x === x0 && z.z === z0; }
-  // crumple: knees give first, then the body tips over
-  if (z.crumpleMode && z.crumple < 1) { z.crumple = Math.min(1, z.crumple + dt * 2.6); if (z.crumple > 0.7 && z.pitchV === 0) z.pitchV = z.pitchSign * 0.6; }
-  const lim = 1.5;
-  if (Math.abs(z.pitch) < lim || z.y > fl + 0.05) {
-    z.pitchV += z.pitchSign * (4 + 9 * Math.abs(Math.sin(z.pitch))) * dt * (z.crumpleMode && z.crumple < 0.7 ? 0 : 1);
-    z.pitch += z.pitchV * dt;
-    if (Math.abs(z.pitch) >= lim && z.y <= fl + 0.05) { z.pitch = lim * Math.sign(z.pitch); z.pitchV = -z.pitchV * 0.18; if (Math.abs(z.pitchV) > 0.8) { shakeNear(z, 0.08); bloodBurst(z.x, fl + 0.1, z.z, null, 6, 0.6); } else z.pitchV = 0; }
-  }
-  z.roll = clamp(z.roll + z.rollV * dt, -0.6, 0.6); z.rollV *= Math.max(0, 1 - 3 * dt);
-  if (z.dieT > CORPSE_SETTLE) z.y -= dt * 0.55;
+  if (z.crawl) { z.pitch = 0; return; }
+  stepFall(z,dt);
 }
 function shakeNear(z, a) { const d = Math.hypot(z.x - PLAYER.x, z.z - PLAYER.z); if (d < 10) shake(a * (1 - d / 10)); }
 
@@ -296,8 +272,11 @@ function updateZombies(dt, time) {
     }
     if (z.state === 'dying') {
       updateDying(z, dt);
-      if (z.dieT > CORPSE_SETTLE && z.quiver) shedShafts(z);
-      if (z.dieT > CORPSE_LIFE) ZOMBIES.splice(i, 1);
+      if (z.dieT > CORPSE_SETTLE) {
+        if(z.quiver)shedShafts(z);
+        const away=(z.x-P.x)*Math.sin(P.yaw)+(z.z-P.z)*Math.cos(P.yaw);
+        if(z.dieT>CORPSE_LIFE||away>2.58*z.scale)ZOMBIES.splice(i,1);
+      }
       continue;
     }
     // the specials keep their distance on purpose, so time spent in their own range counts as progress
@@ -973,13 +952,16 @@ function zPose(z, time) {
       headRx = lerp(headRx, 0.2, limp); shL = lerp(shL, -1.4, limp); shR = lerp(shR, -2.8, limp); elL = elR = -0.1;
     } else {
       rootRx = z.pitch; rootRz = z.roll;
-      const b = z.crumple;
-      hipY -= 0.5 * b; knLa = lerp(knLa, 1.6, b); knRa = lerp(knRa, 1.4, b); hipLa = lerp(hipLa, -0.9, b); hipRa = lerp(hipRa, -0.7, b); lean += 0.45 * b;
+      const knee=(z.fold||0)*zEase(z.dieT,.026,.234)*(1-zEase(Math.abs(z.pitch),.52,1.39));
+      const b=Math.max(knee,z.crumple*(1-zEase(Math.abs(z.pitch),.63,1.39)));
+      hipY-=.299*b*b+.069*b; knLa = lerp(knLa, 1.6, b); knRa = lerp(knRa, 1.4, b); hipLa = lerp(hipLa, -0.9, b); hipRa = lerp(hipRa, -0.7, b); lean += 0.45 * b;
       // arms and head lag behind the fall
-      const fling = z.fallBack ? -2.7 : -0.25;
+      const fling = z.fallBack ? -1.62 : -1.03;
       shL = lerp(shL, fling + Math.sin(z.seed) * 0.4, limp); shR = lerp(shR, fling + Math.cos(z.seed) * 0.5, limp); spread = lerp(spread, 0.55, limp); elL = elR = lerp(elL, -0.2, limp);
       headRx += -z.pitchV * 0.08; lean -= z.pitchV * 0.04;
-      if (Math.abs(z.pitch) > 1.3) { hipLa *= 0.3; hipRa *= 0.3; knLa = Math.min(knLa, 0.4); knRa = Math.min(knRa, 0.25); }
+      const unweight=zEase(Math.abs(z.pitch),1.04,1.46);
+      hipLa*=1-.7*unweight;hipRa*=1-.7*unweight;
+      knLa-=unweight*Math.max(0,knLa-.4);knRa-=unweight*Math.max(0,knRa-.25);
     }
   }
   const roll = T === 'walker' && !dying ? Math.sin(time * 2.1 + z.seed) * 0.18 + 0.12 : Math.sin(time * 3 + z.seed) * 0.05 * (dying ? 0 : 1);
