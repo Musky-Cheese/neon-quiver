@@ -97,6 +97,7 @@ function weatherRoofs(){return STREET_DETAIL.roofs||WORLD.indoor}
 function buildStreetDetail(){
   STREET_DETAIL.roofs=WORLD.indoor.slice();
   civicDetail();
+  plazaBelongings();
   dressRetail();
   residentialDetail();
   forecourtDetail();
