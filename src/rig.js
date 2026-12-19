@@ -559,6 +559,14 @@ function zColours(z) {
   _cCloth[0] = cl[0] * k; _cCloth[1] = cl[1] * k; _cCloth[2] = cl[2] * k;
   _cPants[0] = pa[0] * k; _cPants[1] = pa[1] * k; _cPants[2] = pa[2] * k;
 }
+// The tone of the cloth belongs to the individual. Pigments are applied to
+// the rough textile regions of a scan, preserving skin, wounds and hardware.
+const GARMENT_DYES={
+  walker: [[.67,.89,1.57],[1.34,1.11,.89],[1.74,.815,.69],[.724,1.09,.99],[.944,.936,1.011]],
+  walker_dock:[[.96,.78,.58],[1,1,1],[1.013,1.71,.606],[1.21,.923,.861]],
+  walker_vendor:[[1.06,.85,.668],[.759,1.036,1.158],[1,1,1],[1.17,1.04,1.14]],
+  runner:[[.86,1.04,1.14],[1.31,.97,.83],[.83,1.06,1],[1,1,1]]
+};
 function drawZombieRig(z, time) {
   if (!z.rig || z._ps === undefined) poseZombieRig(z, 0, time);
   const r = z.rig, u = r.u, T = z.type, B = r.B;
@@ -593,6 +601,9 @@ function drawZombieRig(z, time) {
   if(r.mz)syncWounds(z,r);
   if(r.mz){
     const g=r.mesh.geometry;
+    const dyes=GARMENT_DYES[r.mz.name];
+    if(dyes)u.uDye.value.fromArray(dyes[Math.floor(Math.abs(z.seed*1549.7)%dyes.length)]);
+    else u.uDye.value.set(1,1,1);
     u.uPT.value[9].set(g===r.mz.close||g===r.mz.mid?0:1,g===r.mz.far||g===r.mz.remote?1:0,0);
   }
   u.uHide.value[5] = z.headless ? 1 : 0; u.uHide.value[6] = z.headless || z.jawGone ? 1 : 0; u.uHide.value[8] = z.headless || z.helmetGone ? 1 : 0;

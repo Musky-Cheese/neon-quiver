@@ -674,10 +674,16 @@ function nqSurface(material, builder) {
     if (zp && D.NQ_ZTEX) {   // Meshy-scanned zombie: the texture carries skin, clothes and gore (uPT tone, uPS.x Cryo frost: rig.js)
       // Anchor everything to the bind pose. The scan already has individual
       // scars, lips and fabric. Its luminance carries the intact fine detail.
-      const tx=nqTex, L=attribute('position','vec3'), q=L.mul(7).add(zRef('uSeed','float'));
+      const L=attribute('position','vec3'), q=L.mul(7).add(zRef('uSeed','float'));
       const tissue=materialReference('dermis','texture').rgb.toVar();
       const signals=zRef('uPE','vec3'),focus=signals.element(int(3)),eye=signals.element(int(4));
-      const face=clampT(C.w,0,1), lum=dot(tx,vec3(.299,.587,.114));
+      const face=clampT(C.w,0,1);
+      const dyeMask=smoothstep(.691,.802,tissue.g).mul(smoothstep(.18,.54,tissue.b).oneMinus()).mul(face.oneMinus());
+      const tx=nqTex.mul(mix(vec3(1),zRef('uDye','vec3'),dyeMask));
+      const lum=dot(tx,vec3(.299,.587,.114));
+      // Upward-facing cloth and faces pick up sky even when backlit.
+      const skyFill=smoothstep(-.72,.59,N0.y).mul(.277).add(.412);
+      NQP.gi.mulAssign(skyFill.add(1));
       const stain=tissue.b, cavity=clampT(tissue.r.mul(1.35).sub(.23),.23,1);
       const weave=vec2(L.x.add(L.z.mul(.61)),L.y).mul(1540);
       const span=fwidth(weave), visible=smoothstep(1.25,3,max(span.x,span.y)).oneMinus();
@@ -759,7 +765,7 @@ function nqSurface(material, builder) {
         const sclera=vec3(.405,.382,.352).mul(shade);
         const cornea=mix(sclera,irisCol.mul(shade),iris).mul(pupil.mul(haze.mul(.6).sub(.951)).add(1));
         const detail=smoothstep(3.2,9.8,length(W.sub(cameraPosition))).oneMinus();
-        const glint=smoothstep(.023,.099,length(vec2(dx.add(sign(C.x).mul(.18)),dy.sub(.151))))
+        const glint=smoothstep(.032,.147,length(vec2(dx.add(sign(C.x).mul(.18)),dy.sub(.151))))
           .oneMinus().mul(detail).mul(eye.z);
         const eyeball=mix(vec3(.32,.3,.259),cornea,detail);
         const eyeZone=smoothstep(1,1.57,lid).oneMinus().mul(smoothstep(1.6,2.5,abs(C.z)).oneMinus());
@@ -791,13 +797,29 @@ function nqSurface(material, builder) {
         bumpH.subAssign(crease.mul(.00047));
         If(C.w.greaterThan(1.5),()=>{
           const tag=C.w,enamel=abs(tag.sub(3)).lessThan(.25),organic=tag.lessThan(3.5);
-          const hard=tag.greaterThan(7.5),matte=tag.greaterThan(5.5);
+          const hard=abs(tag.sub(8)).lessThan(.25),matte=tag.greaterThan(5.5);
           base.assign(C.rgb.mul(tint).mul(fleck.mul(.21).add(pigment.mul(.25)).add(1)));
           rough.assign(select(matte,float(.684),select(enamel,float(.37),float(.415))).sub(rain.mul(.11)));
-          metal.assign(select(hard,float(.48),float(0)));
+          rough.assign(select(hard,float(.352).add(fleck.mul(.112)),rough));
+          metal.assign(select(hard,float(.639),float(0)));
           nqOcc.assign(select(organic,float(.63),float(.87)));
           bumpH.assign(fleck.mul(.00014));
           emis.assign(vec3(0));rimK.assign(.022);
+          If(tag.greaterThan(7.5),()=>{
+            const tape=abs(tag.sub(9)).lessThan(.25);
+            const glint=tag.greaterThan(9.5);
+            const returnLight=max(0,dot(V,N0));
+            // Retroreflective strips brighten only when the light source
+            // follows the observer. Other surfaces receive the sky reflection.
+            const beam=smoothstep(.904,.99,dot(V.negate(),DREAD.beam.xyz)).mul(DREAD.beam.w);
+            const backscatter=pow(returnLight,6).mul(beam).mul(2.67);
+            const highlight=smoothstep(-.12,.48,R.y).mul(.237).add(key.mul(.621)).add(side.mul(.28));
+            const scuff=smoothstep(-.31,.197,pigment.add(fleck.mul(.23)));
+            rough.assign(select(glint,float(.16),rough.add(scuff.mul(.078))));
+            emis.assign(select(tape,C.rgb.mul(backscatter),vec3(.228,.248,.27).mul(highlight)
+              .mul(select(glint,float(1),float(.307))).mul(scuff.mul(-.52).add(1))
+              .mul(PRU.day.mul(.654).add(.384))));
+          });
           If(abs(tag.sub(4)).lessThan(.25),()=>{
             const vascular=smoothstep(.012,.08,abs(sin(C.y.mul(37).add(vn(C.xy.mul(6)).mul(7.1))))).oneMinus();
             const limbus=smoothstep(.39,.53,rr).mul(smoothstep(.5,.64,rr).oneMinus());
@@ -810,7 +832,9 @@ function nqSurface(material, builder) {
               .mul(smoothstep(.68,1.31,abs(x)).mul(-.64).add(1));
             base.assign(mix(globe,vec3(.226,.252,.253),clouds.mul(iris)).mul(shade).mul(occult));
             rough.assign(.176);nqOcc.assign(.92);bumpH.assign(0);
-            emis.assign(eyeTint.mul(focus.z).mul(iris).mul(.73).add(reflect.mul(.95)));
+            const window=vec3(.189,.205,.229).mul(smoothstep(.14,.49,R.y))
+              .mul(occult).mul(PRU.day.mul(.24).add(.091));
+            emis.assign(eyeTint.mul(focus.z).mul(iris).mul(.73).add(reflect.mul(1.132)).add(window));
           });
         });
       });
@@ -1323,7 +1347,7 @@ function nqFog(material, out) {
 function gpuCutout(m, at) { m.nqAlphaTest = at; m.maskShadowNode = texture(m.map).a.greaterThan(at); }
 function nqMaterial(kind) {   // kind: 'static' | 'inst' | 'vm' | 'zombie'
   const m = new NQMaterial(kind); m.vertexColors = true;
-  m.userData.u = kind === 'zombie' ? { uPT: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uPS: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uPE: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uHide: { value: new Array(ZPARTS).fill(0) }, uFlash: { value: 0 }, uSeed: { value: 0 }, uDamp: { value: 0 }, uFrost: { value: 0 } } : {};
+  m.userData.u = kind === 'zombie' ? { uPT: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uPS: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uPE: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uHide: { value: new Array(ZPARTS).fill(0) }, uFlash: { value: 0 }, uSeed: { value: 0 }, uDye: { value: new THREE.Vector3(1,1,1) }, uDamp: { value: 0 }, uFrost: { value: 0 } } : {};
   return m;
 }
 const MAT = { static: nqMaterial('static'), inst: nqMaterial('inst'), vm: nqMaterial('vm') };

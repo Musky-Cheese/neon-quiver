@@ -16,8 +16,8 @@ const INJURY = {
 
 // Extend the shared buffers once at template load. None of this runs when a
 // body spawns. Only the close index addresses the oral cavity and lids.
-// COLOR.w tags 2..8 distinguish wet tissue, enamel, cornea, lid, hair,
-// cloth and metal. Tags on each triangle are constant. No material groups.
+// COLOR.w tags 2..10 distinguish wet tissue, enamel, cornea, lid, hair,
+// cloth, metal, reflective tape and glass. Each triangle has one material.
 function buildAnatomy(name,geo,close,skel,logical){
   const [cx,sep,ey,dl,dr,my,mz]=LANDMARKS[name];
   const [width,height,recess,skew,lost,aperture]=INJURY[name];
@@ -277,6 +277,12 @@ function buildAnatomy(name,geo,close,skel,logical){
         side*(.08+.24*random()),first+1,part.getX(j));
     }
   }
+  const fittings=[];
+  fitWardrobe(name,geo,X,Y,Z,extra,vertex,fittings,fine);
+  for(const i of fittings)index.push(i);
+  // Keep the large fittings in the normal full index as the close detail
+  // drops away. The two reduced meshes still share the unmodified body LOD.
+  if(fittings.length)geo.setIndex(Array.from(geo.index.array).concat(fittings));
   if(p.count+extra.part.length>65535)throw Error('Infected index capacity '+name);
   for(const [k,attr] of Object.entries(geo.attributes)){
     const raw=new attr.array.constructor(attr.array.length+extra[k].length);

@@ -1,0 +1,30 @@
+// Ensure every close attachment has unit skin weights and normals after
+// packing, including scans authored with normalized integer attributes.
+const assert=require('node:assert/strict');
+module.exports=async(p,save)=>{
+  const results=await p.evaluate(()=>Object.values(NQ.MZ).map(m=>{
+    const {position,normal,skinWeight:w,skinIndex:b,color,part}=m.close.attributes;
+    let unit=0,weights=0,invalid=0,details=0,wardrobe=0,off=0;
+    for(let i=0;i<position.count;i++){
+      const tag=color.getW(i);
+      if(tag<1.5)continue;
+      details++;
+      if(tag>7.5)wardrobe++;
+      const length=Math.hypot(normal.getX(i),normal.getY(i),normal.getZ(i));
+      if(!Number.isFinite(length)||Math.abs(length-1)>.012)unit++;
+      const sum=w.getX(i)+w.getY(i)+w.getZ(i)+w.getW(i);
+      if(!Number.isFinite(sum)||Math.abs(sum-1)>.006)weights++;
+      const cap=m.boneNames.length+2+m.hands.length*2;
+      for(let j=0;j<4;j++)if(b.getComponent(i,j)>=cap||w.getComponent(i,j)<0)invalid++;
+      if(Math.hypot(position.getX(i),position.getY(i),position.getZ(i))>3||!Number.isFinite(part.getX(i)))off++;
+    }
+    return {body:m.name,verts:position.count,unit,weights,invalid,details,wardrobe,off,formats:[normal.array.constructor.name,w.array.constructor.name]};
+  }));
+  save('attributes',results);console.table(results);
+  assert.equal(results.length,10);
+  for(const r of results){
+    assert.ok(r.details>700&&r.verts<65536,r.body+' count');
+    if(!['boss','climber'].includes(r.body))assert.ok(r.wardrobe>=40,r.body+' wardrobe');
+    assert.equal(r.unit+r.weights+r.invalid+r.off,0,r.body+' attributes');
+  }
+};

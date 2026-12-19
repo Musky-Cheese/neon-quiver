@@ -1,0 +1,290 @@
+// Millimetres from the same reference frame as the face measurements.
+// Project cloth onto the bind pose. A spatial index keeps lookups local.
+// Rigid fittings take a single tangent frame and one set of skin weights.
+// No per-frame work and no new draw calls or textures.
+function fitWardrobe(name,geo,X,Y,Z,extra,vertex,primary,detail){
+  if(name==='boss'||name==='climber')return;
+  const {position,normal,skinIndex,skinWeight}=geo.attributes;
+  const src=geo.index.array,cell=32,bins=new Map();
+  const cx=new Float32Array(position.count),cy=new Float32Array(position.count),cz=new Float32Array(position.count);
+  for(let i=0;i<cx.length;i++){cx[i]=X(i);cy[i]=Y(i);cz[i]=Z(i)}
+  const div=v=>Math.floor(v/cell);
+  for(let j=0;j<src.length;j+=3){
+    const a=src[j],b=src[j+1],c=src[j+2];
+    const y0=Math.min(cy[a],cy[b],cy[c]),y1=Math.max(cy[a],cy[b],cy[c]);
+    if(y1< -415||y0>325)continue;
+    const x0=Math.min(cx[a],cx[b],cx[c]),x1=Math.max(cx[a],cx[b],cx[c]);
+    if(x1< -205||x0>205)continue;
+    const det=(cx[b]-cx[a])*(cy[c]-cy[a])-(cx[c]-cx[a])*(cy[b]-cy[a]);
+    if(Math.abs(det)<1.e-4)continue;
+    for(let v=div(y0);v<=div(y1);v++)for(let u=div(x0);u<=div(x1);u++){
+      const key=(v+128)*256+u;
+      if(!bins.has(key))bins.set(key,[]);
+      bins.get(key).push(j,1/det);
+    }
+  }
+  const ivory=[.557,.496,.372],aluminium=[.4,.411,.394],brass=[.486,.252,.083];
+  const rubber=[.014,.012,.011],oil=[.041,.034,.029],steel=[.126,.124,.123],indigo=[.019,.078,.105];
+  const bloodOrange=[.398,.101,.019],umber=[.136,.057,.019];
+  const tint=(c,m)=>[c[0]*m,c[1]*m,c[2]*m];
+  let face=1,part=0,frame,idx=primary;
+  function sample(x,y){
+    const bucket=bins.get((div(y)+128)*256+div(x));
+    let best=-Infinity,at=-1,r=0,s=0;
+    for(let j=0;j<(bucket?.length||0);j+=2){
+      const k=bucket[j],a=src[k],b=src[k+1],c=src[k+2],area=bucket[j+1];
+      const qx=x-cx[a],qy=y-cy[a];
+      const u=(qx*(cy[c]-cy[a])-qy*(cx[c]-cx[a]))*area;
+      if(u<-.0001||u>1.0001)continue;
+      const v=(qy*(cx[b]-cx[a])-qx*(cy[b]-cy[a]))*area;
+      if(v<-.0001||u+v>1.0001)continue;
+      const z=(cz[a]*(1-u-v)+cz[b]*u+cz[c]*v)*face;
+      if(z>best){best=z;at=k;r=u;s=v}
+    }
+    if(at<0)return null;
+    const w=new Map();let nx=0,ny=0;
+    for(let h=0;h<3;h++){
+      const a=src[at+h],m=[1-r-s,r,s][h];
+      nx+=normal.getX(a)*m;ny+=normal.getY(a)*m;
+      for(let j=0;j<4;j++){
+        const weight=skinWeight.getComponent(a,j)*m;
+        if(weight<=.00001)continue;
+        const bone=skinIndex.getComponent(a,j);
+        w.set(bone,(w.get(bone)||0)+weight);
+      }
+    }
+    const joints=[...w.entries()].sort((a,b)=>b[1]-a[1]).slice(0,4);
+    const total=joints.reduce((v,e)=>v+e[1],0);
+    for(const e of joints)e[1]/=total;
+    return {x,y,z:best,nx,ny,joints};
+  }
+  function point(x,y,d,col,tag,sx=0,sy=0){
+    const f=frame||sample(x,y);
+    if(!f)return -1;
+    const z=f.z+d-(frame?(x-f.x)*f.nx+(y-f.y)*f.ny:0);
+    const a=vertex(x,y,z*face,f.nx+sx,f.ny+sy,face,col,tag,0,part);
+    const j=extra.skinWeight.length-4;
+    for(let i=0;i<4;i++){
+      const b=f.joints[i];
+      extra.skinIndex[j+i]=b?b[0]:0;extra.skinWeight[j+i]=b?b[1]:0;
+    }
+    return a;
+  }
+  function fixed(x,y,nx,ny,build){
+    frame=sample(x,y);
+    if(!frame)return;
+    frame.nx=nx;frame.ny=ny;
+    build();frame=null;
+  }
+  const tri=(a,b,c)=>{
+    if(a>=0&&b>=0&&c>=0)face>0?idx.push(a,b,c):idx.push(a,c,b);
+  };
+  function patch(nx,ny,build){
+    let last=[];
+    for(let v=0;v<=ny;v++){
+      const row=[];
+      for(let u=0;u<=nx;u++){
+        const a=build(u/nx,v/ny,u,v);row.push(a);
+        if(u&&v){
+          tri(last[u-1],last[u],a);
+          tri(last[u-1],a,row[u-1]);
+        }
+      }
+      last=row;
+    }
+  }
+  // A welt or strap can follow a sequence of anchors. Roll the normals
+  // across the edges so even a narrow trim catches glancing light.
+  function strip(coords,width,d,col,tag=7){
+    const broad=width>=7,steps=broad?3:2;
+    for(let i=1;i<coords.length;i++){
+      const [x,y]=coords[i-1],[a,b]=coords[i],len=Math.hypot(a-x,b-y);
+      const nx=-(b-y)/len,ny=(a-x)/len;
+      patch(frame?1:Math.ceil(len/15),steps,(u,v,k,j)=>{
+        const m=broad?[0,.16,.84,1][j]:v,e=j===0?-1:j===steps?1:0;
+        const lift=e?0:Math.min(.17*width,1.44);
+        return point(lerp(x,a,u)+nx*width*(m-.5),lerp(y,b,u)+ny*width*(m-.5),d+lift,
+          e?tint(col,.67):col,tag,nx*e*.8,ny*e*.8);
+      });
+    }
+  }
+  function plate(x,y,w,h,d,col,tag=8,turn=0,bevel=0){
+    const si=Math.sin(turn),co=Math.cos(turn);
+    const cuts=bevel?[0,.095,.905,1]:[0,1];
+    patch(cuts.length-1,cuts.length-1,(u,v,i,j)=>{
+      const a=(cuts[i]-.5)*w,b=(cuts[j]-.5)*h;
+      const nx=bevel*(i===0?-1:i===3?1:0),ny=bevel*(j===0?-1:j===3?1:0);
+      const edge=nx||ny;
+      return point(x+a*co-b*si,y+a*si+b*co,d+(edge?0:bevel),
+        edge?tint(col,.59):col,tag,nx,ny);
+    });
+  }
+  // Profiles are [radius, protrusion, linear colour, material]. The first
+  // ring sinks into the scanned surface. The final ring closes the cap.
+  function lathe(x,y,rings,n=14){
+    const end=rings.length-1;
+    patch(n,end,(u,v,i,j)=>{
+      const [r,d,c,t]=rings[j],a=u*TAU,cs=Math.cos(a),sn=Math.sin(a);
+      const [r0,z0]=rings[Math.max(0,j-1)],[r1,z1]=rings[Math.min(end,j+1)];
+      const slope=clamp((z1-z0)/Math.max(.01,r0-r1),-1.8,2.8);
+      return point(x+r*cs,y+r*sn,d,c,t,slope*cs,slope*sn);
+    });
+  }
+  function stud(x,y,d,r,c=brass){
+    lathe(x,y,[[r,d,tint(c,.34),8],[r*.7,d+r*.44,c,8],[0,d+r*.58,c,8]],8);
+  }
+  if(name==='walker'){
+    // Welts, pocket lip, worn access pass and spring clip.
+    for(const k of [-1,1]){
+      const path=[[k*85,25],[k*114,-37],[k*92,-53],[k*118,-66],[k*92,-173],[k*84,-214]];
+      strip(path,10,3.5,[.023,.021,.023]);
+      strip(path,2,5.7,[.064,.059,.057]);
+    }
+    strip([[92,-88],[162,-80]],11,3.6,[.034,.03,.03]);
+    fixed(125,-130,.365,.141,()=>{
+      const card=(x,y,w,h,d,c,tag=7,bevel=0)=>plate(125+x-y*.122,-130+y+x*.122,w,h,d,c,tag,.121,bevel);
+      card(0,0,57,81,9,oil,7,1);card(0,-1,52,74,11,tint(ivory,.69));
+      card(0,30,52,13,11.6,indigo);card(0,-26,52,6,11.7,bloodOrange);
+      card(-13,4,18,24,11.9,steel);
+      card(-13,-3,13,8,12.4,oil);card(-13,7,9,12,12.54,oil);
+      card(0,46,10,28,12.5,rubber,7,1);
+      card(0,51,12,11,14,aluminium,8,.85);
+      idx=detail;
+      for(let i=0;i<4;i++)card(10,13-i*5,19-(i%3)*3,1.65,12.5,oil);
+      for(let i=0;i<13;i++)card(-18+i*3,-16,i%4===1?2.2:1.12,6,12.3,oil);
+      card(-5,30,29,3.4,12.2,ivory);
+      stud(120,-91,14,3.7,steel);
+    });
+    idx=primary;
+    fixed(6,-178,.05,.04,()=>{
+      plate(3,-178,51,6,4,steel,8,-.072,.85);
+      plate(3,-177,49,2,5.2,aluminium,8,-.072);
+    });
+  }
+  if(name==='walker_dock'){
+    // Vest piping, retroreflective tape and a scratched helmet light.
+    for(const k of [-1,1]){
+      strip([[k*114,16],[k*96,-43],[k*97,-144],[k*83,-217],[k*109,-326]],5,5,umber);
+      strip([[k*173,7],[k*176,-48],[k*164,-134],[k*148,-208]],16,5,[.259,.267,.216],9);
+    }
+    part=5;
+    strip([[-80,273],[-45,268],[0,265],[45,269],[80,273]],21,2.87,[.024,.019,.014]);
+    strip([[-78,278],[-45,274],[0,271],[45,275],[78,278]],2.6,4.59,[.178,.126,.057]);
+    fixed(0,266,0,.227,()=>{
+      lathe(0,266,[[24,-16,oil,8],[24,1,rubber,8],[19,2,rubber,8]],14);
+      plate(0,265,70,42,1,rubber,7,0,1.31);
+      plate(0,266,66,34,3,oil,8,0,.96);
+      for(const k of [-1,1]){
+        plate(27*k,265,10,24,5,steel,8,0,1);
+        stud(k*27,265,6,3.45);
+      }
+      lathe(0,266,[[21,1,oil,8],[20,12,steel,8],[19,14,aluminium,8],[16,14,oil,8],[15,12,rubber,8]],18);
+      lathe(0,266,[[15,12,[.034,.049,.054],10],[10,13,[.204,.217,.224],10],[4,15,oil,10],[0,15,ivory,10]],18);
+    });
+    part=0;face=-1;
+    for(const k of [-1,1])strip([[k*174,9],[k*152,-120],[k*127,-244]],21,3.5,[.258,.262,.203],9);
+    strip([[-145,-262],[-47,-268],[56,-269],[143,-263]],18,3.7,[.236,.243,.214],9);
+    face=1;
+  }
+  if(name==='walker_vendor'){
+    const c=[.218,.16,.117];
+    strip([[-90,-48],[-28,-56],[32,-58],[109,-49]],12,4,c);
+    for(const [x,y] of [[-85,-49],[96,-48]])stud(x,y,6.2,7,brass);
+    strip([[-5,-118],[82,-126],[85,-211],[5,-202],[-5,-118]],4,4,c);
+    strip([[-6,-125],[83,-133]],12,5,[.133,.094,.071]);
+    fixed(55,-103,.117,.54,()=>{
+      plate(55,-106,9,50,6.6,indigo,7,.034,.73);
+      plate(54,-86,10,11,8.1,steel,8,.034,.6);
+      plate(52,-107,3,34,9,aluminium,8,.034,.55);
+      plate(36,-109,6,38,6.8,bloodOrange,7,.194,.54);
+      plate(33,-92,6,5,8,rubber,7,.194);
+    });
+    idx=detail;
+    for(let j=0;j<13;j++){
+      const x=6+j*6;
+      strip([[x,-200-.105*x],[x+3,-200.3-.105*x]],1.2,5.6,ivory);
+    }
+  }
+
+  if(name==='runner'||name==='spitter'){
+    // Tarnished zip teeth and a pull hanging below the open collar.
+    const hoodie=name==='runner',c=hoodie?steel:[.18,.15,.084];
+    for(const k of [-1,1]){
+      const path=hoodie?[[k*77,21],[k*53,-48],[k*32,-107],[k*5,-165],[k*6,-276]]:
+        [[k*139,-8],[k*119,-89],[k*119,-171],[k*123,-249],[k*132,-307]];
+      strip(path,7,3.5,oil);strip(path,2.6,5.1,c,8);
+      idx=detail;
+      for(let j=1;j<path.length;j++){
+        const [x0,y0]=path[j-1],[x1,y1]=path[j];
+        for(let y=y0-3;y>y1;y-=7){
+          const x=lerp(x0,x1,(y-y0)/(y1-y0));
+          plate(x-k*1.6,y,3.6,2.49,6.4,aluminium,8,.28*k);
+        }
+      }
+      idx=primary;
+    }
+    const x=hoodie?0:120,y=hoodie?-164:-115;
+    fixed(x,y,hoodie?0:.21,.084,()=>{
+      plate(x,y,13,18,6,steel,8,0,1.2);
+      plate(x-2,y-11,8,28,8,aluminium,8,-.16,.8);
+      plate(x-3,y-17,4,9,9,oil,7,-.16);
+    });
+    if(!hoodie)fixed(157,-122,.641,.067,()=>{
+      plate(157,-122,51,31,7,oil,7,-.08,.79);
+      for(let i=0;i<3;i++)plate(149+i*9,-122-i,4,21,8.5,[.464,.306,.086],9,-.423);
+    });
+  }
+  if(name==='brute'){
+    part=5;
+    // Rolled respirator rims and recessed aluminium intake grids.
+    for(const k of [-1,1]){
+      const x=k*66;
+      fixed(x,119,k*.337,.067,()=>{
+        lathe(x,119,[[33,-15,oil,8],[33,1,oil,8],[31,6,steel,8],[29,7,aluminium,8],
+          [27,6,steel,8],[25,3,rubber,8],[23,3.4,rubber,8],[0,3.4,[.005,.004,.004],8]],18);
+        for(let j=-3;j<=3;j++){
+          const dy=j*6,w=2*Math.sqrt(23.5*23.5-dy*dy);
+          plate(x,119+dy,w,3,4,steel,8,0,.67);
+        }
+        plate(x,119,5,48,5,oil,8,0,1.03);
+      });
+      part=0;
+      fixed(125*k,-16,.164*k,-.27,()=>{
+        plate(125*k,-16,64,42,7,oil,7,-k*.173,1);
+        for(const i of [-1,1]){
+          plate(125*k+3*i*k,-16+i*16,64,6,9,steel,8,-k*.173,1);
+          plate(125*k+29*i,-16-i*k*5,6,34,9,steel,8,-k*.173,1);
+        }
+        plate(125*k,-16,41,32,10,[.034,.029,.022],7,-k*.173,1.2);
+      });
+      part=5;
+    }
+  }
+  if(name==='screamer'){
+    // A plated chain and small keepsake caught on the neckline.
+    const gold=[.352,.209,.074];
+    for(const k of [-1,1]){
+      const path=[[k*65,43],[k*58,11],[k*36,-34],[k*5,-76]];
+      strip(path,2,4,steel,8);
+      idx=detail;
+      for(let i=1;i<path.length;i++){
+        const [x,y]=path[i-1],[a,b]=path[i];
+        const count=Math.floor(Math.hypot(a-x,b-y)/6.4);
+        for(let j=0;j<count;j++){
+          const t=(j+.5)/count;
+          stud(lerp(x,a,t),lerp(y,b,t),5,1.86,gold);
+        }
+      }
+      idx=primary;
+    }
+    fixed(0,-83,0,.51,()=>{
+      lathe(0,-83,[[11,2,oil,8],[11,6,brass,8],[9,7,gold,8],[7,7,steel,8],[0,9,indigo,8]],14);
+      stud(0,-73,6,3);
+    });
+  }
+  if(name==='alpha'){
+    part=5;
+    for(const [x,y] of [[19,283],[59,254],[65,205],[48,171],[29,169],[13,221]])
+      stud(x,y,2.34,4.2,[.36,.241,.093]);
+  }
+}
