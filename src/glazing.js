@@ -273,7 +273,8 @@ function strikeBay(b,a,x,y,z){
   zNoise(x,z,broken?27:14);
   if(a.type===AT.PIERCE){
     fxPierce(x,y,z,a.dir,true);
-    a.x=x+.012*a.dir[0];a.y=y+.012*a.dir[1];a.z=z+.012*a.dir[2];
+    // Shattering has already removed this pane from the next sweep.
+    a.x=x;a.y=y;a.z=z;
     return;
   }
   if(a.type===0){

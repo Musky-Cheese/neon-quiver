@@ -254,14 +254,24 @@ function updateProjectiles(dt) {
   for (let i = PROJ.length - 1; i >= 0; i--) {
     const a = PROJ[i];
     if (a.stuck) { a.stuckT += dt; if(a.drop&&!a.drop.done){if(a.drop.bay)updatePaneArrow(a);else updateAlarmArrow(a)} if (a.stuckT > (a.tok ? 40 : 14) || (a.stuckZ && a.stuckZ.dead && a.stuckZ.dieT > 4)) PROJ.splice(i, 1); continue; }
-    a.age += dt; if (a.age > (a.life || 6)) { PROJ.splice(i, 1); continue; }
-    if (a.split && a.age > 0.04) { splitArrow(a); PROJ.splice(i, 1); continue; }
-    _seg0[0] = a.x; _seg0[1] = a.y; _seg0[2] = a.z;
-    a.vy -= GRAV * dt * (a.type === 3 ? 0.35 : 1);
-    const nx = a.x + a.vx * dt, ny = a.y + a.vy * dt, nz = a.z + a.vz * dt;
-    _seg1[0] = nx; _seg1[1] = ny; _seg1[2] = nz;
-    const sl = Math.hypot(a.vx, a.vy, a.vz); a.dir[0] = a.vx / sl; a.dir[1] = a.vy / sl; a.dir[2] = a.vz / sl;
-    const A = ARROWS[a.type];
+    if(!flyShaft(a,dt))PROJ.splice(i,1);
+    else if(a.stuck){
+      const trimmed=trimShafts(a);
+      if(trimmed>=0&&trimmed<i)i--;
+    }
+  }
+}
+// Spend the entire interval in flight, including the part after a glass
+// strike, a through-shot or a fan opening. Long frames trace short chords
+// of the ballistic arc. Velocity and drop use the exact constant-g step.
+function flyShaft(a,remaining){
+  const A=ARROWS[a.type],g=GRAV*(a.type===AT.PIERCE?.35:1);
+  if(a.age+remaining>(a.life||6))return false;
+  while(remaining>1e-9){
+    const dt=Math.min(remaining,1/60,a.split?Math.max(0,.04-a.age):Infinity);
+    _seg0[0]=a.x;_seg0[1]=a.y;_seg0[2]=a.z;
+    const nx=a.x+a.vx*dt,ny=a.y+(a.vy-.5*g*dt)*dt,nz=a.z+a.vz*dt;
+    _seg1[0]=nx;_seg1[1]=ny;_seg1[2]=nz;
     let hitSurface = null;
     // --- find earliest hit
     let best = 1.01, hitKind = null, hitZ = null, hitPart = null; const segL = Math.hypot(nx - a.x, ny - a.y, nz - a.z) || 1e-3;
@@ -304,13 +314,32 @@ function updateProjectiles(dt) {
       if(t>=best)continue;
       best=t;hitKind='w';hitSurface=van;signal=_so.bar?van:null;
     }
-    if (!hitKind) { fxTrail(a,nx,ny,nz); a.x = nx; a.y = ny; a.z = nz; continue; }
+    const elapsed=dt*(hitKind?clamp(best,0,1):1);
+    a.age+=elapsed;remaining-=elapsed;
+    a.vy-=g*elapsed;
+    const sl=Math.hypot(a.vx,a.vy,a.vz);
+    a.dir[0]=a.vx/sl;a.dir[1]=a.vy/sl;a.dir[2]=a.vz/sl;
+    if(!hitKind){
+      fxTrail(a,nx,ny,nz);a.x=nx;a.y=ny;a.z=nz;
+      if(a.split&&a.age>=.04-1e-9){
+        // Only the parent splits. Children inherit the release token and
+        // run the fraction of this frame after the 40 ms fuse expires.
+        const first=PROJ.length;
+        splitArrow(a);
+        for(let k=PROJ.length-1;k>=first;k--){
+          if(!flyShaft(PROJ[k],remaining))PROJ.splice(k,1);
+        }
+        return false;
+      }
+      continue;
+    }
     const hx = a.x + (nx - a.x) * best, hy = a.y + (ny - a.y) * best, hz = a.z + (nz - a.z) * best;
     fxTrail(a,hx,hy,hz);
     if(hitKind==='w'&&hitSurface?.pane){
       const b=GLASS_BAYS[hitSurface.pane-1];
       if(!b.broken&&hy>b.base+.004){
-        if(strikeBay(b,a,hx,hy,hz))PROJ.splice(i,1);
+        if(strikeBay(b,a,hx,hy,hz))return false;
+        if(a.stuck){a.stuckT=remaining;return true;}
         continue;
       }
     }
@@ -318,7 +347,7 @@ function updateProjectiles(dt) {
       const nd=arrowDamage(a,A);countShot(a);GAME.hits++;
       strikeHive(OBJ.cur,a,nd,hitPart,hx,hy,hz);
       if (a.type === AT.BLAST) blastAt(hx, hy, hz); else if (a.type === AT.FROST) cryoAt(hx, hy, hz, null); else if (a.type === AT.SHOCK) shockAt(hx, hy, hz, null, nd); else if (a.type === AT.TRACER) tracerAt(hx, hz, null);
-      PROJ.splice(i, 1); continue;
+      return false;
     }
     if (hitKind === 'z') {
       const z = hitZ; a.hits.push(z);
@@ -343,15 +372,21 @@ function updateProjectiles(dt) {
       if (a.type===AT.SCATTER) fxChip(hx,hy,hz,-dir[0]*2,1,-dir[2]*2,A.glow,.098,.28);
       AUD.hit(hitPart !== 'body', PLAYER.at(hx, hz, hy), armor);
       if (killed) { GAME.hitMarker(true, true); } else if (wasAlive && !z.dead && Math.random() < 0.6) infectedCall(z, z.type === 'brute' || z.type === 'boss' ? 'bellow' : 'choke', 2);
-      if (a.type === AT.FROST) { cryoAt(hx, hy, hz, z); PROJ.splice(i, 1); continue; }
-      if (a.type === AT.SHOCK) { shockAt(hx, hy, hz, z, dmg); PROJ.splice(i, 1); continue; }
-      if (a.type === AT.TRACER) { tracerAt(hx, hz, z); PROJ.splice(i, 1); continue; }
-      if (a.type === AT.BLAST) { blastAt(hx, hy, hz); PROJ.splice(i, 1); continue; }
-      if (a.type === 3 && a.pierce > 0) { AUD.pierce(PLAYER.at(hx,hz,hy)); a.pierce--; a.x = hx + a.dir[0] * 0.05; a.y = hy + a.dir[1] * 0.05; a.z = hz + a.dir[2] * 0.05; continue; }
-      PROJ.splice(i, 1); continue; // arrow now drawn as stuck on zombie
+      if (a.type === AT.FROST) { cryoAt(hx, hy, hz, z); return false; }
+      if (a.type === AT.SHOCK) { shockAt(hx, hy, hz, z, dmg); return false; }
+      if (a.type === AT.TRACER) { tracerAt(hx, hz, z); return false; }
+      if (a.type === AT.BLAST) { blastAt(hx, hy, hz); return false; }
+      if(a.type===AT.PIERCE&&a.pierce>0){
+        AUD.pierce(PLAYER.at(hx,hz,hy));a.pierce--;
+        // hits[] excludes this body on the next sweep, so a nearby
+        // second target or thin wall cannot disappear into an offset.
+        a.x=hx;a.y=hy;a.z=hz;
+        continue;
+      }
+      return false; // arrow now drawn as stuck on zombie
     } else {
       a.x = hx - a.dir[0] * 0.05; a.y = hy - a.dir[1] * 0.05; a.z = hz - a.dir[2] * 0.05;
-      a.stuck = true; a.stuckT = 0;
+      a.stuck = true; a.stuckT = remaining;
       const material = fxSurface(hitSurface,hx,hy,hz);
       if(hy<.68&&a.type!==AT.BLAST)stirWindfall(hx,hy,hz,.81,.776+1.78*a.power);
       const spot=a.contact=signal?{x:hx,y:hy,z:hz}:impactSite(hx,hy,hz,a.dir,material);
@@ -360,17 +395,17 @@ function updateProjectiles(dt) {
       fxSurfaceHit(spot?.x??hx,spot?.y??hy,spot?.z??hz,a.dir,spot?.kind==='glass'?'glass':material);
       if (a.type===AT.PIERCE) fxPierce(hx,hy,hz,a.dir,false);
       if (a.type===AT.SCATTER) fxChip(hx,hy,hz,-a.dir[0]*2,1,-a.dir[2]*2,A.glow,.098,.29);
-      if (a.type === AT.BLAST) { blastAt(a.x,Math.max(.12,a.y),a.z); PROJ.splice(i, 1); continue; }
-      if (a.type === AT.FROST) { cryoAt(hx, hy + 0.2, hz, null); PROJ.splice(i, 1); continue; }
+      if (a.type === AT.BLAST) { blastAt(a.x,Math.max(.12,a.y),a.z); return false; }
+      if (a.type === AT.FROST) { cryoAt(hx, hy + 0.2, hz, null); return false; }
       if (a.type === AT.SHOCK) shockAt(hx, hy + 0.2, hz, null, arrowDamage(a, A));
       if (a.type === AT.TRACER) tracerAt(hx, hz, null);
-      if (a.type === AT.SCATTER) { PROJ.splice(i, 1); continue; }   // shards shatter on walls
+      if (a.type === AT.SCATTER) { return false; }   // shards shatter on walls
       zNoise(hx,hz,14);
       AUD.thunk(PLAYER.at(hx, hz, hy), material);
-      const trimmed=trimShafts(a);
-      if(trimmed>=0&&trimmed<i)i--;
+      return true;
     }
   }
+  return true;
 }
 /* height of the highest walkable top under a footprint of radius rad. Only tops you are already level
    with (or just below, so a jump that clips an edge still lands) count; taller things stay walls. */
