@@ -385,3 +385,51 @@ function clinicFinish(W,N){
     });
   });
 }
+
+// Sub-centimetre structure only resolves on the nearest counters. Blend it
+// away before it can sparkle in motion. The market only runs on two axes.
+function marketFinish(W,N,mat){
+  const {base,rough,bump,metal,envK,rimK}=NQP;
+  const p=vec2(W.x.add(W.z.mul(.186)),W.z.sub(W.y.mul(.771))).toVar();
+  const range=length(cameraPosition.sub(W));
+  const near=smoothstep(.55,2.29,range).oneMinus().toVar();
+  const noise=vn(p.mul(137)).toVar(),patch=vn(p.mul(29)).toVar();
+  const grain=noise.sub(.5).mul(near);
+  const shine=NQN.uEnvK;
+  If(mat.lessThan(46.5),()=>{
+    // Wax over dimpled citrus peel.
+    base.mulAssign(patch.mul(.312).add(.791).add(grain.mul(.317)));
+    base.r.addAssign(smoothstep(.75,.986,patch).mul(.089));
+    rough.assign(grain.mul(.172).add(.333));
+    envK.assign(shine.mul(1.194));rimK.assign(.172);bump.assign(grain.mul(.00117));
+  }).ElseIf(mat.lessThan(47.5),()=>{
+    const toast=sin(W.z.mul(167).add(patch.mul(2.93)).add(W.x.mul(6.88)));
+    const sear=smoothstep(.595,.96,toast).mul(near.mul(.53).add(.47)).mul(noise.mul(.457).add(.617));
+    const burnt=smoothstep(.61,.88,patch).add(sear.mul(.89));
+    base.assign(mix(base.mul(grain.mul(.496).add(.957)),vec3(.031,.007,.003),clampT(burnt,.02,.94)));
+    rough.assign(patch.mul(.241).add(.194).add(sear.mul(.27)));
+    envK.assign(shine.mul(1.43));bump.assign(grain.mul(.00211).sub(sear.mul(.00136)));
+  }).ElseIf(mat.lessThan(48.5),()=>{
+    // Staggered scallops with a cool highlight off the wet skin.
+    const q=p.mul(vec2(78,124));
+    const uv=fract(q.add(vec2(floor(q.y).mul(.5),0))).sub(.5);
+    const arc=length(uv.mul(vec2(.792,1)).add(vec2(.122,0)));
+    const scales=smoothstep(.322,.445,arc).mul(near);
+    const edge=abs(dot(normalize(cameraPosition.sub(W)),N)).oneMinus();
+    base.mulAssign(scales.mul(.629).add(.854).add(grain.mul(.532)));
+    base.addAssign(vec3(.038,.089,.103).mul(edge));
+    rough.assign(grain.mul(.171).add(.201));metal.assign(.31);
+    envK.assign(shine.mul(2.47));rimK.assign(.261);bump.assign(scales.mul(.00061));
+  }).ElseIf(mat.lessThan(49.5),()=>{
+    rough.assign(grain.mul(.063).add(.161));
+    envK.assign(shine.mul(2.819));rimK.assign(.185);bump.assign(grain.mul(.00019));
+  }).ElseIf(mat.lessThan(50.5),()=>{
+    base.mulAssign(grain.mul(.097).add(patch.mul(.116)).add(.938));
+    rough.assign(.691);bump.assign(grain.mul(.000549));rimK.assign(.256);
+  }).Else(()=>{
+    const oil=smoothstep(.739,.846,noise).mul(near);
+    base.mulAssign(vec3(.566,.321,.202).mul(oil).add(.949));
+    envK.assign(shine.mul(2.288));rough.assign(.15);
+    bump.assign(patch.mul(.000971).add(oil.mul(.00048)));
+  });
+}

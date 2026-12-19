@@ -14,12 +14,13 @@ const places={
 module.exports=async(p,save)=>{
   const meta=await p.evaluate(()=>{
     const N=NQ,S=N.STREET_LIGHT,R=N.ROOM_LIGHT,v=N.NQU.uOcc.value.image;
-    return {halls:N.PUBLIC_LIGHT.state,width:v.width,height:v.height,layers:v.depth,street:S.state,rooms:R.state,faces:R.faces,
+    return {installed:N.STALL_LIGHT.applied,vertices:N.STALL_LIGHT.vertices,market:N.STALL_LIGHT.state,halls:N.PUBLIC_LIGHT.state,width:v.width,height:v.height,layers:v.depth,street:S.state,rooms:R.state,faces:R.faces,
       exterior:S.baked,interior:R.layout,albedo:N.NQU.uTexA.value.image.depth,
       roots:N.UNDERGROWTH.sites};
   });
   console.log(meta);save('bakes',meta);
-  assert.equal(meta.layers,16);assert.equal(meta.halls,'ready');assert.equal(meta.street,'ready');assert.equal(meta.rooms,'ready');
+  assert.equal(meta.installed,meta.vertices);assert.ok(meta.installed>100000);
+  assert.equal(meta.layers,17);assert.equal(meta.market,'ready');assert.equal(meta.halls,'ready');assert.equal(meta.street,'ready');assert.equal(meta.rooms,'ready');
   assert.equal(meta.faces,170);assert.equal(meta.albedo,18);
   const names=(process.env.VIEWS||Object.keys(places).join(',')).split(',');
   for(const look of (process.env.LOOKS||'photo,neon').split(',')){

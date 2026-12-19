@@ -1023,6 +1023,54 @@ function clinicFinish(W,N){
   });
 }
 
+// Sub-centimetre structure only resolves on the nearest counters. Blend it
+// away before it can sparkle in motion. The market only runs on two axes.
+function marketFinish(W,N,mat){
+  const {base,rough,bump,metal,envK,rimK}=NQP;
+  const p=vec2(W.x.add(W.z.mul(.186)),W.z.sub(W.y.mul(.771))).toVar();
+  const range=length(cameraPosition.sub(W));
+  const near=smoothstep(.55,2.29,range).oneMinus().toVar();
+  const noise=vn(p.mul(137)).toVar(),patch=vn(p.mul(29)).toVar();
+  const grain=noise.sub(.5).mul(near);
+  const shine=NQN.uEnvK;
+  If(mat.lessThan(46.5),()=>{
+    // Wax over dimpled citrus peel.
+    base.mulAssign(patch.mul(.312).add(.791).add(grain.mul(.317)));
+    base.r.addAssign(smoothstep(.75,.986,patch).mul(.089));
+    rough.assign(grain.mul(.172).add(.333));
+    envK.assign(shine.mul(1.194));rimK.assign(.172);bump.assign(grain.mul(.00117));
+  }).ElseIf(mat.lessThan(47.5),()=>{
+    const toast=sin(W.z.mul(167).add(patch.mul(2.93)).add(W.x.mul(6.88)));
+    const sear=smoothstep(.595,.96,toast).mul(near.mul(.53).add(.47)).mul(noise.mul(.457).add(.617));
+    const burnt=smoothstep(.61,.88,patch).add(sear.mul(.89));
+    base.assign(mix(base.mul(grain.mul(.496).add(.957)),vec3(.031,.007,.003),clampT(burnt,.02,.94)));
+    rough.assign(patch.mul(.241).add(.194).add(sear.mul(.27)));
+    envK.assign(shine.mul(1.43));bump.assign(grain.mul(.00211).sub(sear.mul(.00136)));
+  }).ElseIf(mat.lessThan(48.5),()=>{
+    // Staggered scallops with a cool highlight off the wet skin.
+    const q=p.mul(vec2(78,124));
+    const uv=fract(q.add(vec2(floor(q.y).mul(.5),0))).sub(.5);
+    const arc=length(uv.mul(vec2(.792,1)).add(vec2(.122,0)));
+    const scales=smoothstep(.322,.445,arc).mul(near);
+    const edge=abs(dot(normalize(cameraPosition.sub(W)),N)).oneMinus();
+    base.mulAssign(scales.mul(.629).add(.854).add(grain.mul(.532)));
+    base.addAssign(vec3(.038,.089,.103).mul(edge));
+    rough.assign(grain.mul(.171).add(.201));metal.assign(.31);
+    envK.assign(shine.mul(2.47));rimK.assign(.261);bump.assign(scales.mul(.00061));
+  }).ElseIf(mat.lessThan(49.5),()=>{
+    rough.assign(grain.mul(.063).add(.161));
+    envK.assign(shine.mul(2.819));rimK.assign(.185);bump.assign(grain.mul(.00019));
+  }).ElseIf(mat.lessThan(50.5),()=>{
+    base.mulAssign(grain.mul(.097).add(patch.mul(.116)).add(.938));
+    rough.assign(.691);bump.assign(grain.mul(.000549));rimK.assign(.256);
+  }).Else(()=>{
+    const oil=smoothstep(.739,.846,noise).mul(near);
+    base.mulAssign(vec3(.566,.321,.202).mul(oil).add(.949));
+    envK.assign(shine.mul(2.288));rough.assign(.15);
+    bump.assign(patch.mul(.000971).add(oil.mul(.00048)));
+  });
+}
+
 /* ============================================================
    NEON QUIVER â€” every shader in the game, in TSL
    Node materials for WebGPURenderer (WebGPU, or its WebGL2 backend): the shared surface material (windows, puddles,
@@ -1952,6 +2000,8 @@ function nqSurface(material, builder) {
     base.mulAssign(wet1.mul(-0.3).add(1).mul(glow.mul(-0.4).add(1)));
     emis.assign(vec3(1.78, 0.85, 0.29).mul(glow).mul(fl).mul(NQN.uNeon.mul(0.55).add(0.48)));
     rough.assign(mix(mix(0.9, 0.48, wet1), 0.75, glow)); rimK.assign(0.2);
+  }).ElseIf(facadeOn ? M(45.5,51.5) : float(0).greaterThan(1),()=>{
+    if(facadeOn)marketFinish(W,N0,mat);
   }).ElseIf(facadeOn ? M(44.5,45.5) : float(0).greaterThan(1),()=>{
     if(facadeOn)clinicFinish(W,N0);
   }).ElseIf(facadeOn ? M(40.5,44.5) : float(0).greaterThan(1),()=>{
@@ -2261,7 +2311,9 @@ function nqSurface(material, builder) {
     const mains=circuitNode(W);
     if(facadeOn)outdoorBounce(W,N0,nqIn,roomUV);
     const publicHall=roomUV.z.greaterThan(1.5+ROOM_LIGHT.layers+STREET_LIGHT.layers);
-    if(facadeOn)If(roomUV.z.greaterThan(1).and(select(publicHall,PUBLIC_LIGHT.ready,ROOM_LIGHT.ready).greaterThan(.5)),()=>{
+    const display=roomUV.z.greaterThan(1.5+ROOM_LIGHT.layers+STREET_LIGHT.layers+PUBLIC_LIGHT.layers);
+    const lightReady=select(display,STALL_LIGHT.ready,select(publicHall,PUBLIC_LIGHT.ready,ROOM_LIGHT.ready));
+    if(facadeOn)If(roomUV.z.greaterThan(1).and(lightReady.greaterThan(.5)),()=>{
       // A floor or wall sees a different part of the window at each point.
       // Keep moving lamps, flashlight, weather and the sun in the live pass.
       const chart=TEXN.occ.sample(roomUV.xy).depth(int(roomUV.z.add(.5))).level(0).toVar();
@@ -8507,6 +8559,269 @@ function writeFixtureReflections(tex,base){
       }
     }
   }
+}
+
+// Kiosks share a coordinate frame within each prototype. Bake their
+// counters and merchandise once, regardless of how many occupy the market.
+// The bottom of the same chart carries per-vertex visibility for small
+// curved objects. Restore it on the CPU so no extra shader input is needed.
+const STALL_LIGHT={
+  width:836,height:1119,layers:1,firstRow:807,baked:'1b4aecde',state:'idle',ready:uniform(0),
+  layout:'',applied:0,stock:[],surfaces:[],vertices:0
+};
+function prepareStalls(book){
+  if(!ROOM_LIGHT.plots.length)return;
+  const S=STALL_LIGHT;
+  const keys=Array.from(book.recipes.keys()).filter(k=>/^(counter\d|wares\d\d|supper|barrow\d)$/.test(k)).sort();
+  let hash=2166136261;
+  const add=x=>{hash=Math.imul(hash^Math.round(x*1000),16777619)};
+  const selected=[];
+  if(window.__NQ_CAPTURE)S.sources=new Map();
+  for(const key of keys){
+    const geo=book.recipes.get(key)[0];
+    if(S.sources)S.sources.set(key,geo);
+    const {position:P,nqm:Q,normal:N}=geo.attributes;
+    const V=P.array;
+    for(let j=0;j<key.length;j++)add(key.charCodeAt(j));
+    add(P.count);add(geo.index.count);
+    for(let j=0;j<V.length;j+=11)add(V[j]);
+    S.stock.push({key,count:P.count,offset:S.vertices});
+    S.vertices+=P.count;
+    if(!key.startsWith('counter'))continue;
+    const type=+key.slice(7);
+    const a=3+type%3*278,b=3+Math.floor(type/3)*269;
+    const assign=(i,w,h,x,y)=>{
+      const val=at=>[V[3*at],V[3*at+1],V[3*at+2]];
+      const o=val(i),dir=j=>val(i+j).map((v,t)=>v-o[t]);
+      const entry={type,a:a+x,b:b+y,width:w,height:h,o,u:dir(1),v:dir(3),n:[N.getX(i),N.getY(i),N.getZ(i)]};
+      selected.push({i,Q,entry});S.surfaces.push(entry);
+    };
+    const idx=geo.index.array;
+    for(let j=0;j<idx.length;j+=3){
+      const i=idx[j];
+      if(idx[j+3]!==i||idx[j+5]!==i+3||Q.getX(i)!==0||P.getX(i)>-1.4||P.getX(i+1)<1.4)continue;
+      const y=P.getY(i),z=P.getZ(i);
+      if(N.getY(i)>.99&&Math.abs(y-1)<.001&&z>1.35)assign(i,268,64,0,0);
+      if(N.getZ(i)>.99&&Math.abs(z+1.073)<.001&&Math.abs(y)<.004)assign(i,184,139,0,69);
+      if(N.getY(i)>.99&&Math.abs(y-1.309)<.002&&z<-.62)assign(i,221,28,0,213);
+      if(N.getY(i)>.99&&Math.abs(y-.961)<.002&&z<-.62)assign(i,152,17,0,246);
+    }
+  }
+  S.layout=(hash>>>0).toString(16);
+  if(S.layout!==S.baked||S.surfaces.length!==32)return;
+  const base=ROOM_LIGHT.layers+STREET_LIGHT.layers+PUBLIC_LIGHT.layers;
+  for(const {i,Q,entry:q} of selected){
+    for(let j=0;j<4;j++){
+      const u=q.a+.5+(j===1||j===2?q.width-1:0),v=q.b+.5+(j>1?q.height-1:0);
+      Q.setXY(i+j,-4-base-u/S.width,Q.getY(i+j)+.25*v/S.height);
+    }
+  }
+}
+async function stallLighting(tex){
+  const S=STALL_LIGHT,base=2+ROOM_LIGHT.layers+STREET_LIGHT.layers+PUBLIC_LIGHT.layers;
+  if(!S.baked||S.layout!==S.baked||S.surfaces.length!==32||!COMMERCE.batch){S.state='unavailable';return}
+  await loadLightingLayers(tex,S,base,'market');
+  if(S.state!=='ready')return;
+  const batch=COMMERCE.batch,C=batch.geometry.attributes.color;
+  const pixels=tex.image.data,start=(S.height*base+S.firstRow)*S.width*4;
+  for(const {key,count,offset} of S.stock){
+    const r=batch.getGeometryRangeAt(COMMERCE.recipes.get(key)[0]);
+    if(!r||r.vertexCount!==count)continue;
+    S.applied+=count;
+    for(let j=0;j<count;j++){
+      const ix=offset+j,i=r.vertexStart+j;
+      const x=pixels[start+Math.floor(ix/3)*4+ix%3]/255;
+      const factor=.285+.827*x;
+      C.setXYZ(i,C.getX(i)*factor,C.getY(i)*factor,C.getZ(i)*factor);
+    }
+  }
+  C.needsUpdate=true;
+}
+
+// Detail in the Night Market is local to its 8 reusable kitchens. Dimensions
+// here are in metres. Thin decals follow the container circumference and the
+// relief in the buns, skewers and fish catches the real travelling light.
+function fillBroth(g,x,y,z){
+  const {m,cylinder,tube}=commerceKit(g);
+  const wheat=[.853,.571,.231],edge=[.558,.201,.041];
+  cylinder(x,y+.14,z,.373,.01,[.395,.092,.015],51,0,0,26);
+  g.ring(pT(m,x,y+.146,z),edge,0,51,.184,.0031,26,4);
+  // Several loose turns, with individual strands dipping through the oil.
+  for(let j=0;j<7;j++){
+    const pts=[];
+    for(let i=0;i<=19;i++){
+      const a=j*.97+i*.306,r=.092+j*.008+.014*Math.sin(3*a+j);
+      pts.push([x+Math.cos(a)*r,y+.146+Math.cos(4*a-j)*.007,z+Math.sin(a)*r*.917]);
+    }
+    tube(pts,.0037,wheat,49,0,4);
+  }
+  for(let j=0;j<4;j++){
+    const a=2.39*j;
+    g.ring(pT(m,x+.035+Math.cos(a)*.052,y+.15,z+.053*Math.sin(a),0,a*.06),
+      [.232,.456,.073],0,46,.013,.0027,9,4);
+  }
+}
+
+// A short arc of print. Rendering the ink as curved patches keeps the
+// prototypes inside the texture budget of compact WebGPU adapters.
+function stockPrint(g,x,y,z,r,from,to,h,c,seg=6,mat=0){
+  const p=(a,b)=>[x+Math.sin(a)*r,y+b,z+Math.cos(a)*r];
+  for(let i=0;i<seg;i++){
+    const a=from+(to-from)*i/seg,b=from+(to-from)*(i+1)/seg,t=(a+b)/2;
+    g.quad(null,p(a,0),p(b,0),p(b,h),p(a,h),[Math.sin(t),0,Math.cos(t)],c,0,mat);
+  }
+}
+function stockBottle(g,x,y,z,r,h,c,cap,profile){
+  const {lathe,box}=commerceKit(g);
+  lathe(x,y,z,profile,c,49,16);
+  const shift=.49*Math.sin(91*x+220*z),ink=cap===MK_IVORY?c:cap;
+  const line=(l,b,w,d,color,seg=4)=>stockPrint(g,x,y+b*h,z,r*1.019,shift+l,shift+l+w,h*d,color,seg);
+  // Shoulder seal, bands of screen print and a second strip of bar codes.
+  for(const t of [.285,.572])line(-1.57,t,3.14,.029,c,11);
+  line(-.908,.346,.515,.19,ink);
+  for(let j=0;j<4;j++)line(-.26,.358+j*.044,j===2?.56:.854,.022,MK_INK,3);
+  for(let j=0;j<8;j++)line(.83+j*.068,.357,.024+(j%3)*.009,.155,MK_INK,1);
+  for(let i=0;i<9;i++){
+    const a=i*.349-1.39;
+    box(x+Math.sin(a)*r*.618,y+h*.94,z+Math.cos(a)*r*.618,r*.087,h*.09,.003,cap,15,0,a);
+  }
+}
+
+function skewerPortion(g,x,y,z,w,c,t,veg){
+  const {m}=commerceKit(g);
+  const m0=M4.trs(m,x,y+.005,z,.22*(t-.5),.69*(t-.5),.62*t,1,1,1);
+  if(veg){
+    g.rbox(m0,w*.767,.088,.091,.018,c,0,47,1,[.92,.88]);
+  }else{
+    g.blob(m0,w*.483,.064,.069,.138,Math.floor(t*513),c,0,47,9,6);
+  }
+}
+
+function bindSteamer(g,x,z,layers,closed){
+  const {tube}=commerceKit(g);
+  const seam=[.396,.169,.049];
+  for(let i=0;i<layers;i++){
+    const y=1.014+.124*i;
+    stockPrint(g,x,y+.009,z,.278,-1.91,1.91,.007,seam,19,13);
+    stockPrint(g,x,y+.072,z,.278,-1.91,1.91,.004,MK_IVORY,19,13);
+    // Flat split-cane closures on overlapping strips.
+    for(let j=-1;j<2;j++){
+      const a=j*1.168+Math.cos(17*x+i)*.37;
+      stockPrint(g,x,y+.012,z,.278,a-.049,a+.054,.057,MK_OAK,2,13);
+      for(let k=0;k<3;k++)
+        stockPrint(g,x,y+.019+.019*k,z,.28,a-.079,a+.079,.006,MK_IVORY,2,13);
+    }
+  }
+  if(!closed)return;
+  const y=1+.124*layers;
+  for(let i=-5;i<=5;i++){
+    const pts=[];
+    for(let j=-5;j<=5;j++){
+      const a=j*.044,b=i*.044,r=Math.hypot(a,b);
+      if(r<.236)pts.push([x+a,y+.131-.19*r+.0023*Math.cos(i*3.14+j*3.14),z+b]);
+    }
+    tube(pts,.0052,seam,13,0,4);
+  }
+}
+
+function pleatedBao(g,x,y,z,t){
+  const first=g.n,idx=g.i.length,S=40;
+  // Radius, rise, outward and upward normal, pinch. Twist the folds back
+  // into a rosette and depress the centre where the pastry was sealed.
+  const shape=[[.049,0,.19,-1,.02],[.068,.021,.865,-.4,.04],[.071,.05,1,.21,.061],
+    [.057,.081,.771,.6,.106],[.031,.096,.417,.87,.207],[.015,.11,.41,.92,.287],
+    [.006,.103,-.32,.68,.24],[0,.099,0,1,0]];
+  const scale=.957+.054*Math.sin(t*7+x);
+  for(let i=0;i<shape.length;i++){
+    const [r,h,n,v,k]=shape[i];
+    for(let j=0;j<=S;j++){
+      const a=TAU*j/S+t,ca=Math.cos(a),sa=Math.sin(a);
+      const f=a*10-i*.564,fold=Math.cos(f),across=Math.sin(f)*k*3.22;
+      const rad=r*scale*(1+k*fold);
+      const color=[.87,.751,.517].map(c=>c*(.919+fold*k*.58));
+      const nx=ca*n-sa*across,nz=sa*n+ca*across,d=Math.hypot(nx,v,nz);
+      const q=g._vert(null,x+ca*rad,y+scale*(h+fold*k*.012),z+sa*rad,nx/d,v/d,nz/d,color,0,50);
+      if(j&&i)g.i.push(q-S-2,q-S-1,q,q-S-2,q,q-1);
+    }
+  }
+  for(let j=1;j<S-1;j++)g.i.push(first,first+j,first+j+1);
+  g._fixWinding(idx);
+}
+
+function glazeTea(g,x,z){
+  const {tube}=commerceKit(g),gold=[.723,.401,.083];
+  for(const [y,r] of [[.064,.19],[.073,.191],[.157,.195],[.259,.125]])
+    stockPrint(g,x,1+y,z,r+.0018,-2,2,y>.158?.007:.004,gold,24,4);
+  // Fine feathered fronds in the underglaze.
+  for(let i=-2;i<=2;i++){
+    const a=.567*i;
+    const p=(u,y)=>[x+.197*Math.sin(a+u),1.088+y,z+.197*Math.cos(a+u)];
+    tube([p(-.17,.007),p(0,.026),p(.17,.06)],[.001,.004,.001],gold,4,0,4);
+    for(let j=0;j<3;j++){
+      const b=-.132+j*.083,h=.011+j*.012;
+      tube([p(b,h),p(b-.008,h+.013),p(b-.044,h+.023)],[.001,.006,.001],gold,4,0,4);
+    }
+  }
+}
+
+function marketFish(g,pt,c,sign){
+  const {tube,egg}=commerceKit(g);
+  const silver=[.576,.673,.685],charcoal=[.012,.019,.018],start=g.i.length;
+  // A single continuous tapered surface from the caudal peduncle to
+  // the nose. A brighter line of scales separates the back and belly.
+  const rings=[[-.291,.015,.029],[-.233,.024,.036],[-.151,.037,.061],
+    [-.086,.051,.079],[.022,.064,.106],[.127,.062,.104],[.18,.057,.092],
+    [.237,.046,.07],[.29,.031,.049],[.351,.009,.014],[.354,0,0]];
+  const seg=20;
+  for(let i=0;i<rings.length;i++){
+    const [u,rv,rw]=rings[i],prev=rings[Math.max(0,i-1)],next=rings[Math.min(rings.length-1,i+1)];
+    for(let j=0;j<=seg;j++){
+      const a=TAU*j/seg,v=Math.cos(a),w=Math.sin(a);
+      const tone=Math.max(0,Math.min(1,.674+w*.886));
+      const color=c.map((t,k)=>(t*(1-tone)+silver[k]*tone)*(.86+.12*v+.089*(j%3)));
+      const axial=-sign*((next[1]-prev[1])*v*v+(next[2]-prev[2])*w*w)/(next[0]-prev[0]);
+      const ny=v*.88-w*.326,nz=v*.474+w*.642,len=Math.hypot(axial,ny,nz);
+      const q=g._vert(null,...pt(u,v*rv,w*rw),axial/len,ny/len,nz/len,color,0,48);
+      if(j&&i)g.i.push(q-seg-2,q-seg-1,q,q-seg-2,q,q-1);
+    }
+  }
+  const fin=(a,b,d,e)=>g.quad(null,a,b,d,e,[0,.88,.474],c,0,48);
+  for(const s of [-1,1]){
+    fin(pt(-.223,0,s*.027),pt(-.417,.002,s*.106),pt(-.357,0,0),pt(-.235,0,0));
+    for(let i=0;i<4;i++)tube([pt(-.255,.01,s*.02),pt(-.416+i*.016,.003,s*(.1-i*.021))],
+      [.003,.0014],charcoal,48,0,4);
+  }
+  fin(pt(-.16,.004,-.049),pt(-.159,0,-.125),pt(.067,0,-.147),pt(.11,0,-.076));
+  fin(pt(-.194,0,.031),pt(-.204,.002,.098),pt(-.09,.003,.081),pt(-.075,0,.051));
+  g._fixWinding(start);
+  egg(...pt(.252,.039,-.024),.049,.036,.046,[.758,.511,.218],49);
+  egg(...pt(.252,.046,-.024),.037,.031,.034,charcoal,49);
+  egg(...pt(.254,.061,-.026),.009,.008,.009,MK_IVORY,49,.183);
+  tube([pt(.275,.028,.034),pt(.316,.021,.021),pt(.354,.006,.008)],.0032,charcoal,49,0,5);
+  tube([pt(.185,.037,-.068),pt(.142,.061,-.029),pt(.144,.063,.021),pt(.185,.037,.071)],.0041,c,48,0,5);
+  tube([pt(-.213,.029,0),pt(-.14,.041,0),pt(.016,.066,.004),pt(.137,.063,-.006)],.0018,silver,48,0,4);
+  for(let i=0;i<5;i++){
+    const s=1-i/4;
+    tube([pt(.146,.059,.022),pt(.095,.062,.021+.027*s),pt(.012,.061,.017+.054*s)],
+      [.002,.005,.001],i%2?charcoal:c,48,0,4);
+  }
+}
+function fruitStem(g,x,y,z,i){
+  const {tube}=commerceKit(g);
+  tube([[x,y+.064,z],[x+.003,y+.083,z],[x+.015*Math.cos(24*x+i),y+.099,z+.003]],
+    [.009,.004,.003],MK_TEA,13,0,4);
+}
+
+function stallCanopy(g,n){
+  const {box,bar,tube}=commerceKit(g);
+  const warm=[1,.674,.349],cool=[.654,.889,1],c=n===4||n===7?cool:warm;
+  for(const d of [-1,1]){
+    box(d*.792,2.14,1.34,1.552,.066,.153,MK_STEEL,4);
+    box(d*.792,2.104,1.34,1.429,.021,.087,c,43,.77);
+    bar([d*1.381,2.134,1.34],[d*1.748,2.159,1.173],.023,MK_INK);
+    for(const t of [-1,1])box(d*.792+t*.758,2.139,1.34,.035,.074,.161,MK_INK,4);
+  }
+  tube([[-1.534,2.179,1.34],[-1.6,2.216,1.35],[-1.742,2.035,1.215],[-1.729,1.006,1.169]],.009,MK_INK,15);
 }
 
 // The hearth is decorative. It spends a few slots in the render-only tail of
@@ -16867,12 +17182,10 @@ function marketGoods(g, n, shift = 0) {
   const rand = mulberry(4127 + 3 * n + shift);
   const bowl = (x, y, z, filled = true) => {
     lathe(x, y, z, [[0.088, 0], [0.093, 0.028], [0.15, 0.061], [0.206, 0.151], [0.202, 0.171, jade],
-      [0.193, 0.171, porcelain], [0.184, 0.14, filled ? copper : porcelain]], porcelain, 15, 16);
+      [0.193, 0.171, porcelain], [0.184, 0.14, filled ? copper : porcelain]], porcelain, 49, 26);
     if (!filled) return;
     // Noodles, half an egg, sliced scallions and a nori sheet.
-    const noodles = [];
-    for (let k = 0; k < 17; k++) noodles.push([x + (k - 8) * 0.012, y + 0.147 + k * 0.0006, z + Math.sin(k * 1.52) * 0.106]);
-    tube(noodles, 0.012, ivory, 0);
+    fillBroth(g,x,y,z);
     egg(x - 0.084, y + 0.155, z + 0.057, 0.114, 0.04, 0.085, ivory);
     egg(x - 0.084, y + 0.174, z + 0.057, 0.068, 0.018, 0.055, gold);
     box(x - 0.048, y + 0.197, z - 0.115, 0.113, 0.125, 0.01, [0.015, 0.053, 0.028], 0, 0, 0.18, -0.22);
@@ -16880,9 +17193,9 @@ function marketGoods(g, n, shift = 0) {
     for (const a of [0, 0.04]) bar([x + a + 0.047, y + 0.151, z], [x + a + 0.225, y + 0.408, z - 0.138], 0.011, bamboo, 13);
   };
   const jar = (x, y, z, c, cap, r = 0.07, h = 0.22) =>
-    lathe(x, y, z, [[r * 0.86, 0], [r, 0.02], [r, h * 0.25], [r * 1.004, h * 0.28, ivory],
+    stockBottle(g,x,y,z,r,h,c,cap,[[r * 0.86, 0], [r, 0.02], [r, h * 0.25], [r * 1.004, h * 0.28, ivory],
       [r * 1.004, h * 0.61, ivory], [r, h * 0.63], [r, h * 0.77], [r * 0.6, h * 0.84],
-      [r * 0.62, h * 0.87, cap], [r * 0.62, h, cap]], c, 15, 8);
+      [r * 0.62, h * 0.87, cap], [r * 0.62, h, cap]]);
   const scale = x => {
     box(x, 1.068, 0.96, 0.5, 0.15, 0.44, steel, 4);
     cylinder(x, 1.184, 0.96, 0.4, 0.064, porcelain, 4);
@@ -16911,13 +17224,13 @@ function marketGoods(g, n, shift = 0) {
     box(-0.38, 1.06, 0.98, 1.974, 0.12, 0.652, ink, 4);
     for (const s of [-1, 1]) box(-0.38, 1.163, 0.98 + s * 0.31, 1.974, 0.14, 0.049, steel, 4);
     for (let i = 0; i < 29; i++)
-      egg(-1.23 + (i % 10) * 0.185, 1.13, 0.793 + Math.floor(i / 10) * 0.18, 0.221, 0.12, 0.148, [0.78, 0.061, 0.008], 0, rand() * 2.8);
+      egg(-1.23 + (i % 10) * 0.185, 1.13, 0.793 + Math.floor(i / 10) * 0.18, 0.221, 0.12, 0.148, [0.49, 0.052, 0.008], 0, rand() * 2.01);
     for (let i = 0; i < 8; i++) {
       const x = -1.19 + i * 0.225;
       bar([x, 1.238, 0.582], [x, 1.238, 1.513], 0.015, bamboo, 13);
       for (let j = 0; j < 5; j++) {
         const c = j % 2 ? i % 2 ? green : gold : i % 3 ? [0.72, 0.215, 0.063] : chili;
-        egg(x, 1.251, 0.72 + j * 0.134, 0.141 + rand() * 0.045, 0.114, 0.138, c, 15, 0, rand());
+        skewerPortion(g,x,1.251,.72+j*.134,.141+rand()*.045,c,rand(),j%2===1);
       }
     }
     box(1.14, 1.036, 0.999, 0.76, 0.072, 0.528, steel, 4);
@@ -16933,13 +17246,13 @@ function marketGoods(g, n, shift = 0) {
         [0.261, 0, oak], [0.276, 0.019], [0.276, 0.098], [0.282, 0.105, oak], [0.282, 0.124, bamboo],
         [0.258, 0.124], [0.258, 0.081, ivory]], bamboo, 13, 18);
       const y = 1 + count * 0.124;
+      bindSteamer(g,x,z,count,closed);
       if (closed) {
         lathe(x, y, z, [[0.279, 0], [0.28, 0.041], [0.24, 0.084], [0.023, 0.125]], bamboo, 13, 16);
         tube([[x - 0.071, y + 0.1, z], [x - 0.052, y + 0.17, z], [x + 0.053, y + 0.17, z], [x + 0.069, y + 0.1, z]], 0.016, oak, 13);
       } else for (let i = 0; i < 7; i++) {
         const a = i / 6 * TAU, r = i < 6 ? 0.16 : 0;
-        lathe(x + Math.sin(a) * r, y - 0.043, z + Math.cos(a) * r,
-          [[0.044, 0], [0.064, 0.031], [0.055, 0.068], [0.017, 0.093], [0.027, 0.117]], ivory, 0, 8);
+        pleatedBao(g,x+Math.sin(a)*r,y-.043,z+Math.cos(a)*r,a+.71*x);
       }
     };
     steamer(-1.202, 1.046, 4, true); steamer(-0.551, 1.021, 2, false);
@@ -16951,10 +17264,11 @@ function marketGoods(g, n, shift = 0) {
     for (let i = 0; i < 3; i++) {
       const x = -0.997 + i * 1.01, c = [jade, porcelain, copper][i];
       lathe(x, 1, 0.881, [[0.13, 0], [0.188, 0.05], [0.194, 0.16], [0.129, 0.242],
-        [0.121, 0.261, gold], [0.112, 0.298, c], [0.025, 0.328], [0.032, 0.37, gold]], c, 15, 16);
+        [0.121, 0.261, gold], [0.112, 0.298, c], [0.025, 0.328], [0.032, 0.37, gold]], c, 49, 24);
+      glazeTea(g,x,.881);
       tube([[x + 0.135, 1.081, 0.881], [x + 0.245, 1.14, 0.881], [x + 0.301, 1.26, 0.881], [x + 0.379, 1.293, 0.881]], [0.074, 0.052, 0.031, 0.037], c, 15);
       tube([[x - 0.12, 1.07, 0.881], [x - 0.24, 1.09, 0.881], [x - 0.273, 1.207, 0.881], [x - 0.148, 1.209, 0.881]], 0.024, c, 15);
-      for (const s of [-1, 1]) lathe(x + s * 0.151, 1, 1.257, [[0.047, 0], [0.079, 0.107], [0.076, 0.12, gold], [0.07, 0.1, tea]], c, 15);
+      for (const s of [-1, 1]) lathe(x + s * 0.151, 1, 1.257, [[0.047, 0], [0.079, 0.107], [0.076, 0.12, gold], [0.07, 0.1, tea]], c, 49, 18);
     }
     for (let i = 0; i < 8; i++) jar(-1.2 + i * 0.334, 1.31, -0.869, i % 2 ? tea : jade, bamboo, 0.112, 0.317);
   }
@@ -16970,28 +17284,19 @@ function marketGoods(g, n, shift = 0) {
       box(-0.34, bed(z) - 0.037, z, 2.44, 0.157, 0.032, steel, 4);
       box(-0.34, bed(z), z + d * 0.019, 2.41, 0.027, 0.012, ice, 15, 0.66);
     }
-    for (let i = 0; i < 43; i++) {
-      const z = 0.693 + rand() * 0.577;
-      box(-1.46 + rand() * 2.239, bed(z) - 0.024, z, 0.081, 0.087, 0.079, i % 3 ? ice : porcelain, 15, 0.1, rand(), rand());
+    for(let i=0;i<164;i++){
+      const z=.689+rand()*.626,x=-1.474+rand()*2.22,r=.016+.044*rand();
+      const c=(i%3?ice:porcelain).map(v=>v*(.7+.26*rand()));
+      g.blob(pT(m,x,bed(z)-.017,z),r*1.07,r*.786,r,.339,i,c,.026,49,5,3);
     }
-    for (let k = 0; k < 6; k++) {
-      const x = -1.12 + (k % 3) * 0.714 + rand() * 0.102 + (k > 2 ? .108 : 0), z = (k < 3 ? 0.81 : 1.179) + rand() * 0.093;
-      const length = 0.739 + rand() * 0.265, slope = (rand() - 0.5) * 0.41, sign = (k+shift)%5 < 2 ? -1 : 1;
-      const c = (k + shift) % 3 ? [0.031, 0.197, 0.248] : [0.634, 0.077, 0.021];
-      const pt = (u, v = 0, w = 0) => [x + sign * u * length, bed(z) + 0.086 + v * 0.743 - w * 0.675 + slope * u, z + v * 0.675 + w * 0.743];
-      tube([pt(-0.251), pt(-0.165), pt(0), pt(0.174), pt(0.283), pt(0.345)],
-        [0.021, 0.053, 0.11, 0.107, 0.059, 0.012], silver, 4, 0.053, 12);
-      tube([pt(-0.267, 0.006), pt(-0.169, 0.039), pt(0, 0.063), pt(0.155, 0.06), pt(0.283, 0.043)],
-        [0.013, 0.042, 0.067, 0.068, 0.028], c, 15, 0.089, 10);
-      const start = g.i.length;
-      for (const s of [-1, 1]) {
-        g.quad(null, pt(-0.212, s * 0.023), pt(-0.389, s * 0.139), pt(-0.336, 0), pt(-0.205), [0, 0.675, 0.743], c, 0.075, 15);
-      }
-      g.quad(null, pt(-0.118, 0.072), pt(-0.139, 0.182), pt(0.018, 0.121), pt(0.071, 0.072), [0, 0.675, 0.743], c, 0.063, 15);
-      g._fixWinding(start);
-      tube([pt(0.195, 0.074, 0.084), pt(0.158, 0, 0.122), pt(0.198, -0.063, 0.083)], 0.009, c, 15);
-      egg(...pt(0.245, 0.029, 0.084), 0.057, 0.059, 0.059, gold, 15);
-      egg(...pt(0.245, 0.029, 0.099), 0.042, 0.041, 0.043, ink, 15);
+    for(let k=0;k<6;k++){
+      const x=-1.151+(k%3)*.749+rand()*.088+(k>2?.083:0);
+      const z=(k<3?.811:1.157)+rand()*.089;
+      const length=.817+rand()*.113,slant=(rand()-.5)*.209,sign=(k+shift)%5<2?-1:1;
+      const c=(k+shift)%3?[.049,.128,.146]:[.321,.068,.036];
+      // The fish lies on its flank with depth along the ice bed normal.
+      const pt=(u,v=0,w=0)=>[x+sign*u*length,bed(z)+.05+v*.88-(w+u*slant)*.474,z+v*.474+(w+u*slant)*.88];
+      marketFish(g,pt,c,sign);
     }
     scale(1.211);
     for (let k = 0; k < 6; k++) {
@@ -17011,7 +17316,8 @@ function marketGoods(g, n, shift = 0) {
       const fruit = [chili, [0.865, 0.297, 0.018], green][(i + shift) % 3];
       for (let j = 0; j < 20; j++) {
         const px = x + ((j % 4) - 1.5) * 0.173 + rand() * 0.018, py = 1.088 + (j >= 12 ? 0.13 : 0), pz = 0.806 + (j % 12 / 4 | 0) * 0.189 + (j >= 12 ? 0.076 : 0);
-        egg(px, py, pz, 0.168, 0.156, 0.171, fruit.map(v => v * (0.83 + rand() * 0.24)), 15);
+        egg(px, py, pz, 0.168, 0.156, 0.171, fruit.map(v => v * (0.83 + rand() * 0.24)), 46);
+        if(j>=12)fruitStem(g,px,py,pz,j);
         if (j > 11) egg(px + 0.021, py + 0.08, pz, 0.078, 0.029, 0.039, green, 0, 0, rand() * 2);
       }
     }
@@ -17113,7 +17419,8 @@ function marketCounter(g, n) {
   }
   box(0, 2.285, 1.625, 1.872, 0.516, 0.094, ink, 4);
   box(0, 2.427, -0.354, 2.344, 0.072, 0.186, ink, 4);
-  box(0, 2.384, -0.354, 2.167, 0.035, 0.139, n === 4 || n === 7 ? [0.418, 0.877, 1] : [1, 0.599, 0.286], 0, 0.74);
+  box(0,2.384,-.354,2.167,.035,.139,n===4||n===7?[.566,.877,1]:[1,.723,.433],43,.69);
+  stallCanopy(g,n);
   for (const s of [-1, 1]) bar([s, 2.425, -0.36], [s, 2.445, -1.097], 0.028, steel);
   if (n === 3 || n === 0) {
     for (const x of [-0.96, 0, 0.96]) {
@@ -17285,8 +17592,8 @@ function buildNightMarket(C) {
       if (n === 0 || n === 3) for (const dx of [-0.96, 0, 0.96]) WORLD.circles.push({ x: x + dx, z: z + s * 2, r: 0.212, h: 0.615 });
       if ((n === 0 || n === 2) && (k + row) % 2 === 0) WORLD.steam.push([x - s * (n ? 0.536 : 1.19), n ? 1.247 : 1.462, z + s]);
       const glow = n === 4 || n === 7 ? [0.61, 1.21, 1.65] : [1.72, 0.946, 0.41];
-      WORLD.lights.push({ p: [x, 2.114, z + s * 1.589], r: 5.6, c: glow, shop: true });
-      if (n === 1) WORLD.lights.push({ p: [x - 0.378 * s, 1.429, z + s], r: 1.71, c: [0.735, 0.131, 0.021], shop: true });
+      WORLD.lights.push({ p: [x, 2.114, z + s * 1.589], r: 5.6, c: glow, shop: true, daylight: .461 });
+      if (n === 1) WORLD.lights.push({ p: [x - 0.378 * s, 1.429, z + s], r: 1.71, c: [0.735, 0.131, 0.021], shop: true, daylight: .391 });
     }
   }
   marketHall(C);
@@ -17299,7 +17606,7 @@ function buildNightMarket(C) {
       hangMarketLamp(x - s * 0.855, 2.3, z + s * 0.821, kind);
     }
     C.solid(x - 1.161, x + 1.161, 0, 1.28, z - 0.676, z + 0.676);
-    WORLD.lights.push({ p: [x + 0.2 * s, 1.914, z + s * 0.879], r: 5.639, c: [1.424, 0.572, 0.236], shop: true });
+    WORLD.lights.push({ p: [x + 0.2 * s, 1.914, z + s * 0.879], r: 5.639, c: [1.424, 0.572, 0.236], shop: true, daylight:.337 });
     if (recipe !== 1) WORLD.steam.push([x + 0.55, 1.415, z]);
   }
   for (const [x, z] of [[82, -5], [89, 5], [98, -5], [101, 6], [115, 6], [126, -5], [133, -7], [86, 25], [116, -24]]) {
@@ -27548,6 +27855,7 @@ function buildWorld3() {
   buildProjection();
   if (!WORLD.labGround) installDressing();
   installSakuraWater();
+  prepareStalls(COMMERCE);
   buildCommerceBatches();
   buildBlossoms();
   buildLakeFoliage();
@@ -27620,7 +27928,7 @@ function buildOcclusion() {
   // Sky and roof in RG, ground contact and a broader shelter field in BA.
   // Derive from footprints rather than roof heights: no soot pools below a
   // skybridge and no contact shadow above a parked vehicle.
-  const layers=2+(ROOM_LIGHT.plots.length ? ROOM_LIGHT.layers+STREET_LIGHT.layers+PUBLIC_LIGHT.layers : 0);
+  const layers=2+(ROOM_LIGHT.plots.length ? ROOM_LIGHT.layers+STREET_LIGHT.layers+PUBLIC_LIGHT.layers+STALL_LIGHT.layers : 0);
   const packed=new Uint8Array(W*H*layers*4); // litter, bounced colour and charted interiors
   function touch(x0,z0,x1,z1,h,r=0){
     const d=2.8+r,loX=Math.max(0,Math.floor((x0-d-X0)/C)),hiX=Math.min(W-1,Math.ceil((x1+d-X0)/C));
@@ -27645,6 +27953,7 @@ function buildOcclusion() {
   ROOM_LIGHT.job=roomLighting(tex);
   STREET_LIGHT.job=streetLighting(tex);
   PUBLIC_LIGHT.job=publicLighting(tex);
+  STALL_LIGHT.job=stallLighting(tex);
   NQU.uOcc.value = tex; NQU.uOccB.value.set(X0, Z0, 1 / (W * C), 1 / (H * C));
   const inn = new Uint8Array(W * H);
   for (const q of weatherRoofs()) {
@@ -30177,7 +30486,7 @@ async function boot() {
   const daylight=prepareDaylight();
   await bootStep('Loading models', 0.44, 1.5);
   await Promise.all([
-    walkers, daylight, ROOM_LIGHT.job, STREET_LIGHT.job, PUBLIC_LIGHT.job,
+    walkers, daylight, ROOM_LIGHT.job, STREET_LIGHT.job, PUBLIC_LIGHT.job, STALL_LIGHT.job,
     loadMeshyCars(),
     loadMeshyTrees(),
     loadMeshyProps(),
@@ -30226,7 +30535,7 @@ async function boot() {
 window.NQ = {
   sakura: {shore:SAKURA_SHORE, deep:SAKURA_DEEP, trail:SAKURA_TRAIL, links:SAKURA_LINKS, crosses:sakuraCrosses, inside:sakuraInside, limit:sakuraLimit, water:SAKURA_WATER, map:MINI},
   FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT,
-  PUBLIC_LIGHT, STREET_CAST, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
+  STALL_LIGHT, PUBLIC_LIGHT, STREET_CAST, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },
   fire(t, power = 1) { BOW.type = t; fireArrow(power); },
   OBJ, objStart, MUT, MUTS, mutRoll, AUD, ADS, HOOK, hookFire, hookAim, ULTRA, NQU, WX, LENS, HAZ, waterAt, districtAt, DISTRICTS, WORLD_BOUNDS,

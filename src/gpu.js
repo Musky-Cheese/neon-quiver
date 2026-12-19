@@ -927,6 +927,8 @@ function nqSurface(material, builder) {
     base.mulAssign(wet1.mul(-0.3).add(1).mul(glow.mul(-0.4).add(1)));
     emis.assign(vec3(1.78, 0.85, 0.29).mul(glow).mul(fl).mul(NQN.uNeon.mul(0.55).add(0.48)));
     rough.assign(mix(mix(0.9, 0.48, wet1), 0.75, glow)); rimK.assign(0.2);
+  }).ElseIf(facadeOn ? M(45.5,51.5) : float(0).greaterThan(1),()=>{
+    if(facadeOn)marketFinish(W,N0,mat);
   }).ElseIf(facadeOn ? M(44.5,45.5) : float(0).greaterThan(1),()=>{
     if(facadeOn)clinicFinish(W,N0);
   }).ElseIf(facadeOn ? M(40.5,44.5) : float(0).greaterThan(1),()=>{
@@ -1236,7 +1238,9 @@ function nqSurface(material, builder) {
     const mains=circuitNode(W);
     if(facadeOn)outdoorBounce(W,N0,nqIn,roomUV);
     const publicHall=roomUV.z.greaterThan(1.5+ROOM_LIGHT.layers+STREET_LIGHT.layers);
-    if(facadeOn)If(roomUV.z.greaterThan(1).and(select(publicHall,PUBLIC_LIGHT.ready,ROOM_LIGHT.ready).greaterThan(.5)),()=>{
+    const display=roomUV.z.greaterThan(1.5+ROOM_LIGHT.layers+STREET_LIGHT.layers+PUBLIC_LIGHT.layers);
+    const lightReady=select(display,STALL_LIGHT.ready,select(publicHall,PUBLIC_LIGHT.ready,ROOM_LIGHT.ready));
+    if(facadeOn)If(roomUV.z.greaterThan(1).and(lightReady.greaterThan(.5)),()=>{
       // A floor or wall sees a different part of the window at each point.
       // Keep moving lamps, flashlight, weather and the sun in the live pass.
       const chart=TEXN.occ.sample(roomUV.xy).depth(int(roomUV.z.add(.5))).level(0).toVar();
