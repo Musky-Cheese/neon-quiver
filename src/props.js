@@ -630,6 +630,9 @@ function propGasStation(g, x, z, solid) {
   });
   // Keep the forecourt below the shop's 6 cm tile surface, including the threshold.
   B(0,.025,0,16,.05,12,[.27,.27,.26],0,16.375);
+  // The sole, spent arrows and splashes meet the face of the slab.
+  solid(x-8,x+8,0,.05,z-6,z+6,'concrete');
+  solid(x-5.55,x+5.55,4.19,4.923,z-3.55,z+3.55,'metal');
   const start=GEO_EMIT?.length;
   // Unlit soffit with inset lamps. Only the narrow lenses cast light.
   B(0,4.6,0,11,.6,7,teal,0,11);

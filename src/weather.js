@@ -38,7 +38,7 @@ function wxAir(time){
   WX.flowX=Math.cos(angle)*speed;
   WX.flowZ=Math.sin(angle)*speed;
 }
-function wxReset() { wxSet('rain'); WX.precip = 0.68; WX.snow = 0; WX.wind = 0.4; WX.storm = 0; WX.wet = 0.8; WX.cover = 0; WX.flash = WX.echo = 0; WX.thunder.length = 0; wxAir(GAME.time); }
+function wxReset() { wxSet('rain'); WX.precip = 0.68; WX.snow = 0; WX.wind = 0.4; WX.storm = 0; WX.wet = 0.8; WX.cover = 0; WX.flash = WX.echo = WX.gust = 0; WX.thunder.length = 0; wxAir(GAME.time); }
 
 function updateWeather(dt) {
   WX.t += dt;

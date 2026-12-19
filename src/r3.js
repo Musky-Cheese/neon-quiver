@@ -1747,8 +1747,14 @@ function render3(time, W, H, fov, cam) {
   syncSigns(time, T);
   // weather (weather.js) on top of the Look: how much falls, rain or snow, wind, how wet or white the streets are, lightning
   const rk = wxRainK(), sk = wxSnowK(), wetK = T.rain > 0.2 ? 1 : 0.5;
-  rainMat.uniforms.uAlpha.value = Math.max(0.35, T.rain) * (0.75 + 0.45 * rk); rainMat.uniforms.uRainCol.value.setRGB(...T.rainCol); rainMat.uniforms.uDens.value = rk * wetK; rainMat.uniforms.uWind.value = WX.wind + WX.gust;
-  snowMat.uniforms.uDens.value = sk; { const dt = Math.min(Math.max(time - snowDriftT, 0), 0.1), U = snowMat.uniforms; snowDriftT = time; U.uDrift.value = (U.uDrift.value + (WX.wind + WX.gust * 0.6) * 3 * dt) % 24; } snowMat.uniforms.uPx.value = H / 1000;
+  rainMat.uniforms.uAlpha.value = Math.max(0.35, T.rain) * (0.75 + 0.45 * rk); rainMat.uniforms.uRainCol.value.setRGB(...T.rainCol); rainMat.uniforms.uDens.value = rk * wetK; rainMat.uniforms.uWind.value.set(WX.flowX,WX.flowZ);
+  snowMat.uniforms.uDens.value = sk;
+  {
+    const dt=Math.min(Math.max(time-snowDriftT,0),.1),v=snowMat.uniforms.uDrift.value;
+    snowDriftT=time;
+    v.set((v.x+WX.flowX*2.63*dt)%24,(v.y+WX.flowZ*2.63*dt)%24);
+  }
+  snowMat.uniforms.uPx.value = H / 1000;
   snowMat.uniforms.uCol.value.setRGB(T.rainCol[0] * 0.8 + 0.25, T.rainCol[1] * 0.8 + 0.25, T.rainCol[2] * 0.8 + 0.27);
   NQU.uWet.value = T.wet * WX.wet * (1 - WX.cover * 0.85); NQU.uSnowCov.value = WX.cover;
   NQU.uEnvK.value = T.envK !== undefined ? T.envK : 0.5; NQU.uRain.value = T.rain * rk * 1.4;
@@ -1758,7 +1764,7 @@ function render3(time, W, H, fov, cam) {
   syncProbes(); updateLights3(cam);
   // dynamic geometry
   flushList(WORLD_ITEMS, false); flushList(VM_ITEMS, true);
-  const count = fxCombustion(time, cam, fov, W/H);
+  const count = fuelRunoff(cam,time,fxCombustion(time,cam,fov,W/H));
   partBuf.needsUpdate = true; partBuf.updateRanges.length = 0; partBuf.addUpdateRange(0, Math.max(1, count) * FX_STRIDE);
   partGeo.instanceCount = count;   // 0 skips the draw
   partMat.uniforms.uH.value = H / (2 * Math.tan(fov * Math.PI / 360));
@@ -1778,11 +1784,11 @@ const LENS = { shell:0, powder:0, t: -1, chk: 0, cover: 0, wet: 0, run: 0, frost
 function updateLens(T, time) {
   const dt = LENS.t < 0 ? 0 : clamp(time - LENS.t, 0, 0.25); LENS.t = time;
   const m = camera.matrixWorld.elements, x = m[12], y = m[13], z = m[14];
-  if ((LENS.chk -= dt) <= 0) {
-    LENS.chk = 0.25; let c = 0;
-    for (const q of weatherRoofs()) if (x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1 && y < q.y1) { c = 1; break; }
-    if (!c) for (const b of WORLD.boxes) if (b.y0 > y && b.y0 < y + 14 && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) { c = 1; break; }
-    LENS.cover = c;
+  // Re-test while moving, including the fast approach on a grapple.
+  // Only the current spatial tile is read. Never scan the whole city here.
+  if((LENS.chk-=dt)<=0||Math.abs(LENS.x-x)+Math.abs(LENS.y-y)+Math.abs(LENS.z-z)>.137){
+    LENS.x=x;LENS.y=y;LENS.z=z;LENS.chk=.16;
+    LENS.cover=lensUnderRoof(x,y,z)?1:0;
   }
   const open = 1 - LENS.cover, rk = wxRainK() * (T.rain > 0.2 ? 1 : 0.6), sk = wxSnowK(), up = clamp(0.6 + Math.sin(PLAYER.pitch) * 0.8, 0.25, 1.3);
   const ease = (cur, want, up_, down) => cur + (want - cur) * (1 - Math.exp(-dt / (want > cur ? up_ : down)));
@@ -1800,7 +1806,7 @@ function updateLens(T, time) {
   KIT_WEATHER.value.set(LENS.shell,LENS.powder);
   KIT_BIAS.value.set(...T.sunDir).normalize().multiplyScalar(.079);
   const U = GRADE_U;
-  U.uLensWind.value = (WX.wind+WX.gust)*Math.cos(PLAYER.yaw);
+  U.uLensWind.value = WX.flowX*Math.cos(PLAYER.yaw)-WX.flowZ*Math.sin(PLAYER.yaw);
   U.uLensDrop.value = LENS.wet; U.uLensRun.value = LENS.run * Math.min(1, LENS.wet * 1.5); U.uLensFog.value = LENS.wet * .025; U.uLensFrost.value = LENS.frost;
 }
 /* ---- the frame: wet-street mirror, then the RenderPipeline (gpu.js buildPostGPU) ---- */

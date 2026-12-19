@@ -1,7 +1,18 @@
 // Marks use the existing instanced decal batches. Keep a separate random
 // sequence so a wet footstep never changes a spawn or arrow roll.
 function shelteredAt(x,y,z) {
-  for(const q of weatherRoofs())if(x>q.x0&&x<q.x1&&z>q.z0&&z<q.z1&&y<q.y1)return true;
+  const index=WORLD_INDEX,S=index.cell;
+  const roofs=index.ready?index.roofs.get(worldCellKey(Math.floor(x/S),Math.floor(z/S))):weatherRoofs();
+  if(!roofs)return false;
+  for(const q of roofs)if(x>q.x0&&x<q.x1&&z>q.z0&&z<q.z1&&y<q.y1)return true;
+  return false;
+}
+function lensUnderRoof(x,y,z){
+  if(shelteredAt(x,y,z))return true;
+  const index=WORLD_INDEX,S=index.cell;
+  const boxes=index.ready?index.boxes.get(worldCellKey(Math.floor(x/S),Math.floor(z/S))):WORLD.boxes;
+  if(!boxes)return false;
+  for(const b of boxes)if(b.y0>y&&b.y0<y+14&&x>b.x0&&x<b.x1&&z>b.z0&&z<b.z1)return true;
   return false;
 }
 function mark(x,y,z,w,h,rot,wall=false,kind=0){

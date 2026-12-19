@@ -244,7 +244,7 @@ function residentialSurfaces(W,N,wall,T,wet,mat,mx,C,layer,strength){
 // Trowelled concrete at the filling station (16.375). Rain stops beneath
 // the canopy. Wheels carry a thin film under it, following the same two
 // tracks that abrade the surface. Fuel stains pool near each hose.
-function forecourtFinish(W,top,ag){
+function forecourtFinish(W,top,ag,snowWear){
   const {base,rough,bump,wetRefl,envK}=NQP;
   const p=W.xz.sub(vec2(16,95)).toVar(),a=abs(p);
   const q=abs(a.sub(vec2(2,1))),g=vn(p.mul(23));
@@ -264,9 +264,28 @@ function forecourtFinish(W,top,ag){
   const tire=smoothstep(.065,.309,stripe.add(g.mul(.053))).oneMinus().mul(dirt.mul(.72).add(.38));
   const fuel=length(vec2(a.x.sub(1.186),q.y.mul(.76)));
   const oil=smoothstep(.04,.26,fuel.sub(pool.mul(.393)).add(grit.mul(.222)).add(g.mul(.076))).oneMinus();
-  const exposed=smoothstep(-.31,.829,max(a.x.sub(5.467),a.y.sub(3.51)));
-  const wet=NQN.uWet.mul(max(exposed,tire.mul(.642).add(.12))).mul(top).toVar();
-  const water=smoothstep(.44,.75,pool.add(wet.mul(.252))).mul(wet);
+  // The mineral mark remains after a storm. The sharp dark boundary
+  // recedes to the same soffit that clips the streaks and dries the lens.
+  const line=max(a.x.sub(5.55),a.y.sub(3.55)).add(grit.sub(.5).mul(.198))
+    .add(pool.sub(.5).mul(.414)).add(g.sub(.5).mul(.061)).toVar();
+  const exposed=smoothstep(-.24,.148,line);
+  const rim=smoothstep(.007,.069,abs(line.add(.133))).oneMinus().mul(scar.add(.42));
+  const from=abs(a.sub(vec2(4.018,3.707)));
+  const spill=stepT(0,p.x.mul(p.y));
+  const width=from.x.add(grit.mul(.156)).add(g.mul(.066)).add(pool.mul(.119));
+  const stream=smoothstep(.21,.48,width).oneMinus().mul(smoothstep(2.26,2.69,a.y))
+    .mul(smoothstep(3.61,4.14,a.y).oneMinus()).mul(spill);
+  const poolEdge=length(vec2(from.x,from.y.mul(.84))).add(grit.mul(.308)).add(g.mul(.076));
+  const fall=smoothstep(.332,.77,poolEdge).oneMinus().mul(spill);
+  const grate=smoothstep(.081,.289,from.x.add(grit.mul(.103))).oneMinus()
+    .mul(smoothstep(2.49,2.95,a.y).oneMinus());
+  const patch=max(max(stream,fall),grate.mul(.66)).toVar();
+  const film=max(max(exposed,tire.mul(.54)),patch);
+  // Powder melts at the lip and is broken up by passing tyres.
+  const edge=smoothstep(.058,.724,line.add(grit.sub(.5).mul(.317))).oneMinus();
+  snowWear.assign(max(tire.mul(.887),edge.mul(1.75)).mul(top));
+  const wet=clampT(NQN.uWet.mul(film),0,1).mul(top).toVar();
+  const water=max(smoothstep(.41,.739,pool.add(wet.mul(.294))),max(patch,exposed.mul(.29))).mul(wet).toVar();
   const roughOil=oil.mul(dirt.mul(.55).add(.46));
   base.mulAssign(grit.mul(.28).add(dirt.mul(.486)).add(.738).mul(tire.mul(-.43).add(1))
     .mul(scar.mul(-.681).add(1)).mul(joint.mul(-.69).add(1)).mul(soot.mul(-.49).add(1)));
@@ -276,12 +295,15 @@ function forecourtFinish(W,top,ag){
   const head=stepT(0,z).mul(stepT(z.add(a.x.mul(1.36)),.863));
   const wash=smoothstep(.32,.65,dirt.mul(.675).add(g.mul(.455))).mul(top);
   base.assign(mix(base,vec3(.648,.529,.275),max(shaft,head).mul(wash)));
-  base.mulAssign(water.mul(-.468).add(1));
+  base.mulAssign(rim.mul(.27).add(1).mul(grate.mul(-.29).add(1)).mul(patch.mul(-.127).add(1)));
+  base.mulAssign(water.mul(-.519).add(1));
   const glossy=clampT(water.add(tire.mul(.177)).add(roughOil.mul(.84)),0,1);
   rough.assign(mix(ag.mul(-.32).add(.853),.143,glossy));
   bump.addAssign(joint.mul(-.012).sub(scar.mul(.006)).add(g.mul(.0016)));
   bump.mulAssign(water.mul(-.729).add(1));
-  wetRefl.assign(water.mul(.789).add(oil.mul(.091)));
+  const rings=nqRipple(p.mul(2.21),NQN.uTime);
+  bump.addAssign(rings.mul(.0037).mul(water).mul(exposed).mul(NQN.uRain));
+  wetRefl.assign(water.mul(.863).add(oil.mul(.091)));
   envK.mulAssign(glossy.mul(.625).add(.984));
 }
 

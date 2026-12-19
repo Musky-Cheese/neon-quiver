@@ -4,11 +4,13 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
 const r=fs.readFileSync('src/r3.js','utf8');
 const a=r.indexOf('const LENS = '),b=r.indexOf('/* ---- the frame:',a);
 assert.ok(a>0&&b>a);
+const traces=fs.readFileSync('src/traces.js','utf8');
 const run=new Function('hz','assert',`
   const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),T={sunDir:[1,1,0],rain:1};
   const camera={matrixWorld:{elements:Array(16).fill(0)}},PLAYER={pitch:.3,yaw:0};
   const BOW={kick:0,sprintAmt:0,walkAmt:0};
-  const WORLD={boxes:[]},WX={gust:0,wind:.55};
+  const WORLD={boxes:[]},WORLD_INDEX={cell:16,ready:false},WX={gust:0,wind:.55,flowX:.55,flowZ:0};
+  ${traces.slice(traces.indexOf('function shelteredAt('),traces.indexOf('function mark('))}
   const weatherRoofs=()=>[],set=()=>KIT_BIAS.value;
   const KIT_WEATHER={value:{set}},KIT_BIAS={value:{set,normalize:set,multiplyScalar:set}};
   const GRADE_U=new Proxy({},{get:()=>({})});

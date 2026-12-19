@@ -10,12 +10,12 @@ const NAV_INF = 65535;
    grid makes runtime queries depend on nearby streets instead of total map
    size. It is deliberately independent of render chunks: gameplay remains
    deterministic even when a visual district is streamed out. */
-const WORLD_INDEX = { cell: 16, boxes: new Map(), circles: new Map(), stamp: 1, ready: false };
+const WORLD_INDEX = { cell: 16, boxes: new Map(), circles: new Map(), roofs: new Map(), stamp: 1, ready: false };
 const _worldQB = [], _worldQC = [];
 const WORLD_TILES = { cell: 56, maps: {}, out: {} };
 const worldCellKey = (i, j) => i * 2097152 + j;   // numeric key, unique for |j| < 2^20 cells (no string building per lookup)
 function buildWorldSpatialIndex() {
-  const S = WORLD_INDEX.cell; WORLD_INDEX.boxes.clear(); WORLD_INDEX.circles.clear();
+  const S = WORLD_INDEX.cell; WORLD_INDEX.boxes.clear(); WORLD_INDEX.circles.clear(); WORLD_INDEX.roofs.clear();
   const add = (map, o, x0, x1, z0, z1) => {
     for (let j = Math.floor(z0 / S); j <= Math.floor(z1 / S); j++) for (let i = Math.floor(x0 / S); i <= Math.floor(x1 / S); i++) {
       const k = worldCellKey(i, j); let a = map.get(k); if (!a) map.set(k, a = []); a.push(o);
@@ -23,6 +23,7 @@ function buildWorldSpatialIndex() {
   };
   for (const b of WORLD.boxes) add(WORLD_INDEX.boxes, b, b.x0, b.x1, b.z0, b.z1);
   for (const c of WORLD.circles) add(WORLD_INDEX.circles, c, c.x - c.r, c.x + c.r, c.z - c.r, c.z + c.r);
+  for(const q of weatherRoofs())add(WORLD_INDEX.roofs,q,q.x0,q.x1,q.z0,q.z1);
   const tiled = {
     lights: [WORLD.lights, o => o.p[0], o => o.p[2]], fires: [WORLD.fires, o => o.x, o => o.z],
     steam: [WORLD.steam, o => o[0], o => o[2]], petals: [WORLD.petals, o => o[0], o => o[2]], supplies: [WORLD.supplies, o => o.x, o => o.z],
@@ -242,7 +243,7 @@ function updateAmbient(dt) {
   AUD.harbour(GAME.state === 'title' ? 0 : clamp((px - 150) / 30, 0, 1) * clamp((60 - Math.abs(pz + 4)) / 20, 0, 1), dt);   // water, horns, cranes near the Docks
   // steam vents breathe: a steady plume that swells in pulses, billows as it rises, leans with the wind,
   // takes the colour of the night air, and hangs thicker in the cold
-  const wx = (WX.wind + WX.gust) * 1.4, cold = 1 + 0.8 * WX.snow, fc = THEME.fog;
+  const wx = WX.flowX * 1.4, wz = WX.flowZ * 1.4, cold = 1 + 0.8 * WX.snow, fc = THEME.fog;
   const stc=fc.map((v,i)=>v*.63+THEME.ambHi[i]*.47+THEME.sun[i]*.055+.029);
   const steamNear = nearbyWorld('steam', px, pz, 52);
   for (let i = 0; i < steamNear.length; i++) {
@@ -253,12 +254,12 @@ function updateAmbient(dt) {
     if(Math.random()<dt*30*pulse*cold){
       const drift=Math.sin(GAME.time*1.61+s[0])*.16;
       fxVapour(s[0]+rand(-.23,.23)*shaft,s[1]+.065,s[2]+rand(-.15,.15)*shaft,
-        (rand(-.28,.28)+wx*.47+drift)*shaft,rand(1.19,2.11)*(.72+.37*pulse)*(counter?.61:1),
-        rand(-.19,.19)*shaft,rand(1.6,3.08)*(counter?.68:1),rand(.29,.57)*shaft,
+        (rand(-.28,.28)+(counter?0:wx*.47)+drift)*shaft,rand(1.19,2.11)*(.72+.37*pulse)*(counter?.61:1),
+        (rand(-.19,.19)+(counter?0:wz*.47))*shaft,rand(1.6,3.08)*(counter?.68:1),rand(.29,.57)*shaft,
         1.12*cold*shaft,stc,(counter?.142:.209)*Math.min(cold,1.45),!counter);
     }
     if(Math.random()<dt*5*cold)fxVapour(s[0]+rand(-.74,.74)*shaft,s[1]+.086,s[2]+rand(-.73,.73)*shaft,
-      (rand(-.35,.35)+wx*.67)*shaft,rand(.04,.25),rand(-.25,.25),rand(2.1,3.7),rand(.68,1.16)*shaft,
+      (rand(-.35,.35)+(counter?0:wx*.67))*shaft,rand(.04,.25),(rand(-.25,.25)+(counter?0:wz*.67))*shaft,rand(2.1,3.7),rand(.68,1.16)*shaft,
       .49*shaft,stc,counter?.017:.084,false);
   }
   // Persistent combustion is drawn in fxCombustion. Airborne particles follow gusts.
@@ -267,7 +268,7 @@ function updateAmbient(dt) {
   for (const t of nearbyWorld('petals', px, pz, 48)) {
     const dx = t[0] - px, dz = t[2] - pz; if (dx * dx + dz * dz > 45 * 45) continue;
     if (Math.random() < dt * 7) { const a = Math.random() * TAU, r = Math.random() * t[3];
-      emit(t[0] + Math.cos(a) * r, t[1] + rand(-0.4, 0.3), t[2] + Math.sin(a) * r, rand(0.2, 0.7) + WX.wind * 1.4 + WX.gust * 2.6, rand(-0.5, -0.2), rand(-0.3, 0.3), rand(5, 8), [1.0, 0.5 + Math.random() * 0.15, 0.68], rand(0.04, 0.07), 0.25, 0.9, 0, 0.95); }
+      emit(t[0] + Math.cos(a) * r, t[1] + rand(-0.4, 0.3), t[2] + Math.sin(a) * r, rand(0.2, 0.7) + wx * 1.28, rand(-0.5, -0.2), rand(-0.3, 0.3) + wz * 1.28, rand(5, 8), [1.0, 0.5 + Math.random() * 0.15, 0.68], rand(0.04, 0.07), 0.25, 0.9, 0, 0.95); }
   }
   // wading through a pond: little splashes round the ankles
   if (PLAYER.y < 0.05 && inPond(px, pz) && Math.hypot(PLAYER.vx, PLAYER.vz) > 1 && Math.random() < dt * 24)
@@ -277,14 +278,13 @@ function updateAmbient(dt) {
   for (let i = 0; i < n; i++) {
     if (Math.random() > n - i) break;
     const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * 14, x = px + Math.cos(a) * r, z = pz + Math.sin(a) * r;
-    const rc = THEME.rainCol, wind=WX.wind+WX.gust;
+    const rc = THEME.rainCol;
     const y=groundAt(x,z,PLAYER.y,.045);
-    let covered=false;
-    for (const q of weatherRoofs()) if (x>q.x0 && x<q.x1 && z>q.z0 && z<q.z1 && y<q.y1) {covered=true;break;}
+    const covered=shelteredAt(x,y,z);
     for (let k=0;k<2;k++){
       // Consume the same random draws for sheltered surfaces.
       const vx=rand(-.6,.6), vy=rand(.8,1.6), vz=rand(-.6,.6);
-      if (!covered) emit(x,y+.028,z,vx+wind*.36,vy,vz,.115+vy*.046,
+      if (!covered) emit(x,y+.028,z,vx+WX.flowX*.36,vy,vz+WX.flowZ*.36,.115+vy*.046,
         [rc[0]*.61,rc[1]*.64,rc[2]*.68],k?.024:.039,10,1.7,0,.75);
     }
   }

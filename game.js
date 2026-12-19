@@ -947,7 +947,7 @@ function residentialSurfaces(W,N,wall,T,wet,mat,mx,C,layer,strength){
 // Trowelled concrete at the filling station (16.375). Rain stops beneath
 // the canopy. Wheels carry a thin film under it, following the same two
 // tracks that abrade the surface. Fuel stains pool near each hose.
-function forecourtFinish(W,top,ag){
+function forecourtFinish(W,top,ag,snowWear){
   const {base,rough,bump,wetRefl,envK}=NQP;
   const p=W.xz.sub(vec2(16,95)).toVar(),a=abs(p);
   const q=abs(a.sub(vec2(2,1))),g=vn(p.mul(23));
@@ -967,9 +967,28 @@ function forecourtFinish(W,top,ag){
   const tire=smoothstep(.065,.309,stripe.add(g.mul(.053))).oneMinus().mul(dirt.mul(.72).add(.38));
   const fuel=length(vec2(a.x.sub(1.186),q.y.mul(.76)));
   const oil=smoothstep(.04,.26,fuel.sub(pool.mul(.393)).add(grit.mul(.222)).add(g.mul(.076))).oneMinus();
-  const exposed=smoothstep(-.31,.829,max(a.x.sub(5.467),a.y.sub(3.51)));
-  const wet=NQN.uWet.mul(max(exposed,tire.mul(.642).add(.12))).mul(top).toVar();
-  const water=smoothstep(.44,.75,pool.add(wet.mul(.252))).mul(wet);
+  // The mineral mark remains after a storm. The sharp dark boundary
+  // recedes to the same soffit that clips the streaks and dries the lens.
+  const line=max(a.x.sub(5.55),a.y.sub(3.55)).add(grit.sub(.5).mul(.198))
+    .add(pool.sub(.5).mul(.414)).add(g.sub(.5).mul(.061)).toVar();
+  const exposed=smoothstep(-.24,.148,line);
+  const rim=smoothstep(.007,.069,abs(line.add(.133))).oneMinus().mul(scar.add(.42));
+  const from=abs(a.sub(vec2(4.018,3.707)));
+  const spill=stepT(0,p.x.mul(p.y));
+  const width=from.x.add(grit.mul(.156)).add(g.mul(.066)).add(pool.mul(.119));
+  const stream=smoothstep(.21,.48,width).oneMinus().mul(smoothstep(2.26,2.69,a.y))
+    .mul(smoothstep(3.61,4.14,a.y).oneMinus()).mul(spill);
+  const poolEdge=length(vec2(from.x,from.y.mul(.84))).add(grit.mul(.308)).add(g.mul(.076));
+  const fall=smoothstep(.332,.77,poolEdge).oneMinus().mul(spill);
+  const grate=smoothstep(.081,.289,from.x.add(grit.mul(.103))).oneMinus()
+    .mul(smoothstep(2.49,2.95,a.y).oneMinus());
+  const patch=max(max(stream,fall),grate.mul(.66)).toVar();
+  const film=max(max(exposed,tire.mul(.54)),patch);
+  // Powder melts at the lip and is broken up by passing tyres.
+  const edge=smoothstep(.058,.724,line.add(grit.sub(.5).mul(.317))).oneMinus();
+  snowWear.assign(max(tire.mul(.887),edge.mul(1.75)).mul(top));
+  const wet=clampT(NQN.uWet.mul(film),0,1).mul(top).toVar();
+  const water=max(smoothstep(.41,.739,pool.add(wet.mul(.294))),max(patch,exposed.mul(.29))).mul(wet).toVar();
   const roughOil=oil.mul(dirt.mul(.55).add(.46));
   base.mulAssign(grit.mul(.28).add(dirt.mul(.486)).add(.738).mul(tire.mul(-.43).add(1))
     .mul(scar.mul(-.681).add(1)).mul(joint.mul(-.69).add(1)).mul(soot.mul(-.49).add(1)));
@@ -979,12 +998,15 @@ function forecourtFinish(W,top,ag){
   const head=stepT(0,z).mul(stepT(z.add(a.x.mul(1.36)),.863));
   const wash=smoothstep(.32,.65,dirt.mul(.675).add(g.mul(.455))).mul(top);
   base.assign(mix(base,vec3(.648,.529,.275),max(shaft,head).mul(wash)));
-  base.mulAssign(water.mul(-.468).add(1));
+  base.mulAssign(rim.mul(.27).add(1).mul(grate.mul(-.29).add(1)).mul(patch.mul(-.127).add(1)));
+  base.mulAssign(water.mul(-.519).add(1));
   const glossy=clampT(water.add(tire.mul(.177)).add(roughOil.mul(.84)),0,1);
   rough.assign(mix(ag.mul(-.32).add(.853),.143,glossy));
   bump.addAssign(joint.mul(-.012).sub(scar.mul(.006)).add(g.mul(.0016)));
   bump.mulAssign(water.mul(-.729).add(1));
-  wetRefl.assign(water.mul(.789).add(oil.mul(.091)));
+  const rings=nqRipple(p.mul(2.21),NQN.uTime);
+  bump.addAssign(rings.mul(.0037).mul(water).mul(exposed).mul(NQN.uRain));
+  wetRefl.assign(water.mul(.863).add(oil.mul(.091)));
   envK.mulAssign(glossy.mul(.625).add(.984));
 }
 
@@ -2026,7 +2048,7 @@ function nqSurface(material, builder) {
     // Garden flagstones (16.25). Water catches in the worn depressions, leaving
     // the high grain matte. Sample the existing rain reflection only on wet tops.
     If(facadeOn?mat.greaterThan(16.32):float(0).greaterThan(1),()=>{
-      if(facadeOn)forecourtFinish(W,top,ag);
+      if(facadeOn)forecourtFinish(W,top,ag,snowWear);
     }).ElseIf(mat.greaterThan(16.1), () => {
       const film = smoothstep(0.155, 0.33, ag).oneMinus().mul(wet1).mul(top);
       base.mulAssign(film.mul(-0.18).add(1.15));
@@ -3349,7 +3371,7 @@ function particlesGPU(data) {
       clip.assign(cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(wp,1))));
     }).ElseIf(channel.x.greaterThan(1.5).and(channel.x.lessThan(2.5)), () => {
       const h=corner.y.add(1).mul(.5).mul(channel.w);
-      const foot=origin.add(vec3(channel.z.mul(h),h,0));
+      const foot=origin.add(vec3(channel.z.mul(h),h,attribute('pcol','vec4').r.mul(h)));
       const view=modelViewMatrix.mul(vec4(foot,1)).add(vec4(corner.x.mul(ps).mul(.5),0,0,0));
       clip.assign(cameraProjectionMatrix.mul(view));
     }).Else(() => {
@@ -3369,7 +3391,13 @@ function particlesGPU(data) {
     }).ElseIf(f.x.greaterThan(5.5), () => {
       const m=abs(p.x), halo=smoothstep(0,1,m).oneMinus();
       const line=halo.mul(.36).add(smoothstep(.11,.46,m).oneMinus());
-      out.assign(vec4(C.rgb.mul(C.a).mul(line),0));
+      // A ribbon from the drain has fragmented highlights and a soft
+      // shutter tail. Combat tracers retain their full length and energy.
+      const drop=stepT(6.125,f.x);
+      const glint=sin(p.y.mul(17.3).add(f.z.mul(109))).mul(.17).add(.73);
+      const shutter=smoothstep(.34,1,abs(p.y)).oneMinus().mul(glint);
+      const luminance=mix(float(1),shutter,drop);
+      out.assign(vec4(C.rgb.mul(C.a).mul(line).mul(luminance),0));
     }).ElseIf(f.x.greaterThan(4.5), () => { out.assign(fxIceNode(p,f,C)); })
       .ElseIf(f.x.greaterThan(3.5), () => {
         const n=vn(p.mul(16)), r=length(p).add(n.mul(.027));
@@ -3387,8 +3415,8 @@ function particlesGPU(data) {
   const mesh = new THREE.Mesh(g, m); mesh.userData.buf = buf; return mesh;
 }
 // rain: the drop buffer wrapped round the camera, falling, slanted by the wind, dry under ceilings (r3.js rainGeo)
-const RAIN_U = { uAlpha: uniform(0.5), uRainCol: uniform(new THREE.Color()), uDens: uniform(0.7), uWind: uniform(0.4) };
-const SNOW_U = { uAlpha: uniform(0.9), uCol: uniform(new THREE.Color()), uDens: uniform(0), uDrift: uniform(0), uPx: uniform(1) };
+const RAIN_U = { uAlpha: uniform(0.5), uRainCol: uniform(new THREE.Color()), uDens: uniform(0.7), uWind: uniform(new THREE.Vector2(.4,0)) };
+const SNOW_U = { uAlpha: uniform(0.9), uCol: uniform(new THREE.Color()), uDens: uniform(0), uDrift: uniform(new THREE.Vector2()), uPx: uniform(1) };
 // Evaluate the position in the same scope as the vertex transform, even
 // before the roof map is ready. A zero mapping scale means open sky.
 const indoorAt = (x,z,y) => stepT(.000001,NQN.uOccB.z).mul(stepT(max(y,float(.1)),
@@ -3397,20 +3425,25 @@ function rainGPU(geo) {
   const U = RAIN_U, m = new THREE.LineBasicNodeMaterial({ transparent: true, depthWrite: false, ...ADD }); m.fog = false;
   const P = attribute('position', 'vec3'), a2 = attribute('aP2', 'vec2'), T = NQN.uTime, cp = cameraPosition, S = 50;
   const x = gmod(P.x.sub(cp.x), float(S)).sub(S * 0.5).add(cp.x), z = gmod(P.y.sub(cp.z), float(S)).sub(S * 0.5).add(cp.z);
-  const y = gmod(P.z.sub(T.mul(a2.x.mul(8).add(24)).mul(U.uDens.mul(0.3).add(0.85))), float(36)).sub(6).add(cp.y);
+  // Integrating density into elapsed time made drops reverse when showers eased.
+  // Keep speed independent of density and cross the same point in world space
+  // at the same instant regardless of the camera's jump, climb or crouch.
+  const y = gmod(P.z.sub(T.mul(a2.x.mul(7).add(19))).sub(cp.y),float(36)).sub(6).add(cp.y);
   const patchD = sin(x.mul(0.09).add(T.mul(0.35))).mul(sin(z.mul(0.075).sub(T.mul(0.27)))).mul(0.5).add(0.5);
   const dens = clampT(U.uDens.mul(patchD.mul(0.6).add(0.7)), 0, 1), rnd = fract(a2.x.mul(7.31).add(P.x.mul(0.137)).add(P.y.mul(0.071)));
   const cameraRange=length(vec3(x,y,z).sub(cp));
   const fade=smoothstep(.55,2.64,cameraRange).mul(smoothstep(14,29,cameraRange).oneMinus());
-  const wind = U.uWind.mul(.27).add(sin(T.mul(1.3).add(P.y.mul(.21))).mul(.043));
-  const len = fract(rnd.mul(5.3)).mul(.34).add(.13).mul(U.uDens.mul(.32).add(.84));
-  const fall=cp.y.sub(y).mul(.23).sub(a2.y.mul(len));
-  // Test the displaced drop at its lower endpoint. In cross-wind the
-  // same streak can otherwise be visible a metre inside the roof line.
-  const xDrop=x.add(cp.y.sub(y).mul(.23).mul(wind));
-  const K=stepT(rnd,dens).mul(fract(rnd.mul(13.7)).mul(.93).add(.38)).mul(indoorAt(xDrop,z,y).oneMinus()).mul(fade);
-  m.positionNode = vec3(x.add(fall.mul(wind)), y.add(a2.y.mul(len)), z.add(a2.y.mul(.027)));
-  const wetUV=vec2(xDrop,z).sub(NQN.uOccB.xy).mul(NQN.uOccB.zw);
+  const eddy=sin(T.mul(1.3).add(P.y.mul(.21))).mul(.024);
+  const wind=U.uWind.mul(.156).add(vec2(eddy,eddy.mul(-.51)));
+  const len=fract(rnd.mul(5.3)).mul(.29).add(.103).mul(U.uDens.mul(.32).add(.84));
+  // Streaks follow their actual velocity. Suppress the entire line at
+  // either endpoint of an overhang, including the horizontal displacement.
+  const drop=vec2(x,z).sub(wind.mul(y.sub(1.6))),tail=drop.sub(wind.mul(len));
+  const covered=max(indoorAt(drop.x,drop.y,y),indoorAt(tail.x,tail.y,y.add(len)));
+  const K=stepT(rnd,dens).mul(fract(rnd.mul(13.7)).mul(.93).add(.38)).mul(covered.oneMinus()).mul(fade);
+  const at=mix(drop,tail,a2.y);
+  m.positionNode=vec3(at.x,y.add(a2.y.mul(len)),at.y);
+  const wetUV=drop.sub(NQN.uOccB.xy).mul(NQN.uOccB.zw);
   const spill=TEXN.occ.sample(wetUV).depth(int(1)).level(0);
   const catchLight=smoothstep(.91,.992,dot(normalize(vec3(x,y,z).sub(cp)),DREAD.beam.xyz)).mul(DREAD.beam.w).mul(fade);
   const sparkle=vec3(.47,.433,.35).mul(catchLight).add(vec3(.64,.31,.13).mul(spill.b)).add(vec3(.07,.29,.54).mul(spill.a));
@@ -3429,16 +3462,27 @@ function snowGPU(rainGeo, n) {
   const P = attribute('dpos', 'vec3'), sd = attribute('dseed', 'float'), T = NQN.uTime, cp = cameraPosition, S = 24;
   const rnd = fract(sd.mul(7.31).add(P.x.mul(0.137)).add(P.y.mul(0.071)));
   const sw = sin(T.mul(rnd.add(0.7)).add(P.x.mul(3.1))).mul(0.7), sw2 = cos(T.mul(rnd.mul(0.8).add(0.5)).add(P.y.mul(2.3))).mul(0.5);
-  const x = gmod(P.x.mul(0.48).add(U.uDrift).add(sw).sub(cp.x), float(S)).sub(S * 0.5).add(cp.x);
-  const z = gmod(P.y.mul(0.48).add(sw2).sub(cp.z), float(S)).sub(S * 0.5).add(cp.z);
-  const y = gmod(P.z.mul(0.55).sub(T.mul(rnd.mul(1.1).add(1.3))), float(20)).sub(4).add(cp.y);
-  const K = stepT(rnd, U.uDens).mul(fract(rnd.mul(13.7)).mul(0.5).add(0.5)).mul(indoorAt(x, z, y).oneMinus());
+  const x = gmod(P.x.mul(0.48).add(U.uDrift.x).add(sw).sub(cp.x), float(S)).sub(S * 0.5).add(cp.x);
+  const z = gmod(P.y.mul(0.48).add(U.uDrift.y).add(sw2).sub(cp.z), float(S)).sub(S * 0.5).add(cp.z);
+  const y = gmod(P.z.mul(0.55).sub(T.mul(rnd.mul(1.1).add(1.3))).sub(cp.y), float(20)).sub(4).add(cp.y);
+  const distance=length(vec3(x,y,z).sub(cp));
+  const fade=smoothstep(.38,1.76,distance).mul(smoothstep(7.8,13.55,distance).oneMinus());
+  const K=stepT(rnd,U.uDens).mul(fract(rnd.mul(13.7)).mul(.64).add(.256))
+    .mul(indoorAt(x,z,y).oneMinus()).mul(fade);
+  const phase=sd.mul(33).add(T.mul(rnd.add(.9)));
   m.vertexNode = Fn(() => {
-    const mv = cameraViewMatrix.mul(vec4(x, y, z, 1));
-    const px = K.greaterThan(0).select(clampT(U.uPx.mul(fract(rnd.mul(5.3)).mul(0.07).add(0.07)).div(max(mv.z.negate(), 0.1)).mul(1000), 1.5, U.uPx.mul(16)), float(0));
-    return spriteClip(mv, px);
+    const mv=cameraViewMatrix.mul(vec4(x,y,z,1));
+    const size=fract(rnd.mul(5.3)).pow2().mul(42).add(16).mul(sin(phase).mul(.17).add(.94));
+    const px=K.greaterThan(0).select(clampT(U.uPx.mul(size).div(max(mv.z.negate(),.1)),1.5,U.uPx.mul(15)),float(0));
+    return spriteClip(mv,px);
   })();
-  m.fragmentNode = taaReactive(Fn(() => { const d = length(attribute('position', 'vec3').xy).mul(0.5); return vec4(U.uCol.mul(smoothstep(0.5, 0.12, d).mul(varying(K)).mul(U.uAlpha)), 0); })(), 12);   // TAA: flakes drift too fast
+  m.fragmentNode=taaReactive(Fn(()=>{
+    const q=attribute('position','vec3').xy;
+    const fall=length(vec2(q.x.add(q.y.mul(varying(sin(phase)).mul(.33))),q.y.mul(.859)));
+    const feather=smoothstep(.02,1,fall).oneMinus();
+    const glow=feather.mul(.61).add(feather.pow2().mul(.32));
+    return vec4(U.uCol.mul(glow.mul(varying(K)).mul(U.uAlpha)),0);
+  })(),12);
   m.uniforms = U; return new THREE.Mesh(g, m);
 }
 // halos round bulbs: camera-facing quads pushed toward the eye, faded with distance and fog
@@ -3858,14 +3902,14 @@ function blackoutFrame(dt){
     DREAD.dust=.09/fxBudget();
     const a=p.yaw+fxRange(-.61,.61),d=fxRange(.75,5.5),active=DREAD.on&&Math.abs(p.yaw-a)<.32;
     if(active||LENS.cover)emit(p.x-d*Math.sin(a),p.y+fxRange(.34,3.1),p.z-d*Math.cos(a),
-      .035+WX.wind*.044,-.042,.03,2.2,active?[.94,.83,.65]:[.35,.39,.47],.009,0,.13,0,.42);
+      .035+WX.flowX*.044,-.042,.03+WX.flowZ*.044,2.2,active?[.94,.83,.65]:[.35,.39,.47],.009,0,.13,0,.42);
   }
   if((DREAD.vent-=dt)<=0){
     DREAD.vent=.42/fxBudget();
     const a=_lampsNear[0];
     if(a&&a.ld<490&&!LENS.cover){
       const [x,,z]=a.p;
-      fxSmoke(x+.45,.13,z-.25,WX.wind*.44,.11,.035,3.9,1.08,.63,[.22,.29,.34],.16);
+      fxSmoke(x+.45,.13,z-.25,WX.flowX*.44,.11,.035+WX.flowZ*.44,3.9,1.08,.63,[.22,.29,.34],.16);
     }
   }
 }
@@ -5613,6 +5657,9 @@ function propGasStation(g, x, z, solid) {
   });
   // Keep the forecourt below the shop's 6 cm tile surface, including the threshold.
   B(0,.025,0,16,.05,12,[.27,.27,.26],0,16.375);
+  // The sole, spent arrows and splashes meet the face of the slab.
+  solid(x-8,x+8,0,.05,z-6,z+6,'concrete');
+  solid(x-5.55,x+5.55,4.19,4.923,z-3.55,z+3.55,'metal');
   const start=GEO_EMIT?.length;
   // Unlit soffit with inset lamps. Only the narrow lenses cast light.
   B(0,4.6,0,11,.6,7,teal,0,11);
@@ -8654,7 +8701,8 @@ function diningWall(w,oak,east){
 // Heavy structural parts cast shadows, the service fittings stream in close.
 function forecourtDetail(){
   const s=new Site(16,0,95,0,'structure'),p=new Site(16,0,95),C=FERRIC,R=mulberry(7041);
-  s.cover(0,4.91,0,11.064,7.046);
+  s.cover(0,4.923,0,11.10,7.10);
+  fuelGutters(s,p);
   const teal=[.024,.187,.153];
   for(const u of [-1,1]){
     const f=s.at(0,4.59,u*3.535,u===1?0:Math.PI);
@@ -8874,6 +8922,117 @@ function fuelPricePanel(c){
   }
   fuelType(c,'OPEN   24H',38,465,56,'#e7e4d6',253);
   fuelType(c,'SELF   /   L',479,461,33,'#7cc8b3',163,'right');
+}
+
+// Diagonally opposite downpipes have been torn off. The empty clamps,
+// limestone deposits and exposed ferrules are visible in dry weather too.
+const FUEL_HEADS=[{x:11.982,y:.076,z:91.293,side:-1},{x:20.018,y:.076,z:98.707,side:1}];
+function fuelGutters(s,p){
+  const C=FERRIC;
+  for(const v of [-1,1]){
+    // The flashing sits below the illuminated stripe, clear of ARC's fascia.
+    s.box(0,4.257,3.569*v,11.065,.108,.078,C.grey,4);
+    s.box(0,4.301,3.613*v,11.071,.019,.024,C.zinc,4);
+    for(let i=-4;i<=4;i++){
+      const y=4.262,z=3.619*v;
+      p.box(i*1.244,y,z,.064,.144,.014,C.tin,4);
+      p.post(i*1.244,y-.023,z+.011*v,.011,.022,C.hull,4,6,Math.PI/2);
+    }
+    for(const u of [-1,1]){
+      const x=u*4.018,z=v*3.707,open=u===v;
+      const tin=open?[.26,.21,.157]:C.tin;
+      s.box(x,4.247,v*3.627,.312,.177,.267,C.grey,4);
+      s.box(x,4.286,v*3.756,.339,.074,.052,tin,4);
+      p.box(x,4.227,v*3.765,.279,.046,.015,C.hull,4);
+      p.post(x,4.154,z,.085,.093,tin,4,13);
+      p.post(x,4.115,z,.096,.027,C.zinc,4,13);
+      p.post(x,4.10,z,.071,.009,C.black,15,13);
+      for(const d of [-1,1]){
+        p.box(x+.144*d,4.244,v*3.706,.029,.213,.151,tin,4);
+        p.post(x+.145*d,4.225,v*3.792,.016,.029,C.zinc,4,6,Math.PI/2);
+      }
+      const a=4.219*u,b=2.854*v;
+      for(const h of [.486,1.729,3.41]){
+        p.box(a+u*.066,h,b,.144,.064,.092,C.grey,4);
+        if(open){
+          const angle=u>0?.21:-.37;
+          for(const d of [-1,1]){
+            p.box(a,h+d*.024,b+.074*d*v,.145,.033,.021,C.tin,4,0,angle,d*angle);
+            p.post(a-.051*u,h+.004*d,b+.075*d*v,.009,.033,C.hull,4,6,Math.PI/2);
+          }
+          p.box((h<.87?4.301:4.329)*u,h-.066,b,.005,.139,.053,[.178,.107,.067],15);
+        }else p.post(a,h,b,.086,.072,C.zinc,4,12);
+      }
+      if(!open){
+        p.wire([[x,4.13,z],[x,4.034,z],[x+.032*u,3.946,z-.052*v],
+          [a,3.717,b+.102*v],[a,3.601,b],[a,.389,b],[a,.308,b],[x+.107*u,.226,b-.14*v],
+          [x,.202,2.574*v],[x,.139,2.574*v]],.068,C.grey,4,11);
+        for(const h of [.307,3.633])p.post(a,h,b,.079,.088,tin,4,11);
+        p.post(x,.144,2.574*v,.076,.038,C.zinc,4,11);
+        p.post(x,.124,2.574*v,.06,.007,C.hull,15,11);
+      }else{
+        for(let j=0;j<5;j++){
+          const d=.071-j*.03,h=.025+.027*(j*5%3);
+          p.box(x+d,4.21-h*.5,v*3.775,.014,h,.008,[.33,.186,.109],15);
+        }
+        p.box(x+.075*u,4.103,z,.033,.079,.038,[.191,.083,.045],4,.32,0,.218*u);
+      }
+    }
+  }
+}
+
+// Analytic flight keeps each rivulet pinned to its outlet. We draw short
+// exposures of accelerating drops, their spray and a thin wave on impact
+// directly into the spare ribbon buffer. No spawns, state or CPU particles
+// survive a trip away from the station. Preserve fire and combat effects.
+function fuelRunoff(cam,time,n){
+  if(Math.abs(cam[0]-16)>36||Math.abs(cam[2]-95)>34||THEME.pr||WORLD.labGround)return n;
+  const rain=wxRainK();
+  if(rain<.037)return n;
+  const d=PART.data,limit=MAXP+FX_RESERVE,rc=THEME.rainCol;
+  const budget=fxBudget(),fade=Math.min(1,(rain-.037)*4);
+  function draw(x,y,z,w,a,dx,dy,dz,mode=FX_DROP){
+    if(n>=limit||a<.002)return;
+    const i=n++*FX_STRIDE;
+    d[i]=x;d[i+1]=y;d[i+2]=z;
+    d[i+3]=rc[0]*.79+.107;d[i+4]=rc[1]*.82+.119;d[i+5]=rc[2]*.81+.126;d[i+6]=a;
+    d[i+7]=w;d[i+8]=mode;d[i+9]=dx;d[i+10]=dy;d[i+11]=dz;
+  }
+  for(const h of FUEL_HEADS){
+    const x=h.x,z=h.z,v=h.side,dist=Math.hypot(cam[0]-x,cam[2]-z);
+    if(dist>29)continue;
+    const k=fade*clamp((29-dist)/15,0,1),close=dist<13;
+    const strength=rain*(v>0?.74:1);
+    const num=Math.ceil(budget*(close?14+36*strength:8+13*strength));
+    for(let j=0;j<num;j++){
+      const seed=v*42.15+j*8.71;
+      const w=.5+.5*Math.sin(seed*.61),vx=Math.sin(seed)*.073,vz=.036*v+.081*Math.cos(seed*1.21);
+      const vy=.57+w*.69,flight=(Math.sqrt(vy*vy+19.62*4.041)-vy)/9.81;
+      const period=flight+.254+w*.131;
+      const t=(time+j*1.618+v*.341+1.73)%period;
+      const bx=x+vx*.35,bz=z+vz*.34;
+      const ax=WX.flowX*.219*(.55+w),az=WX.flowZ*.219*(.55+w);
+      const width=.004+w*.012*strength;
+      const alpha=k*(.119+.302*strength)*(.68+.54*w);
+      if(t<flight){
+        const end=Math.min(flight,t+.014+w*.019),dt=end-t;
+        draw(bx+vx*t+ax*t*t,4.0955-t*(vy+4.905*t),bz+vz*t+az*t*t,width,alpha,
+          dt*(vx+ax*(t+end)),-dt*(vy+4.905*(t+end)),dt*(vz+az*(t+end)));
+      }else if(close){
+        const age=t-flight,u=age/.32;
+        const tx=bx+vx*flight+ax*flight*flight,tz=bz+vz*flight+az*flight*flight;
+        if(j%3===0&&u<1)draw(tx,.056,tz,.034+.408*Math.sqrt(u),alpha*.277*(1-u),0,u,1,FX_WAVE);
+        for(let r=0;r<2;r++){
+          const angle=seed+3.41*r,up=.83+.59*w-.14*r;
+          if(age>=2*up/9.81)continue;
+          const dx=Math.sin(angle)*(.41+w*.56),dz=Math.cos(angle)*(.67+w*.52);
+          draw(tx+dx*age,.058+age*(up-4.905*age),tz+dz*age,.013,k*(.225+.311*w),
+            dx*.015,.015*(up-9.81*age),dz*.015,FX_BEAM);
+        }
+      }
+    }
+  }
+  return n;
 }
 
 // Ground cover in metre space. Six shared recipes for thousands of stands.
@@ -10710,7 +10869,7 @@ function sakuraHearthFX(cam, time, n) {
   for (let i = 0; i < 5; i++) {
     const a = i * 2.5;
     draw(.19 * sin(a), 1.404, .16 * Math.cos(a), .225 + .08 * (i % 2),
-      1, 1, 1, .77, FX_FLAME, 12 + 3.7 * i, .13 * sin(4 * time + a), (.48 + .1 * sin(4.4 * time + a)) * k);
+      0, 1, 1, .77, FX_FLAME, 12 + 3.7 * i, .13 * sin(4 * time + a), (.48 + .1 * sin(4.4 * time + a)) * k);
   }
   for (let i = 0; i < 9; i++) {
     const t = (time * (.79 + .16 * sin(i)) + i * .62) % 1;
@@ -14954,26 +15113,43 @@ const AUD = {
     };
     this._dropT = 0; this._plinkT = 0;
   },
+  // Wide street hiss gives way to the sound of rain on the roof.
+  // Isolated drops on concrete retain their actual direction on either side.
+  drip(place,rain,t){
+    const o=this.at(place,2.81,this.amb),k=.28+.72*rain;
+    const f=980+Math.sin(t*7.41)*295;
+    this.burst('bandpass',2168,871,1.7,.107,k*.083,o,t,.0017);
+    this.tone('sine',f,f*1.72,.064,k*.019,o,t+.007,.0019);
+    this.burst('highpass',5427,2801,1.3,.057,k*.025,o,t+.019,.003);
+  },
   weather(rain, snow, wind) {
     if (!this.ctx || !this.rainG) return; const t = this.now(), L = this.rainL;
+    const under=LENS.cover,px=PLAYER.x,pz=PLAYER.z;
+    const near=Math.abs(px-16)<13.5&&Math.abs(pz-95)<13;
+    const metal=under&&Math.abs(px-16)<5.55&&Math.abs(pz-95)<3.55;
     // slow, uneven swelling like gusts pushing sheets of rain past
     const swell = 0.86 + 0.14 * Math.sin(t * 0.31) * Math.sin(t * 0.083 + 1.3) + 0.06 * Math.sin(t * 1.7 + Math.sin(t * 0.21) * 3);
-    paramTarget(this.rainG.gain, (0.26 * rain) * swell * (1 + 0.25 * wind), t, 0.5);
+    paramTarget(this.rainG.gain, (0.26 * rain) * swell * (1 + 0.25 * wind) * (under ? metal?.74:.44 : 1), t, .37);
     // light rain is soft and dull with a few sharp drops; heavy rain is fuller, lower and brighter
-    paramTarget(L.wash.f.frequency, 1100 + 900 * rain, t, 1.5);
+    paramTarget(L.wash.f.frequency, under ? metal?951:658 : 1100 + 900 * rain, t, .58);
     paramTarget(L.wash.g.gain, L.wash.base * (0.6 + 0.6 * rain), t, 1.5);
-    paramTarget(L.hiss.g.gain, L.hiss.base * (0.3 + 1.4 * rain * rain), t, 1.5);
-    paramTarget(L.body.g.gain, L.body.base * rain * rain * 1.6, t, 1.5);
+    paramTarget(L.hiss.g.gain, L.hiss.base * (0.3 + 1.4 * rain * rain) * (under?.21:1), t, .43);
+    paramTarget(L.body.g.gain, L.body.base * rain * rain * (metal?2.34:1.6), t, .64);
     const gust = .84 + .16*Math.sin(.37*t + Math.sin(.17*t));
-    paramTarget(this.windG.gain, .015 + .105*wind*gust + .05*snow, t, .84);
+    paramTarget(this.windG.gain, (.015 + .105*wind*gust + .05*snow)*(under?.48:1), t, .84);
     paramTarget(this.windF.frequency, 320 + 260 * wind + 120 * Math.sin(t * 0.4) + 90 * Math.sin(t * 1.3), t, 0.6);
     if (rain < 0.03) { this._dropT = t; this._plinkT = t; return; }
+    if(near&&GAME.state==='playing'&&!THEME.pr&&!WORLD.labGround&&t>=(this._gutterT||0)){
+      const i=Math.sin(11.9*t+1.7)>.13?0:1;
+      this.drip(FUEL_HEADS[i],rain,t);
+      this._gutterT=t+(.246+.104*Math.sin(t*31.78))/(.256+.92*rain);
+    }
     // random droplets (poisson-ish spacing, clustered by the swell)
     if (this._dropT < t - 0.3) this._dropT = t;
-    const rate = (2 + 26 * rain) * swell;
+    const rate = (2 + 26 * rain) * swell * (under?.31:1);
     let n = 0;
     while (this._dropT < t + 0.12 && n++ < 8) {
-      const at = Math.max(t, this._dropT), fq = rand(2200, 7500);
+      const at = Math.max(t, this._dropT), fq = rand(2200, 7500) * (under?.49:1);
       let dest = this.amb;
       if (this.ctx.createStereoPanner && Math.random() < 0.6) { const p = this.ctx.createStereoPanner(); p.pan.value = rand(-0.9, 0.9); p.connect(this.amb); dest = p; }
       this.burst('bandpass', fq, fq * rand(0.6, 0.9), rand(4, 10), rand(0.012, 0.035), rand(0.01, 0.045) * (0.5 + rain), dest, at, 0.002);
@@ -15337,7 +15513,7 @@ function wxAir(time){
   WX.flowX=Math.cos(angle)*speed;
   WX.flowZ=Math.sin(angle)*speed;
 }
-function wxReset() { wxSet('rain'); WX.precip = 0.68; WX.snow = 0; WX.wind = 0.4; WX.storm = 0; WX.wet = 0.8; WX.cover = 0; WX.flash = WX.echo = 0; WX.thunder.length = 0; wxAir(GAME.time); }
+function wxReset() { wxSet('rain'); WX.precip = 0.68; WX.snow = 0; WX.wind = 0.4; WX.storm = 0; WX.wet = 0.8; WX.cover = 0; WX.flash = WX.echo = WX.gust = 0; WX.thunder.length = 0; wxAir(GAME.time); }
 
 function updateWeather(dt) {
   WX.t += dt;
@@ -15382,7 +15558,7 @@ const MAXP = 5000;
 // Reserve a tail for continuously burning sources, even if a chain detonation fills the simulation pool.
 const FX_STRIDE = 12, FX_RESERVE = 256;
 const PART = { n: 0, alive: 0, data: new Float32Array((MAXP + FX_RESERVE) * FX_STRIDE), p: [] };
-const FX_SMOKE = 1, FX_FLAME = 2, FX_BALL = 3, FX_WAVE = 4, FX_ICE = 5, FX_BEAM = 6, FX_CHIP = 7;
+const FX_SMOKE = 1, FX_FLAME = 2, FX_BALL = 3, FX_WAVE = 4, FX_ICE = 5, FX_BEAM = 6, FX_DROP = 6.25, FX_CHIP = 7;
 // Independent dice. Changing the graphics preset must not roll the AI's or Splitter's random stream.
 const fxRand = mulberry(0xf192ea);
 const fxRange = (a, b) => a + (b - a) * fxRand();
@@ -15412,8 +15588,8 @@ function updateParticles(dt) {
     p.vy -= p.grav * dt; const k = Math.max(0, 1 - p.drag * dt); p.vx *= k; p.vy *= k; p.vz *= k;
     if (p.rise) {
       const phase = p.seed + p.life * (p.ember ? 9 : 3);
-      p.vx += ((WX.wind + WX.gust) * .52 + Math.sin(phase) * .62) * dt;
-      p.vz += Math.cos(phase * .81) * .58 * dt;
+      p.vx += ((WX.flowX ?? WX.wind + WX.gust) * .69 + Math.sin(phase) * .62) * dt;
+      p.vz += ((WX.flowZ || 0) * .69 + Math.cos(phase * .81) * .58) * dt;
     }
     p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
     if (p.y < 0.03 && p.grav > 0) {
@@ -15507,14 +15683,16 @@ function fxFireAir(x, y, z, s, dt, heavy = false) {
   const near = d2 < 26**2, k = fxBudget() * dt * (near ? 1 : heavy ? .7 : .42);
   if (fxRand() < k * (heavy ? 13 : 8)) {
     fxSmoke(x+fxRange(-.14,.14)*s, y+.39*s, z+fxRange(-.14,.14)*s,
-      (WX.wind+WX.gust)*.51+fxRange(-.22,.22), fxRange(.93,1.47)*Math.sqrt(s),fxRange(-.21,.21),
+      (WX.flowX??WX.wind+WX.gust)*.51+fxRange(-.22,.22), fxRange(.93,1.47)*Math.sqrt(s),
+      (WX.flowZ||0)*.51+fxRange(-.21,.21),
       fxRange(2.6,4.5),fxRange(.55,.86)*s,fxRange(.57,.9)*Math.sqrt(s),FX_SOOT,heavy ? .88 : .72);
   }
   if (!near && !(heavy && d2<60**2)) return;
   const pop = fxRand() < k * .56, n = pop ? 5 : fxRand() < k * 11 ? 1 : 0;
   for (let i = 0; i < n; i++) {
     const v = pop ? 1.3 : .39;
-    fxEmber(x+fxRange(-.17,.17)*s,y+.11*s,z+fxRange(-.17,.17)*s,fxRange(-v,v),fxRange(1.1,3.8)*Math.sqrt(s),fxRange(-v,v),
+    fxEmber(x+fxRange(-.17,.17)*s,y+.11*s,z+fxRange(-.17,.17)*s,fxRange(-v,v)+(WX.flowX??WX.wind+WX.gust)*.44,
+      fxRange(1.1,3.8)*Math.sqrt(s),fxRange(-v,v)+(WX.flowZ||0)*.44,
       pop?fxRange(.43,1.1):fxRange(.84,2.3),fxRange(.018,.044)*Math.sqrt(s),pop?5.2:-.4);
   }
 }
@@ -15525,10 +15703,12 @@ function fxCombustion(time, cam, fov, aspect) {
   const d = PART.data, heat = FX_HEAT.value;
   heat.set(0,0,0,0);
   let nearest = 28**2;
-  function quad(x,y,z,w,h,mode,seed,alpha,lean) {
+  function quad(x,y,z,w,h,mode,seed,alpha,lean,leanZ=0) {
     if (n >= MAXP + FX_RESERVE) return;
     const i = n++ * FX_STRIDE;
     d[i]=x; d[i+1]=y; d[i+2]=z; d[i+3]=1; d[i+4]=1; d[i+5]=1; d[i+6]=alpha; d[i+7]=w;
+    // Fire has procedural colour. Use its spare red component for crosswind.
+    if(mode===FX_FLAME)d[i+3]=leanZ;
     d[i+8]=mode; d[i+9]=seed; d[i+10]=lean; d[i+11]=h;
   }
   function heatAt(x,y,z,h,ratio,d2) {
@@ -15543,13 +15723,15 @@ function fxCombustion(time, cam, fov, aspect) {
   function plume(x, y, z, w, h, seed, alpha = 1, hot = true) {
     const dx=x-cam[0], dy=y-cam[1], dz=z-cam[2], d2=dx*dx+dy*dy+dz*dz;
     if (d2 > (h > 4 ? 300**2 : 74**2)) return;
-    const lean = clamp((WX.wind+WX.gust)*.17, -.43, .43), k = .99 + .07*Math.sin(time*9.8+seed) + .041*Math.sin(time*15.2+seed*2);
-    quad(x,y,z,w,k*h,FX_FLAME,seed,alpha,lean);
+    const drift=.175+.029*Math.sin(time*4.1+seed);
+    const lean=clamp((WX.flowX??WX.wind+WX.gust)*drift,-.43,.43),leanZ=clamp((WX.flowZ||0)*drift,-.43,.43);
+    const k = .99 + .07*Math.sin(time*9.8+seed) + .041*Math.sin(time*15.2+seed*2);
+    quad(x,y,z,w,k*h,FX_FLAME,seed,alpha,lean,leanZ);
     if (SETTINGS.quality > 1 && d2 < 22**2 && hot) {
       const a = seed * .91;
-      quad(x+Math.cos(a)*w*.14,y,z+Math.sin(a)*w*.14,w*.64,h*(1.26-k*.5),FX_FLAME,seed+17.3,.68*alpha,lean*.8);
+      quad(x+Math.cos(a)*w*.14,y,z+Math.sin(a)*w*.14,w*.64,h*(1.26-k*.5),FX_FLAME,seed+17.3,.68*alpha,lean*.8,leanZ*.8);
     }
-    if (hot && alpha>.4) heatAt(x+lean*h,y+h*.98,z,h*.43,.71,d2);
+    if (hot && alpha>.4) heatAt(x+lean*h,y+h*.98,z+leanZ*h,h*.43,.71,d2);
   }
   for (const light of DLIGHTS) if (light.heat) {
     const k=light.life/light.max, [x,y,z]=light.p;
@@ -15749,7 +15931,8 @@ const DECAL_CAP = 150;    // and more of them can be on the ground at once (was 
 function addDecal(x, z, r) {
   if (Math.abs(x-PLAYER.x)>75 || Math.abs(z-PLAYER.z)>75) return;
   const rr = clamp(r, 0.08, 1.4), rot = Math.random() * TAU;
-  DECALS.push({ x, z, cover:shelteredAt(x,0,z), wash:0, r: rr, rot, t: 0, v: Math.floor(Math.random() * 4), m: M4.trs(new Float32Array(16), x, 0.035, z, -Math.PI / 2, rot, 0, rr * 2, rr * 2, 1) });   // placed once, drawn from this matrix
+  const surface=groundAt(x,z,.06,.006);
+  DECALS.push({ x, z, cover:shelteredAt(x,surface,z), wash:0, r: rr, rot, t: 0, v: Math.floor(Math.random() * 4), m: M4.trs(new Float32Array(16), x, Math.max(.035,surface+.006), z, -Math.PI / 2, rot, 0, rr * 2, rr * 2, 1) });   // placed once, drawn from this matrix
   if (DECALS.length > DECAL_CAP) DECALS.shift();
 }
 function updateDecals(dt) { for (let i = DECALS.length - 1; i >= 0; i--) { const d = DECALS[i]; d.t += dt;
@@ -15794,7 +15977,18 @@ function updateDebris(dt) {
 // Marks use the existing instanced decal batches. Keep a separate random
 // sequence so a wet footstep never changes a spawn or arrow roll.
 function shelteredAt(x,y,z) {
-  for(const q of weatherRoofs())if(x>q.x0&&x<q.x1&&z>q.z0&&z<q.z1&&y<q.y1)return true;
+  const index=WORLD_INDEX,S=index.cell;
+  const roofs=index.ready?index.roofs.get(worldCellKey(Math.floor(x/S),Math.floor(z/S))):weatherRoofs();
+  if(!roofs)return false;
+  for(const q of roofs)if(x>q.x0&&x<q.x1&&z>q.z0&&z<q.z1&&y<q.y1)return true;
+  return false;
+}
+function lensUnderRoof(x,y,z){
+  if(shelteredAt(x,y,z))return true;
+  const index=WORLD_INDEX,S=index.cell;
+  const boxes=index.ready?index.boxes.get(worldCellKey(Math.floor(x/S),Math.floor(z/S))):WORLD.boxes;
+  if(!boxes)return false;
+  for(const b of boxes)if(b.y0>y&&b.y0<y+14&&x>b.x0&&x<b.x1&&z>b.z0&&z<b.z1)return true;
   return false;
 }
 function mark(x,y,z,w,h,rot,wall=false,kind=0){
@@ -24673,12 +24867,12 @@ const NAV_INF = 65535;
    grid makes runtime queries depend on nearby streets instead of total map
    size. It is deliberately independent of render chunks: gameplay remains
    deterministic even when a visual district is streamed out. */
-const WORLD_INDEX = { cell: 16, boxes: new Map(), circles: new Map(), stamp: 1, ready: false };
+const WORLD_INDEX = { cell: 16, boxes: new Map(), circles: new Map(), roofs: new Map(), stamp: 1, ready: false };
 const _worldQB = [], _worldQC = [];
 const WORLD_TILES = { cell: 56, maps: {}, out: {} };
 const worldCellKey = (i, j) => i * 2097152 + j;   // numeric key, unique for |j| < 2^20 cells (no string building per lookup)
 function buildWorldSpatialIndex() {
-  const S = WORLD_INDEX.cell; WORLD_INDEX.boxes.clear(); WORLD_INDEX.circles.clear();
+  const S = WORLD_INDEX.cell; WORLD_INDEX.boxes.clear(); WORLD_INDEX.circles.clear(); WORLD_INDEX.roofs.clear();
   const add = (map, o, x0, x1, z0, z1) => {
     for (let j = Math.floor(z0 / S); j <= Math.floor(z1 / S); j++) for (let i = Math.floor(x0 / S); i <= Math.floor(x1 / S); i++) {
       const k = worldCellKey(i, j); let a = map.get(k); if (!a) map.set(k, a = []); a.push(o);
@@ -24686,6 +24880,7 @@ function buildWorldSpatialIndex() {
   };
   for (const b of WORLD.boxes) add(WORLD_INDEX.boxes, b, b.x0, b.x1, b.z0, b.z1);
   for (const c of WORLD.circles) add(WORLD_INDEX.circles, c, c.x - c.r, c.x + c.r, c.z - c.r, c.z + c.r);
+  for(const q of weatherRoofs())add(WORLD_INDEX.roofs,q,q.x0,q.x1,q.z0,q.z1);
   const tiled = {
     lights: [WORLD.lights, o => o.p[0], o => o.p[2]], fires: [WORLD.fires, o => o.x, o => o.z],
     steam: [WORLD.steam, o => o[0], o => o[2]], petals: [WORLD.petals, o => o[0], o => o[2]], supplies: [WORLD.supplies, o => o.x, o => o.z],
@@ -24905,7 +25100,7 @@ function updateAmbient(dt) {
   AUD.harbour(GAME.state === 'title' ? 0 : clamp((px - 150) / 30, 0, 1) * clamp((60 - Math.abs(pz + 4)) / 20, 0, 1), dt);   // water, horns, cranes near the Docks
   // steam vents breathe: a steady plume that swells in pulses, billows as it rises, leans with the wind,
   // takes the colour of the night air, and hangs thicker in the cold
-  const wx = (WX.wind + WX.gust) * 1.4, cold = 1 + 0.8 * WX.snow, fc = THEME.fog;
+  const wx = WX.flowX * 1.4, wz = WX.flowZ * 1.4, cold = 1 + 0.8 * WX.snow, fc = THEME.fog;
   const stc=fc.map((v,i)=>v*.63+THEME.ambHi[i]*.47+THEME.sun[i]*.055+.029);
   const steamNear = nearbyWorld('steam', px, pz, 52);
   for (let i = 0; i < steamNear.length; i++) {
@@ -24916,12 +25111,12 @@ function updateAmbient(dt) {
     if(Math.random()<dt*30*pulse*cold){
       const drift=Math.sin(GAME.time*1.61+s[0])*.16;
       fxVapour(s[0]+rand(-.23,.23)*shaft,s[1]+.065,s[2]+rand(-.15,.15)*shaft,
-        (rand(-.28,.28)+wx*.47+drift)*shaft,rand(1.19,2.11)*(.72+.37*pulse)*(counter?.61:1),
-        rand(-.19,.19)*shaft,rand(1.6,3.08)*(counter?.68:1),rand(.29,.57)*shaft,
+        (rand(-.28,.28)+(counter?0:wx*.47)+drift)*shaft,rand(1.19,2.11)*(.72+.37*pulse)*(counter?.61:1),
+        (rand(-.19,.19)+(counter?0:wz*.47))*shaft,rand(1.6,3.08)*(counter?.68:1),rand(.29,.57)*shaft,
         1.12*cold*shaft,stc,(counter?.142:.209)*Math.min(cold,1.45),!counter);
     }
     if(Math.random()<dt*5*cold)fxVapour(s[0]+rand(-.74,.74)*shaft,s[1]+.086,s[2]+rand(-.73,.73)*shaft,
-      (rand(-.35,.35)+wx*.67)*shaft,rand(.04,.25),rand(-.25,.25),rand(2.1,3.7),rand(.68,1.16)*shaft,
+      (rand(-.35,.35)+(counter?0:wx*.67))*shaft,rand(.04,.25),(rand(-.25,.25)+(counter?0:wz*.67))*shaft,rand(2.1,3.7),rand(.68,1.16)*shaft,
       .49*shaft,stc,counter?.017:.084,false);
   }
   // Persistent combustion is drawn in fxCombustion. Airborne particles follow gusts.
@@ -24930,7 +25125,7 @@ function updateAmbient(dt) {
   for (const t of nearbyWorld('petals', px, pz, 48)) {
     const dx = t[0] - px, dz = t[2] - pz; if (dx * dx + dz * dz > 45 * 45) continue;
     if (Math.random() < dt * 7) { const a = Math.random() * TAU, r = Math.random() * t[3];
-      emit(t[0] + Math.cos(a) * r, t[1] + rand(-0.4, 0.3), t[2] + Math.sin(a) * r, rand(0.2, 0.7) + WX.wind * 1.4 + WX.gust * 2.6, rand(-0.5, -0.2), rand(-0.3, 0.3), rand(5, 8), [1.0, 0.5 + Math.random() * 0.15, 0.68], rand(0.04, 0.07), 0.25, 0.9, 0, 0.95); }
+      emit(t[0] + Math.cos(a) * r, t[1] + rand(-0.4, 0.3), t[2] + Math.sin(a) * r, rand(0.2, 0.7) + wx * 1.28, rand(-0.5, -0.2), rand(-0.3, 0.3) + wz * 1.28, rand(5, 8), [1.0, 0.5 + Math.random() * 0.15, 0.68], rand(0.04, 0.07), 0.25, 0.9, 0, 0.95); }
   }
   // wading through a pond: little splashes round the ankles
   if (PLAYER.y < 0.05 && inPond(px, pz) && Math.hypot(PLAYER.vx, PLAYER.vz) > 1 && Math.random() < dt * 24)
@@ -24940,14 +25135,13 @@ function updateAmbient(dt) {
   for (let i = 0; i < n; i++) {
     if (Math.random() > n - i) break;
     const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * 14, x = px + Math.cos(a) * r, z = pz + Math.sin(a) * r;
-    const rc = THEME.rainCol, wind=WX.wind+WX.gust;
+    const rc = THEME.rainCol;
     const y=groundAt(x,z,PLAYER.y,.045);
-    let covered=false;
-    for (const q of weatherRoofs()) if (x>q.x0 && x<q.x1 && z>q.z0 && z<q.z1 && y<q.y1) {covered=true;break;}
+    const covered=shelteredAt(x,y,z);
     for (let k=0;k<2;k++){
       // Consume the same random draws for sheltered surfaces.
       const vx=rand(-.6,.6), vy=rand(.8,1.6), vz=rand(-.6,.6);
-      if (!covered) emit(x,y+.028,z,vx+wind*.36,vy,vz,.115+vy*.046,
+      if (!covered) emit(x,y+.028,z,vx+WX.flowX*.36,vy,vz+WX.flowZ*.36,.115+vy*.046,
         [rc[0]*.61,rc[1]*.64,rc[2]*.68],k?.024:.039,10,1.7,0,.75);
     }
   }
@@ -33822,8 +34016,14 @@ function render3(time, W, H, fov, cam) {
   syncSigns(time, T);
   // weather (weather.js) on top of the Look: how much falls, rain or snow, wind, how wet or white the streets are, lightning
   const rk = wxRainK(), sk = wxSnowK(), wetK = T.rain > 0.2 ? 1 : 0.5;
-  rainMat.uniforms.uAlpha.value = Math.max(0.35, T.rain) * (0.75 + 0.45 * rk); rainMat.uniforms.uRainCol.value.setRGB(...T.rainCol); rainMat.uniforms.uDens.value = rk * wetK; rainMat.uniforms.uWind.value = WX.wind + WX.gust;
-  snowMat.uniforms.uDens.value = sk; { const dt = Math.min(Math.max(time - snowDriftT, 0), 0.1), U = snowMat.uniforms; snowDriftT = time; U.uDrift.value = (U.uDrift.value + (WX.wind + WX.gust * 0.6) * 3 * dt) % 24; } snowMat.uniforms.uPx.value = H / 1000;
+  rainMat.uniforms.uAlpha.value = Math.max(0.35, T.rain) * (0.75 + 0.45 * rk); rainMat.uniforms.uRainCol.value.setRGB(...T.rainCol); rainMat.uniforms.uDens.value = rk * wetK; rainMat.uniforms.uWind.value.set(WX.flowX,WX.flowZ);
+  snowMat.uniforms.uDens.value = sk;
+  {
+    const dt=Math.min(Math.max(time-snowDriftT,0),.1),v=snowMat.uniforms.uDrift.value;
+    snowDriftT=time;
+    v.set((v.x+WX.flowX*2.63*dt)%24,(v.y+WX.flowZ*2.63*dt)%24);
+  }
+  snowMat.uniforms.uPx.value = H / 1000;
   snowMat.uniforms.uCol.value.setRGB(T.rainCol[0] * 0.8 + 0.25, T.rainCol[1] * 0.8 + 0.25, T.rainCol[2] * 0.8 + 0.27);
   NQU.uWet.value = T.wet * WX.wet * (1 - WX.cover * 0.85); NQU.uSnowCov.value = WX.cover;
   NQU.uEnvK.value = T.envK !== undefined ? T.envK : 0.5; NQU.uRain.value = T.rain * rk * 1.4;
@@ -33833,7 +34033,7 @@ function render3(time, W, H, fov, cam) {
   syncProbes(); updateLights3(cam);
   // dynamic geometry
   flushList(WORLD_ITEMS, false); flushList(VM_ITEMS, true);
-  const count = fxCombustion(time, cam, fov, W/H);
+  const count = fuelRunoff(cam,time,fxCombustion(time,cam,fov,W/H));
   partBuf.needsUpdate = true; partBuf.updateRanges.length = 0; partBuf.addUpdateRange(0, Math.max(1, count) * FX_STRIDE);
   partGeo.instanceCount = count;   // 0 skips the draw
   partMat.uniforms.uH.value = H / (2 * Math.tan(fov * Math.PI / 360));
@@ -33853,11 +34053,11 @@ const LENS = { shell:0, powder:0, t: -1, chk: 0, cover: 0, wet: 0, run: 0, frost
 function updateLens(T, time) {
   const dt = LENS.t < 0 ? 0 : clamp(time - LENS.t, 0, 0.25); LENS.t = time;
   const m = camera.matrixWorld.elements, x = m[12], y = m[13], z = m[14];
-  if ((LENS.chk -= dt) <= 0) {
-    LENS.chk = 0.25; let c = 0;
-    for (const q of weatherRoofs()) if (x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1 && y < q.y1) { c = 1; break; }
-    if (!c) for (const b of WORLD.boxes) if (b.y0 > y && b.y0 < y + 14 && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) { c = 1; break; }
-    LENS.cover = c;
+  // Re-test while moving, including the fast approach on a grapple.
+  // Only the current spatial tile is read. Never scan the whole city here.
+  if((LENS.chk-=dt)<=0||Math.abs(LENS.x-x)+Math.abs(LENS.y-y)+Math.abs(LENS.z-z)>.137){
+    LENS.x=x;LENS.y=y;LENS.z=z;LENS.chk=.16;
+    LENS.cover=lensUnderRoof(x,y,z)?1:0;
   }
   const open = 1 - LENS.cover, rk = wxRainK() * (T.rain > 0.2 ? 1 : 0.6), sk = wxSnowK(), up = clamp(0.6 + Math.sin(PLAYER.pitch) * 0.8, 0.25, 1.3);
   const ease = (cur, want, up_, down) => cur + (want - cur) * (1 - Math.exp(-dt / (want > cur ? up_ : down)));
@@ -33875,7 +34075,7 @@ function updateLens(T, time) {
   KIT_WEATHER.value.set(LENS.shell,LENS.powder);
   KIT_BIAS.value.set(...T.sunDir).normalize().multiplyScalar(.079);
   const U = GRADE_U;
-  U.uLensWind.value = (WX.wind+WX.gust)*Math.cos(PLAYER.yaw);
+  U.uLensWind.value = WX.flowX*Math.cos(PLAYER.yaw)-WX.flowZ*Math.sin(PLAYER.yaw);
   U.uLensDrop.value = LENS.wet; U.uLensRun.value = LENS.run * Math.min(1, LENS.wet * 1.5); U.uLensFog.value = LENS.wet * .025; U.uLensFrost.value = LENS.frost;
 }
 /* ---- the frame: wet-street mirror, then the RenderPipeline (gpu.js buildPostGPU) ---- */

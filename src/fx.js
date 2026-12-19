@@ -5,7 +5,7 @@ const MAXP = 5000;
 // Reserve a tail for continuously burning sources, even if a chain detonation fills the simulation pool.
 const FX_STRIDE = 12, FX_RESERVE = 256;
 const PART = { n: 0, alive: 0, data: new Float32Array((MAXP + FX_RESERVE) * FX_STRIDE), p: [] };
-const FX_SMOKE = 1, FX_FLAME = 2, FX_BALL = 3, FX_WAVE = 4, FX_ICE = 5, FX_BEAM = 6, FX_CHIP = 7;
+const FX_SMOKE = 1, FX_FLAME = 2, FX_BALL = 3, FX_WAVE = 4, FX_ICE = 5, FX_BEAM = 6, FX_DROP = 6.25, FX_CHIP = 7;
 // Independent dice. Changing the graphics preset must not roll the AI's or Splitter's random stream.
 const fxRand = mulberry(0xf192ea);
 const fxRange = (a, b) => a + (b - a) * fxRand();
@@ -35,8 +35,8 @@ function updateParticles(dt) {
     p.vy -= p.grav * dt; const k = Math.max(0, 1 - p.drag * dt); p.vx *= k; p.vy *= k; p.vz *= k;
     if (p.rise) {
       const phase = p.seed + p.life * (p.ember ? 9 : 3);
-      p.vx += ((WX.wind + WX.gust) * .52 + Math.sin(phase) * .62) * dt;
-      p.vz += Math.cos(phase * .81) * .58 * dt;
+      p.vx += ((WX.flowX ?? WX.wind + WX.gust) * .69 + Math.sin(phase) * .62) * dt;
+      p.vz += ((WX.flowZ || 0) * .69 + Math.cos(phase * .81) * .58) * dt;
     }
     p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
     if (p.y < 0.03 && p.grav > 0) {
@@ -130,14 +130,16 @@ function fxFireAir(x, y, z, s, dt, heavy = false) {
   const near = d2 < 26**2, k = fxBudget() * dt * (near ? 1 : heavy ? .7 : .42);
   if (fxRand() < k * (heavy ? 13 : 8)) {
     fxSmoke(x+fxRange(-.14,.14)*s, y+.39*s, z+fxRange(-.14,.14)*s,
-      (WX.wind+WX.gust)*.51+fxRange(-.22,.22), fxRange(.93,1.47)*Math.sqrt(s),fxRange(-.21,.21),
+      (WX.flowX??WX.wind+WX.gust)*.51+fxRange(-.22,.22), fxRange(.93,1.47)*Math.sqrt(s),
+      (WX.flowZ||0)*.51+fxRange(-.21,.21),
       fxRange(2.6,4.5),fxRange(.55,.86)*s,fxRange(.57,.9)*Math.sqrt(s),FX_SOOT,heavy ? .88 : .72);
   }
   if (!near && !(heavy && d2<60**2)) return;
   const pop = fxRand() < k * .56, n = pop ? 5 : fxRand() < k * 11 ? 1 : 0;
   for (let i = 0; i < n; i++) {
     const v = pop ? 1.3 : .39;
-    fxEmber(x+fxRange(-.17,.17)*s,y+.11*s,z+fxRange(-.17,.17)*s,fxRange(-v,v),fxRange(1.1,3.8)*Math.sqrt(s),fxRange(-v,v),
+    fxEmber(x+fxRange(-.17,.17)*s,y+.11*s,z+fxRange(-.17,.17)*s,fxRange(-v,v)+(WX.flowX??WX.wind+WX.gust)*.44,
+      fxRange(1.1,3.8)*Math.sqrt(s),fxRange(-v,v)+(WX.flowZ||0)*.44,
       pop?fxRange(.43,1.1):fxRange(.84,2.3),fxRange(.018,.044)*Math.sqrt(s),pop?5.2:-.4);
   }
 }
@@ -148,10 +150,12 @@ function fxCombustion(time, cam, fov, aspect) {
   const d = PART.data, heat = FX_HEAT.value;
   heat.set(0,0,0,0);
   let nearest = 28**2;
-  function quad(x,y,z,w,h,mode,seed,alpha,lean) {
+  function quad(x,y,z,w,h,mode,seed,alpha,lean,leanZ=0) {
     if (n >= MAXP + FX_RESERVE) return;
     const i = n++ * FX_STRIDE;
     d[i]=x; d[i+1]=y; d[i+2]=z; d[i+3]=1; d[i+4]=1; d[i+5]=1; d[i+6]=alpha; d[i+7]=w;
+    // Fire has procedural colour. Use its spare red component for crosswind.
+    if(mode===FX_FLAME)d[i+3]=leanZ;
     d[i+8]=mode; d[i+9]=seed; d[i+10]=lean; d[i+11]=h;
   }
   function heatAt(x,y,z,h,ratio,d2) {
@@ -166,13 +170,15 @@ function fxCombustion(time, cam, fov, aspect) {
   function plume(x, y, z, w, h, seed, alpha = 1, hot = true) {
     const dx=x-cam[0], dy=y-cam[1], dz=z-cam[2], d2=dx*dx+dy*dy+dz*dz;
     if (d2 > (h > 4 ? 300**2 : 74**2)) return;
-    const lean = clamp((WX.wind+WX.gust)*.17, -.43, .43), k = .99 + .07*Math.sin(time*9.8+seed) + .041*Math.sin(time*15.2+seed*2);
-    quad(x,y,z,w,k*h,FX_FLAME,seed,alpha,lean);
+    const drift=.175+.029*Math.sin(time*4.1+seed);
+    const lean=clamp((WX.flowX??WX.wind+WX.gust)*drift,-.43,.43),leanZ=clamp((WX.flowZ||0)*drift,-.43,.43);
+    const k = .99 + .07*Math.sin(time*9.8+seed) + .041*Math.sin(time*15.2+seed*2);
+    quad(x,y,z,w,k*h,FX_FLAME,seed,alpha,lean,leanZ);
     if (SETTINGS.quality > 1 && d2 < 22**2 && hot) {
       const a = seed * .91;
-      quad(x+Math.cos(a)*w*.14,y,z+Math.sin(a)*w*.14,w*.64,h*(1.26-k*.5),FX_FLAME,seed+17.3,.68*alpha,lean*.8);
+      quad(x+Math.cos(a)*w*.14,y,z+Math.sin(a)*w*.14,w*.64,h*(1.26-k*.5),FX_FLAME,seed+17.3,.68*alpha,lean*.8,leanZ*.8);
     }
-    if (hot && alpha>.4) heatAt(x+lean*h,y+h*.98,z,h*.43,.71,d2);
+    if (hot && alpha>.4) heatAt(x+lean*h,y+h*.98,z+leanZ*h,h*.43,.71,d2);
   }
   for (const light of DLIGHTS) if (light.heat) {
     const k=light.life/light.max, [x,y,z]=light.p;
@@ -372,7 +378,8 @@ const DECAL_CAP = 150;    // and more of them can be on the ground at once (was 
 function addDecal(x, z, r) {
   if (Math.abs(x-PLAYER.x)>75 || Math.abs(z-PLAYER.z)>75) return;
   const rr = clamp(r, 0.08, 1.4), rot = Math.random() * TAU;
-  DECALS.push({ x, z, cover:shelteredAt(x,0,z), wash:0, r: rr, rot, t: 0, v: Math.floor(Math.random() * 4), m: M4.trs(new Float32Array(16), x, 0.035, z, -Math.PI / 2, rot, 0, rr * 2, rr * 2, 1) });   // placed once, drawn from this matrix
+  const surface=groundAt(x,z,.06,.006);
+  DECALS.push({ x, z, cover:shelteredAt(x,surface,z), wash:0, r: rr, rot, t: 0, v: Math.floor(Math.random() * 4), m: M4.trs(new Float32Array(16), x, Math.max(.035,surface+.006), z, -Math.PI / 2, rot, 0, rr * 2, rr * 2, 1) });   // placed once, drawn from this matrix
   if (DECALS.length > DECAL_CAP) DECALS.shift();
 }
 function updateDecals(dt) { for (let i = DECALS.length - 1; i >= 0; i--) { const d = DECALS[i]; d.t += dt;

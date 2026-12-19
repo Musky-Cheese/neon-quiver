@@ -531,26 +531,43 @@ const AUD = {
     };
     this._dropT = 0; this._plinkT = 0;
   },
+  // Wide street hiss gives way to the sound of rain on the roof.
+  // Isolated drops on concrete retain their actual direction on either side.
+  drip(place,rain,t){
+    const o=this.at(place,2.81,this.amb),k=.28+.72*rain;
+    const f=980+Math.sin(t*7.41)*295;
+    this.burst('bandpass',2168,871,1.7,.107,k*.083,o,t,.0017);
+    this.tone('sine',f,f*1.72,.064,k*.019,o,t+.007,.0019);
+    this.burst('highpass',5427,2801,1.3,.057,k*.025,o,t+.019,.003);
+  },
   weather(rain, snow, wind) {
     if (!this.ctx || !this.rainG) return; const t = this.now(), L = this.rainL;
+    const under=LENS.cover,px=PLAYER.x,pz=PLAYER.z;
+    const near=Math.abs(px-16)<13.5&&Math.abs(pz-95)<13;
+    const metal=under&&Math.abs(px-16)<5.55&&Math.abs(pz-95)<3.55;
     // slow, uneven swelling like gusts pushing sheets of rain past
     const swell = 0.86 + 0.14 * Math.sin(t * 0.31) * Math.sin(t * 0.083 + 1.3) + 0.06 * Math.sin(t * 1.7 + Math.sin(t * 0.21) * 3);
-    paramTarget(this.rainG.gain, (0.26 * rain) * swell * (1 + 0.25 * wind), t, 0.5);
+    paramTarget(this.rainG.gain, (0.26 * rain) * swell * (1 + 0.25 * wind) * (under ? metal?.74:.44 : 1), t, .37);
     // light rain is soft and dull with a few sharp drops; heavy rain is fuller, lower and brighter
-    paramTarget(L.wash.f.frequency, 1100 + 900 * rain, t, 1.5);
+    paramTarget(L.wash.f.frequency, under ? metal?951:658 : 1100 + 900 * rain, t, .58);
     paramTarget(L.wash.g.gain, L.wash.base * (0.6 + 0.6 * rain), t, 1.5);
-    paramTarget(L.hiss.g.gain, L.hiss.base * (0.3 + 1.4 * rain * rain), t, 1.5);
-    paramTarget(L.body.g.gain, L.body.base * rain * rain * 1.6, t, 1.5);
+    paramTarget(L.hiss.g.gain, L.hiss.base * (0.3 + 1.4 * rain * rain) * (under?.21:1), t, .43);
+    paramTarget(L.body.g.gain, L.body.base * rain * rain * (metal?2.34:1.6), t, .64);
     const gust = .84 + .16*Math.sin(.37*t + Math.sin(.17*t));
-    paramTarget(this.windG.gain, .015 + .105*wind*gust + .05*snow, t, .84);
+    paramTarget(this.windG.gain, (.015 + .105*wind*gust + .05*snow)*(under?.48:1), t, .84);
     paramTarget(this.windF.frequency, 320 + 260 * wind + 120 * Math.sin(t * 0.4) + 90 * Math.sin(t * 1.3), t, 0.6);
     if (rain < 0.03) { this._dropT = t; this._plinkT = t; return; }
+    if(near&&GAME.state==='playing'&&!THEME.pr&&!WORLD.labGround&&t>=(this._gutterT||0)){
+      const i=Math.sin(11.9*t+1.7)>.13?0:1;
+      this.drip(FUEL_HEADS[i],rain,t);
+      this._gutterT=t+(.246+.104*Math.sin(t*31.78))/(.256+.92*rain);
+    }
     // random droplets (poisson-ish spacing, clustered by the swell)
     if (this._dropT < t - 0.3) this._dropT = t;
-    const rate = (2 + 26 * rain) * swell;
+    const rate = (2 + 26 * rain) * swell * (under?.31:1);
     let n = 0;
     while (this._dropT < t + 0.12 && n++ < 8) {
-      const at = Math.max(t, this._dropT), fq = rand(2200, 7500);
+      const at = Math.max(t, this._dropT), fq = rand(2200, 7500) * (under?.49:1);
       let dest = this.amb;
       if (this.ctx.createStereoPanner && Math.random() < 0.6) { const p = this.ctx.createStereoPanner(); p.pan.value = rand(-0.9, 0.9); p.connect(this.amb); dest = p; }
       this.burst('bandpass', fq, fq * rand(0.6, 0.9), rand(4, 10), rand(0.012, 0.035), rand(0.01, 0.045) * (0.5 + rain), dest, at, 0.002);
