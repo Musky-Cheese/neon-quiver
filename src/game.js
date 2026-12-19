@@ -1568,13 +1568,14 @@ async function boot() {
   // Deriving the chart coordinates changes the garden vertex buffers.
   // Do it before the renderer sees them, including for later Look swaps.
   const daylight=prepareDaylight();
+  const releaseArt = prepareArmoryArt();
   await bootStep('Loading models', 0.44, 1.5);
   await Promise.all([
     walkers, daylight, ROOM_LIGHT.job, STREET_LIGHT.job, PUBLIC_LIGHT.job, STALL_LIGHT.job, COURT_LIGHT.job, SKY_VOLUME.job, REFLECT.job,
     loadMeshyCars(),
     loadMeshyTrees(),
     loadMeshyProps(),
-  ]);
+  ]).finally(releaseArt);
   buildStreetAssets();
   indexContacts();seedWindfall();indexShopViews();
   const breeds=loadMeshyZombies();

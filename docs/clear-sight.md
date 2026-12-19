@@ -44,6 +44,7 @@ The title and pause screens both open the illustrated Field Guide. Use the arrow
 - Early reflections and filtering follow obstruction, including a pane broken while a sound is already playing. Nearby voices reuse room sends. Outdoor flames, loose papers, snow and runoff use the same weather state as the first-person kit.
 - Six street charts, four height layers, 34 shop interiors and 240 local reflection views per Look cover the static city. Real-time lighting, the street mirror, shadows and weather respond to movement. The probes are finite samples. Small reflections can differ from the actual scene.
 - The renderer samples the city's packed maps at fixed texture coordinates. Those maps can still stream and change with the preset. Render targets keep the camera-specific orientation they need. WebGL2 evaluates the 16 local point lights in a shared loop, while spotlights and their shadows stay separate. Exposure shaders are prepared behind the loading screen and the first gameplay sample starts at neutral gain.
+- While models load, the browser draws a small, inert copy of the Armory layout behind the loading screen to prepare the SVG and gradient effects. It drops the temporary diagrams before enabling input. Opening the terminal still reads the current wave, timer, scrap and inventory.
 - The game packs texture layers on a worker while the renderer prepares the scene. Browsers without an available worker run the same packer in short steps on the page. Sound buffers are prepared without playing audio. The game also paints the HUD behind the loading art before the first click.
 - The renderer releases redundant CPU copies after upload, specializes material programs, reuses texture allocations across preset switches and skips exterior work for views contained inside shops. See the [rendering guide](camera-and-lighting.md) for limits on resolution, antialiasing and the Ultra preset.
 
@@ -82,6 +83,7 @@ foreach ($api in 'webgpu','webgl') {
 $env:LOOK = 'noir'
 foreach ($api in 'webgpu','webgl') {
   node test/rebirth.cjs "../qa/$api-exposure" $api test test/pass-contract.cjs
+  node test/rebirth.cjs "../qa/$api-first-armory" $api test test/first-armory.cjs
 }
 node test/rebirth.cjs ../qa/grid webgpu test test/cluster-coverage.cjs
 node test/rebirth.cjs ../qa/siren webgpu test test/last-call.cjs
@@ -93,5 +95,7 @@ $env:FRAME = 'recurve'
 node test/rebirth.cjs ../qa/recurve webgpu test test/sector-run.cjs
 Remove-Item Env:FRAME
 ```
+
+The Armory test records the first two visits in a fresh session. It measures both the handler and the next 32 browser intervals so late raster work is visible. Set `ARMORY_MS` to enforce a maximum interval on a calibrated machine. Check the first opening in real gameplay separately.
 
 The sector test uses fixed simulation steps and an automated precision aimer. It pays for its upgrades, collects its own ammunition and can lose. Use it to catch stalls and missing interactions. It cannot predict a human player's success rate or the game's frame rate. The mode test covers all seven Looks on three presets per backend. For real-time performance, record presentation intervals separately with one active browser workload.

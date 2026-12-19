@@ -170,6 +170,23 @@ function aqModule(d, detail = false) {
 }
 
 
+// Prime the browser's SVG and gradient raster paths under the opaque loading
+// screen. Use the existing model-loading interval, with no additional wait.
+// Never open the shop, focus a control or run its countdown during boot.
+function prepareArmoryArt() {
+  if (document.hidden || $('loading').hidden) return;
+  const shop = $('scr-shop');
+  shop.inert = true;
+  armoryRender();
+  shop.hidden = false;
+  return () => {
+    shop.hidden = true;
+    shop.inert = false;
+    // Discard the diagrams. Opening the shop builds fresh cards from the player's loadout.
+    for (const id of ['aqTabs', 'aqGrid', 'aqSlots', 'aqDetail']) $(id).replaceChildren();
+  };
+}
+
 function armoryRender() {
   const s = AQ, $a = id => document.getElementById(id);
   const focusAct = document.activeElement?.dataset?.act;
