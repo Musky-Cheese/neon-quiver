@@ -337,7 +337,7 @@ function updateLights3(cam) {
   if (GAME.boss && !GAME.boss.dead) dynL(GAME.boss.core, 9, 2.4, 0.4, 2.2);
   for (const p of PICKUPS) {
     const g = p.kind === 'health' ? MED_GLOW : ARROWS[p.at].glow;
-    dynP(p.x, (p.floor || 0)+.94, p.z, 3.3, g[0]*.29, g[1]*.29, g[2]*.29);
+    dynP(p.x, p.lightY ?? (p.floor || 0)+.31, p.z, 2.35, g[0]*.19, g[1]*.19, g[2]*.19);
   }
   for (let i = 0; i < _dynN; i++) { const e = _dynPool[i]; e.d = d2c(e.p, cam); _dyn.push(e); }
   _dyn.sort(byD);
@@ -1047,7 +1047,7 @@ async function buildWorld3(sky) {
   buildLakeFoliage();
   if (window.DBG_OCC) console.log('world chunks ms', (performance.now() - t0).toFixed(0));
   await bootStep('Lighting streets and interiors',.407,.85);
-  buildSigns(); buildDecalPool(); buildImprints(); buildFootShade(); buildLights(); buildNeonLights(); buildVolumes();
+  buildSigns(); buildDecalPool(); buildImprints(); buildFootShade(); buildCaseLamps(); buildLights(); buildNeonLights(); buildVolumes();
   buildOcclusion(await sky); buildGlass();
   updateWorldStreaming([PLAYER.x, PLAYER.y, PLAYER.z], true);
 }
@@ -1319,6 +1319,61 @@ function updateEnv(cam) {
   if (!ENV.live) { for (let f = 0; f < 6; f++) envFace(f); ENV.job.face = 6; }   // first frame: nothing to show yet
   if (ENV.job.face < 6) { envFace(ENV.job.face++); return; }
   envFinish(d.id); ENV.job = null; ENV.cur = null; envShow(d.id);
+}
+
+// One camera-facing sheet per distant supply lamp. The narrow core
+// disperses into the rain and fades away vertically. The view transform
+// follows a world-space vertical line even when the camera is banked.
+let caseLamps;
+function buildCaseLamps() {
+  const mat = basicGPU({transparent:true,depthWrite:false,...ADD});
+  const site = attribute('supplySite','vec4'), glow = attribute('supplyGlow','vec4');
+  mat.vertexNode = Fn(()=>{
+    const y = uv().y.sub(.085).mul(site.w);
+    const mv = cameraViewMatrix.mul(vec4(site.xyz.add(vec3(0,y,0)),1));
+    return cameraProjectionMatrix.mul(vec4(mv.x.add(uv().x.sub(.5).mul(glow.w)),mv.yzw));
+  })();
+  mat.outputNode = Fn(()=>{
+    const y=uv().y.sub(.085), x=uv().x.sub(.5).mul(2);
+    const fall=smoothstep(.07,.915,y).oneMinus().mul(smoothstep(-.018,.002,y));
+    const rise=max(y,0), r=x.div(rise.mul(.49).add(.081));
+    const core=exp(r.mul(r).mul(-2)).mul(.94).add(exp(x.mul(x).mul(-8)).mul(.135));
+    const bloom=exp(x.mul(x).mul(-7).sub(y.mul(y).mul(860)));
+    const intensity=core.mul(fall).div(rise.mul(4).add(1)).add(bloom.mul(.69));
+    return vec4(varying(glow.rgb).mul(intensity),0);
+  })();
+  const geo=new THREE.InstancedBufferGeometry(),plane=new THREE.PlaneGeometry(1,1);
+  geo.index=plane.index;
+  for (const k of ['position','uv']) geo.setAttribute(k,plane.attributes[k]);
+  for (const k of ['supplySite','supplyGlow'])
+    geo.setAttribute(k,new THREE.InstancedBufferAttribute(new Float32Array(4*96),4).setUsage(THREE.DynamicDrawUsage));
+  const mesh=caseLamps=new THREE.Mesh(geo,mat);
+  mesh.name='case-lamps'; mesh.renderOrder=9; mesh.matrixAutoUpdate=false; mesh.frustumCulled=false;
+  mesh.visible=false; scene.add(mesh);
+}
+function syncCaseLamps() {
+  const m=caseLamps, g=m.geometry, {supplySite:site,supplyGlow:glow}=g.attributes;
+  const mode=readoutMode();
+  let n=0;
+  for (const p of PICKUPS) {
+    if(n===site.count)break;
+    if(!p.beacon || mode==='minimal')continue;
+    const d=Math.hypot(p.x-PLAYER.x,p.z-PLAYER.z);
+    if(d>83)continue;
+    const away=smooth((d-6)/18), pulse=p.t>20 ? .76+.24*Math.sin(GAME.time*13) : 1;
+    const signal=mode==='full'?1:.51+.36*away;
+    const strength=(THEME.pr?.81:.54)*signal*smooth(p.beacon)*pulse*(1-smooth((d-48)/35));
+    const col=p.kind==='health'?MED_GLOW:ARROWS[p.at].glow;
+    site.setXYZW(n,p.x,p.sourceY,p.z,mode==='full'?2.51:1.28+away);
+    glow.setXYZW(n++,col[0]*strength,col[1]*strength,col[2]*strength,.423+Math.min(.49,d*.014));
+  }
+  if((R3.warming||R3.primeBatches)&&!n) {
+    site.setXYZW(0,0,-40,0,.01);
+    glow.setXYZW(0,0,0,0,.01);
+    n=1;
+  }
+  g.instanceCount=n; m.visible=!!n;
+  if(n){ upRange(site,4*n); upRange(glow,4*n); }
 }
 
 /* ---------------- light you can see: cones under lamps, halos round bulbs ---------------- */
@@ -1599,7 +1654,7 @@ function warmShaders() {
   // single invisible instance during the warm-up. Uploading even the rare batches here avoids first-use buffer allocation
   // during a fight. The bow's batches are built the same way by drawing it once now.
   // Reserve busy-wave capacity so a resize cannot invalidate the warmed passes.
-  for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MESH.nqShaft, 128], [MESH.holoRing, 3], [MESH.holoCore,1], [MESH.holoFan,1], [MODEL.jaw, 16], [MODEL.brute_helmet, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
+  for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MESH.nqShaft, 128], [MESH.medPouch, 24], [MESH.quiverBag, 40], [MESH.chargeCage, 24], [MESH.holoRing, 3], [MESH.holoCore,1], [MESH.holoFan,1], [MODEL.jaw, 16], [MODEL.brute_helmet, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
   // Reserve for the most detailed special and both wrist panels before the first swap.
   for (const [geo, cap] of [[MESH.box,96], [MESH.metal,80], [MESH.cyl,64], [MESH.cone,12], [MESH.ring,12], [MESH.sphere,8]]) growBatch(batchFor(geo, true), cap);
   const showBow = GAME.showBowInTitle; GAME.showBowInTitle = true;
@@ -1697,7 +1752,7 @@ function render3(time, W, H, fov, cam) {
   partBuf.needsUpdate = true; partBuf.updateRanges.length = 0; partBuf.addUpdateRange(0, Math.max(1, count) * FX_STRIDE);
   partGeo.instanceCount = count;   // 0 skips the draw
   partMat.uniforms.uH.value = H / (2 * Math.tan(fov * Math.PI / 360));
-  syncDecals(); syncImprints(); updateFootShade();
+  syncDecals(); syncImprints(); updateFootShade(); syncCaseLamps();
   GPU_PROF.tag = 'env map';
   updateEnv(cam);
   GPU_PROF.tag = null;

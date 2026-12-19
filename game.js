@@ -3946,6 +3946,16 @@ function updateFootShade() {
       m.setMatrixAt(n++,shadePose);
     }
   }
+  // Contact follows the sole of the case, independently of the LED or
+  // of the low-frequency refresh of the street lights.
+  for (const p of PICKUPS) {
+    if (n>=128) break;
+    if (p.surface===undefined || p.lift>.14 || (p.x-PLAYER.x)**2+(p.z-PLAYER.z)**2>22*22) continue;
+    const r=1-zEase(p.lift,.012,.14);
+    shadePose.makeRotationY(p.angle).scale(shadeSize.set((p.kind==='health'?.83:.69)*r,1,(p.at?.61:.51)*r))
+      .setPosition(p.x,p.surface+.009,p.z);
+    m.setMatrixAt(n++,shadePose);
+  }
   if(R3.warming&&!n)m.setMatrixAt(n++,shadePose.makeScale(0,0,0));
   m.visible=n>0;m.count=n;
   if(n)upRange(m.instanceMatrix,n*16);
@@ -24730,6 +24740,127 @@ function buildBowHardware(){
 }
 buildBowHardware();
 
+// Three reusable bodies for the dropped equipment. Build in millimetres,
+// with a local origin on the sole. The fabric, rubber and anodised metal
+// share the archer's surface response to rain and snow.
+function buildSupplyCases() {
+  const cloth=47, rubber=48, alloy=49;
+  const coal=[.022,.023,.026], web=[.067,.066,.054], olive=[.115,.124,.091],
+    rust=[.34,.064,.028], hem=[.145,.035,.018], thread=[.52,.456,.306],
+    white=[.71,.699,.618], steel=[.308,.335,.33], oxide=[.089,.096,.1],
+    yellow=[.673,.367,.055], graphite=[.047,.053,.06];
+  const pose=(x,y,z,a=0,b=0,c=0,w=1,h=1,d=1)=>M4.trs(M4.create(),x,y,z,a,b,c,w,h,d);
+  let g = new Geo();
+  function finish(name) {
+    for(let j=0;j<g.v.length;j+=11) {
+      g.v[j]*=.001; g.v[j+1]*=.001; g.v[j+2]*=.001;
+    }
+    MESH[name]=g.build();
+    g=new Geo();
+  }
+  function box(x,y,z,w,h,d,c,m=cloth,r=0,rz=0,ry=0,rx=0) {
+    if(r)g.rbox(pose(x,y,z,rx,ry,rz),w,h,d,Math.min(r,.46*Math.min(w,h,d)),c,0,m,r>10?2:1);
+    else g.box(pose(x,y,z,rx,ry,rz,w,h,d),c,0,m);
+  }
+  function pin(x,y,z,w,h,c,m=alloy,rx=0,rz=0,n=12) {
+    g.cyl(pose(x,y,z,rx,0,rz,w,h,w),c,0,m,n);
+  }
+  function fastener(x,y,z,side) {
+    box(x,y,z,32,43,15,coal,rubber,4);
+    box(x,y+4,z+side*7,35,18,6,oxide,alloy,2);
+    for(const k of [-1,1])box(x+k*13,y-9,z+side*7,5,12,6,steel,alloy);
+    for(const k of [-4,0,4]) box(x,y+k+4,z+side*10,21,1,2,steel,alloy);
+  }
+  // A waterproof first aid pouch, with twin zip pulls, loop tape,
+  // reflective binding and a carry handle sewn around the whole pack.
+  box(0,134,0,358,265,205,rust,cloth,37);
+  box(0,26,0,359,52,207,graphite,rubber,21);
+  box(0,115,0,365,15,212,hem,cloth,6);
+  box(0,176,0,357,14,211,graphite,rubber,5);
+  for(const side of [-1,1]){
+    box(0,205,side*103,302,36,7,hem,cloth,3);
+    box(0,205,side*107,277,18,4,white,cloth);
+    box(0,105,side*108,220,151,55,rust,cloth,21);
+    box(0,103,side*121,212,138,41,hem,cloth,15);
+    box(0,104,side*142,149,121,7,coal,cloth,3);
+    for(const s of [-1,1]){
+      box(s*127,136,side*100,31,232,18,web,cloth,5);
+      box(s*127,137,side*110,22,227,2,graphite,cloth);
+      fastener(s*127,148,side*117,side);
+      box(s*89,101,side*135,11,92,14,hem,cloth,4);
+      for(let j=0;j<10;j++)box(s*67,61+9*j,side*146,2,4,1,thread);
+    }
+    // Tubular bandage rolls are held in elastic on both ends.
+    pin(side*180,139,7,62,170,white,cloth);
+    pin(side*180,225,7,47,3,thread,cloth);
+    pin(side*180,228,7,20,4,web);
+    for(let k=0;k<3;k++)pin(side*180,71+k*45,7,67,22,web,cloth);
+    box(side*125,257,0,32,13,186,web,cloth,5);
+    box(side*96,284,0,76,16,34,graphite,cloth,5,-side*.61);
+    for(const j of [-1,1]) box(side*24+j*10,181,side*109,11,24,4,steel,alloy,1,j*.18);
+  }
+  box(0,305,0,147,23,43,coal,rubber,8);
+  for(let i=-5;i<=5;i++)box(i*12,315,0,4,4,34,graphite,rubber);
+  finish('medPouch');
+
+  // Quiver. The slot in the collar surrounds the real shafts. Partial
+  // straps leave the vanes visible from behind.
+  box(0,172,0,268,336,164,olive,cloth,27);
+  box(0,31,0,286,62,183,graphite,rubber,19);
+  box(0,316,0,289,50,175,web,cloth,16);
+  box(0,341,0,251,4,141,coal,rubber,2);
+  for(const y of [68,223,301])box(0,y,0,281,32,173,web,cloth,9);
+  for(const side of [-1,1]) {
+    box(0,154,side*80,201,140,51,web,cloth,19);
+    box(0,151,side*101,160,107,15,graphite,rubber,5);
+    box(side*107,184,0,34,338,179,web,cloth,11);
+    box(side*107,343,0,32,15,144,oxide,alloy,4);
+    box(side*144,156,0,43,202,131,olive,cloth,12);
+    box(side*144,237,0,46,44,138,web,cloth,8);
+    for(const s of [-1,1]){
+      box(s*108,177,side*89,24,294,8,coal,cloth,2);
+      fastener(s*108,232,side*96,side);
+      for(let j=0;j<8;j++)box(s*69,120+j*8,side*109,2,4,2,thread);
+    }
+    for(let n=-4;n<=4;n++)box(n*9,225,side*88,5,17,3,thread,cloth);
+  }
+  // Shafts share three different rake angles. The nocks and edge strips
+  // are separate light sources in the pickup renderer.
+  for(let j=-1;j<=1;j++){
+    const r=-j*.171, h=j?589:641;
+    pin(j*78,(h+303)*.5,0,17,h-300,coal,alloy,0,r);
+    pin(j*91,h-80,0,20,14,steel,alloy,0,r);
+    pin(j*98,h-9,0,18,17,yellow,rubber,0,r);
+    const socket=pose(j*93,h-18,0,0,0,r);
+    for(let k=0;k<3;k++) {
+      const blade=M4.mul(M4.create(),socket,pose(0,0,0,0,TAU*k/3-.26));
+      g.extrude(blade,[[6,-77],[9,-77],[22,-48],[31,-22],[32,-11],[30,-3],[6,0]],2.2,k===1?yellow:white,0,rubber);
+      g.extrude(blade,[[7,-18],[31.5,-18],[32.1,-11],[7,-11]],2.58,graphite,0,rubber);
+    }
+  }
+  finish('quiverBag');
+
+  // Special arrow cassettes lock into a machined base. Recess the status
+  // light between two flanges and provide a gasket at the ground.
+  for(const [y,d,h,c,m] of [[17,325,34,coal,rubber],[42,310,22,oxide,alloy],
+      [111,274,144,graphite,rubber],[179,293,36,oxide,alloy],[203,309,15,steel,alloy],
+      [214,308,6,web,rubber],[226,316,18,oxide,alloy],[236,288,5,yellow,alloy]])
+    pin(0,y,0,d,h,c,m,0,0,24);
+  for(let i=0;i<12;i++) {
+    const a=TAU*(i+.5)/12, x=Math.sin(a), z=Math.cos(a);
+    box(x*137,113,z*137,19,116,17,oxide,alloy,5,0,a);
+    box(x*139,136,z*139,12,25,18,steel,alloy,2,0,a);
+    pin(x*147,237,z*147,12,5,steel,alloy,0,0,6);
+  }
+  for(const side of [-1,1]){
+    box(side*146,147,0,31,175,53,steel,alloy,6);
+    box(side*170,141,0,38,111,32,coal,rubber,10);
+    for(const y of [80,201])box(side*164,y,0,33,13,46,oxide,alloy,4);
+  }
+  finish('chargeCage');
+}
+buildSupplyCases();
+
 // Walking kit at 1:1 scale. Each piece is rigid between two joints. The
 // boot is measured up from its tread, the gaiter and pants up from a joint.
 // Shape profiles and the fittings below are in millimetres.
@@ -30577,7 +30708,7 @@ function updateLights3(cam) {
   if (GAME.boss && !GAME.boss.dead) dynL(GAME.boss.core, 9, 2.4, 0.4, 2.2);
   for (const p of PICKUPS) {
     const g = p.kind === 'health' ? MED_GLOW : ARROWS[p.at].glow;
-    dynP(p.x, (p.floor || 0)+.94, p.z, 3.3, g[0]*.29, g[1]*.29, g[2]*.29);
+    dynP(p.x, p.lightY ?? (p.floor || 0)+.31, p.z, 2.35, g[0]*.19, g[1]*.19, g[2]*.19);
   }
   for (let i = 0; i < _dynN; i++) { const e = _dynPool[i]; e.d = d2c(e.p, cam); _dyn.push(e); }
   _dyn.sort(byD);
@@ -31287,7 +31418,7 @@ async function buildWorld3(sky) {
   buildLakeFoliage();
   if (window.DBG_OCC) console.log('world chunks ms', (performance.now() - t0).toFixed(0));
   await bootStep('Lighting streets and interiors',.407,.85);
-  buildSigns(); buildDecalPool(); buildImprints(); buildFootShade(); buildLights(); buildNeonLights(); buildVolumes();
+  buildSigns(); buildDecalPool(); buildImprints(); buildFootShade(); buildCaseLamps(); buildLights(); buildNeonLights(); buildVolumes();
   buildOcclusion(await sky); buildGlass();
   updateWorldStreaming([PLAYER.x, PLAYER.y, PLAYER.z], true);
 }
@@ -31559,6 +31690,61 @@ function updateEnv(cam) {
   if (!ENV.live) { for (let f = 0; f < 6; f++) envFace(f); ENV.job.face = 6; }   // first frame: nothing to show yet
   if (ENV.job.face < 6) { envFace(ENV.job.face++); return; }
   envFinish(d.id); ENV.job = null; ENV.cur = null; envShow(d.id);
+}
+
+// One camera-facing sheet per distant supply lamp. The narrow core
+// disperses into the rain and fades away vertically. The view transform
+// follows a world-space vertical line even when the camera is banked.
+let caseLamps;
+function buildCaseLamps() {
+  const mat = basicGPU({transparent:true,depthWrite:false,...ADD});
+  const site = attribute('supplySite','vec4'), glow = attribute('supplyGlow','vec4');
+  mat.vertexNode = Fn(()=>{
+    const y = uv().y.sub(.085).mul(site.w);
+    const mv = cameraViewMatrix.mul(vec4(site.xyz.add(vec3(0,y,0)),1));
+    return cameraProjectionMatrix.mul(vec4(mv.x.add(uv().x.sub(.5).mul(glow.w)),mv.yzw));
+  })();
+  mat.outputNode = Fn(()=>{
+    const y=uv().y.sub(.085), x=uv().x.sub(.5).mul(2);
+    const fall=smoothstep(.07,.915,y).oneMinus().mul(smoothstep(-.018,.002,y));
+    const rise=max(y,0), r=x.div(rise.mul(.49).add(.081));
+    const core=exp(r.mul(r).mul(-2)).mul(.94).add(exp(x.mul(x).mul(-8)).mul(.135));
+    const bloom=exp(x.mul(x).mul(-7).sub(y.mul(y).mul(860)));
+    const intensity=core.mul(fall).div(rise.mul(4).add(1)).add(bloom.mul(.69));
+    return vec4(varying(glow.rgb).mul(intensity),0);
+  })();
+  const geo=new THREE.InstancedBufferGeometry(),plane=new THREE.PlaneGeometry(1,1);
+  geo.index=plane.index;
+  for (const k of ['position','uv']) geo.setAttribute(k,plane.attributes[k]);
+  for (const k of ['supplySite','supplyGlow'])
+    geo.setAttribute(k,new THREE.InstancedBufferAttribute(new Float32Array(4*96),4).setUsage(THREE.DynamicDrawUsage));
+  const mesh=caseLamps=new THREE.Mesh(geo,mat);
+  mesh.name='case-lamps'; mesh.renderOrder=9; mesh.matrixAutoUpdate=false; mesh.frustumCulled=false;
+  mesh.visible=false; scene.add(mesh);
+}
+function syncCaseLamps() {
+  const m=caseLamps, g=m.geometry, {supplySite:site,supplyGlow:glow}=g.attributes;
+  const mode=readoutMode();
+  let n=0;
+  for (const p of PICKUPS) {
+    if(n===site.count)break;
+    if(!p.beacon || mode==='minimal')continue;
+    const d=Math.hypot(p.x-PLAYER.x,p.z-PLAYER.z);
+    if(d>83)continue;
+    const away=smooth((d-6)/18), pulse=p.t>20 ? .76+.24*Math.sin(GAME.time*13) : 1;
+    const signal=mode==='full'?1:.51+.36*away;
+    const strength=(THEME.pr?.81:.54)*signal*smooth(p.beacon)*pulse*(1-smooth((d-48)/35));
+    const col=p.kind==='health'?MED_GLOW:ARROWS[p.at].glow;
+    site.setXYZW(n,p.x,p.sourceY,p.z,mode==='full'?2.51:1.28+away);
+    glow.setXYZW(n++,col[0]*strength,col[1]*strength,col[2]*strength,.423+Math.min(.49,d*.014));
+  }
+  if((R3.warming||R3.primeBatches)&&!n) {
+    site.setXYZW(0,0,-40,0,.01);
+    glow.setXYZW(0,0,0,0,.01);
+    n=1;
+  }
+  g.instanceCount=n; m.visible=!!n;
+  if(n){ upRange(site,4*n); upRange(glow,4*n); }
 }
 
 /* ---------------- light you can see: cones under lamps, halos round bulbs ---------------- */
@@ -31839,7 +32025,7 @@ function warmShaders() {
   // single invisible instance during the warm-up. Uploading even the rare batches here avoids first-use buffer allocation
   // during a fight. The bow's batches are built the same way by drawing it once now.
   // Reserve busy-wave capacity so a resize cannot invalidate the warmed passes.
-  for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MESH.nqShaft, 128], [MESH.holoRing, 3], [MESH.holoCore,1], [MESH.holoFan,1], [MODEL.jaw, 16], [MODEL.brute_helmet, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
+  for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MESH.nqShaft, 128], [MESH.medPouch, 24], [MESH.quiverBag, 40], [MESH.chargeCage, 24], [MESH.holoRing, 3], [MESH.holoCore,1], [MESH.holoFan,1], [MODEL.jaw, 16], [MODEL.brute_helmet, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
   // Reserve for the most detailed special and both wrist panels before the first swap.
   for (const [geo, cap] of [[MESH.box,96], [MESH.metal,80], [MESH.cyl,64], [MESH.cone,12], [MESH.ring,12], [MESH.sphere,8]]) growBatch(batchFor(geo, true), cap);
   const showBow = GAME.showBowInTitle; GAME.showBowInTitle = true;
@@ -31937,7 +32123,7 @@ function render3(time, W, H, fov, cam) {
   partBuf.needsUpdate = true; partBuf.updateRanges.length = 0; partBuf.addUpdateRange(0, Math.max(1, count) * FX_STRIDE);
   partGeo.instanceCount = count;   // 0 skips the draw
   partMat.uniforms.uH.value = H / (2 * Math.tan(fov * Math.PI / 360));
-  syncDecals(); syncImprints(); updateFootShade();
+  syncDecals(); syncImprints(); updateFootShade(); syncCaseLamps();
   GPU_PROF.tag = 'env map';
   updateEnv(cam);
   GPU_PROF.tag = null;
@@ -33397,7 +33583,7 @@ function dropPickup(x, z, forceType, std = false, dropY = 0) {
   // arrow drops: standard arrows, or one of the specials you have equipped
   const sp = availTypes().slice(1), at = kind === 'ammo' && !std && sp.length && Math.random() < 0.45 ? pick(sp) : 0;
   // Visual floor only. Preserve the existing horizontal collection radius.
-  PICKUPS.push({ x, z, kind, at, t: 0, floor: groundAt(x,z,dropY,.09) });
+  PICKUPS.push({ x, z, kind, at, t: 0, heading: Math.atan2(PLAYER.x-x,PLAYER.z-z), floor: groundAt(x,z,dropY,.09) });
 }
 function updatePickups(dt) {
   for (let i = PICKUPS.length - 1; i >= 0; i--) {
@@ -33425,55 +33611,50 @@ function updatePickups(dt) {
     }
   }
 }
-const MED_GLOW = [.22,2.4,.83], MED_LABEL = [.16,.97,.49];
+const MED_GLOW = [.22,2.4,.83], MED_LABEL = [.16,.97,.49], MED_CASE = [.34,.064,.028];
+// A clipped rubber foot loses most of its speed on each bounce. Derive the
+// pose from age so a pause or a different frame rate never changes the fall.
+function supplyLift(t) {
+  if (t >= .84) return 0;
+  let speed=.68, h=.73;
+  for(let i=0; i<3; i++) {
+    const impact=Math.sqrt(speed*speed+19.62*h), flight=(speed+impact)/9.81;
+    if (t < flight) return Math.max(0,h+t*(speed-4.905*t));
+    t-=flight;
+    h=0; speed=impact*.26;
+  }
+  return 0;
+}
 function dropProfile(type) {
   if (KIT_DROPS[type]) return KIT_DROPS[type];
-  const {parts,add} = kitParts(), {slate,coal,foil,ivory,brass,shell} = KIT;
+  const {parts,add} = kitParts();
   const c = type < 0 ? MED_LABEL : ARROWS[type].color;
-  const cylinder = (x,y,z,r,h,col,on=false)=>add(MESH.cyl,x,y,z,r,h,r,col,on);
+  const body = type < 0 ? MESH.medPouch : type === AT.STD ? MESH.quiverBag : MESH.chargeCage;
+  parts.push({mesh:body, m:M4.create(), c:[1,1,1]});
   if (type < 0) {
-    // Wide thumb pad, gauge window and capped injector. The raised cross
-    // faces the player instead of vanishing edge-on during the idle motion.
-    cylinder(0,-.25,0,.09,.106,slate);
-    cylinder(0,-.207,0,.16,.042,ivory);
-    cylinder(0,-.139,0,.137,.099,c,true);
-    cylinder(0,.017,0,.199,.24,ivory);
-    cylinder(0,.143,0,.221,.034,slate);
-    cylinder(0,.205,0,.07,.113,foil);
-    cylinder(0,.262,0,.184,.045,c);
-    add(MESH.metal,0,.016,.093,.155,.172,.029,coal);
-    add(MESH.box,0,.016,.11,.137,.041,.008,c,true);
-    add(MESH.box,0,.016,.11,.041,.137,.009,c,true);
-    for (const side of [-1,1]) {
-      add(MESH.metal,side*.084,-.144,0,.031,.134,.049,shell);
-      add(MESH.box,side*.111,.134,0,.132,.039,.097,ivory);
+    // Silicone patches on both faces and a fibre strip along each end.
+    for(const side of [-1,1]) {
+      add(MESH.box,0,.104,side*.147,.116,.032,.004,c,true);
+      add(MESH.box,0,.104,side*.148,.032,.101,.004,c,true);
+      for (const s of [-1,1]) add(MESH.box,s*.097,.205,side*.111,.039,.012,.003,c,true);
+      add(MESH.cyl,side*.18,.186,.007,.064,.012,.064,c,true);
     }
-  } else if (type === AT.STD) {
-    // Soft-sided quiver with a fan of three vanes above the metal buckle.
-    add(MESH.metal,0,-.104,0,.266,.287,.131,slate);
-    for (const side of [-1,1]) {
-      add(MESH.metal,.134*side,-.106,0,.028,.30,.15,shell);
-      add(MESH.box,side*.039,-.105,.075,.096,.027,.014,c,true,0,0,-side*.57);
+    add(MESH.box,0,.318,0,.049,.004,.015,c,true);
+  } else if(type === AT.STD) {
+    for (const side of [-1,1]) for(const sign of [-1,1]) {
+      add(MESH.box,sign*.029,.155,side*.111,.078,.019,.005,c,true,0,0,-sign*.57);
+      add(MESH.box,sign*.055,.306,side*.089,.039,.008,.004,c,true);
     }
-    for (const y of [-.239,.018]) add(MESH.box,0,y,0,.316,.047,.171,brass);
-    for (let j=-1;j<=1;j++) {
-      const r=-j*.18, tip=j ? .238 : .298;
-      add(MESH.cyl,j*.092,.103,0,.028,tip,.028,foil,false,0,0,r);
-      add(MESH.metal,j*.11,tip-.084,0,.061,.104,.024,shell,false,0,0,r);
-      add(MESH.box,j*.11,tip-.081,.014,.027,.091,.008,c,true,0,0,r);
-      add(MESH.cyl,j*.121,tip-.017,0,.04,.029,.04,c,true,0,0,r);
+    for(let j=-1;j<=1;j++) {
+      const h = j ? .589 : .641;
+      add(MESH.cyl,j*.1,h-.003,0,.025,.017,.025,c,true,0,0,-j*.171);
+      add(MESH.cyl,j*.084,h-.106,0,.019,.027,.019,c,true,0,0,-j*.171);
     }
   } else {
-    // The lower cassette and copper contacts repeat across the special
-    // family. The upper module is the specific head also seen in the hand.
-    cylinder(0,-.135,0,.273,.22,slate);
-    cylinder(0,-.241,0,.30,.052,shell);
-    cylinder(0,-.20,0,.283,.021,c,true);
-    cylinder(0,-.075,0,.307,.083,coal);
-    cylinder(0,-.044,0,.312,.028,brass);
-    for (const side of [-1,1]) add(MESH.metal,side*.127,-.14,.076,.062,.179,.061,foil);
-    for (let j=-1;j<=1;j++) add(MESH.box,j*.042,-.116,.152,.026,.08,.015,c,true);
-    const seat = M4.trs(M4.create(),0,.132,0,0,0,0,.856,.40,.856);
+    add(MESH.cyl,0,.071,0,.277,.019,.277,c,true);
+    for(const s of [-1,1]) for(let j=-1;j<=1;j++)
+      add(MESH.box,j*.021,.129,s*.138,.012,.048,.006,c,true);
+    const seat = M4.trs(M4.create(),0,.366,0,0,0,0,.697,.319,.697);
     for (const part of chargeProfile(type))
       parts.push({...part,m:M4.mul(M4.create(),seat,part.m)});
   }
@@ -33484,27 +33665,35 @@ function drawPickups(time) {
   for (const p of PICKUPS) {
     const type = p.kind === 'health' ? -1 : p.at;
     const c = type<0 ? MED_LABEL : ARROWS[type].color, g = type<0 ? MED_GLOW : ARROWS[type].glow;
-    const dx = PLAYER.x-p.x, dz = PLAYER.z-p.z, d2 = dx*dx+dz*dz, floor = p.floor || 0;
+    const dx = PLAYER.x-p.x, dz = PLAYER.z-p.z, d2 = dx*dx+dz*dz;
+    // Sample once, including small kerbs and tile lips that do not block walking.
+    if (p.surface === undefined) {
+      const floor=p.floor || 0, at=contactSurface(p.x,floor,p.z,verticalRay,.105);
+      p.surface=at && at.ny>.96 ? at.y : floor;
+      p.heading ??= Math.atan2(dx,dz);
+    }
     const phase = time*(type<0 ? 2.45 : 2.04)+p.x+p.z*.26;
-    const strength = p.t>20 ? .49+.31*Math.sin(time*13) : .55+.065*Math.sin(phase);
-    // Limit close-up bloom while retaining colour separation at a distance.
-    const near = 1-smooth((d2-9)/48);
-    const light = g.map(v=>v*strength*(1-near*(type<0 ? .05 : .38)));
-    const y = floor+.91+.057*Math.sin(phase), yaw = Math.atan2(dx,dz)+.34*Math.sin(phase*.64);
-    if (d2 < (SETTINGS.quality===1 ? 225 : 484)) {
-      const pose = M4.trs(poolM(),p.x,y,p.z,.072,yaw,type<0 ? -.25 : .083,1,1,1);
+    const strength = p.t>20 ? .58+.31*Math.sin(time*13) : .73+.055*Math.sin(phase);
+    const reach = smooth((d2-10)/64);
+    const light = g.map(v=>v*strength*(.86+.52*reach));
+    const lift = supplyLift(p.t), twist = Math.sin(p.x*3.544+p.z*2.81);
+    const yaw = p.heading + twist*(.39+lift*.91);
+    const pitch = lift*.363, roll = lift*twist*.61;
+    const y = p.surface+lift+.16*(Math.abs(Math.sin(pitch))+Math.abs(Math.sin(roll)));
+    const high = type<0 ? .321 : type===AT.STD ? .644 : .531;
+    p.lightY = y + high*.54;
+    p.angle = yaw;
+    p.lift = lift;
+    if (d2 < (SETTINGS.quality===1 ? 289 : 676)) {
+      const pose = M4.trs(poolM(),p.x,y,p.z,pitch,yaw,roll,1,1,1);
       kitDraw(dropProfile(type),pose,light,WORLD_ITEMS);
-      drawItem(MESH.ring,M4.trs(poolM(),p.x,floor+.042,p.z,0,0,0,.302,.11,.302),KIT.slate,light.map(v=>v*.46));
     } else {
-      drawItem(MESH.cyl,M4.trs(poolM(),p.x,y,p.z,0,yaw,0,.24,.47,.24),KIT.slate);
-      drawItem(MESH.cyl,M4.trs(poolM(),p.x,y+.107,p.z,0,yaw,0,.27,.129,.27),c,light);
+      const mesh = type>0 ? MESH.cyl : MESH.box;
+      drawItem(mesh,M4.trs(poolM(),p.x,y+high*.5,p.z,0,yaw,0,.312,high,.223),type<0?MED_CASE:KIT.slate);
+      drawItem(mesh,M4.trs(poolM(),p.x,y+high*.73,p.z,0,yaw,0,.321,.066,.234),c,light);
     }
-    // A fine, long-range beacon leaves the close-up unobstructed.
-    const reach = smooth((d2-8)/64);
-    if (reach>0) {
-      const h = .30+3.3*reach;
-      drawItem(MESH.cyl,M4.trs(poolM(),p.x,y+.39+h*.5,p.z,0,0,0,.034,h,.034),c,light);
-    }
+    p.beacon = reach;
+    p.sourceY = y + high;
   }
 }
 // One physical shaft for the free arrow, a struck surface and a moving

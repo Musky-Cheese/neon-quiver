@@ -414,7 +414,7 @@ function dropPickup(x, z, forceType, std = false, dropY = 0) {
   // arrow drops: standard arrows, or one of the specials you have equipped
   const sp = availTypes().slice(1), at = kind === 'ammo' && !std && sp.length && Math.random() < 0.45 ? pick(sp) : 0;
   // Visual floor only. Preserve the existing horizontal collection radius.
-  PICKUPS.push({ x, z, kind, at, t: 0, floor: groundAt(x,z,dropY,.09) });
+  PICKUPS.push({ x, z, kind, at, t: 0, heading: Math.atan2(PLAYER.x-x,PLAYER.z-z), floor: groundAt(x,z,dropY,.09) });
 }
 function updatePickups(dt) {
   for (let i = PICKUPS.length - 1; i >= 0; i--) {
@@ -442,55 +442,50 @@ function updatePickups(dt) {
     }
   }
 }
-const MED_GLOW = [.22,2.4,.83], MED_LABEL = [.16,.97,.49];
+const MED_GLOW = [.22,2.4,.83], MED_LABEL = [.16,.97,.49], MED_CASE = [.34,.064,.028];
+// A clipped rubber foot loses most of its speed on each bounce. Derive the
+// pose from age so a pause or a different frame rate never changes the fall.
+function supplyLift(t) {
+  if (t >= .84) return 0;
+  let speed=.68, h=.73;
+  for(let i=0; i<3; i++) {
+    const impact=Math.sqrt(speed*speed+19.62*h), flight=(speed+impact)/9.81;
+    if (t < flight) return Math.max(0,h+t*(speed-4.905*t));
+    t-=flight;
+    h=0; speed=impact*.26;
+  }
+  return 0;
+}
 function dropProfile(type) {
   if (KIT_DROPS[type]) return KIT_DROPS[type];
-  const {parts,add} = kitParts(), {slate,coal,foil,ivory,brass,shell} = KIT;
+  const {parts,add} = kitParts();
   const c = type < 0 ? MED_LABEL : ARROWS[type].color;
-  const cylinder = (x,y,z,r,h,col,on=false)=>add(MESH.cyl,x,y,z,r,h,r,col,on);
+  const body = type < 0 ? MESH.medPouch : type === AT.STD ? MESH.quiverBag : MESH.chargeCage;
+  parts.push({mesh:body, m:M4.create(), c:[1,1,1]});
   if (type < 0) {
-    // Wide thumb pad, gauge window and capped injector. The raised cross
-    // faces the player instead of vanishing edge-on during the idle motion.
-    cylinder(0,-.25,0,.09,.106,slate);
-    cylinder(0,-.207,0,.16,.042,ivory);
-    cylinder(0,-.139,0,.137,.099,c,true);
-    cylinder(0,.017,0,.199,.24,ivory);
-    cylinder(0,.143,0,.221,.034,slate);
-    cylinder(0,.205,0,.07,.113,foil);
-    cylinder(0,.262,0,.184,.045,c);
-    add(MESH.metal,0,.016,.093,.155,.172,.029,coal);
-    add(MESH.box,0,.016,.11,.137,.041,.008,c,true);
-    add(MESH.box,0,.016,.11,.041,.137,.009,c,true);
-    for (const side of [-1,1]) {
-      add(MESH.metal,side*.084,-.144,0,.031,.134,.049,shell);
-      add(MESH.box,side*.111,.134,0,.132,.039,.097,ivory);
+    // Silicone patches on both faces and a fibre strip along each end.
+    for(const side of [-1,1]) {
+      add(MESH.box,0,.104,side*.147,.116,.032,.004,c,true);
+      add(MESH.box,0,.104,side*.148,.032,.101,.004,c,true);
+      for (const s of [-1,1]) add(MESH.box,s*.097,.205,side*.111,.039,.012,.003,c,true);
+      add(MESH.cyl,side*.18,.186,.007,.064,.012,.064,c,true);
     }
-  } else if (type === AT.STD) {
-    // Soft-sided quiver with a fan of three vanes above the metal buckle.
-    add(MESH.metal,0,-.104,0,.266,.287,.131,slate);
-    for (const side of [-1,1]) {
-      add(MESH.metal,.134*side,-.106,0,.028,.30,.15,shell);
-      add(MESH.box,side*.039,-.105,.075,.096,.027,.014,c,true,0,0,-side*.57);
+    add(MESH.box,0,.318,0,.049,.004,.015,c,true);
+  } else if(type === AT.STD) {
+    for (const side of [-1,1]) for(const sign of [-1,1]) {
+      add(MESH.box,sign*.029,.155,side*.111,.078,.019,.005,c,true,0,0,-sign*.57);
+      add(MESH.box,sign*.055,.306,side*.089,.039,.008,.004,c,true);
     }
-    for (const y of [-.239,.018]) add(MESH.box,0,y,0,.316,.047,.171,brass);
-    for (let j=-1;j<=1;j++) {
-      const r=-j*.18, tip=j ? .238 : .298;
-      add(MESH.cyl,j*.092,.103,0,.028,tip,.028,foil,false,0,0,r);
-      add(MESH.metal,j*.11,tip-.084,0,.061,.104,.024,shell,false,0,0,r);
-      add(MESH.box,j*.11,tip-.081,.014,.027,.091,.008,c,true,0,0,r);
-      add(MESH.cyl,j*.121,tip-.017,0,.04,.029,.04,c,true,0,0,r);
+    for(let j=-1;j<=1;j++) {
+      const h = j ? .589 : .641;
+      add(MESH.cyl,j*.1,h-.003,0,.025,.017,.025,c,true,0,0,-j*.171);
+      add(MESH.cyl,j*.084,h-.106,0,.019,.027,.019,c,true,0,0,-j*.171);
     }
   } else {
-    // The lower cassette and copper contacts repeat across the special
-    // family. The upper module is the specific head also seen in the hand.
-    cylinder(0,-.135,0,.273,.22,slate);
-    cylinder(0,-.241,0,.30,.052,shell);
-    cylinder(0,-.20,0,.283,.021,c,true);
-    cylinder(0,-.075,0,.307,.083,coal);
-    cylinder(0,-.044,0,.312,.028,brass);
-    for (const side of [-1,1]) add(MESH.metal,side*.127,-.14,.076,.062,.179,.061,foil);
-    for (let j=-1;j<=1;j++) add(MESH.box,j*.042,-.116,.152,.026,.08,.015,c,true);
-    const seat = M4.trs(M4.create(),0,.132,0,0,0,0,.856,.40,.856);
+    add(MESH.cyl,0,.071,0,.277,.019,.277,c,true);
+    for(const s of [-1,1]) for(let j=-1;j<=1;j++)
+      add(MESH.box,j*.021,.129,s*.138,.012,.048,.006,c,true);
+    const seat = M4.trs(M4.create(),0,.366,0,0,0,0,.697,.319,.697);
     for (const part of chargeProfile(type))
       parts.push({...part,m:M4.mul(M4.create(),seat,part.m)});
   }
@@ -501,27 +496,35 @@ function drawPickups(time) {
   for (const p of PICKUPS) {
     const type = p.kind === 'health' ? -1 : p.at;
     const c = type<0 ? MED_LABEL : ARROWS[type].color, g = type<0 ? MED_GLOW : ARROWS[type].glow;
-    const dx = PLAYER.x-p.x, dz = PLAYER.z-p.z, d2 = dx*dx+dz*dz, floor = p.floor || 0;
+    const dx = PLAYER.x-p.x, dz = PLAYER.z-p.z, d2 = dx*dx+dz*dz;
+    // Sample once, including small kerbs and tile lips that do not block walking.
+    if (p.surface === undefined) {
+      const floor=p.floor || 0, at=contactSurface(p.x,floor,p.z,verticalRay,.105);
+      p.surface=at && at.ny>.96 ? at.y : floor;
+      p.heading ??= Math.atan2(dx,dz);
+    }
     const phase = time*(type<0 ? 2.45 : 2.04)+p.x+p.z*.26;
-    const strength = p.t>20 ? .49+.31*Math.sin(time*13) : .55+.065*Math.sin(phase);
-    // Limit close-up bloom while retaining colour separation at a distance.
-    const near = 1-smooth((d2-9)/48);
-    const light = g.map(v=>v*strength*(1-near*(type<0 ? .05 : .38)));
-    const y = floor+.91+.057*Math.sin(phase), yaw = Math.atan2(dx,dz)+.34*Math.sin(phase*.64);
-    if (d2 < (SETTINGS.quality===1 ? 225 : 484)) {
-      const pose = M4.trs(poolM(),p.x,y,p.z,.072,yaw,type<0 ? -.25 : .083,1,1,1);
+    const strength = p.t>20 ? .58+.31*Math.sin(time*13) : .73+.055*Math.sin(phase);
+    const reach = smooth((d2-10)/64);
+    const light = g.map(v=>v*strength*(.86+.52*reach));
+    const lift = supplyLift(p.t), twist = Math.sin(p.x*3.544+p.z*2.81);
+    const yaw = p.heading + twist*(.39+lift*.91);
+    const pitch = lift*.363, roll = lift*twist*.61;
+    const y = p.surface+lift+.16*(Math.abs(Math.sin(pitch))+Math.abs(Math.sin(roll)));
+    const high = type<0 ? .321 : type===AT.STD ? .644 : .531;
+    p.lightY = y + high*.54;
+    p.angle = yaw;
+    p.lift = lift;
+    if (d2 < (SETTINGS.quality===1 ? 289 : 676)) {
+      const pose = M4.trs(poolM(),p.x,y,p.z,pitch,yaw,roll,1,1,1);
       kitDraw(dropProfile(type),pose,light,WORLD_ITEMS);
-      drawItem(MESH.ring,M4.trs(poolM(),p.x,floor+.042,p.z,0,0,0,.302,.11,.302),KIT.slate,light.map(v=>v*.46));
     } else {
-      drawItem(MESH.cyl,M4.trs(poolM(),p.x,y,p.z,0,yaw,0,.24,.47,.24),KIT.slate);
-      drawItem(MESH.cyl,M4.trs(poolM(),p.x,y+.107,p.z,0,yaw,0,.27,.129,.27),c,light);
+      const mesh = type>0 ? MESH.cyl : MESH.box;
+      drawItem(mesh,M4.trs(poolM(),p.x,y+high*.5,p.z,0,yaw,0,.312,high,.223),type<0?MED_CASE:KIT.slate);
+      drawItem(mesh,M4.trs(poolM(),p.x,y+high*.73,p.z,0,yaw,0,.321,.066,.234),c,light);
     }
-    // A fine, long-range beacon leaves the close-up unobstructed.
-    const reach = smooth((d2-8)/64);
-    if (reach>0) {
-      const h = .30+3.3*reach;
-      drawItem(MESH.cyl,M4.trs(poolM(),p.x,y+.39+h*.5,p.z,0,0,0,.034,h,.034),c,light);
-    }
+    p.beacon = reach;
+    p.sourceY = y + high;
   }
 }
 // One physical shaft for the free arrow, a struck surface and a moving

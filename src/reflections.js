@@ -198,6 +198,16 @@ function updateFootShade() {
       m.setMatrixAt(n++,shadePose);
     }
   }
+  // Contact follows the sole of the case, independently of the LED or
+  // of the low-frequency refresh of the street lights.
+  for (const p of PICKUPS) {
+    if (n>=128) break;
+    if (p.surface===undefined || p.lift>.14 || (p.x-PLAYER.x)**2+(p.z-PLAYER.z)**2>22*22) continue;
+    const r=1-zEase(p.lift,.012,.14);
+    shadePose.makeRotationY(p.angle).scale(shadeSize.set((p.kind==='health'?.83:.69)*r,1,(p.at?.61:.51)*r))
+      .setPosition(p.x,p.surface+.009,p.z);
+    m.setMatrixAt(n++,shadePose);
+  }
   if(R3.warming&&!n)m.setMatrixAt(n++,shadePose.makeScale(0,0,0));
   m.visible=n>0;m.count=n;
   if(n)upRange(m.instanceMatrix,n*16);
