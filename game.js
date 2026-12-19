@@ -15242,6 +15242,13 @@ const AUD = {
     this.burst('bandpass',1100+810*draw,485,5,.036+draw*.236,.105,o,t,.007);
     this.tone('sine',172+draw*137,92,.027+.14*draw,.022+draw*.028,o,t);
   },
+  corePulse(place,n){
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(place,8),f=382+n*117;
+    this.burst('bandpass',231+n*34,931,1.94,.134,.15,o,t,.002);
+    this.tone('sine',f,f*1.23,.114,.168,o,t,.004);
+    this.tone('sine',f*2.01,f*2.42,.124,.046,o,t+.012,.002);
+  },
   loadSlam(place){
     if(!this.ctx)return;
     const t=this.now(),o=this.out(place,7);
@@ -29224,7 +29231,7 @@ function defeatClue(cause=''){
     case 'Spitter acid':return 'Move sideways as the spitter winds up. The acid lands where you were.';
     case 'Climber pounce':return 'Listen for the shriek above you. Step sideways when the climber jumps.';
     case 'Warden slam':return 'Jump when the ring turns gold or move behind solid cover.';
-    case 'Warden blast':return 'Leave space around the Warden before the final shot.';
+    case 'Warden blast':return 'Leave the orange ring or take cover before the core bursts.';
     case 'Hard landing':return 'Hold Q to check the drop before committing to a grapple.';
     case 'Fuel tank':return 'Put more distance between yourself and the tank before you detonate it.';
     case 'Volatile infected':return 'During a volatile wave, finish enemies from a distance.';
@@ -29296,6 +29303,78 @@ function drawSlamWarning(){
   for(const q of target.parts){
     if(q.r>7.42)drawItem(MESH.box,M4.trs(poolM(),target.x+q.s*q.r,q.y,target.z+q.c*q.r,0,q.angle,0,.456,.013,.043),c,e);
     if(q.r>=radius)drawItem(MESH.box,M4.trs(poolM(),target.x+q.s*radius,q.y+.003,target.z+q.c*radius,0,q.angle,0,.091*radius,.014,.067+.046*cue),c,e);
+  }
+}
+
+// Release the Warden's core at its actual death location. The red edge
+// marks the player's 3.2 m damage radius. Infected still take the wider
+// six-metre blast. Keep the loot out of danger until the fuse burns out.
+const BREACH_TIME=1.55, BREACH_EDGE=3.2, BREACH_BEATS=[0,.56,1,1.22,1.41];
+function coreExposed(b,p){
+  const dx=p.x-b.x,dz=p.z-b.z,dy=p.y-b.y;
+  const d=Math.hypot(dx,dy,dz);
+  return d<.15||rayWorld(b.x,b.y+.96,b.z,dx,dy,dz,d-.06)===null;
+}
+function exposeCore(b){
+  const distance=Math.hypot(PLAYER.x-b.x,PLAYER.z-b.z);
+  b.unsafe=distance<BREACH_EDGE&&coreExposed(b,PLAYER);
+  b.title=b.unsafe?'MOVE OUT':'WARDEN DOWN';
+  b.color=b.unsafe?'#ff9860':'#ffd23a';
+  const left=(Math.ceil(Math.max(.01,BREACH_TIME-b.t)*10)/10).toFixed(1);
+  b.sub='CORE BLAST IN '+left+' s  ·  '+(b.unsafe?'LEAVE THE RING':'+'+b.points);
+}
+function armCore(z,points){
+  const y=groundAt(z.x,z.z,z.y,.18);
+  const b=GAME.breach={x:z.x,z:z.z,y,points,t:0,parts:[],beat:0};
+  for(let i=0;i<48;i++){
+    const angle=i*TAU/48,s=Math.sin(angle),c=Math.cos(angle);
+    const reach=rayWorld(b.x,y+.96,b.z,s,0,c,BREACH_EDGE+.17);
+    const r=reach===null?BREACH_EDGE:Math.min(BREACH_EDGE,reach-.12);
+    if(r>.36){
+      const floor=groundAt(b.x+s*r,b.z+c*r,y,.09);
+      if(Math.abs(floor-y)<.34)b.parts.push({angle,s,c,r,y:floor+.025});
+    }
+  }
+  exposeCore(b);
+  shake(.46);
+}
+function stepCore(dt){
+  const b=GAME.breach;
+  b.t+=dt;
+  if(b.t>=BREACH_TIME){
+    GAME.breach=null;
+    explode(b.x,b.y+.96,b.z,6,true,'Warden blast',b);
+    if(GAME.state!=='playing')return;
+    // Use the same traced spokes to keep the reward on this side of a wall.
+    const spokes=b.parts.filter(q=>q.r>1.04);
+    const phase=Math.random();
+    for(let k=0;k<6;k++){
+      const q=spokes[Math.floor((k+phase)*spokes.length/6)];
+      const r=q?Math.min(q.r-.3,rand(1.74,2.92)):0;
+      dropPickup(b.x+(q?.s||0)*r,b.z+(q?.c||0)*r,k%3===2?'health':'ammo',false,b.y);
+    }
+    GAME.showBanner('WARDEN DOWN','+'+b.points,'#ffd23a');
+    return;
+  }
+  if(b.t>=BREACH_BEATS[b.beat]){
+    const n=b.beat++;
+    AUD.corePulse(PLAYER.at(b.x,b.z,b.y+.96),n);
+    flashLight(b.x,b.y+.91,b.z,[2.65,.51,.126],6+n*.46,.33);
+  }
+  exposeCore(b);
+}
+function drawCoreWarning(){
+  const b=GAME.breach;
+  if(!b)return;
+  const k=clamp(b.t/BREACH_TIME,0,1);
+  const hot=[2.75+2.28*k,.38+.65*k,.082],c=[.81,.216,.093];
+  const r=.25+(BREACH_EDGE-.25)*k;
+  for(const q of b.parts){
+    if(q.r>=BREACH_EDGE)
+      drawItem(MESH.box,M4.trs(poolM(),b.x+q.s*q.r,q.y,b.z+q.c*q.r,0,q.angle,0,.316,.012,.061),c,hot);
+    if(q.r>=r){
+      drawItem(MESH.box,M4.trs(poolM(),b.x+q.s*r,b.y+.031,b.z+q.c*r,0,q.angle,0,.089*r,.026,.072),c,hot);
+    }
   }
 }
 
@@ -36842,7 +36921,7 @@ function updateFires(dt) {
   }
 }
 // R: damage radius (Blast Arrow 2–4 m by level; tanks, the nest and the Warden's death use the full 6 m). knock: hard shove for survivors
-function explode(x, y, z, R = 6, knock = true, source='Blast arrow') {
+function explode(x, y, z, R = 6, knock = true, source='Blast arrow', core=null) {
   const q = clamp(R / 6, 0.35, 1);   // smaller blasts spend fewer particles
   zNoise(x,z,28);
   objBlast(x, y, z, R, 160 * PLAYER.dmgMult);
@@ -36850,12 +36929,15 @@ function explode(x, y, z, R = 6, knock = true, source='Blast arrow') {
   fxDetonate(x,y,z,R);
   for (const zz of zombieCandidates(x - R * 1.4, x + R * 1.4, z - R * 1.4, z + R * 1.4)) {
     if (zz.dead) continue; const d = Math.hypot(zz.x - x, (zz.y + 1) - y, zz.z - z);
+    if(core&&!coreExposed(core,zz))continue;
     if (d < R * (zz.type === 'boss' ? 1.4 : 1)) { const k = 1 - d / (R * 1.4); const dir = [(zz.x - x) / (d || 1), 0, (zz.z - z) / (d || 1)];
       const killed = damageZombie(zz, (70 + 110 * k) * PLAYER.dmgMult, 'body', [zz.x, 1.1 * zz.scale, zz.z], dir, 2, 1, true);
       if (!killed) { const kb = knock ? 12 : 3; zz.vx += dir[0] * kb * k; zz.vz += dir[2] * kb * k; if (knock && zz.type !== 'boss') zz.stumble = Math.max(zz.stumble, 0.8); }
       GAME.hitMarker(false, killed); }
   }
-  const pd = Math.hypot(PLAYER.x - x, PLAYER.z - z); if (pd < Math.min(3.2, R * 0.6) && GAME.state === 'playing') PLAYER.hurt(8, x, z, source);
+  const pd = Math.hypot(PLAYER.x - x, PLAYER.z - z);
+  if (pd < Math.min(BREACH_EDGE, R * .6) && GAME.state === 'playing' && (!core||coreExposed(core,PLAYER)))
+    PLAYER.hurt(8, x, z, source);
   hazBlast(x, z, R, y);   // fuel tanks in reach go up too
 }
 
@@ -37012,12 +37094,12 @@ function drawProjectiles() {
 const GAME = {
   state: 'title', wave: 0, toSpawn: 0, spawnT: 0, score: 0, scrap: 0, kills: 0, headshots: 0, shots: 0, hits: 0, onTarget:0, combo: 0, comboT: 0,
   best: loadLS('nq_best', 0), bestWave: loadLS('nq_bestwave', 0), time: 0, playT: 0, bossCount: 0, clearT: 0, bannerT: 0, banner: null, lastType: 0, frozen: false,
-  boss: null, bossPending: 0, hm: { t: 0, head: false, kill: false }, startT: 0, toasts: [],
+  boss: null, bossPending: 0, breach:null, hm: { t: 0, head: false, kill: false }, startT: 0, toasts: [],
   newGame() {
     infectedReset(); resetCameraRig(); resetAlarms(); resetGlassBays();
     AUD.setMusicScreen(false);
     for (const k of ['wave', 'score', 'scrap', 'kills', 'headshots', 'shots', 'hits', 'onTarget', 'combo', 'comboT', 'bossCount']) this[k] = 0;
-    PLAYER.lastHit=null;PLAYER.captor=null;this.front=this.previousFront=null;
+    PLAYER.lastHit=null;PLAYER.captor=null;this.front=this.previousFront=null;this.breach=null;
     this.finishPursuit=false;this.lastKillAt=this.playT;
     loadoutReset(); RECQ.length = 0; ARCS.length = 0; this.lastType = 0;
     ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; DECALS.length = 0; resetImprints(); DEBRIS.length = 0; this.boss = null; this.intermission = false; this.interT = 0; for (const sp of WORLD.supplies) sp.cd = 0; this.clearedShown = false; this.bossPending = 0; this.toasts = []; this.bannerT = 0; this.toSpawn = 0; document.getElementById('bossbar').hidden = true;
@@ -37097,11 +37179,15 @@ const GAME = {
   aliveCount() { let n = 0; for (const z of ZOMBIES) if (!z.dead) n++; return n; },
   update(dt) {
     if (this.state === 'playing') {
+      if(this.breach){
+        stepCore(dt);
+        if(this.state!=='playing')return;
+      }
       const maxAlive = this.maxAlive();
       if (this.toSpawn > 0) { this.spawnT -= dt; if (this.spawnT <= 0 && this.aliveCount() < maxAlive) { this.spawnOne(); this.toSpawn--; this.spawnT = frontPace(this,PLAYER)*Math.max(0.3, 1.4 - this.wave * 0.09) * rand(0.6, 1.3) * ((mutDef() || {}).spawnK || 1); } }
       if (this.bossPending > 0) { this.bossPending -= dt; if (this.bossPending <= 0) this.spawnBoss(); }
       if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0) { this.combo = 0; hudScore(); } }
-      if (this.wave > 0 && this.toSpawn === 0 && this.bossPending <= 0 && this.aliveCount() === 0 && !objNestAlive()) {
+      if (!this.breach && this.wave > 0 && this.toSpawn === 0 && this.bossPending <= 0 && this.aliveCount() === 0 && !objNestAlive()) {
         this.clearT += dt;
         if (this.clearT > 0.4 && !this.clearedShown) {
           const M = mutDef(); this.clearedShown = true; const bonus = Math.round((20 + this.wave * 6) * (M ? M.bonus : 1)); this.scrap += bonus; this.score += bonus * 12;
@@ -37141,7 +37227,11 @@ const GAME = {
     if (head) this.toast(`HEADSHOT  +${pts}`, '#ffd23a'); else if (z.elite) this.toast(`ELITE DOWN  +${pts}`, '#f4f0ff'); else if (z.type === 'brute') this.toast(`BRUTE DOWN  +${pts}`, '#ff2e88');
     // drops
     const r = Math.random();
-    if (z.type === 'boss') { for (let k = 0; k < 6; k++) dropPickup(z.x + rand(-3, 3), z.z + rand(-3, 3), k < 4 ? 'ammo' : 'health', false, z.y); explode(z.x, 2, z.z,6,true,'Warden blast'); this.showBanner('WARDEN DOWN', `+${pts}`, '#ffd23a'); this.boss = null; document.getElementById('bossbar').hidden = true; shake(1.2); }
+    if (z.type === 'boss') {
+      armCore(z,pts);
+      this.boss=null;
+      document.getElementById('bossbar').hidden=true;
+    }
     else if (z.type === 'brute' ? r < 0.75 : r < 0.16) dropPickup(z.x, z.z, undefined, false, z.y);
     else if (PLAYER.ammo[0] < PLAYER.quiverMax * 0.3 && Math.random() < 0.3) dropPickup(z.x, z.z, 'ammo', true, z.y);   // running dry: the dead give back arrows
     hudScore();
@@ -37165,6 +37255,7 @@ const GAME = {
   },
   resume() { if (this.state !== 'paused') return; this.state = 'playing'; setScreen(null); requestLock(); },
   gameOver() {
+    this.breach=null;
     this.state = 'over'; PLAYER.dead = true; AUD.drawStop(); AUD.gameOver(); AUD.intensity = 0.2; INPUT.mouseDown = false;
     const newBest = this.score > this.best; this.saveBest();
     const cause=PLAYER.lastHit;
@@ -37222,6 +37313,9 @@ function hudFrame() {
   hudCls('hp', 'low', hpK < 0.3);
   let alive = 0; for (const z of ZOMBIES) if (!z.dead) alive++;
   if (GAME.intermission) { const t = Math.max(0, Math.ceil(GAME.interT)); hudSet('remain', 't', `${GAME.wave ? 'NEXT WAVE' : 'STARTS'} IN ${t}s · N TO START NOW`); hudCls('remain', 'soon', t <= 5); hudCls('remain', 'count', true); }
+  else if(GAME.breach&&!alive&&!GAME.toSpawn){
+    hudSet('remain','t','CORE UNSTABLE');hudCls('remain','soon',true);hudCls('remain','count',true);
+  }
   else { hudSet('remain', 't', GAME.wave ? `${alive + GAME.toSpawn} INFECTED` : ''); hudCls('remain', 'soon', false); hudCls('remain', 'count', false); }
   hudCls('hp', 'regen', !!PLAYER.regen);
   hudSet('stFill', 's', `scaleX(${clamp(PLAYER.stam / PLAYER.stamMax, 0, 1).toFixed(3)})`); hudCls('stam', 'winded', PLAYER.winded); hudCls('stam', 'full', PLAYER.stam >= PLAYER.stamMax);
@@ -37342,22 +37436,27 @@ function drawHUD2D(time) {
   if(!minimal)drawMinimap(hx,W,H,time,!full);
   drawObjective(hx, W, H); drawFieldObjectiveHUD(hx, W, H);
   // banners
-  if (GAME.bannerT > 0 && GAME.banner) {
-    const t = 3 - GAME.bannerT; const a = Math.min(1, t * 4, GAME.bannerT * 2);
+  const banner=GAME.breach||GAME.banner;
+  if (banner&&(GAME.bannerT>0||GAME.breach)) {
+    const t = 3 - GAME.bannerT; const a = GAME.breach?1:Math.min(1, t * 4, GAME.bannerT * 2);
     const h=full?clamp(H*.055,25,62):clamp(H*.035,20,45);
     const y=full?Math.max(137,H*.265):Math.max(GAME.boss?119:85,H*.164);
     hx.save(); hx.globalAlpha = a; hx.textAlign = 'center'; hx.textBaseline = 'middle';
     hx.font = `700 ${Math.round(h)}px "Chakra Petch", sans-serif`;
-    const edge = Math.min(W*.29,hx.measureText(GAME.banner.title).width/2)+14;
-    hx.fillStyle = GAME.banner.color;
+    const edge = Math.min(W*.29,hx.measureText(banner.title).width/2)+14;
+    hx.fillStyle = banner.color;
     for (const side of [-1,1]) hx.fillRect(cx+side*edge,y-1,side*h*.84*a,2);
     hx.shadowColor = '#030b13'; hx.shadowBlur = 6; hx.lineWidth = 3; hx.strokeStyle = '#071321de';
-    hx.strokeText(GAME.banner.title,cx,y,W*.58); hx.fillText(GAME.banner.title,cx,y,W*.58);
-    if (GAME.banner.sub) {
+    hx.strokeText(banner.title,cx,y,W*.58); hx.fillText(banner.title,cx,y,W*.58);
+    if (banner.sub) {
       hx.font = `600 ${Math.max(12,Math.round(h*.31))}px "IBM Plex Mono", monospace`;
-      const width = Math.min(W*.67,hx.measureText(GAME.banner.sub).width+22), sy = y+h*.63+10;
+      const width = Math.min(W*.67,hx.measureText(banner.sub).width+22), sy = y+h*.63+10;
       hx.shadowBlur = 0; hx.fillStyle = '#081321d6'; hx.fillRect(cx-width/2,sy-h*.17-5,width,h*.34+10);
-      hx.fillStyle = '#e9f6ff'; hx.fillText(GAME.banner.sub,cx,sy,width-14);
+      hx.fillStyle = '#e9f6ff'; hx.fillText(banner.sub,cx,sy,width-14);
+      if(GAME.breach){
+        hx.fillStyle=banner.color;
+        hx.fillRect(cx-width/2,sy+h*.17+5,width*(1-GAME.breach.t/BREACH_TIME),2);
+      }
     }
     hx.restore();
   }
@@ -37695,7 +37794,7 @@ function render(time) {
   drawCityDynamic(time);
   for (const z of ZOMBIES) if(bodyLOD(z,cam))drawZombie(z, time);
   drawDebris();
-  drawProjectiles(); drawArcs(); drawZProj(); drawSlamWarning(); drawPickups(time); drawSupplies(time); drawObjectives(time); drawHazards(time); drawHook();
+  drawProjectiles(); drawArcs(); drawZProj(); drawSlamWarning(); drawCoreWarning(); drawPickups(time); drawSupplies(time); drawObjectives(time); drawHazards(time); drawHook();
   if (GAME.state === 'playing' || GAME.state === 'paused' || GAME.state === 'shop' || (GAME.state === 'over' && PLAYER.deathT < 0.6) || GAME.showBowInTitle) drawBowViewmodel(camM, time, PLAYER);
   drawArcher();
   render3(time, W, H, cameraFov(fov), cam);
@@ -37754,8 +37853,8 @@ function wireUI() {
   wireMenu();
 }
 function toTitle() {
-  GAME.saveBest(); objReset(); GAME.intermission = false; GAME.interT = 0; GAME.toSpawn = 0; GAME.bossPending = 0; HOOK.state = 'idle'; HOOK.aiming = false;
-  GAME.state = 'title'; resetAlarms(); ZOMBIES.length = 0; DECALS.length = 0; resetImprints(); DEBRIS.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; GAME.boss = null; $('bossbar').hidden = true; hazReset();
+  GAME.saveBest(); objReset(); GAME.intermission = false; GAME.interT = 0; GAME.toSpawn = 0; GAME.bossPending = 0; GAME.breach=null; HOOK.state = 'idle'; HOOK.aiming = false;
+  GAME.state = 'title'; resetAlarms(); resetGlassBays(); ZOMBIES.length = 0; DECALS.length = 0; resetImprints(); DEBRIS.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; GAME.boss = null; $('bossbar').hidden = true; hazReset();
   stagePlaza();
   setScreen('title'); updateTitleStats(); AUD.intensity = 0.35; AUD.setMusicScreen(true);
 }
@@ -37882,7 +37981,7 @@ window.NQ = {
   occMap() { return NQU.uOcc.value; },
   bow(state, draw, type) { Object.assign(BOW, { state, draw, type, nextType: -1, t: 0, hold: 0 }); },
   GPOST, GRADE_U, NEON_L, CL, EYE:ADAPT, REFLECT, TEXN, NQP, NQN, GPU_PROF, TSL: THREE.TSL, buildPostGPU, BLACK_TEX: () => GPU_BLACK,
-  clear() { ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; },
+  clear() { GAME.breach=null; ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; },
   shootAt(x, y, z, type = 0, power = 1) { const d = [x - PLAYER.x, y - (PLAYER.y + PLAYER.eyeH), z - PLAYER.z]; const L = Math.hypot(...d); const spd = (40 + 64 * power) * ARROWS[type].speed; PROJ.push({ x: PLAYER.x + d[0] / L * 2, y: PLAYER.y + 1.5 + d[1] / L * 2, z: PLAYER.z + d[2] / L * 2, vx: d[0] / L * spd, vy: d[1] / L * spd, vz: d[2] / L * spd, type, power, pierce: 5, hits: [], age: 0, stuck: false, stuckT: 0, dir: [d[0] / L, d[1] / L, d[2] / L] }); },
 };
 if (new URLSearchParams(location.search).get('animlab')==='1') launchAnimLab().catch(e=>{console.error(e);window.NQ_FATAL?.(e)});

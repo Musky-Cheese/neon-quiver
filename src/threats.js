@@ -14,7 +14,7 @@ function defeatClue(cause=''){
     case 'Spitter acid':return 'Move sideways as the spitter winds up. The acid lands where you were.';
     case 'Climber pounce':return 'Listen for the shriek above you. Step sideways when the climber jumps.';
     case 'Warden slam':return 'Jump when the ring turns gold or move behind solid cover.';
-    case 'Warden blast':return 'Leave space around the Warden before the final shot.';
+    case 'Warden blast':return 'Leave the orange ring or take cover before the core bursts.';
     case 'Hard landing':return 'Hold Q to check the drop before committing to a grapple.';
     case 'Fuel tank':return 'Put more distance between yourself and the tank before you detonate it.';
     case 'Volatile infected':return 'During a volatile wave, finish enemies from a distance.';
@@ -86,5 +86,77 @@ function drawSlamWarning(){
   for(const q of target.parts){
     if(q.r>7.42)drawItem(MESH.box,M4.trs(poolM(),target.x+q.s*q.r,q.y,target.z+q.c*q.r,0,q.angle,0,.456,.013,.043),c,e);
     if(q.r>=radius)drawItem(MESH.box,M4.trs(poolM(),target.x+q.s*radius,q.y+.003,target.z+q.c*radius,0,q.angle,0,.091*radius,.014,.067+.046*cue),c,e);
+  }
+}
+
+// Release the Warden's core at its actual death location. The red edge
+// marks the player's 3.2 m damage radius. Infected still take the wider
+// six-metre blast. Keep the loot out of danger until the fuse burns out.
+const BREACH_TIME=1.55, BREACH_EDGE=3.2, BREACH_BEATS=[0,.56,1,1.22,1.41];
+function coreExposed(b,p){
+  const dx=p.x-b.x,dz=p.z-b.z,dy=p.y-b.y;
+  const d=Math.hypot(dx,dy,dz);
+  return d<.15||rayWorld(b.x,b.y+.96,b.z,dx,dy,dz,d-.06)===null;
+}
+function exposeCore(b){
+  const distance=Math.hypot(PLAYER.x-b.x,PLAYER.z-b.z);
+  b.unsafe=distance<BREACH_EDGE&&coreExposed(b,PLAYER);
+  b.title=b.unsafe?'MOVE OUT':'WARDEN DOWN';
+  b.color=b.unsafe?'#ff9860':'#ffd23a';
+  const left=(Math.ceil(Math.max(.01,BREACH_TIME-b.t)*10)/10).toFixed(1);
+  b.sub='CORE BLAST IN '+left+' s  ·  '+(b.unsafe?'LEAVE THE RING':'+'+b.points);
+}
+function armCore(z,points){
+  const y=groundAt(z.x,z.z,z.y,.18);
+  const b=GAME.breach={x:z.x,z:z.z,y,points,t:0,parts:[],beat:0};
+  for(let i=0;i<48;i++){
+    const angle=i*TAU/48,s=Math.sin(angle),c=Math.cos(angle);
+    const reach=rayWorld(b.x,y+.96,b.z,s,0,c,BREACH_EDGE+.17);
+    const r=reach===null?BREACH_EDGE:Math.min(BREACH_EDGE,reach-.12);
+    if(r>.36){
+      const floor=groundAt(b.x+s*r,b.z+c*r,y,.09);
+      if(Math.abs(floor-y)<.34)b.parts.push({angle,s,c,r,y:floor+.025});
+    }
+  }
+  exposeCore(b);
+  shake(.46);
+}
+function stepCore(dt){
+  const b=GAME.breach;
+  b.t+=dt;
+  if(b.t>=BREACH_TIME){
+    GAME.breach=null;
+    explode(b.x,b.y+.96,b.z,6,true,'Warden blast',b);
+    if(GAME.state!=='playing')return;
+    // Use the same traced spokes to keep the reward on this side of a wall.
+    const spokes=b.parts.filter(q=>q.r>1.04);
+    const phase=Math.random();
+    for(let k=0;k<6;k++){
+      const q=spokes[Math.floor((k+phase)*spokes.length/6)];
+      const r=q?Math.min(q.r-.3,rand(1.74,2.92)):0;
+      dropPickup(b.x+(q?.s||0)*r,b.z+(q?.c||0)*r,k%3===2?'health':'ammo',false,b.y);
+    }
+    GAME.showBanner('WARDEN DOWN','+'+b.points,'#ffd23a');
+    return;
+  }
+  if(b.t>=BREACH_BEATS[b.beat]){
+    const n=b.beat++;
+    AUD.corePulse(PLAYER.at(b.x,b.z,b.y+.96),n);
+    flashLight(b.x,b.y+.91,b.z,[2.65,.51,.126],6+n*.46,.33);
+  }
+  exposeCore(b);
+}
+function drawCoreWarning(){
+  const b=GAME.breach;
+  if(!b)return;
+  const k=clamp(b.t/BREACH_TIME,0,1);
+  const hot=[2.75+2.28*k,.38+.65*k,.082],c=[.81,.216,.093];
+  const r=.25+(BREACH_EDGE-.25)*k;
+  for(const q of b.parts){
+    if(q.r>=BREACH_EDGE)
+      drawItem(MESH.box,M4.trs(poolM(),b.x+q.s*q.r,q.y,b.z+q.c*q.r,0,q.angle,0,.316,.012,.061),c,hot);
+    if(q.r>=r){
+      drawItem(MESH.box,M4.trs(poolM(),b.x+q.s*r,b.y+.031,b.z+q.c*r,0,q.angle,0,.089*r,.026,.072),c,hot);
+    }
   }
 }

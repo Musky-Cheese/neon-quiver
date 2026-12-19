@@ -218,6 +218,13 @@ const AUD = {
     this.burst('bandpass',1100+810*draw,485,5,.036+draw*.236,.105,o,t,.007);
     this.tone('sine',172+draw*137,92,.027+.14*draw,.022+draw*.028,o,t);
   },
+  corePulse(place,n){
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(place,8),f=382+n*117;
+    this.burst('bandpass',231+n*34,931,1.94,.134,.15,o,t,.002);
+    this.tone('sine',f,f*1.23,.114,.168,o,t,.004);
+    this.tone('sine',f*2.01,f*2.42,.124,.046,o,t+.012,.002);
+  },
   loadSlam(place){
     if(!this.ctx)return;
     const t=this.now(),o=this.out(place,7);
