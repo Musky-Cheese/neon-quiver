@@ -76,33 +76,41 @@ function propHoverCarProc(g, R, x, z, ry, paint, variant = 0) {
 function propBench(g, R, x, z, face, len = 1.9) {
   const ry = { '+z': 0, '-z': Math.PI, '+x': Math.PI / 2, '-x': -Math.PI / 2 }[face];
   const P = pT(M4.create(), x, 0, z, ry), wood = [0.27 + R() * 0.05, 0.15, 0.08], frame = [0.07, 0.07, 0.08], h = len / 2;
-  for (const sx of [-h + 0.14, h - 0.14]) {
-    const path = [[sx, 0.02, 0.24], [sx, 0.42, 0.22], [sx, 0.44, 0.1], [sx, 0.45, -0.18], [sx, 0.55, -0.26], [sx, 0.92, -0.33]].map(p => pPt(P, ...p));
-    g.tube(path, [0.028, 0.028, 0.028, 0.028, 0.028, 0.025], frame, 0, 4, 6, true);
-    g.tube([[sx, 0.45, -0.18], [sx, 0.2, -0.22], [sx, 0.02, -0.26]].map(p => pPt(P, ...p)), [0.026, 0.026, 0.026], frame, 0, 4, 6, true);
-    g.rbox(pChild(P, sx, 0.012, 0), 0.1, 0.024, 0.62, 0.01, frame, 0, 4, 1);
-    // armrest
-    g.tube([[sx, 0.45, 0.12], [sx, 0.66, 0.1], [sx, 0.68, -0.12], [sx, 0.6, -0.22]].map(p => pPt(P, ...p)), [0.022, 0.022, 0.022, 0.022], frame, 0, 4, 6, true);
+  const seat = x === -3.4 && z === 12.5 ? 'bench-broken' : 'bench';
+  // The garden benches are part of the baked lightmap's triangle layout.
+  if (len !== 1.9 || districtAt(x, z)?.id === 'garden' || !placeTransit(seat, x, z, ry)) {
+    for (const sx of [-h + 0.14, h - 0.14]) {
+      const path = [[sx, 0.02, 0.24], [sx, 0.42, 0.22], [sx, 0.44, 0.1], [sx, 0.45, -0.18], [sx, 0.55, -0.26], [sx, 0.92, -0.33]].map(p => pPt(P, ...p));
+      g.tube(path, [0.028, 0.028, 0.028, 0.028, 0.028, 0.025], frame, 0, 4, 6, true);
+      g.tube([[sx, 0.45, -0.18], [sx, 0.2, -0.22], [sx, 0.02, -0.26]].map(p => pPt(P, ...p)), [0.026, 0.026, 0.026], frame, 0, 4, 6, true);
+      g.rbox(pChild(P, sx, 0.012, 0), 0.1, 0.024, 0.62, 0.01, frame, 0, 4, 1);
+      // armrest
+      g.tube([[sx, 0.45, 0.12], [sx, 0.66, 0.1], [sx, 0.68, -0.12], [sx, 0.6, -0.22]].map(p => pPt(P, ...p)), [0.022, 0.022, 0.022, 0.022], frame, 0, 4, 6, true);
+    }
+    for (let i = 0; i < 5; i++) g.rbox(pChild(P, 0, 0.475, 0.19 - i * 0.092), len, 0.04, 0.078, 0.014, wood, 0, 13, 1);
+    for (let i = 0; i < 3; i++) g.rbox(pChild(P, 0, 0.62 + i * 0.11, -0.25 - i * 0.025, 0, -0.22), len, 0.04, 0.09, 0.014, wood, 0, 13, 1);
   }
-  for (let i = 0; i < 5; i++) g.rbox(pChild(P, 0, 0.475, 0.19 - i * 0.092), len, 0.04, 0.078, 0.014, wood, 0, 13, 1);
-  for (let i = 0; i < 3; i++) g.rbox(pChild(P, 0, 0.62 + i * 0.11, -0.25 - i * 0.025, 0, -0.22), len, 0.04, 0.09, 0.014, wood, 0, 13, 1);
   pFoot(x, z, ry, -h, h, -0.2, 0.25, 0.52, 'wood');          // seat: stand on it
   pFoot(x, z, ry, -h, h, -0.36, -0.2, 0.95, 'wood');         // backrest: stops you walking off the back
 }
 
 /* ---------- litter bin ---------- */
 function propBin(g, R, x, z, col = [0.08, 0.12, 0.1]) {
-  g.lathe(pT(PM.a, x, 0, z), [[0.22, 0], [0.26, 0.05], [0.28, 0.8], [0.3, 0.82], [0.3, 0.86], [0.26, 0.86], [0.26, 0.86, [0.02, 0.02, 0.02]], [0, 0.84, [0.02, 0.02, 0.02]]], col, 0, 15, 16, false, false);
-  g.ring(M4.trs(PM.a, x, 0.7, z, 0, 0, 0, 1, 1, 1), NEON.lime, 1.4, 0, 0.285, 0.008, 24, 3);
+  if (!placeTransit('bin', x, z, Math.atan2(-x, -z))) {
+    g.lathe(pT(PM.a, x, 0, z), [[0.22, 0], [0.26, 0.05], [0.28, 0.8], [0.3, 0.82], [0.3, 0.86], [0.26, 0.86], [0.26, 0.86, [0.02, 0.02, 0.02]], [0, 0.84, [0.02, 0.02, 0.02]]], col, 0, 15, 16, false, false);
+    g.ring(M4.trs(PM.a, x, 0.7, z, 0, 0, 0, 1, 1, 1), NEON.lime, 1.4, 0, 0.285, 0.008, 24, 3);
+  }
   WORLD.circles.push({ x, z, r: 0.3, h: 0.86 });
 }
 
 /* ---------- street lamp: turned post, collar, blade head with diffuser ---------- */
 function propLamp(g, x, z) {
-  g.lathe(pT(PM.a, x, 0, z), [[0.24, 0], [0.24, 0.12], [0.16, 0.2], [0.1, 0.55], [0.085, 5.8], [0.1, 5.85], [0.1, 6.0], [0.075, 6.05], [0.065, 6.95], [0.1, 7.0]], [0.09, 0.09, 0.11], 0, 4, 12, true, false);
-  g.rbox(pT(PM.a, x, 7.05, z), 1.7, 0.18, 0.46, 0.08, [0.08, 0.08, 0.1], 0, 4, 2);
-  g.rbox(pT(PM.a, x, 6.94, z), 1.46, 0.04, 0.32, 0.02, [0.8, 0.95, 1.0], 4, 0, 1);
-  g.rbox(pT(PM.a, x, 7.16, z), 0.5, 0.06, 0.2, 0.03, NEON.cyan, 1.5, 0, 1);
+  if (!placeTransit('mast', x, z)) {
+    g.lathe(pT(PM.a, x, 0, z), [[0.24, 0], [0.24, 0.12], [0.16, 0.2], [0.1, 0.55], [0.085, 5.8], [0.1, 5.85], [0.1, 6.0], [0.075, 6.05], [0.065, 6.95], [0.1, 7.0]], [0.09, 0.09, 0.11], 0, 4, 12, true, false);
+    g.rbox(pT(PM.a, x, 7.05, z), 1.7, 0.18, 0.46, 0.08, [0.08, 0.08, 0.1], 0, 4, 2);
+    g.rbox(pT(PM.a, x, 6.94, z), 1.46, 0.04, 0.32, 0.02, [0.8, 0.95, 1.0], 4, 0, 1);
+    g.rbox(pT(PM.a, x, 7.16, z), 0.5, 0.06, 0.2, 0.03, NEON.cyan, 1.5, 0, 1);
+  }
   WORLD.circles.push({ x, z, r: 0.25, h: 7 });
   WORLD.lights.push({ p: [x, 6.4, z], r: 20, c: [1.2, 1.5, 2.0], kind: 'lamp' });
   WORLD.halos.push({ p: [x, 6.8, z], s: 2.6, c: [-1, 0, 0] });
@@ -110,10 +118,13 @@ function propLamp(g, x, z) {
 
 /* ---------- jersey barrier: cast profile, reflector strips ---------- */
 function propBarrier(g, x, z, rot) {
-  const prof = [[-0.35, 0], [0.35, 0], [0.34, 0.07], [0.13, 0.3], [0.1, 0.98], [0.08, 1.0], [-0.08, 1.0], [-0.1, 0.98], [-0.13, 0.3], [-0.34, 0.07]];
-  const m = pT(PM.a, x, 0, z, rot ? 0 : Math.PI / 2);
-  g.extrude(m, prof, 3.16, CONC, 0, 16);
-  for (const sx of [-1, 1]) g.rbox(pChild(pT(M4.create(), x, 0, z, rot ? 0 : Math.PI / 2), sx * 0.113, 0.74, 0, 0, sx * 0.03), 0.012, 0.1, 2.9, 0.004, NEON.amber, 1.8, 0, 1);
+  const plaza = Math.abs(x) < 33 && Math.abs(z) < 33;
+  if (!plaza || !placeTransit(x < 0 ? 'cordon' : 'barrier', x, z, rot ? Math.PI / 2 : 0)) {
+    const prof = [[-0.35, 0], [0.35, 0], [0.34, 0.07], [0.13, 0.3], [0.1, 0.98], [0.08, 1.0], [-0.08, 1.0], [-0.1, 0.98], [-0.13, 0.3], [-0.34, 0.07]];
+    const m = pT(PM.a, x, 0, z, rot ? 0 : Math.PI / 2);
+    g.extrude(m, prof, 3.16, CONC, 0, 16);
+    for (const sx of [-1, 1]) g.rbox(pChild(pT(M4.create(), x, 0, z, rot ? 0 : Math.PI / 2), sx * 0.113, 0.74, 0, 0, sx * 0.03), 0.012, 0.1, 2.9, 0.004, NEON.amber, 1.8, 0, 1);
+  }
   const sx = rot ? 0.7 : 3.2, sz = rot ? 3.2 : 0.7;
   WORLD.boxes.push({ x0: x - sx / 2, x1: x + sx / 2, y0: 0, y1: 1.0, z0: z - sz / 2, z1: z + sz / 2 });
 }
@@ -160,6 +171,7 @@ function propDumpster(g, R, x, z, ry, solid) {
   for (let i = 0; i < 4; i++) g.blob(pT(PM.a, x + (R() - 0.5) * 2.8, 0.26, z + (R() - 0.5) * 2.8, R() * 6), 0.34 + R() * 0.12, 0.28, 0.32, 0.18, R() * 99, [0.025, 0.025, 0.03], 0, 15, 10, 6);
 }
 function propCrate(g, x, y, z, s, ry) {
+  if (placeTransit('freight', x, z, ry, y - s / 2, s)) return;
   const P = pT(M4.create(), x, y, z, ry), wood = [0.24, 0.16, 0.08], edge = [0.17, 0.11, 0.06], t = 0.07, h = s / 2 - t / 2;
   g.rbox(P, s - 0.04, s - 0.04, s - 0.04, 0.02, wood, 0, 13, 1);
   for (const a of [-h, h]) for (const b of [-h, h]) {
@@ -430,13 +442,90 @@ function inKoiPond(x,z) {
 
 /* ---------- suburban house on its lot. face: '+z' / '-z' (the street side). Some are boarded up, some burnt out ---------- */
 const SIDING = [[0.3, 0.28, 0.24], [0.22, 0.26, 0.28], [0.3, 0.24, 0.2], [0.26, 0.26, 0.24], [0.2, 0.24, 0.2], [0.32, 0.3, 0.27]];
+// Narrow lots. Buildings use their own windows instead of projecting the
+// downtown tower shader across the porch. Position hashes preserve lot rolls.
+function houseJoinery(box,x,z,w,d,h,trim,burnt,boarded,garage) {
+  const dark=[.045,.049,.051], steel=[.137,.152,.155], glass=[.055,.117,.137];
+  const white=[.436,.416,.367], wood=[.182,.122,.085], face=d/2-1;
+  const c=burnt?dark:pHash(x,z,13)<.5?[.043,.118,.115]:wood;
+  const front=(a,y,b,width,height,depth,col,mat=13,e=0)=>
+    box(a,y,face+b,width,height,depth,col,e,mat);
+  for(const side of [-1,1]){
+    // Fascia, porch shoes and properly supported handrails.
+    front(side*1.4,.86,1.6,.215,.34,.212,c);
+    front(side*1.4,2.605,1.6,.234,.177,.294,c);
+    front(side*1.508,1.32,.872,.211,.098,1.748,c);
+    front(side*1.509,1.008,.429,.076,.611,.077,c);
+    front(side*.315,1.634,.066,.059,1.642,.052,c);
+
+    front(side*1.509,1.008,.901,.059,.611,.064,c);
+    // Narrow downpipe shoe and reveal at the corner of the lot.
+    front(side*(w/2-.134),.432,.091,.188,.174,.202,steel,4);
+    front(side*(w/2-.134),h-.295,.079,.167,.189,.187,steel,4);
+    if(!burnt){
+      for(const floor of h>4?[1.685,4.387]:[1.685]){
+        const a=side*(w/2-1.382),lit=pHash(x,side*z,floor*103)<.22&&!boarded;
+        front(a,floor,.042,1.73,1.558,.114,c);
+        front(a,floor,.105,1.495,1.317,.038,lit?[.81,.44,.172]:glass,10,lit?.378:0);
+        front(a,floor,.143,.063,1.352,.055,trim);
+        front(a,floor+.24,.144,1.534,.061,.059,trim);
+        front(a,floor-.809,.146,1.862,.123,.287,white,16);
+        if(lit || pHash(z,x*side,floor*75)<.39)
+          for(let i=0;i<4;i++)front(a,floor+.558-i*.109,.155,1.507,.063,.037,steel,4);
+        if(boarded&&floor<2)for(let k=0;k<3;k++)
+          front(a,1.227+k*.391,.222,1.815,.174,.064,wood);
+        // Side sash in a deep surround under the gable, clear of garage doors.
+        if(garage===side&&floor<2)continue;
+        box(side*(w/2+.036),floor,-1,.091,1.415,2.14,c,0,13);
+        box(side*(w/2+.097),floor,-1,.041,1.27,1.96,glass,0,10);
+        box(side*(w/2+.134),floor,-1,.058,1.273,.096,trim,0,13);
+        box(side*(w/2+.141),floor-.707,-1,.272,.12,2.16,white,0,16);
+      }
+      if(side===1 && h>4)box(0,3.095,-1,w+.103,.193,d+.107,c,0,13);
+    }
+  }
+  if(!burnt){
+    front(0,h-.083,.24,w+.591,.161,.521,c);
+    front(0,2.829,2.16,3.565,.167,.147,c);
+    front(0,2.032,.061,.56,.708,.046,glass,10);
+    front(0,2.05,.094,.059,.71,.048,c);
+    front(0,2.054,.095,.586,.054,.048,c);
+    front(0,1.076,.058,.531,.439,.033,c);
+    front(.866,2.1,.077,.245,.437,.108,steel,4);
+    for(const y of [1.927,2.279])front(.866,y,.159,.27,.066,.244,dark,4);
+    // Drain shoe joins the gutter on the overhang.
+    for(const side of [-1,1])front(side*(w/2-.14),h-.218,.176,.118,.153,.295,steel,4);
+  } else {
+    // Charred studs and plywood keep the old roofline recognisable.
+    for(const a of [-2.46,2.46]){
+      front(a,1.658,.054,1.518,1.38,.114,dark);
+      for(const y of [1.21,1.729,2.06])front(a,y,.153,1.749,.184,.079,wood);
+    }
+  }
+  if(garage){
+    const a=garage*(w/2+1.9);
+    box(a,2.86,2.473,3.74,.201,.42,steel,0,4);
+    for(let i=1;i<7;i++)box(a,.34*i,2.55,3.02,.034,.04,dark,0,4);
+    for(let i=-1;i<=1;i++)box(a+.825*i,1.89,2.558,.691,.196,.04,glass,0,10);
+    for(const s of [-1,1])box(a+s*1.548,1.23,2.545,.133,2.46,.137,c,0,13);
+    box(a,.618,2.616,.43,.056,.123,steel,0,4);
+  }
+  // Bridge the two old step heights, and run a jointed path to the gate.
+  front(0,.34,1.733,1.673,.243,.463,[.26,.249,.228],16);
+  for(let i=0;i<3;i++)front(0,.044,2.716+i*.679,1.345,.04,.638,[.212,.206,.18],16);
+  for(const s of [-1,1]){
+    front(s*.969,.536,4.4,.153,1.072,.137,c);
+    front(s*.969,1.083,4.4,.187,.081,.168,trim);
+  }
+}
+
 function propHouse(g, R, x, z, face, solid) {
   const ry = face === '+z' ? 0 : Math.PI, fz = face === '+z' ? 1 : -1, P = pT(M4.create(), x, 0, z, ry);
   const burnt = R() < 0.15, two = R() < 0.55, w = 7.5 + R() * 1.5, d = 7 + R() * 1.2, h = two ? 5.8 : 3.2;
   const wall = burnt ? [0.05, 0.045, 0.04] : SIDING[Math.floor(R() * SIDING.length)], trim = burnt ? [0.03, 0.03, 0.03] : [0.36, 0.35, 0.33];
   const box = (lx, ly, lz, sx, sy, sz, c, e, mat, lry = 0, lrx = 0) => g.box(M4.mul(PM.c, P, M4.trs(PM.b, lx, ly, lz, lrx, lry, 0, sx, sy, sz)), c, e, mat);
-  // body: facade material gives it windows (mostly dark: nobody's home)
-  box(0, h / 2, -1, w, h, d, wall, 0, burnt ? 16 : 1);
+  // Scuffed plaster under the fitted sash windows.
+  box(0, h / 2, -1, w, h, d, wall, 0, burnt ? 16 : 20);
   box(0, 0.25, -1, w + 0.3, 0.5, d + 0.3, [0.16, 0.16, 0.16], 0, 16);                                     // foundation
   // roof: gable across the width, or charred rafters when burnt
   if (!burnt) {
@@ -454,7 +543,7 @@ function propHouse(g, R, x, z, face, solid) {
   for(const side of [-1,1]){
     box(side*.55,1.48,d/2-.926,.087,2.28,.19,trim,0,13);
     box(side*(w/2-.14),h*.5,d/2-.93,.103,h,.13,[.13,.15,.16],0,4);
-    box(side*1.62,1.05,d/2+.58,.09,.53,.1,trim,0,13);
+    box(side*1.5,1.006,d/2+.346,.09,.618,.1,trim,0,13);
   }
   box(0,2.61,d/2-.92,1.17,.104,.18,trim,0,13);
   box(.36,1.38,d/2-.859,.18,.049,.064,[.56,.44,.224],.12,4);
@@ -462,10 +551,11 @@ function propHouse(g, R, x, z, face, solid) {
   box(.86,2.1,d/2-.85,.18,.35,.17,[.96,.6,.32],burnt?0:.82,4);
   if(!burnt && x<0)WORLD.lights.push({p:[x+.86*fz,2.1,z+fz*(d/2-.37)],r:3.25,c:[.76,.44,.25],shop:true});
   // boarded windows on abandoned houses
-  if (!burnt && R() < 0.45) for (const sx of [-w / 2 + 1.3, w / 2 - 1.3]) for (let k = 0; k < 3; k++) box(sx, 1.2 + k * 0.28, d / 2 - 1.0 + 0.06, 1.5, 0.16, 0.05, [0.24, 0.17, 0.1], 0, 13, 0, 0);
+  const boarded = !burnt && R() < 0.45;
   // garage with a ribbed door on some
   const gar = R() < 0.4, gs = R() < 0.5 ? 1 : -1;
   if (gar) { box(gs * (w / 2 + 1.9), 1.5, -0.5, 3.6, 3.0, 6, wall, 0, 16); box(gs * (w / 2 + 1.9), 1.2, 2.51, 3.0, 2.4, 0.06, [0.22, 0.22, 0.22], 0, 8); }
+  houseJoinery(box,x,z,w,d,h,trim,burnt,boarded,gar?gs:0);
   // front yard: picket fence with a gate gap, a hedge, bins, a wrecked car in the drive
   const fzl = d / 2 + 3.4;
   for (let fx = -5.2; fx <= 5.2; fx += 0.32) if (Math.abs(fx) > 0.9) box(fx, 0.45, fzl, 0.08, 0.9, 0.04, burnt ? [0.05, 0.05, 0.05] : [0.5, 0.49, 0.46], 0, 13);
@@ -502,6 +592,7 @@ function propHighway(g, R, z, solid) {
   const conc = [0.3, 0.3, 0.29], dark = [0.1, 0.1, 0.1];
   const B = (x, y, zz, sx, sy, sz, c, e = 0, mat = 16) => g.box(M4.trs(PM.a, x, y, zz, 0, 0, 0, sx, sy, sz), c, e, mat);
   B(0, 7.0, z, 136, 1.0, 14, conc);                                        // deck
+  B(0,7.518,z,135.98,.038,13.24,[.064,.062,.063],0,3);
   for (const o of [-5, 0, 5]) B(0, 6.2, z + o, 136, 0.7, 0.9, dark);       // girders underneath
   for (const s of [-1, 1]) { B(0, 8.0, z + s * 6.8, 136, 1.0, 0.4, conc); B(0, 8.55, z + s * 6.8, 136, 0.1, 0.45, [0.9, 0.55, 0.1], 0.25, 0); }
   for (let x = -60; x <= 60.1; x += 16) {                                   // lamp posts on the deck, most of them dead
@@ -514,13 +605,13 @@ function propHighway(g, R, z, solid) {
     B(x, 6.0, z, 1.6, 0.6, 11, dark);
     for (const s of [-1, 1]) {
       B(x, 3.0, z + s * 4, 1.3, 6, 1.3, conc); solid(x - 0.65, x + 0.65, 0, 6, z + s * 4 - 0.65, z + s * 4 + 0.65);
-      if (R() < 0.5) B(x, 1.4 + R(), z + s * 4 - s * 0.66, 1.0, 0.6, 0.02, neon[Math.floor(R() * 4)], 0.5, 0);
+      if (R() < 0.5) B(x, 1.4 + R(), z + s * 4 - s * 0.66, 0.67, 0.105, 0.035, neon[Math.floor(R() * 4)], 0.27, 4);
     }
   }
   // flanks: jersey barriers topped with chain-link, blocking everything but the avenue
   for (const s of [-1, 1]) {
     for (let x = 10.6; x < 64; x += 3.2) propBarrier(g, s * x, z, false);
-    B(s * 36.5, 2.2, z, 53, 2.4, 0.04, [0.18, 0.19, 0.2], 0, 4);
+    // Welded panels are added after layout by dressCrossings.
     for (let x = 9; x <= 64; x += 3.2) B(s * x, 2.2, z, 0.08, 2.4, 0.08, dark, 0, 4);
     solid(s > 0 ? 9 : -64, s > 0 ? 64 : -9, 0, 3.4, z - 0.4, z + 0.4);
   }
@@ -635,7 +726,7 @@ function propShopInterior(L, type) {
   BlP(0, D - 0.03, RH / 2, W, 0.06, RH, T.wall, 0, T.wmat); for (const s of [-1, 1]) BlP(s * (W / 2 - 0.03), D / 2, RH / 2, 0.06, D, RH, T.wall, 0, T.wmat);
   BlP(0, D / 2, RH - 0.05, W, D, 0.1, T.ceil, 0, 20);
   const legacy = type === 'clinic';
-  if (legacy) for (const dd of [2.2, 5.6]) Bl(0, dd, RH - 0.12, W * 0.6, 0.25, 0.04, T.glow, 2.2, 0);
+  if (legacy) for (const dd of [2.2, 5.6]) Bl(0, dd, RH - 0.12, W * 0.6, 0.25, 0.04, T.glow, 1.25, 0);
   // front: real glass either side of an open doorway (you can see in from the street), mullions, a lintel above
   for (const s of [-1, 1]) {
     L.glass(s * (1.4 + W / 2) / 2, 0.06, 1.65, W / 2 - 1.4, 0.03, 3.1, T.glow);
@@ -652,8 +743,6 @@ function propShopInterior(L, type) {
     for (const s of [-1, 1]) { const a = s * (W / 2 - 1.2);
       Bl(a, D / 2 + 0.5, 0.45, 1.0, 2.2, 0.15, [0.7, 0.72, 0.75], 0, 4); Bl(a, D / 2 + 0.5, 0.62, 0.95, 2.1, 0.18, [0.8, 0.85, 0.86], 0, 15); Sl(a - 0.5, a + 0.5, D / 2 - 0.6, D / 2 + 1.6, 0, 0.7);
       Bl(a, D / 2 + 0.5, 0.25, 0.9, 2, 0.04, [0.1, 0.1, 0.1], 0, 4); }
-    Bl(0, D - 0.3, 2.2, 3.2, 0.06, 1.8, [0.3, 1, 0.95], 1.4, 0);                                                         // holo diagnostic wall
-    Bl(0, D - 1.6, 1.0, 0.7, 0.7, 2.0, [0.5, 0.9, 0.9], 0.6, 10);                                                        // the clone tank
     Bl(0, D - 1.6, 0.1, 0.9, 0.9, 0.2, [0.2, 0.22, 0.25], 0, 4); Bl(0, D - 1.6, 2.05, 0.9, 0.9, 0.12, [0.2, 0.22, 0.25], 0, 4); Sl(-0.45, 0.45, D - 2.05, D - 1.15, 0, 2.1);
     for (const s of [-1, 1]) Bl(s * (W / 2 - 0.35), D - 1, 1.1, 0.5, 1.4, 2.2, [0.8, 0.8, 0.8], 0, 4);
   }

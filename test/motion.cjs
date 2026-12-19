@@ -187,6 +187,66 @@ const scenes = {
       };
       window.motionFloor = lab.floorAt;
     });
+    if (mode === 'variety') {
+      // Same model, size, starting phase, target speed and straight lanes.
+      // Measure travel, foot or palm contacts and hand positions after acceleration.
+      const results = await p.evaluate(() => {
+        const hand = new NQ.THREE.Vector3();
+        const range = a => Math.max(...a) - Math.min(...a);
+        return [['walker', 1.5], ['runner', 4.8], ['brute', 1.4], ['crawl', 1.5]].map(([kind, request]) => {
+          const crawl = kind === 'crawl', breed = crawl ? 'walker' : kind;
+          const speed = crawl ? request * 0.31 : request;
+          lab.reset({ breed, demo: 'Pack 8', speed: request, dir: 0, floor: 'Grid' });
+          const pack = NQ.ZOMBIES;
+          const spawnRange = range(pack.map(z => z.speed));
+          const samples = pack.map((z, i) => {
+            z.x = z.lastX = 3 * (i - (pack.length - 1) / 2);
+            z.z = z.lastZ = 0;
+            z.scale = 1;
+            z.phase = 0;
+            z.motion = null;
+            z.crawl = crawl;
+            z.los = false;
+            z.hunt.style = '';
+            return { cycles: 0, contacts: 0, arm: 0 };
+          });
+          for (let i = 0; i < 120; i++) lab.tick();
+          const limbs = z => crawl ? z.motion.prone : z.motion;
+          pack.forEach((z, j) => Object.assign(samples[j], {
+            start: z.z, phase: z.gaitU, L: limbs(z).L.locked, R: limbs(z).R.locked,
+          }));
+          for (let i = 0; i < 240; i++) {
+            lab.tick();
+            pack.forEach((z, j) => {
+              const s = samples[j];
+              s.cycles += (z.gaitU - s.phase + 1) % 1;
+              s.phase = z.gaitU;
+              for (const side of ['L', 'R']) {
+                const locked = limbs(z)[side].locked;
+                if (locked && !s[side]) s.contacts++;
+                s[side] = locked;
+              }
+              const B = z.rig.B;
+              const left = hand.set(0, -0.34, 0).applyMatrix4(B.elbowL.matrixWorld).z;
+              const right = hand.set(0, -0.34, 0).applyMatrix4(B.elbowR.matrixWorld).z;
+              s.arm += (left - right) / 240;
+            });
+          }
+          const speeds = pack.map((z, i) => (z.z - samples[i].start) / 4);
+          const cadence = samples.map(s => s.cycles * 30); // two steps per cycle, per minute
+          const armRange = range(samples.map(s => s.arm));
+          if (!speeds.every(v => Math.abs(v - speed) < 0.01) || !(spawnRange > 0.3) ||
+              !samples.every(s => Math.abs(s.contacts - s.cycles * 2) <= 1) ||
+              !(range(cadence) > 0.1 * Math.min(...cadence)) || !(armRange > (crawl ? 0.02 : 0.12)))
+            throw Error(JSON.stringify({ kind, speeds, spawnRange, cadence, armRange, samples }));
+          return { kind, speed, spawnRange, minSteps: Math.min(...cadence), maxSteps: Math.max(...cadence), armRange };
+        });
+      });
+      console.table(results);
+      fs.writeFileSync(path.join(dir, 'variety.json'), JSON.stringify(results, null, 2));
+      if (errors.length) throw errors[0];
+      return;
+    }
     if (mode === 'live') {
       await p.setViewportSize({ width: 1440, height: 900 });
       await p.selectOption('#breed', 'runner');

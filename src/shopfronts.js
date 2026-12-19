@@ -1,6 +1,18 @@
 // Shop-specific fixtures. The main profiles affect Full Neon. The renderer fades a
 // fixture between the forward and clustered pools, so use the same gain in both.
 const SHOP_LIGHT = {
+  memory:   { fixture:.83, bounce:.12, canopy:.5, sign:.8, spill:.26, daylight:.46 },
+  hotel:    { fixture:.76, bounce:.13, canopy:.45, sign:.82, spill:.27, daylight:.54 },
+  karaoke:  { fixture:.82, bounce:.14, canopy:.46, sign:.88, spill:.32, daylight:.52 },
+  tattoo:   { fixture:.78, bounce:.14, canopy:.46, sign:.86, spill:.21, daylight:.61 },
+  diner:    { fixture:.75, bounce:.11, canopy:.51, sign:.83, spill:.22, daylight:.42 },
+  cyberdoc: { fixture:.78, bounce:.12, canopy:.47, sign:.8, spill:.31, daylight:.52 },
+  hardware: { fixture:.72, bounce:.09, canopy:.51, sign:.85, spill:.27, daylight:.5 },
+  clinic:   { fixture:.74, bounce:.1, canopy:.47, sign:.81, spill:.21, daylight:.44 },
+  volt:     { fixture:.73, bounce:.08, canopy:.49, sign:.71, spill:.16, daylight:.41 },
+  lucky:    { fixture:.69, bounce:.08, canopy:.49, sign:.74, spill:.13, daylight:.45 },
+  grocer:   { fixture:.77, bounce:.13, canopy:.53, sign:.83, spill:.29, daylight:.42 },
+  herbal:   { fixture:.82, bounce:.16, canopy:.55, sign:.82, spill:.32, daylight:.47 },
   pawn:    { fixture:.87, bounce:.17, canopy:.49, sign:.78, spill:.46 },
   conbini: { fixture:.77, bounce:.11, canopy:.43, sign:.76, spill:.33 },
   ramen:   { fixture:.87, bounce:.24, canopy:.47, sign:.79, spill:.39 },
@@ -8,6 +20,7 @@ const SHOP_LIGHT = {
 };
 function shopGain(theme,source,key) {
   // Printed pump dials and fascia lettering still have contrast in daylight.
+  if (theme.pr && source.print && key==='sign') return 4.8;
   if (theme.pr && source.store==='kiosk' && key==='sign') return 3.4;
   if (theme !== THEMES.neon) return 1;
   const profile=SHOP_LIGHT[source.room || source.store || source.canopy];
@@ -39,7 +52,11 @@ function shopPanel(type, title) {
   };
   c.fillStyle='#10141c';c.fillRect(0,0,512,128);
   c.strokeStyle='#424758';c.lineWidth=3;c.strokeRect(3,3,506,122);
-  if(type==='kiosk'){
+  if(type==='passage'){
+    line(8,10,504,10,5,gold);line(8,118,504,118,5,gold);
+    label(title,256,53,61,'#ffe5af','center');
+    label('ENTRANCE    /    INSIDE',256,95,24,ice,'center');
+  }else if(type==='kiosk'){
     // The angled bars continue across the fascia and dispenser cabinets.
     c.fillStyle='#08292e';c.fillRect(0,0,512,128);
     for(let i=0;i<3;i++)line(23+i*25,99,55+i*25,29,17,i===2?'#ff9840':'#59ecd3');

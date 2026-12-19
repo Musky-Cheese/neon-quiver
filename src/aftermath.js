@@ -15,14 +15,18 @@ function evacuation(g,B,board){
   };
   function kit(x,z,medical){
     const c=medical?red:rand()>.5?gold:[.071,.12,.119];
-    g.rbox(M4.trs(m,x,.152,z,0,0,0,1,1,1),.59,.242,.367,.047,c,0,4,2);
-    for(const side of [-1,1]){
-      box(x+side*.21,.158,z,.041,.256,.383,metal);
-      box(x+side*.061,.16,z+.206,.018,.024,.066,chalk);
+    if(!placeTransit(medical?'trauma':'kit',x,z,0,.02)){
+      g.rbox(M4.trs(m,x,.152,z,0,0,0,1,1,1),.59,.242,.367,.047,c,0,4,2);
+      for(const side of [-1,1]){
+        box(x+side*.21,.158,z,.041,.256,.383,metal);
+        box(x+side*.061,.16,z+.206,.018,.024,.066,chalk);
+      }
+      box(x,.16,z+.24,.146,.025,.021,metal);
+      if(medical){
+        box(x,.283,z,.069,.012,.21,chalk);box(x,.284,z,.22,.012,.063,chalk);
+      }
     }
-    box(x,.16,z+.24,.146,.025,.021,metal);
     if(medical){
-      box(x,.283,z,.069,.012,.21,chalk);box(x,.284,z,.22,.012,.063,chalk);
       for(let i=0;i<7;i++){
         const px=x+.48+rand()*.68,pz=z-.31+rand()*.68;
         g.cyl(M4.trs(m,px,.061,pz,0,rand()*3,1.57,.052,.134,.052),chalk,0,4,7);
@@ -42,14 +46,17 @@ function evacuation(g,B,board){
     if(isCheckpoint(s))continue;
     if(s.kind==='van'&&i%2){
       s.paint=[.49,.52,.48];
-      const local=(u,y,v,w,h,d,c)=>{const [a,b]=at(u,v);box(a,y,b,w,h,d,c,ry)};
-      for(const side of [-1,1]){
-        local(1.126*side,1.1,.76,.043,.17,3.51,red);
-        local(1.118*side,1.83,.85,.039,.58,.172,red);
-        local(1.12*side,1.83,.85,.039,.172,.58,red);
+      const mounted=transitVehicle(s)==='rescue' && STREET_ASSETS.has('transit-rescue');
+      if(!mounted){
+        const local=(u,y,v,w,h,d,c)=>{const [a,b]=at(u,v);box(a,y,b,w,h,d,c,ry)};
+        for(const side of [-1,1]){
+          local(1.126*side,1.1,.76,.043,.17,3.51,red);
+          local(1.118*side,1.83,.85,.039,.58,.172,red);
+          local(1.12*side,1.83,.85,.039,.172,.58,red);
+        }
+        local(0,2.777,-.56,1.47,.122,.28,metal);
       }
-      local(0,2.777,-.56,1.47,.122,.28,metal);
-      const [a,b]=at(0,-.56);rescueBars.push({x:a,z:b,ry});
+      const [a,b]=at(0,-.56);rescueBars.push({x:a,z:b,ry,mounted});
       kit(...at(1.49,1.2),true);
     }else if(i%3===0)kit(...at(-1.28,.21),false);
     // Loose wiper, a half-detached sill and rust flakes at the wheel arch.
@@ -83,7 +90,7 @@ function warningBars(t){
     for(const side of [-1,1]){
       const k=(side<0?p<.146:p>.27&&p<.4)&&Math.sin(t*.88+a.z)>-.65?1:.027;
       const c=side<0?[1,.021,.009]:[.018,.19,1],x=a.x+side*.45*Math.cos(a.ry),z=a.z-side*.45*Math.sin(a.ry);
-      drawItem(MESH.box,M4.trs(poolM(),x,2.887,z,0,a.ry,0,.618,.133,.238),c,c.map(v=>v*k*2.78));
+      if(!a.mounted)drawItem(MESH.box,M4.trs(poolM(),x,2.887,z,0,a.ry,0,.618,.133,.238),c,c.map(v=>v*k*2.78));
       if(k===1)dynL([x,2.95,z],5,c[0]*1.8,c[1]*1.8,c[2]*1.8);
     }
   }

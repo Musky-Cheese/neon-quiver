@@ -51,7 +51,9 @@ function stepTarget(z, m, r, k, dt, detail) {
   const lastX = foot.target.x,
     lastY = foot.target.y,
     lastZ = foot.target.z;
-  const lateral = (r.B['hip' + k].position.x + side * ((z.type === 'brute' ? 0.088 : 0.015) + 0.012 * m.run)) * s;
+  const { heft, lead: leadSide, stiff } = z.gaitProfile;
+  const stance = (z.type === 'brute' ? 0.088 : 0.015) + 0.012 * m.run + 0.023 * heft;
+  const lateral = (r.B['hip' + k].position.x + side * stance) * s;
   const width = Math.cos(z.yaw),
     across = -Math.sin(z.yaw);
   const forward = Math.sin(m.angle),
@@ -142,10 +144,16 @@ function stepTarget(z, m, r, k, dt, detail) {
     const drag = (z.lame || z.side) === side ? m.injury : 0;
     const curve = drag > 0.42 ? FOOT_CYCLES.drag : FOOT_CYCLES.walk;
     const clearance = lerp(footCurve(curve, p, 1), footCurve(FOOT_CYCLES.sprint, p, 1), m.run);
-    const lift = 0.01 * arc + lerp(clearance, m.pose[j + 7] * (0.71 + 0.62 * m.run), 0.26 * arc);
+    // A stiff leg skims lower and swings a little wide. The arc vanishes
+    // at both contacts and fades on steps where clearance takes priority.
+    const swing = (side === leadSide ? stiff : 0) * (1 - m.hills) * (1 - 0.65 * m.run) * arc * arc;
+    const lift = 0.01 * arc + lerp(clearance, m.pose[j + 7] * (0.71 + 0.62 * m.run), 0.26 * arc) * (1 - 0.32 * swing);
     const pitch = lerp(footCurve(curve, p, 2), footCurve(FOOT_CYCLES.sprint, p, 2), m.run);
     const amount = Math.min(1, m.energy + 0.14);
     foot.target.set(lerp(foot.anchor.x, tx, ease), lerp(foot.anchor.y, h, ease), lerp(foot.anchor.z, tz, ease));
+    const out = side * 0.055 * swing * s * amount;
+    foot.target.x += width * out;
+    foot.target.z += across * out;
     if (foot.stopping) {
       foot.target.x = tx;
       foot.target.z = tz;
@@ -232,10 +240,12 @@ function dropLegs(r) {
   const B = r.B;
   for (const k of LEG_SIDES) {
     const lead = k === 'L',
-      angle = lead ? -0.57 : -0.16;
+      angle = lead ? -0.68 : -0.2;
     B['hip' + k].quaternion.copy(qEuler(angle, 0, lead ? -0.08 : 0.08));
-    B['knee' + k].quaternion.copy(qEuler(lead ? 0.62 : 0.81, 0, 0));
-    B['ankle' + k].quaternion.copy(qEuler(lead ? -0.06 : -0.3, 0, 0));
+    // Gather both knees in flight, then meet the floor with a level
+    // front foot and the rear toe just below its heel.
+    B['knee' + k].quaternion.copy(qEuler(lead ? 0.86 : 1.02, 0, 0));
+    B['ankle' + k].quaternion.copy(qEuler(lead ? -0.2 : -0.63, 0, 0));
   }
 }
 function solveSupport(z, r, m, dt) {

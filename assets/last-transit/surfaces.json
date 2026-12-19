@@ -1,0 +1,206 @@
+[
+  {
+    "id": "asphalt",
+    "size": 512,
+    "metres": 3,
+    "files": {
+      "c": "maps/asphalt-c.webp",
+      "n": "maps/asphalt-n.webp",
+      "orm": "maps/asphalt-orm.webp",
+      "h": "maps/asphalt-h.webp"
+    },
+    "bytes": 340304
+  },
+  {
+    "id": "concrete",
+    "size": 512,
+    "metres": 2.5,
+    "files": {
+      "c": "maps/concrete-c.webp",
+      "n": "maps/concrete-n.webp",
+      "orm": "maps/concrete-orm.webp",
+      "h": "maps/concrete-h.webp"
+    },
+    "bytes": 48824
+  },
+  {
+    "id": "brick",
+    "size": 512,
+    "metres": 2.2,
+    "files": {
+      "c": "maps/brick-c.webp",
+      "n": "maps/brick-n.webp",
+      "orm": "maps/brick-orm.webp",
+      "h": "maps/brick-h.webp"
+    },
+    "bytes": 226278
+  },
+  {
+    "id": "rust",
+    "size": 512,
+    "metres": 1.6,
+    "files": {
+      "c": "maps/rust-c.webp",
+      "n": "maps/rust-n.webp",
+      "orm": "maps/rust-orm.webp",
+      "h": "maps/rust-h.webp"
+    },
+    "bytes": 168646
+  },
+  {
+    "id": "wood",
+    "size": 512,
+    "metres": 2,
+    "files": {
+      "c": "maps/wood-c.webp",
+      "n": "maps/wood-n.webp",
+      "orm": "maps/wood-orm.webp",
+      "h": "maps/wood-h.webp"
+    },
+    "bytes": 158732
+  },
+  {
+    "id": "soil",
+    "size": 512,
+    "metres": 2,
+    "files": {
+      "c": "maps/soil-c.webp",
+      "n": "maps/soil-n.webp",
+      "orm": "maps/soil-orm.webp",
+      "h": "maps/soil-h.webp"
+    },
+    "bytes": 331544
+  },
+  {
+    "id": "facade",
+    "size": 512,
+    "metres": 2,
+    "files": {
+      "c": "maps/facade-c.webp",
+      "n": "maps/facade-n.webp",
+      "orm": "maps/facade-orm.webp",
+      "h": "maps/facade-h.webp"
+    },
+    "bytes": 137746
+  },
+  {
+    "id": "bark",
+    "size": 512,
+    "metres": 1.4,
+    "files": {
+      "c": "maps/bark-c.webp",
+      "n": "maps/bark-n.webp",
+      "orm": "maps/bark-orm.webp",
+      "h": "maps/bark-h.webp"
+    },
+    "bytes": 323360
+  },
+  {
+    "id": "shutter",
+    "size": 512,
+    "metres": 2.4,
+    "files": {
+      "c": "maps/shutter-c.webp",
+      "n": "maps/shutter-n.webp",
+      "orm": "maps/shutter-orm.webp",
+      "h": "maps/shutter-h.webp"
+    },
+    "bytes": 66258
+  },
+  {
+    "id": "stone",
+    "size": 512,
+    "metres": 2.5,
+    "files": {
+      "c": "maps/stone-c.webp",
+      "n": "maps/stone-n.webp",
+      "orm": "maps/stone-orm.webp",
+      "h": "maps/stone-h.webp"
+    },
+    "bytes": 237110
+  },
+  {
+    "id": "paint",
+    "size": 512,
+    "metres": 1.2,
+    "files": {
+      "c": "maps/paint-c.webp",
+      "n": "maps/paint-n.webp",
+      "orm": "maps/paint-orm.webp",
+      "h": "maps/paint-h.webp"
+    },
+    "bytes": 141846
+  },
+  {
+    "id": "plastic",
+    "size": 512,
+    "metres": 0.6,
+    "files": {
+      "c": "maps/plastic-c.webp",
+      "n": "maps/plastic-n.webp",
+      "orm": "maps/plastic-orm.webp",
+      "h": "maps/plastic-h.webp"
+    },
+    "bytes": 182510
+  },
+  {
+    "id": "glass",
+    "size": 512,
+    "metres": 1.5,
+    "files": {
+      "c": "maps/glass-c.webp",
+      "n": "maps/glass-n.webp",
+      "orm": "maps/glass-orm.webp",
+      "h": "maps/glass-h.webp"
+    },
+    "bytes": 54006
+  },
+  {
+    "id": "fabric",
+    "size": 512,
+    "metres": 0.55,
+    "files": {
+      "c": "maps/fabric-c.webp",
+      "n": "maps/fabric-n.webp",
+      "orm": "maps/fabric-orm.webp",
+      "h": "maps/fabric-h.webp"
+    },
+    "bytes": 312546
+  },
+  {
+    "id": "tile",
+    "size": 512,
+    "metres": 1.2,
+    "files": {
+      "c": "maps/tile-c.webp",
+      "n": "maps/tile-n.webp",
+      "orm": "maps/tile-orm.webp",
+      "h": "maps/tile-h.webp"
+    },
+    "bytes": 63466
+  },
+  {
+    "id": "wet",
+    "size": 512,
+    "metres": 3,
+    "files": {
+      "c": "maps/wet-c.webp",
+      "n": "maps/wet-n.webp",
+      "orm": "maps/wet-orm.webp",
+      "h": "maps/wet-h.webp"
+    },
+    "bytes": 338792
+  },
+  {
+    "id": "transit",
+    "size": 1024,
+    "metres": 1,
+    "files": {
+      "c": "maps/transit-c.webp",
+      "n": "maps/transit-n.webp",
+      "orm": "maps/transit-orm.webp",
+      "e": "maps/transit-e.webp"
+    },
+    "bytes": 614026
+  }
+]

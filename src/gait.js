@@ -26,7 +26,7 @@ const FOOT_CYCLES = {
     ],
   },
   sprint: {
-    distance: 2.48,
+    distance: 2.84,
     duty: 0.27,
     keys: [
       [0, 0, 0],
@@ -108,6 +108,18 @@ function newStep() {
     progress: 0,
   };
 }
+// Draw once from a private stream. A long step needn't imply a fast
+// pursuer, and a change of flanking side shouldn't swap the stiff arm.
+function gaitProfile(z) {
+  const random = mulberry(z.seed * 0x1000000);
+  return {
+    stride: 2 * random() - 1,
+    heft: 2 * random() - 1,
+    reach: z.gait === 'walk_c' ? 0.55 + 0.45 * random() : random(),
+    stiff: random(),
+    lead: z.side,
+  };
+}
 function gaitState(z) {
   return {
     pose: new Float32Array(CAPTURE_DATA.fields.length),
@@ -173,7 +185,9 @@ function gatherStride(z, m, dt) {
   m.injury = lerp(m.injury ?? drag, drag, k);
   const run = zEase(m.speed, 1.95, 3.65);
   m.run += k * (run - m.run);
-  const rate = (z.type === 'brute' ? 1.09 : 1) + 0.061 * Math.sin(z.seed * 4.53);
+  // Change metres per cycle, never playback time. Keep the spread tighter
+  // at a sprint so the free leg has time to catch up with its landing.
+  const rate = (z.type === 'brute' ? 1.09 : 1) + lerp(0.14, 0.085, m.run) * z.gaitProfile.stride;
   const length = lerp(
     lerp(FOOT_CYCLES.walk.distance, FOOT_CYCLES.drag.distance, drag),
     FOOT_CYCLES.sprint.distance,
@@ -181,7 +195,9 @@ function gatherStride(z, m, dt) {
   );
   // Clamp reach independently from cadence. A shorter stride takes over
   // while braking, on damaged legs and in a pivot.
-  const scale = clamp(0.54 + (0.46 * m.speed) / lerp(1.48, 4.7, m.run), 0.47, 1.19);
+  // Spend extra sprint distance in flight. The duty cap below still
+  // limits how far the hip can travel over a planted shoe.
+  const scale = clamp(0.54 + (0.46 * m.speed) / lerp(1.48, 4.7, m.run), 0.47, 1.19 + 0.25 * m.run);
   const near = (z.x - PLAYER.x) ** 2 + (z.z - PLAYER.z) ** 2 < 324 || GAME.state === 'lab';
   if (near && m.speed > 0.15) {
     const ahead = surfaceAt(z, z.x + Math.sin(z.yaw) * 0.64, z.z + Math.cos(z.yaw) * 0.64);
@@ -215,6 +231,7 @@ function gatherStride(z, m, dt) {
 // Remove absolute camera-facing offsets before applying actor yaw and aim.
 function gaitBody(z, r, m, dt, time) {
   const B = r.B, c = sampleStride(z, m), u = m.phase * TAU;
+  const { heft, reach, stiff, lead } = z.gaitProfile;
   const w = m.energy, run = m.run, weak = z.lame || z.side;
   const load = Math.max(0, -Math.sin(u) * weak) * m.injury * w;
   const mass = z.type === 'brute' || z.type === 'boss' ? 1 : .45;
@@ -223,8 +240,12 @@ function gaitBody(z, r, m, dt, time) {
   const breath = Math.sin(cycle + .35*Math.sin(cycle*.37));
   // Load after heel strike and recover on the opposite leg. Capture and
   // IK retain the same distance clock, even during a stagger.
-  const settle = w * mass * (.5+.5*Math.cos(2*u-.78))**3;
-  const transfer = w * Math.sin(u-.5) * (.012+.014*mass+.019*m.injury);
+  const settle = w * mass * (1 + 0.52 * heft) * (.5+.5*Math.cos(2*u-.78))**3;
+  const transfer = w * Math.sin(u-.5) * (.012+.014*mass+.019*m.injury + .009*heft);
+  // Carry more weight over the planted hip. The shoulder on the stiff
+  // side hangs low, then catches up as the opposite leg takes the load.
+  const sway = w * Math.sin(u - 0.26) * (1 - 0.66 * run);
+  const droop = w * lead * stiff * (0.075 + 0.045 * lead * Math.sin(u - 0.7));
   const shiver = Math.max(0,Math.cos(time*1.81+z.seed*7))**24*Math.sin(time*19+z.seed);
   const look = z.los && !z.moveName
     ? clamp(wrapA(Math.atan2(PLAYER.x - z.x, PLAYER.z - z.z) - z.yaw), -0.74, 0.74) : 0;
@@ -233,13 +254,14 @@ function gaitBody(z, r, m, dt, time) {
   const hipTwist = (c[3] * (0.88 - 0.48 * run) + intent * (0.063 + 0.09 * run)) * w + m.offset * 0.52;
   const tilt = c[4] * w + transfer;
   const lean = lerp(0.24, c[5] * 0.78 + 0.16 - 0.09 * run, w)
-    + 0.08 * load + m.lean + (fast?.022:.014) * breath + .032*settle + 0.043 * Math.sin(z.seed * 2.7);
+    + 0.08 * load + m.lean + (fast?.022:.014) * breath + .032*settle + 0.043 * Math.sin(z.seed * 2.7)
+    + w * (0.08 * heft + 0.1 * (reach - 0.5));
   const yaw = w * (0.75 * c[6] - 0.045 * intent) + 0.22 * z.look;
-  const roll = m.bank + 0.82 * c[7] * w + 0.095 * weak * load - transfer*.55;
+  const roll = m.bank + 0.82 * c[7] * w + 0.095 * weak * load - transfer*.55 - droop + .045 * heft * sway;
   const bob = c[1] * (1.04 - 0.15 * run) - 0.011 * Math.cos(2 * u - 0.52);
   const drop = 0.034 + .013*settle + w * (0.035 + 0.027 * run - bob) + 0.045 * load;
   B.pelvis.position.set(
-    w * (0.92 * c[0] - 0.01 * Math.sin(u)) + transfer*.35,
+    w * (0.92 * c[0] - 0.01 * Math.sin(u)) + transfer*.35 - .017 * heft * sway,
     r.restY - drop - 0.114 * Math.sin((Math.PI * m.landing) / 0.24),
     w * c[2] * 0.44,
   );
@@ -253,13 +275,14 @@ function gaitBody(z, r, m, dt, time) {
   for (const k of LEG_SIDES) {
     const side = k === 'L' ? -1 : 1, j = side < 0 ? 9 : 19;
     const hang = 0.11 * Math.sin(z.seed * 0.72 + side * 1.42);
-    const leading = side === z.side;
-    // One arm gropes ahead. On the other side, unload the shoulder and
-    // let the trailing forearm swing past the rib cage.
-    const bias = leading ? (z.gait === 'walk_c' ? -0.49 : -0.21) : 0.21;
-    const pump = -side * Math.cos(u + 0.11) * (0.235 + 0.31 * run);
-    const drive = 0.91 * c[j] + pump + bias * (1 - run) + 0.095 - 0.34 * run;
-    const flex = clamp(c[j + 2] * 0.54 + 0.15 + run * 0.56 - pump * 0.21, 0.105, 1.74);
+    const leading = side === lead;
+    // A braced arm stays forward through more of the stride. Its opposite
+    // number swings freely to counter the hips, even at a full run.
+    const brace = leading ? stiff : 0;
+    const bias = leading ? -0.06 - 0.5 * reach : 0.1 + 0.19 * reach;
+    const pump = -side * Math.cos(u + 0.11 - 0.42 * brace) * (0.235 + 0.31 * run);
+    const drive = (0.91 * c[j] + pump) * (1 - 0.48 * brace) + bias * (1 - 0.64 * run) + 0.095 - 0.34 * run;
+    const flex = clamp(c[j + 2] * 0.54 + 0.15 + run * 0.56 - pump * 0.21 + brace * (0.46 - 0.58 * reach), 0.105, 1.74);
     const spread = clamp(0.105 + 0.53 * side * c[j + 1], 0.15, 0.47);
     B['shoulder' + k].quaternion.copy(qEuler(
       lerp(-0.19, drive, w) - lean + hang + .04*side*breath + .026*shiver, side * 0.02, side * lerp(0.19, spread - 0.015 * run, w),

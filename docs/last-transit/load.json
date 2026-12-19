@@ -1,0 +1,74 @@
+[
+  {
+    "upgrade": false,
+    "bytes": 335460,
+    "decode": 14.5,
+    "memo": null
+  },
+  {
+    "upgrade": true,
+    "bytes": 891904,
+    "decode": 25,
+    "memo": 0
+  },
+  {
+    "upgrade": true,
+    "bytes": 891904,
+    "decode": 25,
+    "memo": 0
+  },
+  {
+    "upgrade": false,
+    "bytes": 335460,
+    "decode": 12.300000011920929,
+    "memo": null
+  },
+  {
+    "upgrade": false,
+    "bytes": 335460,
+    "decode": 11.199999988079071,
+    "memo": null
+  },
+  {
+    "upgrade": true,
+    "bytes": 891904,
+    "decode": 24.599999964237213,
+    "memo": 0.10000002384185791
+  },
+  {
+    "upgrade": true,
+    "bytes": 891904,
+    "decode": 30.200000047683716,
+    "memo": 0
+  },
+  {
+    "upgrade": false,
+    "bytes": 335460,
+    "decode": 11.900000035762787,
+    "memo": null
+  },
+  {
+    "upgrade": false,
+    "bytes": 335460,
+    "decode": 11.599999964237213,
+    "memo": null
+  },
+  {
+    "upgrade": true,
+    "bytes": 891904,
+    "decode": 28.100000023841858,
+    "memo": 0
+  },
+  {
+    "upgrade": true,
+    "bytes": 891904,
+    "decode": 23.099999964237213,
+    "memo": 0
+  },
+  {
+    "upgrade": false,
+    "bytes": 335460,
+    "decode": 13,
+    "memo": null
+  }
+]

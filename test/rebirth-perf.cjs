@@ -1,7 +1,7 @@
 // Run the capture harness with PROFILE=1 to include WebGPU pass timestamps.
 // FPS here is animation callback cadence in an automated Chrome window.
 module.exports=async(p,save)=>{
- const points={plaza:[0,26,0],yard:[-.25,-91,0],market:[80,1,-1.61],warrens:[-88,1,1.57],
+ const points={freeway:[2,71,3.14,.09],tunnel:[-54,-101,-1.51,.04],street:[-15,116,1.55,.04],cut:[165,-96,-1.39,.115],plaza:[0,26,0],yard:[-.25,-91,0],market:[80,1,-1.61],warrens:[-88,1,1.57],
   docks:[213,0,-.94],freight:[68,-96,-2],metro:[-106,-94,-.876,-.23,.44],
   suburbs:[-40,115,0],refinery:[168,116,-1.57],garden:[0,189,0],
   station:[-4,-141,-.81,.02,.44],nexus:[-104,94,3.14,.08],horde:[0,30,0],
