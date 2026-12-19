@@ -87,7 +87,7 @@ function supplyRefill() {
 const INPUT = { keys: {}, mouseDown: false, dx: 0, dy: 0, locked: false, freeLook: false };
 const gameEl = document.getElementById('game');
 addEventListener('keydown', (e) => {
-  if ($('details').open) return;
+  if ($('details').open || changingQuality) return;
   const k = e.code; INPUT.keys[k] = true;
   if (k==='KeyM' && !e.repeat) syncReadout();
   if (GAME.state === 'playing') {
@@ -1108,6 +1108,7 @@ const FRAME_ERR = { n: 0 };
 function frame(now) {
   requestAnimationFrame(frame);
   now /= 1000; const raw = now - lastT; let dt = Math.min(0.05, raw); lastT = now;
+  if (changingQuality) return;
   trackBudget(raw);
   if (GAME.noLoop) return;
   const c0 = performance.now();
@@ -1210,7 +1211,15 @@ function wireUI() {
       resetCameraRig(); saveLS('nq_settings',SETTINGS);
     });
   }
-  for (const id of ['quality', 'quality2']) { const s = $(id); s.addEventListener('change', () => { SETTINGS.quality = [1, 2, 3].includes(+s.value) ? +s.value : 2; saveLS('nq_settings', SETTINGS); syncQualityUI(); }); }
+  $('graphicsChange').addEventListener('cancel', e => e.preventDefault());
+  for (const id of ['quality', 'quality2']) $(id).addEventListener('change', e => {
+    changeQuality(+e.target.value).catch(err => {
+      if (GPU.lost) return;
+      console.error(err);
+      if ($('details').open) $('details').close();
+      window.NQ_FATAL?.(err);
+    });
+  });
   for (const id of ['res', 'res2']) { const s = $(id); s.addEventListener('change', () => { SETTINGS.res = s.value === 'auto' ? 'auto' : +s.value; resetBudget(); saveLS('nq_settings', SETTINGS); syncQualityUI(); }); }
   syncQualityUI();
   syncMusicBtn();
@@ -1255,6 +1264,9 @@ function bootStep(label, to, secs) {
   $('ldStep').textContent = label;
   if ($('playBtn').disabled) $('playBtn').textContent=label;
   const f = $('ldFill'); f.style.transitionDuration = secs + 's'; f.style.transform = 'scaleX(' + to + ')';
+  return paintProgress();
+}
+function paintProgress() {
   if (document.hidden) return Promise.resolve();
   return new Promise(r => { let done = false; const go = () => { if (!done) { done = true; setTimeout(r, 0); } }; requestAnimationFrame(go); setTimeout(go, 100); });
 }

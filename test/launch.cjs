@@ -7,6 +7,27 @@ module.exports=async(p,shot)=>{
   const key=k=>p.keyboard.press(k);
   const state=()=>p.evaluate(()=>NQ.GAME.state);
   const mode=()=>p.locator('#hud').getAttribute('data-mode');
+  async function checkQuality(suffix, requested) {
+    if (!process.env.TEST_QUALITY) return;
+    const dialog = p.locator('#graphicsChange');
+    for (const q of requested) {
+      if (await p.locator('#quality'+suffix).inputValue() === q) continue;
+      const start = Date.now();
+      await select('quality'+suffix, q);
+      if (await dialog.isVisible()) {
+        assert.ok(await dialog.evaluate(d=>!d.dispatchEvent(new Event('cancel',{cancelable:true}))));
+        if (q === '3') await shot('preparing-'+(suffix || 'title'));
+      }
+      await dialog.waitFor({state:'hidden',timeout:240000});
+      assert.equal(await state(), suffix ? 'paused' : 'title');
+      assert.equal(await p.locator('#quality').inputValue(), q);
+      assert.equal(await p.locator('#quality2').inputValue(), q);
+      assert.equal(await p.evaluate(()=>JSON.parse(localStorage.nq_settings).quality), +q);
+      assert.equal(await p.evaluate(()=>NQ.renderer.backend.gl?.getError() || 0), 0);
+      assert.equal(await p.evaluate(()=>NQ.GPU.lost), false);
+      console.log('Changed quality',suffix ? 'paused' : 'title',q,Date.now()-start);
+    }
+  }
   const lookIndex=()=>p.evaluate(()=>{
     const meter=document.querySelector('#lookMeter');
     const i=Array.from(meter.children).indexOf(meter.querySelector('.active'));
@@ -60,6 +81,7 @@ module.exports=async(p,shot)=>{
     await select('camera',val);
     assert.equal(await p.locator('#camera2').inputValue(),val);
   }
+  await checkQuality('', ['1','3','2']);
   await select('readout','minimal');await click('closeDetails');
   await click('playBtn');
   assert.equal(await state(),'playing');
@@ -71,6 +93,7 @@ module.exports=async(p,shot)=>{
   await shot('full');await p.keyboard.up('m');assert.equal(await mode(),'minimal');
   await key('p');assert.equal(await state(),'paused');
   assert.equal(await p.locator('#readout2').inputValue(),'minimal');
+  await checkQuality('2', ['3','1','2']);
   await select('readout2','field');await click('pausedControls');
   await key('p');assert.equal(await state(),'paused');
   await key('Escape');assert.equal(await state(),'paused');

@@ -583,6 +583,18 @@ button, select, input { font-family: var(--f); }
   #hud[data-mode=field] :is(.hud-tl,.hud-tr):has(#combo:not(:empty)) .lbl { display:none; }
 }
 
+.graphics-still { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+#graphicsChange { width:min(94vw,480px); outline:1px solid #80edf055; }
+#graphicsChange h2 { font-size:clamp(22px,5vw,32px); }
+#graphicsChange::backdrop { background:#02060959; }
+#graphicsStage { color:var(--fog); font:500 clamp(12px,2.3vw,15px)/1.5 var(--mono); margin:16px 0; }
+.change-track { height:3px; overflow:hidden; background:var(--keyline); }
+.change-track i { display:block; height:100%; width:31%; background:var(--ice); }
+@media (prefers-reduced-motion:no-preference) {
+  .change-track i { animation:prepare-lighting 1.4s ease-in-out infinite alternate; }
+}
+@keyframes prepare-lighting { to { transform:translateX(223%); } }
+
 </style>
 </head>
 <body>
@@ -714,6 +726,14 @@ button, select, input { font-family: var(--f); }
         </div>
         <p>Your quiver holds 20 standard arrows at first. Recover spent arrows in the street. Spend scrap at an Armory terminal to increase capacity and equip up to three special arrow types.</p>
       </section>
+    </div>
+  </dialog>
+
+  <dialog id="graphicsChange" class="dispatch" aria-labelledby="graphicsTitle" aria-describedby="graphicsStage">
+    <div class="dispatch-inner">
+      <h2 id="graphicsTitle"></h2>
+      <p id="graphicsStage"></p>
+      <div class="change-track" aria-hidden="true"><i></i></div>
     </div>
   </dialog>
 
@@ -851,7 +871,7 @@ button, select, input { font-family: var(--f); }
    ?gpu=webgl forces the WebGL2 backend (tests, and checking the fallback); ?gpu=webgpu skips the probe.
    ============================================================ */
 (function () {
-  var GAME_JS = "game.js?v=1564b28c3c";   // build.py: 'game.js?v=…'
+  var GAME_JS = "game.js?v=7a2ee0cc5b";   // build.py: 'game.js?v=…'
   var q = new URLSearchParams(location.search), forced = q.get('gpu');
   var B = window.NQ_BOOT = { forceWebGL: false, why: '', backend: null };   // backend: set by engine.js once the renderer is up
 
