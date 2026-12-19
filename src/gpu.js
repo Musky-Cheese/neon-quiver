@@ -316,11 +316,14 @@ function nqSurface(material, builder) {
   const rough = NQP.rough, metal = NQP.metal, rimK = NQP.rimK, envK = NQP.envK, bumpH = NQP.bump, wetRefl = NQP.wetRefl, nqOcc = NQP.occ;
   rough.assign(0.72); metal.assign(0); rimK.assign(0); envK.assign(NQN.uEnvK); bumpH.assign(0); wetRefl.assign(0); nqOcc.assign(1);
   const nqTL = float(-1).toVar(), nqTS = float(0).toVar(), nqIn = float(0).toVar();
+  const footprints=vec2(0).toVar();
   const lit = vec4(0).toVar();   // fallen litter density here: x cherry petals, y leaves (r3.js buildOcclusion bakes it)
   if (city) {   // baked occlusion: how much open sky this spot sees; inside a walk-in room it is dry and evenly lit
     const B = NQN.uOccB;
     If(B.z.greaterThan(0), () => {
-      const a = TEXN.occ.sample(W.xz.add(N0.xz.mul(0.4)).sub(B.xy).mul(B.zw)).r.toVar();
+      const field=TEXN.occ.sample(W.xz.add(N0.xz.mul(.4)).sub(B.xy).mul(B.zw)).toVar();
+      const a=field.r.toVar();
+      footprints.assign(field.ba.mul(smoothstep(.09,.74,W.y).oneMinus()));
       a.assign(mix(a, 1, smoothstep(0, 14, W.y).mul(a)));
       nqOcc.assign(mix(a, 1, stepT(0.5, N0.y).mul(stepT(1.2, W.y))));
       const roof = TEXN.occ.sample(W.xz.add(N0.xz.mul(0.3)).sub(B.xy).mul(B.zw)).g.mul(25.5);
@@ -331,6 +334,7 @@ function nqSurface(material, builder) {
       const edgeAO=smoothstep(-.12,.012,hallEdge).mul(smoothstep(.012,.66,hallEdge).oneMinus())
         .mul(smoothstep(1.14,1.92,W.y).oneMinus()).mul(smoothstep(1,1.16,W.y));
       nqOcc.assign(mix(nqOcc,edgeAO.mul(-.39).add(.82),nqIn));
+      nqOcc.mulAssign(footprints.x.mul(-.31).add(1));
       lit.assign(TEXN.litter.sample(W.xz.sub(B.xy).mul(B.zw)));
     });
   }
@@ -512,60 +516,9 @@ function nqSurface(material, builder) {
       nqTL.assign(select(brk, float(2), float(1))); nqTS.assign(win.oneMinus().mul(mix(0.9, 0.3, spd)));
     }).ElseIf(mat.greaterThan(8.5), () => { base.mulAssign(0.8); });
   }).ElseIf(M(1.5, 2.5), () => {      // plaza tiles, wet
-    // Staggered stone courses, worn enamel safety bands and water collecting in the joints.
-    const course = floor(W.z.div(1.15));
-    const q = vec2(W.x.div(2.3).add(fract(course.mul(0.5))), W.z.div(1.15)), gd = abs(fract(q.sub(0.5)).sub(0.5)), fw = max(fwidth(W.xz.div(vec2(2.3, 1.15))), vec2(1e-4));
-    const l2 = smoothstep(vec2(0.012), fw.mul(1.25).add(0.012), gd).oneMinus();
-    const line = max(l2.x, l2.y).mul(clampT(float(0.02).div(max(fw.x, fw.y)), 0, 1).mul(0.65).add(0.35));
-    const grit = vn(W.xz.mul(18)).toVar(), erosion = vn(W.xz.mul(2.6)).toVar();
-    const pool = vn(W.xz.mul(0.34)).mul(0.67).add(erosion.mul(0.26)).add(grit.mul(0.07));
-    // Wide depressions collect water first. Dry plazas keep their mineral tone.
-    const pud = smoothstep(.48, .63, pool.add(nqOcc.oneMinus().mul(.12)).add(line.mul(.065))).mul(wet1).toVar();
-    const tileV = h21(floor(q)).mul(0.57).add(0.88);
-    const radius = length(W.xz).toVar();
-    const ring = smoothstep(0.04, 0.095, abs(abs(radius.sub(16)).sub(0.18))).oneMinus();
-    const axis = min(abs(W.x), abs(W.z));
-    const stripe = smoothstep(0.055, 0.1, abs(axis.sub(3.1))).oneMinus().mul(smoothstep(16.3, 16.6, radius)).mul(smoothstep(38, 40, radius).oneMinus());
-    // Soft spill from the embedded lamps, modulated by surface porosity.
-    const bounce = exp(abs(radius.sub(16)).mul(-1.5)).mul(erosion.mul(0.6).add(0.4));
-    const core = exp(max(radius.sub(4),0).mul(-0.38));
-    emis.addAssign(vec3(0.34,0.115,0.026).mul(bounce).add(vec3(0.02,0.34,0.49).mul(core)).mul(NQN.uNeon));
-    const paint = max(ring, stripe).mul(smoothstep(0.28, 0.59, erosion.mul(0.6).add(grit.mul(0.4)))).mul(line.oneMinus());
-    emis.addAssign(vec3(0.88, 0.43, 0.12).mul(paint).mul(NQN.uGrid).mul(0.75));
-    const stain = vn(W.xz.mul(0.7)).mul(0.25).add(vn(W.xz.mul(3.7)).mul(0.12));
-    base.assign(mix(base.mul(tileV).mul(line.mul(-0.5).add(1)).mul(stain.oneMinus()), base.mul(0.35), pud));
-    base.assign(mix(base.mul(vec3(1.95, 2.02, 1.91)), vec3(0.64, 0.39, 0.13), paint));
-    bumpH.assign(grit.mul(0.004).add(erosion.mul(0.009)).mul(pud.oneMinus()).sub(line.mul(0.006)).add(pud.mul(nqRipple(W.xz.mul(2.2), T)).mul(0.002).mul(NQN.uRain)));
-    // puddles mirror the street through the reflection pass (wetRefl), so the analytic lights keep a soft lobe here: at mirror
-    // roughness every point light also printed a pin-sharp hot spot on the ground that the lens streaked, a second, floating lamp
-    rough.assign(mix(0.62, mix(0.62, 0.32, wet1), pud)); envK.assign(NQN.uEnvK.mul(pud.mul(0.6).mul(wetK).add(1)));
-    wetRefl.assign(mix(0.025, 0.94, pud).mul(wet1));   // the whole wet surface mirrors a little, puddles fully
-    nqTL.assign(5); nqTS.assign(pud.mul(-0.7).add(1).mul(0.75));
-  }).ElseIf(M(2.5, 3.5), () => {      // asphalt
-    const hollow=vn(W.xz.mul(.52).add(vn(W.xz.mul(2.22)).mul(.29))).mul(.26);
-    const pud = smoothstep(.39,.69,pud2(.194,.8,[.28,.88]).mul(.74).add(hollow)).mul(wet1).toVar();   // gutters stay wet
-    const lane = stepT(abs(W.x), 0.12).mul(stepT(0.5, fract(W.z.div(6)))).mul(stepT(abs(W.x), 6));
-    const lane2 = stepT(abs(W.z), 0.12).mul(stepT(0.5, fract(W.x.div(6)))).mul(stepT(abs(W.z), 6));
-    emis.addAssign(vec3(1.0, 0.75, 0.3).mul(lane.add(lane2)).mul(NQN.uGrid).mul(0.55).mul(stepT(40.5, max(abs(W.x), abs(W.z)))));
-    const grain = vn(W.xz.mul(3.1)), fine = vn(W.xz.mul(23));
-    const crack = smoothstep(0.02, 0, abs(vn(W.xz.mul(0.9)).sub(0.5))).mul(0.6);
-    base.mulAssign(pud.mul(-0.6).add(1).mul(grain.mul(0.3).add(0.78).add(fine.mul(0.1))).mul(crack.mul(-0.5).add(1)));
-    // south of the suburbs the road breaks up: cracked, then patched with gravel and dirt toward the gardens
-    // Crosswalk enamel breaks up with the same aggregate and water as the road.
-    const crossing = abs(min(abs(W.z.sub(116)),abs(W.z.sub(142))).sub(4.22));
-    const patch = smoothstep(.51,.56,crossing).oneMinus().mul(smoothstep(4.9,5,abs(W.x)).oneMinus())
-      .mul(smoothstep(.24,.3,abs(fract(W.x.div(1.13).add(.5)).sub(.5))).oneMinus());
-    const enamel = patch.mul(smoothstep(.27,.7,grain.mul(.45).add(fine.mul(.55))));
-    base.assign(mix(base,vec3(.57,.53,.42),enamel.mul(pud.mul(-.52).add(.9))));
-    emis.addAssign(vec3(.017,.014,.009).mul(enamel));
-    const wild = smoothstep(128, 162, W.z).mul(stepT(abs(W.x), 40));
-    const grav = wild.mul(smoothstep(0.35, 0.6, vn(W.xz.mul(0.35)).mul(wild.mul(-0.4).add(1)).add(wild.mul(0.55))));
-    base.assign(mix(base.mul(crack.mul(wild).oneMinus()), vec3(0.12, 0.105, 0.085).mul(fine.mul(0.7).add(0.55)).mul(grain.mul(0.5).add(0.7)), grav));
-    pud.mulAssign(grav.mul(-0.7).add(1));
-    bumpH.assign(fine.mul(0.0025).sub(crack.mul(0.006)).add(pud.mul(nqRipple(W.xz.mul(2.2), T)).mul(0.002).mul(NQN.uRain)));
-    rough.assign(mix(0.85, mix(0.8, 0.34, wet1), pud)); envK.assign(NQN.uEnvK.mul(pud.mul(0.6).mul(wetK).add(1)));
-    wetRefl.assign(mix(0.1, 0.88, pud.mul(fine.mul(0.35).add(0.65))).mul(wet1));
-    nqTL.assign(0); nqTS.assign(pud.mul(-0.75).add(1).mul(0.9));
+    streetMaterial(true,facadeOn,W,N0,footprints,wet1,T,nqTL,nqTS);
+  }).ElseIf(M(2.5, 3.5), () => {
+    streetMaterial(false,facadeOn,W,N0,footprints,wet1,T,nqTL,nqTS);
   }).ElseIf(M(3.5, 4.5), () => {      // brushed metal
     const br = vn(vec2(fcW.x.mul(60), fcW.y.mul(1.5)));
     rough.assign(br.mul(.174).add(.268).sub(wet1.mul(.052))); metal.assign(.72); rimK.assign(1); bumpH.assign(br.mul(0.0015));
