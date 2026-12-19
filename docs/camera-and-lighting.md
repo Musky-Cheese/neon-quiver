@@ -79,6 +79,9 @@ $env:LOOK = 'photo'
 $env:Q = '2'
 node test/rebirth.cjs ../review/gpu webgpu test test/nightfall-modes.cjs
 node test/rebirth.cjs ../review/gl webgl test test/nightfall-modes.cjs
+$env:LOOK = 'noir'
+node test/rebirth.cjs ../review/turns webgpu test test/material-turns.cjs
+$env:LOOK = 'photo'
 $env:TEST_TITLE = '1'
 $env:TEST_QUALITY = '1'
 node test/rebirth.cjs ../review/menu webgpu launch

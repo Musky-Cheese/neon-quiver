@@ -32013,10 +32013,12 @@ function warmShadows() { sun.shadow.needsUpdate = true; for (const { s } of SPOT
 // Materials that may have no object yet (the bow viewmodel, instanced items) get a throwaway stand-in mesh.
 function warmShaders() {
   const t0 = performance.now(), progs = () => renderer.info.memory.programs, before = progs();
-  const g = new THREE.BufferGeometry(), n = 3;
+  const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(9), 3));
   g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(9), 3)); g.setAttribute('nqm', new THREE.BufferAttribute(new Float32Array(6), 2));
-  for (const [k, w] of [['iTint', 4], ['iEmit', 3], ['iSkin', 3]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(w), w));
+  // Match the exact attribute set of the lightmapped garden chunks.
+  // Three includes unused attributes in its node cache key. Extra instance
+  // attributes here would rebuild the graph on the first turn toward the garden.
   g.setIndex([0, 1, 2]);   // the real meshes are indexed, and the index is part of the program key: an unindexed stand-in warms a program nothing else uses
   // A second stand-in primes the UV chart path without fetching the
   // daylight texture for players who never select that Look.
