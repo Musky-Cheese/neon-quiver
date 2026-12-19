@@ -1033,7 +1033,7 @@ async function buildWorld3(sky) {
   buildLakeFoliage();
   if (window.DBG_OCC) console.log('world chunks ms', (performance.now() - t0).toFixed(0));
   await bootStep('Lighting streets and interiors',.407,.85);
-  buildSigns(); buildDecalPool(); buildFootShade(); buildLights(); buildNeonLights(); buildVolumes();
+  buildSigns(); buildDecalPool(); buildImprints(); buildFootShade(); buildLights(); buildNeonLights(); buildVolumes();
   buildOcclusion(await sky); buildGlass();
   updateWorldStreaming([PLAYER.x, PLAYER.y, PLAYER.z], true);
 }
@@ -1265,6 +1265,7 @@ const faceCam = new THREE.PerspectiveCamera(90, 1, 0.5, 1200); faceCam.matrixAut
 function envHide(on) {
   if (on) { ENV.vis = partPoints.visible; partPoints.visible = false; rainLines.visible = false; snowPts.visible = false; ENV.refl = NQU.uReflOn.value; NQU.uReflOn.value = 0; }
   else { partPoints.visible = ENV.vis; rainLines.visible = true; snowPts.visible = true; NQU.uReflOn.value = ENV.refl; }
+  if(CONTACTS.mesh)CONTACTS.mesh.visible=!on&&CONTACTS.mesh.count>0;
   if(footShade)footShade.visible=!on&&footShade.count>0;
   for (const z of ZRIG.live) if (z.rig) z.rig.mesh.visible = !on;
   // Restore the exact state, including zero-area stand-ins for the jaw and
@@ -1372,6 +1373,7 @@ function renderReflection(r) {
   const f = THEME.fog; r.setRenderTarget(reflRT); r.setClearColor(new THREE.Color(f[0], f[1], f[2]), 1); r.clear(true, true, false);
   renderer.shadowMap.needsUpdate = false;
   partPoints.visible = false; rainLines.visible = false; snowPts.visible = false;
+  const printVis=CONTACTS.mesh.visible;CONTACTS.mesh.visible=false;
   const decalVis = DECAL_POOL.map(m => m.visible); for (const m of DECAL_POOL) m.visible = false;
   const hiddenRigs = [];
   for (const z of ZRIG.live) if (z.rig && (z.dead || (z.x - PLAYER.x) ** 2 + (z.z - PLAYER.z) ** 2 > R3.mirrorRigs ** 2)) { if (z.rig.mesh.visible) hiddenRigs.push(z.rig.mesh); z.rig.mesh.visible = false; }
@@ -1397,6 +1399,7 @@ function renderReflection(r) {
   r.render(scene, reflCam);
   REFLECT.gain.value=localGain;
   for (const m of mirrorOff) m.visible = true;
+  CONTACTS.mesh.visible=printVis;
   for (const m of hiddenRigs) m.visible = true; for (let i = 0; i < DECAL_POOL.length; i++) DECAL_POOL[i].visible = decalVis[i];
   partPoints.visible = true; rainLines.visible = true; snowPts.visible = true;
   NQU.uReflOn.value = 1;
@@ -1658,7 +1661,7 @@ function render3(time, W, H, fov, cam) {
   partBuf.needsUpdate = true; partBuf.updateRanges.length = 0; partBuf.addUpdateRange(0, Math.max(1, count) * FX_STRIDE);
   partGeo.instanceCount = count;   // 0 skips the draw
   partMat.uniforms.uH.value = H / (2 * Math.tan(fov * Math.PI / 360));
-  syncDecals(); updateFootShade();
+  syncDecals(); syncImprints(); updateFootShade();
   GPU_PROF.tag = 'env map';
   updateEnv(cam);
   GPU_PROF.tag = null;

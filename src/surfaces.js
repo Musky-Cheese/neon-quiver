@@ -4,7 +4,7 @@
 function wearSample(uv,layer){
   return TEXN.texA.sample(uv).depth(int(layer)).a;
 }
-function streetMaterial(paving,W,N,foot,wet,time,layer,strength) {
+function streetMaterial(paving,W,N,foot,wet,time,layer,strength,snowWear) {
   const {base,emis,occ,rough,bump,envK,wetRefl}=NQP;
   const p=W.xz,up=smoothstep(.45,.91,N.y),close=foot.x.mul(up).toVar(),wall=foot.y.mul(up).toVar();
   const q=vec2(p.x.mul(.8).sub(p.y.mul(.6)),p.y.mul(.8).add(p.x.mul(.6))).toVar();
@@ -31,6 +31,7 @@ function streetMaterial(paving,W,N,foot,wet,time,layer,strength) {
   const depth=pool.mul(.72).add(slow.mul(.12)).add(erosion.mul(.105)).add(grain.mul(.055))
     .add(close.mul(.081)).add(tread.mul(.067)).add(occ.oneMinus().mul(.061)).sub(wall.mul(.09)).toVar();
   const level=depth.add(wet.mul(.195)).toVar();
+  snowWear.assign(tread.mul(.93).add(smoothstep(.57,.741,level).mul(.286)).add(breaks.mul(.28)));
   const film=smoothstep(.45,.693,level).mul(wet).mul(up).toVar();
   const water=smoothstep(.656,.716,level).mul(wet).mul(up).toVar();
   const mark=float(0).toVar();

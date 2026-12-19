@@ -137,14 +137,16 @@ function syncWounds(z,r) {
 }
 const stepRings=Array.from({length:3},()=>uniform(new THREE.Vector4(0,0,-10,0)));
 let stepIndex=0;
-function wetStep(x,y,z,yaw,body=null){
+function wetStep(x,y,z,yaw,body=null,side=1){
   if((x-PLAYER.x)**2+(z-PLAYER.z)**2>225)return;
   const inside=shelteredAt(x,y,z);
   if(body&&body.bleedUntil>GAME.time&&fxRand()<.62){
     if(body.crawl||body.lame)mark(x,y+.034,z,.114,.52,yaw,false,1);
     else mark(x,y+.034,z,.148,.29,yaw,false,4);
   }
-  if(inside||(!waterAt(x,z)&&(WX.wet<.61||THEME.rain<.2)))return;
+  const flooded=waterAt(x,z);
+  if(!flooded)placeTread(x,y,z,yaw,body,side,inside);
+  if(inside||(!flooded&&(WX.wet<.61||THEME.rain<.2||WX.cover>.21)))return;
   if(!body||fxRand()<.21){
     stepRings[stepIndex++%3].value.set(x,z,GAME.time,y);
   }

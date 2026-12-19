@@ -362,7 +362,7 @@ function nqSurface(material, builder) {
   const rough = NQP.rough, metal = NQP.metal, rimK = NQP.rimK, envK = NQP.envK, bumpH = NQP.bump, wetRefl = NQP.wetRefl, nqOcc = NQP.occ;
   rough.assign(0.72); metal.assign(0); rimK.assign(0); envK.assign(NQN.uEnvK); bumpH.assign(0); wetRefl.assign(0); nqOcc.assign(1);
   const nqTL = float(-1).toVar(), nqTS = float(0).toVar(), nqIn = float(0).toVar();
-  const footprints=vec2(0).toVar();
+  const footprints=vec2(0).toVar(),snowWear=float(0).toVar();
   const lit = vec4(0).toVar();   // fallen litter density here: x cherry petals, y leaves (r3.js buildOcclusion bakes it)
   if (city) {   // baked occlusion: how much open sky this spot sees; inside a walk-in room it is dry and evenly lit
     const B = NQN.uOccB;
@@ -617,7 +617,7 @@ function nqSurface(material, builder) {
     }).ElseIf(mat.greaterThan(8.5), () => { base.mulAssign(0.8); });
   });
   surface(1.5,3.5,()=>{
-    if(facadeOn)streetMaterial(mat.lessThan(2.5),W,N0,footprints,wet1,T,nqTL,nqTS);
+    if(facadeOn)streetMaterial(mat.lessThan(2.5),W,N0,footprints,wet1,T,nqTL,nqTS,snowWear);
   });
   surface(3.5, 4.5, () => {      // brushed metal
     const br = vn(vec2(fcW.x.mul(60), fcW.y.mul(1.5)));
@@ -1205,6 +1205,9 @@ function nqSurface(material, builder) {
     rough.assign(select(metallic,.34,select(cloth,.83,.61)).add(scuff.mul(.14)).sub(damp.mul(.226)));
     metal.assign(select(metallic,.57,.01));rimK.assign(.31);
     bumpH.assign(grain.mul(.00052).add(scuff.mul(.00039)).add(twill.mul(.00013)));
+    // Snow kicked up beneath the moving boot only clings around the welt.
+    const welt=smoothstep(.012,.092,W.y).oneMinus().mul(NQN.uSnowCov).mul(nqIn.oneMinus());
+    base.assign(mix(base,vec3(.392,.422,.471),welt.mul(smoothstep(-.24,.23,scuff.add(grain.mul(.65))))));
   });
   if (vm) {
     // Satin grain on the first-person composites. Local coordinates keep the finish fixed during movement.
@@ -1370,13 +1373,34 @@ function nqSurface(material, builder) {
     // floors never go glossier than this: at mirror roughness every lamp and shop light printed a pin-sharp hot spot on the
     // wet ground that the lens then streaked, so the street read as a second row of lights; a soft sheen is all they leave now
     rough.assign(max(rough, smoothstep(0.5, 0.8, N0.y).mul(0.36)));
-    // snow settles on anything facing the sky (not water, glass, holograms, or indoors), in drifts, thinner under cover
-    If(NQN.uSnowCov.greaterThan(0.01).and(M(22.5, 23.5).not()).and(M(9.5, 10.5).not()).and(M(4.5, 5.5).not()), () => {
-      const up = smoothstep(0.55, 0.9, N0.y), sc = NQN.uSnowCov;
-      const drift = smoothstep(0.25, 0.6, vn(W.xz.mul(0.7)).mul(0.55).add(vn(W.xz.mul(3.1)).mul(0.2)).add(sc.mul(0.65)));
-      const snowM = sc.mul(up).mul(clampT(nqOcc.mul(1.4).sub(0.2), 0, 1)).mul(nqIn.oneMinus()).mul(drift).toVar();
-      base.assign(mix(base, vec3(0.56, 0.58, 0.64).mul(vn(W.xz.mul(9)).mul(0.08).add(0.92)), snowM));
-      rough.assign(mix(rough, 0.72, snowM)); wetRefl.mulAssign(snowM.oneMinus()); emis.mulAssign(snowM.mul(-0.85).add(1)); texK.mulAssign(snowM.oneMinus()); bumpH.mulAssign(snowM.oneMinus());
+    // Powder catches on windward ridges, leaving wet slush in tyre paths.
+    // A carried object cannot acquire the same depth as a stationary roof.
+    if(!inst)If(NQN.uSnowCov.greaterThan(.01).and(M(22.5,23.5).not()).and(M(9.5,10.5).not()).and(M(4.5,5.5).not()),()=>{
+      const up=smoothstep(.49,.932,N0.y),sc=NQN.uSnowCov,pt=W.xz;
+      const drift=vn(pt.mul(.48).add(W.y.mul(.38))).toVar();
+      const gust=vn(vec2(pt.x.add(pt.y.mul(.64)),pt.y.mul(3.7)).mul(2.1)).toVar();
+      // Rotate the finer octaves away from the axes of the street grid.
+      // On paving, mix in filtered grains from the weathering texture.
+      const cross=vec2(pt.x.mul(.8).sub(pt.y.mul(.6)),pt.y.mul(.8).add(pt.x.mul(.6))).toVar();
+      const granule=vn(cross.mul(18.45)).mul(.49).add(vn(pt.mul(55.6)).mul(.28)).add(.115).toVar();
+      if(facadeOn)If(NQN.uTexOn.greaterThan(.5),()=>{
+        const grain=wearSample(cross.mul(.721),0).mul(.79).add(wearSample(pt.mul(.417),3).mul(.34));
+        granule.assign(mix(granule,grain,.59));
+      });
+      const mass=drift.mul(.51).add(gust.mul(.25)).add(granule.mul(.14)).add(sc.mul(.503))
+        .add(footprints.x.mul(.23)).sub(snowWear.mul(.536)).toVar();
+      const packed=smoothstep(.353,.908,mass).mul(up).mul(nqIn.oneMinus())
+        .mul(clampT(nqOcc.mul(1.72).sub(.172),.26,1)).mul(smoothstep(0,1,sc)).toVar();
+      const shade=drift.mul(.091).add(gust.mul(.127)).add(granule.mul(.22)).add(.72);
+      const slush=smoothstep(.23,.799,mass).oneMinus().mul(packed).toVar();
+      const powder=vec3(.555,.586,.642).mul(shade).mul(slush.mul(-.69).add(1));
+      base.assign(mix(base,powder,packed));
+      rough.assign(mix(rough,granule.mul(.079).add(.726).sub(slush.mul(.582)),packed));
+      metal.mulAssign(packed.oneMinus());
+      wetRefl.mulAssign(packed.mul(-.99).add(1));emis.mulAssign(packed.mul(-.85).add(1));
+      texK.mulAssign(packed.mul(-.86).add(1));
+      const rise=packed.mul(.0076).add(gust.mul(.0023)).add(granule.mul(.00121));
+      bumpH.assign(mix(bumpH,rise,packed));
     });
   }
   if (city) {

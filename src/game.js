@@ -324,7 +324,9 @@ function updateProjectiles(dt) {
       a.x = hx - a.dir[0] * 0.05; a.y = hy - a.dir[1] * 0.05; a.z = hz - a.dir[2] * 0.05;
       a.stuck = true; a.stuckT = 0;
       const material = fxSurface(hitSurface,hx,hy,hz);
-      fxSurfaceHit(hx,hy,hz,a.dir,material);
+      const spot=a.contact=impactSite(hx,hy,hz,a.dir,material);
+      a.embed=material==='wood'?.115:material==='metal'?.031:.058;
+      fxSurfaceHit(spot?.x??hx,spot?.y??hy,spot?.z??hz,a.dir,spot?.kind==='glass'?'glass':material);
       if (a.type===AT.PIERCE) fxPierce(hx,hy,hz,a.dir,false);
       if (a.type===AT.SCATTER) fxChip(hx,hy,hz,-a.dir[0]*2,1,-a.dir[2]*2,A.glow,.098,.29);
       if (a.type === AT.BLAST) { blastAt(hx, hy + 0.2, hz); PROJ.splice(i, 1); continue; }
@@ -522,18 +524,31 @@ function drawPickups(time) {
     }
   }
 }
+// One physical shaft for the free arrow, a struck surface and a moving
+// target. Oscillate the nock in two damped transverse modes about the fixed
+// contact. The graphics offset never alters the pickup or damage volume.
+function drawShaft(x,y,z,d,type,age,depth=0){
+  const k=1/(Math.hypot(...d)||1),dx=d[0]*k,dy=d[1]*k,dz=d[2]*k;
+  let vx=dx,vy=dy,vz=dz;
+  if(depth>0&&age>=0&&age<.66){
+    const amp=.053*Math.exp(-9.25*age),v=amp*Math.sin(81*age),u=.6*amp*Math.sin(67*age);
+    vx+=u*dz-dx*dy*v;vy+=v*(1-dy*dy);vz-=u*dx+dz*dy*v;
+    const m=1/(Math.hypot(vx,vy,vz)||1);vx*=m;vy*=m;vz*=m;
+  }
+  const len=.78-depth,bx=x-vx*len,by=y-vy*len,bz=z-vz*len;
+  drawItem(MESH.nqShaft,M4.align(poolM(),bx,by,bz,x+depth*vx,y+depth*vy,z+depth*vz,1,1),UNPAINTED);
+  const A=ARROWS[type],fl=depth?Math.max(.24,1-age/14):1;
+  drawItem(MESH.cyl,M4.align(poolM(),bx,by,bz,bx+vx*.047,by+vy*.047,bz+vz*.047,.015,.015),
+    A.color,A.glow.map(v=>v*.56*fl));
+  if(!depth&&type)drawItem(MESH.cyl,M4.align(poolM(),x-dx*.076,y-dy*.076,z-dz*.076,
+    x-dx*.052,y-dy*.052,z-dz*.052,.024,.024),A.color,A.glow);
+}
 function drawProjectiles() {
-  for (const a of PROJ) {
-    const A = ARROWS[a.type], d = a.dir; const L = 0.78;
-    const bx = a.x - d[0] * L, by = a.y - d[1] * L, bz = a.z - d[2] * L;
-    const fl=a.stuck?Math.max(.25,1-a.stuckT/14):1;
-    drawItem(MESH.nqShaft,M4.align(poolM(),bx,by,bz,a.x,a.y,a.z,1,1),UNPAINTED);
-    // Only the nock and the live tip emit. Attached and flying projectiles
-    // share the same shaft, fletchings and exactly the same collision tip.
-    drawItem(MESH.cyl,M4.align(poolM(),bx,by,bz,bx+d[0]*.056,by+d[1]*.056,bz+d[2]*.056,.017,.017),
-      A.color,A.glow.map(v=>v*.61*fl));
-    if(!a.stuck&&a.type)drawItem(MESH.cyl,M4.align(poolM(),a.x-d[0]*.076,a.y-d[1]*.076,a.z-d[2]*.076,
-      a.x-d[0]*.052,a.y-d[1]*.052,a.z-d[2]*.052,.024,.024),A.color,A.glow);
+  for(const a of PROJ){
+    const d=a.dir;
+    if(!a.stuck){drawShaft(a.x,a.y,a.z,d,a.type,0);continue}
+    const h=a.contact;
+    drawShaft(h?.x??a.x+d[0]*.05,h?.y??a.y+d[1]*.05,h?.z??a.z+d[2]*.05,d,a.type,a.stuckT,a.embed||.048);
   }
 }
 
@@ -547,7 +562,7 @@ const GAME = {
     AUD.setMusicScreen(false);
     for (const k of ['wave', 'score', 'scrap', 'kills', 'headshots', 'shots', 'hits', 'combo', 'comboT', 'bossCount']) this[k] = 0;
     loadoutReset(); RECQ.length = 0; ARCS.length = 0; this.lastType = 0;
-    ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; DECALS.length = 0; DEBRIS.length = 0; this.boss = null; this.intermission = false; this.interT = 0; for (const sp of WORLD.supplies) sp.cd = 0; this.clearedShown = false; this.bossPending = 0; this.toasts = []; this.bannerT = 0; this.toSpawn = 0; document.getElementById('bossbar').hidden = true;
+    ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; DECALS.length = 0; resetImprints(); DEBRIS.length = 0; this.boss = null; this.intermission = false; this.interT = 0; for (const sp of WORLD.supplies) sp.cd = 0; this.clearedShown = false; this.bossPending = 0; this.toasts = []; this.bannerT = 0; this.toSpawn = 0; document.getElementById('bossbar').hidden = true;
     Object.assign(PLAYER, { x: 0, y: 0, z: 14, vx: 0, vz: 0, vy: 0, yaw: 0, pitch: 0.02, dead: false, deathT: 0, dmgFlash: 0, vmIn: 0, hurtDirs: [] });
     // Local review links use normal Play, input and wave timing.
     if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
@@ -988,8 +1003,8 @@ function updatePlayer(dt) {
     P.swayX = amp * (Math.sin(t * 1.15) * 0.75 + Math.sin(t * 2.7 + 1.3) * 0.25); P.swayY = amp * (Math.sin(t * 1.6 + 2.1) * 0.6 + Math.sin(t * 0.85 + 0.4) * 0.4); }
   BOW.walkAmt = lerp(BOW.walkAmt, P.grounded ? clamp(hs / 5.4, 0, 1.3) : 0, Math.min(1, dt * 8));
   BOW.sprintAmt = lerp(BOW.sprintAmt, sprint && hs > 3 ? 1 : 0, Math.min(1, dt * 6));
-  const ph0 = BOW.walkPhase; BOW.walkPhase += dt * hs * 1.6 * (1 + BOW.sprintAmt * 0.35);
-  if (P.grounded && hs > 1.5 && Math.floor(ph0 / Math.PI) !== Math.floor(BOW.walkPhase / Math.PI)) { AUD.step(0.5 + BOW.sprintAmt * 0.7); wetStep(P.x,P.y,P.z,P.yaw); }   // footsteps
+  const ph0 = BOW.walkPhase; BOW.walkPhase += dt*hs*TAU/strideDistance(hs);
+  if (P.grounded && hs > 1.5 && Math.floor(ph0 / Math.PI) !== Math.floor(BOW.walkPhase / Math.PI)) { AUD.step(0.5 + BOW.sprintAmt * 0.7); P.stepSide=Math.floor(BOW.walkPhase/Math.PI)%2?1:-1; }   // footsteps
   cameraMotion(dt,turnX,turnY);
   P.roll = lerp(P.roll, -fx * 0.012 + Math.sin(BOW.walkPhase) * 0.014 * BOW.sprintAmt, Math.min(1, dt * 6));
   P.fov = lerp(P.fov, 78 - (BOW.state === 'drawing' ? easeOut(BOW.draw) * 14 : 0) + BOW.sprintAmt * 6, Math.min(1, dt * 10));
@@ -1027,7 +1042,7 @@ function step(dt) {
   if (GAME.state === 'playing' || GAME.state === 'shop') GAME.playT += dt;   // the run's own clock: stops while paused
   const t = GAME.time;
   AUD.listen(PLAYER.x, PLAYER.y + PLAYER.eyeH, PLAYER.z, PLAYER.yaw); audioFrame();
-  if (GAME.state === 'playing') { updatePlayer(dt); updateBow(dt, INPUT); archerStride(dt); }
+  if (GAME.state === 'playing') { updatePlayer(dt); updateBow(dt, INPUT); archerStride(dt); stepFromBoot(); }
   else if (GAME.state === 'over') { PLAYER.deathT += dt; }
   else if (GAME.state === 'title') { updateBow(dt, INPUT); }
   if (GAME.state !== 'paused' && GAME.state !== 'shop') {
@@ -1192,7 +1207,7 @@ function wireUI() {
 }
 function toTitle() {
   GAME.saveBest(); objReset(); GAME.intermission = false; GAME.interT = 0; GAME.toSpawn = 0; GAME.bossPending = 0; HOOK.state = 'idle'; HOOK.aiming = false;
-  GAME.state = 'title'; ZOMBIES.length = 0; DECALS.length = 0; DEBRIS.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; GAME.boss = null; $('bossbar').hidden = true; hazReset();
+  GAME.state = 'title'; ZOMBIES.length = 0; DECALS.length = 0; resetImprints(); DEBRIS.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; GAME.boss = null; $('bossbar').hidden = true; hazReset();
   stagePlaza();
   setScreen('title'); updateTitleStats(); AUD.intensity = 0.35; AUD.setMusicScreen(true);
 }
@@ -1262,6 +1277,7 @@ async function boot() {
     loadMeshyProps(),
   ]);
   buildStreetAssets();
+  indexContacts();
   const breeds=loadMeshyZombies();
   await bootStep('Preparing graphics', .50, 3);
   gpuCheck();
@@ -1297,7 +1313,7 @@ async function boot() {
 window.NQ = {
   sakura: {shore:SAKURA_SHORE, deep:SAKURA_DEEP, trail:SAKURA_TRAIL, links:SAKURA_LINKS, crosses:sakuraCrosses, inside:sakuraInside, limit:sakuraLimit, water:SAKURA_WATER, map:MINI},
   FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT,
-  ARCHER, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
+  ARCHER, CONTACTS, contactSurface, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },
   fire(t, power = 1) { BOW.type = t; fireArrow(power); },
   OBJ, objStart, MUT, MUTS, mutRoll, AUD, ADS, HOOK, hookFire, hookAim, ULTRA, NQU, WX, LENS, HAZ, waterAt, districtAt, DISTRICTS, WORLD_BOUNDS,

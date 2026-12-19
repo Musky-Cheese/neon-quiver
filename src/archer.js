@@ -22,6 +22,9 @@ function kneeBetween(a,b,k,x,z){
   k[1]=a[1]+h*ay-t*cos*ay;
   k[2]=a[2]+h*az+t*(z-cos*az);
 }
+// A half stride covers about a metre in a crouch, 1.54 m at 5.4 m/s
+// and 2.10 m in a sprint. Tie phase to distance instead of frame rate.
+function strideDistance(speed){return 2*(.51+.19*Math.min(speed,10))}
 function archerStride(dt){
   const A=ARCHER,P=PLAYER,c=Math.cos(P.yaw),s=Math.sin(P.yaw);
   const fresh=!A.valid||Math.hypot(A.x-P.x,A.y-P.y,A.z-P.z)>.84;
@@ -39,7 +42,7 @@ function archerStride(dt){
   const hipBack=.249+crouch*.084-.031*walk;
   const height=.958-.428*crouch-.044*walk-.014*Math.cos(BOW.walkPhase*2)*walk-.61*cam;
   A.hipX=P.x+s*hipBack; A.hipZ=P.z+c*hipBack;
-  const stride=TAU/(1.6*(1+.35*run));
+  const stride=strideDistance(speed);
   const step=.312*walk*(1-.24*crouch+.06*run)*(1-.64*Math.abs(A.side));
   const stance=step*2/stride;
   const ground=P.y-(P.sink||0);

@@ -631,11 +631,7 @@ function drawZombieRig(z, time) {
     if (sa.part === 'head' && z.headless) continue;
     const F = zFrame(z, sa.part);
     const a = entryPosition(z,sa,woundPos);
-    const d = M4.dir(F, sa.ld[0], sa.ld[1], sa.ld[2], [0, 0, 0]); const L = Math.hypot(d[0], d[1], d[2]) || 1;
-    const age=time-(sa.since??time);
-    d[1]+=.078*Math.sin(58*age)*Math.exp(-13*age);
-    const len = 0.54; const bx = a[0] - d[0] / L * len, by = a[1] - d[1] / L * len, bz = a[2] - d[2] / L * len;
-    drawItem(MESH.cyl, M4.align(poolM(), a[0]+d[0]*.066, a[1]+d[1]*.066, a[2]+d[2]*.066, bx, by, bz, 0.013, 0.013), [0.08, 0.08, 0.09]);
-    const A = ARROWS[sa.type]; drawItem(MESH.box, M4.align(poolM(), bx + d[0] / L * 0.04, by + d[1] / L * 0.04, bz + d[2] / L * 0.04, bx, by, bz, 0.035, 0.035), A.color, A.glow);
+    const d=M4.dir(F,...sa.ld,[0,0,0]);
+    drawShaft(a[0],a[1],a[2],d,sa.type,time-(sa.since??time),.175);
   }
 }

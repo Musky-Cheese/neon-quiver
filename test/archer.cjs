@@ -38,7 +38,7 @@ const run=new Function('assert',[
     for(let i=0;i<hz*4;i++){
       const P=PLAYER,t=i/hz;
       P.x+=P.vx*dt;P.z+=P.vz*dt;
-      BOW.walkPhase+=dt*speed*1.6*(1+.35*sprint);
+      BOW.walkPhase+=dt*speed*TAU/strideDistance(speed);
       const hop=t>2.1&&t<2.74;
       P.y=groundAt(P.x,P.z)+(hop?10*(t-2.1)*(2.74-t):0);
       P.vy=hop?20*(2.42-t):0;P.grounded=!hop;
