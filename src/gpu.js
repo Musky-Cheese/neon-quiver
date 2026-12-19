@@ -2204,7 +2204,10 @@ function particlesGPU(data) {
   m.uH = uniform(500);
   const ps = attribute('psize', 'float'), channel = attribute('pfx','vec4');
   m.vertexNode = Fn(() => {
-    const origin=attribute('ppos','vec3'), corner=attribute('position','vec3').xy, mv=modelViewMatrix.mul(vec4(origin,1));
+    const origin=attribute('ppos','vec3'), corner=attribute('position','vec3').xy;
+    // Hoist the shared position. Otherwise the node builder can assign it
+    // only inside the beam branch and reuse it for smoke without a value.
+    const mv=modelViewMatrix.mul(vec4(origin,1)).toVar();
     const clip=vec4(0).toVar();
     If(channel.x.greaterThan(8.5),()=>{
       // Flatten the short exposure to the head's view plane. An incoming
