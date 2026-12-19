@@ -85,7 +85,7 @@ for(const [key,reflection,envK] of [
 // Sensor contrast, highlight desaturation, shadow floor and read noise.
 // Every setting uses the same response curve. Only calibration changes.
 for(const [key,profile] of Object.entries({
-  photo:[.39,.46,.019,.010], dawn:[.34,.4,.015,.011],
+  photo:[.32,.46,.011,.009], dawn:[.34,.4,.015,.011],
   noir:[.33,.25,.018,.018], neon:[.29,.17,.016,.014],
   blackout:[.14,.25,.006,.023], smog:[.26,.39,.014,.013], amber:[.34,.36,.017,.013]
 }))THEMES[key].sensor=profile;

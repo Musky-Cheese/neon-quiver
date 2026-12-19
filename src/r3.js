@@ -217,6 +217,8 @@ function buildLights() {
     SPOTS.push({ s: active, caster: s, fill, lamp: null });
     GPU_PROF.shadowCams.add(s.shadow.camera);
   }
+  sun.shadow.camera.layers.enable(STREET_CAST.layer);
+  for(const {caster} of SPOTS)caster.shadow.camera.layers.enable(STREET_CAST.layer);
   GPU_PROF.shadowCams.add(sun.shadow.camera);
 }
 const _dyn = [], _stat = [], _lampsNear = [];
@@ -582,6 +584,42 @@ const _cullBoxW = new THREE.Box3();
   };
 }
 
+// The full-height skyline is integrated into the diffuse sky field.
+// Keep local, hard-edged shadows for bridge decks, shop entrances,
+// platforms and the first storeys of walls. These share their source
+// vertices with the actual street geometry and never enter a colour pass.
+const STREET_CAST={layer:7,meshes:[],triangles:0,material:null};
+function shadowStreetShell(mesh){
+  const source=mesh.geometry,positions=source.attributes.position,indices=source.index.array;
+  const P=positions.array,maxY=12.426,used=new Map(),V=[],I=[];
+  for(let i=0;i<indices.length;i+=3){
+    const a=indices[i]*3,b=indices[i+1]*3,c=indices[i+2]*3;
+    const y0=Math.min(P[a+1],P[b+1],P[c+1]),y1=Math.max(P[a+1],P[b+1],P[c+1]);
+    if(y1<.19||y0>maxY)continue;
+    const w=Math.max(P[a],P[b],P[c])-Math.min(P[a],P[b],P[c]);
+    const d=Math.max(P[a+2],P[b+2],P[c+2])-Math.min(P[a+2],P[b+2],P[c+2]);
+    const h=Math.min(maxY,y1)-y0;
+    if(w*d+(w+d)*h<.034)continue;
+    for(let k=i;k<i+3;k++){
+      const j=indices[k]*3;
+      if(!used.has(j)){
+        used.set(j,V.length/3);
+        V.push(P[j],Math.min(P[j+1],maxY),P[j+2]);
+      }
+      I.push(used.get(j));
+    }
+  }
+  if(!I.length)return;
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(V,3));
+  g.setIndex(I);g.computeBoundingSphere();
+  const S=STREET_CAST;
+  if(!S.material)S.material=new THREE.MeshBasicNodeMaterial({side:THREE.DoubleSide});
+  const proxy=new THREE.Mesh(g,S.material);
+  proxy.name='occluder-'+mesh.name;proxy.layers.set(S.layer);
+  proxy.castShadow=true;proxy.matrixAutoUpdate=false;
+  scene.add(proxy);S.meshes.push(proxy);S.triangles+=I.length/3;
+}
 function addWorldChunks(geo, castShadow, receiveShadow, name) {
   // Keep tower shells against the horizon. Dense ground details disappear
   // beyond the rain haze, with a whole chunk radius of overlap for streaming.
@@ -599,6 +637,7 @@ function addWorldChunks(geo, castShadow, receiveShadow, name) {
     // Opaque skyline last, after nearby geometry has populated the depth buffer.
     if (name === 'far') mesh.renderOrder = 1;
     mesh.name = name + '-' + i; mesh.castShadow = castShadow; mesh.receiveShadow = receiveShadow;
+    if(name==='near')shadowStreetShell(mesh);
     mesh.userData.streamRadius = streamRadius;
     mesh.matrixAutoUpdate = false; mesh.frustumCulled = true; scene.add(mesh); WORLD_MESHES.push(mesh);
   }
@@ -1046,7 +1085,7 @@ function buildOcclusion() {
   // Sky and roof in RG, ground contact and a broader shelter field in BA.
   // Derive from footprints rather than roof heights: no soot pools below a
   // skybridge and no contact shadow above a parked vehicle.
-  const layers=2+(ROOM_LIGHT.plots.length ? ROOM_LIGHT.layers : 0);
+  const layers=2+(ROOM_LIGHT.plots.length ? ROOM_LIGHT.layers+STREET_LIGHT.layers : 0);
   const packed=new Uint8Array(W*H*layers*4); // litter, bounced colour and charted interiors
   function touch(x0,z0,x1,z1,h,r=0){
     const d=2.8+r,loX=Math.max(0,Math.floor((x0-d-X0)/C)),hiX=Math.min(W-1,Math.ceil((x1+d-X0)/C));
@@ -1068,7 +1107,8 @@ function buildOcclusion() {
   for(const c of WORLD.circles)if(c.h>.23&&(c.y0||0)<=.32)touch(c.x,c.z,c.x,c.z,c.h,c.r);
   const tex = new THREE.DataArrayTexture(packed,W,H,layers);
   tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
-  roomLighting(tex);
+  ROOM_LIGHT.job=roomLighting(tex);
+  STREET_LIGHT.job=streetLighting(tex);
   NQU.uOcc.value = tex; NQU.uOccB.value.set(X0, Z0, 1 / (W * C), 1 / (H * C));
   const inn = new Uint8Array(W * H);
   for (const q of weatherRoofs()) {

@@ -1206,6 +1206,7 @@ function nqSurface(material, builder) {
       }
     });
     const mains=circuitNode(W);
+    if(facadeOn)outdoorBounce(W,N0,nqIn,roomUV);
     if(facadeOn)If(roomUV.z.greaterThan(1).and(ROOM_LIGHT.ready.greaterThan(.5)),()=>{
       // A floor or wall sees a different part of the window at each point.
       // Keep moving lamps, flashlight, weather and the sun in the live pass.
@@ -2013,7 +2014,7 @@ function buildPostGPU(q) {
     // A soft toe keeps penumbrae legible. The luminance shoulder preserves
     // saturated light sources, easing only their brightest cores toward white.
     const high=max(c.r,max(c.g,c.b)).toVar();
-    const toe=c.mul(.92).add(sqrt(max(c,vec3(0))).mul(.019));
+    const toe=c.mul(.92).add(sqrt(max(c,vec3(0))).mul(PRU.day.mul(.039).add(.019)));
     const hue=toe.div(max(.0001,high)).mul(aces(high));
     c.assign(mix(aces(toe),hue,smoothstep(.21,2.6,high).mul(.42)));
     c.mulAssign(U.uGrade);

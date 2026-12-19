@@ -2111,6 +2111,7 @@ function nqSurface(material, builder) {
       }
     });
     const mains=circuitNode(W);
+    if(facadeOn)outdoorBounce(W,N0,nqIn,roomUV);
     if(facadeOn)If(roomUV.z.greaterThan(1).and(ROOM_LIGHT.ready.greaterThan(.5)),()=>{
       // A floor or wall sees a different part of the window at each point.
       // Keep moving lamps, flashlight, weather and the sun in the live pass.
@@ -2918,7 +2919,7 @@ function buildPostGPU(q) {
     // A soft toe keeps penumbrae legible. The luminance shoulder preserves
     // saturated light sources, easing only their brightest cores toward white.
     const high=max(c.r,max(c.g,c.b)).toVar();
-    const toe=c.mul(.92).add(sqrt(max(c,vec3(0))).mul(.019));
+    const toe=c.mul(.92).add(sqrt(max(c,vec3(0))).mul(PRU.day.mul(.039).add(.019)));
     const hue=toe.div(max(.0001,high)).mul(aces(high));
     c.assign(mix(aces(toe),hue,smoothstep(.21,2.6,high).mul(.42)));
     c.mulAssign(U.uGrade);
@@ -7498,6 +7499,35 @@ function roomLayout(){
   for(let i=0;i<key.length;i++)hash=Math.imul(hash^key.charCodeAt(i),16777619);
   return (hash>>>0).toString(16);
 }
+// Six overlapping tiles cover the city and suburbs. The original,
+// higher-resolution garden bake takes over south of the bridge.
+const STREET_LIGHT={
+  baked:'068a5ae4ec-192',width:836,height:1119,layers:6,state:'idle',ready:uniform(0),
+};
+async function loadLightingLayers(tex,S,base,folder){
+  const images=[];
+  S.state='loading';
+  try{
+    await Promise.all(Array.from({length:S.layers},async(_,i)=>{
+      const im=new Image();
+      im.src='baked/'+folder+'/'+S.baked+'-'+i+'.webp';
+      await im.decode();
+      if(im.width!==S.width||im.height!==S.height)throw Error('Unexpected lightmap size');
+      images[i]=im;
+    }));
+    const c=document.createElement('canvas');c.width=S.width;c.height=S.height;
+    const ctx=c.getContext('2d',{willReadFrequently:true});
+    for(const [i,im] of images.entries()){
+      ctx.clearRect(0,0,c.width,c.height);ctx.drawImage(im,0,0);
+      tex.image.data.set(ctx.getImageData(0,0,c.width,c.height).data,(i+base)*c.width*c.height*4);
+    }
+    tex.needsUpdate=true;
+    S.ready.value=1;S.state='ready';
+  }catch(e){
+    S.state='unavailable';
+    console.warn('Baked lighting unavailable for '+folder+'. Using dynamic lights.',e);
+  }
+}
 async function roomLighting(tex){
   const S=ROOM_LIGHT;
   if(!S.plots.length)return;
@@ -7505,28 +7535,52 @@ async function roomLighting(tex){
   if(S.layout!==S.baked||!S.baked||tex.image.width!==S.width||tex.image.height!==S.height||S.faces!==S.plots.length*5){
     S.state='unavailable';return;
   }
-  S.state='loading';
-  const images=[];
-  try{
-    for(let i=0;i<S.layers;i++){
-      const im=new Image();
-      im.src='baked/shops/'+S.baked+'-'+i+'.webp';
-      await im.decode();
-      if(im.width!==S.width||im.height!==S.height)throw Error('Unexpected shop lightmap size');
-      images.push(im);
-    }
-    const c=document.createElement('canvas');c.width=S.width;c.height=S.height;
-    const ctx=c.getContext('2d',{willReadFrequently:true});
-    for(const [i,im] of images.entries()){
-      ctx.clearRect(0,0,c.width,c.height);ctx.drawImage(im,0,0);
-      tex.image.data.set(ctx.getImageData(0,0,c.width,c.height).data,(i+2)*c.width*c.height*4);
-    }
-    tex.needsUpdate=true;
-    S.ready.value=1;S.state='ready';
-  }catch(e){
-    S.state='unavailable';
-    console.warn('Shop lightmaps unavailable. Using dynamic lights.',e);
+  return loadLightingLayers(tex,S,2,'shops');
+}
+function streetLighting(tex){
+  if(!ROOM_LIGHT.plots.length)return;
+  if(tex.image.width!==STREET_LIGHT.width||tex.image.height!==STREET_LIGHT.height){
+    STREET_LIGHT.state='unavailable';return;
   }
+  return loadLightingLayers(tex,STREET_LIGHT,2+ROOM_LIGHT.layers,'streets');
+}
+function outdoorBounce(W,N,inRoom,roomUV){
+  const {gi,occ,base}=NQP;
+  // Offset walls towards the air cell adjoining the material. At ground
+  // level the unshifted hit follows the narrow shadow of a wheel or post.
+  const p=W.xz.add(N.xz.mul(.31)).add(vec2(152,220)).mul(vec2(6,5.8));
+  const stride=vec2(832,1115),grid=floor(p.div(stride)).toVar();
+  const enabled=STREET_LIGHT.ready.greaterThan(.5).and(W.y.lessThan(8.72))
+    .and(W.y.greaterThan(-.37)).and(roomUV.z.lessThan(1))
+    .and(grid.x.greaterThanEqual(0)).and(grid.x.lessThan(3)).and(grid.y.greaterThanEqual(0)).and(grid.y.lessThan(2));
+  If(enabled,()=>{
+    const uv=p.sub(grid.mul(stride)).add(2).div(vec2(836,1119));
+    const index=int(grid.x.add(grid.y.mul(3)).add(2+ROOM_LIGHT.layers));
+    const F=TEXN.occ.sample(uv).depth(index).level(0).toVar();
+    const open=F.g.mul(F.g),bounce=F.b.mul(F.b).mul(.25),vis=clampT(F.r,.037,1);
+    const y=F.a.sub(.482).div(.823);
+    const h=W.y.sub(y);
+    const ground=smoothstep(.061,.404,abs(h)).oneMinus().mul(smoothstep(.31,.908,N.y));
+    const border=smoothstep(153,162,W.z).oneMinus().mul(STREET_LIGHT.ready);
+    const blend=smoothstep(1.003,8.712,W.y).oneMinus().mul(border);
+    const contact=vis.oneMinus().mul(ground).mul(blend);
+    // A sheltered footway can be lit by the wall across the street. Keep
+    // this term separate from the contact of an object on that footway.
+    const weight=blend.mul(mix(.28,.91,ground));
+    occ.assign(mix(occ,open.mul(.652).add(.348).mul(vis.mul(.65).add(.35)),weight));
+    base.mulAssign(contact.mul(-.623).add(1));
+    If(PRU.day.greaterThan(.5),()=>{
+      const normalSky=mix(PRU.ambLo,PRU.ambHi,N.y.mul(.5).add(.5));
+      const sky=normalSky.mul(open.mul(2.97).add(1.083));
+      const wall=vec3(3.3,2.5,1.65).mul(bounce.mul(1.75).add(.081));
+      const fill=sky.add(wall).mul(contact.mul(-.742).add(1));
+      // A high horizontal surface has its own horizon. Limit extrapolation
+      // above pavement level to avoid projecting a kerb onto a roof.
+      const rise=smoothstep(.22,2.77,W.y).mul(smoothstep(.2,.74,N.y));
+      const energy=blend.mul(mix(.778,.973,ground)).mul(rise.mul(-.88).add(1));
+      gi.assign(mix(gi,fill,energy.mul(inRoom.mul(-.49).add(1))));
+    });
+  });
 }
 
 // The hearth is decorative. It spends a few slots in the render-only tail of
@@ -10601,7 +10655,7 @@ for(const [key,reflection,envK] of [
 // Sensor contrast, highlight desaturation, shadow floor and read noise.
 // Every setting uses the same response curve. Only calibration changes.
 for(const [key,profile] of Object.entries({
-  photo:[.39,.46,.019,.010], dawn:[.34,.4,.015,.011],
+  photo:[.32,.46,.011,.009], dawn:[.34,.4,.015,.011],
   noir:[.33,.25,.018,.018], neon:[.29,.17,.016,.014],
   blackout:[.14,.25,.006,.023], smog:[.26,.39,.014,.013], amber:[.34,.36,.017,.013]
 }))THEMES[key].sensor=profile;
@@ -25457,6 +25511,8 @@ function buildLights() {
     SPOTS.push({ s: active, caster: s, fill, lamp: null });
     GPU_PROF.shadowCams.add(s.shadow.camera);
   }
+  sun.shadow.camera.layers.enable(STREET_CAST.layer);
+  for(const {caster} of SPOTS)caster.shadow.camera.layers.enable(STREET_CAST.layer);
   GPU_PROF.shadowCams.add(sun.shadow.camera);
 }
 const _dyn = [], _stat = [], _lampsNear = [];
@@ -25822,6 +25878,42 @@ const _cullBoxW = new THREE.Box3();
   };
 }
 
+// The full-height skyline is integrated into the diffuse sky field.
+// Keep local, hard-edged shadows for bridge decks, shop entrances,
+// platforms and the first storeys of walls. These share their source
+// vertices with the actual street geometry and never enter a colour pass.
+const STREET_CAST={layer:7,meshes:[],triangles:0,material:null};
+function shadowStreetShell(mesh){
+  const source=mesh.geometry,positions=source.attributes.position,indices=source.index.array;
+  const P=positions.array,maxY=12.426,used=new Map(),V=[],I=[];
+  for(let i=0;i<indices.length;i+=3){
+    const a=indices[i]*3,b=indices[i+1]*3,c=indices[i+2]*3;
+    const y0=Math.min(P[a+1],P[b+1],P[c+1]),y1=Math.max(P[a+1],P[b+1],P[c+1]);
+    if(y1<.19||y0>maxY)continue;
+    const w=Math.max(P[a],P[b],P[c])-Math.min(P[a],P[b],P[c]);
+    const d=Math.max(P[a+2],P[b+2],P[c+2])-Math.min(P[a+2],P[b+2],P[c+2]);
+    const h=Math.min(maxY,y1)-y0;
+    if(w*d+(w+d)*h<.034)continue;
+    for(let k=i;k<i+3;k++){
+      const j=indices[k]*3;
+      if(!used.has(j)){
+        used.set(j,V.length/3);
+        V.push(P[j],Math.min(P[j+1],maxY),P[j+2]);
+      }
+      I.push(used.get(j));
+    }
+  }
+  if(!I.length)return;
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(V,3));
+  g.setIndex(I);g.computeBoundingSphere();
+  const S=STREET_CAST;
+  if(!S.material)S.material=new THREE.MeshBasicNodeMaterial({side:THREE.DoubleSide});
+  const proxy=new THREE.Mesh(g,S.material);
+  proxy.name='occluder-'+mesh.name;proxy.layers.set(S.layer);
+  proxy.castShadow=true;proxy.matrixAutoUpdate=false;
+  scene.add(proxy);S.meshes.push(proxy);S.triangles+=I.length/3;
+}
 function addWorldChunks(geo, castShadow, receiveShadow, name) {
   // Keep tower shells against the horizon. Dense ground details disappear
   // beyond the rain haze, with a whole chunk radius of overlap for streaming.
@@ -25839,6 +25931,7 @@ function addWorldChunks(geo, castShadow, receiveShadow, name) {
     // Opaque skyline last, after nearby geometry has populated the depth buffer.
     if (name === 'far') mesh.renderOrder = 1;
     mesh.name = name + '-' + i; mesh.castShadow = castShadow; mesh.receiveShadow = receiveShadow;
+    if(name==='near')shadowStreetShell(mesh);
     mesh.userData.streamRadius = streamRadius;
     mesh.matrixAutoUpdate = false; mesh.frustumCulled = true; scene.add(mesh); WORLD_MESHES.push(mesh);
   }
@@ -26286,7 +26379,7 @@ function buildOcclusion() {
   // Sky and roof in RG, ground contact and a broader shelter field in BA.
   // Derive from footprints rather than roof heights: no soot pools below a
   // skybridge and no contact shadow above a parked vehicle.
-  const layers=2+(ROOM_LIGHT.plots.length ? ROOM_LIGHT.layers : 0);
+  const layers=2+(ROOM_LIGHT.plots.length ? ROOM_LIGHT.layers+STREET_LIGHT.layers : 0);
   const packed=new Uint8Array(W*H*layers*4); // litter, bounced colour and charted interiors
   function touch(x0,z0,x1,z1,h,r=0){
     const d=2.8+r,loX=Math.max(0,Math.floor((x0-d-X0)/C)),hiX=Math.min(W-1,Math.ceil((x1+d-X0)/C));
@@ -26308,7 +26401,8 @@ function buildOcclusion() {
   for(const c of WORLD.circles)if(c.h>.23&&(c.y0||0)<=.32)touch(c.x,c.z,c.x,c.z,c.h,c.r);
   const tex = new THREE.DataArrayTexture(packed,W,H,layers);
   tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
-  roomLighting(tex);
+  ROOM_LIGHT.job=roomLighting(tex);
+  STREET_LIGHT.job=streetLighting(tex);
   NQU.uOcc.value = tex; NQU.uOccB.value.set(X0, Z0, 1 / (W * C), 1 / (H * C));
   const inn = new Uint8Array(W * H);
   for (const q of weatherRoofs()) {
@@ -28840,7 +28934,7 @@ async function boot() {
   const daylight=prepareDaylight();
   await bootStep('Loading models', 0.44, 1.5);
   await Promise.all([
-    walkers, daylight,
+    walkers, daylight, ROOM_LIGHT.job, STREET_LIGHT.job,
     loadMeshyCars(),
     loadMeshyTrees(),
     loadMeshyProps(),
@@ -28889,7 +28983,7 @@ async function boot() {
 window.NQ = {
   sakura: {shore:SAKURA_SHORE, deep:SAKURA_DEEP, trail:SAKURA_TRAIL, links:SAKURA_LINKS, crosses:sakuraCrosses, inside:sakuraInside, limit:sakuraLimit, water:SAKURA_WATER, map:MINI},
   FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT,
-  UNDERGROWTH, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
+  STREET_CAST, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },
   fire(t, power = 1) { BOW.type = t; fireArrow(power); },
   OBJ, objStart, MUT, MUTS, mutRoll, AUD, ADS, HOOK, hookFire, hookAim, ULTRA, NQU, WX, LENS, HAZ, waterAt, districtAt, DISTRICTS, WORLD_BOUNDS,
