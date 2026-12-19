@@ -28,7 +28,7 @@ MZ_FILES = sorted(f for f in os.listdir(os.path.join(root, 'models')) if f.start
 # one content hash per car, prop and zombie model: changing one model only busts the browser cache for that file
 STREET_FILES = sorted(f for f in os.listdir(os.path.join(root, 'models')) if f.startswith('street_') and f.endswith('.glb'))
 MODEL_VER = {f[:-4]: hashlib.sha1(open(os.path.join(root, 'models', f), 'rb').read()).hexdigest()[:10] for f in ['car_sedan.glb', 'car_van.glb'] + PROP_FILES + MZ_FILES + STREET_FILES}
-TEX_VER = hashlib.sha1(b''.join(open(os.path.join(root, 'textures', f), 'rb').read() for f in ('albedo.jpg', 'normal.jpg', 'orm.jpg', 'garden-albedo.webp', 'garden-normal.webp', 'garden-orm.webp', 'ground-albedo.webp', 'ground-normal.webp', 'ground-orm.webp', 'weathering.webp'))).hexdigest()[:10]
+TEX_VER = hashlib.sha1(b''.join(open(os.path.join(root, 'textures', f), 'rb').read() for f in ('albedo.jpg', 'normal.jpg', 'orm.jpg', 'garden-albedo.webp', 'garden-normal.webp', 'garden-orm.webp', 'ground-albedo.webp', 'ground-normal.webp', 'ground-orm.webp', 'weathering.webp', 'window-bays.webp'))).hexdigest()[:10]
 # recorded sound sets: sounds/<set>_<n>.ogg (+ an .mp3 twin for browsers without Vorbis), written by tools/make_sounds.py
 SND_DIR = os.path.join(root, 'sounds')
 SND_FILES = sorted(f for f in os.listdir(SND_DIR) if f.endswith('.ogg')) if os.path.isdir(SND_DIR) else []

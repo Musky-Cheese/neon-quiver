@@ -1440,7 +1440,8 @@ function loadUltraTextures() {
   const garden = Promise.all(names.map(n => load('garden-' + n + '.webp'))).catch(() => null);
   const ground=Promise.all(names.map(n=>load('ground-'+n+'.webp'))).catch(()=>null);
   const weathering=load('weathering.webp').catch(()=>null);
-  Promise.all([Promise.all(names.map(n => load(n + '.jpg'))), garden, weathering, ground]).then(([ims,extra,wear,turf]) => {
+  const interiors=load('window-bays.webp').catch(()=>null);
+  Promise.all([Promise.all(names.map(n => load(n + '.jpg'))), garden, weathering, ground, interiors]).then(([ims,extra,wear,turf,bays]) => {
     const depth = extra ? (turf?TEX_LAYERS.length:16) : 8;
     const arr = ims.slice(0,2).map((im, index) => {
       // The startup quality determines the resident texture budget for this session.
@@ -1449,6 +1450,11 @@ function loadUltraTextures() {
       const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
       const cx = cv.getContext('2d', { willReadFrequently: true });
       const d = new Uint8Array(depth * h * row);
+      let interior=null;
+      if(index===0&&bays&&bays.width===1024&&bays.height===1024){
+        cx.drawImage(bays,0,0,w,h);
+        interior=cx.getImageData(0,0,w,h).data;
+      }
       // Decode one layer at a time to avoid a 16k canvas or a second full CPU copy.
       for (let L = 0; L < depth; L++) {
         const set=L<8?ims:L<16?extra:turf;
@@ -1464,6 +1470,9 @@ function loadUltraTextures() {
             for(let i=0;i<src.length;i+=4)src[i+3]=field[i];
           }else for(let i=3;i<src.length;i+=4)src[i]=L===1?0:127;
         }
+        // Free alpha in layers 4-6. The window bays keep the same mip
+        // chain as the masonry and require no additional texture sampler.
+        if(interior&&L>=4&&L<=6)for(let i=0;i<src.length;i+=4)src[i+3]=interior[i+L-4];
         // Tangent normals live on a hemisphere. Reconstruct Z at sample
         // time and use BA for occlusion and roughness. Only the slate layer
         // needs height, stored in its own unused albedo alpha channel.
@@ -1492,6 +1501,8 @@ function loadUltraTextures() {
     for (const t of [A.t, N.t]) renderer.initTexture(t);   // upload + mipmaps now, outside any frame (no mid-frame stall or half-bound state)
     NQU.uTexA.value = A.t; NQU.uTexN.value = N.t;
     ULTRA.wear=!!wear;
+    NQU.uWindowTile.value=bays?.width===1024&&bays.height===1024?A.w/4:0;
+    ULTRA.windows=NQU.uWindowTile.value>0;
     ULTRA.state = 'ready'; NQU.uTexOn.value = depth / 8;
   }).catch((e) => { ULTRA.state = 'failed'; console.warn('surface textures failed to load', e); });
 }

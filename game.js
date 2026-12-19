@@ -12,7 +12,7 @@ const TREE_VER = "a187199948";   // Meshy tree model cache key
 const MODEL_VER = {"car_sedan": "0e9bc6a2db", "car_van": "f512e336b8", "prop_azalea": "eb6d8826af", "prop_boxwood": "a5c9e2479d", "prop_hedge": "bac652ba22", "prop_hydrangea": "70d3437940", "prop_kasuga": "72dbace22f", "prop_shrub": "5c77b1f0f1", "prop_yukimi": "346cd219c0", "mz_alpha": "843a39ee17", "mz_boss": "ac90a22418", "mz_brute": "58c7adc5eb", "mz_climber": "9470c1c702", "mz_runner": "6756387ec3", "mz_screamer": "38b33c76b5", "mz_spitter": "b511ca4b18", "mz_walker": "dcb20406b0", "mz_walker_dock": "809ca22381", "mz_walker_vendor": "a739d66bcb", "street_ambulance": "4a024e1b60", "street_cart": "e8540bd4e6", "street_chair": "cbb13c10c6", "street_forklift": "11a7fcdfa2", "street_gurney": "0a76b73448", "street_police": "a835773354", "street_pump": "462b7003c6", "street_scanner": "6cb685ddb8", "street_scooter": "67a870cfb0", "street_vending": "9a7a59883d"};   // Meshy cars, props and zombies: cache key per file
 const PROP_MODELS = ["azalea", "boxwood", "hedge", "hydrangea", "kasuga", "shrub", "yukimi"];
 const MZ_TYPES = ["alpha", "boss", "brute", "climber", "runner", "screamer", "spitter", "walker", "walker_dock", "walker_vendor"];
-const TEX_VER = "95ec75d64f";   // same for the Ultra texture strips
+const TEX_VER = "ee7d2235ac";   // same for the Ultra texture strips
 const BODY_VER = {"alpha": "2b71b7b5e3", "boss": "d6cf4020bd", "brute": "72a5708824", "climber": "3c43d21fab", "runner": "bb9a872c29", "screamer": "c4387b7604", "spitter": "4d26d1bf3c", "walker": "d2df8c6206", "walker_dock": "c265644c0b", "walker_vendor": "d43c0c5c2b"};
 const DERMIS_VER = {"alpha": "3205819841", "boss": "a7c6facf81", "brute": "91a14920c2", "climber": "35d9cf17c5", "runner": "438b327c30", "screamer": "d6702a3685", "spitter": "77abbfeb6c", "walker": "a5c0c20f88", "walker_dock": "38ad892130", "walker_vendor": "4cec8befbc"};
 const SND_SETS = {"flesh": 10, "horde": 1, "infected": 1, "step": 5, "thunk": 12, "zgroan": 10, "zpain": 8};   // takes per recorded sound set
@@ -173,7 +173,7 @@ const NQU = {
   // baked sky-visibility map of the city (r3.js buildOcclusion): x0, z0, 1/width, 1/depth in metres
   uOcc: { value: null }, uOccB: { value: new THREE.Vector4(0, 0, 0, 0) }, uIndoor: { value: null },
   // Ultra: CC0 Poly Haven texture arrays (textures/*.jpg, packed by tools/pack_textures.py), triplanar in world space
-  uPaper: { value: 0 }, uTexA: { value: null }, uTexN: { value: null }, uTexOn: { value: 0 },
+  uPaper: { value: 0 }, uWindowTile: { value: 0 }, uTexA: { value: null }, uTexN: { value: null }, uTexOn: { value: 0 },
   uSnowCov: { value: 0 },   // weather.js: how snowed-over the city is
   uTexM: { value: Array.from({ length: 18 }, () => new THREE.Vector4(0.5, 0.5, 0.5, 0.5)) },   // per layer: mean linear albedo (rgb), mean roughness (a)
   // per layer: x = 1 / tile size in metres, y = normal strength   [asphalt, concrete, brick, rust, corrugated, pavers, plaster, cast concrete]
@@ -1190,7 +1190,7 @@ const { Fn, If, Loop, Discard, float, int, vec2, vec3, vec4, uniform, uniformArr
 const NQN = {};
 for (const [k, t] of Object.entries({ uTime: 'float', uFogCol: 'color', uFogDen: 'float', uNeon: 'float', uWin: 'float', uWinWarm: 'float', uGrid: 'float', uDyn: 'float',
   uDynVM: 'float', uWet: 'float', uRimCol: 'color', uEnvK: 'float', uAirK: 'float', uZFill: 'float', uZRim: 'float', uWind: 'float', uReflOn: 'float', uRain: 'float',
-  uOccB: 'vec4', uPaper: 'float', uTexOn: 'float', uSnowCov: 'float', uUpCol: 'color' })) NQN[k] = uniform(NQU[k].value, t).setGroup(renderGroup).onRenderUpdate(() => NQU[k].value);
+  uOccB: 'vec4', uPaper: 'float', uWindowTile:'float', uTexOn: 'float', uSnowCov: 'float', uUpCol: 'color' })) NQN[k] = uniform(NQU[k].value, t).setGroup(renderGroup).onRenderUpdate(() => NQU[k].value);
 // shared by every draw: uploaded once per render pass, not once per object (the per-object path cost ~25 uniforms x every draw)
 NQN.uTexM = uniformArray(NQU.uTexM.value, 'vec4').setGroup(renderGroup); NQN.uTexS = uniformArray(NQU.uTexS.value, 'vec2').setGroup(renderGroup);
 // textures: one node each, pointed at whatever NQU holds (gpuSyncTextures, every frame)
@@ -1648,7 +1648,11 @@ function nqSurface(material, builder) {
       // The building seed used to hash the raw normal. three derives the world normal from the view-space one through the
       // camera matrix, so it carried rounding noise that changed with every turn of the head, and the hash turned that
       // noise into a different set of lit windows each frame. Rounded, the normal's contribution is exact per facade.
-      const bseed = h21(floor(W.xz.div(37)).add(floor(N0.xz.mul(3.1).add(0.5)))).toVar();
+      // Hash the centre of the bay. A 37 m block boundary can run
+      // through a 2.4 m opening, which must still contain one room.
+      const midBay=id.x.add(.5).mul(2.4);
+      const tower=select(abs(N0.x).greaterThan(.5),vec2(W.x,midBay),vec2(midBay,W.z));
+      const bseed=h21(floor(tower.div(37)).add(floor(N0.xz.mul(3.1).add(.5)))).toVar();
       const seed = h21(id.mul(1.37).add(bseed.mul(91))).toVar();
       const floorLit = stepT(select(offc, float(0.94), float(0.968)), h21(vec2(id.y.mul(1.7).add(0.3), bseed.mul(53.1)))).mul(stepT(4.5, W.y)).toVar();   // an office floor someone left on
       // dead city: most rooms still dark, and they went dark in whole wings rather than one by one (a slow noise over the window
@@ -1676,38 +1680,47 @@ function nqSurface(material, builder) {
       const slats = sin(f.y.mul(113.1)).mul(.35).mul(smoothstep(22,65,px)).add(.57);
       const blind = select(hasBlind,slats.mul(drawn),drape.mul(det)).toVar();
       const room = smoothstep(0.2, 0.8, f.y).mul(0.55).add(0.45).mul(h21(id.add(1.9)).mul(0.6).add(0.4)).toVar();
-      If(lit.mul(win).greaterThan(0.5), () => {   // interior mapping: trace the view ray into a box room behind the glass
-        const V = normalize(W.sub(cameraPosition));
-        const d = vec3(select(abs(N0.x).greaterThan(0.5), V.z, V.x), V.y, max(dot(V, N0).negate(), 0.05)).toVar();
-        const rs = vec2(select(twin, float(1.2), float(2.4)), 3.3), p = vec2(wx, f.y).mul(rs), dep = h21(id.add(2.3)).mul(1.6).add(2.2);
-        const tx = select(d.x.greaterThan(0), rs.x.sub(p.x), p.x.negate()).div(select(abs(d.x).lessThan(1e-4), float(1e-4), d.x));
-        const ty = select(d.y.greaterThan(0), rs.y.sub(p.y), p.y.negate()).div(select(abs(d.y).lessThan(1e-4), float(1e-4), d.y));
-        const tz = dep.div(d.z), t = min(min(tx, ty), tz).toVar();
-        const hp = vec3(p, 0).add(d.mul(t)).toVar(), sh = float(0.42).toVar();
-        const u = hp.x.div(rs.x), v = hp.z.div(dep);
-        // Trace onto the ceiling too. From ordinary street height, much of
-        // what is visible through an upper window is the soffit and its lamp.
-        If(t.equal(ty), () => {
-          const strip = smoothstep(.035,.09,abs(v.sub(.49))).oneMinus()
-            .mul(smoothstep(.23,.36,abs(u.sub(.5))).oneMinus());
-          const cove = min(min(u,u.oneMinus()),v.oneMinus());
-          const ceiling = smoothstep(.01,.29,cove).mul(.42).add(.27).add(strip.mul(1.34));
-          sh.assign(select(d.y.greaterThan(0),ceiling,vn(hp.xz.mul(3)).mul(.09).add(.17)));
-        }).Else(() => {
-          const back = t.equal(tz), fx = select(back,u,v), ft = h21(id.add(4.4));
-          const cabinet = stepT(abs(fx.sub(.28).sub(ft.mul(.49))),ft.mul(.13).add(.13))
-            .mul(stepT(hp.y,ft.mul(1.5).add(.9)));
-          const shade = smoothstep(.05,2.8,hp.y).mul(.37).add(.34);
-          const joint = smoothstep(0,.09,min(fx,fx.oneMinus())).mul(.36).add(.64);
-          sh.assign(mix(shade.mul(select(back,float(1),float(.75))).mul(joint),.082,cabinet));
-        });
-        sh.mulAssign(smoothstep(0, dep, dep.sub(hp.z.mul(0.6))).mul(0.45).add(0.55));
-        room.assign(mix(room, sh.mul(h21(id.add(1.9)).mul(0.45).add(0.55)), det));       // the plain gradient stands in where the room is too small to read
+      // Interior mapping. Trace the transmitted ray to the exit face of a
+      // virtual room, then project that point through the baker's pinhole.
+      // Bedrooms and offices have different depths, fixtures and colours.
+      const dayRoom=vec3(.012,.014,.017).toVar(),glassTilt=float(0).toVar();
+      const access=smoothstep(.11,.85,abs(dot(normalize(cameraPosition.sub(W)),N0))).mul(.79).add(.21);
+      If(win.greaterThan(.06).and(px.greaterThan(5)).and(NQN.uWindowTile.greaterThan(0)),()=>{
+        const V=normalize(W.sub(cameraPosition));
+        const d=vec3(select(abs(N0.x).greaterThan(.5),V.z,V.x),V.y,max(dot(V,N0).negate(),.038)).toVar();
+        const rs=vec2(select(twin,float(1.2),float(2.4)),3.3);
+        const dep=h21(id.add(2.3)).mul(1.48).add(2.32);
+        const p=vec2(wx,f.y).mul(rs);
+        const target=select(d.xy.greaterThanEqual(vec2(0)),rs,vec2(0));
+        const dist=abs(target.sub(p)).div(max(abs(d.xy),vec2(.0001)));
+        const hit=vec3(p,0).add(d.mul(min(dep.div(d.z),min(dist.x,dist.y))));
+        const local=hit.xy.div(rs).sub(.5).div(hit.z.div(dep).add(1)).toVar();
+        const variant=h21(id.add(bseed.mul(18)).add(12.41));
+        const business=offc.or(brk.not().and(h21(vec2(id.y,bseed)).greaterThan(.48)));
+        const roomId=floor(variant.mul(8)).add(select(business,float(0),float(8))).toVar();
+        const cellId=vec2(fract(roomId.mul(.25)).mul(4),floor(roomId.mul(.25)).oneMinus().add(2));
+        const mirrored=vec2(select(seed.greaterThan(.48),local.x,local.x.negate()),local.y);
+        const address=cellId.add(clampT(mirrored,vec2(-.5),vec2(.5)).mul(.953125).add(.5)).mul(.25).toVar();
+        // Explicit LOD avoids derivatives that jump to another room at a
+        // mullion. The six-pixel rim protects the projection at grazing angles.
+        const lod=clampT(THREE.TSL.log2(NQN.uWindowTile.div(max(1,px)).mul(.61)),0,4);
+        const channel=i=>TEXN.texA.sample(address).depth(int(i)).level(lod).a.toVar();
+        const sky=channel(4),litBay=channel(5),tint=channel(6);
+        const tone=mix(vec3(.64,.86,1.26),vec3(1.27,.986,.613),tint);
+        const bounce=sky.mul(sky).mul(tone).mul(fabric.mul(.67).add(.56));
+        dayRoom.assign(mix(dayRoom,bounce.mul(.242).add(.003),det));
+        const live=litBay.mul(litBay).mul(1.42).mul(seed.mul(.39).add(.86)).add(.021);
+        room.assign(mix(room,live,det));
+        wc.mulAssign(mix(vec3(1),tone,det));
+        // Small deviations in the reflected image at each slab edge.
+        const warp=vec2(wx,f.y).sub(.5);
+        const tilt=dot(warp,vec2(seed.sub(.5),fabric.sub(.5))).mul(.022);
+        glassTilt.assign(dot(warp,warp).sub(.153).mul(.049).mul(seed.add(.48)).add(tilt).mul(det));
       });
       // lit windows hold steady (the random quarter-second blackouts read as flicker, not as a failing grid)
       const reveal = min(min(wx.sub(x0),x1.sub(wx)),min(f.y.sub(y0),y1.sub(f.y)));
-      const bevelShade = mix(1,smoothstep(.012,.071,reveal).mul(.47).add(.53),det);
-      const wk = glass.mul(lit).mul(mull.mul(0.85).oneMinus()).mul(blind.mul(.88).oneMinus()).mul(room).mul(bevelShade);
+      const bevelShade=mix(1,smoothstep(.012,.071,reveal).mul(.51).add(.49),det);
+      const wk = glass.mul(lit).mul(access.mul(.52).add(.48)).mul(mull.mul(0.85).oneMinus()).mul(blind.mul(.88).oneMinus()).mul(room).mul(bevelShade);
       // Below ~3 px per window the lit cells are sub-pixel sparkle: every step moved the pixel grid onto different random
       // cells, so distant windows twinkled on and off. There the per-cell lights blend into the facade's mean window glow
       // (the lit share Ã— window area Ã— mean room brightness Ã— mean colour), the way a mipmap would average them.
@@ -1763,9 +1776,17 @@ function nqSurface(material, builder) {
       const gcol = mix(vec3(0.012, 0.018, 0.036), vec3(0.018, 0.028, 0.03), gh).mul(gh.mul(0.7).add(0.65));
       // a dark pane still mirrors the glow over the city: a faint cool sheen, brighter toward the top, each pane at its own tilt
       const sheen = smoothstep(y0, y1, f.y.add(wx.sub(0.5).mul(gh.sub(0.5)).mul(0.6))).mul(1.1).add(0.15).mul(gh.mul(0.8).add(0.4));
-      emis.addAssign(NQN.uFogCol.mul(sheen).mul(glass).mul(lit.oneMinus()).mul(cur.mul(-0.8).add(1)).mul(NQN.uEnvK).mul(0.55));
+      const unlit=mix(1,lit.oneMinus(),.71);
+      const through=glass.mul(mull.mul(-.96).add(1)).mul(bevelShade).mul(blind.mul(-.83).add(1)).mul(cur.mul(-.81).add(1));
+      const diffuse=mix(NQN.uFogCol.mul(.195).add(.043),vec3(.839,.96,1),PRU.day);
+      const transmittance=access.mul(nqOcc.mul(.44).add(.53)).mul(mix(.42,1.15,wing));
+      emis.addAssign(dayRoom.mul(diffuse).mul(through).mul(unlit.add(PRU.day.mul(.34))).mul(transmittance));
+      emis.addAssign(NQN.uFogCol.mul(sheen).mul(through).mul(unlit).mul(NQN.uEnvK).mul(.157));
+      // Fabric catches skylight even when its room is unpowered.
+      const shade=cur.mul(.48).add(blind.mul(.37));
+      emis.addAssign(vec3(.061,.056,.049).mul(shade).mul(glass).mul(PRU.day.mul(.81).add(.143)));
       base.assign(mix(mix(wall, select(brk, vec3(0.13, 0.12, 0.105), vec3(0.075, 0.08, 0.09)), frame), mix(gcol, vec3(0.05, 0.04, 0.034).mul(gh.add(0.5)), cur.mul(0.7)), glass));
-      bumpH.subAssign(glass.mul(0.03).add(frame.mul(0.012)));
+      bumpH.subAssign(glass.mul(glassTilt.add(.028)).add(frame.mul(.011)));
       rough.assign(mix(mix(mix(mix(0.85, 0.45, streak.mul(wetK)), 0.3, spd), 0.4, frame), gh.mul(0.1).add(0.04), glass));
       metal.assign(mix(mix(spd.mul(0.3), 0.45, frame), 0.2, glass)); envK.assign(NQN.uEnvK.mul(mix(mix(mix(streak.add(0.6), 1.4, spd), 1, frame), 1.6, glass)));
       nqTL.assign(select(brk, float(2), float(1))); nqTS.assign(win.oneMinus().mul(mix(0.9, 0.3, spd)));
@@ -30497,7 +30518,8 @@ function loadUltraTextures() {
   const garden = Promise.all(names.map(n => load('garden-' + n + '.webp'))).catch(() => null);
   const ground=Promise.all(names.map(n=>load('ground-'+n+'.webp'))).catch(()=>null);
   const weathering=load('weathering.webp').catch(()=>null);
-  Promise.all([Promise.all(names.map(n => load(n + '.jpg'))), garden, weathering, ground]).then(([ims,extra,wear,turf]) => {
+  const interiors=load('window-bays.webp').catch(()=>null);
+  Promise.all([Promise.all(names.map(n => load(n + '.jpg'))), garden, weathering, ground, interiors]).then(([ims,extra,wear,turf,bays]) => {
     const depth = extra ? (turf?TEX_LAYERS.length:16) : 8;
     const arr = ims.slice(0,2).map((im, index) => {
       // The startup quality determines the resident texture budget for this session.
@@ -30506,6 +30528,11 @@ function loadUltraTextures() {
       const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
       const cx = cv.getContext('2d', { willReadFrequently: true });
       const d = new Uint8Array(depth * h * row);
+      let interior=null;
+      if(index===0&&bays&&bays.width===1024&&bays.height===1024){
+        cx.drawImage(bays,0,0,w,h);
+        interior=cx.getImageData(0,0,w,h).data;
+      }
       // Decode one layer at a time to avoid a 16k canvas or a second full CPU copy.
       for (let L = 0; L < depth; L++) {
         const set=L<8?ims:L<16?extra:turf;
@@ -30521,6 +30548,9 @@ function loadUltraTextures() {
             for(let i=0;i<src.length;i+=4)src[i+3]=field[i];
           }else for(let i=3;i<src.length;i+=4)src[i]=L===1?0:127;
         }
+        // Free alpha in layers 4-6. The window bays keep the same mip
+        // chain as the masonry and require no additional texture sampler.
+        if(interior&&L>=4&&L<=6)for(let i=0;i<src.length;i+=4)src[i+3]=interior[i+L-4];
         // Tangent normals live on a hemisphere. Reconstruct Z at sample
         // time and use BA for occlusion and roughness. Only the slate layer
         // needs height, stored in its own unused albedo alpha channel.
@@ -30549,6 +30579,8 @@ function loadUltraTextures() {
     for (const t of [A.t, N.t]) renderer.initTexture(t);   // upload + mipmaps now, outside any frame (no mid-frame stall or half-bound state)
     NQU.uTexA.value = A.t; NQU.uTexN.value = N.t;
     ULTRA.wear=!!wear;
+    NQU.uWindowTile.value=bays?.width===1024&&bays.height===1024?A.w/4:0;
+    ULTRA.windows=NQU.uWindowTile.value>0;
     ULTRA.state = 'ready'; NQU.uTexOn.value = depth / 8;
   }).catch((e) => { ULTRA.state = 'failed'; console.warn('surface textures failed to load', e); });
 }

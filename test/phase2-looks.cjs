@@ -13,6 +13,7 @@ module.exports=async (page,save)=>{
       if(PR.on!==(look==='photo')||PR.note)throw Error('Lighting mismatch '+PR.note);
       if(PR.on)PR.k=1;
       if(NQU.uTexA.value.image.depth!==18 || NQU.uTexN.value.image.depth!==18 || NQU.uTexOn.value!==2.25)throw Error('Missing surface layers');
+      if(!NQ.ULTRA.windows||NQU.uWindowTile.value!==NQU.uTexA.value.image.width/4)throw Error('Missing window radiance');
       if(NQU.uTexA.value.image.width!==(NQ.SETTINGS.quality===1?512:1024))throw Error('Unexpected texture resolution');
       return {name:NQ.THEMES[look].name,baked:PR.on,layers:NQU.uTexA.value.image.depth,width:NQU.uTexA.value.image.width};
     },look);
