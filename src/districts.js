@@ -217,7 +217,7 @@ function buildDistricts(C) {
   row('x', 164, 244, 40, 66, '-z', 13, 24, () => dind([0.12, 0.13, 0.14 + R() * 0.03]), { c0: 199, c1: 213 });   // the gate through to the Refinery
   // harbour: black oily water to the horizon, a quay wall, and the ship
   setG('far');
-  quad(228.5, 700, -400, 400, -1.3, [0.012, 0.02, 0.024], 23);
+  tidalBasin(C.getG());
   B(228.6, -0.62, -4, 0.8, 1.3, 88, [0.1, 0.1, 0.1], 0, 16);
   setG('props');
   buildPort(C);

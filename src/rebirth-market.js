@@ -574,7 +574,7 @@ function buildNightMarket(C) {
       if (n === 0 || n === 3) for (const dx of [-0.96, 0, 0.96]) WORLD.circles.push({ x: x + dx, z: z + s * 2, r: 0.212, h: 0.615 });
       if ((n === 0 || n === 2) && (k + row) % 2 === 0) WORLD.steam.push([x - s * (n ? 0.536 : 1.19), n ? 1.247 : 1.462, z + s]);
       const glow = n === 4 || n === 7 ? [0.61, 1.21, 1.65] : [1.72, 0.946, 0.41];
-      WORLD.lights.push({ p: [x, 2.114, z + s * 1.589], r: 5.6, c: glow, shop: true, daylight: .461 });
+      WORLD.lights.push({ p: [x, 2.114, z + s * 1.589], r: 5.6, c: glow, shop: true, shelter:true, daylight: .461 });
       if (n === 1) WORLD.lights.push({ p: [x - 0.378 * s, 1.429, z + s], r: 1.71, c: [0.735, 0.131, 0.021], shop: true, daylight: .391 });
     }
   }

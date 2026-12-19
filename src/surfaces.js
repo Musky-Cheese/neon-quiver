@@ -433,3 +433,98 @@ function marketFinish(W,N,mat){
     bump.assign(patch.mul(.000971).add(oil.mul(.00048)));
   });
 }
+
+// Last metre of the courts: fibre direction on furnishings, raised tread
+// with worn crowns on the galleries. Fade the knurl before it aliases.
+function courtFinish(W,N,mat,rain){
+  const {base,rough,bump,metal,envK,rimK}=NQP;
+  const d=length(cameraPosition.sub(W));
+  const face=select(abs(N.x).greaterThan(.707),W.z,W.x);
+  const p=vec2(face,select(abs(N.y).greaterThan(.61),W.z,W.y)).toVar();
+  const fade=smoothstep(.57,2.766,d).oneMinus().toVar();
+  const macro=vn(p.mul(3.91)),speck=vn(p.mul(93.4)).sub(.5);
+  If(mat.lessThan(52.5),()=>{
+    const yarn=sin(p.x.mul(716)).mul(sin(p.y.mul(918))).mul(fade);
+    const fleck=h21(floor(p.mul(223))).sub(.5).mul(fade);
+    const fuzz=speck.mul(.113).add(fleck.mul(.155)).add(yarn.mul(.071));
+    base.mulAssign(fuzz.add(macro.mul(.19)).add(.853));
+    // Woven rug medallion, cropped at the border. Cloth elsewhere keeps
+    // the same roughness without inheriting the carpet pattern.
+    If(abs(W.y.sub(3.3585)).lessThan(.0009),()=>{
+      const x=abs(W.x.add(113)),q=vec2(abs(x.sub(13)),abs(abs(W.z).sub(13.62)));
+      const center=length(q.mul(vec2(.835,.666)));
+      const theta=atan(q.y,q.x.add(1e-6));
+      const period=cos(theta.mul(10));
+      const stem=abs(center.sub(period.mul(.116)).sub(.713));
+      const arch=smoothstep(.022,.034,stem).oneMinus();
+      const star=abs(center.add(period.mul(.085)).sub(.366));
+      const stripe=smoothstep(.038,.055,star).oneMinus();
+      const rings=smoothstep(.027,.044,abs(center.sub(.55))).oneMinus();
+      const bars=abs(fract(q.x.add(q.y).mul(4)).sub(.5));
+      const thread=smoothstep(.39,.457,bars);
+      base.assign(mix(base,vec3(.555,.367,.188),max(arch,stripe).mul(.774)));
+      base.mulAssign(rings.mul(-.586).add(thread.mul(-.147)).add(1));
+    });
+    bump.assign(fuzz.mul(.00288));metal.assign(0);rough.assign(.786);rimK.assign(.172);
+  }).Else(()=>{
+    const q=p.mul(vec2(17.28,17.28));
+    const b=fract(q).sub(.5);
+    const flip=fract(floor(q.x).add(floor(q.y)).mul(.5)).mul(2);
+    const along=mix(b.x,b.x.negate(),flip);
+    const r=length(vec2(b.y.add(along).mul(1.82),b.y.sub(along).mul(.326)));
+    const vis=smoothstep(1.736,5.982,d).oneMinus();
+    const lift=smoothstep(.106,.241,r).oneMinus().mul(vis);
+    const wear=lift.mul(smoothstep(.267,.73,macro));
+    const wet=rain.mul(.735);
+    base.mulAssign(macro.mul(.435).add(speck.mul(.294)).add(.717));
+    base.assign(mix(base,vec3(.293,.293,.277),wear.mul(.757)));
+    rough.assign(mix(speck.mul(.153).add(.54).sub(wear.mul(.167)),.297,wet));
+    metal.assign(wear.mul(.264).add(.449));
+    envK.assign(NQN.uEnvK.mul(wet.mul(.643).add(.969)));
+    bump.assign(lift.mul(.00164).add(speck.mul(.00049)).mul(vis));
+  });
+}
+
+// Crossed waves use the deep-water angular frequencies sqrt(g * |k|).
+// Long swells move both the mesh and the normal. Short chop and rainfall
+// contribute only to the normal and converge to roughness at distance.
+function basinWaves(p,t){
+  const a=sin(dot(p,vec2(.852,.273)).add(t.mul(2.963)));
+  const b=sin(dot(p,vec2(.561,-.847)).sub(t.mul(3.157)));
+  const c=sin(dot(p,vec2(.403,.074)).add(t.mul(2.005)));
+  const amp=NQN.uWind.mul(.433).add(.712);
+  const fade=smoothstep(269,337,p.x).oneMinus().mul(smoothstep(61,133,abs(p.y)).oneMinus());
+  return a.mul(.058).add(b.mul(.037)).add(c.mul(.071)).mul(amp).mul(fade);
+}
+function harbourFinish(W,T){
+  const {base,rough,bump,emis,envK,metal,wetRefl,rimK}=NQP;
+  const p=W.xz,d=length(cameraPosition.sub(W));
+  const near=smoothstep(4,38,d).oneMinus();
+  const middle=smoothstep(21,87,d).oneMinus();
+  const swell=basinWaves(p,T).toVar();
+  const turbulence=vn(p.mul(.924).add(vec2(T.mul(.39),T.mul(.172)))).toVar();
+  const capillary=vn(p.mul(vec2(5.32,7.967)).add(vec2(T.mul(1.116),T.mul(-.719))));
+  const phase=dot(p,vec2(4.931,.971)).add(T.mul(7.021)).add(turbulence.mul(4.32));
+  const current=sin(phase).mul(.0132).add(sin(dot(p,vec2(2.18,-2.792)).sub(T.mul(5.898))).mul(.0184));
+  const chop=sin(dot(p,vec2(9.13,6.41)).sub(T.mul(10.477)).add(turbulence.mul(8.931)));
+  const splashes=nqRipple(p.mul(1.714),T).mul(NQN.uRain).mul(.0038);
+  const crest=sin(dot(p,vec2(16.11,-6.324)).add(T.mul(13.078)).add(chop));
+  const small=chop.mul(.0054).add(crest.mul(.00264)).add(capillary.sub(.5).mul(.00767)).add(splashes);
+  bump.assign(swell.add(current.mul(middle)).add(small.mul(near)));
+  const lift=clampT(swell.mul(3.21).add(turbulence.mul(.371)).add(.22),0,1);
+  const foam=abs(W.x.sub(251.014)).min(abs(W.x.sub(233.11))).min(abs(W.z.sub(29.46)));
+  const hull=stepT(232.36,W.x).mul(stepT(W.x,251.67)).mul(stepT(-40,W.z)).mul(stepT(W.z,30.051));
+  const edge=mix(abs(W.x.sub(229)),foam,hull);
+  const band=smoothstep(.028,.55,edge).oneMinus().mul(near);
+  const bubbles=smoothstep(.518,.744,capillary.add(lift.mul(.23)).add(crest.mul(.098))).mul(band);
+  const shore=smoothstep(.11,2.56,edge);
+  const water=mix(vec3(.004,.024,.031),vec3(.019,.068,.075),lift);
+  const oil=smoothstep(.586,.749,vn(p.mul(.169).add(vec2(T.mul(.036),0))));
+  const iridescence=cos(vec3(.1,.393,.687).add(turbulence).mul(6.2831)).mul(.5).add(.5);
+  base.assign(water.mul(shore.mul(.44).add(.56)).add(iridescence.mul(oil).mul(near).mul(.022)));
+  base.assign(mix(base,vec3(.31,.435,.408),bubbles.mul(.726)));
+  emis.assign(ROOM_LIGHT.ambient.xyz.mul(water).mul(lift).mul(.52));
+  rough.assign(near.mul(-.071).add(.196).add(bubbles.mul(.19)).add(NQN.uRain.mul(.033)));
+  metal.assign(.025);envK.assign(NQN.uEnvK.mul(1.578));rimK.assign(0);
+  wetRefl.assign(middle.mul(.66).add(.13));
+}

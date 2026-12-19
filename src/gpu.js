@@ -217,6 +217,9 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
       const t = NQN.uTime, hk = smoothstep(1.2, 4.5, p.y).mul(on);
       // Material 35 stores cloth slack in nqm.x. Seams at mast fittings stay pinned.
       if (this.nqKind === 'static' && !this.map) {
+        If(nqm.y.equal(23).and(p.x.greaterThan(228)).and(p.y.lessThan(-.51)),()=>{
+          p.y.addAssign(basinWaves(p.xz,t));
+        });
         // Only a blade's flexible length moves. Neighbouring blades share
         // a travelling gust, fine flutter is out of phase across the crown.
         If(nqm.y.greaterThan(39.5).and(nqm.y.lessThan(40.5)),()=>{
@@ -275,7 +278,9 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
         const wn = normalize(cameraWorldMatrix.mul(vec4(N, 0)).xyz);
         // Reproject the actual world point through the last mirror pose.
         const clip = REFLECT.mirror.mul(vec4(positionWorld.x,0,positionWorld.z,1));
-        const suv = clip.xy.div(max(clip.w,.01)).mul(vec2(.5,-.5)).add(.5).add(wn.xz.mul(vec2(.012,.021))).toVar();
+        const basin=stepT(228.1,positionWorld.x).mul(stepT(positionWorld.y,-.68));
+        const distortion=mix(vec2(.012,.021),vec2(.074,.129),basin);
+        const suv = clip.xy.div(max(clip.w,.01)).mul(vec2(.5,-.5)).add(.5).add(wn.xz.mul(distortion)).toVar();
         const border=min(suv,suv.oneMinus());
         const visible=smoothstep(.003,.046,min(border.x,border.y)).mul(stepT(.01,clip.w));
         const fres = pow(ndv.oneMinus(), 5).mul(0.96).add(0.04);
@@ -665,11 +670,15 @@ function nqSurface(material, builder) {
     bumpH.assign(n3.mul(0.005).add(n2.mul(0.006))); rough.assign(mix(0.92, 0.6, wet1.mul(0.5))); rimK.assign(0.2);
   }).ElseIf(M(22.5, 23.5), () => {    // harbour: black oily water, long swell, rain rings, a rainbow fuel sheen
     if (!city) return;
-    const sw = sin(W.x.mul(0.35).add(T.mul(0.7))).mul(0.5).add(sin(W.z.mul(0.23).sub(T.mul(0.5))).mul(0.5));
-    const oil = smoothstep(0.55, 0.8, vn(W.xz.mul(0.08).add(vec2(T.mul(0.01), 0))));
-    base.assign(vec3(0.008, 0.014, 0.016).add(cos(vec3(0, 0.33, 0.67).add(vn(W.xz.mul(0.4))).mul(6.2831)).mul(0.5).add(0.5).mul(0.03).mul(oil)));
-    bumpH.assign(nqRipple(W.xz.mul(1.6), T).mul(0.003).mul(max(NQN.uRain, 0.2)).add(sw.mul(0.03)).add(vn(W.xz.mul(0.9).add(T.mul(0.15))).sub(0.5).mul(0.02)));
-    rough.assign(0.05); metal.assign(0); envK.assign(NQN.uEnvK.mul(1.8)); rimK.assign(0); wetRefl.assign(0.9);
+    If(W.x.greaterThan(228).and(W.y.lessThan(-.51)),()=>{
+      harbourFinish(W,T);
+    }).Else(()=>{
+      const sw = sin(W.x.mul(0.35).add(T.mul(0.7))).mul(0.5).add(sin(W.z.mul(0.23).sub(T.mul(0.5))).mul(0.5));
+      const oil = smoothstep(0.55, 0.8, vn(W.xz.mul(0.08).add(vec2(T.mul(0.01), 0))));
+      base.assign(vec3(0.008, 0.014, 0.016).add(cos(vec3(0, 0.33, 0.67).add(vn(W.xz.mul(0.4))).mul(6.2831)).mul(0.5).add(0.5).mul(0.03).mul(oil)));
+      bumpH.assign(nqRipple(W.xz.mul(1.6), T).mul(0.003).mul(max(NQN.uRain, 0.2)).add(sw.mul(0.03)).add(vn(W.xz.mul(0.9).add(T.mul(0.15))).sub(0.5).mul(0.02)));
+      rough.assign(0.05); metal.assign(0); envK.assign(NQN.uEnvK.mul(1.8)); rimK.assign(0); wetRefl.assign(0.9);
+    });
   }).ElseIf(M(24.5, 25.5), () => {
     if (zp && D.NQ_ZTEX) {   // Meshy-scanned zombie: the texture carries skin, clothes and gore (uPT tone, uPS.x Cryo frost: rig.js)
       // Anchor everything to the bind pose. The scan already has individual
@@ -927,6 +936,8 @@ function nqSurface(material, builder) {
     base.mulAssign(wet1.mul(-0.3).add(1).mul(glow.mul(-0.4).add(1)));
     emis.assign(vec3(1.78, 0.85, 0.29).mul(glow).mul(fl).mul(NQN.uNeon.mul(0.55).add(0.48)));
     rough.assign(mix(mix(0.9, 0.48, wet1), 0.75, glow)); rimK.assign(0.2);
+  }).ElseIf(facadeOn ? M(51.5,54.5) : float(0).greaterThan(1),()=>{
+    if(facadeOn)courtFinish(W,N0,mat,wet1);
   }).ElseIf(facadeOn ? M(45.5,51.5) : float(0).greaterThan(1),()=>{
     if(facadeOn)marketFinish(W,N0,mat);
   }).ElseIf(facadeOn ? M(44.5,45.5) : float(0).greaterThan(1),()=>{
@@ -1239,7 +1250,9 @@ function nqSurface(material, builder) {
     if(facadeOn)outdoorBounce(W,N0,nqIn,roomUV);
     const publicHall=roomUV.z.greaterThan(1.5+ROOM_LIGHT.layers+STREET_LIGHT.layers);
     const display=roomUV.z.greaterThan(1.5+ROOM_LIGHT.layers+STREET_LIGHT.layers+PUBLIC_LIGHT.layers);
-    const lightReady=select(display,STALL_LIGHT.ready,select(publicHall,PUBLIC_LIGHT.ready,ROOM_LIGHT.ready));
+    const court=roomUV.z.greaterThan(1.5+chartBase(COURT_LIGHT));
+    const lightReady=select(court,COURT_LIGHT.ready,select(display,STALL_LIGHT.ready,
+      select(publicHall,PUBLIC_LIGHT.ready,ROOM_LIGHT.ready)));
     if(facadeOn)If(roomUV.z.greaterThan(1).and(lightReady.greaterThan(.5)),()=>{
       // A floor or wall sees a different part of the window at each point.
       // Keep moving lamps, flashlight, weather and the sun in the live pass.

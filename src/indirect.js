@@ -5,13 +5,35 @@ const PUBLIC_LIGHT={
   width:836,height:1119,layers:5,baked:'10e4c7d1',layout:'',state:'idle',
   ready:uniform(0),count:0,maps:[],stats:{},ms:0
 };
-function preparePublicLight(){
+// Residential block, public galleries and the enclosed port buildings
+// use a separate set of pages. Static work here can be rebaked without
+// invalidating ward or platform charts.
+const COURT_LIGHT={
+  width:836,height:1119,layers:4,baked:'d26e8c1f',layout:'',state:'idle',
+  ready:uniform(0),count:0,maps:[],stats:{},ms:0
+};
+function chartBase(S){
+  return ROOM_LIGHT.layers+STREET_LIGHT.layers+(S===COURT_LIGHT?PUBLIC_LIGHT.layers+STALL_LIGHT.layers:0);
+}
+function preparePublicLight(S=PUBLIC_LIGHT){
   if(!ROOM_LIGHT.plots.length)return;
-  const S=PUBLIC_LIGHT,charts=[],start=performance.now();
+  const extra=S===COURT_LIGHT,charts=[],start=performance.now();
   const dot3=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
-  const base=ROOM_LIGHT.layers+STREET_LIGHT.layers;
+  const base=chartBase(S);
   function zone(x,y,z){
     if(y<-.002||y>13)return;
+    if(extra){
+      if(x< -73.85&&x> -138.04&&Math.abs(z)<31&&y<9.42){
+        if(x< -93.96&&x> -132.04&&Math.abs(z)>8.8&&Math.abs(z)<17.6&&y>3.27&&y<6.41)return 'flat';
+        if(y>2.99&&x> -126.4&&x< -107.4&&Math.abs(z)<8.8)return 'bridge';
+        if(y<6.63)return 'arcade';
+      }
+      if(x>151&&x<162&&Math.abs(z)<10&&y<4.72||
+         x>165&&x<186.83&&z< -31.72&&z> -48.23&&y<8.16||
+         x>235.74&&x<248.21&&z>18.16&&z<25.13&&y<3.69)return 'dock';
+      if(x>53&&x<186&&z< -51&&z> -106&&y<8.1)return 'freight';
+      return;
+    }
     if(y<2.77&&y>.391&&(
        Math.abs(x+99.25)<1.55&&Math.abs(z+102.25)<22.5||
        Math.abs(z+148.75)<1.55&&Math.abs(x+.25)<22.5||
@@ -22,8 +44,8 @@ function preparePublicLight(){
     if(x> -50&&x<50&&z> -173&&z< -135&&y<7)return 'depot';
     if(x>214.8&&x<226.2&&z>125.9&&z<142.1&&y<4.61)return 'control';
   }
-  const density={train:19,clinic:7,canopy:8,metro:10,depot:6,control:10};
-  const cutoff={train:.077,clinic:1.8,canopy:1,metro:1.4,depot:3,control:.52};
+  const density={flat:18,arcade:10,bridge:14,dock:7,freight:4,train:19,clinic:7,canopy:8,metro:10,depot:6,control:10};
+  const cutoff={flat:.18,arcade:.45,bridge:.29,dock:1.3,freight:4.9,train:.077,clinic:1.8,canopy:1,metro:1.4,depot:3,control:.52};
   for(const geo of [WORLD.mesh,WORLD.meshProps]){
     if(!geo?.index)continue;
     const {position,normal,nqm}=geo.attributes;
@@ -36,7 +58,7 @@ function preparePublicLight(){
       j+=3;
       const mat=Q[a*2+1];
       if(Q[a*2]!==0||!Number.isInteger(mat)||
-        !(mat===0||mat===4||mat===8||mat===11||mat===15||mat===16||mat===21||mat===29||mat===41||mat===42||mat===45))continue;
+        !(mat===0||mat===4||extra&&(mat===13||mat===20||mat===52||mat===54)||mat===8||mat===11||mat===15||mat===16||mat===21||mat===29||mat===41||mat===42||mat===45))continue;
       const ix=3*a;
       const x=.5*(P[ix]+P[ix+6]),y=.5*(P[ix+1]+P[ix+7]),z=.5*(P[ix+2]+P[ix+8]);
       const place=zone(x,y,z);
@@ -111,12 +133,11 @@ function preparePublicLight(){
   if(window.__NQ_CAPTURE)S.maps=charts;
   S.ms=performance.now()-start;
 }
-async function publicLighting(tex){
-  const S=PUBLIC_LIGHT;
+async function publicLighting(tex,S=PUBLIC_LIGHT){
   if(!S.count||!S.baked||S.layout!==S.baked||S.pages!==S.layers){
     S.state='unavailable';return;
   }
-  return loadLightingLayers(tex,S,2+ROOM_LIGHT.layers+STREET_LIGHT.layers,'transit');
+  return loadLightingLayers(tex,S,2+chartBase(S),S===COURT_LIGHT?'courts':'transit');
 }
 
 // Three filtered maps of the actual working ceiling fixtures. These fit

@@ -34,7 +34,7 @@ function fixtureColour(theme, lamp) {
   const room=lamp.room ? SHOP_LIGHT[lamp.room] : null;
   const daylight=lamp.daylight??room?.daylight;
   const k=theme.pr && daylight!=null ? daylight :
-    Math.max(room?theme.practical:0,theme.shop*shopGain(theme,lamp,'fixture'));
+    Math.max(room||lamp.shelter?theme.practical:0,theme.shop*shopGain(theme,lamp,'fixture'));
   // A warm practical has a broad spectrum, even in a heavily coloured room.
   const white=room?.fixture && theme!==THEMES.neon ? .125 : 0;
   const neutral=(lamp.c[0]+lamp.c[1]+lamp.c[2])/3;

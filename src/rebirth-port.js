@@ -202,16 +202,30 @@ function portOpen(C, x, z, through) {
   }
   WORLD.indoor.push({ x0: x - a, x1: x + a, z0: z - b, z1: z + b, y1: 2.5 });
   C.B(x, 2.439, z, 1.343, 0.061, 0.098, PORT_LIGHT, 1.112);
-  WORLD.lights.push({ p: [x, 2.143, z], c: [0.312, 0.667, 0.797], r: 4.232, shop: true });
+  WORLD.lights.push({ p: [x, 2.143, z], c: [0.312, 0.667, 0.797], r: 4.232, shop: true, shelter:true, daylight:.481 });
 }
 
 function portRail(g, a, b, tall = 1.12, color = PORT_GOLD) {
   const { bar } = commerceKit(g), N = Math.ceil(Math.hypot(b[0] - a[0], b[2] - a[2]) / 1.933);
   const lift = (p, y) => [p[0], p[1] + y, p[2]];
   for (const h of [0.46, 1]) bar(lift(a, tall * h), lift(b, tall * h), 0.049, color);
+  if(a[1]<.41&&tall>1.2){
+    const {tube}=commerceKit(g);
+    tube([lift(a,tall+.014),lift(b,tall+.014)],.034,color,4,0,8);
+    tube([lift(a,.235),lift(b,.235)],.014,MK_STEEL,4,0,6);
+  }
   for (let k = 0; k <= N; k++) {
     const p = a.map((f, i) => lerp(f, b[i], k / N));
     bar(p, lift(p, tall), 0.057, color);
+    if(p[1]<.41&&tall>1.2){
+      const {box,cylinder}=commerceKit(g);
+      const [x,y,z]=p;
+      box(x,y+.045,z,.183,.069,.182,PORT_IRON,4);
+      cylinder(x,y+.114,z,.111,.148,color,4,0,0,8);
+      cylinder(x,y+tall*.46,z,.094,.124,PORT_IRON,4,0,0,8);
+      cylinder(x,y+tall-.056,z,.1,.139,color,4,0,0,8);
+      for(const d of [-1,1])cylinder(x+.06*d,y+.087,z+.06*d,.032,.021,MK_STEEL,4,0,0,6);
+    }
   }
 }
 
@@ -441,8 +455,8 @@ function portVessel(C) {
   }
   WORLD.indoor.push({ x0: 236, x1: 248, z0: 18.5, z1: 24.76, y1: 3.58 });
   for (const x of [237, 241.972, 246.944]) {
-    box(x, 3.498, 21.491, 0.256, 0.119, 3.811, PORT_LIGHT, 0, 1.37);
-    WORLD.lights.push({ p: [x, 3.12, 21.487], r: 6.56, c: [0.579, 0.917, 1.221], shop: true });
+    box(x, 3.498, 21.491, 0.256, 0.119, 3.811, PORT_LIGHT, 43, .741);
+    WORLD.lights.push({ p: [x, 3.12, 21.487], r: 6.56, c: [0.579, 0.917, 1.221], shop: true, shelter:true, daylight:.513 });
   }
   for (let j = 0; j < 4; j++) {
     const y = 5.131 + j * 2.51, w = j === 3 ? 14.374 : 10.493, z = j === 3 ? 20.806 : 21.589;
@@ -585,12 +599,12 @@ function portInspection(C) {
   C.solid(150.221, 161.781, 0, 0.264, -1.343, 1.343);
   box(156, 0.952, 0, 5.966, 1.378, 2.289, blue, 8);
   box(156, 3.158, 0, 6.714, 0.471, 2.982, white, 8);
-  box(156, 2.284, 0, 5.896, 1.303, 2.223, [0.125, 0.277, 0.327], 10, 0.247);
+  portOffice(g);
   C.solid(152.998, 159.005, 0, 3.396, -1.151, 1.151);
   for (const s of [-1, 1]) {
     for (let i = -2; i <= 2; i++) box(156 + 1.472 * i, 2.297, s * 1.11, 0.072, 1.364, 0.091, dark, 4);
     box(156, 1.502, 1.287 * s, 4.318, 0.078, 0.373, white, 4);
-    box(156, 2.891, 1.281 * s, 4.714, 0.061, 0.091, PORT_LIGHT, 0, 1.162);
+    box(156, 2.891, 1.281 * s, 4.714, 0.061, 0.091, PORT_LIGHT, 43, .66);
     box(155.617, 0.039, s * 4.034, 11.842, 0.049, 4.173, dark, 4);
     for (const d of [-1, 1]) box(155.626, 0.071, s * 4.034 + d * 2.009, 11.844, 0.011, 0.106, gold, 15);
     for (let i = 0; i < 8; i++) box(150.494 + i * 1.417, 0.068, s * 4.034, 0.061, 0.011, 3.851, PORT_OIL, 4);
@@ -603,7 +617,7 @@ function portInspection(C) {
     // Broken-up stripe along the raised pivot arm.
     for (let i = 0; i < 8; i++)
       bar([151.44, 1.482 + i * 0.49, s * (0.89 + i * 0.081)], [151.44, 1.972 + i * 0.49, s * (0.971 + i * 0.081)], 0.127, i % 2 ? white : NEON.red);
-    WORLD.lights.push({ p: [156, 2.671, 1.611 * s], r: 6.732, c: [0.392, 0.831, 1.167], shop: true });
+    WORLD.lights.push({ p: [156, 2.671, 1.611 * s], r: 6.732, c: [0.392, 0.831, 1.167], shop: true, shelter:true, daylight:.462 });
   }
   for (const x of [149.274, 162.476]) {
     box(x, 5.947, 0, 0.671, 0.722, 14.45, dark, 4);
@@ -633,9 +647,9 @@ function portInspection(C) {
   for (const x of [171.13, 181.164]) {
     box(x, 6.948, -32.263, 9.599, 2.192, 0.273, blue, 8);
     box(x, 5.895, -32.188, 9.636, 0.184, 0.47, gold, 4);
-    box(x, 7.571, -40.638, 0.412, 0.214, 10.23, PORT_LIGHT, 0, 1.734);
+    box(x, 7.571, -40.638, 0.412, 0.214, 10.23, PORT_LIGHT, 43, .814);
     C.solid(x - 4.808, x + 4.808, 5.808, 8.054, -32.406, -31.969);
-    WORLD.lights.push({ p: [x, 6.951, -40.411], r: 13, c: [0.816, 1.181, 1.459], shop: true });
+    WORLD.lights.push({ p: [x, 6.951, -40.411], r: 13, c: [0.816, 1.181, 1.459], shop: true, shelter:true, daylight:.476 });
   }
   WORLD.indoor.push({ x0: 166.053, x1: 186.324, z0: -47.984, z1: -32.073, y1: 8.016 });
   for (const z of [-43.54, -37.128]) {
@@ -663,6 +677,7 @@ function portInspection(C) {
 
 function buildPort(C) {
   portInspection(C); portVessel(C);
+  portPassage(C.getG());portRackDetail(C.getG());berthFittings(C.getG());
   portCrane(C, -24.833, false); portCrane(C, 15.571, true);
   // The service lane at x=184 links the warehouse and its adjacent reefer
   // stacks. Keep x=198 free north of the last row for freight arrivals.

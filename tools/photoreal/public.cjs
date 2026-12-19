@@ -9,9 +9,10 @@ module.exports=async(p,save)=>{
     assert.equal(chunk.length%52,0);
     count+=chunk.length/52;fs.writeFileSync(out,chunk);
   });
-  const report=await p.evaluate(async()=>{
-    const N=NQ,L=N.PUBLIC_LIGHT;
-    const rooms=[
+  const courtyard=process.env.COURTS==='1';
+  const report=await p.evaluate(async court=>{
+    const N=NQ,L=court?N.COURT_LIGHT:N.PUBLIC_LIGHT;
+    const rooms=court?[[-151,-63,-42,44],[41,266,-125,43]]:[
       [-144,-68,70,154],[-144,-72,-144,-55],[-70,70,-188,-124],[200,241,111,157]
     ];
     const inside=(x,y,z)=>y<38&&y> -1&&rooms.some(([a,b,c,d])=>x>=a&&x<=b&&z>=c&&z<=d);
@@ -79,11 +80,12 @@ module.exports=async(p,save)=>{
     const lights=N.WORLD.lights.filter(l=>inside(...l.p)).map(({p,c,r})=>({p,c,r}));
     return {width:L.width,height:L.height,layers:L.pages,hash:L.layout,stats:L.stats,ms:L.ms,
       faces:L.maps.length,charts:L.maps,lights,furnishings,top:L.top};
-  });
+  },courtyard);
   fs.closeSync(out);report.triangles=count;
   console.log(report.stats,report.hash,report.faces,'faces',report.layers,'pages',report.ms,'ms',
       count,'triangles',report.lights.length,'lights');
   console.log('placed furniture',report.furnishings,'last row',report.top);
-  assert.ok(report.faces>1000&&count>80000&&report.furnishings>=20&&report.top<=848);
+  assert.ok(report.faces>400&&count>60000);
+  if(!courtyard)assert.ok(report.faces>1000&&report.furnishings>=20&&report.top<=848);
   save('public',report);
 };

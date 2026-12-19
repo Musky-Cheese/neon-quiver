@@ -21,7 +21,7 @@ const code = [
   between(game,'function groundAt','/* ray vs static world'),
   between(game,'function updatePlayer','  const hs = Math.hypot(P.vx, P.vz)')+'}',
   between(read('zombies'),'function pushOutCircle','// closest-point distance'),
-  read('architecture'), read('rebirth-nav'), read('rebirth-warrens'),
+  read('architecture'), read('rebirth-nav'), read('courts'), read('rebirth-warrens'),
   `
   const pT = (m,x,y,z) => M4.trs(m,x,y,z,0,0,0,1,1,1);
   const WORLD_BOUNDS = {x0:-140, x1:226.5, z0:-220, z1:226};

@@ -17,7 +17,7 @@ const fixture = [
   'const SAKURA_DEEP=[];', source('sakura-nav'),
   slice(engine, "'use strict';", '/* ---------------- renderer'),
   slice(engine, 'let GEO_EMIT', '  build() {') + 'build() { return this; }}',
-  source('props'), source('market-stock'), source('rebirth-market'), source('rebirth-port'), source('rebirth-nav'),
+  source('props'), source('market-stock'), source('rebirth-market'), source('harbour'), source('rebirth-port'), source('rebirth-nav'),
   slice(world, 'const NAV =', '// shortest-path distances'),
   slice(world, 'function navNearestFree(', 'function navDistAt'),
   world.match(/const NB_DI.*$/m)[0],
