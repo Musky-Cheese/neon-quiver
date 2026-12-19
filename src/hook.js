@@ -39,7 +39,8 @@ function hookAim() {
   camBasis();
   const P = PLAYER, h = hookRay(P.x, P.y + P.eyeH, P.z, _cf[0], _cf[1], _cf[2], HOOK_CFG.range);
   if (!h) return null;
-  const ty = clamp(Math.min(h.y, h.top - 0.3) - HOOK_CFG.hang, 0, 400);
+  // Allow full headroom on a ceiling catch, including the release hop.
+  const ty = clamp(Math.min(h.y,h.top-.3)-(h.n[1]<0?2.62:HOOK_CFG.hang),0,400);
   h.tx = h.x + h.n[0] * 0.75; h.tz = h.z + h.n[2] * 0.75; h.ty = ty;
   if ((h.tz>165.5 && (h.tz>315 || Math.abs(h.tx)>(h.tz>=226?60:31))) || sakuraCrosses(P.x,P.z,h.tx,h.tz)) return null;
   h.drop = Math.max(0, h.ty + 0.4);   // you let go with a little upward hop, then fall to the street
@@ -89,14 +90,20 @@ function updateHook(dt) {
   const sp = HOOK_CFG.reel * Math.min(1, 0.45 + HOOK.t * 2.5);          // ramps up over the first quarter second
   const k = Math.min(1, dt * 9);
   P.vx = lerp(P.vx, dx / d * sp, k); P.vy = lerp(P.vy, dy / d * sp, k); P.vz = lerp(P.vz, dz / d * sp, k);
-  const x0 = P.x, z0 = P.z, y0 = P.y;
+  HOOK.px=P.x;HOOK.pz=P.z;HOOK.py=P.y;HOOK.speed=sp;HOOK.remaining=d;
   P.x += P.vx * dt; P.y += P.vy * dt; P.z += P.vz * dt; P.y = Math.max(0, P.y); P.grounded = false;
-  pushOutCircle(P, 0.42);
-  const moved = Math.hypot(P.x - x0, P.y - y0, P.z - z0);
+  return true;
+}
+// Test actual travel after vertical and horizontal collision have resolved.
+// Resolving XZ during the reel could send the player to the far edge of a
+// ceiling before the normal head contact check ran.
+function settleHook(P,dt){
+  if(HOOK.state!=='reel')return;
+  const sp=HOOK.speed,d=HOOK.remaining;
+  const moved=Math.hypot(P.x-HOOK.px,P.y-HOOK.py,P.z-HOOK.pz);
   if (moved < sp * dt * 0.25) HOOK.stuckT += dt; else HOOK.stuckT = 0;
   if (d < 1.4 || HOOK.t > HOOK_CFG.maxReel || HOOK.stuckT > 0.2) hookRelease();
   AUD.hookReel(dt, sp / HOOK_CFG.reel);
-  return true;
 }
 // falls: anything past 5 m hurts, and it climbs fast
 function hookLanded(drop) {

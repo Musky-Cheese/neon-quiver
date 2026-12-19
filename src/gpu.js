@@ -697,6 +697,10 @@ function nqSurface(material, builder) {
     if(facadeOn)streetMaterial(mat.lessThan(2.5),W,N0,footprints,wet1,T,nqTL,nqTS,snowWear);
   });
   surface(3.5, 4.5, () => {      // brushed metal
+    if(facadeOn)If(abs(mat.sub(4.1875)).lessThan(.002),()=>{
+      // Diffusers on the viaduct remain lit under the concrete in daylight.
+      emis.assign(base.mul(mx).mul(max(NQN.uNeon,PRU.day.mul(.86).add(.245))));
+    });
     const br = vn(vec2(fcW.x.mul(60), fcW.y.mul(1.5)));
     rough.assign(br.mul(.174).add(.268).sub(wet1.mul(.052))); metal.assign(.72); rimK.assign(1); bumpH.assign(br.mul(0.0015));
     base.mulAssign(vn(W.xz.mul(2.1).add(W.y)).mul(0.2).add(0.9));

@@ -645,6 +645,14 @@ function propHighway(g, R, z, solid) {
   const conc = [0.3, 0.3, 0.29], dark = [0.1, 0.1, 0.1];
   const B = (x, y, zz, sx, sy, sz, c, e = 0, mat = 16) => g.box(M4.trs(PM.a, x, y, zz, 0, 0, 0, sx, sy, sz), c, e, mat);
   B(0, 7.0, z, 136, 1.0, 14, conc);                                        // deck
+  // Use the real underside for projectiles, the winch and line of sight.
+  // This span shades the street, but isn't a 136 m wall at street level.
+  WORLD.boxes.push({x0:-68,x1:68,y0:6.5,y1:7.537,z0:z-7,z1:z+7,
+    surface:'concrete',walkable:true,overhead:true});
+  for(const o of [-5,0,5])WORLD.boxes.push({x0:-65,x1:65,y0:5.801,y1:6.5,z0:z+o-.595,z1:z+o+.595,
+    surface:'metal',overhead:true});
+  for(const s of [-1,1])WORLD.boxes.push({x0:-68,x1:68,y0:7.5,y1:8.5,
+    z0:z+s*6.8-.2,z1:z+s*6.8+.2,surface:'concrete',overhead:true});
   B(0,7.518,z,135.98,.038,13.24,[.064,.062,.063],0,3);
   for (const o of [-5, 0, 5]) B(0, 6.2, z + o, 136, 0.7, 0.9, dark);       // girders underneath
   for (const s of [-1, 1]) { B(0, 8.0, z + s * 6.8, 136, 1.0, 0.4, conc); B(0, 8.55, z + s * 6.8, 136, 0.1, 0.45, [0.9, 0.55, 0.1], 0.25, 0); }
@@ -672,7 +680,10 @@ function propHighway(g, R, z, solid) {
   for (const x of [-7.6, -4.4, 4.4, 7.6]) propBarrier(g, x, z + 0.5, false);
   propHoverCar(g, R, -5.5, z + 4.2, 1.3, [0.25, 0.08, 0.06], 0); solid(-8, -3, 0, 1.6, z + 2.8, z + 5.6);
   // sodium lamps bolted under the deck
-  for (const o of [-3.5, 3.5]) { B(0, 5.75, z + o, 0.6, 0.12, 0.3, [1, 0.55, 0.2], 3, 0); WORLD.lights.push({ p: [0, 5.2, z + o], r: 11, c: [1.6, 0.75, 0.22], shop: true }); }
+  for(const o of [-3.5,3.5]){
+    B(0,5.75,z+o,1.76,.12,.3,[1,.573,.261],2.82,4.1875);
+    WORLD.lights.push({p:[0,5.2,z+o],r:11,c:[1.6,.75,.22],shop:true,daylight:.321});
+  }
 }
 /* ---------- gas station: canopy over two pump islands and a kiosk ---------- */
 function propGasStation(g, x, z, solid) {

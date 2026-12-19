@@ -809,7 +809,7 @@ function findClimbWall(z) {
   let best = null, bestD = 2.4;
   const [boxes] = worldCandidates(z.x - bestD, z.x + bestD, z.z - bestD, z.z + bestD);
   for (const b of boxes) {
-    if (b.y1 < 3.2 || b.y1 > 9) continue;
+    if (b.y1 < 3.2 || b.y1 > 9 || b.y0 > z.y+1.2) continue;
     const cx = clamp(z.x, b.x0, b.x1), cz = clamp(z.z, b.z0, b.z1), d = Math.hypot(z.x - cx, z.z - cz);
     if (d < bestD) { bestD = d; best = b; }
   }

@@ -72,8 +72,8 @@ function dressCrossings({B, bar, wire, board, pool}) {
       for(const t of both)bar([x+t*.16,5.19,u+s*.15],[x-t*.16,5.39,u+s*.15],.058,red,.77);
       for(const o of [-.63,.63])metal(x+o,6.13,80+s*5.97,.057,.73,.065);
       metal(x,5.74,80+s*5.97,1.65,.147,.57);
-      metal(x,5.66,80+s*5.97,1.42,.052,.308,ice,1.02);
-      pool(x,5.14,80+s*5.97,[.52,.95,1.14],9.1);
+      B(x,5.66,80+s*5.97,1.42,.052,.308,ice,1.05,4.1875);
+      WORLD.lights.push({p:[x,5.14,80+s*5.97],r:9.1,c:[.541,.904,1.1],daylight:.739});
     }
     for(const dx of [-1.38,1.38]){
       metal(dx,6.18,80+s*3.5,.079,.654,.074);

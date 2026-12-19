@@ -29,6 +29,7 @@ function shopGain(theme,source,key) {
   return source.canopy ? (key==='bounce' ? .28 : profile.canopy) : profile[key];
 }
 function fixtureColour(theme, lamp) {
+  if(!lamp.shop&&theme.pr&&lamp.daylight!=null)return lamp.c.map(a=>a*lamp.daylight);
   if (!lamp.shop) return lamp.kind==='fountain' ? theme.fountain : lamp.c;
   // Covered bays can keep their fixtures on in the daylight look.
   const room=lamp.room ? SHOP_LIGHT[lamp.room] : null;

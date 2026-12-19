@@ -1083,6 +1083,7 @@ function updatePlayer(dt) {
   }
   else if (P.y > gy + 0.03) P.grounded = false;
   pushOutCircle(P, 0.42);
+  if(hooked)settleHook(P,dt);
   P.x = clamp(P.x, WORLD_BOUNDS.x0, WORLD_BOUNDS.x1); P.z = clamp(P.z, WORLD_BOUNDS.z0, WORLD_BOUNDS.z1);
   if (P.x > 226.5) clampPortEdge(P);
   if (P.z < -140) P.x = clamp(P.x, -59.5, 59.5);

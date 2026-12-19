@@ -710,7 +710,7 @@ async function changeQuality(value) {
 function wearSample(uv,layer){
   return TEXN.texA.sample(uv).depth(int(layer)).a;
 }
-function streetMaterial(paving,W,N,foot,wet,time,layer,strength,snowWear) {
+function streetMaterial(paving,W,N,foot,exposed,time,layer,strength,snowWear) {
   const {base,emis,occ,rough,bump,envK,wetRefl}=NQP;
   const p=W.xz,up=smoothstep(.45,.91,N.y),close=foot.x.mul(up).toVar(),wall=foot.y.mul(up).toVar();
   const q=vec2(p.x.mul(.8).sub(p.y.mul(.6)),p.y.mul(.8).add(p.x.mul(.6))).toVar();
@@ -736,6 +736,20 @@ function streetMaterial(paving,W,N,foot,wet,time,layer,strength,snowWear) {
   // shoreline gives the wet aggregate a different response to standing water.
   const depth=pool.mul(.72).add(slow.mul(.12)).add(erosion.mul(.105)).add(grain.mul(.055))
     .add(close.mul(.081)).add(tread.mul(.067)).add(occ.oneMinus().mul(.061)).sub(wall.mul(.09)).toVar();
+  // Wind blows water past the drip line. Two darker wheel paths carry
+  // moisture further under the viaduct without receiving fresh rain rings.
+  const wet=float(exposed).toVar();
+  const edge=abs(p.y.sub(80));
+  If(W.y.lessThan(.23).and(edge.lessThan(8)).and(abs(p.x).lessThan(68)),()=>{
+    const road=abs(p.x.add(slow.sub(.51).mul(.46)));
+    const rubber=smoothstep(.086,.296,abs(road.sub(.912)).add(grain.mul(.072))).oneMinus();
+    const carried=pool.mul(.337).add(erosion.mul(.239)).add(rubber.mul(.468));
+    const driven=smoothstep(3.97,7.45,edge.add(sand).sub(.371));
+    const throat=smoothstep(4.39,5.97,road).oneMinus();
+    wet.assign(max(wet,min(NQN.uWet,1).mul(mix(carried.mul(throat),1,driven))));
+    base.mulAssign(rubber.mul(-.208).add(1));
+    tread.assign(max(tread,rubber.mul(.61)));
+  });
   const level=depth.add(wet.mul(.195)).toVar();
   snowWear.assign(tread.mul(.93).add(smoothstep(.57,.741,level).mul(.286)).add(breaks.mul(.28)));
   const film=smoothstep(.45,.693,level).mul(wet).mul(up).toVar();
@@ -834,7 +848,7 @@ function streetMaterial(paving,W,N,foot,wet,time,layer,strength,snowWear) {
   bump.assign(grain.mul(.00194).add(dirt.mul(.0036)).add(erosion.mul(.0031)).add(mark.mul(.0007))
     .add(deposit.mul(.0027)).sub(rubber.mul(.0007))
     .sub(fissure.mul(.0072)).mul(water.mul(-.96).add(1))
-    .add(nqRipple(p.mul(2.08),time).mul(water).mul(.0026).mul(NQN.uRain)));
+    .add(nqRipple(p.mul(2.08),time).mul(water).mul(exposed).mul(.0026).mul(NQN.uRain)));
   rough.assign(mix(mix(select(paving,float(.715),float(.845)),.492,film),.328,water).add(silt.mul(.087))
     .add(deposit.mul(.148)).sub(rubber.mul(.197))
     .sub(tread.mul(.092)).add(sand.sub(.5).mul(.137)));
@@ -2008,6 +2022,10 @@ function nqSurface(material, builder) {
     if(facadeOn)streetMaterial(mat.lessThan(2.5),W,N0,footprints,wet1,T,nqTL,nqTS,snowWear);
   });
   surface(3.5, 4.5, () => {      // brushed metal
+    if(facadeOn)If(abs(mat.sub(4.1875)).lessThan(.002),()=>{
+      // Diffusers on the viaduct remain lit under the concrete in daylight.
+      emis.assign(base.mul(mx).mul(max(NQN.uNeon,PRU.day.mul(.86).add(.245))));
+    });
     const br = vn(vec2(fcW.x.mul(60), fcW.y.mul(1.5)));
     rough.assign(br.mul(.174).add(.268).sub(wet1.mul(.052))); metal.assign(.72); rimK.assign(1); bumpH.assign(br.mul(0.0015));
     base.mulAssign(vn(W.xz.mul(2.1).add(W.y)).mul(0.2).add(0.9));
@@ -6142,6 +6160,14 @@ function propHighway(g, R, z, solid) {
   const conc = [0.3, 0.3, 0.29], dark = [0.1, 0.1, 0.1];
   const B = (x, y, zz, sx, sy, sz, c, e = 0, mat = 16) => g.box(M4.trs(PM.a, x, y, zz, 0, 0, 0, sx, sy, sz), c, e, mat);
   B(0, 7.0, z, 136, 1.0, 14, conc);                                        // deck
+  // Use the real underside for projectiles, the winch and line of sight.
+  // This span shades the street, but isn't a 136 m wall at street level.
+  WORLD.boxes.push({x0:-68,x1:68,y0:6.5,y1:7.537,z0:z-7,z1:z+7,
+    surface:'concrete',walkable:true,overhead:true});
+  for(const o of [-5,0,5])WORLD.boxes.push({x0:-65,x1:65,y0:5.801,y1:6.5,z0:z+o-.595,z1:z+o+.595,
+    surface:'metal',overhead:true});
+  for(const s of [-1,1])WORLD.boxes.push({x0:-68,x1:68,y0:7.5,y1:8.5,
+    z0:z+s*6.8-.2,z1:z+s*6.8+.2,surface:'concrete',overhead:true});
   B(0,7.518,z,135.98,.038,13.24,[.064,.062,.063],0,3);
   for (const o of [-5, 0, 5]) B(0, 6.2, z + o, 136, 0.7, 0.9, dark);       // girders underneath
   for (const s of [-1, 1]) { B(0, 8.0, z + s * 6.8, 136, 1.0, 0.4, conc); B(0, 8.55, z + s * 6.8, 136, 0.1, 0.45, [0.9, 0.55, 0.1], 0.25, 0); }
@@ -6169,7 +6195,10 @@ function propHighway(g, R, z, solid) {
   for (const x of [-7.6, -4.4, 4.4, 7.6]) propBarrier(g, x, z + 0.5, false);
   propHoverCar(g, R, -5.5, z + 4.2, 1.3, [0.25, 0.08, 0.06], 0); solid(-8, -3, 0, 1.6, z + 2.8, z + 5.6);
   // sodium lamps bolted under the deck
-  for (const o of [-3.5, 3.5]) { B(0, 5.75, z + o, 0.6, 0.12, 0.3, [1, 0.55, 0.2], 3, 0); WORLD.lights.push({ p: [0, 5.2, z + o], r: 11, c: [1.6, 0.75, 0.22], shop: true }); }
+  for(const o of [-3.5,3.5]){
+    B(0,5.75,z+o,1.76,.12,.3,[1,.573,.261],2.82,4.1875);
+    WORLD.lights.push({p:[0,5.2,z+o],r:11,c:[1.6,.75,.22],shop:true,daylight:.321});
+  }
 }
 /* ---------- gas station: canopy over two pump islands and a kiosk ---------- */
 function propGasStation(g, x, z, solid) {
@@ -7400,6 +7429,7 @@ class Site {
 function weatherRoofs(){return STREET_DETAIL.roofs||WORLD.indoor}
 function buildStreetDetail(){
   STREET_DETAIL.roofs=WORLD.roofs=WORLD.indoor.slice();
+  for(const b of WORLD.boxes)if(b.overhead&&b.walkable)STREET_DETAIL.roofs.push(b);
   civicDetail();
   plazaBelongings();
   dressRetail();
@@ -14208,6 +14238,7 @@ function shopGain(theme,source,key) {
   return source.canopy ? (key==='bounce' ? .28 : profile.canopy) : profile[key];
 }
 function fixtureColour(theme, lamp) {
+  if(!lamp.shop&&theme.pr&&lamp.daylight!=null)return lamp.c.map(a=>a*lamp.daylight);
   if (!lamp.shop) return lamp.kind==='fountain' ? theme.fountain : lamp.c;
   // Covered bays can keep their fixtures on in the daylight look.
   const room=lamp.room ? SHOP_LIGHT[lamp.room] : null;
@@ -18574,8 +18605,8 @@ function dressCrossings({B, bar, wire, board, pool}) {
       for(const t of both)bar([x+t*.16,5.19,u+s*.15],[x-t*.16,5.39,u+s*.15],.058,red,.77);
       for(const o of [-.63,.63])metal(x+o,6.13,80+s*5.97,.057,.73,.065);
       metal(x,5.74,80+s*5.97,1.65,.147,.57);
-      metal(x,5.66,80+s*5.97,1.42,.052,.308,ice,1.02);
-      pool(x,5.14,80+s*5.97,[.52,.95,1.14],9.1);
+      B(x,5.66,80+s*5.97,1.42,.052,.308,ice,1.05,4.1875);
+      WORLD.lights.push({p:[x,5.14,80+s*5.97],r:9.1,c:[.541,.904,1.1],daylight:.739});
     }
     for(const dx of [-1.38,1.38]){
       metal(dx,6.18,80+s*3.5,.079,.654,.074);
@@ -28059,7 +28090,8 @@ function hookAim() {
   camBasis();
   const P = PLAYER, h = hookRay(P.x, P.y + P.eyeH, P.z, _cf[0], _cf[1], _cf[2], HOOK_CFG.range);
   if (!h) return null;
-  const ty = clamp(Math.min(h.y, h.top - 0.3) - HOOK_CFG.hang, 0, 400);
+  // Allow full headroom on a ceiling catch, including the release hop.
+  const ty = clamp(Math.min(h.y,h.top-.3)-(h.n[1]<0?2.62:HOOK_CFG.hang),0,400);
   h.tx = h.x + h.n[0] * 0.75; h.tz = h.z + h.n[2] * 0.75; h.ty = ty;
   if ((h.tz>165.5 && (h.tz>315 || Math.abs(h.tx)>(h.tz>=226?60:31))) || sakuraCrosses(P.x,P.z,h.tx,h.tz)) return null;
   h.drop = Math.max(0, h.ty + 0.4);   // you let go with a little upward hop, then fall to the street
@@ -28109,14 +28141,20 @@ function updateHook(dt) {
   const sp = HOOK_CFG.reel * Math.min(1, 0.45 + HOOK.t * 2.5);          // ramps up over the first quarter second
   const k = Math.min(1, dt * 9);
   P.vx = lerp(P.vx, dx / d * sp, k); P.vy = lerp(P.vy, dy / d * sp, k); P.vz = lerp(P.vz, dz / d * sp, k);
-  const x0 = P.x, z0 = P.z, y0 = P.y;
+  HOOK.px=P.x;HOOK.pz=P.z;HOOK.py=P.y;HOOK.speed=sp;HOOK.remaining=d;
   P.x += P.vx * dt; P.y += P.vy * dt; P.z += P.vz * dt; P.y = Math.max(0, P.y); P.grounded = false;
-  pushOutCircle(P, 0.42);
-  const moved = Math.hypot(P.x - x0, P.y - y0, P.z - z0);
+  return true;
+}
+// Test actual travel after vertical and horizontal collision have resolved.
+// Resolving XZ during the reel could send the player to the far edge of a
+// ceiling before the normal head contact check ran.
+function settleHook(P,dt){
+  if(HOOK.state!=='reel')return;
+  const sp=HOOK.speed,d=HOOK.remaining;
+  const moved=Math.hypot(P.x-HOOK.px,P.y-HOOK.py,P.z-HOOK.pz);
   if (moved < sp * dt * 0.25) HOOK.stuckT += dt; else HOOK.stuckT = 0;
   if (d < 1.4 || HOOK.t > HOOK_CFG.maxReel || HOOK.stuckT > 0.2) hookRelease();
   AUD.hookReel(dt, sp / HOOK_CFG.reel);
-  return true;
 }
 // falls: anything past 5 m hurts, and it climbs fast
 function hookLanded(drop) {
@@ -28959,7 +28997,7 @@ function findClimbWall(z) {
   let best = null, bestD = 2.4;
   const [boxes] = worldCandidates(z.x - bestD, z.x + bestD, z.z - bestD, z.z + bestD);
   for (const b of boxes) {
-    if (b.y1 < 3.2 || b.y1 > 9) continue;
+    if (b.y1 < 3.2 || b.y1 > 9 || b.y0 > z.y+1.2) continue;
     const cx = clamp(z.x, b.x0, b.x1), cz = clamp(z.z, b.z0, b.z1), d = Math.hypot(z.x - cx, z.z - cz);
     if (d < bestD) { bestD = d; best = b; }
   }
@@ -34845,7 +34883,7 @@ async function prepareSkyline() {
   const W = Math.ceil((WORLD_BOUNDS.x1 + 14 - X0) / C), H = Math.ceil((WORLD_BOUNDS.z1 + 14 - Z0) / C);
   const hgt = new Float32Array(W * H);
   for (const b of WORLD.boxes) {
-    if (b.y1 < 0.35) continue;
+    if (b.y1 < 0.35 || b.overhead) continue;
     const i0 = Math.max(0, Math.ceil((b.x0 - X0) / C - 0.5)), i1 = Math.min(W - 1, Math.floor((b.x1 - X0) / C - 0.5));
     const j0 = Math.max(0, Math.ceil((b.z0 - Z0) / C - 0.5)), j1 = Math.min(H - 1, Math.floor((b.z1 - Z0) / C - 0.5));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * W + i; if (b.y1 > hgt[k]) hgt[k] = b.y1; }
@@ -37843,6 +37881,7 @@ function updatePlayer(dt) {
   }
   else if (P.y > gy + 0.03) P.grounded = false;
   pushOutCircle(P, 0.42);
+  if(hooked)settleHook(P,dt);
   P.x = clamp(P.x, WORLD_BOUNDS.x0, WORLD_BOUNDS.x1); P.z = clamp(P.z, WORLD_BOUNDS.z0, WORLD_BOUNDS.z1);
   if (P.x > 226.5) clampPortEdge(P);
   if (P.z < -140) P.x = clamp(P.x, -59.5, 59.5);

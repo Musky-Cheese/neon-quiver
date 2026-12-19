@@ -4,7 +4,7 @@
 function wearSample(uv,layer){
   return TEXN.texA.sample(uv).depth(int(layer)).a;
 }
-function streetMaterial(paving,W,N,foot,wet,time,layer,strength,snowWear) {
+function streetMaterial(paving,W,N,foot,exposed,time,layer,strength,snowWear) {
   const {base,emis,occ,rough,bump,envK,wetRefl}=NQP;
   const p=W.xz,up=smoothstep(.45,.91,N.y),close=foot.x.mul(up).toVar(),wall=foot.y.mul(up).toVar();
   const q=vec2(p.x.mul(.8).sub(p.y.mul(.6)),p.y.mul(.8).add(p.x.mul(.6))).toVar();
@@ -30,6 +30,20 @@ function streetMaterial(paving,W,N,foot,wet,time,layer,strength,snowWear) {
   // shoreline gives the wet aggregate a different response to standing water.
   const depth=pool.mul(.72).add(slow.mul(.12)).add(erosion.mul(.105)).add(grain.mul(.055))
     .add(close.mul(.081)).add(tread.mul(.067)).add(occ.oneMinus().mul(.061)).sub(wall.mul(.09)).toVar();
+  // Wind blows water past the drip line. Two darker wheel paths carry
+  // moisture further under the viaduct without receiving fresh rain rings.
+  const wet=float(exposed).toVar();
+  const edge=abs(p.y.sub(80));
+  If(W.y.lessThan(.23).and(edge.lessThan(8)).and(abs(p.x).lessThan(68)),()=>{
+    const road=abs(p.x.add(slow.sub(.51).mul(.46)));
+    const rubber=smoothstep(.086,.296,abs(road.sub(.912)).add(grain.mul(.072))).oneMinus();
+    const carried=pool.mul(.337).add(erosion.mul(.239)).add(rubber.mul(.468));
+    const driven=smoothstep(3.97,7.45,edge.add(sand).sub(.371));
+    const throat=smoothstep(4.39,5.97,road).oneMinus();
+    wet.assign(max(wet,min(NQN.uWet,1).mul(mix(carried.mul(throat),1,driven))));
+    base.mulAssign(rubber.mul(-.208).add(1));
+    tread.assign(max(tread,rubber.mul(.61)));
+  });
   const level=depth.add(wet.mul(.195)).toVar();
   snowWear.assign(tread.mul(.93).add(smoothstep(.57,.741,level).mul(.286)).add(breaks.mul(.28)));
   const film=smoothstep(.45,.693,level).mul(wet).mul(up).toVar();
@@ -128,7 +142,7 @@ function streetMaterial(paving,W,N,foot,wet,time,layer,strength,snowWear) {
   bump.assign(grain.mul(.00194).add(dirt.mul(.0036)).add(erosion.mul(.0031)).add(mark.mul(.0007))
     .add(deposit.mul(.0027)).sub(rubber.mul(.0007))
     .sub(fissure.mul(.0072)).mul(water.mul(-.96).add(1))
-    .add(nqRipple(p.mul(2.08),time).mul(water).mul(.0026).mul(NQN.uRain)));
+    .add(nqRipple(p.mul(2.08),time).mul(water).mul(exposed).mul(.0026).mul(NQN.uRain)));
   rough.assign(mix(mix(select(paving,float(.715),float(.845)),.492,film),.328,water).add(silt.mul(.087))
     .add(deposit.mul(.148)).sub(rubber.mul(.197))
     .sub(tread.mul(.092)).add(sand.sub(.5).mul(.137)));
