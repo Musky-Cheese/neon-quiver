@@ -1,0 +1,80 @@
+# Clear Sight
+
+[Play Neon Quiver](https://musky-cheese.github.io/neon-quiver/) · [Controls](../README.md#controls) · [Graphics settings](camera-and-lighting.md)
+
+## A first run through the plaza
+
+**Check the screen.** Open Settings and look for “Rendering at” in Display. For a direct comparison set High, 100% and the same Look on both builds. Auto still targets 60 Hz. With Sharpness at zero you can see the base reconstruction. The default is 65%. Start in Rain Noir for the wet streets or Photorealism for hard daylight.
+
+**Draw slowly once.** Watch the three fingers load the serving and the joints straighten as the string leaves. The brace on the bow arm and the sleeve on the string arm have different materials. A right click lets down the draw. Elevation, partial-draw spread, sway and flight time still matter. Hold M when looking for standard arrows. A shaft can move from a body to the pavement as the body is removed. One spent shaft only pays out once.
+
+**Use the street.** Shoot a light bar, listen for the siren and crouch around the walkers it attracts. The lamp lets you know when the van is ready again. Shooting it repeatedly cannot extend the same lure. Pulling a horde toward a recorder makes the return for its log or an arrow dangerous.
+
+**Change bows between waves.** Press E at a terminal, open Bows and compare the two frames. An upgraded draw applies to both. The following are the starting values for a fully drawn standard arrow.
+
+| Attribute | NQ 07 compound | Field recurve |
+| --- | ---: | ---: |
+| Draw | 1.00 s | 0.76 s |
+| Nock | 0.62 s | 0.54 s |
+| Launch speed | 104 m/s | 85.28 m/s |
+| Direct hit | 100% | 82% |
+| Release noise | 11 m | 7 m |
+
+The Tuning tab includes Quick Nock. Release within the first 250 ms of full draw and land a direct hit before the next arrow is seated. Higher levels take 10%, 20% or 30% off the **remaining** reload. A Piercer can hit multiple targets and still only earns one bonus. A missed release costs the normal reload.
+
+## Counterplay
+
+| Cue | Action | Consequence |
+| --- | --- | --- |
+| Rescue light bar | Hit the roof unit within sight. Shock extends the initial alarm. Cryo stops an active alarm. | Ordinary walkers and runners within 24 m can investigate for 7 s, or 10 s with Shock. A charge, wound or close pursuit keeps their attention on you. The reset takes 24 s. |
+| Last Call | During the 55 s objective, trigger the marked van and hold E at a side recorder for 1.12 s while it sounds. | Recover up to 20 HP and 40 scrap plus 6 per wave. The van must be reachable when the objective is selected. |
+| Double amber stripe | A second arrow after a crack, a shot at 86% draw or more, a Piercer or a Blast opens the safety pane. | A Piercer continues. A standard shaft drops nearby. Both sides can use the shortcut, and a crash attracts attention. |
+| Refinery gauge | Hit either dial at 94% draw or more with a standard arrow or Piercer. | You have 2.8 s to clear 9 m, take cover or use Cryo. Heat and explosions can set a tank off sooner. Watch for neighbours. |
+| Gold hive vent | At the pulse, hit the open membrane with a full draw. Cryo forces it open. | Triple damage and a skipped hatch. Five vents have their own contact volumes. Arrows still strike the shell between openings. |
+| Warden's ring | Leave the marked area, find cover or jump when the ring turns gold. | The slam is committed to its original point. The boss has a separate 1.55 s death warning. Leave the 3.2 m ring until the core bursts. |
+
+The title and pause screens both open the illustrated Field Guide. Use the arrow keys or click a tab. The game fetches the selected picture when you open it. The descriptions remain available if an image fails to load.
+
+## What changed under the hood
+
+- The first-person draw rig solves each finger against a moving string. A separately timed reload returns to the nock. The projectile uses the gameplay basis at release. Pose adjustments leave that basis alone.
+- Splitting, piercing, gravity and contact are integrated over elapsed flight time. Piercing preserves unused time in the step. An impact can move the remaining path to the far side of an opened pane.
+- The infected use additional face geometry, eye and mouth materials, foot loading, delayed cloth and a recovery pose on a miss. Nearby agents can pass one another and break a diversion on contact, a blocked route or a hit. The defeat screen identifies the attack.
+- Early reflections and filtering follow obstruction, including a pane broken while a sound is already playing. Nearby voices reuse room sends. Outdoor flames, loose papers, snow and runoff use the same weather state as the first-person kit.
+- Six street charts, four height layers, 34 shop interiors and 240 local reflection views per Look cover the static city. Real-time lighting, the street mirror, shadows and weather respond to movement. The probes are finite samples. Small reflections can differ from the actual scene.
+- The renderer releases redundant CPU copies after upload, specializes material programs, reuses texture allocations across preset switches and skips exterior work for views contained inside shops. See the [rendering guide](camera-and-lighting.md) for limits on resolution, antialiasing and the Ultra preset.
+
+## Reproducing checks
+
+Run these at the repository root. Browser tests need Node, Playwright and desktop Chrome with hardware acceleration. Set `NODE_PATH` if Playwright lives outside the project. Results go into sibling folders. Rebuild before testing a source edit.
+
+```powershell
+python build.py
+node --check game.js
+node test/auto-resolution.cjs
+node test/string-hand.cjs
+node test/recurve-rig.cjs
+node test/probe-packing.cjs
+node test/meal-fixtures.cjs
+node test/slab-clips.cjs
+node test/runoff.cjs
+
+$env:H = '1080'
+$env:Q = '2'
+$env:LOOK = 'photo'
+foreach ($api in 'webgpu','webgl') {
+  node test/rebirth.cjs "../qa/$api-modes" $api test test/nightfall-modes.cjs
+  node test/rebirth.cjs "../qa/$api-lens" $api test test/lens-resolution.cjs
+  node test/rebirth.cjs "../qa/$api-turns" $api test test/material-turns.cjs
+}
+$env:LOOK = 'noir'
+node test/rebirth.cjs ../qa/grid webgpu test test/cluster-coverage.cjs
+node test/rebirth.cjs ../qa/siren webgpu test test/last-call.cjs
+node test/rebirth.cjs ../qa/flight webgpu test test/shaft-clock.cjs
+node test/rebirth.cjs ../qa/run webgpu test test/sector-run.cjs
+$env:FRAME = 'recurve'
+node test/rebirth.cjs ../qa/recurve webgpu test test/sector-run.cjs
+Remove-Item Env:FRAME
+```
+
+The sector test uses fixed simulation steps and an automated precision aimer. It pays for its upgrades, collects its own ammunition and can lose. Use it to catch stalls and missing interactions. It cannot predict a human player's success rate or the game's frame rate. The mode test covers all seven Looks on three presets per backend. For real-time performance, record presentation intervals separately with one active browser workload.
