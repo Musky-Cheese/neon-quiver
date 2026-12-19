@@ -273,7 +273,7 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
           .mul(hk).mul(branch.oneMinus()).mul(NQN.uWind));
       }
       // Material 35 stores cloth slack in nqm.x. Seams at mast fittings stay pinned.
-      if (this.nqKind === 'static' && !this.map) {
+      if (this.nqKind === 'static' && !this.map && !D0.NQ_PARK && !D0.NQ_LM) {
         If(nqm.y.equal(23).and(p.x.greaterThan(228)).and(p.y.lessThan(-.51)),()=>{
           p.y.addAssign(basinWaves(p.xz,t));
         });
@@ -284,6 +284,7 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
         const drift=sin(t.mul(1.3).add(p.z.mul(.81))).mul(.052).add(.059);
         p.z.addAssign(drift.mul(NQN.uWind).mul(cloth));
         p.x.addAssign(billow.mul(.036).mul(NQN.uWind).mul(cloth));
+        return p;
       }
       const lean = NQN.uWind.mul(sin(t.mul(0.8).add(p.x.mul(0.11)).add(p.z.mul(0.09))).mul(0.45).add(0.55));
       return p.add(vec3(lean.mul(0.16).mul(hk), 0, 0)).add(vec3(sin(t.mul(6.3).add(p.y.mul(4.1)).add(p.x.mul(2.7))), sin(t.mul(5.1).add(p.z.mul(3.3))).mul(0.5), cos(t.mul(5.7).add(p.x.mul(3.9))))
@@ -342,13 +343,32 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
       return tot;
     })();
   }
-  customProgramCacheKey() { const d = this.defines; return 'nqg-' + this.nqKind + (d.NQ_STREET ? '-street' : '') + (d.NQ_TRANSIT ? '-atlas' : '') + (d.NQ_ZTEX ? '-tex' : '') + (d.NQ_CARDS ? '-cards' : '') + (d.NQ_TREE ? '-tree' : '') + (d.NQ_STONE ? '-stone' : '') + (d.NQ_CAR ? '-car' : '') + (d.NQ_MAPGLOW ? '-glow' + d.NQ_MAPGLOW : '') + (d.NQ_LM ? '-lm' : ''); }
+  customProgramCacheKey() { const d = this.defines; return 'nqg-' + this.nqKind + (d.NQ_STREET ? '-street' : '') + (d.NQ_TRANSIT ? '-atlas' : '') + (d.NQ_ZTEX ? '-tex' : '') + (d.NQ_CARDS ? '-cards' : '') + (d.NQ_TREE ? '-tree' : '') + (d.NQ_STONE ? '-stone' : '') + (d.NQ_CAR ? '-car' : '') + (d.NQ_MAPGLOW ? '-glow' + d.NQ_MAPGLOW : '') + (d.NQ_LM ? '-lm' : d.NQ_PARK ? '-park' : ''); }
   setupLightingModel() { return new NQLighting(); }
   setupDiffuseColor(builder) { nqSurface(this, builder); }
   setupOutput(builder, out) { return super.setupOutput(builder, nqFog(this, out)); }
 }
 
 /* ---- the surface: material id -> albedo, roughness, metal, emission, bump ---- */
+// A set is shared by the renderer and the geometry audit. The direct
+// finish controls for bows and pickups live outside the city switch.
+const SURFACE_IDS={
+  wreck:[4,10,15,25],
+  park:[0,4,8,11,12,13,14,15,16,17,19,20,28,30],
+  stalls:[0,4,8,10,11,13,15,30,35,43,46,47,48,49,50,51],
+  city:[0,1,2,3,4,8,9,10,11,12,13,15,16,17,19,20,21,22,23,24,28,29,30,35,36,37,38,39,41,42,43,44,45,49,52,54],
+  inst:[0,4,6,7,47,48,49],
+  vm:[0,4,7,40,41,42,43,44,45,46,50,51,53,54,55,56]
+};
+function surfaceIDs(material,object){
+  const D=material.defines;
+  if(D.NQ_CAR)return SURFACE_IDS.wreck;
+  if(D.NQ_LM||D.NQ_PARK)return SURFACE_IDS.park;
+  if(material.nqKind==='vm'||material.nqKind==='inst')return SURFACE_IDS[material.nqKind];
+  if(material.nqKind==='static'&&!material.map&&!D.NQ_TREE&&!D.NQ_STREET&&!D.NQ_CARDS&&!D.NQ_STONE)
+    return object.isBatchedMesh?SURFACE_IDS.stalls:SURFACE_IDS.city;
+  return null;
+}
 function nqSurface(material, builder) {
   const kind = material.nqKind, D = material.defines, zp = kind === 'zombie', vm = kind === 'vm', inst = kind === 'inst' || vm, city = !zp && !vm;
   // A scan uses exactly one finish. The untextured wrecks only use
@@ -465,8 +485,7 @@ function nqSurface(material, builder) {
   // Cull impossible branches at graph construction. UV lightmaps belong to
   // the garden only. Batched facades are the separate shop/market kit.
   // Fractional variants share the enclosing integer finish.
-  const ids=D.NQ_CAR ? [4,10,15,25] : D.NQ_LM ? [4,8,11,12,13,14,15,16,17,19,20,28,30] :
-    inst ? [4,6,7] : facadeOn&&builder.object.isBatchedMesh ? [4,8,10,11,13,15,30,35,43,46,47,48,49,50,51] : null;
+  const ids=surfaceIDs(material,builder.object);
   // Keep a runtime material switch only on batches of mixed surfaces.
   let branches=null, matched=false;
   function surface(a,b,fn){
@@ -493,7 +512,7 @@ function nqSurface(material, builder) {
     emis.assign(base.mul(scatter.mul(.745).add(high.mul(.29))).mul(sky).mul(nqOcc.mul(.63).add(.37)));
     rough.assign(wet1.mul(-.201).add(.919));rimK.assign(.058);
   }
-  if(facadeOn&&!ids)branches=If(M(0.5, 1.5).or(M(8.5, 9.5)), () => {   // facades with windows (concrete panels or brick)
+  if(facadeOn&&ids.includes(1))branches=If(M(0.5, 1.5).or(M(8.5, 9.5)), () => {   // facades with windows (concrete panels or brick)
     If(abs(N0.y).lessThan(0.5), () => {
       const fc = fcW, cell = fc.div(vec2(2.4, 3.3)), id = floor(cell).toVar(), f = fract(cell).toVar();
       // Far windows span a few pixels, so hard window edges, mullions, blinds and the room parallax resolved to a different
@@ -1795,7 +1814,8 @@ function nqMaterial(kind) {   // kind: 'static' | 'inst' | 'vm' | 'zombie'
   m.userData.u = kind === 'zombie' ? { uPT: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uPS: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uPE: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uHide: { value: new Array(ZPARTS).fill(0) }, uFlash: { value: 0 }, uSeed: { value: 0 }, uDye: { value: new THREE.Vector3(1,1,1) }, uDamp: { value: 0 }, uFrost: { value: 0 } } : {};
   return m;
 }
-const MAT = { static: nqMaterial('static'), turf: nqMaterial('turf'), inst: nqMaterial('inst'), vm: nqMaterial('vm') };
+const MAT = { static: nqMaterial('static'), park:nqMaterial('static'), turf: nqMaterial('turf'), inst: nqMaterial('inst'), vm: nqMaterial('vm') };
+MAT.park.defines.NQ_PARK=1;
 /* ---------------- sky dome (r3.js SKY_U drives it) ---------------- */
 function skyMaterialGPU(U) {
   const R = (u, t) => reference('value', t, u);

@@ -506,16 +506,19 @@ function weldVerts(geo) {
   }
   return canon;
 }
-function spatialChunks(geo, size = WORLD_CHUNK_SIZE) {
+function spatialChunks(geo, size = WORLD_CHUNK_SIZE, splitLeaves = false) {
   if (!geo || !geo.index || !geo.attributes.position) return geo ? [geo] : [];
   for (const k in geo.attributes) { const a = geo.attributes[k].array; if (a.BYTES_PER_ELEMENT !== 4) throw new Error('spatialChunks: 32-bit attributes only'); }
-  const pos = geo.attributes.position, src = geo.index.array, buckets = new Map();
+  const pos = geo.attributes.position, src = geo.index.array, buckets = new Map(), leaf = splitLeaves && geo.attributes.nqm.array;
   for (let i = 0; i < src.length; i += 3) {
     const a = src[i], b = src[i + 1], c = src[i + 2];
     const cx = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3;
     const cz = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
     // Signed 16-bit grid coordinates. Avoid a string allocation per triangle.
-    const key = (Math.floor(cx / size) << 16) | (Math.floor(cz / size) & 65535);
+    // Leaves cut holes at glancing angles. Keep discard out of every
+    // opaque city shader so the GPU can reject covered walls early.
+    let key = (Math.floor(cx / size) << 16) | (Math.floor(cz / size) & 65535);
+    if(leaf&&leaf[2*a+1]===14)key+=4294967296;
     let out = buckets.get(key); if (!out) { out = []; buckets.set(key, out); }
     out.push(a, b, c);
   }
@@ -559,6 +562,7 @@ function spatialChunks(geo, size = WORLD_CHUNK_SIZE) {
     g.boundingBox = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
     g.boundingSphere = new THREE.Sphere(center, Math.sqrt(r2));
     g.userData.cullBox = g.boundingBox;
+    g.userData.leaves = key>2147483647;
     g.userData.chunkX = key >> 16; g.userData.chunkZ = (key << 16) >> 16;
     chunks.push(g);
   }
@@ -645,13 +649,14 @@ function addWorldChunks(geo, castShadow, receiveShadow, name) {
   // The coarser skyline saves draw calls. Its triangles
   // reach the depth test in a different order, and where skyline faces overlap that moves a few distant pixels (0.03% of
   // the Sakura Gardens view). Use ?farchunk=56 to compare the previous grouping.
-  const chunks = spatialChunks(geo, name === 'props' ? 36 : name === 'far' ? WORLD_FAR_CHUNK : WORLD_CHUNK_SIZE);
+  const park=name==='garden'||name==='forest';
+  const chunks = spatialChunks(geo, name === 'props' ? 36 : name === 'far' ? WORLD_FAR_CHUNK : WORLD_CHUNK_SIZE,!park);
   // Chunks own compact copies. Keep the source count for build statistics,
   // not a second copy of every triangle in the city.
   if(geo.index)geo.index.array=null;
   for (const k of Object.keys(geo.attributes)) geo.deleteAttribute(k);
   for (let i = 0; i < chunks.length; i++) {
-    const mesh = new THREE.Mesh(chunks[i], MAT.static);
+    const mesh = new THREE.Mesh(chunks[i], park||chunks[i].userData.leaves ? MAT.park : MAT.static);
     if(name==='near')prepareStreetRange(mesh);
     // Opaque skyline last, after nearby geometry has populated the depth buffer.
     if (name === 'far') mesh.renderOrder = 1;
@@ -1730,7 +1735,7 @@ function warmShaders() {
   // A second stand-in primes the UV chart path without fetching the
   // daylight texture for players who never select that Look.
   g.setAttribute('uv1',new THREE.BufferAttribute(new Float32Array(6).fill(-1),2));
-  const stand=[new THREE.Mesh(g,MAT.static),new THREE.Mesh(g,prChartMaterial())];
+  const stand=[new THREE.Mesh(g,MAT.park),new THREE.Mesh(g,prChartMaterial())];
   for(const m of stand){m.receiveShadow=true;m.frustumCulled=false;scene.add(m)}
   // Every instanced batch the game can ever draw exists from here on, sized for a busy wave, and flushList draws each one as a
   // single invisible instance during the warm-up. Uploading even the rare batches here avoids first-use buffer allocation

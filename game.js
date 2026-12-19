@@ -1551,7 +1551,7 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
           .mul(hk).mul(branch.oneMinus()).mul(NQN.uWind));
       }
       // Material 35 stores cloth slack in nqm.x. Seams at mast fittings stay pinned.
-      if (this.nqKind === 'static' && !this.map) {
+      if (this.nqKind === 'static' && !this.map && !D0.NQ_PARK && !D0.NQ_LM) {
         If(nqm.y.equal(23).and(p.x.greaterThan(228)).and(p.y.lessThan(-.51)),()=>{
           p.y.addAssign(basinWaves(p.xz,t));
         });
@@ -1562,6 +1562,7 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
         const drift=sin(t.mul(1.3).add(p.z.mul(.81))).mul(.052).add(.059);
         p.z.addAssign(drift.mul(NQN.uWind).mul(cloth));
         p.x.addAssign(billow.mul(.036).mul(NQN.uWind).mul(cloth));
+        return p;
       }
       const lean = NQN.uWind.mul(sin(t.mul(0.8).add(p.x.mul(0.11)).add(p.z.mul(0.09))).mul(0.45).add(0.55));
       return p.add(vec3(lean.mul(0.16).mul(hk), 0, 0)).add(vec3(sin(t.mul(6.3).add(p.y.mul(4.1)).add(p.x.mul(2.7))), sin(t.mul(5.1).add(p.z.mul(3.3))).mul(0.5), cos(t.mul(5.7).add(p.x.mul(3.9))))
@@ -1620,13 +1621,32 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
       return tot;
     })();
   }
-  customProgramCacheKey() { const d = this.defines; return 'nqg-' + this.nqKind + (d.NQ_STREET ? '-street' : '') + (d.NQ_TRANSIT ? '-atlas' : '') + (d.NQ_ZTEX ? '-tex' : '') + (d.NQ_CARDS ? '-cards' : '') + (d.NQ_TREE ? '-tree' : '') + (d.NQ_STONE ? '-stone' : '') + (d.NQ_CAR ? '-car' : '') + (d.NQ_MAPGLOW ? '-glow' + d.NQ_MAPGLOW : '') + (d.NQ_LM ? '-lm' : ''); }
+  customProgramCacheKey() { const d = this.defines; return 'nqg-' + this.nqKind + (d.NQ_STREET ? '-street' : '') + (d.NQ_TRANSIT ? '-atlas' : '') + (d.NQ_ZTEX ? '-tex' : '') + (d.NQ_CARDS ? '-cards' : '') + (d.NQ_TREE ? '-tree' : '') + (d.NQ_STONE ? '-stone' : '') + (d.NQ_CAR ? '-car' : '') + (d.NQ_MAPGLOW ? '-glow' + d.NQ_MAPGLOW : '') + (d.NQ_LM ? '-lm' : d.NQ_PARK ? '-park' : ''); }
   setupLightingModel() { return new NQLighting(); }
   setupDiffuseColor(builder) { nqSurface(this, builder); }
   setupOutput(builder, out) { return super.setupOutput(builder, nqFog(this, out)); }
 }
 
 /* ---- the surface: material id -> albedo, roughness, metal, emission, bump ---- */
+// A set is shared by the renderer and the geometry audit. The direct
+// finish controls for bows and pickups live outside the city switch.
+const SURFACE_IDS={
+  wreck:[4,10,15,25],
+  park:[0,4,8,11,12,13,14,15,16,17,19,20,28,30],
+  stalls:[0,4,8,10,11,13,15,30,35,43,46,47,48,49,50,51],
+  city:[0,1,2,3,4,8,9,10,11,12,13,15,16,17,19,20,21,22,23,24,28,29,30,35,36,37,38,39,41,42,43,44,45,49,52,54],
+  inst:[0,4,6,7,47,48,49],
+  vm:[0,4,7,40,41,42,43,44,45,46,50,51,53,54,55,56]
+};
+function surfaceIDs(material,object){
+  const D=material.defines;
+  if(D.NQ_CAR)return SURFACE_IDS.wreck;
+  if(D.NQ_LM||D.NQ_PARK)return SURFACE_IDS.park;
+  if(material.nqKind==='vm'||material.nqKind==='inst')return SURFACE_IDS[material.nqKind];
+  if(material.nqKind==='static'&&!material.map&&!D.NQ_TREE&&!D.NQ_STREET&&!D.NQ_CARDS&&!D.NQ_STONE)
+    return object.isBatchedMesh?SURFACE_IDS.stalls:SURFACE_IDS.city;
+  return null;
+}
 function nqSurface(material, builder) {
   const kind = material.nqKind, D = material.defines, zp = kind === 'zombie', vm = kind === 'vm', inst = kind === 'inst' || vm, city = !zp && !vm;
   // A scan uses exactly one finish. The untextured wrecks only use
@@ -1743,8 +1763,7 @@ function nqSurface(material, builder) {
   // Cull impossible branches at graph construction. UV lightmaps belong to
   // the garden only. Batched facades are the separate shop/market kit.
   // Fractional variants share the enclosing integer finish.
-  const ids=D.NQ_CAR ? [4,10,15,25] : D.NQ_LM ? [4,8,11,12,13,14,15,16,17,19,20,28,30] :
-    inst ? [4,6,7] : facadeOn&&builder.object.isBatchedMesh ? [4,8,10,11,13,15,30,35,43,46,47,48,49,50,51] : null;
+  const ids=surfaceIDs(material,builder.object);
   // Keep a runtime material switch only on batches of mixed surfaces.
   let branches=null, matched=false;
   function surface(a,b,fn){
@@ -1771,7 +1790,7 @@ function nqSurface(material, builder) {
     emis.assign(base.mul(scatter.mul(.745).add(high.mul(.29))).mul(sky).mul(nqOcc.mul(.63).add(.37)));
     rough.assign(wet1.mul(-.201).add(.919));rimK.assign(.058);
   }
-  if(facadeOn&&!ids)branches=If(M(0.5, 1.5).or(M(8.5, 9.5)), () => {   // facades with windows (concrete panels or brick)
+  if(facadeOn&&ids.includes(1))branches=If(M(0.5, 1.5).or(M(8.5, 9.5)), () => {   // facades with windows (concrete panels or brick)
     If(abs(N0.y).lessThan(0.5), () => {
       const fc = fcW, cell = fc.div(vec2(2.4, 3.3)), id = floor(cell).toVar(), f = fract(cell).toVar();
       // Far windows span a few pixels, so hard window edges, mullions, blinds and the room parallax resolved to a different
@@ -3073,7 +3092,8 @@ function nqMaterial(kind) {   // kind: 'static' | 'inst' | 'vm' | 'zombie'
   m.userData.u = kind === 'zombie' ? { uPT: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uPS: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uPE: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uHide: { value: new Array(ZPARTS).fill(0) }, uFlash: { value: 0 }, uSeed: { value: 0 }, uDye: { value: new THREE.Vector3(1,1,1) }, uDamp: { value: 0 }, uFrost: { value: 0 } } : {};
   return m;
 }
-const MAT = { static: nqMaterial('static'), turf: nqMaterial('turf'), inst: nqMaterial('inst'), vm: nqMaterial('vm') };
+const MAT = { static: nqMaterial('static'), park:nqMaterial('static'), turf: nqMaterial('turf'), inst: nqMaterial('inst'), vm: nqMaterial('vm') };
+MAT.park.defines.NQ_PARK=1;
 /* ---------------- sky dome (r3.js SKY_U drives it) ---------------- */
 function skyMaterialGPU(U) {
   const R = (u, t) => reference('value', t, u);
@@ -33179,16 +33199,19 @@ function weldVerts(geo) {
   }
   return canon;
 }
-function spatialChunks(geo, size = WORLD_CHUNK_SIZE) {
+function spatialChunks(geo, size = WORLD_CHUNK_SIZE, splitLeaves = false) {
   if (!geo || !geo.index || !geo.attributes.position) return geo ? [geo] : [];
   for (const k in geo.attributes) { const a = geo.attributes[k].array; if (a.BYTES_PER_ELEMENT !== 4) throw new Error('spatialChunks: 32-bit attributes only'); }
-  const pos = geo.attributes.position, src = geo.index.array, buckets = new Map();
+  const pos = geo.attributes.position, src = geo.index.array, buckets = new Map(), leaf = splitLeaves && geo.attributes.nqm.array;
   for (let i = 0; i < src.length; i += 3) {
     const a = src[i], b = src[i + 1], c = src[i + 2];
     const cx = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3;
     const cz = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
     // Signed 16-bit grid coordinates. Avoid a string allocation per triangle.
-    const key = (Math.floor(cx / size) << 16) | (Math.floor(cz / size) & 65535);
+    // Leaves cut holes at glancing angles. Keep discard out of every
+    // opaque city shader so the GPU can reject covered walls early.
+    let key = (Math.floor(cx / size) << 16) | (Math.floor(cz / size) & 65535);
+    if(leaf&&leaf[2*a+1]===14)key+=4294967296;
     let out = buckets.get(key); if (!out) { out = []; buckets.set(key, out); }
     out.push(a, b, c);
   }
@@ -33232,6 +33255,7 @@ function spatialChunks(geo, size = WORLD_CHUNK_SIZE) {
     g.boundingBox = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
     g.boundingSphere = new THREE.Sphere(center, Math.sqrt(r2));
     g.userData.cullBox = g.boundingBox;
+    g.userData.leaves = key>2147483647;
     g.userData.chunkX = key >> 16; g.userData.chunkZ = (key << 16) >> 16;
     chunks.push(g);
   }
@@ -33318,13 +33342,14 @@ function addWorldChunks(geo, castShadow, receiveShadow, name) {
   // The coarser skyline saves draw calls. Its triangles
   // reach the depth test in a different order, and where skyline faces overlap that moves a few distant pixels (0.03% of
   // the Sakura Gardens view). Use ?farchunk=56 to compare the previous grouping.
-  const chunks = spatialChunks(geo, name === 'props' ? 36 : name === 'far' ? WORLD_FAR_CHUNK : WORLD_CHUNK_SIZE);
+  const park=name==='garden'||name==='forest';
+  const chunks = spatialChunks(geo, name === 'props' ? 36 : name === 'far' ? WORLD_FAR_CHUNK : WORLD_CHUNK_SIZE,!park);
   // Chunks own compact copies. Keep the source count for build statistics,
   // not a second copy of every triangle in the city.
   if(geo.index)geo.index.array=null;
   for (const k of Object.keys(geo.attributes)) geo.deleteAttribute(k);
   for (let i = 0; i < chunks.length; i++) {
-    const mesh = new THREE.Mesh(chunks[i], MAT.static);
+    const mesh = new THREE.Mesh(chunks[i], park||chunks[i].userData.leaves ? MAT.park : MAT.static);
     if(name==='near')prepareStreetRange(mesh);
     // Opaque skyline last, after nearby geometry has populated the depth buffer.
     if (name === 'far') mesh.renderOrder = 1;
@@ -34403,7 +34428,7 @@ function warmShaders() {
   // A second stand-in primes the UV chart path without fetching the
   // daylight texture for players who never select that Look.
   g.setAttribute('uv1',new THREE.BufferAttribute(new Float32Array(6).fill(-1),2));
-  const stand=[new THREE.Mesh(g,MAT.static),new THREE.Mesh(g,prChartMaterial())];
+  const stand=[new THREE.Mesh(g,MAT.park),new THREE.Mesh(g,prChartMaterial())];
   for(const m of stand){m.receiveShadow=true;m.frustumCulled=false;scene.add(m)}
   // Every instanced batch the game can ever draw exists from here on, sized for a busy wave, and flushList draws each one as a
   // single invisible instance during the warm-up. Uploading even the rare batches here avoids first-use buffer allocation
@@ -34630,7 +34655,7 @@ function prLayout() {
     return { w, h, d: hall ? 32 : 16, tw: 0, th: 0, x: 0, y: 0, parts: [] };   // d: texels per metre before the fit
   };
   for (const m of WORLD_MESHES) {
-    if (!m.isMesh || m.isBatchedMesh || m.material !== MAT.static || !/^garden-\d+$/.test(m.name) || !m.geometry.index) continue;
+    if (!m.isMesh || m.isBatchedMesh || m.material !== MAT.park || !/^garden-\d+$/.test(m.name) || !m.geometry.index) continue;
     const bs = m.geometry.boundingSphere; if (!bs) continue;
     if (bs.center.x + bs.radius < S.x0 || bs.center.x - bs.radius > S.x1 || bs.center.z + bs.radius < S.z0 || bs.center.z - bs.radius > S.z1) continue;
     const g = m.geometry, P = g.attributes.position.array, Nn = g.attributes.normal.array, I = g.index.array, mi = meshes.length;
@@ -34740,7 +34765,7 @@ function prApply() {
   // All Looks share the same shadow casters and material programs. An
   // inactive street lamp has zero energy and never refreshes its shadow.
   PR.on=on; PRU.day.value=on?1:0;
-  if (!on) { for (const m of PR.meshes) m.material = MAT.static; PRU.on.value = PR.k = 0; }
+  if (!on) { for (const m of PR.meshes) m.material = MAT.park; PRU.on.value = PR.k = 0; }
   else if (PR.state === 'ready' && PR.layout && PR.manifest?.layout === PR.layout.hash) prUseCharts();
 }
 function prChartMaterial(){
@@ -37011,7 +37036,7 @@ async function boot() {
 window.NQ = {
   sakura: {shore:SAKURA_SHORE, deep:SAKURA_DEEP, trail:SAKURA_TRAIL, links:SAKURA_LINKS, crosses:sakuraCrosses, inside:sakuraInside, limit:sakuraLimit, water:SAKURA_WATER, map:MINI},
   FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT, rescueBars, ALARM, rescueHit, GLASS_BAYS,
-  ARCHER, CONTACTS, contactSurface, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
+  ARCHER, CONTACTS, contactSurface, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, surfaceIDs, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },
   fire(t, power = 1) { BOW.type = t; fireArrow(power); },
   OBJ, objStart, MUT, MUTS, mutRoll, AUD, ADS, HOOK, hookFire, hookAim, ULTRA, NQU, WX, LENS, HAZ, waterAt, districtAt, DISTRICTS, WORLD_BOUNDS,
