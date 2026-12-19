@@ -43,7 +43,7 @@ module.exports=async(p,save)=>{
         }else A.copy(mesh.matrixWorld);
         for(let t=start;t<end;t+=3){
           const id=II[t],mat=Q?Q.getY(id):0;
-          if((mat>22.5&&mat<23.5)||(mat>35.5&&mat<36.5)||mat>39.5)continue;
+          if((mat>22.5&&mat<23.5)||(mat>35.5&&mat<36.5)||(mat>39.5&&mat<40.5))continue;
           let x0=1e4,x1=-1e4,y0=1e4,y1=-1e4,z0=1e4,z1=-1e4;
           for(let i=0;i<3;i++){
             v.fromBufferAttribute(P,II[t+i]).applyMatrix4(A);

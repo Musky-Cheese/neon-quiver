@@ -265,3 +265,123 @@ function forecourtFinish(W,top,ag){
   wetRefl.assign(water.mul(.789).add(oil.mul(.091)));
   envK.mulAssign(glossy.mul(.625).add(.984));
 }
+
+// Moquette, studded anti-slip flooring and the opal diffusers inside the
+// trains, hospital and stations. All patterns are in physical dimensions.
+function stationFinish(W,N,mat,mx,T){
+  const {base,rough,bump,metal,emis,envK,rimK}=NQP;
+  const across=W.x.lessThan(-80);
+  const U=select(across,W.z,W.x),V=select(across,W.x,W.z);
+  const grain=vec2(U,V).toVar();
+  const p=vec2(U,select(abs(N.y).greaterThan(.51),V,W.y)).toVar();
+  const d=length(W.sub(cameraPosition));
+  const visible=smoothstep(1.3,6,d).oneMinus();
+  const textile=smoothstep(.61,3.42,d).oneMinus();
+  If(mat.lessThan(41.5),()=>{
+    // Loop-pile with broken bars of pale yarn. Fibres converge to the
+    // underlying dye as the camera pulls away.
+    const q=vec2(p.x.add(p.y.mul(.37)),p.y).mul(vec2(81,149));
+    const stripe=h21(floor(q.mul(vec2(.21,.73))));
+    const dash=smoothstep(.73,.94,stripe).mul(visible);
+    const fibre=h21(floor(q.mul(2.83))).sub(.5).mul(textile);
+    const pile=sin(q.x.mul(5.9)).mul(sin(q.y.mul(3.03))).mul(textile);
+    const wear=vn(p.mul(vec2(4,15))).mul(.19).add(vn(p.mul(47)).mul(.14));
+    base.mulAssign(fibre.mul(.53).add(pile.mul(.13)).add(wear).add(.587));
+    base.assign(mix(base,vec3(.223,.308,.314),dash.mul(.416)));
+    bump.assign(pile.mul(.00024).add(fibre.mul(.0003)).add(dash.mul(.00041)));
+    rough.assign(fibre.mul(.09).add(.836));metal.assign(0);rimK.assign(.19);
+  }).ElseIf(mat.lessThan(42.5),()=>{
+    // Burnished paths on both sides of the centre. Keep the dirt close
+    // to the kickboards and the wide threshold grooves.
+    const centre=select(across,float(-99.25),select(V.lessThan(-156),float(-163.75),float(-148.75)));
+    const side=abs(V.sub(centre));
+    const g=grain.mul(25);
+    const bead=smoothstep(.206,.342,length(fract(g).sub(.5))).oneMinus().mul(visible);
+    const grit=vn(grain.mul(118)).mul(textile);
+    const salt=vn(grain.mul(vec2(14.2,8.7)));
+    const run=vn(grain.mul(vec2(1.1,37)));
+    const foot=smoothstep(.117,.54,abs(side.sub(.327)).add(salt.mul(.149))).oneMinus();
+    const grime=smoothstep(.739,1.36,side.add(run.mul(.217)));
+    base.mulAssign(salt.mul(.28).add(grit.mul(.16)).add(.698).sub(grime.mul(.37)).add(bead.mul(.071)));
+    base.assign(mix(base,vec3(.348,.335,.304),smoothstep(.66,.85,grit).mul(.28)));
+    bump.assign(grit.mul(.00033).add(bead.mul(.00142)));
+    rough.assign(salt.mul(.17).add(.49).sub(run.mul(.19).mul(foot)).add(grime.mul(.174)));
+    envK.mulAssign(1.16);rimK.assign(.03);
+  }).ElseIf(mat.greaterThan(43.5),()=>{
+    // Yellow warning pads. Blunt raised studs catch the station lights.
+    const studs=length(fract(W.xz.mul(17)).sub(.5));
+    const contact=smoothstep(.141,.237,studs).oneMinus().mul(smoothstep(2,9,d).oneMinus());
+    const wear=vn(W.xz.mul(7.9)).mul(.32).add(vn(W.xz.mul(51)).mul(.28));
+    bump.assign(contact.mul(.0052).add(wear.mul(.00067)));
+    base.mulAssign(wear.add(.436).add(contact.mul(.318)));
+    rough.assign(contact.mul(-.163).add(.633));metal.assign(0);
+    rimK.assign(.121);
+  }).Else(()=>{
+    // A working fixture is bright in daylight even as the city's neon
+    // level falls. Emergency operation leaves only a faint residual strip.
+    const bead=vn(p.mul(vec2(72,9.6)));
+    const slats=sin(p.x.mul(263)).mul(visible);
+    const stain=vn(p.mul(vec2(2.2,4.65)));
+    const clean=stain.mul(.196).add(slats.mul(.074)).add(bead.mul(.063)).add(.817);
+    const output=mx.mul(clean).mul(ROOM_LIGHT.ambient.w.mul(8.76).add(NQN.uNeon.mul(.586)));
+    base.mulAssign(clean);
+    emis.assign(base.mul(output));
+    bump.assign(slats.mul(.00057));
+    rough.assign(.368);metal.assign(0);envK.mulAssign(.38);rimK.assign(.05);
+  });
+}
+
+// Lightly buffed ward tiles below and perforated acoustic panels above.
+// Filter the narrow joint as a line. Its apparent width must not grow
+// into a black border a full pixel wide at every viewing distance.
+function clinicFinish(W,N){
+  const {base,rough,bump,metal,emis,envK,rimK}=NQP;
+  const ceiling=N.y.lessThan(-.71);
+  const p=W.xz.mul(select(ceiling,vec2(.833333,1.66667),vec2(1.66667)));
+  const edge=vec2(.5).sub(abs(fract(p).sub(.5)));
+  const span=max(fwidth(p),vec2(.001));
+  const width=select(ceiling,float(.013),float(.0048));
+  const line=clampT(span.mul(.5).add(width).sub(edge).div(span),0,1)
+    .mul(clampT(vec2(width.mul(2)).div(span),0,1));
+  const seam=max(line.x,line.y).toVar();
+  const grain=vn(W.xz.mul(58.3)),patch=vn(W.xz.mul(4.74)),tile=h21(floor(p));
+  metal.assign(0);rimK.assign(.087);
+  If(ceiling,()=>{
+    const slots=smoothstep(.283,.42,length(fract(p.mul(vec2(65,32))).sub(.5))).oneMinus()
+      .mul(smoothstep(.011,.039,max(span.x,span.y)).oneMinus());
+    base.assign(mix(vec3(.363,.395,.391),vec3(.067,.097,.108),seam));
+    base.mulAssign(tile.mul(.13).add(grain.mul(.19)).add(.817).sub(slots.mul(.47)));
+    rough.assign(.85);bump.assign(slots.mul(-.001).add(seam.mul(.0049)));
+  }).Else(()=>{
+    const grit=vn(W.xz.mul(vec2(17.1,1.47)));
+    const lane=abs(abs(W.x.add(104)).sub(5.84));
+    const track=smoothstep(.032,.099,abs(lane.add(patch.mul(.043)).sub(.389))).oneMinus();
+    const wheel=track.mul(grit).mul(smoothstep(101,119,W.z));
+    const polish=vn(vec2(W.x.add(W.z.mul(.62)).mul(27),W.z.mul(17)));
+    const scuff=max(smoothstep(.664,.933,grit.mul(.56).add(polish.mul(.53))).mul(.6),wheel);
+    const tint=tile.mul(.123).add(patch.mul(.072)).add(grain.mul(.19)).add(.833);
+    base.assign(mix(base.mul(vec3(1.49,1.334,1.28)).mul(tint),vec3(.108,.125,.133),seam));
+    base.mulAssign(scuff.mul(-.208).add(.997));
+    rough.assign(grain.mul(.1).add(.288).add(scuff.mul(.294)).add(seam.mul(.47)));
+    bump.assign(seam.mul(-.00118).add(grain.mul(.000174)).sub(scuff.mul(.000169)));
+    envK.mulAssign(1.23);
+    // Intersect the reflected ray with the ceiling, then sample only
+    // fixtures on this floor and in the same corridor. Do not leak a red
+    // emergency light through the partition onto an adjacent ward.
+    If(N.y.greaterThan(.8).and(W.y.lessThan(12.4)).and(PUBLIC_LIGHT.ready.greaterThan(.5)),()=>{
+      const eye=cameraPosition.sub(W);
+      const level=floor(W.y.add(.1).div(4.2));
+      const at=W.xz.sub(eye.xz.mul(float(3.76).div(max(.23,eye.y))));
+      const blur=vec2(grain.sub(.5),patch.sub(.5)).mul(.19);
+      const uv=at.add(blur).add(vec2(138,-78)).mul(4).add(vec2(level.mul(272),848)).div(vec2(836,1119));
+      const radiance=TEXN.occ.sample(uv).depth(int(1+ROOM_LIGHT.layers+STREET_LIGHT.layers+PUBLIC_LIGHT.layers)).level(0);
+      const room=x=>floor(max(0,abs(x.add(104)).sub(9)).div(8)).add(stepT(9,abs(x.add(104)))).mul(sign(x.add(104)));
+      const allowed=abs(room(at.x).sub(room(W.x))).lessThan(.3)
+        .and(abs(at.x.add(104)).lessThan(26.88)).and(abs(at.y.sub(116)).lessThan(24.92));
+      const weight=smoothstep(4.2,12.8,length(eye)).oneMinus().mul(grain.mul(.43).add(.79))
+        .mul(seam.mul(-.82).add(1)).mul(scuff.mul(-.817).add(1));
+      emis.addAssign(radiance.rgb.mul(weight).mul(ROOM_LIGHT.ambient.w)
+        .mul(select(allowed,float(.644),float(0))));
+    });
+  });
+}

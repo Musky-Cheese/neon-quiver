@@ -544,7 +544,7 @@ function buildDistricts(C) {
     B(-113, 5.2, -93, 17, 0.4, 23, WALL, 0, 16); solid(-121.5, -104.5, 5.0, 5.4, -104.5, -81.5);
     for (const ex of [-121.4, -104.6]) B(ex, 4.7, -93, 0.2, 0.7, 23, [0.08, 0.08, 0.09], 0, 4);
     WORLD.indoor.push({ x0: -121, x1: -105, z0: -104, z1: -82, y1: 5 });
-    for (const tx of [-117, -109]) for (let tz = -102; tz <= -84; tz += 3) { const dead = ((tx * 7 + tz * 13) & 7) === 3; B(tx, 4.96, tz, 0.12, 0.06, 1.3, dead ? [0.25, 0.25, 0.27] : [0.9, 0.95, 1], dead ? 0 : 3); }
+    for (const tx of [-117, -109]) for (let tz = -102; tz <= -84; tz += 3) { const dead = ((tx * 7 + tz * 13) & 7) === 3; B(tx, 4.96, tz, 0.12, 0.06, 1.3, dead ? [0.25, 0.25, 0.27] : [0.9, 0.95, 1], dead ? 0 : 1.38, 43); }
     for (const tz of [-99, -91, -84]) WORLD.lights.push({ p: [-113, 4.4, tz], r: 11, c: [1.0, 1.15, 1.3] });
     const stn = signTexture('SECTOR 7 WEST', '#ff3d7a', 'panel');
     addSign(stn, -121.55, 4.7, -93, -Math.PI / 2, 8, 2, [1.3, 1.3, 1.3], 0, false); addSign(stn, -104.45, 4.7, -93, Math.PI / 2, 8, 2, [1.3, 1.3, 1.3], 0, false);

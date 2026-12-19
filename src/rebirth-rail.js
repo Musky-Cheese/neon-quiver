@@ -28,9 +28,9 @@ const CENTRAL = (() => {
       g.box(M4.mul(m,basis,M4.align(a,...u,...v,w,d)),c,e,4);
     const section = (x,y,z,len,path,c,mat=4,ry=half) =>
       g.extrude(tr(x,y,z,1,1,1,ry),path,len,c,0,mat);
-    const glass = (x,y,z,w,h,d,ry=0,rx=0,rz=0) =>
-      WORLD.glass.push({ m:tr(x,y,z,w,h,d,ry,rx,rz).slice(), c:[.11,.25,.3] });
-    const light = (x,y,z,r,c) => WORLD.lights.push({p:point(x,y,z),r,c,shop:true});
+    const glass = (x,y,z,w,h,d,ry=0,rx=0,rz=0,inside=false) =>
+      WORLD.glass.push({ m:tr(x,y,z,w,h,d,ry,rx,rz).slice(), c:[.11,.25,.3],inside });
+    const light = (x,y,z,r,c,daylight) => WORLD.lights.push({p:point(x,y,z),r,c,shop:true,daylight});
     function block(x,y,z,w,h,d,walkable=false) {
       const [x0,y0,z0] = point(x-w/2,y-h/2,z-d/2), [x1,y1,z1] = point(x+w/2,y+h/2,z+d/2);
       const b = {x0:Math.min(x0,x1),x1:Math.max(x0,x1),y0,y1,z0:Math.min(z0,z1),z1:Math.max(z0,z1)};
@@ -211,6 +211,7 @@ const CENTRAL = (() => {
   function coach(g,x,y,z,angle,index,n,line) {
     const k=kit(g,x,y,z,angle), {box,beam,cyl,glass,section,block,panel,light}=k;
     const mono=line===0, metro=line===3, lit=mono?index!==2:metro?index===1:line===1 || index!==0;
+    if(!mono&&typeof STREET_DETAIL!=='undefined')STREET_DETAIL.coaches.push({x,y,z,angle,index,line,lit});
     const stripe=metro?[.6,.028,.142]:line===1?teal:red;
     const code=metro?'M3|WEST':mono?'S7|SKY LINE':line===1?'01|PORT SEVEN':'02|SAKURA';
     const nose=index===0?-1:index===n-1?1:0;
@@ -218,7 +219,7 @@ const CENTRAL = (() => {
     // door track. Air conditioner, radiator bank and a folded pantograph above.
     section(0,0,0,14.5,[[-1.61,2.28],[1.61,2.28],[1.61,2.41],[1.49,2.56],[1.22,2.69],[.86,2.74],[-.86,2.74],[-1.22,2.69],[-1.49,2.56],[-1.61,2.41]],pale,11);
     box(0,-.086,0,14.54,.172,3.18,frame);
-    box(0,.004,0,14.51,.011,2.96,[.14,.158,.164],15);
+    box(0,.004,0,14.51,.011,2.96,[.137,.154,.153],mono?15:42);
     box(0,2.78,0,7,.17,1.92,ink);
     section(0,0,0,6.85,[[-.86,2.85],[.86,2.85],[.68,3.07],[-.68,3.07]],steel);
     for(let j=0;j<8;j++) box(j*.68-2.38,3.079,0,.33,.023,1.14,frame);
@@ -260,23 +261,25 @@ const CENTRAL = (() => {
         const seat=index%2?[.053,.123,.184]:[.013,.173,.187];
         box(0,.215,s*1.329,4.488,.391,.333,frame);
         box(0,.105,s*1.265,4.452,.194,.229,ink);
-        k.bevel(0,.442,s*1.283,4.49,.129,.444,.058,seat,15);
-        k.bevel(0,.707,s*1.405,4.48,.489,.137,.064,seat,15,s*.165);
+        k.bevel(0,.442,s*1.283,4.49,.129,.444,.058,seat,41);
+        k.bevel(0,.707,s*1.405,4.48,.489,.137,.064,seat,41,s*.165);
         box(0,.313,s*1.159,4.467,.04,.024,steel);
         box(0,.419,s*1.057,4.379,.018,.022,teal,0,.219);
         // Individual seat backs, textile piping and the priority end bay.
         for(let j=0;j<8;j++) {
           const u=(j-3.5)*.553;
-          box(u,.727,s*1.327,.521,.369,.029,j===0&&s>0?ochre:seat,15,0,0,s*.165);
+          box(u,.727,s*1.327,.521,.369,.029,j===0&&s>0?ochre:seat,41,0,0,s*.165);
           box(u,.887,s*1.339,.485,.031,.032,j===0&&s>0?gold:steel,15);
         }
         for (let j=-3;j<=3;j++) {
           box(j*.553,.506,s*1.287,.013,.009,.36,ink,15);
           if(j%2===0) {
             const u=j*.604;
-            box(u,1.971,s*.889,.036,.244,.036,seal,15);
-            for(const t of both) beam([u,1.86,s*.89],[u+t*.079,1.743,s*.89],.027,gold);
-            box(u,1.739,s*.89,.169,.028,.031,gold,15);
+            box(u,1.977,s*.889,.041,.228,.014,seal,15);
+            // Radiused grab handles with a wide lower grip.
+            const loop=[[0,1.866],[.029,1.855],[.073,1.774],[.075,1.757],[.069,1.747],[.048,1.741],
+              [-.048,1.741],[-.069,1.747],[-.075,1.757],[-.073,1.774],[-.029,1.855],[0,1.866]];
+            g.tube(loop.map(([dx,h])=>k.point(u+dx,h,s*.89)),loop.map(([,h])=>h<=1.748?.016:.012),gold,0,15,8);
           }
         }
         box(0,2.094,s*.89,5.62,.044,.044,steel);
@@ -284,11 +287,11 @@ const CENTRAL = (() => {
         block(0,1.045,s*1.376,6.47,2.102,.507);
         for(const t of both) {
           const u=t*2.275;
-          glass(u,.99,s*1.23,.036,1.012,.36);
+          glass(u,.99,s*1.23,.036,1.012,.36,0,0,0,true);
           cyl(u,1.141,s*1.027,.058,2.29,steel,0,0,7);
           for (const h of [.041,2.236]) cyl(u,h,s*1.027,.123,.083,frame,0,0,7);
           beam([u,2.11,s*1.027],[u,2.11,s*.874],.044);
-          box(u,1.17,s*1.027,.065,.32,.065,gold,15);
+          cyl(u,1.17,s*1.027,.081,.328,gold,0,0,12,0,15);
           box(u,.784,s*1.233,.036,.056,.414,ochre);
           beam([u,.652,s*1.028],[u,.652,s*1.427],.042,steel);
           box(u,2.139,s*1.318,.048,.392,.083,steel);
@@ -339,7 +342,7 @@ const CENTRAL = (() => {
       }
       if(!mono) {
         box(0,2.266,s*.57,13.79,.054,.247,ink);
-        for (const t of [-1,0,1]) box(t*4.386,2.232,s*.57,4.16,.025,.132,lit?white:steel,0,lit?.745:.026);
+        for (const t of [-1,0,1]) box(t*4.386,2.232,s*.57,4.16,.025,.132,lit?white:steel,43,lit?.945:0);
         box(0,.014,s*.91,14.4,.01,.041,ochre,0,.25);
         box(0,2.257,s*.251,14.293,.061,.034,steel);
       }
@@ -356,7 +359,7 @@ const CENTRAL = (() => {
         box(u,.022+j*.0005,v,.144,.004,.079,j%4?stone:ochre,0,.036,r()*Math.PI);
       }
       if(index===1) {
-        k.bevel(-1.117,.618,1.234,.414,.226,.263,.078,ochre,15);
+        k.bevel(-1.117,.618,1.234,.414,.226,.263,.078,metro?ochre:line===1?seal:red,15);
         beam([-1.29,.68,1.243],[-1.1,.86,1.244],.035,seal);
         beam([-.934,.68,1.244],[-1.1,.86,1.244],.035,seal);
         cyl(-.517,.074,1.023,.119,.293,steel,half,0,8);
@@ -375,8 +378,8 @@ const CENTRAL = (() => {
       }
     }
     if(!mono) {
-      if(lit) for(const u of [-4.5,0,4.5]) light(u,1.936,0,4.7,line===1?[.94,.88,.68]:[.56,.83,.97]);
-      else light(-4.5,1.975,0,4.5,[.64,.065,.023]);
+      if(lit) for(const u of [-4.5,0,4.5]) light(u,1.936,0,4.7,line===1?[.94,.88,.68]:[.741,.841,.938],.377);
+      else light(-4.5,1.975,0,4.5,[.64,.065,.023],.243);
     }
   }
   function train(g,x,y,z,line,count) {
@@ -1263,7 +1266,7 @@ const CENTRAL = (() => {
         seatRow(g,s*8,.44,z-.881,Math.PI,z===-156.25?ochre:teal);
         light(s*8,4.117,z,8.994,[.431,.896,1.062]);
         box(s*8,4.532,z,3.42,.128,.376,frame);
-        box(s*8,4.448,z,3.26,.069,.196,ice,0,.739);
+        box(s*8,4.448,z,3.26,.069,.196,ice,43,.771);
         for(const t of both) box(s*8+t*1.38,8.947,z,.029,8.846,.029,steel);
       }
     }
@@ -1276,8 +1279,8 @@ const CENTRAL = (() => {
       for(const x of [-47,-29,-.25,27,46]) {
         const a=z===-148.75;
         box(x,4.685,z+3.387,4.856,.162,.342,frame);
-        box(x,4.555,z+3.387,4.624,.072,.21,ice,0,.749);
-        light(x,4.278,z+3.571,11.513,[.891,1.258,1.53]);
+        box(x,4.555,z+3.387,4.624,.072,.21,ice,43,.843);
+        light(x,4.278,z+3.571,11.513,[.891,1.258,1.53],.543);
         for(const d of both) box(x+d*1.905,8.113,z+3.387,.046,6.823,.046,steel);
         if(Math.abs(x)<40) board(k,x,4.037,z+3.406,0,3.834,a?'01|PORT SEVEN|TRACK 1   /   LOCAL':'02|SAKURA|TRACK 2   /   RAPID',.132);
       }

@@ -68,6 +68,7 @@ async function loadLightingLayers(tex,S,base,folder){
       ctx.clearRect(0,0,c.width,c.height);ctx.drawImage(im,0,0);
       tex.image.data.set(ctx.getImageData(0,0,c.width,c.height).data,(i+base)*c.width*c.height*4);
     }
+    if(S===PUBLIC_LIGHT)writeFixtureReflections(tex,base);
     tex.needsUpdate=true;
     S.ready.value=1;S.state='ready';
   }catch(e){

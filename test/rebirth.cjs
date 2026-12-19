@@ -59,6 +59,10 @@ const tours={
  });
  await p.addInitScript(({look,q})=>{
    window.__NQ_CAPTURE=window.__NQ_CAPTURE_DPR=1;
+   // Fail fast on boot exceptions. A broken geometry builder can throw
+   // before the title's error panel even exists.
+   window.addEventListener('error',e=>{if(e.error)window.__NQ_TEST_ERR=e.error.stack||e.message});
+   window.addEventListener('unhandledrejection',e=>{window.__NQ_TEST_ERR=e.reason?.stack||String(e.reason)});
    const observe=()=>{const hint=document.getElementById('loading'); const info=JSON.stringify([window.NQ_BOOT,hint?.innerText]);
      if(!window.NQ_READY && window.lastInfo!==info){window.lastInfo=info;console.debug('Start',info)}};
    const poll=setInterval(()=>window.NQ_READY?clearInterval(poll):observe(),1000);
@@ -76,7 +80,9 @@ const tours={
    save('interactive',state);
    await p.screenshot({path:path.join(out,'loading.jpg'),type:'jpeg',quality:92});
  }
- await p.waitForFunction(()=>window.NQ_READY||document.querySelector('#sysErr:not([hidden]),#nogl:not([hidden])'),null,{timeout:480000});
+ await p.waitForFunction(()=>window.__NQ_TEST_ERR||window.NQ_READY||document.querySelector('#sysErr:not([hidden]),#nogl:not([hidden])'),null,{timeout:480000});
+ const bootError=await p.evaluate(()=>window.__NQ_TEST_ERR);
+ if(bootError)throw Error(bootError);
  if(!await p.evaluate(()=>window.NQ_READY))throw Error(await p.locator('#sysErr:visible,#nogl:visible').first().innerText());
  const ready=Date.now()-t0;
  if(process.env.TEST_TITLE&&await p.locator('#playBtn').isDisabled())throw Error('Play stayed disabled');
