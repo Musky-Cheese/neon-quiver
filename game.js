@@ -31220,7 +31220,7 @@ function hazBlast(x, z, R, y = 0) {
   for (const t of WORLD.tanks) {
     if (!t.alive || y > t.h + 3) continue; const d = Math.hypot(t.x - x, t.z - z);
     const u=Math.max(0,1-(t.r+.046)/Math.max(d,.01));
-    if (d < R + t.r && pressureLine(x,y,z,x+(t.x-x)*u,clamp(y,.5,t.h-.2),z+(t.z-z)*u)) tankIgnite(t, 0.18 + d * 0.035 + Math.random() * 0.12, null);
+    if (d < R + t.r && pressureLine(x,y,z,x+(t.x-x)*u,clamp(y,.5,t.h+.046),z+(t.z-z)*u)) tankIgnite(t, 0.18 + d * 0.035 + Math.random() * 0.12, null);
   }
 }
 // a Cryo Burst freezes the flood water over and cools a tank that's cooking
@@ -31235,7 +31235,9 @@ function hazFrost(x, z) {
 }
 function tankBlast(t) {
   const x = t.x, z = t.z, R = TANK_BLAST_R, pd = Math.hypot(PLAYER.x - x, PLAYER.z - z);
-  t.alive = false; t.fuse = 0; t.cook = null; t.burnT = TANK_BURN; t.deadWave = GAME.wave; t.circle.h = 1.6;
+  // Send both pressure fronts from inside the original shell before
+  // the lower wreck can occlude a downward ray out of the blast core.
+  t.alive = false; t.fuse = 0; t.cook = null; t.burnT = TANK_BURN; t.deadWave = GAME.wave;
   explode(x, 1.8, z,6,true,'Fuel tank',true);   // the blast core: flash, sound, the inner ring of damage, the hive nest
   AUD.tankBoom(PLAYER.at(x, z, 1.8)); shake(clamp(1.5 - pd / 26, 0.15, 1.1));
   // The gameplay core already emitted pressure, light and the first fireball.
@@ -31254,6 +31256,7 @@ function tankBlast(t) {
   for (let i = 0; i < 7; i++) { const a = Math.random() * TAU, rr = rand(1.9, 5.5); FIRES.push({ x: x + Math.cos(a) * rr, z: z + Math.sin(a) * rr, t: rand(6, 11) }); }
   hazBlast(x,z,R-1.5,1.8);
   pressureGlass(x,1.8,z,R);
+  t.circle.h=1.6;
 }
 
 /* ---------------- per frame ---------------- */
@@ -37648,9 +37651,8 @@ function flyShaft(a,remaining){
     }
     // circles (vertical cylinders)
     for (const c of nearCircles) {
-      const ox = a.x - c.x, oz = a.z - c.z, dx = nx - a.x, dz = nz - a.z; const A2 = dx * dx + dz * dz; if (A2 < 1e-9) continue;
-      const Bq = 2 * (ox * dx + oz * dz), C = ox * ox + oz * oz - c.r * c.r; const disc = Bq * Bq - 4 * A2 * C; if (disc < 0) continue;
-      const t = (-Bq - Math.sqrt(disc)) / (2 * A2); if (t < 0 || t > best) continue; const y = a.y + (ny - a.y) * t; if (y > c.h) continue; best = t; hitKind = 'w'; hitSurface = c;
+      const t=roundHit(c,a.x,a.y,a.z,nx-a.x,ny-a.y,nz-a.z,1);
+      if(t<=best){best=t;hitKind='w';hitSurface=c;}
     }
     let signal=null;
     if(Math.max(a.y,ny)>1.2)for(const van of rescueBars){
@@ -37769,6 +37771,25 @@ function groundAt(x, z, y, rad) {
   }
   return h;
 }
+// Entry through a cylinder's side or lid. A descending ray may be
+// directly over its footprint, even when the horizontal velocity is zero.
+// A source inside the body (e.g. an exploding tank) may radiate out.
+function roundHit(c,x,y,z,dx,dy,dz,limit){
+  const ox=x-c.x,oz=z-c.z,r2=c.r*c.r;
+  if(y>=c.h){
+    if(dy>=0)return Infinity;
+    const top=(c.h-y)/dy;
+    if(top>limit)return Infinity;
+    const rx=ox+top*dx,rz=oz+top*dz;
+    if(rx*rx+rz*rz<=r2)return top;
+  }
+  const a=dx*dx+dz*dz,b=ox*dx+oz*dz;
+  if(a<1e-14||b>=0)return Infinity;
+  const disc=b*b-a*(ox*ox+oz*oz-r2);
+  if(disc<0)return Infinity;
+  const t=(-b-Math.sqrt(disc))/a;
+  return t>=0&&t<=limit&&y+dy*t<=c.h?t:Infinity;
+}
 /* ray vs static world (boxes + cylinders); returns distance or null */
 function rayWorld(ox, oy, oz, dx, dy, dz, maxD) {
   const L = Math.hypot(dx, dy, dz) || 1; dx /= L; dy /= L; dz /= L;
@@ -37781,9 +37802,8 @@ function rayWorld(ox, oy, oz, dx, dy, dz, maxD) {
     if (ok && (best === null || t0 < best)) best = t0;
   }
   for (const c of circles) {
-    const px = ox - c.x, pz = oz - c.z, A = dx * dx + dz * dz; if (A < 1e-9) continue;
-    const B = 2 * (px * dx + pz * dz), C = px * px + pz * pz - c.r * c.r, D = B * B - 4 * A * C; if (D < 0) continue;
-    const t = (-B - Math.sqrt(D)) / (2 * A); if (t < 0 || t > maxD) continue; if (oy + dy * t > c.h) continue; if (best === null || t < best) best = t;
+    const t=roundHit(c,ox,oy,oz,dx,dy,dz,maxD);
+    if(t!==Infinity&&(best===null||t<best))best=t;
   }
   return best;
 }

@@ -41,7 +41,7 @@ function hazBlast(x, z, R, y = 0) {
   for (const t of WORLD.tanks) {
     if (!t.alive || y > t.h + 3) continue; const d = Math.hypot(t.x - x, t.z - z);
     const u=Math.max(0,1-(t.r+.046)/Math.max(d,.01));
-    if (d < R + t.r && pressureLine(x,y,z,x+(t.x-x)*u,clamp(y,.5,t.h-.2),z+(t.z-z)*u)) tankIgnite(t, 0.18 + d * 0.035 + Math.random() * 0.12, null);
+    if (d < R + t.r && pressureLine(x,y,z,x+(t.x-x)*u,clamp(y,.5,t.h+.046),z+(t.z-z)*u)) tankIgnite(t, 0.18 + d * 0.035 + Math.random() * 0.12, null);
   }
 }
 // a Cryo Burst freezes the flood water over and cools a tank that's cooking
@@ -56,7 +56,9 @@ function hazFrost(x, z) {
 }
 function tankBlast(t) {
   const x = t.x, z = t.z, R = TANK_BLAST_R, pd = Math.hypot(PLAYER.x - x, PLAYER.z - z);
-  t.alive = false; t.fuse = 0; t.cook = null; t.burnT = TANK_BURN; t.deadWave = GAME.wave; t.circle.h = 1.6;
+  // Send both pressure fronts from inside the original shell before
+  // the lower wreck can occlude a downward ray out of the blast core.
+  t.alive = false; t.fuse = 0; t.cook = null; t.burnT = TANK_BURN; t.deadWave = GAME.wave;
   explode(x, 1.8, z,6,true,'Fuel tank',true);   // the blast core: flash, sound, the inner ring of damage, the hive nest
   AUD.tankBoom(PLAYER.at(x, z, 1.8)); shake(clamp(1.5 - pd / 26, 0.15, 1.1));
   // The gameplay core already emitted pressure, light and the first fireball.
@@ -75,6 +77,7 @@ function tankBlast(t) {
   for (let i = 0; i < 7; i++) { const a = Math.random() * TAU, rr = rand(1.9, 5.5); FIRES.push({ x: x + Math.cos(a) * rr, z: z + Math.sin(a) * rr, t: rand(6, 11) }); }
   hazBlast(x,z,R-1.5,1.8);
   pressureGlass(x,1.8,z,R);
+  t.circle.h=1.6;
 }
 
 /* ---------------- per frame ---------------- */
