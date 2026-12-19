@@ -49,7 +49,7 @@ function roomLayout(){
 // Six overlapping tiles cover the city and suburbs. The original,
 // higher-resolution garden bake takes over south of the bridge.
 const STREET_LIGHT={
-  baked:'068a5ae4ec-192',width:836,height:1119,layers:6,state:'idle',ready:uniform(0),
+  baked:'7196964bfb-384',width:836,height:1119,layers:6,state:'idle',ready:uniform(0),
 };
 async function loadLightingLayers(tex,S,base,folder){
   const images=[];

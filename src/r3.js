@@ -1146,7 +1146,7 @@ function buildOcclusion({px,W,H,C,X0,Z0}) {
   // Sky and roof in RG, ground contact and a broader shelter field in BA.
   // Derive from footprints rather than roof heights: no soot pools below a
   // skybridge and no contact shadow above a parked vehicle.
-  const layers=2+(ROOM_LIGHT.plots.length ? ROOM_LIGHT.layers+STREET_LIGHT.layers+PUBLIC_LIGHT.layers+STALL_LIGHT.layers+COURT_LIGHT.layers : 0);
+  const layers=2+(ROOM_LIGHT.plots.length ? ROOM_LIGHT.layers+STREET_LIGHT.layers+PUBLIC_LIGHT.layers+STALL_LIGHT.layers+COURT_LIGHT.layers+1 : 0);
   const packed=new Uint8Array(W*H*layers*4); // litter, bounced colour and charted interiors
   function touch(x0,z0,x1,z1,h,r=0){
     const d=2.8+r,loX=Math.max(0,Math.floor((x0-d-X0)/C)),hiX=Math.min(W-1,Math.ceil((x1+d-X0)/C));
@@ -1173,6 +1173,7 @@ function buildOcclusion({px,W,H,C,X0,Z0}) {
   PUBLIC_LIGHT.job=publicLighting(tex);
   STALL_LIGHT.job=stallLighting(tex);
   COURT_LIGHT.job=publicLighting(tex,COURT_LIGHT);
+  REFLECT.job=loadReflectionField(tex,layers-1);
   NQU.uOcc.value = tex; NQU.uOccB.value.set(X0, Z0, 1 / (W * C), 1 / (H * C));
   const inn = new Uint8Array(W * H);
   for (const q of weatherRoofs()) {

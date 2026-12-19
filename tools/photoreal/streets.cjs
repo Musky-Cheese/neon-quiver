@@ -14,6 +14,16 @@ module.exports=async(p,save)=>{
   const report=await p.evaluate(async()=>{
     const N=NQ,root=N.scene,three=N.THREE,world=[];
     root.updateMatrixWorld(true);
+    // Select a fixed physical shell for each placement, independently of
+    // the spawn camera and LOD hysteresis. Wheels and vehicle underbodies
+    // receive the full silhouette, small goods use the middle mesh.
+    const shells=new Map();
+    for(const [key,model] of N.STREET_ASSETS){
+      if(!model.batch)continue;
+      if(!shells.has(model.batch))shells.set(model.batch,[]);
+      const shell=model.ids[/^(ambulance|police|transit-(sedan|rescue|courier))$/.test(key)?0:1];
+      for(const spot of model.spots)shells.get(model.batch)[spot.id]=shell;
+    }
     root.traverse(m=>{
       if(!m.isMesh||m.isSkinnedMesh||m.isInstancedMesh||!m.geometry?.index)return;
       if(/^(?:props-|near-|far-|suburbs-|street-detail-|meshy-cars|street-asset-|containers-and-vendors)/.test(m.name))world.push(m);
@@ -37,7 +47,7 @@ module.exports=async(p,save)=>{
       for(let b=0;b<instances;b++){
         let start=0,end=II.length;
         if(batched){
-          const range=mesh.getGeometryRangeAt(mesh.getGeometryIdAt(b));
+          const range=mesh.getGeometryRangeAt(shells.get(mesh)?.[b]??mesh.getGeometryIdAt(b));
           start=range.indexStart;end=start+range.indexCount;
           mesh.getMatrixAt(b,A);A.premultiply(mesh.matrixWorld);
         }else A.copy(mesh.matrixWorld);
