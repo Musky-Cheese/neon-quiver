@@ -35,13 +35,14 @@ module.exports=async(p,save)=>{
     await p.waitForFunction(k=>NQ.REFLECT.key===k&&NQ.REFLECT.ready,id,{timeout:45000});
     const r=await p.evaluate(()=>{
       NQ.renderOnce();const a=NQ.REFLECT,t=a.tex.value;
-      return {key:a.key,active:a.cache.get(a.key)===t,retained:[...a.cache.keys()],
+      return {key:a.key,uuid:t.uuid,error:NQ.renderer.backend.gl?.getError()||0,active:a.cache.get(a.key)===t,retained:[...a.cache.keys()],
         size:[t.image.width,t.image.height],bytes:snap().length,gain:a.gain.value};
     });
-    assert.equal(r.key,id);assert.deepEqual(r.size,[1536,3840]);
+    assert.equal(r.key,id);assert.equal(r.error,0);assert.deepEqual(r.size,[1536,3840]);
     assert.ok(r.active&&r.retained.length<=2&&r.bytes>20000&&r.gain>0);
     results.push(r);
   }
+  assert.equal(new Set(results.map(v=>v.uuid)).size,2,'Two persistent probe slots');
   // Issue multiple changes without waiting for the previous decode.
   for(const id of ['blackout','amber','noir','neon'])await p.evaluate(look,id);
   await p.waitForFunction(()=>NQ.REFLECT.ready&&NQ.REFLECT.key==='neon');

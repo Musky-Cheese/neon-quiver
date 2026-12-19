@@ -3737,19 +3737,26 @@ async function fetchProbes(k,serial){
     const bmp=await createImageBitmap(blob,{colorSpaceConversion:'none',premultiplyAlpha:'none'});
     if(p.serial!==serial){bmp.close();return}
     if(bmp.width!==REF_W||bmp.height!==REF_H){bmp.close();throw Error('atlas size')}
-    const t=new THREE.Texture(bmp);
-    t.flipY=false;t.generateMipmaps=false;t.minFilter=t.magFilter=THREE.LinearFilter;t.needsUpdate=true;
-    renderer.initTexture(t);p.cache.set(k,t);
+    // Inactive post and shadow variants can retain a texture binding until
+    // they are next drawn. Recycle the two textures in place so those
+    // bindings never point at a disposed texture with a closed ImageBitmap.
+    let t,previous;
+    if(p.cache.size===2){
+      const [retired,slot]=p.cache.entries().next().value;
+      p.cache.delete(retired);
+      t=slot;previous=t.image;t.image=bmp;
+    }else{
+      t=new THREE.Texture(bmp);t.flipY=false;t.generateMipmaps=false;
+      t.minFilter=t.magFilter=THREE.LinearFilter;
+    }
+    t.needsUpdate=true;renderer.initTexture(t);
+    previous?.close();p.cache.set(k,t);
   }
   if(p.serial!==serial)return;
   // Keep two recently used Looks resident. Retain just the compressed
   // file for the others, so cycling Looks doesn't leave seven GPU atlases.
   const tex=p.cache.get(k);
   p.cache.delete(k);p.cache.set(k,tex);p.tex.value=tex;p.ready=true;
-  while(p.cache.size>2){
-    const [key,old]=p.cache.entries().next().value;
-    p.cache.delete(key);old.dispose();old.image.close();
-  }
 }
 function syncProbes(){
   const p=REFLECT;
