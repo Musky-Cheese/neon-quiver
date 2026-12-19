@@ -167,7 +167,7 @@ function damageZombie(z, dmg, part, hitPos, dir, arrowType, power = 1, explosive
   if (hitPos && dmg > 3) bloodBurst(hitPos[0], hitPos[1], hitPos[2], dir, part === 'head' ? 26 : 14, 1, z.type === 'boss' ? 2 : 1);
   // enough damage to the legs drops walkers and runners to a crawl
   if (!z.crawl && part === 'legs' && (z.type === 'walker' || z.type === 'runner') && z.legDmg >= 0.4 * z.maxHp && z.hp > 0) {
-    z.down=0; zBreak(z); z.crawl = true; z.crawlT = 0; z.state = 'walk'; z.speed *= 0.34; bloodBurst(z.hipL[0], 0.5, z.hipL[2], null, 16);
+    z.down=0; zBreak(z); z.crawl = true; z.crawlT = 0; z.state = 'walk'; z.speed *= 0.34; bloodBurst(z.hipL[0], z.hipL[1], z.hipL[2], null, 16);
   }
   if (z.hp <= 0) { killZombie(z, part, dir, arrowType, hitPos, power, explosive); return true; }
   return false;
@@ -212,7 +212,14 @@ function updateReact(z, dt) {
 }
 function updateDying(z, dt) {
   z.dieT += dt;
-  if (z.neckBleed > 0) { z.neckBleed -= dt; if (Math.random() < dt * 30) { const p = emit(z.head[0], z.head[1] - 0.1, z.head[2], rand(-0.6, 0.6), rand(1, 2.4), rand(-0.6, 0.6), 0.8, [0.3, 0.02, 0.02], -rand(0.03, 0.06), 9.8, 0.4); p.blood = true; } }
+  if(z.neckBleed>0){
+    z.neckBleed-=dt;
+    if(fxRand()<dt*19*fxBudget()){
+      const j=clamp(z.neckBleed/.87,0,1);
+      impactDrop(z.head[0],z.head[1]-.093,z.head[2],fxRange(-.43,.43),
+        fxRange(.27,1.22)*j,fxRange(-.43,.43),fxRange(.008,.019),.79,z.floor);
+    }
+  }
   if (z.wallPin) {
     const P = z.wallPin; P.t += dt;
     const k = Math.min(1, dt * 18); z.x = lerp(z.x, P.x, k); z.z = lerp(z.z, P.z, k);

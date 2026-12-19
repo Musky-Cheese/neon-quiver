@@ -18,7 +18,8 @@ const runtime=[
   Math.random=()=>assert.fail('Presentation used gameplay randomness');
   const PLAYER={x:0,z:0}, PERF={pressure:0}, SETTINGS={quality:3}, WX={wind:.7,gust:.4};
   const WORLD={glass:[],propSpots:[],floods:[],tanks:[],flares:[],fires:[]}, ZOMBIES=[], FIRES=[];
-  const nearbyWorld=k=>WORLD[k], groundAt=()=>0, inKoiPond=()=>false, upLv=()=>3;
+  let raised=0;
+  const nearbyWorld=k=>WORLD[k], groundAt=x=>x<1?raised:0, shelteredAt=()=>false, inKoiPond=()=>false, upLv=()=>3;
   const heat=[], FX_HEAT={value:{set(...v){heat.splice(0,4,...v)}}};
   let blocked=false;
   const toScreen=()=>[.5,.5,5], rayWorld=()=>blocked?1:null;
@@ -74,6 +75,36 @@ const runtime=[
   tick();assert.ok(modes().includes(FX_SMOKE));
   assert.ok(PART.p.some(p=>p.alive&&p.seed>=96&&p.rise));
   flush();
+  // Incoming and outgoing impacts must never draw a billboard over the
+  // target. The packed tail follows the velocity at a fixed shutter time.
+  for(const q of [1,2,3])for(const hz of [24,60,144]){
+    SETTINGS.quality=q;
+    DECALS.length=0;raised=2.7;
+    const p=impactDrop(.99,raised+.037,0,2,-.8,0,.015,1.5);
+    updateParticles(1/hz);
+    assert.ok(p.alive,'A drop crossing a ledge sticks in mid-air');
+    const tail=Array.from(PART.data.subarray(8,12));
+    assert.equal(tail[0],FX_SPRAY);
+    assert.ok(Math.abs(tail[1]+.0124*p.vx)<1e-6 && Math.abs(tail[2]+.0124*p.vy)<1e-6);
+    for(let k=0;k<24;k++)bloodBurst(0,raised+.35,0,[0,-.11,-.994],60,1.6,1.3);
+    assert.ok(PART.alive<=1+24*54);
+    const count=PART.alive;
+    for(let i=1;i<=hz;i++){
+      updateParticles(1/hz);
+      if(i!==1)continue;
+      assert.ok(PART.n<=count);
+      assert.ok(modes().every(m=>m===FX_SPRAY||m===FX_SMOKE));
+      for(const item of PART.p)if(item.alive){
+        if(item.mode===FX_SPRAY)assert.ok(item.size>0&&item.size<.028&&item.blood);
+        else assert.ok(!item.blood&&item.a<.57&&item.seed>197);
+      }
+    }
+    assert.ok(DECALS.length>0&&DECALS.length<=DECAL_CAP);
+    for(const d of DECALS)
+      assert.ok(Math.abs(d.m[13]-Math.max(.035,groundAt(d.x)+.006))<.0001,'missed raised ground');
+    assert.equal(PART.alive,0);flush();
+  }
+  raised=0;
   // Stress pool reuse. No stale mode, ember, smoke or blood flags may survive.
   for(const p of PART.p) {p.ember=true;p.rise=true;p.blood=true;p.mode=FX_BEAM}
   for(let i=0;i<MAXP+50;i++)emit(i,1,0,0,0,0,1,[1,1,1],.05);
@@ -87,4 +118,4 @@ const runtime=[
   `
 ].join('\n');
 vm.runInNewContext(runtime,{assert},{filename:'overcharge-vfx'});
-console.log('VFX checks passed for six specials, all seven surface types, heat, quality, frost, overflow and reuse.');
+console.log('VFX checks passed for six specials, all seven surface types, heat, quality, frost, impact trails, raised ground, overflow and reuse.');

@@ -5,7 +5,7 @@ const MAXP = 5000;
 // Reserve a tail for continuously burning sources, even if a chain detonation fills the simulation pool.
 const FX_STRIDE = 12, FX_RESERVE = 256;
 const PART = { n: 0, alive: 0, data: new Float32Array((MAXP + FX_RESERVE) * FX_STRIDE), p: [] };
-const FX_SMOKE = 1, FX_FLAME = 2, FX_BALL = 3, FX_WAVE = 4, FX_ICE = 5, FX_BEAM = 6, FX_DROP = 6.25, FX_CHIP = 7, FX_GLASS = 8;
+const FX_SMOKE = 1, FX_FLAME = 2, FX_BALL = 3, FX_WAVE = 4, FX_ICE = 5, FX_BEAM = 6, FX_DROP = 6.25, FX_CHIP = 7, FX_GLASS = 8, FX_SPRAY = 9;
 // Independent dice. Changing the graphics preset must not roll the AI's or Splitter's random stream.
 const fxRand = mulberry(0xf192ea);
 const fxRange = (a, b) => a + (b - a) * fxRand();
@@ -46,8 +46,17 @@ function updateParticles(dt) {
       p.vz += ((WX.flowZ || 0) * .69 + Math.cos(phase * .81) * .58) * dt;
     }
     p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+    if(p.blood&&p.y<p.floor){
+      // Re-evaluate support at touchdown. Drops passing over an edge
+      // keep falling instead of leaving a mark suspended in the air.
+      const h=groundAt(p.x,p.z,p.floor-.296,.006);
+      p.floor=h+.012;
+      if(p.y<=p.floor){
+        if(fxRand()<.165)addDecal(p.x,p.z,p.size*fxRange(3.2,6.1),h);
+        p.alive=false;PART.alive--;continue;
+      }
+    }
     if (p.y < p.floor && p.grav > 0) {
-      if (p.blood) { if (Math.random() < 0.3) addDecal(p.x, p.z, Math.abs(p.size) * rand(2.5, 5)); p.alive = false; PART.alive--; continue; }
       p.y = p.floor; p.vy *= -0.3; p.vx *= 0.6; p.vz *= 0.6;
     }
     p.size += p.grow * dt * Math.sign(p.size || 1);
@@ -58,7 +67,11 @@ function updateParticles(dt) {
     if (p.mode === FX_SMOKE) d[o + 6] = p.a * Math.min(1, (1 - t) * 6) * t * Math.sqrt(t);
     if (p.mode === FX_WAVE) { d[o + 7] *= 1 - t * t * t; d[o + 6] = p.a * t; }
     if (p.mode === FX_BALL) d[o + 7] *= 1 - t ** 8;
-    if (p.ember && p.grav>5 && p.vx*p.vx+p.vy*p.vy+p.vz*p.vz>5) {
+    if(p.mode===FX_SPRAY){
+      // A short exposure along the trajectory. Independent of display Hz.
+      const trace=-.0124;
+      d[o+9]=trace*p.vx;d[o+10]=trace*p.vy;d[o+11]=trace*p.vz;
+    }else if (p.ember && p.grav>5 && p.vx*p.vx+p.vy*p.vy+p.vz*p.vz>5) {
       d[o+7] *= .46; d[o+8] = FX_BEAM;
       d[o+9] = -.033*p.vx; d[o+10] = -.033*p.vy; d[o+11] = -.033*p.vz;
     } else if (p.mode === FX_BEAM) {
@@ -372,26 +385,44 @@ function updateFloats(dt) { for (let i = FLOATS.length - 1; i >= 0; i--) { const
 const SHAKE = { amt: 0 };
 function shake(a) { SHAKE.amt = Math.min(1.2, SHAKE.amt + a); }
 
-/* ---------------- gore: dark blood (alpha-blended particles) + ground decals ---------------- */
-function bloodBurst(x, y, z, dir, n, spread = 1, scale = 1) {
-  for (let i = 0; i < n; i++) {
-    const sp = rand(1.5, 5) * spread;
-    const back = Math.random() < 0.65 ? 1 : -0.6; // most spray exits along the arrow's path
-    const vx = (dir ? dir[0] * sp * back : 0) + rand(-1.6, 1.6) * spread, vy = rand(-0.5, 2.5) * spread, vz = (dir ? dir[2] * sp * back : 0) + rand(-1.6, 1.6) * spread;
-    const c = rand(0.55, 1);
-    const p = emit(x, y, z, vx, vy, vz, rand(0.5, 1.1), [0.32 * c, 0.02 * c, 0.02 * c], -rand(0.03, 0.08) * scale, 9.8, 0.6, 0, 1);
-    p.blood = true;
+/* ---------------- directional impact spray and contact marks ---------------- */
+const FX_SANGUINE=[.143,.005,.006];
+function impactDrop(x,y,z,vx,vy,vz,r,life,h){
+  const p=emit(x,y,z,vx,vy,vz,life,FX_SANGUINE,r,9.81,.69,0,.89);
+  const shade=fxRange(.61,1.43);
+  p.r*=shade;p.g*=shade;p.b*=shade;
+  p.blood=true;p.mode=FX_SPRAY;
+  p.floor=(h??groundAt(x,z,y-.312,.006))+.012;
+  return p;
+}
+function bloodBurst(x,y,z,dir,n,spread=1,scale=1){
+  const k=fxBudget(),count=Math.ceil(n*.82*k),size=Math.sqrt(scale);
+  const dx=dir?.[0]||0,dy=dir?.[1]||0,dz=dir?.[2]||0;
+  const h=groundAt(x,z,y-.312,.006);
+  for(let i=0;i<count;i++){
+    const speed=fxRange(1.9,5.12)*spread*(fxRand()<.73?1:-.427);
+    const wide=fxRange(.46,1.59)*spread;
+    const r=fxRand();
+    impactDrop(x,y,z,dx*speed+fxRange(-wide,wide),dy*speed+fxRange(-.54,1.98)*spread,
+      dz*speed+fxRange(-wide,wide),(.0072+.017*r*r)*size,fxRange(.27,.83),h);
   }
-  for (let i = 0; i < Math.ceil(n / 4); i++) emit(x, y, z, rand(-0.4, 0.4), rand(-0.1, 0.4), rand(-0.4, 0.4), rand(0.3, 0.6), [0.22, 0.015, 0.015], -rand(0.12, 0.22) * scale, 0.5, 2, 0.5, 0.8); // mist
+  // A few low-opacity eddies follow the wound. Keep a clear sight line
+  // to the actor whose pose describes the hit. No extra draw or atlas.
+  const plumes=Math.ceil(n*k/19);
+  for(let i=0;i<plumes;i++){
+    const sp=fxRange(.61,1.63)*(i===1?-.47:1)*spread;
+    const p=emit(x,y,z,dx*sp+fxRange(-.48,.48),dy*sp+fxRange(-.12,.53),dz*sp+fxRange(-.48,.48),
+      fxRange(.18,.39),FX_SANGUINE,-fxRange(.14,.33)*size,.67,2.8,1.57,fxRange(.344,.562));
+    p.mode=FX_SMOKE;p.seed=204+fxRand()*39;p.rise=true;
+  }
 }
 const DECALS = [];
 const DECAL_LIFE = 110;   // blood pools linger a lot longer before they fade (was 45s)
 const DECAL_CAP = 150;    // and more of them can be on the ground at once (was 90)
-function addDecal(x, z, r) {
+function addDecal(x,z,r,surface){
   if (Math.abs(x-PLAYER.x)>75 || Math.abs(z-PLAYER.z)>75) return;
-  const rr = clamp(r, 0.08, 1.4), rot = Math.random() * TAU;
-  const surface=groundAt(x,z,.06,.006);
-  DECALS.push({ x, z, cover:shelteredAt(x,surface,z), wash:0, r: rr, rot, t: 0, v: Math.floor(Math.random() * 4), m: M4.trs(new Float32Array(16), x, Math.max(.035,surface+.006), z, -Math.PI / 2, rot, 0, rr * 2, rr * 2, 1) });   // placed once, drawn from this matrix
+  const rr=clamp(r,.048,.19),rot=fxRand()*TAU;
+  DECALS.push({ x, z, cover:shelteredAt(x,surface,z), wash:0, r: rr, rot, t: 0, v: Math.floor(fxRand() * 4), m: M4.trs(new Float32Array(16), x, Math.max(.035,surface+.006), z, -Math.PI / 2, rot, 0, rr * 2, rr * 2, 1) });   // placed once, drawn from this matrix
   if (DECALS.length > DECAL_CAP) DECALS.shift();
 }
 function updateDecals(dt) { for (let i = DECALS.length - 1; i >= 0; i--) { const d = DECALS[i]; d.t += dt;
@@ -400,12 +431,34 @@ function updateDecals(dt) { for (let i = DECALS.length - 1; i >= 0; i--) { const
 const DECAL_TEX = [];
 function makeDecalTextures() {
   for (let v = 0; v < 4; v++) {
-    const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d');
-    const R = mulberry(31 + v * 17);
-    const blob = (cx, cy, r, a) => { const g = x.createRadialGradient(cx, cy, 0, cx, cy, r); g.addColorStop(0, `rgba(42,2,2,${a})`); g.addColorStop(0.7, `rgba(34,2,2,${a * 0.9})`); g.addColorStop(1, "rgba(25,1,1,0)"); x.fillStyle = g; x.beginPath(); x.arc(cx, cy, r, 0, TAU); x.fill(); };
-    blob(64, 64, 30 + R() * 10, 0.95);
-    for (let i = 0; i < 14; i++) { const a = R() * TAU, d = 20 + R() * 36; blob(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 3 + R() * 9, 0.9); }
-    for (let i = 0; i < 5; i++) { const a = R() * TAU; x.strokeStyle = 'rgba(38,2,2,0.8)'; x.lineWidth = 2 + R() * 3; x.beginPath(); x.moveTo(64, 64); x.lineTo(64 + Math.cos(a) * (40 + R() * 20), 64 + Math.sin(a) * (40 + R() * 20)); x.stroke(); }
+    const cv=document.createElement('canvas');cv.width=cv.height=192;
+    const x=cv.getContext('2d'),R=mulberry(31+v*17);
+    // Capillary edges and satellite drops. Vary lobes, not just rotation.
+    const stain=(cx,cy,r,aspect,angle,alpha,main)=>{
+      const n=main?144:15,k=R()*TAU,p=R()*TAU;
+      x.save();x.translate(cx,cy);x.rotate(angle);x.scale(1,aspect);
+      const g=x.createRadialGradient(0,0,r*.31,0,0,r*1.33);
+      g.addColorStop(0,'rgba(31,4,5,'+alpha+')');
+      g.addColorStop(.64,'rgba(42,3,4,'+alpha*.93+')');
+      g.addColorStop(1,'rgba(60,4,6,'+alpha*.42+')');
+      x.fillStyle=g;x.beginPath();
+      for(let j=0;j<n;j++){
+        const a=j*TAU/n,edge=1+.137*Math.cos(3*a+k)+.091*Math.sin(7*a+p)
+          +.046*Math.sin(13*a+p)+.035*Math.sin(21*a+k)+.13*(R()-.5);
+        const u=r*edge*Math.cos(a),t=r*edge*Math.sin(a);
+        if(j)x.lineTo(u,t);else x.moveTo(u,t);
+      }
+      x.closePath();x.fill();x.restore();
+    };
+    stain(96,96,46+R()*7,.68+R()*.28,R()*TAU,.94,true);
+    for(let j=0;j<8;j++){
+      const theta=TAU*R(),arm=34+R()*41,dx=Math.cos(theta),dy=Math.sin(theta);
+      stain(96+dx*arm*.66,96+dy*arm*.66,.43*arm,.105+.19*R(),theta,.82,false);
+      for(let i=0;i<10;i++){
+        const d=arm*(.63+R()*.5),w=(R()-.5)*31;
+        stain(96+d*dx-w*dy,96+d*dy+w*dx,.8+R()**3*4.3,.45+.54*R(),theta,.9,false);
+      }
+    }
     DECAL_TEX.push(canvasTex(cv));
   }
   const sole=document.createElement('canvas'); sole.width=64;sole.height=128;
@@ -420,15 +473,17 @@ function makeDecalTextures() {
 /* ---------------- debris: jaws, helmets knocked off by headshots ---------------- */
 const DEBRIS = [];
 function spawnDebris(mesh, pos, vel, scale, tint, skin, emit) {
-  DEBRIS.push({ mesh, p: pos.slice(), v: vel.slice(), r: [rand(0, TAU), rand(0, TAU), 0], w: [rand(-9, 9), rand(-9, 9), rand(-9, 9)], s: scale, tint, skin, emit: emit || null, t: 0 });
+  DEBRIS.push({ mesh, p: pos.slice(), v: vel.slice(), r: [fxRange(0, TAU), fxRange(0, TAU), 0], w: [fxRange(-9, 9), fxRange(-9, 9), fxRange(-9, 9)], s: scale, tint, skin, emit: emit || null, t: 0 });
   if (DEBRIS.length > 24) DEBRIS.shift();
 }
 function updateDebris(dt) {
   for (let i = DEBRIS.length - 1; i >= 0; i--) {
     const d = DEBRIS[i]; d.t += dt;
     d.v[1] -= 9.8 * dt; for (let k = 0; k < 3; k++) { d.p[k] += d.v[k] * dt; d.r[k] += d.w[k] * dt; }
-    if (d.p[1] < 0.04) { d.p[1] = 0.04; d.v[1] *= -0.3; d.v[0] *= 0.6; d.v[2] *= 0.6; for (let k = 0; k < 3; k++) d.w[k] *= 0.6; if (Math.abs(d.v[1]) < 0.3) d.v[1] = 0; }
-    if (d.t < 1 && Math.random() < dt * 25) { const p = emit(d.p[0], d.p[1], d.p[2], 0, 0, 0, 0.8, [0.3, 0.02, 0.02], -0.035, 9.8, 0.5); p.blood = true; }
+    const h=groundAt(d.p[0],d.p[2],d.p[1]-.297-Math.min(0,d.v[1])*dt,.016);
+    if (d.p[1] < h+.04) { d.p[1] = h+.04; d.v[1] *= -0.3; d.v[0] *= 0.6; d.v[2] *= 0.6; for (let k = 0; k < 3; k++) d.w[k] *= 0.6; if (Math.abs(d.v[1]) < 0.3) d.v[1] = 0; }
+    if(d.t<.51&&fxRand()<dt*12*fxBudget())
+      impactDrop(...d.p,.3*d.v[0],-.086,.3*d.v[2],.011,.51,h);
     if (d.t > 20) DEBRIS.splice(i, 1);
   }
 }

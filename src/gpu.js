@@ -2123,7 +2123,7 @@ function decalMaterialGPU(tex) {
 // screen-facing quads standing in for GL points (WebGPU points are always one pixel): corner -> clip-space offset in pixels
 const SPRITE_QUAD = (() => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); return g; })();
 const spriteClip = (mv, px) => { const clip = cameraProjectionMatrix.mul(mv).toVar(); return clip.add(vec4(attribute('position', 'vec3').xy.mul(px).div(GRADE_U.uRes).mul(clip.w), 0, 0)); };
-// One instanced draw. Range 0 retains the original spark / blood paths; the
+// One instanced draw. Range 0 retains the original spark path. The
 // fourth attribute holds mode, phase, normalized age (or wind) and height.
 const FX_HEAT = uniform(new THREE.Vector4());
 const fxTemperature = t => {
@@ -2166,7 +2166,10 @@ function fxCloudNode(p,s,c,explosive) {
   const soot=smoothstep(.06,.19,c.b).oneMinus().mul(vapour.oneMinus());
   const ambient=c.rgb.mul(n.mul(.96).add(.56)).add(NQN.uFogCol.mul(.48)).add(NQN.uRimCol.mul(.024));
   const scatter=vec3(.24,.054,.008).mul(illumination).mul(soot);
-  return vec4(ambient.add(scatter).mul(a),a);
+  const spray=stepT(197,phase);
+  const dye=c.rgb.mul(n.mul(.45).add(PRU.day.mul(.46)).add(.381));
+  const coat=mix(ambient.add(scatter),dye,spray);
+  return vec4(coat.mul(a),a);
 }
 // The sheet lies in world XZ, so perspective foreshortens it like the water.
 function fxIceNode(p,s,c) {
@@ -2203,7 +2206,20 @@ function particlesGPU(data) {
   m.vertexNode = Fn(() => {
     const origin=attribute('ppos','vec3'), corner=attribute('position','vec3').xy, mv=modelViewMatrix.mul(vec4(origin,1));
     const clip=vec4(0).toVar();
-    If(channel.x.greaterThan(5.5).and(channel.x.lessThan(6.5)), () => {
+    If(channel.x.greaterThan(8.5),()=>{
+      // Flatten the short exposure to the head's view plane. An incoming
+      // drop still has physical width when there is no transverse motion.
+      const tail=modelViewMatrix.mul(vec4(origin.add(channel.yzw),1));
+      const drift=tail.xy.mul(mv.z.div(min(tail.z,-.038))).sub(mv.xy);
+      const len=length(drift).toVar();
+      const axis=select(len.greaterThan(1e-5),drift.div(max(len,1e-5)),vec2(0,1));
+      const side=vec2(axis.y,axis.x.negate());
+      const width=max(ps,mv.z.negate().mul(.87).div(m.uH));
+      const h=corner.y.add(1).mul(.5);
+      const local=side.mul(width.mul(.5).mul(corner.x))
+        .add(axis.mul(h.mul(min(len,.148)).add(corner.y.mul(width).mul(.7))));
+      clip.assign(cameraProjectionMatrix.mul(mv.add(vec4(local,0,0))));
+    }).ElseIf(channel.x.greaterThan(5.5).and(channel.x.lessThan(6.5)), () => {
       // Project both ends before computing the perpendicular. A ribbon sweeping
       // toward the eye can have nearly zero projected length, so guard the norm.
       const tip=modelViewMatrix.mul(vec4(origin.add(channel.yzw),1));
@@ -2230,7 +2246,15 @@ function particlesGPU(data) {
     const C = varying(attribute('pcol', 'vec4')), blend = varying(ps.lessThan(0).select(float(1), float(0))), d = length(attribute('position', 'vec3').xy).mul(0.5);
     const out = vec4(0).toVar();
     const f=varying(channel), p=attribute('position','vec3').xy;
-    If(f.x.greaterThan(7.5),()=>{
+    If(f.x.greaterThan(8.5),()=>{
+      const r=length(vec2(p.x.mul(p.y.mul(.52).add(1.14)),p.y));
+      const density=smoothstep(.46,1,r).oneMinus().mul(p.y.mul(-.31).add(.72));
+      const a=density.mul(C.a);
+      const sheen=smoothstep(.12,.436,length(p.add(vec2(.244,.455)))).oneMinus();
+      const tint=C.rgb.mul(r.mul(-.35).add(.94).add(PRU.day.mul(.574)))
+        .add(vec3(.111,.073,.057).mul(sheen));
+      out.assign(vec4(tint.mul(a),a));
+    }).ElseIf(f.x.greaterThan(7.5),()=>{
       // Flat splinters rotate about two axes. Their projected area falls
       // as the edge catches the light. A few cuts have a clipped corner.
       const angle=f.y.add(f.z.mul(7.94)),turn=abs(sin(f.y.mul(3.34).add(f.z.mul(14.81))));
