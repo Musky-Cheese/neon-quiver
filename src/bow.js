@@ -17,30 +17,59 @@ const ARROWS = [
 ];
 const AT = { STD: 0, BLAST: 2, PIERCE: 3, FROST: 4, SCATTER: 6, SHOCK: 7, TRACER: 8 };
 const BOW = {
-  draw: 0, state: 'ready', t: 0, relFrom: 0, type: 0, nextType: -1, carryOld: false, hold: 0,
+  recurve:false,limbs:null,
+  draw: 0, swapFrom:0, redrawing:false, quick:null, releaseSlope:[0,0], state: 'ready', t: 0, relFrom: 0, type: 0, nextType: -1, carryOld: false, hold: 0,
   swayT: 0, lagX: 0, lagY: 0, walkPhase: 0, walkAmt: 0, sprintAmt: 0, kick: 0, tipWorld: [0, 0, 0], handWorld: [0, 0, 0],
 };
+// Both bows share the grip, arrow shelf and serving. The field bow trades
+// speed at impact for a faster shot cycle and a shorter audible radius.
+const FIELD_BOW={draw:.76,nock:.54,speed:.82,impact:.82,noise:7};
 const BRACE = 0.13, DRAWLEN = 0.42, ARROW_LEN = 0.78, VM_SCALE = 0.92;
 const LIMB_L = [.100,.095,.090,.085];
 const LIMB_REST = [.109,.191,.266,.352];
 const LIMB_BEND = [.129,.214,.314,.428];
 
+// The cams pick up quickly and slow as the limbs load. Keep the last
+// third of the stroke visible. Only the viewmodel uses this curve.
+function bowPull(d){return d*(1.33-.33*d);}
 function bowStartDraw() {
+  if(BOW.state==='letdown')BOW.redrawing=true;
   if (BOW.state !== 'ready' || HOOK.state === 'reel' || HOOK.state === 'fly') return false;
   if (PLAYER.ammo[BOW.type] <= 0) { outOfArrows(); return false; }
-  BOW.state = 'drawing'; BOW.hold = 0; AUD.drawStart(PLAYER.drawTime * (1 - BOW.draw)); return true;
+  BOW.state = 'drawing'; BOW.quick=null; BOW.hold = 0; AUD.drawStart(PLAYER.drawTime * (1 - BOW.draw),BOW.recurve); return true;
 }
 function bowRelease() {
   if (BOW.state !== 'drawing') return null;
-  if (BOW.draw < 0.2) { BOW.state = 'letdown'; AUD.drawStop(); return null; }
+  if (BOW.draw < 0.2) { bowCancel(); return null; }
+  // Keep the hand where the string was under load. The freed string
+  // moves much farther than the fingertips in the first 16 ms.
   const power = BOW.draw; BOW.relFrom = BOW.draw; BOW.state = 'release'; BOW.t = 0; BOW.kick = 1;
+  // A successful follow-up belongs to this one release. Piercing a
+  // second body or landing five splitter fragments cannot stack the perk.
+  const tier=upLv('quick');
+  BOW.quick=tier && inQuickWindow(BOW) ? {tier,rate:1} : null;
   return power;
 }
-function bowCancel() { if (BOW.state === 'drawing') { BOW.state = 'letdown'; AUD.drawStop(); } }
+function inQuickWindow(b){return b.draw===1&&b.hold<=.25;}
+function quickHit(arrow){
+  const token=arrow.quick,b=BOW;
+  if(!token||token!==b.quick||token.rate!==1||b.carryOld||!(b.state==='release'||b.state==='reload'))return;
+  token.rate=1/(1-UPG.quick[token.tier]);
+  gearReceipt([3.8,1.7,.43]);
+  AUD.ratchet();
+}
+function bowCancel() {
+  BOW.redrawing=false;
+  if (BOW.state !== 'drawing') return;
+  BOW.state='letdown'; BOW.hold=0;
+  AUD.letDown(BOW.draw);
+}
 function bowSwap(type) {
   if (type === BOW.type && BOW.nextType < 0) return;
   if (BOW.state === 'ready' || BOW.state === 'drawing' || BOW.state === 'letdown') {
-    AUD.drawStop(); BOW.nextType = type; BOW.state = 'reload'; BOW.t = 0; BOW.carryOld = true; BOW.draw = 0; AUD.swap();
+    BOW.swapFrom=BOW.draw; BOW.quick=null; BOW.hold=0; BOW.redrawing=false;
+    if(BOW.draw)AUD.letDown(BOW.draw); else AUD.drawStop();
+    BOW.nextType = type; BOW.state = 'reload'; BOW.t = 0; BOW.carryOld = true; BOW.draw = 0; AUD.swap();
   } else { BOW.nextType = type; }
 }
 
@@ -48,21 +77,30 @@ function updateBow(dt, input) {
   const B = BOW;
   B.swayT += dt;
   if (B.state === 'drawing') {
+    const last = B.draw;
     B.draw = Math.min(1, B.draw + dt / PLAYER.drawTime);
-    if (B.draw >= 1) B.hold += dt;
+    if(last<1 && B.draw===1)AUD.anchor(B.type,B.recurve);
+    if (B.draw >= 1) B.hold+=Math.max(0,dt-(1-last)*PLAYER.drawTime);
   } else if (B.state === 'letdown') {
-    B.draw = Math.max(0, B.draw - dt * 3.5); if (B.draw <= 0) B.state = 'ready';
+    B.draw = Math.max(0, B.draw - dt * 3.5);
+    if(B.draw<=0){
+      B.state='ready';
+      if(B.redrawing&&input.mouseDown&&GAME.state==='playing')bowStartDraw();
+      B.redrawing=false;
+    }
   } else if (B.state === 'release') {
-    B.t += dt; B.draw = 0;
+    B.t += dt; B.draw = 0; B.hold=0;
     if (B.t > 0.14) { B.state = 'reload'; B.t = 0; B.carryOld = false; AUD.quiver(); }
   } else if (B.state === 'reload') {
-    B.t += dt / PLAYER.reloadTime;
+    const before = B.t;
+    B.t += dt*(B.quick?.rate||1)/PLAYER.reloadTime;
+    if(before<.762 && B.t>=.762)AUD.slide(B.type);
     if (B.carryOld && B.t >= 0.45) { B.carryOld = false; if (B.nextType >= 0) { B.type = B.nextType; B.nextType = -1; } AUD.quiver(); }
     if (!B.carryOld && B.nextType >= 0 && B.t < 0.45) { B.type = B.nextType; B.nextType = -1; }
     if (B.t >= 1) {
-      if (B.nextType >= 0 && B.nextType !== B.type) { B.t = 0; B.carryOld = true; return; }
+      if (B.nextType >= 0 && B.nextType !== B.type) { B.t = 0; B.carryOld = true; B.swapFrom=0; B.quick=null; return; }
       B.nextType = -1;
-      B.state = 'ready'; B.t = 0; AUD.nock();
+      B.state = 'ready'; B.t = 0; B.quick=null; AUD.nock(B.type);
       if (PLAYER.ammo[B.type] <= 0 || !arrowAvailable(B.type)) { B.type = firstLoaded(); }
       if (input.mouseDown && GAME.state === 'playing') bowStartDraw();
     }
@@ -175,7 +213,7 @@ function drawArrowModel(nock, dir, type, up, alpha = 1, emitBoost = 1) {
 // shell. A collection briefly sweeps its colour through the same strips.
 const KIT_PULSE = { t:-10, colour:KIT.foil };
 function gearReceipt(colour) { KIT_PULSE.t = BOW.swayT; KIT_PULSE.colour = colour; }
-function drawSleeve(a,b,w,h,led,side) {
+function drawSleeve(a,b,w,h,led,side,squeeze) {
   // The wrist follows the bow. As it turns, guide the elbow back towards
   // the shoulder in camera space so a sleeve never swings up past the lens.
   const end=M4.pt(_bc,...b,[]);
@@ -187,7 +225,14 @@ function drawSleeve(a,b,w,h,led,side) {
     end[2]=lerp(end[2],-.116,k);
     b=M4.pt(M4.invert(poolM(),_bc),...end,[]);
   }
+  wristFold(a,b,squeeze);
   const arm = M4.align(poolM(),...a,...b,w,h,0,0,1);
+  if(side>0){
+    const turn=.053*handLoad(BOW)+.11*squeeze+.036*BOW.kick;
+    const sleeve=M4.trs(poolM(),0,0,0,0,turn,0,1,1,1);
+    vm(MESH.nqSleeve,M4.mul(poolM(),arm,sleeve),UNPAINTED,null);
+    return;
+  }
   const frame = vm(MODEL.g_forearm,arm,GAUNT_PLATE,led,GAUNT_DARK);
   drawItem(MESH.nqCuff,frame,UNPAINTED,null,0,VM_ITEMS);
   const elapsed = BOW.swayT - KIT_PULSE.t;
@@ -200,28 +245,103 @@ function drawSleeve(a,b,w,h,led,side) {
   }
 }
 
-function drawHand(pos, carrying, led) {
-  // right cyber gauntlet, fingers hooked on the string at pos; armoured forearm runs back out of view
-  const S = .92, roll = carrying ? .24 * Math.sin(BOW.t*Math.PI) : -.14*BOW.kick;
-  M4.trs(_lm,...pos,0,0,roll,S,S,S);
-  const wrist = M4.pt(_lm,.05,-.03,.075,[]);
-  vm(MODEL.g_right,_lm,GAUNT_PLATE,led,GAUNT_DARK);
-  vm(MESH.nqFingers,_lm,UNPAINTED,null);
-  drawSleeve(wrist,[pos[0]+.24,pos[1]-.22,pos[2]+.50],.084,.078,led,1);
+// A quick impulse into the bow hand, then a damped return. Visual only.
+function bowFollow(B){
+  const elapsed=B.state==='release'?B.t:B.state==='reload'&&!B.carryOld?.14+B.t*PLAYER.reloadTime:1;
+  const pull=bowPull(B.relFrom);
+  const strength=pull*(SETTINGS.camera==='steady'?.31:1);
+  const wave=strength*Math.exp(-elapsed*12.6)*Math.sin(elapsed*39);
+  const lift=elapsed<.41?pull*(1-fingerEase(elapsed,.044,.41)):handLoad(B);
+  return [wave,lift];
+}
+
+function compoundLimbs(tips,nockZ,bend,led,limbGlow){
+  vmBox(0,0,0,1,1,1,UNPAINTED,led,0,0,0,MESH.nqRiser);
+  for(const s of [1,-1]){
+    let p=[0,s*.211,.011];
+    for(let i=0;i<LIMB_L.length;i++){
+      const th=LIMB_REST[i]+LIMB_BEND[i]*bend;
+      const q=[0,p[1]+s*LIMB_L[i]*Math.cos(th),p[2]+LIMB_L[i]*Math.sin(th)];
+      const frame=M4.align(_lm,...p,...q,1,1);
+      // align normally stretches the unit Y axis. These meshes have
+      // physical lengths so only their centre and rotation change.
+      for(let j=4;j<7;j++)frame[j]/=LIMB_L[i];
+      vm(MESH['nqLeaf'+i],frame,UNPAINTED,limbGlow);
+      p=q;
+    }
+    const spin=s*(bend*2.87+.31);
+    vmBox(...p,1,1,1,UNPAINTED,null,spin,0,Math.PI/2,MESH.nqCam);
+    const tangent=Math.atan2(nockZ-p[2],Math.abs(p[1]-.02));
+    tips.push([0,p[1]+s*.037*Math.sin(tangent),p[2]+.037*Math.cos(tangent)]);
+    for(const u of [-1,1]){
+      const eye=[-.035+u*.005,-.08,.091];
+      const end=[.01*u*s,p[1]+s*.006,p[2]-.029+u*.004];
+      vmSeg(end,eye,.0022,.0022,u<0?KIT.coal:KIT.slate,null,MESH.cyl);
+    }
+  }
+}
+
+const REC_LENGTH=.054,REC_ORIGIN=.168;
+const REC_REST=[.147,.235,.331,.412,.462,.464,.399,.213,-.017,-.291];
+const REC_BEND=[.061,.126,.214,.289,.379,.467,.551,.646,.663,.63];
+// Solve for the tension at which the braced string retains its length.
+// A recurve rolls the serving off the back of the limb as it is drawn.
+function recurveSpan(sign,nock,k,out){
+  let y=REC_ORIGIN,z=-.014,y0=.02*sign,best=-Infinity,j=0,span=0;
+  if(out)out[0]=[0,y*sign,z];
+  for(let i=0;i<REC_REST.length;i++){
+    const a=REC_REST[i]+REC_BEND[i]*k;
+    y+=Math.cos(a)*REC_LENGTH;z+=Math.sin(a)*REC_LENGTH;
+    const m=(z+.006-nock)/(y-y0);
+    if(m>best){best=m;j=i+1;span=Math.hypot(y-y0,z+.006-nock,.014)+(REC_REST.length-j)*REC_LENGTH}
+    if(out)out[i+1]=[0,y*sign,z];
+  }
+  if(out)out.contact=j;
+  return span;
+}
+function recurvePose(sign,nock){
+  const span=recurveSpan(sign,.13,0);
+  let a=-.16,b=1.44;
+  for(let i=0;i<15;i++){
+    const k=(a+b)*.5;
+    if(recurveSpan(sign,nock,k)>span)a=k;else b=k;
+  }
+  const pts=[];
+  recurveSpan(sign,nock,(a+b)*.5,pts);
+  return pts;
+}
+function recurveLimbs(B,tips,nockZ,led,glow){
+  vmBox(0,0,0,1,1,1,UNPAINTED,led,0,0,0,MESH.nqFieldRiser);
+  B.limbs=[];
+  for(const s of [1,-1]){
+    const path=recurvePose(s,nockZ);
+    B.limbs.push(path);
+    for(let i=0;i<REC_REST.length;i++){
+      const frame=M4.align(_lm,...path[i],...path[i+1],1,1);
+      for(let j=4;j<7;j++)frame[j]/=REC_LENGTH;
+      vm(MESH['nqFieldLimb'+i],frame,UNPAINTED,glow);
+    }
+    const guide=i=>[0,path[i][1],path[i][2]+.006];
+    for(let i=path.contact;i<path.length-1;i++){
+      vmSeg(guide(i),guide(i+1),.0025,.0025,KIT.ivory,null,MESH.cyl);
+    }
+    tips.push(guide(path.contact));
+  }
 }
 
 function drawBowViewmodel(camM, time, player) {
   const B = BOW, A = ARROWS[B.type];
   const d = B.state === 'release' ? 0 : B.draw;
-  const dE = easeOut(d);
+  const [settle,dE]=bowFollow(B);
+  const load=handLoad(B);
   // ---- place bow in camera space
   const breath = Math.sin(time * 1.3) * 0.004;
   const walk = B.walkAmt, spr = B.sprintAmt;
   const bobX = Math.sin(B.walkPhase) * 0.014 * walk * (1 + spr * 2.2), bobY = -Math.abs(Math.cos(B.walkPhase)) * 0.014 * walk * (1 + spr * 2.6);
   let tremX = 0, tremY = 0; if (B.hold > 2.2) { const k = Math.min(1, (B.hold - 2.2) / 2) * 0.004; tremX = (Math.random() - 0.5) * k; tremY = (Math.random() - 0.5) * k; }
-  let gx = lerp(-0.12, -0.085, dE) + bobX + B.lagX * 0.6 + tremX, gy = lerp(-0.15, -0.098, dE) + bobY + breath + B.lagY * 0.6 + tremY - spr * 0.17, gz = -0.62 + B.kick * 0.03 + spr * 0.08;
+  let gx = lerp(-0.12, -0.095, dE) + bobX + B.lagX * 0.6 + tremX, gy = lerp(-0.15, -0.101, dE) + bobY + breath + B.lagY * 0.6 + tremY - spr * 0.17, gz = -0.62 - dE*.045 - settle*.023 + spr * 0.08;
   gx -= spr * 0.07;   // sprinting: bow swung low and out to the side
-  let rx = 0.02 + spr * -0.95 + B.lagY * 1.2 + B.kick * 0.06, ry = 0.0 + B.lagX * -1.2 + spr * 0.55, rz = 0.4 - dE * 0.08 + spr * 0.85 + Math.sin(B.walkPhase) * 0.12 * spr;
+  let rx = 0.02 + spr * -0.95 + B.lagY * 1.2 + settle * 0.052, ry = 0.0 + B.lagX * -1.2 + spr * 0.55, rz = 0.4 - dE * 0.08 + .046*settle + spr * 0.85 + Math.sin(B.walkPhase) * 0.12 * spr;
   if(SETTINGS.camera==='body'){
     const c=FIELD_CAM, k=(1-.87*dE)*(1-.68*spr);
     // The archer's elbows trail a turn, then settle back into the aim line.
@@ -251,41 +371,17 @@ function drawBowViewmodel(camM, time, player) {
   M4.mul(_bm, camM, _bc);
 
   // ---- string / nock point
-  let nockZ = BRACE + dE * DRAWLEN;
-  if (B.state === 'release') { const t = B.t; nockZ = BRACE + B.relFrom * DRAWLEN * Math.exp(-t * 70) + 0.035 * Math.exp(-t * 16) * Math.sin(t * 95); }
+  let nockZ = BRACE + load * DRAWLEN;
+  if (B.state === 'release') { const t = B.t; nockZ = BRACE + bowPull(B.relFrom) * DRAWLEN * (1-fingerEase(t,0,.019)) + 0.033 * Math.exp(-t * 16) * Math.sin(t * 95); }
   const bend = clamp((nockZ - BRACE) / DRAWLEN, -0.2, 1.1);
   // ---- limbs
   const tips = [];
   const glowK = 0.35 + d * 0.6 + (B.state === 'release' ? Math.exp(-B.t * 20) * 1.5 : 0);
   const limbGlow = A.glow.map(v=>v*glowK*.34);
   const led = A.glow.map(v=>v*(.22+.19*d));
-  vmBox(0,0,0,1,1,1,UNPAINTED,led,0,0,0,MESH.nqRiser);
-  for(const s of [1,-1]){
-    let p=[0,s*.211,.011];
-    for(let i=0;i<LIMB_L.length;i++){
-      const th=LIMB_REST[i]+LIMB_BEND[i]*bend;
-      const q=[0,p[1]+s*LIMB_L[i]*Math.cos(th),p[2]+LIMB_L[i]*Math.sin(th)];
-      const frame=M4.align(_lm,...p,...q,1,1);
-      // align normally stretches the unit Y axis. These meshes have
-      // physical lengths so only their centre and rotation change.
-      for(let j=4;j<7;j++)frame[j]/=LIMB_L[i];
-      vm(MESH['nqLeaf'+i],frame,UNPAINTED,limbGlow);
-      p=q;
-    }
-    const spin=s*(bend*2.87+.31);
-    vmBox(...p,1,1,1,UNPAINTED,null,spin,0,Math.PI/2,MESH.nqCam);
-    const tangent=Math.atan2(nockZ-p[2],Math.abs(p[1]-.02));
-    tips.push([0,p[1]+s*.037*Math.sin(tangent),p[2]+.037*Math.cos(tangent)]);
-    for(const u of [-1,1]){
-      const eye=[-.035+u*.005,-.08,.091];
-      const end=[.01*u*s,p[1]+s*.006,p[2]-.029+u*.004];
-      vmSeg(end,eye,.0022,.0022,u<0?KIT.coal:KIT.slate,null,MESH.cyl);
-    }
-  }
-  // ---- left cyber gauntlet wrapped round the grip
-  M4.trs(_lm,0,-.035,.012,0,0,0,1,1,1); vm(MODEL.g_left,_lm,GAUNT_PLATE,led,GAUNT_DARK);
-  vm(MESH.nqKnuckles,_lm,UNPAINTED,null);
-  drawSleeve([-.006,-.101,.045],[-.16,-.34,.5],.086,.08,led,-1);
+  if(B.recurve)recurveLimbs(B,tips,nockZ,led,limbGlow);
+  else compoundLimbs(tips,nockZ,bend,led,limbGlow);
+  drawGripHand(B,led,dE,settle);
 
   // ---- arrow + right hand
   const nock = [0.014, 0.02, nockZ];
@@ -293,41 +389,57 @@ function drawBowViewmodel(camM, time, player) {
   const Q = [0.3, -0.36, 0.34];
   if (B.state === 'ready' || B.state === 'drawing' || B.state === 'letdown') { arrowNock = nock; }
   else if (B.state === 'release') {
-    const k = easeOut(B.t / 0.14); handPos = [nock[0] + 0.05 * k, nock[1] - 0.01 * k, BRACE + B.relFrom * DRAWLEN + 0.06 * k];
+    const k = easeOut(B.t / 0.14);
+    handPos = [nock[0]+.047*k, nock[1]-.025*k, BRACE+bowPull(B.relFrom)*DRAWLEN+.019*k];
   } else if (B.state === 'reload') {
     const t = clamp(B.t, 0, 1);
-    const start = B.carryOld ? nock : [nock[0] + 0.05, nock[1] - 0.01, BRACE + DRAWLEN * 0.8];
-    if (t < 0.45) { const k = easeInOut(t / 0.45); handPos = [lerp(start[0], Q[0], k), lerp(start[1], Q[1], k), lerp(start[2], Q[2], k)];
+    const start = B.carryOld ? nock : [nock[0]+.047, nock[1]-.025, BRACE+bowPull(B.relFrom)*DRAWLEN+.019];
+    if (t < 0.45) {
+      const k = B.carryOld?fingerEase(t,.055,.45):fingerEase(t,0,.45);
+      const arc=k*(1-k);
+      handPos = [lerp(start[0],Q[0],k)+.178*arc,lerp(start[1],Q[1],k)+.073*arc,lerp(start[2],Q[2],k)+.053*arc];
       if (B.carryOld) { arrowNock = handPos; const dk = k; arrowDir = norm3([lerp(0, 0.25, dk), lerp(0, 0.75, dk), lerp(-1, -0.6, dk)]); carrying = true; }
     } else {
-      const k = easeInOut((t - 0.45) / 0.55);
+      const k = fingerEase(t,.45,.978);
       handPos = [lerp(Q[0], nock[0], k), lerp(Q[1], nock[1], k), lerp(Q[2], nock[2], k)];
-      // arc over: lift slightly mid-way
-      handPos[1] += Math.sin(k * Math.PI) * 0.08; handPos[0] += Math.sin(k * Math.PI) * 0.03;
+      // The broadhead clears the grip and turns forward first. Bring
+      // the nock across the final centimetres just above the rest.
+      const rise=Math.sin(k*Math.PI);
+      handPos[1] += rise*(.105+.067*k);
+      handPos[0] += rise*.047;
+      handPos[2] += rise*.045;
       arrowNock = handPos; carrying = true;
-      arrowDir = norm3([lerp(0.3, 0, k), lerp(0.85, 0, k), lerp(-0.45, -1, k)]);
-      arrowUp = norm3([0, lerp(0.4, 1, k), lerp(0.9, 0, k)]);
+      const a=fingerEase(t,.455,.909);
+      arrowDir = norm3([.3-.3*a-rise*.166,.85-.85*a-rise*.047,-.45-.55*a]);
+      arrowUp = norm3([0, lerp(.4,1,a), lerp(.9,0,a)]);
     }
   }
-  // string (two segments from cams to nock / hand)
-  const sp = (B.state === 'ready' || B.state === 'drawing' || B.state === 'letdown') ? nock : [0.012, 0.02, nockZ];
+  // String contact is independent of the hand while reloading.
+  B.restPoint=nock;
+  B.contacts=tips;
+  const sp = nock;
   const strCol=[.134,.119,.089];
   for(const tip of tips){
-    const flutter=B.state==='release'?.009*Math.sin(B.t*168)*Math.exp(-B.t*24):0;
+    const flutter=B.state==='release'?(B.recurve?.011:.009)*Math.sin(B.t*(B.recurve?148:168))*Math.exp(-B.t*24):0;
     const mid=[(sp[0]+tip[0])*.5+flutter,(sp[1]+tip[1])*.5,(sp[2]+tip[2])*.5];
-    const along=f=>sp.map((p,i)=>lerp(p,mid[i],f));
+    // Keep the serving and the nocking points fixed as the limbs bend.
+    const k=.088/Math.hypot(mid[0]-sp[0],mid[1]-sp[1],mid[2]-sp[2]);
+    const end=sp.map((p,i)=>lerp(p,mid[i],k));
     vmSeg(tip,mid,.00215,.00215,strCol,null,MESH.cyl);
-    vmSeg(mid,sp,.00215,.00215,strCol,null,MESH.cyl);
-    vmSeg(sp,along(.31),.00336,.00336,KIT.coal,null,MESH.cyl);
-    for(const f of [.034,.246,.298])vmSeg(along(f),along(f+.012),.004,.004,
-      f<.1?KIT.brass:KIT.ivory,f<.1?led:null,MESH.cyl);
+    vmSeg(mid,end,.00215,.00215,strCol,null,MESH.cyl);
+    const binding=M4.align(_lm,...sp,...end,1,1,1,0,0);
+    for(let j=4;j<7;j++)binding[j]/=.088;
+    vm(MESH.nqServing,binding,UNPAINTED,led);
   }
   if (arrowNock) {
     const tip = drawArrowModel(arrowNock, arrowDir, B.type, arrowUp, 1, carrying ? 0.7 : 1 + d);
     vmToWorld(camM, tip, B.tipWorld);
     B.hasVisibleArrow = true;
   } else B.hasVisibleArrow = false;
-  drawHand(handPos,carrying,led);
+  if(B.state==='drawing')for(let j=0;j<2;j++){
+    B.releaseSlope[j]=(tips[j][2]-nockZ)/Math.abs(tips[j][1]-nock[1]);
+  }
+  drawHand(handPos,carrying,led,tips,nock,arrowDir);
   vmToWorld(camM, handPos, B.handWorld);
 }
 

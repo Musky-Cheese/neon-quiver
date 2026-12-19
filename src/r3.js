@@ -111,6 +111,8 @@ function buildSigns() {
   for (const g of groups.values()) {
     const n = g.list.length;
     const arr = signArrayGPU(g.texs), mat = signMaterialGPU(arr, g.add);
+    // Only sponsor slots can receive a late image and request a layer update.
+    if(!ADS.slots.some(slot=>g.layer.has(slot.sign?.tex)))arr.onUpdate=releaseStaticPixels;
     const geo = new THREE.BufferGeometry(); geo.index = PLANE.index;   // WebGPU reads an InstancedBufferGeometry's own instanceCount, not the mesh's count
     for (const k of ['position', 'normal', 'uv']) geo.setAttribute(k, PLANE.attributes[k]);
     const col = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3), sg = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
@@ -207,7 +209,7 @@ const hemi = new THREE.HemisphereLight(0xffffff, 0x000000, Math.PI); hemi.layers
 const sun = new THREE.DirectionalLight(0xffffff, Math.PI); sun.layers.enableAll(); scene.add(sun); scene.add(sun.target);
 sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -52, right: 52, top: 52, bottom: -52, near: 1, far: 260 }); sun.shadow.bias = -.00024; sun.shadow.normalBias = .032; sun.shadow.radius = 2.35;
 const PL = [];
-for (let i = 0; i < MAX_PL; i++) { const l = new THREE.PointLight(0xffffff, 0, 10, 1); l.layers.enableAll(); scene.add(l); PL.push(l); }
+for (let i = 0; i < MAX_PL; i++) { const l = new THREE.PointLight(0xffffff, 0, 10, 1); l.userData.nqPool=true; l.layers.enableAll(); scene.add(l); PL.push(l); }
 const SPOTS = [];      // pool of spot lights parked on the nearest street lamps / floodlights
 const N_SPOTS = 6, N_SHADOW_SPOTS = 4;
 const SHADOW_CACHE = { sunX: Infinity, sunZ: Infinity, frame: -1, high: false };
@@ -336,6 +338,17 @@ function updateLights3(cam) {
   }
   for (const f of nearbyWorld('fires', cam[0], cam[2], 42)) if ((f.x - cam[0]) * (f.x - cam[0]) + (f.z - cam[2]) * (f.z - cam[2]) < 40 * 40) { const tt = NQU.uTime.value, fl = 0.72 + 0.18 * Math.sin(tt * 17 + f.x) * Math.sin(tt * 7.3 + f.z) + 0.1 * Math.sin(tt * 31 + f.z * 3); dynP(f.x, f.y + 0.6, f.z, 9, 2.2 * fl, 0.95 * fl, 0.25 * fl); }
   for (const z of ZOMBIES) if (z.burn > 0) dynP(z.x, z.y + 1.2 * z.scale, z.z, 5, 1.55, .54, .106);
+  if(OBJ.cur?.type==='nest'&&(OBJ.cur.x-cam[0])**2+(OBJ.cur.z-cam[2])**2<43**2){
+    const o=OBJ.cur,lit=broodOpen(o),k=.65+.13*Math.sin(3.1*o.t)+o.flash;
+    for(const port of BROOD_PORTS){
+      const r=1.49;
+      const x=o.x+port.s*r,z=o.z+port.c*r;
+      if((x-cam[0])*port.s+(z-cam[2])*port.c>2.3)continue;
+      if(o.chill)dynP(x,o.base+port.y,z,3.8,.084*k,.458*k,.91*k);
+      else if(lit)dynP(x,o.base+port.y,z,3.9,1.06*k,.296*k,.053*k);
+      else dynP(x,o.base+.68,z,3.3,.424*k,.016*k,.109*k);
+    }
+  }
   if (GAME.boss && !GAME.boss.dead) dynL(GAME.boss.core, 9, 2.4, 0.4, 2.2);
   for (const p of PICKUPS) {
     const g = p.kind === 'health' ? MED_GLOW : ARROWS[p.at].glow;
@@ -361,7 +374,15 @@ function updateLights3(cam) {
   }
   for (const d of _dyn) { if (n >= lightCap) break; setPL(PL[n++], d.p, d.c, d.r); }
   for (; n < MAX_PL; n++) PL[n].intensity = 0;
-  for (let i = 0; i < MAX_PL; i++) { const l = PL[i], k = l.intensity; AIR.pos[i].set(l.position.x, l.position.y, l.position.z, l.distance); AIR.col[i].set(l.color.r * k, l.color.g * k, l.color.b * k, 0); }   // the glowing air (gpu.js nqFog)
+  let count=0;
+  for(const l of PL){
+    const k=l.intensity;
+    if(k<=0)continue;
+    AIR.pos[count].set(l.position.x,l.position.y,l.position.z,l.distance);
+    AIR.col[count].set(l.color.r*k,l.color.g*k,l.color.b*k,0);
+    count++;
+  }
+  AIR.count.value=count;
   if (CLUSTERED) updateNeonLights(cam, fdt);
 }
 
@@ -504,16 +525,19 @@ function weldVerts(geo) {
   }
   return canon;
 }
-function spatialChunks(geo, size = WORLD_CHUNK_SIZE) {
+function spatialChunks(geo, size = WORLD_CHUNK_SIZE, splitLeaves = false) {
   if (!geo || !geo.index || !geo.attributes.position) return geo ? [geo] : [];
   for (const k in geo.attributes) { const a = geo.attributes[k].array; if (a.BYTES_PER_ELEMENT !== 4) throw new Error('spatialChunks: 32-bit attributes only'); }
-  const pos = geo.attributes.position, src = geo.index.array, buckets = new Map();
+  const pos = geo.attributes.position, src = geo.index.array, buckets = new Map(), leaf = splitLeaves && geo.attributes.nqm.array;
   for (let i = 0; i < src.length; i += 3) {
     const a = src[i], b = src[i + 1], c = src[i + 2];
     const cx = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3;
     const cz = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
     // Signed 16-bit grid coordinates. Avoid a string allocation per triangle.
-    const key = (Math.floor(cx / size) << 16) | (Math.floor(cz / size) & 65535);
+    // Leaves cut holes at glancing angles. Keep discard out of every
+    // opaque city shader so the GPU can reject covered walls early.
+    let key = (Math.floor(cx / size) << 16) | (Math.floor(cz / size) & 65535);
+    if(leaf&&leaf[2*a+1]===14)key+=4294967296;
     let out = buckets.get(key); if (!out) { out = []; buckets.set(key, out); }
     out.push(a, b, c);
   }
@@ -557,6 +581,7 @@ function spatialChunks(geo, size = WORLD_CHUNK_SIZE) {
     g.boundingBox = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
     g.boundingSphere = new THREE.Sphere(center, Math.sqrt(r2));
     g.userData.cullBox = g.boundingBox;
+    g.userData.leaves = key>2147483647;
     g.userData.chunkX = key >> 16; g.userData.chunkZ = (key << 16) >> 16;
     chunks.push(g);
   }
@@ -643,11 +668,14 @@ function addWorldChunks(geo, castShadow, receiveShadow, name) {
   // The coarser skyline saves draw calls. Its triangles
   // reach the depth test in a different order, and where skyline faces overlap that moves a few distant pixels (0.03% of
   // the Sakura Gardens view). Use ?farchunk=56 to compare the previous grouping.
-  const chunks = spatialChunks(geo, name === 'props' ? 36 : name === 'far' ? WORLD_FAR_CHUNK : WORLD_CHUNK_SIZE);
-  // the chunks own compact copies of everything now: keep only the source's index (triangle counts for tests)
+  const park=name==='garden'||name==='forest';
+  const chunks = spatialChunks(geo, name === 'props' ? 36 : name === 'far' ? WORLD_FAR_CHUNK : WORLD_CHUNK_SIZE,!park);
+  // Chunks own compact copies. Keep the source count for build statistics,
+  // not a second copy of every triangle in the city.
+  if(geo.index)geo.index.array=null;
   for (const k of Object.keys(geo.attributes)) geo.deleteAttribute(k);
   for (let i = 0; i < chunks.length; i++) {
-    const mesh = new THREE.Mesh(chunks[i], MAT.static);
+    const mesh = new THREE.Mesh(chunks[i], park||chunks[i].userData.leaves ? MAT.park : MAT.static);
     if(name==='near')prepareStreetRange(mesh);
     // Opaque skyline last, after nearby geometry has populated the depth buffer.
     if (name === 'far') mesh.renderOrder = 1;
@@ -1016,7 +1044,11 @@ function updateWorldStreaming(cam, force = false) {
       const d2=Math.max(0,b.min.x-x,x-b.max.x)**2+Math.max(0,b.min.z-z,z-b.max.z)**2;
       const cut=SETTINGS.quality===1?92:141;
       m.userData.coarse=SETTINGS.quality<3&&d2>(cut+(m.userData.coarse?-9:9))**2;
-      m.geometry.setDrawRange(0,m.userData.coarse?m.userData.coarseCount:m.geometry.index.count);
+      const count=m.userData.coarse?m.userData.coarseCount:m.geometry.index.count;
+      m.geometry.setDrawRange(0,count);
+      // Detail-only chunks have no distant silhouette. Skip the empty draw
+      // until the ordinary stream check brings back the full index range.
+      if(!count){m.visible=false;continue;}
     }
     const s = m.geometry.boundingSphere; if (!s) { m.visible = true; active++; continue; } const r = detailRange(m, m.userData.streamRadius);
     const d2 = (s.center.x - x) ** 2 + (s.center.z - z) ** 2;
@@ -1057,11 +1089,37 @@ async function buildWorld3(sky) {
 /* ---------------- shopfront glass: see-through, fresnel-bright at grazing angles, rain-beaded and grimy low down ---------------- */
 function buildGlass() {
   if (!WORLD.glass.length) return;
-  const gg = new Geo(); for (const q of WORLD.glass) gg.box(q.m, q.c, q.inside?1:0, 0);
+  // Keep a whole pane in its cell even where it straddles a chunk edge.
+  // Vertex order is stable so fracture updates only touch a short index range.
+  const cells=new Map(),size=WORLD_CHUNK_SIZE;
+  for(const q of WORLD.glass){
+    const x=Math.floor(q.m[12]/size),z=Math.floor(q.m[14]/size);
+    const key=(x<<16)|(z&65535);
+    if(!cells.has(key))cells.set(key,{g:new Geo(),bays:[],x,z});
+    const {g,bays}=cells.get(key);
+    if(!q.pane)g.box(q.m,q.c,q.inside?1:0,0);
+    else{
+      const b=GLASS_BAYS[q.pane-1];
+      glassIndices(g,b);
+      bays.push(b);
+    }
+  }
   const mat = glassMaterialGPU();
-  const chunks = spatialChunks(gg.build());
-  for (let i = 0; i < chunks.length; i++) {
-    const m = new THREE.Mesh(chunks[i], mat); m.name = 'glass-' + i; m.matrixAutoUpdate = false; m.renderOrder = 3; m.frustumCulled = true; m.userData.streamRadius = 185;
+  let seq=0;
+  for(const {g,bays,x,z} of cells.values()){
+    const geometry=g.build();
+    geometry.computeBoundingBox();
+    geometry.userData.cullBox=geometry.boundingBox;
+    geometry.userData.chunkX=x;geometry.userData.chunkZ=z;
+    if(bays.length){
+      // The WebGPU backend widens Uint16 indices at first upload. Start
+      // with the final array so indexContacts retains the live indices.
+      if(!(geometry.index.array instanceof Uint32Array))
+        geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(geometry.index.array),1));
+      geometry.index.setUsage(THREE.DynamicDrawUsage);
+      for(const b of bays){b.range.index=geometry.index;syncGlass(b,false)}
+    }
+    const m = new THREE.Mesh(geometry, mat); m.name = 'glass-' + seq++; m.matrixAutoUpdate = false; m.renderOrder = 3; m.frustumCulled = true; m.userData.streamRadius = 185;
     scene.add(m); WORLD_MESHES.push(m);
   }
 }
@@ -1075,7 +1133,7 @@ async function prepareSkyline() {
   const W = Math.ceil((WORLD_BOUNDS.x1 + 14 - X0) / C), H = Math.ceil((WORLD_BOUNDS.z1 + 14 - Z0) / C);
   const hgt = new Float32Array(W * H);
   for (const b of WORLD.boxes) {
-    if (b.y1 < 0.35) continue;
+    if (b.y1 < 0.35 || b.overhead) continue;
     const i0 = Math.max(0, Math.ceil((b.x0 - X0) / C - 0.5)), i1 = Math.min(W - 1, Math.floor((b.x1 - X0) / C - 0.5));
     const j0 = Math.max(0, Math.ceil((b.z0 - Z0) / C - 0.5)), j1 = Math.min(H - 1, Math.floor((b.z1 - Z0) / C - 0.5));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * W + i; if (b.y1 > hgt[k]) hgt[k] = b.y1; }
@@ -1162,7 +1220,7 @@ function buildOcclusion({px,W,H,C,X0,Z0}) {
   // Sky and roof in RG, ground contact and a broader shelter field in BA.
   // Derive from footprints rather than roof heights: no soot pools below a
   // skybridge and no contact shadow above a parked vehicle.
-  const layers=2+(ROOM_LIGHT.plots.length ? ROOM_LIGHT.layers+STREET_LIGHT.layers+PUBLIC_LIGHT.layers+STALL_LIGHT.layers+COURT_LIGHT.layers+1 : 0);
+  const layers=2+(ROOM_LIGHT.plots.length ? ROOM_LIGHT.layers+STREET_LIGHT.layers+PUBLIC_LIGHT.layers+STALL_LIGHT.layers+COURT_LIGHT.layers+2 : 0);
   const packed=new Uint8Array(W*H*layers*4); // litter, bounced colour and charted interiors
   function touch(x0,z0,x1,z1,h,r=0){
     const d=2.8+r,loX=Math.max(0,Math.floor((x0-d-X0)/C)),hiX=Math.min(W-1,Math.ceil((x1+d-X0)/C));
@@ -1184,11 +1242,15 @@ function buildOcclusion({px,W,H,C,X0,Z0}) {
   for(const c of WORLD.circles)if(c.h>.23&&(c.y0||0)<=.32)touch(c.x,c.z,c.x,c.z,c.h,c.r);
   const tex = new THREE.DataArrayTexture(packed,W,H,layers);
   tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
+  // Each lighting job completes before the first frame. Authoring tools
+  // inspect the decoded field directly, so retain its bytes in capture mode.
+  if(!window.__NQ_CAPTURE&&!window.probeTools)tex.onUpdate=releaseStaticPixels;
   ROOM_LIGHT.job=roomLighting(tex);
   STREET_LIGHT.job=streetLighting(tex);
   PUBLIC_LIGHT.job=publicLighting(tex);
   STALL_LIGHT.job=stallLighting(tex);
   COURT_LIGHT.job=publicLighting(tex,COURT_LIGHT);
+  SKY_VOLUME.job=loadSkyVolume(tex,layers-2);
   REFLECT.job=loadReflectionField(tex,layers-1);
   NQU.uOcc.value = tex; NQU.uOccB.value.set(X0, Z0, 1 / (W * C), 1 / (H * C));
   const inn = new Uint8Array(W * H);
@@ -1283,7 +1345,11 @@ function envHide(on) {
   else { partPoints.visible = ENV.vis; rainLines.visible = true; snowPts.visible = true; NQU.uReflOn.value = ENV.refl; }
   if(CONTACTS.mesh)CONTACTS.mesh.visible=!on&&CONTACTS.mesh.count>0;
   if(footShade)footShade.visible=!on&&footShade.count>0;
-  for (const z of ZRIG.live) if (z.rig) z.rig.mesh.visible = !on;
+  for(const z of ZRIG.live)if(z.rig){
+    const r=z.rig;
+    if(on){r.envVisible=r.mesh.visible;r.mesh.visible=false}
+    else r.mesh.visible=r.envVisible;
+  }
   // Restore the exact state, including zero-area stand-ins for the jaw and
   // armour. Dropping these here forced a full graph build on the first hit.
   for (const b of BATCHES[0].values()) if (b.im) {
@@ -1307,9 +1373,8 @@ function envFace(face) {   // one cube face, as CubeCamera.update renders it, th
   renderer.render(scene, faceCam);
   envHide(false); capRT.texture.generateMipmaps = gm; renderer.setRenderTarget(prevT); NQU.uEnvK.value = ek;
 }
-function envFinish(id) {   // the captured cube -> this district's PMREM (and, the first time, the scene's)
+function envFinish(id) {
   ENV.pm[id] = pmrem.fromCubemap(capRT.texture, ENV.pm[id] || null);
-  if (!ENV.live) { ENV.live = pmrem.fromCubemap(capRT.texture); scene.environment = ENV.live.texture; }   // once, at boot
 }
 function envShow(id) { if (ENV.cur === id) return; renderer.copyTextureToTexture(ENV.pm[id].texture, ENV.live.texture); ENV.cur = id; }
 function updateEnv(cam) {
@@ -1318,7 +1383,19 @@ function updateEnv(cam) {
   const d = districtAt(cam[0], cam[2]);
   if (ENV.pm[d.id]) { ENV.job = null; envShow(d.id); return; }
   if (!ENV.job || ENV.job.id !== d.id) { ENV.job = { id: d.id, face: 0 }; cubeCam.position.set(d.env[0], d.env[1], d.env[2]); }
-  if (!ENV.live) { for (let f = 0; f < 6; f++) envFace(f); ENV.job.face = 6; }   // first frame: nothing to show yet
+  if (!ENV.live) {
+    // Bind the permanent reflection target BEFORE visiting the city. Otherwise
+    // every surface in the first six faces compiles a second program without
+    // an environment map, one that is never used again after the title.
+    // The PMREM generator needs an allocated cube, even in the dry traversal.
+    const prev=renderer.getRenderTarget();
+    renderer.setRenderTarget(capRT,0); renderer.clear(true,true,false);
+    renderer.setRenderTarget(prev);
+    ENV.live=pmrem.fromCubemap(capRT.texture);
+    scene.environment=ENV.live.texture;
+    for (let f=0;f<6;f++) envFace(f);
+    ENV.job.face=6;
+  }
   if (ENV.job.face < 6) { envFace(ENV.job.face++); return; }
   envFinish(d.id); ENV.job = null; ENV.cur = null; envShow(d.id);
 }
@@ -1425,7 +1502,7 @@ function renderReflection(r) {
   const cm = camera.matrixWorld.elements, pm = REFL_CACHE.matrix.elements;
   const dx = cm[12] - pm[12], dy = cm[13] - pm[13], dz = cm[14] - pm[14];
   const movedFar = dx * dx + dy * dy + dz * dz > 16;
-  const turnedFar = Math.abs(cm[0] - pm[0]) + Math.abs(cm[2] - pm[2]) + Math.abs(cm[8] - pm[8]) + Math.abs(cm[10] - pm[10]) > 0.7;
+  const turnedFar = Math.abs(cm[0] - pm[0]) + Math.abs(cm[2] - pm[2]) + Math.abs(cm[8] - pm[8]) + Math.abs(cm[9] - pm[9]) + Math.abs(cm[10] - pm[10]) > 0.7;
   const cadence = SETTINGS.quality >= 3 ? (PERF.reduced ? 3 : 1) : SETTINGS.quality === 1 ? 4 : PERF.pressure > 0.55 || ZOMBIES.length >= 24 ? 3 : 2;
   // Offset throttled mirror refreshes from the sun pass. If the
   // schedules collide, defer once. Camera jumps and invalidations still win.
@@ -1440,7 +1517,7 @@ function renderReflection(r) {
   reflCam.projectionMatrix.copy(camera.projectionMatrix); reflCam.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
   reflCam.matrixWorld.copy(_S).multiply(camera.matrixWorld).multiply(_S); reflCam.matrixWorldInverse.copy(reflCam.matrixWorld).invert();
   REFLECT.mirror.value.multiplyMatrices(reflCam.projectionMatrix,reflCam.matrixWorldInverse);
-  NQU.uReflOn.value = 0; TEXN.refl.value = GPU_BLACK;   // a pass can't sample the target it draws into
+  NQU.uReflOn.value = 0; TEXN.refl.value = GPU_MIRROR;   // a pass can't sample the target it draws into
   const f = THEME.fog; r.setRenderTarget(reflRT); r.setClearColor(new THREE.Color(f[0], f[1], f[2]), 1); r.clear(true, true, false);
   renderer.shadowMap.needsUpdate = false;
   partPoints.visible = false; rainLines.visible = false; snowPts.visible = false;
@@ -1499,99 +1576,16 @@ function profFrame(cpuMs) {
   for (const [k, a] of Object.entries(GPU_PROF.acc)) { if (!a.n) continue; const m = a.s / a.n; gpu += m; lines.push(`  ${k.padEnd(14)} ${m.toFixed(2)} ms`); a.s = 0; a.n = 0; }
   const alive = ZOMBIES.filter(z => !z.dead).length;
   const gpuT = !PROF.ts ? 'timestamp queries unavailable' : GPU_PROF.ok ? gpu.toFixed(2) + ' ms' : 'waiting for timestamps';
-  PROF.el.textContent = `${BACKEND_NAME()}  GPU ${gpuT}\n${lines.join('\n')}\nCPU frame ${(PROF.cpu / PROF.n).toFixed(2)} ms\ncalls ${PROF.calls}  tris ${(PROF.tris / 1e6).toFixed(2)}M\nzombies ${alive}  chunks ${WORLD_STREAM.active}/${WORLD_MESHES.length}  quality ${QUALITY_NAMES[SETTINGS.quality]}  res ${SETTINGS.res === 'auto' ? 'auto ' + Math.round(PERF.scale * 100) : SETTINGS.res}%  textures ${ULTRA.state}`;
+  PROF.el.textContent = `${BACKEND_NAME()}  GPU ${gpuT}\n${lines.join('\n')}\nCPU frame ${(PROF.cpu / PROF.n).toFixed(2)} ms\ncalls ${PROF.calls}  tris ${(PROF.tris / 1e6).toFixed(2)}M\nzombies ${alive}  chunks ${WORLD_STREAM.active}/${WORLD_MESHES.length}  quality ${QUALITY_NAMES[SETTINGS.quality]}  res ${SETTINGS.res === 'auto' ? 'auto ' + Math.round(Math.sqrt(PERF.scale) * 100) : SETTINGS.res}%  ${R3.W}×${R3.H}  textures ${ULTRA.state}`;
   PROF.cpu = 0; PROF.n = 0;
 }
 const BACKEND_NAME = () => NQ_BACKEND === 'webgpu' ? 'WebGPU' : 'WebGL2 (compatibility)';
-/* ---- surface textures: CC0 texture arrays (textures/*.jpg), loaded once at the first frame, on High and Ultra alike ---- */
-const ULTRA = { state: 'none' };
-function loadUltraTextures() {
-  if (ULTRA.state !== 'none') return; ULTRA.state = 'loading';
-  const load = file => new Promise((ok, rej) => {
-    const im = new Image(); im.onload = () => ok(im); im.onerror = rej;
-    im.src = 'textures/' + file + '?v=' + TEX_VER;
-  });
-  const names = ['albedo', 'normal', 'orm'];
-  const garden = Promise.all(names.map(n => load('garden-' + n + '.webp'))).catch(() => null);
-  const ground=Promise.all(names.map(n=>load('ground-'+n+'.webp'))).catch(()=>null);
-  const weathering=load('weathering.webp').catch(()=>null);
-  const interiors=load('window-bays.webp').catch(()=>null);
-  const deposits=load('plaza.webp').catch(()=>null);
-  Promise.all([Promise.all(names.map(n => load(n + '.jpg'))), garden, weathering, ground, interiors, deposits]).then(([ims,extra,wear,turf,bays,traces]) => {
-    const tracks=traces?.width===1024&&traces.height===8192;
-    const depth = extra ? (turf?TEX_LAYERS.length:16) : 8;
-    const arr = ims.slice(0,2).map((im, index) => {
-      // The startup quality determines the resident texture budget for this session.
-      const scale = SETTINGS.quality === 1 ? .5 : 1;
-      const w = im.width * scale, h = im.height / 8 * scale, row = w * 4;
-      const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-      const cx = cv.getContext('2d', { willReadFrequently: true });
-      const d = new Uint8Array(depth * h * row);
-      let interior=null;
-      if(index===0&&bays&&bays.width===1024&&bays.height===1024){
-        cx.drawImage(bays,0,0,w,h);
-        interior=cx.getImageData(0,0,w,h).data;
-      }
-      // Decode one layer at a time to avoid a 16k canvas or a second full CPU copy.
-      for (let L = 0; L < depth; L++) {
-        const set=L<8?ims:L<16?extra:turf;
-        const colour=set[index],cw=colour.width;
-        cx.drawImage(colour,0,(L%8)*cw,cw,cw,0,0,w,h);
-        const src = cx.getImageData(0, 0, w, h).data;
-        // Scalar masks only. All RGB layers keep their original
-        // order, normals, occlusion and calibrated means.
-        if(index===0&&L<4){
-          if(wear){
-            cx.drawImage(wear,0,L*wear.height/4,wear.width,wear.height/4,0,0,w,h);
-            const field=cx.getImageData(0,0,w,h).data;
-            for(let i=0;i<src.length;i+=4)src[i+3]=field[i];
-          }else for(let i=3;i<src.length;i+=4)src[i]=L===1?0:127;
-        }
-        // Free alpha in layers 4-6. The window bays keep the same mip
-        // chain as the masonry and require no additional texture sampler.
-        if(interior&&L>=4&&L<=6)for(let i=0;i<src.length;i+=4)src[i+3]=interior[i+L-4];
-        // The plaza is two scalar fields in 2 x 2 tiles. Skip slot 12
-        // (slate height). Zeros leave the original paving intact offline.
-        if(index===0&&L>=7&&L<=15&&L!==12){
-          if(tracks){
-            cx.drawImage(traces,0,(L<12?L-7:L-8)*1024,1024,1024,0,0,w,h);
-            const tile=cx.getImageData(0,0,w,h).data;
-            for(let i=0;i<src.length;i+=4)src[i+3]=tile[i];
-          }else for(let i=3;i<src.length;i+=4)src[i]=0;
-        }
-        // Tangent normals live on a hemisphere. Reconstruct Z at sample
-        // time and use BA for occlusion and roughness. Only the slate layer
-        // needs height, stored in its own unused albedo alpha channel.
-        if(index===1||L===12){
-          const orm=set[2],oh=orm.width;
-          cx.drawImage(orm,0,(L%8)*oh,orm.width,oh,0,0,w,h);
-          const pixels=cx.getImageData(0,0,w,h).data;
-          if(index===1)for(let i=0;i<src.length;i+=4){
-            src[i+2]=pixels[i];src[i+3]=pixels[i+1];
-          }else for(let i=0;i<src.length;i+=4)src[i+3]=pixels[i+2];
-        }
-        for (let y = 0; y < h; y++) d.set(src.subarray(y * row, (y + 1) * row), (L * h + h - 1 - y) * row);
-      }
-      const t = new THREE.DataArrayTexture(d, w, h, depth);
-      t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
-      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(8, renderer.getMaxAnisotropy()); t.needsUpdate = true;
-      return { t, d, w, h };
-    });
-    const [A,N]=arr;
-    for (let L = 0; L < depth; L++) {   // per-layer means: the photo adds detail around the city's own colours
-      let r = 0, g = 0, b = 0, ro = 0, c = 0, co = 0;
-      for (let y = 0; y < A.h; y += 8) for (let x = 0; x < A.w; x += 8) { const i = ((L * A.h + y) * A.w + x) * 4; r += (A.d[i] / 255) ** 2.2; g += (A.d[i + 1] / 255) ** 2.2; b += (A.d[i + 2] / 255) ** 2.2; c++; }
-      for(let y=0;y<N.h;y+=8)for(let x=0;x<N.w;x+=8){ro+=N.d[((L*N.h+y)*N.w+x)*4+3]/255;co++;}
-      NQU.uTexM.value[L].set(r / c, g / c, b / c, ro / co);
-    }
-    for (const t of [A.t, N.t]) renderer.initTexture(t);   // upload + mipmaps now, outside any frame (no mid-frame stall or half-bound state)
-    NQU.uTexA.value = A.t; NQU.uTexN.value = N.t;
-    ULTRA.wear=!!wear;
-    ULTRA.tracks=tracks&&depth>=16;
-    NQU.uWindowTile.value=bays?.width===1024&&bays.height===1024?A.w/4:0;
-    ULTRA.windows=NQU.uWindowTile.value>0;
-    ULTRA.state = 'ready'; NQU.uTexOn.value = depth / 8;
-  }).catch((e) => { ULTRA.state = 'failed'; console.warn('surface textures failed to load', e); });
+// Immutable uploads can release CPU staging storage after submission.
+// Dimensions and texture identity survive. Both backends recreate the city
+// on device loss. Never use for mutable buffers or streamed layers.
+function releaseStaticPixels(t){
+  t.image.data=null;
+  t.onUpdate=null;
 }
 function applyQuality3(q) {
   GRASS_RANGE.value=q>=3?52:q===1?19:33;
@@ -1652,15 +1646,17 @@ function warmShaders() {
   // A second stand-in primes the UV chart path without fetching the
   // daylight texture for players who never select that Look.
   g.setAttribute('uv1',new THREE.BufferAttribute(new Float32Array(6).fill(-1),2));
-  const stand=[new THREE.Mesh(g,MAT.static),new THREE.Mesh(g,prChartMaterial())];
+  const stand=[new THREE.Mesh(g,MAT.park),new THREE.Mesh(g,prChartMaterial())];
   for(const m of stand){m.receiveShadow=true;m.frustumCulled=false;scene.add(m)}
   // Every instanced batch the game can ever draw exists from here on, sized for a busy wave, and flushList draws each one as a
   // single invisible instance during the warm-up. Uploading even the rare batches here avoids first-use buffer allocation
   // during a fight. The bow's batches are built the same way by drawing it once now.
   // Reserve busy-wave capacity so a resize cannot invalidate the warmed passes.
-  for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MESH.nqShaft, 128], [MESH.medPouch, 24], [MESH.quiverBag, 40], [MESH.chargeCage, 24], [MESH.holoRing, 3], [MESH.holoCore,1], [MESH.holoFan,1], [MODEL.jaw, 16], [MODEL.brute_helmet, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
-  // Reserve for the most detailed special and both wrist panels before the first swap.
+  for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MESH.nqShaft, 128], [MESH.windForm, 32], [MESH.windLeaf, 80], [MESH.medPouch, 24], [MESH.quiverBag, 40], [MESH.chargeCage, 24], [MESH.tankDial,20], [MESH.tankWreck,10], [MESH.tankScrap,80], [MESH.broodRoot,1], [MESH.broodPort,5], [MESH.broodSac,10], [MESH.broodLeaf,10], [MESH.holoRing, 3], [MESH.holoCore,1], [MESH.holoFan,1], [MODEL.jaw, 16], [MODEL.brute_helmet, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
+  // Reserve for the most detailed special and the charge panel before the first swap.
   for (const [geo, cap] of [[MESH.box,96], [MESH.metal,80], [MESH.cyl,64], [MESH.cone,12], [MESH.ring,12], [MESH.sphere,8]]) growBatch(batchFor(geo, true), cap);
+  growBatch(batchFor(MESH.nqFieldRiser,true),1);
+  for(let i=0;i<REC_REST.length;i++)growBatch(batchFor(MESH['nqFieldLimb'+i],true),2);
   const showBow = GAME.showBowInTitle; GAME.showBowInTitle = true;
   // a stand-in Meshy zombie, so the textured-body program is built now and not on the first spawn
   const wz = typeof MZ !== 'undefined' && Object.keys(MZ).length ? { type: 'walker', seed: 0.5, warm: true } : null;
@@ -1720,8 +1716,14 @@ function colourStreetAir(x, z, T) {
 }
 function render3(time, W, H, fov, cam) {
   if (R3.quality !== SETTINGS.quality) { R3.primeBatches=true; applyQuality3(SETTINGS.quality); R3.quality = SETTINGS.quality; }
-  if (R3.W !== W || R3.H !== H) { renderer.setSize(W, H, false); R3.W = W; R3.H = H; }
-  if (canvas.width !== W || canvas.height !== H) renderer.setSize(W, H, false);
+  if (R3.W !== W || R3.H !== H) {
+    R3.W = W; R3.H = H;
+    for(const id of ['pixels','pixels2']) {
+      const label=$(id);
+      if(label) label.textContent='Rendering at '+W+' × '+H;
+    }
+  }
+  if(canvas.width!==R3.outW||canvas.height!==R3.outH)renderer.setSize(R3.outW,R3.outH,false);
   // cameras
   camera.matrixWorld.fromArray(camM); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
   camera.fov = fov; camera.aspect = W / H; camera.updateProjectionMatrix();
@@ -1741,8 +1743,14 @@ function render3(time, W, H, fov, cam) {
   syncSigns(time, T);
   // weather (weather.js) on top of the Look: how much falls, rain or snow, wind, how wet or white the streets are, lightning
   const rk = wxRainK(), sk = wxSnowK(), wetK = T.rain > 0.2 ? 1 : 0.5;
-  rainMat.uniforms.uAlpha.value = Math.max(0.35, T.rain) * (0.75 + 0.45 * rk); rainMat.uniforms.uRainCol.value.setRGB(...T.rainCol); rainMat.uniforms.uDens.value = rk * wetK; rainMat.uniforms.uWind.value = WX.wind + WX.gust;
-  snowMat.uniforms.uDens.value = sk; { const dt = Math.min(Math.max(time - snowDriftT, 0), 0.1), U = snowMat.uniforms; snowDriftT = time; U.uDrift.value = (U.uDrift.value + (WX.wind + WX.gust * 0.6) * 3 * dt) % 24; } snowMat.uniforms.uPx.value = H / 1000;
+  rainMat.uniforms.uAlpha.value = Math.max(0.35, T.rain) * (0.75 + 0.45 * rk); rainMat.uniforms.uRainCol.value.setRGB(...T.rainCol); rainMat.uniforms.uDens.value = rk * wetK; rainMat.uniforms.uWind.value.set(WX.flowX,WX.flowZ);
+  snowMat.uniforms.uDens.value = sk;
+  {
+    const dt=Math.min(Math.max(time-snowDriftT,0),.1),v=snowMat.uniforms.uDrift.value;
+    snowDriftT=time;
+    v.set((v.x+WX.flowX*2.63*dt)%24,(v.y+WX.flowZ*2.63*dt)%24);
+  }
+  snowMat.uniforms.uPx.value = H / 1000;
   snowMat.uniforms.uCol.value.setRGB(T.rainCol[0] * 0.8 + 0.25, T.rainCol[1] * 0.8 + 0.25, T.rainCol[2] * 0.8 + 0.27);
   NQU.uWet.value = T.wet * WX.wet * (1 - WX.cover * 0.85); NQU.uSnowCov.value = WX.cover;
   NQU.uEnvK.value = T.envK !== undefined ? T.envK : 0.5; NQU.uRain.value = T.rain * rk * 1.4;
@@ -1752,7 +1760,7 @@ function render3(time, W, H, fov, cam) {
   syncProbes(); updateLights3(cam);
   // dynamic geometry
   flushList(WORLD_ITEMS, false); flushList(VM_ITEMS, true);
-  const count = fxCombustion(time, cam, fov, W/H);
+  const count = fuelRunoff(cam,time,fxCombustion(time,cam,fov,W/H));
   partBuf.needsUpdate = true; partBuf.updateRanges.length = 0; partBuf.addUpdateRange(0, Math.max(1, count) * FX_STRIDE);
   partGeo.instanceCount = count;   // 0 skips the draw
   partMat.uniforms.uH.value = H / (2 * Math.tan(fov * Math.PI / 360));
@@ -1772,11 +1780,11 @@ const LENS = { shell:0, powder:0, t: -1, chk: 0, cover: 0, wet: 0, run: 0, frost
 function updateLens(T, time) {
   const dt = LENS.t < 0 ? 0 : clamp(time - LENS.t, 0, 0.25); LENS.t = time;
   const m = camera.matrixWorld.elements, x = m[12], y = m[13], z = m[14];
-  if ((LENS.chk -= dt) <= 0) {
-    LENS.chk = 0.25; let c = 0;
-    for (const q of weatherRoofs()) if (x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1 && y < q.y1) { c = 1; break; }
-    if (!c) for (const b of WORLD.boxes) if (b.y0 > y && b.y0 < y + 14 && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) { c = 1; break; }
-    LENS.cover = c;
+  // Re-test while moving, including the fast approach on a grapple.
+  // Only the current spatial tile is read. Never scan the whole city here.
+  if((LENS.chk-=dt)<=0||Math.abs(LENS.x-x)+Math.abs(LENS.y-y)+Math.abs(LENS.z-z)>.137){
+    LENS.x=x;LENS.y=y;LENS.z=z;LENS.chk=.16;
+    LENS.cover=lensUnderRoof(x,y,z)?1:0;
   }
   const open = 1 - LENS.cover, rk = wxRainK() * (T.rain > 0.2 ? 1 : 0.6), sk = wxSnowK(), up = clamp(0.6 + Math.sin(PLAYER.pitch) * 0.8, 0.25, 1.3);
   const ease = (cur, want, up_, down) => cur + (want - cur) * (1 - Math.exp(-dt / (want > cur ? up_ : down)));
@@ -1794,8 +1802,8 @@ function updateLens(T, time) {
   KIT_WEATHER.value.set(LENS.shell,LENS.powder);
   KIT_BIAS.value.set(...T.sunDir).normalize().multiplyScalar(.079);
   const U = GRADE_U;
-  U.uLensWind.value = (WX.wind+WX.gust)*Math.cos(PLAYER.yaw);
-  U.uLensDrop.value = LENS.wet; U.uLensRun.value = LENS.run * Math.min(1, LENS.wet * 1.5); U.uLensFog.value = LENS.wet * .093; U.uLensFrost.value = LENS.frost;
+  U.uLensWind.value = WX.flowX*Math.cos(PLAYER.yaw)-WX.flowZ*Math.sin(PLAYER.yaw);
+  U.uLensDrop.value = LENS.wet; U.uLensRun.value = LENS.run * Math.min(1, LENS.wet * 1.5); U.uLensFog.value = LENS.wet * .025; U.uLensFrost.value = LENS.frost;
 }
 /* ---- the frame: wet-street mirror, then the RenderPipeline (gpu.js buildPostGPU) ---- */
 const _clr = new THREE.Color();
@@ -1806,11 +1814,12 @@ function renderGPU(T, W, H, time) {
   const U = GRADE_U;
   U.uTime.value = time; U.uDmg.value = PLAYER.dmgFlash; U.uLow.value = GAME.state === 'playing' || GAME.state === 'over' ? clamp(1 - PLAYER.hp / PLAYER.maxHp / 0.35, 0, 1) : 0;
   U.uVig.value=T.pr?.875:.824;
+  U.uDisplay.value.set(R3.outW,R3.outH);
   OPTICS.sensor.value.set(...T.sensor);
   U.uExpo.value = T.expo * updateEye(T) * (1 + WX.flash * .64);
   adaptPasses();
   if(GPOST.shaft && sun.shadow.map)GPOST.shaft.map.value=sun.shadow.map.depthTexture;
-  U.uSat.value = T.sat; U.uGrade.value.set(...T.grade); U.uLift.value.set(...T.lift); U.uAberr.value = 0; U.uFocus.value = GAME.state === 'playing' && BOW.state === 'drawing' ? easeOut(BOW.draw) : 0; U.uRes.value.set(W, H); U.uSharp.value = SETTINGS.quality===1?.32:.245;
+  U.uSat.value = T.sat; U.uGrade.value.set(...T.grade); U.uLift.value.set(...T.lift); U.uAberr.value = 0; U.uFocus.value = GAME.state === 'playing' && BOW.state === 'drawing' ? easeOut(BOW.draw) : 0; U.uRes.value.set(W, H); U.uSharp.value = SETTINGS.sharpness;
   U.uStreak.value = T.streak; U.uStreakThr.value = T.streakThr;
   U.uHal.value = T.halation; U.uWhite.value = T.white;
   updateLens(T, time);
@@ -1821,10 +1830,12 @@ function renderGPU(T, W, H, time) {
     GPU_PROF.tag = 'reflection';
     const view=camera.matrixWorld.elements;
     const closedHall=Math.abs(view[12])<7.41&&view[14]>213.12&&view[14]<222.94&&view[13]<4.42&&view[10]<-.72;
-    if (THEME.wet > 0.2 && (!closedHall||R3.warming||R3.primeBatches)) renderReflection(renderer); else { NQU.uReflOn.value = 0; TEXN.refl.value = GPU_BLACK; }
+    const enclosed=maskShopView();
+    if(enclosed)REFL_CACHE.valid=false;
+    if (THEME.wet > 0.2 && !enclosed && (!closedHall||R3.warming||R3.primeBatches)) renderReflection(renderer); else { NQU.uReflOn.value = 0; TEXN.refl.value = GPU_MIRROR; }
     GPU_PROF.tag = null; renderer.setRenderTarget(null);
     const f = T.fog; renderer.setClearColor(_clr.setRGB(f[0], f[1], f[2]), 0);   // alpha 0: the bow pass lays over the world by its alpha
     if (R3.prime !== 'mirror') { GPOST.pipe.render(); GPOST.meter.update(T,ADAPT.last); }
-  } finally { scene.matrixWorldAutoUpdate = true; }
+  } finally { restoreShopView(); scene.matrixWorldAutoUpdate = true; }
   if (PROF.ts) gpuProfPoll();
 }

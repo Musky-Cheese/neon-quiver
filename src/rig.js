@@ -82,6 +82,10 @@ async function loadMeshyZombies(pick) {   // pick(name) -> bool: load a subset (
   const list = MZ_TYPES.filter(t => !MZ[t] && (!pick || pick(t)));
   await Promise.all(list.map(async (t) => {
     try {
+      // Request the optional maps with the mesh. Waiting until after
+      // head fitting would hold up the tail of each wave of requests.
+      const indices=fetchBodyLOD(t).catch(e=>{console.warn(e);return null});
+      const skin=new THREE.TextureLoader().loadAsync('textures/mz_'+t+'.webp?v='+DERMIS_VER[t]).catch(()=>null);
       const g = await new GLBLoader().loadAsync('models/mz_' + t + '.glb?v=' + (MODEL_VER['mz_' + t] || '0'));
       let sm = null; g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (o.isSkinnedMesh && !sm) sm = o; });
       if (!sm) return;
@@ -110,8 +114,8 @@ async function loadMeshyZombies(pick) {   // pick(name) -> bool: load a subset (
       for (const tx of [m.map, m.normalMap]) if (tx) { tx.anisotropy = 4; tx.needsUpdate = true; }
       const close=refineHead(t,geo,skel),face=sculptFace(t,geo,skel);
       const {mid,hands}=close&&face?buildAnatomy(t,geo,close,skel,logical):{mid:null,hands:[]};
-      const far=streamBodyLOD(t,geo).catch(e=>{console.warn(e);return null});
-      const dermis=await new THREE.TextureLoader().loadAsync('textures/mz_'+t+'.webp?v='+DERMIS_VER[t]).catch(()=>null);
+      const far=streamBodyLOD(t,geo,indices).catch(e=>{console.warn(e);return null});
+      const dermis=await skin;
       if(dermis){dermis.flipY=false;dermis.anisotropy=2;dermis.needsUpdate=true}
       const distant=await far;
       MZ[t] = { far:distant, remote:distant&&clusterSilhouette(distant), hands, mid, close, face, jaw:newRest.jaw, dermis, geo, rootTemplate: root, boneNames: skel.bones.map(b => b.name), inverses: skel.boneInverses.map(x => x.clone()), bindMatrix: sm.bindMatrix.clone(),
@@ -162,7 +166,9 @@ function makeRig(z) {
     const rr = r; mesh.skeleton.update = function () { if (rr.skelN === rr.poseN) return; rr.skelN = rr.poseN; THREE.Skeleton.prototype.update.call(this); };
   }
   r.mesh.castShadow=true;if(r.mz)r.mesh.geometry=r.mz.geo;
-  r.gx=r.gy=r.leftLid=r.rightLid=r.urge=r.gazeStep=r.open=undefined; r.mixer.stopAllAction(); r.sampleValid=false;r.mode=null;if(r.fade)r.fade.t=r.fade.duration;r.driven=false; r.cur = null; r.procW = 0;
+  r.clothX=r.clothY=r.clothZ=r.clothVX=r.clothVY=r.clothVZ=0;
+  r.gazeStamp=-1;
+  r.gx=r.gy=r.leftLid=r.rightLid=r.urge=r.gazeStep=r.open=undefined; r.mixer.stopAllAction(); r.sampleValid=false;r.mode=null;r.deathFrom=null;if(r.fade)r.fade.t=r.fade.duration;r.driven=false; r.cur = null; r.procW = 0;
   scene.add(r.mesh);
   z.rig = r; ZRIG.live.add(z);
   return r;
@@ -384,10 +390,20 @@ function poseZombieRig(z, dt, time) {
     B.elbowR.scale.set(0.78, 1.14, 0.78);
   }
   const dying = z.state === 'dying';
+  // Never accumulate a hit offset into the next sample of a fall. Blend
+  // each frame from the exact pose at impact, including the ankle joints.
+  const start=dying&&r.deathFrom;
   r.procW = dying ? Math.min(1, r.procW + dt / 0.22) : Math.max(0, r.procW - dt / 0.3);
   if (dt === 0 && dying) r.procW = Math.max(r.procW, 0.001);
-  const w = r.procW;
-  if (w < 1 && !z.labClip) {
+  const w=dying&&!start?1:smooth(r.procW);
+  if(start&&w<1){
+    const bones=r.mesh.skeleton.bones;
+    for(let i=0;i<bones.length;i++)bones[i].quaternion.copy(start.q[i]);
+    B.pelvis.position.copy(start.start);
+    B.ankleL.quaternion.slerp(neutralQ,w);
+    B.ankleR.quaternion.slerp(neutralQ,w);
+  }
+  if (!dying && w < 1 && !z.labClip) {
     // additive hit reactions over the clip
     const legs = R.l;
     addRot(B.neck, R.h, 0, 0);
@@ -417,6 +433,8 @@ function poseZombieRig(z, dt, time) {
     if (!z.labClip) zStride(z, B, dt, time);
     if (z.crawl && !dying && !z.vault && !z.labClip) crawlPose(z, r);
     if (z.moveName && !dying) zStrikePose(z, B);
+    if (!dying&&!z.crawl&&!z.down&&!z.vault&&(z.balance>0||z.moveName&&z.overreach))
+      missPose(z,B);
     if (motion.air) dropLegs(r);
     else if (driven) solveSupport(z, r, motion, dt);
     else if (z.climbState==='pounce'&&z.dvy<0) prepareLanding(z,r);
@@ -463,9 +481,11 @@ function poseZombieRig(z, dt, time) {
   const facing = z.climbState === 'perch' && !dying
     ? z.wallFacing + wrapA(z.yaw - z.wallFacing) * zEase(z.perchT, 0.48, 0.72) : z.yaw;
   m.rotation.set(P.rootRx, facing, P.rootRz, 'YXZ');
+  if(dying&&z.plants)fallingLegs(z,r);
   m.scale.setScalar(z.scale);
   for (const o of r.nodes) o.updateMatrix(); // same result as the renderer's auto-update, done once here
   m.updateMatrixWorld(true);
+  if(dying)fallLimits(z,r);
   r.poseN++;
   // ---------- hit volumes from the skeleton ----------
   const hs = z.type === 'boss' ? 0.85 : 1;
@@ -488,7 +508,7 @@ function poseZombieRig(z, dt, time) {
   M4.pt(B.hipR.matrixWorld.elements, 0, 0, 0, z.hipR);
   M4.pt(B.kneeR.matrixWorld.elements, 0, 0, 0, z.knR);
   M4.pt(B.kneeR.matrixWorld.elements, 0, fy, 0, z.ftR);
-  if (driven) {
+  if (driven || dying&&z.plants) {
     M4.pt(B.ankleL.matrixWorld.elements, 0, -r.shoes.L.depth, 0, z.ftL);
     M4.pt(B.ankleR.matrixWorld.elements, 0, -r.shoes.R.depth, 0, z.ftR);
   }
@@ -498,11 +518,13 @@ function poseZombieRig(z, dt, time) {
 /* ---- the living layer: head tracking the player, ragged breathing, twitches, reaching when close, leaning into turns ---- */
 function zLife(z, r, dt, time) {
   const B = r.B, alive = z.state !== 'dying' && z.state !== 'drop';
-  const dx = PLAYER.x - z.x, dz = PLAYER.z - z.z, dist = Math.hypot(dx, dz) || 1;
-  // head tracks the player: yaw relative to the body, pitch toward the player's eyes
+  const focus=z.signal||PLAYER;
+  const dx=focus.x-z.x,dz=focus.z-z.z,dist=Math.hypot(dx,dz)||1;
+  const tracking=alive&&!z.moveName&&(z.signal||(z.los&&dist<14));
+  // Turn the head toward a real alarm first, then let the feet catch up.
   let rel = Math.atan2(dx, dz) - z.yaw; rel = Math.atan2(Math.sin(rel), Math.cos(rel));
-  const want = alive && z.los && !z.moveName && dist < 14 && Math.abs(rel) < 1.9 ? clamp(rel, -0.75, 0.75) : 0;
-  const wantP = alive && z.los && !z.moveName && dist < 14 ? clamp(-Math.atan2((PLAYER.y || 0) + 1.6 - (z.y + 1.7 * z.scale), dist), -0.4, 0.4) : 0;
+  const want = tracking && Math.abs(rel) < 1.9 ? clamp(rel, -0.75, 0.75) : 0;
+  const wantP = tracking ? clamp(-Math.atan2((z.signal?ALARM.y:PLAYER.y+1.6) - (z.y + 1.7 * z.scale), dist), -0.4, 0.4) : 0;
   const k = 1 - Math.exp(-dt * 4);
   z.look += (want - z.look) * k; z.lookP += (wantP - z.lookP) * k;
   // the arm layers below hand over to the attack clip smoothly instead of snapping off when a strike starts (and back on after)
@@ -605,7 +627,12 @@ function drawZombieRig(z, time) {
     const dyes=GARMENT_DYES[r.mz.name];
     if(dyes)u.uDye.value.fromArray(dyes[Math.floor(Math.abs(z.seed*1549.7)%dyes.length)]);
     else u.uDye.value.set(1,1,1);
-    u.uPT.value[9].set(g===r.mz.close||g===r.mz.mid?0:1,g===r.mz.far||g===r.mz.remote?1:0,0);
+    // Part 9 is unused by the scans. Carry the measured mouth height
+    // and its offset below the eyes for the intermediate surface.
+    const profile=INJURY[r.mz.name],landmarks=LANDMARKS[r.mz.name];
+    const detailed=g===r.mz.close||g===r.mz.mid;
+    u.uPT.value[9].set(detailed?0:Math.max(.1,profile[1]*.1),
+      g===r.mz.far||g===r.mz.remote?1:0,(landmarks[2]-landmarks[5])*.1);
   }
   u.uHide.value[5] = z.headless ? 1 : 0; u.uHide.value[6] = z.headless || z.jawGone ? 1 : 0; u.uHide.value[8] = z.headless || z.helmetGone ? 1 : 0;
   u.uFlash.value = fl*Math.min(1,z.flash*12); u.uSeed.value = z.seed;

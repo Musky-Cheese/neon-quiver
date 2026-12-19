@@ -5,7 +5,13 @@ const assert=require('node:assert/strict');
 module.exports=async(page,save)=>{
   const report=await page.evaluate(async()=>{
     const N=NQ,R=N.renderer,debug=R.debug,previous=debug.onNodeBuilderCreated;
-    const builds=[],draws=new Set(),areas=[],hooks=new Map();
+    const builds=[],draws=new Set(),areas=[],hooks=new Map(),pipeline=[];
+    const backend=R.backend,create=backend.createRenderPipeline;
+    backend.createRenderPipeline=function(ro,...args){
+      const start=performance.now(),v=create.call(this,ro,...args);
+      pipeline.push({area,i,name:ro.object?.name,material:ro.material?.name,ms:performance.now()-start});
+      return v;
+    };
     let area='plaza',i=0;
     for(const m of N.PR.meshes){
       const before=m.onBeforeRender;
@@ -18,7 +24,7 @@ module.exports=async(page,save)=>{
     debug.onNodeBuilderCreated=(b,o)=>{
       if(previous)previous(b,o);
       const obj=o.object;
-      builds.push({area,i,name:obj.name,material:o.material.name,
+      builds.push({area,i,name:obj.name,material:o.material.name,camera:o.camera.id,owner:obj.material?.id,index:obj.geometry?.index?.array?.constructor.name,
         main:o.camera===N.camera,world:o.material===obj.material,
         chart:hooks.has(obj),attributes:Object.keys(obj.geometry?.attributes||{})});
     };
@@ -43,12 +49,13 @@ module.exports=async(page,save)=>{
       }
     }finally{
       debug.onNodeBuilderCreated=previous;
+      backend.createRenderPipeline=create;
       for(const [m,f] of hooks)m.onBeforeRender=f;
     }
-    return {draws:[...draws],areas,builds,lost:N.GPU.lost,error:R.backend.gl?.getError()||0};
+    return {draws:[...draws],areas,builds,pipeline,lost:N.GPU.lost,error:R.backend.gl?.getError()||0};
   });
   save('turns',report);
-  console.log('Charted meshes',report.draws.length,'new graphs',report.builds.length);
+  console.log('Charted meshes',report.draws.length,'new graphs',report.builds.length,'new pipelines',report.pipeline.length);
   assert.ok(report.draws.some(k=>k.startsWith('garden-')),'No lightmapped garden geometry was drawn');
   assert.deepEqual(report.builds.filter(e=>e.chart&&e.world&&e.main),[],'Garden material built during movement');
   assert.equal(report.lost,false);

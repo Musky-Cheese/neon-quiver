@@ -4,11 +4,12 @@
 function wearSample(uv,layer){
   return TEXN.texA.sample(uv).depth(int(layer)).a;
 }
-function streetMaterial(paving,W,N,foot,wet,time,layer,strength,snowWear) {
+function streetMaterial(mat,W,N,foot,exposed,time,layer,strength,snowWear) {
+  const paving=mat.lessThan(2.5),yard=mat.greaterThan(3.18),haul=mat.greaterThan(3.03).and(mat.lessThan(3.1));
   const {base,emis,occ,rough,bump,envK,wetRefl}=NQP;
   const p=W.xz,up=smoothstep(.45,.91,N.y),close=foot.x.mul(up).toVar(),wall=foot.y.mul(up).toVar();
   const q=vec2(p.x.mul(.8).sub(p.y.mul(.6)),p.y.mul(.8).add(p.x.mul(.6))).toVar();
-  const width=max(fwidth(p).x,fwidth(p).y).toVar();
+  const pixel=fwidth(p).toVar(),width=max(pixel.x,pixel.y).toVar();
   const grain=vn(p.mul(29)).toVar(),erosion=vn(p.mul(2.44)).toVar();
   const dirt=float(.5).toVar(),breaks=float(0).toVar(),pool=vn(p.mul(.321)).toVar();
   const slow=vn(p.mul(.093)).toVar();
@@ -23,6 +24,17 @@ function streetMaterial(paving,W,N,foot,wet,time,layer,strength,snowWear) {
   const track=abs(axis.sub(2.55)).toVar();
   const tread=smoothstep(.079,.287,abs(track.sub(.83)).add(grain.mul(.051))).oneMinus()
     .mul(smoothstep(15,19,radius)).mul(smoothstep(.21,.67,slow)).mul(select(paving,float(.43),float(.83))).toVar();
+  If(haul,()=>{
+    // Paired truck tracks with a sweeping turn into the north gate.
+    const across=abs(p.y.sub(116)),along=abs(p.x.sub(206));
+    const turn=length(p.sub(vec2(197,107))).sub(10.54);
+    const radius=select(p.x.greaterThan(197).and(p.y.greaterThan(107))
+      .and(p.y.lessThan(120)).and(p.x.lessThan(211)),turn,
+      min(across,along).sub(2.36));
+    const stripe=abs(abs(radius.add(slow.sub(.5).mul(.29))).sub(.948));
+    const tyre=smoothstep(.084,.299,stripe.add(grain.mul(.036))).oneMinus();
+    tread.assign(tyre.mul(.67).mul(erosion.mul(.58).add(.497)));
+  });
   const sand=clampT(dirt.mul(.46).add(grain.mul(.24)).add(erosion.mul(.3)),0,1).toVar();
   const silt=clampT(close.mul(.65).add(wall.mul(.36)).add(smoothstep(.59,.81,dirt).mul(.53)),0,1)
     .mul(sand.mul(.96).add(.33)).mul(up).toVar();
@@ -30,6 +42,20 @@ function streetMaterial(paving,W,N,foot,wet,time,layer,strength,snowWear) {
   // shoreline gives the wet aggregate a different response to standing water.
   const depth=pool.mul(.72).add(slow.mul(.12)).add(erosion.mul(.105)).add(grain.mul(.055))
     .add(close.mul(.081)).add(tread.mul(.067)).add(occ.oneMinus().mul(.061)).sub(wall.mul(.09)).toVar();
+  // Wind blows water past the drip line. Two darker wheel paths carry
+  // moisture further under the viaduct without receiving fresh rain rings.
+  const wet=float(exposed).toVar();
+  const edge=abs(p.y.sub(80));
+  If(W.y.lessThan(.23).and(edge.lessThan(8)).and(abs(p.x).lessThan(68)),()=>{
+    const road=abs(p.x.add(slow.sub(.51).mul(.46)));
+    const rubber=smoothstep(.086,.296,abs(road.sub(.912)).add(grain.mul(.072))).oneMinus();
+    const carried=pool.mul(.337).add(erosion.mul(.239)).add(rubber.mul(.468));
+    const driven=smoothstep(3.97,7.45,edge.add(sand).sub(.371));
+    const throat=smoothstep(4.39,5.97,road).oneMinus();
+    wet.assign(max(wet,min(NQN.uWet,1).mul(mix(carried.mul(throat),1,driven))));
+    base.mulAssign(rubber.mul(-.208).add(1));
+    tread.assign(max(tread,rubber.mul(.61)));
+  });
   const level=depth.add(wet.mul(.195)).toVar();
   snowWear.assign(tread.mul(.93).add(smoothstep(.57,.741,level).mul(.286)).add(breaks.mul(.28)));
   const film=smoothstep(.45,.693,level).mul(wet).mul(up).toVar();
@@ -63,20 +89,92 @@ function streetMaterial(paving,W,N,foot,wet,time,layer,strength,snowWear) {
     base.mulAssign(vec3(1.915,1.936,1.685).mul(slot.mul(-.69).add(1)));
     base.assign(mix(base,vec3(.689,.412,.103),mark));
     breaks.addAssign(slot.mul(.87));
+  }).ElseIf(yard,()=>{
+    // The expansion gaps under the stencil are continuous with bare
+    // concrete. Trace the narrow saw cut and the wider crumbled lip.
+    const grid=p.add(vec2(.15,.712)).div(vec2(4.8,4.21)).toVar();
+    const gap=abs(fract(grid).sub(.5)).mul(vec2(4.8,4.21));
+    const aa=clampT(width.mul(.72),.002,.148).toVar();
+    const d=min(gap.x,gap.y).add(grain.sub(.5).mul(.026));
+    const joint=smoothstep(0,aa.add(.017),d).oneMinus().mul(min(1,float(.026).div(aa)));
+    const lip=smoothstep(.012,aa.add(.081),d.add(erosion.sub(.5).mul(.082))).oneMinus();
+    const slab=vn(floor(grid.add(.5)).mul(.752));
+    const tone=slab.mul(.255).add(.87).mul(lip.mul(-.197).add(1));
+    const pigment=stepT(3.32,mat).mul(chips).mul(.759);
+    mark.assign(pigment);
+    const chalk=stepT(.928,base.r).oneMinus();
+    const paint=mix(vec3(.73,.376,.038),vec3(.581,.546,.453),chalk);
+    base.assign(mix(vec3(.124,.118,.109),paint,pigment).mul(tone));
+    breaks.assign(min(1,breaks.mul(.649).add(joint.mul(.889))));
+    const seam=joint.mul(.21).add(lip.mul(.104));
+    snowWear.addAssign(seam);water.assign(max(water,seam.mul(wet)));
   }).Else(()=>{
     // Worn lane dashes, narrow edge lines and wheel polish. Each major
     // street runs along a different axis. Leave intersections clear.
-    const along=max(abs(p.x),abs(p.y)),active=smoothstep(41,43,along).mul(smoothstep(141,158,p.y).oneMinus());
-    const mid=smoothstep(.071,.091,axis).oneMinus().mul(stepT(.475,fract(along.div(6))));
-    const edge=smoothstep(.055,.07,abs(axis.sub(5.53))).oneMinus();
-    const lane=max(mid,edge.mul(.71)).mul(active).mul(chips);
-    const crossing=abs(min(abs(p.y.sub(116)),abs(p.y.sub(142))).sub(4.22));
-    const patch=smoothstep(.51,.56,crossing).oneMinus().mul(smoothstep(4.9,5,abs(p.x)).oneMinus())
-      .mul(smoothstep(.24,.3,abs(fract(p.x.div(1.13).add(.5)).sub(.5))).oneMinus());
-    mark.assign(max(patch.mul(chips),lane).mul(.86));
+    const x=abs(p.x),z=p.y,along=max(x,abs(z)),cross=min(abs(z.sub(116)),abs(z.sub(142))).toVar();
+    const approach=abs(z.sub(80)).toVar();
+    // Analytic paint coverage in metres. Project the pixel footprint onto
+    // each stripe's narrow axis so foreshortening softens the distant edges
+    // without widening the stripe or smearing asphalt under it.
+    const aa=max(pixel.mul(.54),vec2(.0038)).toVar();
+    const band=(distance,half,spread)=>smoothstep(float(half).sub(spread),float(half).add(spread),abs(distance)).oneMinus()
+      .mul(min(1,float(half).div(spread)));
+    const dash=(v,period)=>abs(fract(v.div(period).add(.5)).sub(.5)).mul(period);
+    const clear=smoothstep(5.08,5.55,cross).mul(smoothstep(7.18,7.3,approach));
+    const active=smoothstep(41,43,along).mul(smoothstep(141,158,z).oneMinus()).mul(clear);
+    const lateral=select(x.lessThan(abs(z)),aa.x,aa.y);
+    const mid=band(axis,.083,lateral).mul(stepT(.475,fract(along.div(6))));
+    const edge=band(axis.sub(5.53),.062,lateral);
+    const yellow=mid.mul(active).toVar(),pale=edge.mul(.71).mul(active).toVar();
+    If(cross.lessThan(5).and(x.lessThan(59)),()=>{
+      // Two-way cross streets and both sets of pedestrian crossings.
+      const across=band(cross.sub(4.22),.537,aa.y).mul(band(x,4.95,aa.x)).mul(band(dash(p.x,1.13),.307,aa.x));
+      const zebra=band(x.sub(7.26),1.15,aa.x).mul(band(cross,2.305,aa.y)).mul(band(dash(cross,.663),.163,aa.y));
+      const rural=band(x.sub(32.6),23.56,aa.x).toVar();
+      const split=band(cross,.055,aa.y).mul(band(dash(x.sub(10),3.6),.836,aa.x)).mul(rural);
+      const tyre=band(cross.sub(.781),.141,aa.y).mul(rural).mul(slow.mul(.63).add(.21));
+      base.mulAssign(tyre.mul(-.29).add(1));
+      snowWear.addAssign(tyre.mul(.67));
+      pale.assign(max(across,max(zebra,split)));
+    });
+    If(approach.lessThan(7.14).and(x.lessThan(68)),()=>{
+      If(W.y.greaterThan(7.5),()=>{
+        yellow.assign(band(approach.sub(.1),.054,aa.y));
+        pale.assign(max(band(approach.sub(6.08),.057,aa.y),
+          band(approach.sub(3.09),.057,aa.y).mul(band(dash(x,8),1.7,aa.x))));
+      }).ElseIf(x.lessThan(6),()=>{
+        // Stop bar and diagonal hatching under the elevated highway.
+        const u=x.sub(4.26),v=approach.sub(1.53).add(u.mul(.298));
+        const hatch=band(v.sub(1.545),1.95,aa.y).mul(band(u,1.11,aa.x))
+          .mul(band(dash(v,1.03),.088,aa.y.add(aa.x.mul(.298))));
+        yellow.assign(band(x.sub(2.645),.062,aa.x).mul(band(approach.sub(3),2.33,aa.y)));
+        pale.assign(max(hatch,band(approach.sub(6.53),.121,aa.y).mul(band(x,2.745,aa.x))));
+      });
+    });
+    If(haul,()=>{
+      const road=abs(z.sub(116)).toVar(),pier=abs(x.sub(206)).toVar();
+      const east=band(road,.088,aa.y).mul(band(dash(x.sub(65.2),5),1.2,aa.x))
+        .mul(smoothstep(5.63,6.15,pier));
+      const north=band(pier,.088,aa.x).mul(band(dash(z.sub(43.2),5),1.2,aa.y))
+        .mul(smoothstep(6.72,7.42,road));
+      const zebra=band(x.sub(120),1.43,aa.x).mul(band(dash(z.sub(111.86),.908),.218,aa.y));
+      const bay=band(pier,4.498,aa.x).mul(band(dash(x.sub(201.84),.93),.209,aa.x))
+        .mul(band(min(abs(z.sub(108)),abs(z.sub(128.56))),1.18,aa.y));
+      yellow.assign(max(east,north).mul(max(zebra,bay).oneMinus()));
+      // One-way arrows north and south of the centreline.
+      const primary=select(x.lessThan(130.15),float(113.1),float(147.2));
+      const secondary=select(x.lessThan(190),float(183.8),float(196.2));
+      const offset=x.sub(select(x.lessThan(165),primary,secondary));
+      const u=select(z.lessThan(116),offset.negate(),offset),v=abs(road.sub(2.36));
+      const shaft=band(u.add(.087),1.123,aa.x).mul(band(v,.113,aa.y));
+      const head=band(u.sub(.79).add(v.sub(.349).mul(1.2)),.167,aa.x.add(aa.y.mul(1.2)))
+        .mul(band(v,.714,aa.y)).mul(band(u.sub(.821),.517,aa.x));
+      pale.assign(max(max(shaft,head),max(zebra,bay)));
+    });
+    mark.assign(max(pale,yellow).mul(chips).mul(.902).mul(up));
     base.mulAssign(vec3(1.22,1.19,1.117));
-    base.assign(mix(base,mix(vec3(.49,.467,.394),vec3(.66,.411,.093),mid),mark));
-    emis.addAssign(vec3(.86,.53,.14).mul(lane).mul(NQN.uGrid).mul(.155));
+    base.assign(mix(base,mix(vec3(.527,.505,.422),vec3(.66,.411,.093),yellow),mark));
+    emis.addAssign(vec3(.86,.53,.14).mul(mark).mul(NQN.uGrid).mul(.155));
     const wild=smoothstep(128,162,p.y).mul(stepT(abs(p.x),40));
     const gravel=wild.mul(smoothstep(.35,.67,vn(p.mul(.35)).add(wild.mul(.36))));
     base.assign(mix(base,vec3(.12,.105,.085).mul(sand.mul(.87).add(.56)),gravel));
@@ -95,13 +193,13 @@ function streetMaterial(paving,W,N,foot,wet,time,layer,strength,snowWear) {
   bump.assign(grain.mul(.00194).add(dirt.mul(.0036)).add(erosion.mul(.0031)).add(mark.mul(.0007))
     .add(deposit.mul(.0027)).sub(rubber.mul(.0007))
     .sub(fissure.mul(.0072)).mul(water.mul(-.96).add(1))
-    .add(nqRipple(p.mul(2.08),time).mul(water).mul(.0026).mul(NQN.uRain)));
+    .add(nqRipple(p.mul(2.08),time).mul(water).mul(exposed).mul(.0026).mul(NQN.uRain)));
   rough.assign(mix(mix(select(paving,float(.715),float(.845)),.492,film),.328,water).add(silt.mul(.087))
     .add(deposit.mul(.148)).sub(rubber.mul(.197))
     .sub(tread.mul(.092)).add(sand.sub(.5).mul(.137)));
   envK.assign(NQN.uEnvK.mul(film.mul(.14).add(.96)).mul(close.mul(-.47).add(1)));
   wetRefl.assign(clampT(film.mul(.167).add(water.mul(.879)).mul(silt.mul(-.58).add(1)).mul(deposit.mul(-.56).add(1)),0,.99));
-  layer.assign(select(paving,float(5),float(0)));
+  layer.assign(select(yard,float(1),select(paving,float(5),float(0))));
   strength.assign(water.mul(-.818).add(1).mul(mark.mul(-.39).add(1)).mul(select(paving,float(.91),float(.98))));
 }
 
@@ -244,7 +342,7 @@ function residentialSurfaces(W,N,wall,T,wet,mat,mx,C,layer,strength){
 // Trowelled concrete at the filling station (16.375). Rain stops beneath
 // the canopy. Wheels carry a thin film under it, following the same two
 // tracks that abrade the surface. Fuel stains pool near each hose.
-function forecourtFinish(W,top,ag){
+function forecourtFinish(W,top,ag,snowWear){
   const {base,rough,bump,wetRefl,envK}=NQP;
   const p=W.xz.sub(vec2(16,95)).toVar(),a=abs(p);
   const q=abs(a.sub(vec2(2,1))),g=vn(p.mul(23));
@@ -264,9 +362,28 @@ function forecourtFinish(W,top,ag){
   const tire=smoothstep(.065,.309,stripe.add(g.mul(.053))).oneMinus().mul(dirt.mul(.72).add(.38));
   const fuel=length(vec2(a.x.sub(1.186),q.y.mul(.76)));
   const oil=smoothstep(.04,.26,fuel.sub(pool.mul(.393)).add(grit.mul(.222)).add(g.mul(.076))).oneMinus();
-  const exposed=smoothstep(-.31,.829,max(a.x.sub(5.467),a.y.sub(3.51)));
-  const wet=NQN.uWet.mul(max(exposed,tire.mul(.642).add(.12))).mul(top).toVar();
-  const water=smoothstep(.44,.75,pool.add(wet.mul(.252))).mul(wet);
+  // The mineral mark remains after a storm. The sharp dark boundary
+  // recedes to the same soffit that clips the streaks and dries the lens.
+  const line=max(a.x.sub(5.55),a.y.sub(3.55)).add(grit.sub(.5).mul(.198))
+    .add(pool.sub(.5).mul(.414)).add(g.sub(.5).mul(.061)).toVar();
+  const exposed=smoothstep(-.24,.148,line);
+  const rim=smoothstep(.007,.069,abs(line.add(.133))).oneMinus().mul(scar.add(.42));
+  const from=abs(a.sub(vec2(4.018,3.707)));
+  const spill=stepT(0,p.x.mul(p.y));
+  const width=from.x.add(grit.mul(.156)).add(g.mul(.066)).add(pool.mul(.119));
+  const stream=smoothstep(.21,.48,width).oneMinus().mul(smoothstep(2.26,2.69,a.y))
+    .mul(smoothstep(3.61,4.14,a.y).oneMinus()).mul(spill);
+  const poolEdge=length(vec2(from.x,from.y.mul(.84))).add(grit.mul(.308)).add(g.mul(.076));
+  const fall=smoothstep(.332,.77,poolEdge).oneMinus().mul(spill);
+  const grate=smoothstep(.081,.289,from.x.add(grit.mul(.103))).oneMinus()
+    .mul(smoothstep(2.49,2.95,a.y).oneMinus());
+  const patch=max(max(stream,fall),grate.mul(.66)).toVar();
+  const film=max(max(exposed,tire.mul(.54)),patch);
+  // Powder melts at the lip and is broken up by passing tyres.
+  const edge=smoothstep(.058,.724,line.add(grit.sub(.5).mul(.317))).oneMinus();
+  snowWear.assign(max(tire.mul(.887),edge.mul(1.75)).mul(top));
+  const wet=clampT(NQN.uWet.mul(film),0,1).mul(top).toVar();
+  const water=max(smoothstep(.41,.739,pool.add(wet.mul(.294))),max(patch,exposed.mul(.29))).mul(wet).toVar();
   const roughOil=oil.mul(dirt.mul(.55).add(.46));
   base.mulAssign(grit.mul(.28).add(dirt.mul(.486)).add(.738).mul(tire.mul(-.43).add(1))
     .mul(scar.mul(-.681).add(1)).mul(joint.mul(-.69).add(1)).mul(soot.mul(-.49).add(1)));
@@ -276,12 +393,15 @@ function forecourtFinish(W,top,ag){
   const head=stepT(0,z).mul(stepT(z.add(a.x.mul(1.36)),.863));
   const wash=smoothstep(.32,.65,dirt.mul(.675).add(g.mul(.455))).mul(top);
   base.assign(mix(base,vec3(.648,.529,.275),max(shaft,head).mul(wash)));
-  base.mulAssign(water.mul(-.468).add(1));
+  base.mulAssign(rim.mul(.27).add(1).mul(grate.mul(-.29).add(1)).mul(patch.mul(-.127).add(1)));
+  base.mulAssign(water.mul(-.519).add(1));
   const glossy=clampT(water.add(tire.mul(.177)).add(roughOil.mul(.84)),0,1);
   rough.assign(mix(ag.mul(-.32).add(.853),.143,glossy));
   bump.addAssign(joint.mul(-.012).sub(scar.mul(.006)).add(g.mul(.0016)));
   bump.mulAssign(water.mul(-.729).add(1));
-  wetRefl.assign(water.mul(.789).add(oil.mul(.091)));
+  const rings=nqRipple(p.mul(2.21),NQN.uTime);
+  bump.addAssign(rings.mul(.0037).mul(water).mul(exposed).mul(NQN.uRain));
+  wetRefl.assign(water.mul(.863).add(oil.mul(.091)));
   envK.mulAssign(glossy.mul(.625).add(.984));
 }
 

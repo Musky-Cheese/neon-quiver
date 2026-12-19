@@ -29,6 +29,7 @@ function shopGain(theme,source,key) {
   return source.canopy ? (key==='bounce' ? .28 : profile.canopy) : profile[key];
 }
 function fixtureColour(theme, lamp) {
+  if(!lamp.shop&&theme.pr&&lamp.daylight!=null)return lamp.c.map(a=>a*lamp.daylight);
   if (!lamp.shop) return lamp.kind==='fountain' ? theme.fountain : lamp.c;
   // Covered bays can keep their fixtures on in the daylight look.
   const room=lamp.room ? SHOP_LIGHT[lamp.room] : null;
@@ -59,7 +60,12 @@ function shopPanel(type, title) {
   };
   c.fillStyle='#10141c';c.fillRect(0,0,512,128);
   c.strokeStyle='#424758';c.lineWidth=3;c.strokeRect(3,3,506,122);
-  if(type==='passage'){
+  if(type==='tube'){
+    c.fillStyle='#070a0d';c.fillRect(0,0,512,128);
+    c.shadowColor='#8ddaff';c.shadowBlur=10;
+    c.strokeStyle='#dfefff';c.lineWidth=5;c.strokeRect(8,8,496,112);
+    label(title,256,69,title.length>7?75:87,'#ffffff','center');
+  }else if(type==='passage'){
     line(8,10,504,10,5,gold);line(8,118,504,118,5,gold);
     label(title,256,53,61,'#ffe5af','center');
     label('ENTRANCE    /    INSIDE',256,95,24,ice,'center');
@@ -153,21 +159,8 @@ function ramenCounter(L,K){
   K.box(0,d-.37,.154,W-2,.042,.077,iron,0,4);
   K.rb(0,d,1.13,W-1.8,.9,.06,.02,[.4,.24,.12],0,13);
 
-  const rim=[.82,.69,.51], lacquer=[.24,.04,.013];
-  let n=0;
-  for(let a=1.6-W/2;a<W/2-1.4;a+=1.3){
-    K.cyl(a,d-1,.066,.26,.012,[.044,.024,.02],0,13,12);
-    K.stool(a,d-1,.68,lacquer);
-    K.cyl(a,d-1,.32,.126,.022,steel,0,4);
-    if(n++%3===2)continue;
-    K.box(a,d,1.165,.49,.35,.009,iron,0,13);
-    K.lat(a,d,1.17,[[.054,0],[.059,.02],[.109,.061],[.148,.127,rim],[.14,.134,rim],[.122,.091,rim]],lacquer,0,15,14);
-    K.cyl(a,d,1.273,.129,.012,[.53,.17,.038],.05,15,14);
-    K.cyl(a+.046,d,1.283,.044,.014,rim,0,15);
-    K.cyl(a+.046,d,1.294,.023,.01,[.95,.41,.036],0,15);
-    for(let j=0;j<4;j++)K.cyl(a-.065+j*.018,d-.04+.023*(j%2),1.285,.013,.013,[.12,.38,.046],0,15,6);
-    for(const u of [0,.023]) K.tube(a-.17,d-.05+u,1.309,a+.175,d-.08+u,1.309,.0058,[.69,.41,.15]);
-  }
+  const rim=[.82,.69,.51];
+  ramenSeats(L,K,d);
   K.box(0,D-.61,.6,W-1.9,1.06,1.08,iron,0,4);
   K.box(0,D-.61,1.15,W-1.85,1.12,.056,steel,0,4);
   // Cookware, the pass and order slips are streamed together in retail.js.

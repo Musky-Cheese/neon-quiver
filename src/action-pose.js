@@ -24,7 +24,8 @@ function beginTransition(z, r, driven, dt) {
   if (key !== 'gait') {
     z.motion.L.locked = z.motion.R.locked = z.motion.L.ready = z.motion.R.ready = false;
   }
-  if (r.mode && r.mode !== key && key !== 'raw' && key !== 'dead') {
+  if (r.mode !== key) r.deathFrom=null;
+  if (r.mode && r.mode !== key && key !== 'raw') {
     const bones = r.mesh.skeleton.bones;
     const fade =
       r.fade ||
@@ -35,6 +36,7 @@ function beginTransition(z, r, driven, dt) {
       });
     for (let i = 0; i < bones.length; i++) fade.q[i].copy(bones[i].quaternion);
     fade.start.copy(b.position);
+    if(key==='dead')r.deathFrom=fade;
     // The collider has already begun to fall. Carry the last supported
     // height into the takeoff blend while the trailing heel clears the lip.
     if (key === 'air' && r.mode === 'gait')

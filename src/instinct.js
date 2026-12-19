@@ -23,13 +23,20 @@ function zOrigin(z) {
   }
   if (district === 'warrens' || z.type === 'runner') z.flank = z.side;
 }
-function zNoise(x, y, r, source = null) {
+function zNoise(x, y, r, source = null, signal=null) {
   const cx = source ? source.x : x,
     cz = source ? source.z : y;
   const extent = r * 1.28;
   for (const z of zombieCandidates(cx - extent, cx + extent, cz - extent, cz + extent)) {
-    if (z === source || z.dead || z.type === 'boss' || (cx - z.x) ** 2 + (cz - z.z) ** 2 > (r * z.nerve) ** 2)
+    if (z === source || z.dead || z.type === 'boss' || (cx - z.x) ** 2 + (cz - z.z) ** 2 > (signal?r:r*z.nerve)**2)
       continue;
+    if(signal){hearAlarm(z,signal);continue}
+    if(z.signal){
+      // Firing close to a diverted group gives the archer away. Ordinary
+      // impact sounds and secondary calls cannot overwrite the siren.
+      if(!source&&x===PLAYER.x&&y===PLAYER.z)dropSignal(z);
+      else continue;
+    }
     z.sleep = 0;
     if (z.los || (z.mode === 'pursue' && z.focus > 1)) continue;
     z.mx = x;
@@ -41,6 +48,10 @@ function zNoise(x, y, r, source = null) {
 function zSense(z, p, dt, dist) {
   z.alertCd -= dt;
   z.focus = Math.max(0, z.focus - dt);
+  if(z.signal){
+    const rate=followSignal(z,p,dist);
+    if(rate!==null)return rate;
+  }
   if (z.sleep > 0) {
     z.sleep -= dt;
     if (dist < 6 * z.nerve || z.hp < z.maxHp) z.sleep = 0;
@@ -126,4 +137,56 @@ function zMix(type, w) {
   if (type === 'walker' && w >= 2 && id === 'market' && Math.random() < 0.22) return 'runner';
   if (type === 'walker' && w >= 3 && (id === 'yard' || id === 'docks') && Math.random() < 0.1) return 'brute';
   return type;
+}
+
+// Keep the opening, boss and sector-alert waves on their authored schedules.
+// A formation biases entrances only. Once in play, each infected uses its
+// own senses and the same street network as every other pursuer.
+function chooseFront(g,alert){
+  if(g.wave===1||g.wave%5===0||alert)return null;
+  const type=g.previousFront==null?Math.floor(Math.random()*3):
+    (g.previousFront+1+Math.floor(Math.random()*2))%3;
+  g.previousFront=type;
+  return {type,name:['TWO FRONTS','ROLLING SWEEP','SHORT BURSTS'][type],
+    angle:PLAYER.yaw+rand(-.66,.66),side:Math.random()>.5?1:-1,n:0};
+}
+function frontPace(g,p){
+  const pace=zPace(g,p),f=g.front;
+  if(!f||f.type!==2)return pace;
+  // Three arrivals, then a lull. Never compress spacing under pressure.
+  return pace*(f.n%3===0?1.46:pace>1||PACE.heat>.7||p.hp<.5*p.maxHp?1:.77);
+}
+function frontSpawn(f,p){
+  if(!f)return navSpawnPoint(18,44);
+  const i=f.n++,group=Math.floor(i/3);
+  const turn=f.type===0?(Math.floor(i/2)%2?1.39:-1.39):
+    f.type===1?Math.sin(i*.34-1.4)*2.16:(group*2.4+.3);
+  const a=f.angle+f.side*turn,fx=-Math.sin(a),fz=-Math.cos(a);
+  const sx=-Math.sin(p.yaw),sz=-Math.cos(p.yaw);
+  const cells=NAV.touched,count=Math.min(cells.length,3240),q=[0,0];
+  let score=-Infinity,x=0,z=0;
+  // Stratify samples over the local flood instead of the whole world.
+  // A clear path beats the desired direction. Prefer cover to visible
+  // materialisation and keep the close rear quarter clear.
+  for(let j=0;j<86&&count;j++){
+    const k=cells[Math.floor((j+Math.random())*count/86)],d=NAV.dist[k]*NAV.cell/10;
+    if(d<20||d>44)continue;
+    navCenter(k,q);
+    const dx=q[0]-p.x,dz=q[1]-p.z,r=Math.hypot(dx,dz);
+    if(r<20.8)continue;
+    const view=(sx*dx+sz*dz)/r;
+    if(view<-.68&&r<28)continue;
+    const angleBias=(fx*dx+fz*dz)/r;
+    let value=angleBias-.037*Math.abs(d-32)+Math.random()*.65;
+    if(value+.85<=score)continue;
+    let spaced=true;
+    for(const b of ZOMBIES)if(!b.dead&&(q[0]-b.x)**2+(q[1]-b.z)**2<2.9){spaced=false;break}
+    if(!spaced)continue;
+    const h=p.y+p.eyeH,dy=1.64-h,len=Math.hypot(r,dy);
+    const hit=rayWorld(p.x,h,p.z,dx,dy,dz,len);
+    if(hit!==null&&hit<len-1)value+=.85;
+    else if(view>.48)value-=3.15;
+    if(value>score){x=q[0];z=q[1];score=value}
+  }
+  return Number.isFinite(score)?[x,z]:navSpawnPoint(18,44);
 }

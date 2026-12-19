@@ -18,7 +18,7 @@ const code = [
   between(engine, 'let GEO_EMIT','const MESH'),
   between(world,'const NAV =','function navIdx'),
   world.split('\n').find(line => line.startsWith('const NB_DI')),
-  between(game,'function groundAt','/* ray vs static world'),
+  between(game,'function groundAt','function roundHit'),
   between(game,'function updatePlayer','  const hs = Math.hypot(P.vx, P.vz)')+'}',
   between(read('zombies'),'function pushOutCircle','// closest-point distance'),
   read('architecture'), read('rebirth-nav'), read('courts'), read('rebirth-warrens'),

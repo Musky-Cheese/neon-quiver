@@ -34,7 +34,9 @@ function infectedTrack() {
     if (t < v.next || !v.pn?.positionX) continue;
     v.next = t + .04;
     paramTarget(v.pn.positionX, z.x, t, .025);
-    paramTarget(v.pn.positionY, infectedHeight(z), t, .025);
+    const y=infectedHeight(z);
+    paramTarget(v.pn.positionY,y,t,.025);
+    updateVoicePath(v,z.x,y,z.z,t);
     paramTarget(v.pn.positionZ, z.z, t, .025);
   }
   for (const v of m.feet) if (t >= v.end) m.feet.delete(v);
@@ -64,13 +66,8 @@ function infectedSound(z, kind, level, rate, priority, floor = null) {
   const pos = floor || PLAYER.at(z.x, z.z, infectedHeight(z));
   const v = { z, start: t, next: t + .04, score, priority, pool };
   const out = AUD.at(pos, floor ? 2.9 : 5, AUD.sfx, v);
-  // One ray on admission for calls. Footfalls reuse the pursuit visibility.
-  const L = AUD.lis, dx = L.x - pos.x, dy = L.y - pos.y, dz = L.z - pos.z;
-  const blocked = floor ? !z.los : rayWorld(pos.x, pos.y, pos.z, dx, dy, dz, Math.hypot(dx, dy, dz)) !== null;
-  if (blocked) {
-    if (out.frequency) out.frequency.value = floor ? 670 : 1080;
-    level *= .53;
-  }
+  // AUD.at filters the first syllable or footfall. Calls keep following
+  // the opening and closing path while the sample is playing.
   const buffer = AUD.smp.infected?.b[0];
   if (!buffer) {
     // Keep a positional warning while the reel is downloading or unsupported.

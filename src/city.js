@@ -708,8 +708,8 @@ function buildCity() {
   }
   // Receipts, municipal notices and discarded tickets collect at drains.
   for (const [x,z] of CIVIC_DRAINS) {
-    B(x,0.033,z,1.6,0.023,0.69,[0.018,0.02,0.027]);
-    for (let i=-7;i<=7;i++) B(x+i*0.1,0.051,z,0.05,0.038,0.65,steel,0,4);
+    B(x,.021,z,1.614,.007,.694,[.008,.009,.011]);
+    for (let i=-7;i<=7;i++) B(x+i*.1,.028,z,.054,.011,.66,steel,0,4);
     if (Math.abs(x)<7 && Math.abs(z)<15) WORLD.steam.push([x,0.08,z]);
   }
   // crashed hover-cars (props.js)

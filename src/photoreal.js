@@ -36,7 +36,7 @@ function prLayout() {
     return { w, h, d: hall ? 32 : 16, tw: 0, th: 0, x: 0, y: 0, parts: [] };   // d: texels per metre before the fit
   };
   for (const m of WORLD_MESHES) {
-    if (!m.isMesh || m.isBatchedMesh || m.material !== MAT.static || !/^garden-\d+$/.test(m.name) || !m.geometry.index) continue;
+    if (!m.isMesh || m.isBatchedMesh || m.material !== MAT.park || !/^garden-\d+$/.test(m.name) || !m.geometry.index) continue;
     const bs = m.geometry.boundingSphere; if (!bs) continue;
     if (bs.center.x + bs.radius < S.x0 || bs.center.x - bs.radius > S.x1 || bs.center.z + bs.radius < S.z0 || bs.center.z - bs.radius > S.z1) continue;
     const g = m.geometry, P = g.attributes.position.array, Nn = g.attributes.normal.array, I = g.index.array, mi = meshes.length;
@@ -146,7 +146,7 @@ function prApply() {
   // All Looks share the same shadow casters and material programs. An
   // inactive street lamp has zero energy and never refreshes its shadow.
   PR.on=on; PRU.day.value=on?1:0;
-  if (!on) { for (const m of PR.meshes) m.material = MAT.static; PRU.on.value = PR.k = 0; }
+  if (!on) { for (const m of PR.meshes) m.material = MAT.park; PRU.on.value = PR.k = 0; }
   else if (PR.state === 'ready' && PR.layout && PR.manifest?.layout === PR.layout.hash) prUseCharts();
 }
 function prChartMaterial(){

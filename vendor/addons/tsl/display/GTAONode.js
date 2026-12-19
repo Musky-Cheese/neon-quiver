@@ -366,7 +366,9 @@ class GTAONode extends TempNode {
 
 		//
 
-		const size = renderer.getDrawingBufferSize( _size );
+		// Neon Quiver can resolve the final lens above the scene resolution.
+		// Keep the obscurance and its normals and depth on the same grid.
+		const size = this.sceneSize || renderer.getDrawingBufferSize( _size );
 		this.setSize( size.width, size.height );
 
 		_quadMesh.material = this._material;

@@ -132,6 +132,14 @@ function growTerrain(){
   // Pre-index low obstacles once. The world's collision and route maps are
   // inputs only. Large empty lawn quads are never treated as obstructions.
   const mask=new Uint8Array(512*1024);
+  // Walkable interiors have no solid collider across the doors. Mask
+  // the floor and the full reach of grass blades along the threshold.
+  for(const b of WORLD.indoor){
+    if(b.z1<74||b.z0>318||b.x1< -63||b.x0>63)continue;
+    const start=Math.max(0,Math.floor((b.x0+64-.49)*4)),end=Math.min(512,Math.ceil((b.x1+64+.49)*4));
+    for(let j=Math.max(0,Math.floor((b.z0-72-.49)*4));j<Math.min(1024,Math.ceil((b.z1-72+.49)*4));j++)
+      mask.fill(1,j*512+start,j*512+end);
+  }
   for(const b of WORLD.boxes){
     if(b.z1<74||b.z0>318||b.x1< -63||b.x0>63||b.y1<.11||b.y0>.223)continue;
     const start=Math.max(0,Math.floor((b.x0+64-.083)*4)),end=Math.min(511,Math.ceil((b.x1+64+.083)*4));
@@ -204,6 +212,29 @@ function growTerrain(){
     if(high>.75&&z>84&&R()<(bright?.053:.022)&&X<47){
       const t=Math.sin(x*.447+z*.262)>.204?'chicory':'aster',size=.53+R()*.582;
       add(t,x,z,size,size);
+    }
+  }
+  // Height changes from short turf to seed heads in the lee of the fence.
+  // Keep blade tips clear of paths, steps, scooters and fire bowls.
+  const lawn=mulberry(66104);
+  for(const row of STREET_DETAIL.homes){
+    const s=Math.cos(row.yaw),street=row.z<129?116:142;
+    const front=row.z+s*row.d/2;
+    const edge=Math.abs(front-street)-2.32;
+    const tall=row.burnt?.194:row.boarded?1.305:.61+lawn()*.48;
+    for(let side of [-1,1])for(let u=.98;u<5.284;u+=.377)for(let v=.429;v<edge;v+=.39){
+      const a=(u+lawn()*.27)*side,b=v+(lawn()-.5)*.287;
+      const x=row.x+a,z=front+s*b;
+      if(Math.abs(a)<1.98&&b<2.74)continue;
+      if(row.burnt&&Math.hypot(a+s*row.gs*2.5,b-3)<.682)continue;
+      if(mask[Math.floor((z-72)*4)*512+Math.floor((x+64)*4)])continue;
+      const verge=Math.max(0,1.095-Math.abs(b-4.4))*(row.open?.361:1);
+      const cluster=.51+.231*Math.cos(x*3.41-z*1.267)+.21*Math.cos(z*1.53+x*1.115);
+      if(lawn()>.326+.605*cluster+.43*verge)continue;
+      const size=.459+lawn()*.377,growth=tall*(.27+.56*cluster+.576*verge);
+      add('grass',x,z,size,growth);
+      if(growth>.739&&lawn()<.316) add('sedge',x,z,size*.83,growth*.72);
+      if(growth>.764&&lawn()<.099) add(cluster>.447?'aster':'chicory',x,z,size,size*.94);
     }
   }
   const E=new THREE.Matrix4(),I=new THREE.Matrix4();

@@ -95,7 +95,8 @@ class Site {
 }
 function weatherRoofs(){return STREET_DETAIL.roofs||WORLD.indoor}
 function buildStreetDetail(){
-  STREET_DETAIL.roofs=WORLD.indoor.slice();
+  STREET_DETAIL.roofs=WORLD.roofs=WORLD.indoor.slice();
+  for(const b of WORLD.boxes)if(b.overhead&&b.walkable)STREET_DETAIL.roofs.push(b);
   civicDetail();
   plazaBelongings();
   dressRetail();

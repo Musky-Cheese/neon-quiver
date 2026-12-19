@@ -8,7 +8,7 @@ function buildBowHardware(){
   const half=Math.PI/2,mat=(x,y,z,a=0,b=0,c=0,w=1,h=1,d=1)=>M4.trs(M4.create(),x,y,z,a,b,c,w,h,d);
   let g=new Geo();
   function finish(name,x=1000,y=x,z=x) {
-    if(name==='nqCuff')for(let i=10;i<g.v.length;i+=11)g.v[i]+=10;
+    if(name==='nqCuff'||name==='nqSleeve')for(let i=10;i<g.v.length;i+=11)g.v[i]+=10;
     const geo=g.build();
     geo.scale(1/x,1/y,1/z);
     MESH[name]=geo;
@@ -181,6 +181,97 @@ function buildBowHardware(){
   g.lathe(null,[[7,-22],[8,-21],[8,-18],[6,-17],[6,-8],[11,-7],[11,7],[6,8],[6,17],[8,18],[8,21],[7,22]],brass,0,alloy,16,true,true);
   finish('nqCam');
 
+  // Field recurve. A laminated reflex riser, cut past centre for
+  // the same arrow shelf. The leather surrounds the same palm volume
+  // as the compound so the fingers never float off the handle.
+  const heart=[.309,.078,.035],maple=[.641,.344,.141],wine=[.138,.039,.022],
+    edge=[.629,.24,.056],copper=[.378,.137,.043];
+  g.lathe(mat(0,-33,12,0,0,0,.76,1,1),[[23,-58],[32,-52],[33,-46],[27,-41],
+    [23,26],[18,37],[18,49]],wine,0,webbing,20,true,true);
+  for(let i=0;i<13;i++)g.lathe(mat(0,-72+5.02*i,12,.076,0,.107,.79,1,1),
+    [[26.4-.32*i,-2.55],[27.4-.32*i,0],[26.4-.32*i,2.61]],i%4?wine:heart,0,webbing,19,false);
+  g.rbox(mat(-9,7,-9,0,0,-.124),25,65,37,8,wine,0,paint,2);
+  box(12,12,-4,30,6,22,1.4,black,rubber);
+  for(const s of [-1,1])rod([14+s*1.2,13,0],[14+s*8.5,22,0],1.15,brass,alloy);
+  for(const s of [-1,1]){
+    const f=(x,y,z)=>[x,y*s,z],neck=s>0?[-13,27,-5]:[0,-78,2];
+    // The central web has laminated wood all the way through its bend.
+    const p=[neck,f(-11,s>0?55:89,-19),f(-8,s>0?82:104,-33),
+      f(-5,121,-36),f(-2,147,-26),f(0,169,-14)];
+    const radii=[17,18,17,16,16,16];
+    g.tube(p,radii,wine,0,paint,14);
+    for(const side of [-1,1]){
+      const curve=p.map(([x,y,z],k)=>[x+side*(13.7+(k<3?1:0)),y,z]);
+      g.tube(curve,[4.1,5.2,4.7,3.9,4.3,4.1],maple,0,paint,7);
+    }
+    for(let k=0;k<6;k++){
+      const q=p.map(([x,y,z],j)=>[x-11.75+k*4.7,y,z+10+2.5*Math.sin(k*.646)+.5*Math.sin(j+k)]);
+      g.tube(q,[4.36,5.13,4.27,4.31,3.93,4.1],k===1?maple:k===4?ivory:k%2?heart:copper,0,paint,9);
+    }
+    // Curved brass brace, split window and tension bolt. The arrow
+    // colours feed through one tiny display on each bedding plate.
+    const shoulder=f(-10,99,24),elbow=f(-4,125,26);
+    bar(s>0?neck:f(0,83,13),shoulder,11.4,12,2.75,heart);
+    bar(shoulder,elbow,12,13,2.9,copper,alloy);
+    bar(elbow,f(0,161,2),12,11,2.88,heart);
+    bar(f(-8,111,22),f(-5,139,-18),6,11,2.1,brass,alloy);
+    bolt(-8,s*111,31.6,4.2,titanium);
+    box(.8,165*s,-12,46,44,26,6.23,carbon,fibre,-s*.112);
+    box(0,157*s,2,32,29,7,2.4,brass,alloy);
+    box(0,158*s,6,25,22,4,1.9,oxide);
+    bolt(0,158*s,8,6.1,ash);
+    for(const side of [-1,1]){
+      box(side*18,162*s,2,6,38,5,1.5,heart);
+      bolt(side*18,175*s,4,2.42);
+      diode(side*18,157*s,5.2,1.48,16,.67);
+    }
+    // Finger-slung anchor and exposed leather lacing.
+    lead([f(-15,113,14),f(-19,129,10),f(-21,148,-1),f(-21,172,-9)],1.92,black,rubber);
+    for(let j=0;j<5;j++)rod(f(-15,121+j*3,10),f(-21,122+j*3,9),1,grey,thread);
+    box(0,183*s,-11.5,43,4,21,1.2,edge,alloy);
+    box(0,186*s,-11.5,41,1.96,17,.84,ivory,ink);
+  }
+  // A single low-profile blade sight with an exposed fibre optic pin.
+  box(-26,66,-12,41,12,12,2.2,oxide);
+  box(-42,68,-3.5,12,42,12,2.8,carbon);
+  for(let j=0;j<8;j++)box(-42,57+3.49*j,2.9,j%3?4:7,.95,1.25,.34,j%3?ash:ivory,ink);
+  bolt(-41,84,2.1,3.7,brass);
+  box(-56,76,-4,23,6,7,1.47,steel,alloy);
+  box(-67,81,-4,2,13,3,.52,black);
+  rod([-67,88,-6],[-67,88,1],2.35,ivory,ink,12,1.34);
+  const sling=[[-16,-76,6],[-25,-104,28],[-44,-116,22],[-57,-105,2],[-52,-79,-23],[-35,-59,-35],[-16,-48,-28],[0,-54,-18]];
+  lead(sling,2.89,wine,webbing);
+  lead(sling.map(([x,y,z])=>[x+.75,y+2,z+1.48]),.94,maple,thread);
+  finish('nqFieldRiser');
+
+  // Twelve-ply limbs with an unbroken taper, inner maple core and a
+  // phenolic string groove. Each matching pair uses one instanced draw.
+  for(let i=0;i<10;i++){
+    const h=54,a=42-2.88*i,b=a-2.88,r=12-.53*i,t=r-.53;
+    g.rbox(mat(0,0,0),a,h+1.3,r,1.35,carbon,0,fibre,1,[b/a,t/r]);
+    for(const s of [-1,1]){
+      bar([s*(a*.49),-27,0],[s*(b*.49),27,0],.94,3.11,.36,maple);
+      bar([s*(a*.34),-27,r*.493],[s*(b*.34),27,t*.493],1.233,.87,.24,heart);
+      bar([s*(a*.401),-27,r*.493],[s*(b*.401),27,t*.493],.675,.87,.22,ivory);
+    }
+    if(!i){
+      box(0,-21,0,44,12,14,2.1,oxide);
+      box(0,6,6.22,22,35,1.32,.53,copper,paint);
+      box(0,5,7,18,32,.836,.24,wine,paint);
+      for(const d of [-1,1])bar([0,4,7.5],[d*6,13,7.5],2.85,1,.36,ivory,ink);
+      for(let k=0;k<4;k++)box(0,-7+2.47*k,7.53,5+k*2,.96,.49,0,ivory,ink);
+      diode(0,18,7.86,10,1.4,.82);
+    }else if(i===1||i===2){
+      for(let k=0;k<4;k++)box(0,-12+7*k,r*.502,14-k,3,.63,.18,i===1?edge:ivory,ink,-.005,0,.295);
+    }else if(i===9){
+      box(0,20,0,17.81,29,11.9,4.85,ivory,paint);
+      box(0,18,5.73,4.61,21,1.27,.4,black,rubber);
+      lead([[-6,6,4],[-9,18.4,2],[-8,23,-4],[0,25,-7],[8,23,-4],[9,18,2],[6,6,4],[0,5,6],[-6,6,4]],1.15,ivory,thread);
+      for(let k=0;k<3;k++)box(0,4-k*3,0,19,2.1,11,.75,k===0?brass:wine,thread);
+    }
+    finish('nqFieldLimb'+i);
+  }
+
   // The sleeve uses the normalized joint frame in drawSleeve. Its creases,
   // stitching and load-bearing nylon strap sit proud of the original shell.
   for(const s of [-1,1]){
@@ -208,6 +299,12 @@ function buildBowHardware(){
   for(let j=0;j<5;j++)band(-247+4.4*j,41+1.1*Math.sin(2*j),3.7,j===2?oxide:black,rubber,1.2);
   box(-25,-215,33,18,39,4,1.3,cloth,webbing,.12,-.59,.18);
   box(-25,-216,35,13,30,3,.8,warm,webbing,.12,-.59,.18);
+  // Crossed lock stitches on the bracer pull tab follow its pitched face.
+  const pull=mat(-25,-216,35,.12,-.59,.18);
+  for(const s of [-1,1]){
+    const at=t=>M4.pt(pull,s*(t-.5)*9,(t-.5)*19,1.56,[]);
+    for(let i=0;i<5;i++)rod(at(i/5),at((i+.78)/5),.36,cloth,thread,4);
+  }
   // Recessed instrument, two rails, countersunk screws and a marked bezel.
   box(0,-157,44,41,103,7,3.2,oxide);
   box(0,-157,47,35,97,4,1.75,grey);
@@ -232,47 +329,240 @@ function buildBowHardware(){
   }
   finish('nqCuff',85,550,80);
 
-  // These contact patches follow the same phalanx landmarks as the
-  // sculpted glove. Reinforced seams break up the knuckles at full draw.
-  function pad(a,b,r,isThumb=false){
-    const axis=M4.align(M4.create(),...a,...b,1,1,1,0,0);
-    const len=Math.hypot(axis[4],axis[5],axis[6]);
-    for(let i=4;i<7;i++)axis[i]/=len;
-    const point=(t,u,rho)=>M4.pt(axis,rho*Math.cos(u),t*len,rho*Math.sin(u),[]);
-    const profile=[[r*.81,-.5*len,black],[r,-.42*len,cloth],[r*1.04,-.29*len],[r*1.02,.29*len],[r*.97,.39*len],[r*.81,.46*len,black]];
-    g.lathe(axis,profile,isThumb?olive:oxide,0,webbing,18,false);
+  // The string hand needs room to turn and fold back into the quiver.
+  // A light, gathered sleeve here leaves the rigid bracer on the bow arm.
+  // Local rings follow the ulna into the thicker muscle belly. Pinch
+  // the weave against the elastic wristband, not into a round pipe.
+  {
+    const inked=[.094,.128,.124],edge=[.108,.125,.11],twill=[.114,.124,.101];
+    const N=40,step=64;
+    const ease=x=>{const t=Math.max(0,Math.min(1,x));return t*t*(3-2*t)};
+    function clothPoint(y,a,bias=0){
+      const c=Math.cos(a),s=Math.sin(a),t=(y+275)/550;
+      const muscle=Math.sin(Math.min(1,t*.87)*Math.PI),expand=ease((y+197)/53);
+      const wide=34.7+9.1*muscle+3.1*t;
+      const f=y+29*c+13*Math.sin(2*a+.07*y);
+      const across=y*.102+1.52*s+.74*Math.cos(a*3-.035*y);
+      const small=Math.sin(.066*f+2*s),ripple=Math.cos(across);
+      const pinch=(1-Math.abs(Math.sin(.049*y+1.74*s+.42*Math.sin(a*4))))**4;
+      const pocket=(.57+.43*Math.sin(a*3+.045*y))*Math.cos(5*a+.043*y);
+      const fold=3.45*small+2.48*ripple-4.1*pinch+pocket*2.17;
+      const leather=34+2*ease((y+272)/15)+1.1*Math.sin(.25*y);
+      const tight=ease((y+238)/5)*(1-ease((y+181)/12));
+      const r=leather*(1-expand)+(wide+4.6+fold)*expand+bias;
+      const rad=r+(35-r)*tight;
+      const x=rad*s*(1+.046*expand)+muscle*expand*3.7;
+      const z=rad*c*(1-.034*expand)-2.5*muscle*expand;
+      const tone=(1-.27*tight)*(.88+.32*(fold/7)*expand+.077*Math.sin(a*4+.007*y));
+      return {p:[x,y,z],tone};
+    }
+    const delta=(a,b)=>a.p.map((v,k)=>v-b.p[k]);
+    for(let k=0;k<=step;k++)for(let j=0;j<N;j++){
+      const t=k/step,y=-275+550*t,a=TAU*j/N;
+      const {p,tone}=clothPoint(y,a);
+      const u=delta(clothPoint(y,a+.002),clothPoint(y,a-.002)),
+        v=delta(clothPoint(y+.32,a),clothPoint(y-.32,a));
+      const normal=[-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]];
+      const d=Math.hypot(...normal);
+      const seam=Math.sin(a+.86*t+.606);
+      const clothColour=y< -201?inked:seam>0?twill:edge;
+      const b=g._vert(null,...p,...normal.map(q=>q/d),clothColour.map(q=>q*tone),0,webbing);
+      if(k>0){
+        const d=j===N-1?b-j:b+1;
+        g.i.push(b-N,d-N,b,d-N,d,b);
+      }
+    }
+    // Long flat-felled seam. Follow the same creases on its return lip.
+    for(const da of [0,.073]){
+      const pts=[];
+      for(let k=11;k<=step;k++){
+        const t=k/step,y=-275+550*t;
+        pts.push(clothPoint(y,-.86*t-.606+da,da?.51:1.13).p);
+      }
+      g.tube(pts,pts.map(()=>da?.54:1.48),da?olive:oxide,0,thread,5);
+    }
+    // Rolled rib-knit edge, bound elastic and asymmetric ladder lock.
+    band(-257,38.4,22,black,rubber,2.5);
+    for(let i=0;i<4;i++)band(-264+i*4.5,38.6,2.95,i===1?olive:cloth,thread,.8);
+    band(-208,38.6,67,black,rubber,2.4);
+    band(-208,39.7,57,olive,webbing,1.5);
+    for(const y of [-231,-185]){
+      band(y,40,2.52,twill,thread,.71);
+      for(let i=-7;i<7;i++){
+        const at=a=>[40*Math.sin(a),y+Math.sign(-208-y)*2.6,40*Math.cos(a)];
+        rod(at(i*.175),at(i*.175+.11),.54,[.242,.223,.149],thread,4);
+      }
+    }
+    // Nylon closure and a sewn unit patch. Read 07 along the arm.
+    box(-7,-208,38.7,39,40,6,2.6,cloth,webbing,0,-.182,0);
+    const point=(u,v,w)=>M4.pt(tag,-v,u,w,[]);
+    const tag=mat(-7,-208,41.3,0,-.182,0);
+    box(-7,-208,41.3,32,33,2.1,1.02,black,rubber,0,-.182);
+    const stripe=(x,y,l,h,c,m=ink)=>box(...point(x,y,1.19),h,l,.51,0,c,m,0,-.182);
+    for(const v of [-1,1]){
+      stripe(0,v*13.6,28,1,olive,thread);
+      stripe(v*14,0,1,26,olive,thread);
+    }
+    stripe(0,-10,23,2.16,warm);
+    for(const [x,y,w,h] of [[-5.7,7.5,8,2.64],[-5.7,-5,8,2.64],[-9,1.25,2.6,13],[-2.5,1.25,2.6,13],[5.7,7.5,8.8,2.64]])
+      stripe(x,y,w,h,[.47,.451,.352]);
+    const seven=M4.mul(M4.create(),tag,mat(-1.06,6.32,1.19,0,0,-.34,14.8,2.73,.52));
+    g.box(seven,[.47,.451,.352],0,ink);
+    // Rubberized cord exit, folded grab tab and blackened D ring.
+    box(22,-214,31,15,44,5.8,2.14,oxide,rubber,0,.62);
+    const loop=[[18,-229,36],[26,-229,31],[31,-223,27],[32,-196,26],[28,-190,30],[18,-190,36]];
+    lead(loop,1.54,steel,alloy);
+    box(25,-210,31,13,25,3.5,1.43,ash,webbing,0,.671);
+    box(26,-210,32.3,10,16,1.68,.66,brass,webbing,0,.671);
+    finish('nqSleeve',85,550,80);
+  }
+
+  // Glove sections are separate instanced pieces. Local Y follows the
+  // bone, X is the back of the hand. The extended ends overlap inside the
+  // crease, so flexion never exposes a hole or a hard cylindrical cut.
+  const suede=[.144,.121,.087],nap=[.082,.072,.054],duck=[.132,.136,.096],
+    piping=[.201,.189,.142],hem=[.046,.045,.039],dyed=[.054,.061,.058];
+  function gloveBone(key,len,distal,base){
+    const a=-len/2,b=len/2;
+    g.lathe(mat(0,0,0,0,0,0,1,1,.948),[
+      [1,a-9.35,hem],[5.6,a-7.95,hem],[8.55,a-5,dyed],[9.65,a-2,nap],
+      [10.27,a+.2],[10.46,a+2.9],[10.2,a+4.2,nap],[10.37,a+5.45],
+      [10.03,b-4.3],[9.76,b-2.77,nap],[9.24,b-1.45,hem],
+      [9.43,b-.55,nap],[9.19,b+1.45,distal?suede:nap],[8.42,b+3.5],
+      [6.85,b+5.9,distal?suede:nap],[4,b+7.55,distal?suede:hem],[.8,b+8.18,nap]
+    ],base?duck:suede,0,webbing,22,true,true);
+    // Dorsal impact leaf and wear strip, recessed between the rolled hems.
+    const span=base?23:distal?10.7:13;
+    box(8.6,-.12,0,4.95,span,15.25,2.37,hem,rubber);
+    box(10.37,-.12,0,2.76,span-1.67,13.14,1.34,base?dyed:olive,base?rubber:webbing);
     for(let j=-1;j<=1;j++){
-      const t=j*.20;
-      g.lathe(axis,[[1.011*r,t*len-.64,black],[1.047*r,t*len-.39],[1.047*r,t*len+.25],[1.01*r,t*len+.39,black]],
-        isThumb?cloth:grey,0,rubber,18,false);
+      box(11.73,j*(base?4.21:2.2),.4,.85,base?2.6:1.3,9.84,.36,base?grey:nap,rubber,.17);
     }
-    for(let j=0;j<4;j++){
-      const a=TAU*j/4+.28;
-      lead([point(-.46,a,.824*r),point(-.29,a,1.022*r),point(.29,a,1.013*r),point(.41,a,.896*r)],.48,cloth,thread);
-      for(let k=-2;k<=1;k++)rod(point(k*.14,a,r*1.049),point(k*.14+.091,a,r*1.049),.195,isThumb?steel:grey,thread,4);
+    if(base){
+      // Dyed low-profile pull tab and thread bar tacks.
+      box(10.37,a+4.2,0,1.14,3.2,10.6,.52,warm,rubber);
+      for(const s of [-1,1])rod([10.98,a+3.26,s*2.66],[10.98,a+5.17,s*2.66],.271,hem,thread,5);
     }
+    // Double-needle channel, continuous welt and separate backstitches.
+    for (const s of [-1,1]){
+      lead([[1,a-2,s*9.3],[1.7,a+4,s*9.88],[1.6,b-4,s*9.41],[1,b+1,s*8.73]],.65,hem,thread);
+      const count=base?7:4;
+      for(let j=0;j<count;j++){
+        const y=a+2+j*(len-3)/count, z=s*(9.18-.54*j/count);
+        rod([3.94,y,z],[3.82,y+2.61,z],.32,piping,thread,4);
+      }
+    }
+    // A supple pad, slightly flattened where it rolls against the serving.
+    box(-8.43,-.7,.02,4.61,len*.73,12.3,2.29,distal?nap:dyed,webbing);
+    if(distal)for(let i=0;i<4;i++)box(-10.74,i*2.56-4.92,0,.65,.87,9.3,.28,hem,rubber,-.17);
+    finish(key);
   }
-  pad([55,21,33],[51,33,16],13.35,true);
-  pad([51,33,16],[40,36,4],11.7,true);
-  for(let j=0;j<3;j++){
-    const y=13-20.5*j;
-    pad([33,y,38],[11,y,8],13.1-.35*j);
-    pad([11,y,8],[-4,y,-6],11.8-.4*j);
+  gloveBone('nqProximal',38,false,true);
+  gloveBone('nqMedial',24,false,false);
+  gloveBone('nqDistal',17,true,false);
+  // Elliptical, asymmetric palm sections. The wrist is narrow in the
+  // radial direction. The heel thickens under the thumb, then flattens
+  // into the four individual knuckles.
+  function palm(left){
+    const profile=left?
+      [[-89,-63,91,12,12],[-72,-64,81,28,26],[-51,-53,77,36,31],
+       [-41,-34,68,39,36],[-37,-21,53,36,38],[-35,-13,39,22,35],[-34,-10,32,5,24]]:
+      [[53,-28,106,15,17],[52,-27,96,22,28],[49,-24,80,24,33],
+       [44,-20,64,23,36],[39,-18,47,20,39],[35,-16,36,17,40],[33,-16,25,8,32]];
+    // The left metacarpals form a shallow cup around the riser. Its local
+    // X coordinates use the same origin as the grip.
+    if(left)for(const p of profile){p[0]=p[0]*.235-1;p[1]-=19;p[3]*=.751;}
+    const n=32,begin=g.n,start=g.i.length;
+    function at(k,theta){
+      const [x,y,z,u,v]=profile[k],cx=Math.cos(theta),sy=Math.sin(theta);
+      return [x+u*cx+(left?-.17:.13)*v*sy,y+v*sy,z+sy*(left?-4:2)];
+    }
+    for(let k=0;k<profile.length;k++)for(let j=0;j<n;j++){
+      const a=j*TAU/n,pt=at(k,a),p=at(Math.max(k-1,0),a),q=at(Math.min(profile.length-1,k+1),a);
+      const d=at(k,a+.03),e=at(k,a-.03);
+      const u=d.map((v,i)=>v-e[i]),v=q.map((val,i)=>val-p[i]);
+      const N=norm3([v[1]*u[2]-v[2]*u[1],v[2]*u[0]-v[0]*u[2],v[0]*u[1]-v[1]*u[0]]);
+      const skin=(left?-1:1)*Math.cos(a)<-.2;
+      g._vert(null,...pt,...N,skin?nap:k<2?hem:duck,0,webbing);
+      if(k){
+        const l=begin+(k-1)*n+j,r=begin+(k-1)*n+(j+1)%n;
+        g.i.push(l,r,r+n,l,r+n,l+n);
+      }
+    }
+    const top=begin+n*(profile.length-1);
+    for(let j=1;j<n-1;j++)g.i.push(top,top+j,top+j+1,begin,begin+j,begin+j+1);
+    g._fixWinding(start);
+    for(const t of [-.91,-.58,.74,1.11]){
+      const pts=profile.map((_,i)=>at(i,t+(left?Math.PI:0)));
+      g.tube(pts,[.6,1.1,1.3,1.3,1.15,.81,.42],t>1?piping:hem,0,thread,6);
+    }
+    for(let i=0;i<4;i++){
+      const y=left?-12-i*20:-17+(1.5-i)*21.4;
+      const x=left?-27:36;
+      const path=left?[[x,y,34],[x*.86,y*.83-16,52],[-13,y*.38-49,72]]:
+        [[x,y,25],[43,y*.86-5,47],[48,y*.54-13,73]];
+      g.tube(path,[10.63-i*.53,12.2-i*.67,10.8],duck,0,webbing,16);
+    }
+    // Low segmented carpal guards and inset stitching, skewed with the hand.
+    if(left){
+      for(let i=0;i<3;i++){
+        const y=-39-i*11,z=73+i*3.47;
+        box(-12,y,z,34-i*2,14,7,3,dyed,rubber,-.31,.14,.085);
+        box(-13,y-.62,z+2.72,29-i*2,8,3,1.46,i===2?olive:grey,paint,-.31,.14,.085);
+      }
+      lead([[-30,-39,72],[-27,-60,79],[-19,-74,83]],1.2,hem);
+    }else{
+      // Rollover of the index knuckle. A piece of folded leather is
+      // stitched onto the web, leaving room for the thumb to oppose it.
+      const edge=[[29,21,30],[35,22,39],[39,20,50],[44,16.6,65],[47,9.2,82],[48,2,91]];
+      g.tube(edge,[1.3,2.3,2.65,2.66,2.11,1.04],nap,0,rubber,9);
+      for(let i=0;i<edge.length-1;i++)for(let j=0;j<4;j++){
+        const point=t=>edge[i].map((x,k)=>lerp(x,edge[i+1][k],(j+t)*.25)+(k===1?(i===0?1.8:i>=4?1.43:2.42):0));
+        rod(point(0),point(.63),.29,i===2?warm:piping,thread,5);
+      }
+      for(let i=0;i<3;i++){
+        const x=60+i*2.87,z=45+i*13,y=-18-i*3;
+        box(x,y,z,8,49-i*2,15,3.73,hem,rubber,.17,.28,-.068);
+        box(x+3.75,y,z-1.24,4,44-i*2,10,1.94,i===1?grey:dyed,paint,.17,.28,-.068);
+        for(const s of [-1,1])rod([x+5.4,y+s*16,z],[x+7,y+s*16,z],1.8,steel,alloy);
+      }
+    }
+    finish(left?'nqBowPalm':'nqDrawPalm');
   }
-  finish('nqFingers');
-  pad([32,13,31],[34,27,7],13.6,true);
-  pad([34,27,7],[27,29,-9],11.5,true);
-  for(let i=0;i<4;i++){
-    const y=21-i*20.5;
-    pad([-24,y,37],[-35,y-2,5],13.1-i*.53);
+  palm(false);palm(true);
+  // Folded neoprene at the hinge. Ridges change height around the cuff,
+  // deepening toward the inside of the bend.
+  for(let k=0;k<4;k++){
+    const y=k*5-8.3,r=36+1.8*Math.cos(k*1.31);
+    g.lathe(mat(0,y,0,.069*Math.sin(k),0,.07*Math.cos(3*k),1,1,.944),
+      [[r-8,-4,black],[r-1,-2.3,dyed],[r+.8,-1,duck],[r,1,nap],[r-6,3,black]],
+      hem,0,webbing,28,false);
   }
-  finish('nqKnuckles');
+  finish('nqFlex');
+
+  // Wound centre serving, 88 mm on each side of the nock. The nocking
+  // points have a hard shoulder and the fine turns catch the grazing light.
+  const wrap=[[1.56,-44],[1.56,-38.8],[1.91,-38.35,brass],[1.96,-37.8,brass],
+    [1.96,-35.8,ash,.31],[1.88,-35.1,brass],[1.58,-34.7]];
+  for(let j=0;j<36;j++){
+    const y=-34.56+j*2.05,edge=j===27||j===33;
+    wrap.push([1.514,y,edge?grey:black],[1.664,y+.56,edge?ivory:j%3?oxide:cloth],
+      [1.636,y+1.56,edge?ivory:oxide]);
+  }
+  wrap.push([1.53,39],[1.74,39.34,brass],[1.74,41.1,brass],[1.38,42.4],[.99,44]);
+  g.lathe(null,wrap,black,0,thread,14,false);
+  finish('nqServing');
 
   // Satin carbon, translucent polymer nock with a slot for the string,
   // feather-cut elastomer vanes and indexing stripes around the foot.
   g.lathe(null,[[3,-338],[4.8,-330],[4.8,300],[5.2,305],[5.2,338],[4.85,341]],carbon,0,fibre,18);
   g.lathe(null,[[5,-339],[6.75,-335],[6.75,-330],[5.3,-329],[5.3,-323],[6,-321],[6,-318],[4.9,-316]],brass,0,alloy,16);
-  for(const s of [-1,1])box(3.9*s,-339,0,4.7,16,10,1.9,ash,ink,0,0,0,.83);
+  for(const s of [-1,1]){
+    // A narrow light pipe inside each cheek keeps a clear central slot.
+    box(3.9*s,-339,0,4.7,16,10,1.9,grey,rubber);
+    box(3.9*s,-346.18,0,3.1,2.26,7.21,.94,ash,ink,0,0,0,.38);
+    for(const z of [-1,1])box(4.2*s,-339,4.87*z,1.8,10.54,.49,0,oxide,ink,0,0,0,.093);
+  }
   for(let i=0;i<3;i++){
     const vane=mat(0,-298,0,0,TAU*i/3-.47,0);
     const colour=i===0?warm:i===1?grey:oxide;

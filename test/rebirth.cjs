@@ -50,7 +50,7 @@ const tours={
   if(u.hostname!=='localhost'||!fn.startsWith(root+path.sep)||!fs.existsSync(fn)) return r.abort();
   bytes+=fs.statSync(fn).size;
   if(process.env.PROBE_BAKE&&u.pathname==='/game.js')
-    return r.fulfill({contentType:'text/javascript',body:fs.readFileSync(fn,'utf8')+'\nwindow.probeTools=()=>({centres:REF_CENTRES,cubeCam,envFace,pmrem,capRT,PL,AIR});'});
+    return r.fulfill({contentType:'text/javascript',body:fs.readFileSync(fn,'utf8')+'\nwindow.probeTools=()=>({centres:REF_CENTRES,tile:reflectionTile,W:REF_W,H:REF_H,cubeCam,envFace,pmrem,capRT,PL,AIR});'});
   if(process.env.KEY_TRACE&&u.pathname==='/game.js')
     return r.fulfill({contentType:'text/javascript',body:require('./overcharge-trace.cjs').instrument(fs.readFileSync(fn,'utf8'))});
   if(process.env.SURVEY&&u.pathname==='/game.js')

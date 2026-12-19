@@ -1,7 +1,18 @@
 // Marks use the existing instanced decal batches. Keep a separate random
 // sequence so a wet footstep never changes a spawn or arrow roll.
 function shelteredAt(x,y,z) {
-  for(const q of weatherRoofs())if(x>q.x0&&x<q.x1&&z>q.z0&&z<q.z1&&y<q.y1)return true;
+  const index=WORLD_INDEX,S=index.cell;
+  const roofs=index.ready?index.roofs.get(worldCellKey(Math.floor(x/S),Math.floor(z/S))):weatherRoofs();
+  if(!roofs)return false;
+  for(const q of roofs)if(x>q.x0&&x<q.x1&&z>q.z0&&z<q.z1&&y<q.y1)return true;
+  return false;
+}
+function lensUnderRoof(x,y,z){
+  if(shelteredAt(x,y,z))return true;
+  const index=WORLD_INDEX,S=index.cell;
+  const boxes=index.ready?index.boxes.get(worldCellKey(Math.floor(x/S),Math.floor(z/S))):WORLD.boxes;
+  if(!boxes)return false;
+  for(const b of boxes)if(b.y0>y&&b.y0<y+14&&x>b.x0&&x<b.x1&&z>b.z0&&z<b.z1)return true;
   return false;
 }
 function mark(x,y,z,w,h,rot,wall=false,kind=0){
@@ -145,7 +156,7 @@ function wetStep(x,y,z,yaw,body=null,side=1){
     else mark(x,y+.034,z,.148,.29,yaw,false,4);
   }
   const flooded=waterAt(x,z);
-  if(!flooded)placeTread(x,y,z,yaw,body,side,inside);
+  if(!flooded){placeTread(x,y,z,yaw,body,side,inside);scuffWindfall(x,y,z,body)}
   if(inside||(!flooded&&(WX.wet<.61||THEME.rain<.2||WX.cover>.21)))return;
   if(!body||fxRand()<.21){
     stepRings[stepIndex++%3].value.set(x,z,GAME.time,y);

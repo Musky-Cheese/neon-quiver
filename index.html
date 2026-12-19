@@ -6,6 +6,7 @@
 <title>Neon Quiver</title>
 <meta name="description" content="Neon Quiver: a first-person archery survival game. Roam a quarantined cyberpunk city and hold off endless zombie waves, right in your browser.">
 <script type="importmap">{"imports":{"three":"./vendor/three.webgpu.js","three/webgpu":"./vendor/three.webgpu.js","three/tsl":"./vendor/three.tsl.js","three/addons/":"./vendor/addons/"}}</script>
+<link rel="modulepreload" href="game.js?v=d939e4fc45">
 <link rel="modulepreload" href="vendor/three.webgpu.js">
 <link rel="modulepreload" href="vendor/three.core.js">
 <link rel="canonical" href="https://musky-cheese.github.io/neon-quiver/">
@@ -159,6 +160,15 @@ button, select, input { font-family: var(--f); }
 .stat { background: rgba(9, 7, 18, 0.95); padding: 12px 8px; display: grid; gap: 4px; }
 .stat span { font-size: 11px; letter-spacing: 0.2em; color: var(--dim); text-transform: uppercase; }
 .stat b { font-size: 24px; font-variant-numeric: tabular-nums; }
+.defeat-cause { border-left:3px solid #ff875e; width:100%; padding:11px 14px 12px; background:linear-gradient(90deg,#40252ad9,#13243288); text-align:left; }
+.defeat-cause strong { display:block; font:600 12px/1.4 var(--mono); letter-spacing:.09em; color:#ffbd8e; }
+.defeat-cause span { display:block; color:#f2eeec; font:500 16px/1.33 var(--type); margin-top:4px; }
+#scr-over { overflow-y:auto; }
+@media(max-height:620px) {
+  #scr-over .center-panel { gap:10px; padding-block:14px; }
+  #scr-over .last-run { font-size:clamp(28px,8vh,46px); }
+  #scr-over .stat { padding-block:7px; }
+}
 .newbest { color: var(--amber); letter-spacing: 0.3em; font-size: 13px; font-weight: 700; text-shadow: 0 0 12px var(--amber); }
 .muted { color: var(--dim); font-size: 14px; margin: 0; }
 
@@ -235,6 +245,17 @@ button, select, input { font-family: var(--f); }
 .aq-status,.aq-cost { gap:.35em; }
 .aq-status { color:#c6d7e6; }
 .aq-plate { width:100%; height:100%; min-height:0; display:block; color:var(--signal); }
+.aq-grid.frames { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:minmax(0,1fr); }
+#scr-shop .frames .aq-card { grid-template-rows:auto minmax(8.5em,1fr) auto auto; }
+.frames .aq-card .frame-plate { max-height:24em; }
+.aq-role { color:var(--signal); font:500 .88em var(--mono); }
+.aq-compare { border-collapse:collapse; margin:auto 0; font-size:.93em; }
+.aq-compare tr { border-bottom:1px solid #7792ab42; }
+.aq-compare th,.aq-compare td { padding:.78em .34em; font-weight:500; }
+.aq-compare th { text-align:left; color:#b4c8d6; }
+.aq-compare tr>:nth-child(n+2) { text-align:right; font-family:var(--mono); font-size:.96em; white-space:nowrap; }
+.aq-compare.stock tr>:nth-child(2),.aq-compare.field tr>:nth-child(3) { color:var(--signal); background:color-mix(in srgb,var(--signal) 7%,transparent); }
+.aq-note { font-size:.94em; line-height:1.38; color:var(--dim); }
 .aq-card .aq-plate { align-self:center; max-height:8.5em; transition:transform .22s ease; }
 .aq-card:hover .aq-plate { transform:translateY(-2px) scale(1.04); }
 .aq-cname { font-size:clamp(16px,1.38vw,28px); font-weight:600; letter-spacing:-.015em; }
@@ -292,6 +313,7 @@ button, select, input { font-family: var(--f); }
   .aq-stage { padding:12px 18px; }
   .aq-body { gap:14px; grid-template-columns:14% minmax(0,1fr) 33%; }
   .aq-detail { padding:12px; gap:8px; }
+  .aq-compare th,.aq-compare td { padding:.53em .24em; }
   #scr-shop .aq-tab,#scr-shop .aq-slot { gap:.45em; padding:.55em; }
   .aq-slot svg { width:20px; }
   #scr-shop .aq-card { padding:9px; gap:.2em; }
@@ -308,6 +330,8 @@ button, select, input { font-family: var(--f); }
   .aq-head { padding-bottom:6px; }
   #scr-shop .aq-start { padding:.54em .72em; }
   .aq-detail { gap:6px; }
+  .aq-compare th,.aq-compare td { padding:.42em .24em; }
+  .aq-hint { line-height:1.52; }
   #scr-shop .aq-preview { flex-basis:66px; }
   .aq-dhead h2 { font-size:22px; }
   .aq-nn > div { padding:.45em .65em; }
@@ -339,11 +363,18 @@ button, select, input { font-family: var(--f); }
   .aq-hint { display:none; }
   .aq-spon { width:110px; }
   #scr-shop .aq-tab { font-size:13px; }
-  .aq-tabs { flex:1; justify-content:space-between; }
+  .aq-tabs { flex:1 1 320px; justify-content:space-between; }
+  .aq-grid.frames { grid-template-rows:auto; }
+  .frames .aq-card .frame-plate { height:10em; }
   .aq-cname { font-size:15px; }
 }
 
 
+@media (max-width:520px) {
+  #scr-shop .aq-tab { flex-direction:column; padding:.48em .3em; flex:1; }
+  .aq-spon { margin:auto; }
+  .frames .aq-cardtop>svg { display:none; }
+}
 #swWarn { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); z-index: 50; width: min(640px, calc(100% - 32px)); box-sizing: border-box; display: flex; gap: 16px; align-items: center; padding: 14px 16px; background: var(--panel-2); border: 1px solid var(--amber); color: var(--ink); font-size: 14px; line-height: 1.45; letter-spacing: 0.02em; user-select: text; }
 #swWarn b { color: var(--amber); }
 #swWarn code { font-size: 13px; color: var(--cyan); }
@@ -395,7 +426,7 @@ button, select, input { font-family: var(--f); }
 }
 #scr-title,#loading {
   --edge:clamp(16px,5.5vw,136px);
-  --arrival:#080e14 url(textures/arrival.webp) 68% 50% / cover no-repeat;
+  --arrival:#080e14 url(textures/arrival.webp?v=a998dd3aec) 68% 50% / cover no-repeat;
   --mark:min(36vw,60vh,720px);
   --shade:linear-gradient(90deg,#020609ec,#04080db0 23%,#070a0e70 38%,transparent 60%),
           linear-gradient(180deg,#04080bd6,transparent 19%,transparent 72%,#060a0fe3 99%);
@@ -595,6 +626,88 @@ button, select, input { font-family: var(--f); }
 }
 @keyframes prepare-lighting { to { transform:translateX(223%); } }
 
+/* Optional illustrated field guide. Only the open entry owns an image.
+   The keyboard and mouse bindings stay next to it on the pause screen. */
+.launch-row,.pause-refs { gap:clamp(12px,1.62vw,42px); }
+.launch-row { justify-content:space-between; }
+.launch-row .plain { white-space:nowrap; gap:.43em; }
+.pause-refs { display:flex; align-items:center; }
+#details.field-guide { width:min(97vw - 20px,1200px,max(884px,106vh)); }
+#guidePanel {
+  display:grid; grid-template-columns:28% minmax(0,1fr); align-items:start;
+  gap:calc(var(--pad)*.8);
+}
+#guidePlate {
+  position:relative; overflow:hidden; margin:0; aspect-ratio:16 / 9; width:100%;
+  background:repeating-linear-gradient(-45deg,#101b22 0 5px,#132029 5px 7px);
+}
+#guideView { width:100%; height:100%; display:block; object-fit:cover; }
+#guideLocation {
+  display:flex; gap:.77em; align-items:center; position:absolute; bottom:0; left:0;
+  font:600 clamp(10px,1.2vh,15px)/1.24 var(--mono); letter-spacing:.105em; text-transform:uppercase;
+  color:var(--paper); background:rgba(5,13,19,.9); padding:.74em 1.18em;
+}
+#guideLocation::before { content:''; width:.49em; height:.49em; background:var(--ice); transform:rotate(45deg); }
+#guidePage { font:500 clamp(15px,1.77vh,21px)/1.39 var(--type); }
+#guidePage h3 { font:700 clamp(25px,3.18vh,38px)/1.12 var(--type); margin:.67em 0 .31em; }
+#guidePage p { margin:0; text-wrap:pretty; color:#d8e1e5; }
+#guidePage #guideTip { color:#bcf2f4; border-left:2px solid var(--ice); padding-left:.89em; margin-top:.83em; }
+.field-nav { display:grid; gap:1px; }
+.field-nav button {
+  border-left:3px solid transparent; padding:1.03em .45em 1.03em 1em;
+  display:flex; align-items:center; gap:1em; text-align:left;
+  font-size:clamp(15px,1.78vh,21px); color:var(--fog); font-weight:600;
+}
+.field-nav button+button { box-shadow:0 -1px 0 #b8c5d124; }
+.field-nav button span { font:500 .78em/1 var(--mono); color:#849aa8; letter-spacing:.09em; }
+.field-nav button:hover { background:#baeaff0a; color:var(--paper); }
+.field-nav button[aria-selected=true] { color:var(--paper); border-color:var(--signal); background:#b3d7eb12; }
+.field-nav button[aria-selected=true] span { color:var(--ice); }
+.field-nav button:focus-visible { outline-offset:-2px; }
+#guideIndex { display:none; }
+@media(max-width:960px) {
+  .launch-row { gap:16px; }
+  .launch-row .plain { font-size:14px; }
+  .launch-row .plain svg { width:1.2em; }
+}
+@media(max-width:760px) {
+  #guidePanel { grid-template-columns:minmax(0,1fr); }
+  .field-nav { display:none; }
+  #guideIndex { display:block; width:100%; padding:.7em; font:600 16px var(--type); color:var(--ice); background:#17242e; border:1px solid #91dfe44d; }
+}
+@media(max-width:560px), (max-height:482px) {
+  .launch-row,.pause-refs { gap:14px; }
+  .launch-row .plain,.pause-refs .plain { font-size:14px; }
+  .launch-row .plain svg,.pause-refs svg { display:none; }
+}
+@media(max-width:410px) {
+  #scr-pause .dispatch header { flex-wrap:wrap; gap:12px; }
+  #scr-pause .dispatch header h2 { font-size:27px; }
+  .pause-refs { gap:11px; }
+  #details.field-guide h2 { font-size:clamp(22px,6.7vw,27px); }
+}
+@media(min-width:700px) and (max-height:655px) {
+  #details.field-guide { --pad:14px; width:min(96vw,984px,212vh); }
+  .field-guide .dispatch-inner { padding:var(--pad); }
+  .field-guide header { margin:0 0 11px; padding:0 0 8px; }
+  #details.field-guide h2 { font-size:27px; }
+  #guidePanel { grid-template-columns:44% minmax(0,1fr); grid-template-rows:auto 1fr; gap:10px 22px; }
+  #guidePage { display:contents; }
+  #guidePlate { grid-area:1 / 1; }
+  #guideIndex {
+    grid-area:2 / 1; display:block; width:100%; padding:.48em .71em;
+    font:600 15px var(--type); color:var(--ice); background:#17242e; border:1px solid #91dfe44d;
+  }
+  .field-nav { display:none; }
+  .guide-copy { grid-area:1 / 2 / span 2; align-self:center; }
+  #guidePage h3 { margin-top:0; }
+}
+@media(min-width:700px) and (max-height:414px) {
+  #guidePage { font-size:14px; }
+  #guidePage h3 { font-size:23px; }
+  #guidePage #guideTip { margin-top:.65em; }
+}
+
 </style>
 </head>
 <body>
@@ -639,6 +752,10 @@ button, select, input { font-family: var(--f); }
     <symbol id="nq-keys" viewBox="0 0 24 24">
       <rect x="1.5" y="5" width="21" height="14" rx="2"/><path d="M5 9h1m3 0h1m3 0h1m3 0h1M5 12h1m3 0h1m3 0h1m3 0h1M7 15h10"/>
     </symbol>
+    <symbol id="nq-guide" viewBox="0 0 24 24">
+      <path d="M2 4h6c2 0 4 1 4 3v14c0-2-2-3-4-3H2zm20 0h-6c-2 0-4 1-4 3v14c0-2 2-3 4-3h6z"/>
+      <path d="M5 8h3m-3 3h3m8-3h3m-3 3h3"/>
+    </symbol>
     <symbol id="nq-audio" viewBox="0 0 24 24">
       <path d="M2 9h4l6-5v16l-6-5H2z"/><path class="bars" d="M15.5 8a6 6 0 0 1 0 8M18.5 5a10.1 10.1 0 0 1 0 14"/>
     </symbol>
@@ -653,7 +770,7 @@ button, select, input { font-family: var(--f); }
     </div>
     <div class="launch-main">
       <h1 class="hero" aria-label="Neon Quiver"><svg viewBox="0 0 534 241" aria-hidden="true"><use href="#nq-word"/></svg></h1>
-      <div class="edition"><i></i>Overcharge</div>
+      <div class="edition"><i></i>Clear Sight</div>
       <p class="story">The last train never left. Survive the infected across twelve districts of Sector 7.</p>
       <nav class="launch-nav" aria-label="Play and configure">
         <button id="playBtn" class="launch-primary" type="button">Enter the plaza</button>
@@ -663,6 +780,9 @@ button, select, input { font-family: var(--f); }
           </button>
           <button class="plain" type="button" id="openControls" aria-haspopup="dialog">
             <svg class="ui-stroke" aria-hidden="true"><use href="#nq-keys"/></svg>Controls
+          </button>
+          <button class="plain" type="button" id="openGuide" aria-haspopup="dialog">
+            <svg class="ui-stroke" aria-hidden="true"><use href="#nq-guide"/></svg>Field guide
           </button>
         </div>
       </nav>
@@ -693,9 +813,10 @@ button, select, input { font-family: var(--f); }
 
           <label for="quality">Quality<select id="quality"><option value="1">Performance</option><option value="2" selected>High</option><option value="3">Ultra</option></select></label>
           <label for="res">Resolution<select id="res"><option value="auto" selected>Auto</option><option value="100">100%</option><option value="85">85%</option><option value="75">75%</option><option value="67">67%</option><option value="50">50%</option></select></label>
+          <label for="sharpness">Sharpness<span class="level"><input id="sharpness" type="range" min="0" max="1" step="0.05" value="0.65"><output for="sharpness" id="sharpnessValue">65%</output></span></label>
           <label for="camera">Camera<select id="camera"><option value="body">Body camera</option><option value="steady">Stabilized</option><option value="classic">Classic</option></select></label>
           <label for="readout">HUD<select id="readout"><option value="field">Compact</option><option value="full">Full</option><option value="minimal">Minimal</option></select></label>
-          <span class="device">Renderer <b id="backend">…</b></span>
+          <span class="device"><span id="pixels" title="Internal render size">Preparing scene</span> <b id="backend">…</b></span>
         </fieldset>
         <fieldset><legend>Mouse &amp; audio</legend>
           <label for="sens">Sensitivity<span class="level"><input id="sens" type="range" min="0.3" max="2.5" step="0.05" value="1"><output for="sens" id="sensValue">1.00</output></span></label>
@@ -706,6 +827,21 @@ button, select, input { font-family: var(--f); }
           <span class="device advice">Hold <kbd>M</kbd> for the full HUD.</span>
         </fieldset>
       </div>
+      </section>
+      <section id="guidePanel" hidden>
+        <div class="field-nav" role="tablist" aria-label="Field guide topics" aria-orientation="vertical" id="guideTopics"></div>
+        <select id="guideIndex" aria-label="Field guide topic"></select>
+        <article id="guidePage" role="tabpanel" tabindex="0">
+          <figure id="guidePlate">
+            <img id="guideView" width="1152" height="648" alt="" decoding="async">
+            <figcaption id="guideLocation"></figcaption>
+          </figure>
+          <div class="guide-copy">
+            <h3 id="guideAction"></h3>
+            <p id="guideDetail"></p>
+            <p id="guideTip"></p>
+          </div>
+        </article>
       </section>
       <section id="controlsPanel" hidden>
         <div class="key-list">
@@ -719,12 +855,12 @@ button, select, input { font-family: var(--f); }
           <div><kbd>F</kbd><span>Toggle flashlight</span></div>
           <div><kbd>1 – 3</kbd><span>Select a special arrow. Press again for standard.</span></div>
           <div><kbd>Wheel / X</kbd><span>Cycle arrows or switch to the last one used</span></div>
-          <div><kbd>E</kbd><span>Use a terminal between waves</span></div>
+          <div><kbd>E</kbd><span>Use a terminal or hold to claim a field objective</span></div>
           <div><kbd>N</kbd><span>Start the next wave early</span></div>
           <div><kbd>M</kbd><span>Hold to show the full HUD</span></div>
           <div><kbd>P / Esc</kbd><span>Pause</span></div>
         </div>
-        <p>Your quiver holds 20 standard arrows at first. Recover spent arrows in the street. Spend scrap at an Armory terminal to increase capacity and equip up to three special arrow types.</p>
+        <p>Your quiver holds 20 standard arrows at first. Shoot a rescue van’s roof siren to lure walkers and runners. Crouch to slip past or risk retrieving your arrow. Swap bows for free at the Armory or spend scrap on upgrades and up to three equipped specials.</p>
       </section>
     </div>
   </dialog>
@@ -739,15 +875,22 @@ button, select, input { font-family: var(--f); }
 
   <section id="scr-pause" class="screen" hidden>
     <div class="dispatch"><div class="dispatch-inner">
-      <header><h2>Paused</h2><button id="pausedControls" class="plain" type="button" aria-haspopup="dialog"><svg class="ui-stroke" aria-hidden="true"><use href="#nq-keys"/></svg>Controls</button></header>
+      <header>
+        <h2>Paused</h2>
+        <div class="pause-refs">
+          <button id="pausedControls" class="plain" type="button" aria-haspopup="dialog"><svg class="ui-stroke" aria-hidden="true"><use href="#nq-keys"/></svg>Controls</button>
+          <button id="pausedGuide" class="plain" type="button" aria-haspopup="dialog"><svg class="ui-stroke" aria-hidden="true"><use href="#nq-guide"/></svg>Field guide</button>
+        </div>
+      </header>
       <div class="options-grid">
         <fieldset><legend>Display</legend>
           <label for="look2">Look<select id="look2"></select></label>
           <label for="quality2">Quality<select id="quality2"><option value="1">Performance</option><option value="2" selected>High</option><option value="3">Ultra</option></select></label>
           <label for="res2">Resolution<select id="res2"><option value="auto" selected>Auto</option><option value="100">100%</option><option value="85">85%</option><option value="75">75%</option><option value="67">67%</option><option value="50">50%</option></select></label>
+          <label for="sharpness2">Sharpness<span class="level"><input id="sharpness2" type="range" min="0" max="1" step="0.05" value="0.65"><output for="sharpness2" id="sharpness2Value">65%</output></span></label>
           <label for="camera2">Camera<select id="camera2"><option value="body">Body camera</option><option value="steady">Stabilized</option><option value="classic">Classic</option></select></label>
           <label for="readout2">HUD<select id="readout2"><option value="field">Compact</option><option value="full">Full</option><option value="minimal">Minimal</option></select></label>
-          <span class="device">Renderer <b id="backend2">…</b></span>
+          <span class="device"><span id="pixels2" title="Internal render size">Preparing scene</span> <b id="backend2">…</b></span>
         </fieldset>
         <fieldset><legend>Mouse &amp; audio</legend>
           <label for="sens2">Sensitivity<span class="level"><input id="sens2" type="range" min="0.3" max="2.5" step="0.05" value="1"><output for="sens2" id="sens2Value">1.00</output></span></label>
@@ -795,7 +938,7 @@ button, select, input { font-family: var(--f); }
             <div class="aq-slots" id="aqSlots"></div>
           </div>
         </section>
-        <aside class="aq-detail" aria-label="Selected upgrade" aria-live="polite" id="aqDetail"></aside>
+        <aside class="aq-detail" aria-label="Selected item" aria-live="polite" id="aqDetail"></aside>
       </div>
     </div>
   </section>
@@ -804,6 +947,10 @@ button, select, input { font-family: var(--f); }
     <div class="center-panel">
       <h2 class="last-run">Overrun</h2>
       <div class="newbest" id="goBest" hidden>NEW BEST SCORE</div>
+      <section id="goCause" class="defeat-cause" hidden>
+        <strong id="goSource"></strong>
+        <span id="goCounter"></span>
+      </section>
       <div class="stats" id="goStats"></div>
       <div class="row" style="justify-content:center">
         <button class="btn primary" id="againBtn" type="button">Run it back</button>
@@ -871,7 +1018,7 @@ button, select, input { font-family: var(--f); }
    ?gpu=webgl forces the WebGL2 backend (tests, and checking the fallback); ?gpu=webgpu skips the probe.
    ============================================================ */
 (function () {
-  var GAME_JS = "game.js?v=e96752634b";   // build.py: 'game.js?v=…'
+  var GAME_JS = "game.js?v=d939e4fc45";   // build.py: 'game.js?v=…'
   var q = new URLSearchParams(location.search), forced = q.get('gpu');
   var B = window.NQ_BOOT = { forceWebGL: false, why: '', backend: null };   // backend: set by engine.js once the renderer is up
 

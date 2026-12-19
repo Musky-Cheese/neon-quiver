@@ -43,7 +43,7 @@ const projection=new Function('assert',[
   section('camera','function cameraFov','function setOptics'),
   section('camera','function lensProject','function reticlePosition'),
   `let error=0,points=0;
-   for(const k of [0,.08,.158])for(const [w,h] of [[3840,2160],[1280,720],[3440,1440],[820,1080],[1080,1080]]){
+   for(const k of [0,.048,.08,.105,.158])for(const [w,h] of [[3840,2160],[1280,720],[3440,1440],[820,1080],[1080,1080]]){
      Object.assign(FIELD_CAM,{k,aspect:w/h});
      for(const f of [48,60,78,94]){
        const magnification=(1-k)*Math.tan(cameraFov(f)*Math.PI/360)/Math.tan(f*Math.PI/360);

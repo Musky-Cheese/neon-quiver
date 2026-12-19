@@ -28,14 +28,14 @@ function blackoutFrame(dt){
     DREAD.dust=.09/fxBudget();
     const a=p.yaw+fxRange(-.61,.61),d=fxRange(.75,5.5),active=DREAD.on&&Math.abs(p.yaw-a)<.32;
     if(active||LENS.cover)emit(p.x-d*Math.sin(a),p.y+fxRange(.34,3.1),p.z-d*Math.cos(a),
-      .035+WX.wind*.044,-.042,.03,2.2,active?[.94,.83,.65]:[.35,.39,.47],.009,0,.13,0,.42);
+      .035+WX.flowX*.044,-.042,.03+WX.flowZ*.044,2.2,active?[.94,.83,.65]:[.35,.39,.47],.009,0,.13,0,.42);
   }
   if((DREAD.vent-=dt)<=0){
     DREAD.vent=.42/fxBudget();
     const a=_lampsNear[0];
     if(a&&a.ld<490&&!LENS.cover){
       const [x,,z]=a.p;
-      fxSmoke(x+.45,.13,z-.25,WX.wind*.44,.11,.035,3.9,1.08,.63,[.22,.29,.34],.16);
+      fxSmoke(x+.45,.13,z-.25,WX.flowX*.44,.11,.035+WX.flowZ*.44,3.9,1.08,.63,[.22,.29,.34],.16);
     }
   }
 }

@@ -36,17 +36,22 @@ function makeMeter(world) {
     return vec4(lum,gain.sub(1),avg.sub(1),1);
   })();
   const quad=new THREE.QuadMesh(mat);quad.name='Luminance';
-  let next=0,last=-1;
+  let next=0,last=-1,prepared=false;
   return {
     gain:state.sample(vec2(.5)).level(0).g.add(1),
     reset(){state.value=GPU_BLACK;last=-1},
     update(T,now){
-      if(R3.warming||GAME.state==='title'||(window.__NQ_CAPTURE&&!ADAPT.live)||WX.flash>.02)return;
+      // Compile the luminance pass with the rest of the post graph.
+      // Do not expose a loading image to the next sample or its history.
+      const prime=R3.warming&&!prepared&&last<0;
+      if(!prime&&(R3.warming||GAME.state==='title'||(window.__NQ_CAPTURE&&!ADAPT.live)||WX.flash>.02))return;
       if(last>=0&&now-last<.045)return;
       const target=pair[next],prev=renderer.getRenderTarget();
       param.value.set(T.middle,T.pr?.268:.235,last<0?.0167:clamp(now-last,0,.137));
       renderer.setRenderTarget(target);
       try {quad.render(renderer)} finally {renderer.setRenderTarget(prev)}
+      prepared=true;
+      if(prime)return;
       state.value=target.texture;next^=1;last=now;ADAPT.samples++;
     },
     // Diagnostics explicitly request a sample outside the game loop.
@@ -74,14 +79,16 @@ function updateEye(T) {
     inside=Math.max(inside,t*t*(3-2*t));
   }
   ADAPT.inside=inside;
-  const goal=lerp(1,T.interior*(T.pr?1:.94),inside);
+  const shade=ADAPT.shade=skyShelter(p[12],p[13],p[14]);
+  const gain=1+shade*(T.pr?.387:.155);
+  const goal=lerp(gain,T.interior*(T.pr?1:.94),inside);
   const tau=goal>ADAPT.scale?.62:.244;
   ADAPT.scale=fixed?goal:lerp(ADAPT.scale,goal,1-Math.exp(-dt/tau));
   SHAFT.inverse.value.copy(camera.projectionMatrixInverse);
   SHAFT.pose.value.copy(camera.matrixWorld);
   SHAFT.direction.value.set(...T.sunDir).normalize();
   SHAFT.colour.value.set(...T.shaft).multiplyScalar(1+WX.precip*.26);
-  SHAFT.mist.value.set(T.mist,1-.89*inside,T.horizon);
+  SHAFT.mist.value.set(T.mist,(1-.89*inside)*(1-.44*shade),T.horizon);
   return ADAPT.scale;
 }
 // Interleaved gradient jitter stays put when the camera stops. Integrate only
@@ -113,7 +120,7 @@ function buildShafts(world,q) {
     const phase=pow(max(dot(ray,SHAFT.direction),0),5).mul(2.9).add(.36);
     const scattering=travel.mul(-.038).exp().oneMinus().mul(sum.div(steps)).mul(phase);
     return vec4(SHAFT.colour.mul(scattering),min(D,100));
-  })()).setResolutionScale(.5);
+  })(),null,null,{depthBuffer:false,resolutionScale:.5});
   light.name='Sun shafts';
   const composite=Fn(()=>{
     // Reject across-depth samples instead of blurring through a post or hand.

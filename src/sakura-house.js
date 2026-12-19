@@ -26,7 +26,7 @@ function sakuraHearthFX(cam, time, n) {
   for (let i = 0; i < 5; i++) {
     const a = i * 2.5;
     draw(.19 * sin(a), 1.404, .16 * Math.cos(a), .225 + .08 * (i % 2),
-      1, 1, 1, .77, FX_FLAME, 12 + 3.7 * i, .13 * sin(4 * time + a), (.48 + .1 * sin(4.4 * time + a)) * k);
+      0, 1, 1, .77, FX_FLAME, 12 + 3.7 * i, .13 * sin(4 * time + a), (.48 + .1 * sin(4.4 * time + a)) * k);
   }
   for (let i = 0; i < 9; i++) {
     const t = (time * (.79 + .16 * sin(i)) + i * .62) % 1;

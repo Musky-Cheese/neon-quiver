@@ -7,7 +7,17 @@ module.exports=async(p,save)=>{
     const {walk,x0,z0,cell,w:stride}=N.NAV,B=N.NQU.uOccB.value,P=N.REFLECT;
     const offset=w*h*(depth-1)*4,nearest=(x,z)=>offset+4*(Math.floor((x-B.x)*2)+w*Math.floor((z-B.y)*2));
     if(!P.field||P.layer.value!==depth-1)throw Error('Missing field');
-    const missed=[],active=new Set();
+    const missed=[],active=new Set(),coaches=[];
+    for(const [x,z,d] of [[-.25,-148.75,0],[-15.25,-148.75,0],[14.75,-148.75,0],
+      [-15.25,-163.75,0],[-.25,-163.75,0],[-99.25,-117.25,1],[-99.25,-102.25,1],[-99.25,-87.25,1]]){
+      for(const t of [-6,-3,0,3,6]){
+        const i=nearest(x+(d?0:t),z+(d?t:0));
+        const site=sites[data[i]];
+        if(!site[0].endsWith(' car')||Math.hypot(site[1]-x,site[3]-z)>1.5||data[i+3]<220)
+          throw Error('Rail aisle uses street reflections '+[x,z,d,t,site[0],data[i+3]]);
+        coaches.push([x,z,d,t,data[i],data[i+3]]);
+      }
+    }
     let visited=0,small=0,overlap=0,tied=0;
     for(const k of walk){
       const i=nearest(x0+(k%stride+.5)*cell,z0+(Math.floor(k/stride)+.5)*cell);
@@ -22,11 +32,11 @@ module.exports=async(p,save)=>{
       const [name,x,y,z]=sites[n],i=nearest(x,z);
       if((data[i]!==n&&data[i+1]!==n)||data[i+3]<127)missed.push(name);
     }
-    return {walk:walk.length,visited,small,overlap,tied,active:active.size,missed,depth,w,h};
+    return {walk:walk.length,coachSamples:coaches.length,visited,small,overlap,tied,active:active.size,missed,depth,w,h};
   },sites);
   console.log(field);save('field',field);
-  assert.deepEqual(field.missed,[]);assert.equal(sites.length,192);
-  assert.ok(field.visited>.99*field.walk&&field.small>1500&&field.tied>75&&field.active>135);
+  assert.deepEqual(field.missed,[]);assert.equal(sites.length,240);
+  assert.ok(field.visited>.999*field.walk&&field.small>1500&&field.tied>75&&field.active>200);
   const look=k=>{NQ.SETTINGS.look=k;NQ.setTheme(k);NQ.renderOnce()};
   await p.evaluate(()=>{resetScene([0,23.4,-.05,-.35]);NQ.renderOnce()});
   const results=[];
@@ -38,7 +48,7 @@ module.exports=async(p,save)=>{
       return {key:a.key,uuid:t.uuid,error:NQ.renderer.backend.gl?.getError()||0,active:a.cache.get(a.key)===t,retained:[...a.cache.keys()],
         size:[t.image.width,t.image.height],bytes:snap().length,gain:a.gain.value};
     });
-    assert.equal(r.key,id);assert.equal(r.error,0);assert.deepEqual(r.size,[1536,3840]);
+    assert.equal(r.key,id);assert.equal(r.error,0);assert.deepEqual(r.size,[1536,3456]);
     assert.ok(r.active&&r.retained.length<=2&&r.bytes>20000&&r.gain>0);
     results.push(r);
   }

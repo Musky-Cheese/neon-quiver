@@ -15,7 +15,7 @@ module.exports=async(p,save)=>{
      N.SETTINGS.quality=q;N.SETTINGS.look=look;N.setTheme(look);
      resetScene(look==='photo'?[0,170,Math.PI,-.07]:[0,30,0,-.08]);N.renderOnce()
    },{q,look});
-   await p.waitForFunction(l=>NQ.REFLECT.ready&&NQ.REFLECT.key===l&&(l!=='photo'||NQ.PR.state==='ready'),look,{timeout:120000});
+   await p.waitForFunction(l=>NQ.CLOUDS.state==='ready'&&NQ.REFLECT.ready&&NQ.REFLECT.key===l&&(l!=='photo'||NQ.PR.state==='ready'),look,{timeout:120000});
    const rec=await p.evaluate(({q,look})=>{
      const N=NQ, P=N.PLAYER, R=N.renderer;
      const photo=look==='photo';

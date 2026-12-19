@@ -25,10 +25,15 @@ function clusterSilhouette(far) {
   return g;
 }
 // Index-only LOD shares skinning, normals, UVs and animation history.
-async function streamBodyLOD(t,geo){
+async function fetchBodyLOD(t){
   const res=await fetch('models/mz_'+t+'.lod?v='+BODY_VER[t]);
   if(!res.ok)throw Error('missing LOD '+t);
-  const buf=await res.arrayBuffer(),n=new DataView(buf).getUint32(0,true);
+  return res.arrayBuffer();
+}
+async function streamBodyLOD(t,geo,indices){
+  const buf=await indices;
+  if(!buf)return null;
+  const n=new DataView(buf).getUint32(0,true);
   if(n%3||n>geo.index.count||!n)throw Error('invalid LOD '+t);
   const dst=new Uint16Array(n);
   await MeshoptDecoder.ready;
@@ -87,9 +92,21 @@ function adaptPasses(){
   // Hysteresis keeps target reallocations away from short combat spikes.
   if(PERF.pressure>.55)PERF.reduced=true;
   if(PERF.pressure<.21)PERF.reduced=false;
+  const k=R3.inputScale;
+  if(GPOST.world.nqScale!==k){
+    GPOST.world.nqScale=k;
+    GPOST.world.setResolutionScale(k);
+    GPOST.vm.setResolutionScale(k);
+    GPOST.pre?.setResolutionScale(k);
+    GPOST.san?.setResolutionScale(k);
+    GPOST.comb.setResolutionScale(k);
+    GPOST.bloom.setResolutionScale(k*.5);
+    GPOST.contact?.raw.setResolutionScale(k*.5);
+    GPOST.streak.forEach((n,i)=>n.setResolutionScale(i?k*.5:k));
+  }
   const shaft=GPOST.shaft?.light;
   if(shaft){
-    const scale=PERF.reduced?.33:SETTINGS.quality===3?.625:.5;
+    const scale=k*(PERF.reduced?.33:SETTINGS.quality===3?.625:.5);
     if(shaft.nqScale!==scale){shaft.setResolutionScale(scale);shaft.nqScale=scale}
   }
 }

@@ -14,11 +14,13 @@ const ARMORY = [
   { id: 'splitter', cat: 'arrows', name: 'Splitter', tag: 'Special arrow', desc: 'Splits into a fan of bolts after a short flight. Covers a wider group at level 3.', base: 'Not owned', effects: ['Splits into 3 mid-flight', 'Splits into 4 mid-flight', 'Splits into 5 with a wider spread'], costs: [220, 300, 400], icon: 'M3 12h7M10 12l10-7M10 12h10M10 12l10 7' },
   { id: 'tracer', cat: 'arrows', name: 'Tracer', tag: 'Special arrow', desc: 'Track marked infected through walls. The last upgrade scans a 10 m radius around the impact.', base: 'Not owned', effects: ['Marks zombies through walls for 4 s', 'Marks for 6 s', 'Marks the whole group for 8 s'], costs: [90, 140, 200], icon: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6' },
 
-  { id: 'drawspeed', cat: 'bow', name: 'Draw Speed', tag: 'Bow', desc: 'Lighter limbs and a smoother cam. Reach full draw faster so you are never caught half-pulled.', base: 'Full draw in 1.0 s', effects: ['Full draw in 0.9 s', 'Full draw in 0.8 s', 'Full draw in 0.7 s', 'Full draw in 0.6 s'], costs: [100, 160, 240, 340], icon: 'M4 18a8 8 0 1 1 16 0M12 18l4-6' },
+  { id: 'drawspeed', cat: 'bow', name: 'Draw Speed', tag: 'Bow', desc: 'Reach full draw sooner. Both bows benefit from each upgrade.', base: 'Full draw in 1.0 s', effects: ['Full draw in 0.9 s', 'Full draw in 0.8 s', 'Full draw in 0.7 s', 'Full draw in 0.6 s'], costs: [100, 160, 240, 340], icon: 'M4 18a8 8 0 1 1 16 0M12 18l4-6' },
   { id: 'power', cat: 'bow', name: 'Draw Power', tag: 'Bow', desc: 'A full draw gets the largest damage bonus. Partial draws get a smaller boost.', base: '100% damage at full draw', effects: ['115% damage at full draw', '130% damage at full draw', '150% damage at full draw', '175% damage at full draw'], costs: [120, 190, 280, 400], icon: 'M7 3c8 4 8 14 0 18M7 3v18M7 12h14M18 9l3 3-3 3' },
   { id: 'quiver', cat: 'bow', name: 'Quiver Size', tag: 'Bow', desc: 'Carry more standard arrows into each wave before you need to scavenge the street.', base: '20 arrows', effects: ['25 arrows', '30 arrows', '36 arrows', '42 arrows'], costs: [80, 130, 200, 290], icon: 'M7 21V8M12 21V5M17 21V8M5 10l2-3 2 3M10 7l2-3 2 3M15 10l2-3 2 3' },
   { id: 'aim', cat: 'bow', name: 'Steady Aim', tag: 'Bow', desc: 'Less sway while holding a full draw, so long shots across the plaza actually land.', base: 'Normal sway', effects: ['Sway reduced 20%', 'Sway reduced 35%', 'Sway reduced 50%', 'No sway while crouched'], costs: [90, 150, 220, 320], icon: 'M12 3v5M12 16v5M3 12h5M16 12h5M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8' },
   { id: 'recovery', cat: 'bow', name: 'Arrow Recovery', tag: 'Bow', desc: 'Pull spent arrows back into the quiver without walking over every single one.', base: 'Pick up arrows by hand', effects: ['Auto-collect within 2 m', 'Auto-collect within 4 m', 'Auto-collect within 6 m', 'Spent arrows return after 10 s'], costs: [70, 120, 180, 260], icon: 'M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4' },
+
+  { id: 'quick', cat: 'bow', name: 'Quick Nock', tag: 'Bow', desc: 'Fire during the gold quarter-second at full draw. Hit an infected before the next arrow seats to shorten the reload.', base: 'Normal reload', effects: ['Cut remaining reload by 10%', 'Cut remaining reload by 20%', 'Cut remaining reload by 30%'], costs: [105, 175, 255], icon: 'M3 6l6 6-6 6M10 6l6 6-6 6M21 5v14' },
 
   { id: 'regen', cat: 'survival', name: 'Slow Regen', tag: 'Survival', desc: 'Regain health after six seconds without taking damage. A fresh hit resets the delay.', base: '1 HP every 4 s after 6 s out of combat', effects: ['1 HP every 3.5 s', '1 HP every 3 s', '1 HP every 2.5 s'], costs: [150, 240, 360], icon: 'M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10zM12 9v6M9 12h6' },
   { id: 'maxhp', cat: 'survival', name: 'Max Health', tag: 'Survival', desc: 'Raises your health ceiling so one surprise bite from behind is not the end of the run.', base: '100 HP', effects: ['115 HP', '130 HP', '150 HP'], costs: [120, 200, 300], icon: 'M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z' },
@@ -27,7 +29,8 @@ const ARMORY = [
 ];
 const ARMORY_TABS = [
   { id: 'arrows', label: 'Arrows', title: 'Special arrows', blurb: 'Unlock with scrap. Equip up to three specials.' },
-  { id: 'bow', label: 'Bow', title: 'Bow upgrades', blurb: 'Permanent tuning for your draw, damage and ammo.' },
+  { id:'frames', label:'Bows', title:'Choose a bow', blurb:'Switch for free at any terminal between waves.' },
+  { id: 'bow', label: 'Tuning', title: 'Bow upgrades', blurb: 'Tune both bows for this run.' },
   { id: 'survival', label: 'Survival', title: 'Survival', blurb: 'Increase health, protection and endurance.' },
 ];
 const SPECIAL_AT = { piercer: AT.PIERCE, blast: AT.BLAST, shock: AT.SHOCK, cryo: AT.FROST, splitter: AT.SCATTER, tracer: AT.TRACER };
@@ -38,6 +41,7 @@ const ALLOT = { [AT.PIERCE]: 4, [AT.BLAST]: 2, [AT.SHOCK]: 3, [AT.FROST]: 3, [AT
 // ---- what each level actually does in game (index = level; matches the Now / Next copy above) ----
 const UPG = {
   draw: [1.0, 0.9, 0.8, 0.7, 0.6],          // seconds to full draw
+  quick: [0, .10, .20, .30],               // fraction of remaining nocking time saved by a timed hit
   power: [1, 1.15, 1.3, 1.5, 1.75],         // full-draw damage multiplier (scales with how far you drew)
   quiver: [20, 25, 30, 36, 42],             // standard arrows carried into each wave
   sway: [1, 0.8, 0.65, 0.5, 0.5],           // aim sway at full draw (Lv 4: none while crouched)
@@ -55,18 +59,21 @@ const UPG = {
 };
 const LOADOUT = { levels: {}, equipped: [] };
 const upLv = (id) => LOADOUT.levels[id] || 0;
-function loadoutReset() { LOADOUT.levels = {}; LOADOUT.equipped = []; AQ.tab = 'arrows'; AQ.sel = 'piercer'; AQ.msg = ''; }
+function loadoutReset() { BOW.recurve=false;BOW.limbs=null;LOADOUT.levels = {}; LOADOUT.equipped = []; AQ.tab = 'arrows'; AQ.sel = 'piercer'; AQ.msg = ''; }
 
 // ---- screen state + design tokens ----
 const AQ = { tab: 'arrows', sel: 'piercer', msg: '', sec: -1 };
 const AQC = { accent: '#38E1F2', dim: '#A3AAC2', gold: '#FFC857', pink: '#FF6FB4' };
-const aqItem = (id) => ARMORY.find((i) => i.id === id);
+const aqItem = (id) => ARMORY.find(i => i.id === id) || BOW_OPTIONS.find(i => i.id === id);
 const aqPad = (n) => String(n).padStart(2, '0');
 
 function aqDerive(it, selected) {
   const A = AQC, scrap = GAME.scrap, level = upLv(it.id), max = it.effects.length, maxed = level >= max;
   const cost = maxed ? 0 : it.costs[level], affordable = !maxed && scrap >= cost, isArrow = it.cat === 'arrows';
   const equipped = LOADOUT.equipped.includes(it.id);
+  const effect = n => BOW.recurve && it.id==='drawspeed'
+    ? 'Full draw in '+(UPG.draw[n]*FIELD_BOW.draw).toFixed(2)+' s'
+    : n ? it.effects[n-1] : it.base;
   let status = 'Lv ' + level;
   if (level === 0) status = isArrow ? 'Locked' : 'Base';
   if (maxed) status = 'Max';
@@ -78,14 +85,15 @@ function aqDerive(it, selected) {
     costLabel: maxed ? 'MAXED' : String(cost),
     costCaption: maxed ? 'Fully upgraded' : (level === 0 && isArrow ? 'Unlock' : 'Next level'),
     costColor: maxed ? A.accent : (affordable ? A.gold : A.pink),
-    now: level === 0 ? it.base : it.effects[level - 1],
-    next: maxed ? 'Fully upgraded' : it.effects[level],
+    now: effect(level),
+    next: maxed ? 'Fully upgraded' : effect(level+1),
   };
 }
 // Shared stroke vocabulary for the terminal, loadout and in-game readout. All SVG sources are local.
 const AQ_SIGNS = {
   arrows: 'M4 20L20 4M4 16l4-4M8 20l4-4M12 5l8-1-1 8',
-  bow: 'M6 3q16 9 0 18V3M3 12h18M18 9l3 3-3 3',
+  frames: 'M6 3q16 9 0 18V3M3 12h18M18 9l3 3-3 3',
+  bow: 'M3 7h4m4 0h10M3 17h10m4 0h4M7 4h4v6H7zM13 14h4v6h-4z',
   survival: 'M12 2l9 4v5q0 7-9 11-9-4-9-11V6zM12 7v9M8 11.5h8',
   scrap: 'M12 2l8 5v10l-8 5-8-5V7zM12 7l4 2.5v5L12 17l-4-2.5v-5z',
   health: 'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z',
@@ -166,7 +174,8 @@ function armoryRender() {
   const s = AQ, $a = id => document.getElementById(id);
   const focusAct = document.activeElement?.dataset?.act;
   const tab = ARMORY_TABS.find(t => t.id === s.tab);
-  const group = ARMORY.filter(i => i.cat === s.tab);
+  const frames=s.tab==='frames', group = frames ? BOW_OPTIONS : ARMORY.filter(i => i.cat === s.tab);
+  $a('aqGrid').classList.toggle('frames',frames);
   $a('aqWave').textContent = `Wave ${aqPad(GAME.wave)} cleared`;
   $a('aqStartLbl').textContent = `Start wave ${aqPad(GAME.wave + 1)}`;
   $a('aqScrap').textContent = GAME.scrap.toLocaleString();
@@ -176,6 +185,7 @@ function armoryRender() {
   }).join('');
   $a('aqTabTitle').textContent = tab.title; $a('aqTabBlurb').textContent = tab.blurb;
   $a('aqGrid').innerHTML = group.map(i => {
+    if(frames)return frameCard(i);
     const d = aqDerive(i, i.id === s.sel);
     const status = d.equipped ? aqIcon(AQ_SIGNS.check,15,2.5) : d.isArrow && !d.level ? aqIcon(AQ_SIGNS.lock,15) : '';
     return `<button type="button" class="aq-card" data-act="item:${i.id}" aria-pressed="${d.selected}" style="--signal:${aqColor(i)}">
@@ -196,10 +206,25 @@ function armoryRender() {
     </button>`;
   }
   $a('aqSlots').innerHTML = slots;
-  $a('aqSlotsUsed').textContent = `${LOADOUT.equipped.length} / ${SLOT_COUNT} special · standard always equipped`;
-  const d = aqDerive(aqItem(s.sel) || group[0], true), it = d.it, cant = d.maxed || !d.affordable;
+  $a('aqSlotsUsed').textContent = `${equippedFrame().name} · ${LOADOUT.equipped.length} / ${SLOT_COUNT} special`;
+  const it=aqItem(s.sel)||group[0], panel=$a('aqDetail');
+  if(frames){
+    panel.style.setProperty('--signal',it.id==='recurve'?AQC.gold:AQC.accent);
+    panel.innerHTML=frameDetails(it);
+  }else{
+    armoryDetails(panel,it,s);
+  }
+  // Keep keyboard position on the active control. A buy can disable itself once maxed.
+  if (focusAct) {
+    const match = $a('aqStage').querySelector(`[data-act="${focusAct}"]:enabled`);
+    (match || $a('aqGrid').querySelector('[aria-pressed=true]'))?.focus({preventScroll:true});
+  }
+}
+
+
+function armoryDetails(panel,it,s){
+  const d = aqDerive(it,true), cant = d.maxed || !d.affordable;
   const buyLabel = d.maxed ? 'Fully upgraded' : !d.affordable ? `Need ${d.cost - GAME.scrap} more scrap` : `${d.level === 0 && d.isArrow ? 'Unlock' : 'Upgrade'} · ${d.cost} scrap`;
-  const panel = $a('aqDetail');
   panel.style.setProperty('--signal',aqColor(it));
   const head = `<div class="aq-dhead">${aqIcon(it.icon,34)}<div><div class="aq-dtag">${it.tag}</div><h2>${it.name}</h2></div></div>`;
   const ammo = d.isArrow ? `<span>Wave refill · ${ALLOT[SPECIAL_AT[it.id]]}</span>` : '';
@@ -215,13 +240,7 @@ function armoryRender() {
       ${d.isArrow && d.level > 0 ? `<button type="button" class="aq-equip" data-act="equip" ${!d.equipped && LOADOUT.equipped.length>=SLOT_COUNT?'disabled':''}>${d.equipped ? 'Remove from quiver' : LOADOUT.equipped.length>=SLOT_COUNT?'Quiver full · remove one first':'Equip to quiver'}</button>` : ''}
       <button type="button" class="aq-buy" data-act="buy"${cant ? ' disabled' : ''}>${buyLabel}</button>
     </div>`;
-  // Keep keyboard position on the active control. A buy can disable itself once maxed.
-  if (focusAct) {
-    const match = $a('aqStage').querySelector(`[data-act="${focusAct}"]:enabled`);
-    (match || $a('aqGrid').querySelector('[aria-pressed=true]'))?.focus({preventScroll:true});
-  }
 }
-
 
 // countdown: touch the DOM only when the shown second changes
 function armoryTick() {
@@ -240,10 +259,12 @@ function armoryOpen() {
 }
 
 // ---- actions ----
-function armoryPickTab(id) { const first = ARMORY.find((i) => i.cat === id); AQ.tab = id; AQ.sel = first.id; AQ.msg = ''; AUD.click(); armoryRender(); }
-function armoryPick(id) { AQ.sel = id; AQ.msg = ''; AUD.click(); armoryRender(); }
+function armoryPickTab(id) { const first = id==='frames'?equippedFrame():ARMORY.find((i) => i.cat === id); AQ.tab = id; AQ.sel = first.id; AQ.msg = ''; AUD.click(); armoryRender(); }
+function armoryPick(id) { AQ.tab = aqItem(id).cat; AQ.sel = id; AQ.msg = ''; AUD.click(); armoryRender(); }
 function armoryBuy() {
-  const it = aqItem(AQ.sel), d = aqDerive(it, true);
+  const it = aqItem(AQ.sel);
+  if(!it||it.cat==='frames')return false;
+  const d = aqDerive(it, true);
   if (d.maxed || !d.affordable) { AUD.deny(); return false; }
   const P = PLAYER, hp0 = P.maxHp, q0 = P.quiverMax, st0 = P.stamMax;
   GAME.scrap -= d.cost; LOADOUT.levels[it.id] = d.level + 1;
@@ -295,6 +316,7 @@ function armoryWire() {
       b.querySelector('.aq-inspect span').textContent = expanded ? 'Close' : 'Inspect';
       AUD.click();
     }
+    else if (act === 'frame') armoryFrame();
     else if (act === 'buy') armoryBuy();
     else if (act === 'equip') armoryToggleEquip();
   });

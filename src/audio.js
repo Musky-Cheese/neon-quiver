@@ -4,10 +4,10 @@
 // an ambient level is re-aimed every frame; an exponential approach restarted at its own current value toward the same
 // target is the same curve, so a target the param already has is not re-sent (each event is an insertion on the audio thread)
 function paramTarget(p, v, t, tc) { if (p._nqv === v) return; p._nqv = v; p.setTargetAtTime(v, t, tc); }
-function fillPink(d) {   // Paul Kellet's pink noise filter
+function fillPink(d,rng=Math.random) {   // Paul Kellet's pink noise filter
   let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
   for (let i = 0; i < d.length; i++) {
-    const w = Math.random() * 2 - 1;
+    const w = rng() * 2 - 1;
     b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.969 * b2 + w * 0.153852;
     b3 = 0.8665 * b3 + w * 0.3104856; b4 = 0.55 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.016898;
     d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11; b6 = w * 0.115926;
@@ -18,10 +18,47 @@ const AUD = {
   vol: { master: 1, sfx: 1, music: 1, amb: 1 },   // player volume sliders, 0..1
   lis: { x: 0, y: 1.6, z: 0 },                       // last listener position, for the distance filter
   _pv: 1, _vv: 1,                                    // per-sound pitch / volume variation (see the wrapper at the bottom)
+  // Device open, convolver impulse, rain and noise are expensive on
+  // the first Play click. Stay suspended and entirely disconnected
+  // until a gesture. A blocked or closed device can be retried on Play.
+  standby(){
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC||this.ctx||this.pending)return;
+    let c;
+    try{
+      c=new AC();
+      if(c.state!=='suspended')c.suspend().catch(()=>{});
+      // Preparing sounds must not advance a seeded run.
+      const rng=mulberry(Math.floor(performance.now()*65536));
+      const ir=this.makeIR(1.8,3,c,rng);
+      this.pending={AC,c,ir,...this.makeNoise(c,rng),rain:this.makeRain(c,rng)};
+    }catch{c?.close?.().catch(()=>{})}
+  },
+  makeNoise(c,rng){
+    const len=c.sampleRate*2;
+    const noise=c.createBuffer(1,len,c.sampleRate),d=noise.getChannelData(0);
+    for(let i=0;i<len;i++)d[i]=rng()*2-1;
+    const pink=c.createBuffer(1,len,c.sampleRate);
+    fillPink(pink.getChannelData(0),rng);
+    return {noise,pink};
+  },
   init() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
-    let AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-    const c = this.ctx = new AC();
+    if(this.ctx){
+      if(this.ctx.state==='suspended')this.ctx.resume().catch(()=>{});
+      return;
+    }
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC)return;
+    const first=this.pending;
+    this.pending=null;
+    const ready=first&&first.AC===AC&&first.c.state!=='closed'?first:null;
+    if(first&&!ready&&first.c.state!=='closed')first.c.close?.().catch(()=>{});
+    let c;
+    try{
+      c=ready?ready.c:new AC();
+      if(ready)c.resume().catch(()=>{});
+    }catch{return}
+    this.ctx=c;
     // bus compressor glues the mix; a soft clipper after it rounds off the peaks when a wave piles sounds on top of each
     // other (linear below 0.8, so normal levels pass untouched, then a tanh knee that never exceeds 1). A second
     // compressor on the SFX bus alone was tried and dropped: rendered offline it took 3-7 dB off a single arrow hit at
@@ -41,29 +78,29 @@ const AUD = {
     this.music = c.createGain(); this.music.gain.value = 0.0; this.music.connect(this.duckM);
     this.amb = c.createGain(); this.amb.connect(this.duckA);
     // reverb: one convolver fed by sends from the world SFX and ambience buses (post-volume, so the sliders scale it too)
-    this.verb = c.createConvolver(); this.verb.buffer = this.makeIR(1.8, 3); this.verb.connect(this.world);
+    this.verb = c.createConvolver(); this.verb.buffer = ready?.ir || this.makeIR(1.8, 3); this.verb.connect(this.world);
     const ss = c.createGain(); ss.gain.value = 0.22; this.sfx.connect(ss); ss.connect(this.verb);
+    this.returns=buildReturns(c,this.sfx,this.world,ss);
     const as = c.createGain(); as.gain.value = 0.3; this.amb.connect(as); as.connect(this.verb);
     this.applyVol(true);
     // delay send for music
     this.delay = c.createDelay(1); this.delay.delayTime.value = 0.375; const fb = c.createGain(); fb.gain.value = 0.35;
     const dl = c.createBiquadFilter(); dl.type = 'lowpass'; dl.frequency.value = 2200;
     this.delay.connect(dl); dl.connect(fb); fb.connect(this.delay); dl.connect(this.music);
-    const len = c.sampleRate * 2; const buf = c.createBuffer(1, len, c.sampleRate); const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    this.noise = buf;
-    const pb = c.createBuffer(1, len, c.sampleRate); fillPink(pb.getChannelData(0)); this.pink = pb;
-    this.startAmbient(); this.startMusic(); this.loadSamples();
+    const beds=ready||this.makeNoise(c,Math.random);
+    this.noise=beds.noise;
+    this.pink=beds.pink;
+    this.startAmbient(ready?.rain); this.startMusic(); this.loadSamples();
   },
   now() { return this.ctx ? this.ctx.currentTime : 0; },
   noiseSrc(pink) { const s = this.ctx.createBufferSource(); s.buffer = pink ? this.pink : this.noise; s.loop = true; s.loopStart = Math.random(); return s; },
   // a room-ish impulse response: a few early reflections, then a decaying noise tail that loses its top end as it dies
-  makeIR(dur, decay) {
-    const c = this.ctx, sr = c.sampleRate, n = Math.floor(sr * dur), b = c.createBuffer(2, n, sr);
+  makeIR(dur, decay, c=this.ctx, rng=Math.random) {
+    const sr = c.sampleRate, n = Math.floor(sr * dur), b = c.createBuffer(2, n, sr);
     for (let ch = 0; ch < 2; ch++) {
       const d = b.getChannelData(ch); let lp = 0;
-      for (let i = 0; i < n; i++) { const k = i / n, a = 0.9 - 0.75 * k; lp += (Math.random() * 2 - 1 - lp) * a; d[i] = i < sr * 0.012 ? 0 : lp * Math.pow(1 - k, decay); }
-      for (const [ms, g] of [[11, 0.5], [19, 0.35], [27, 0.3], [41, 0.22], [53, 0.16]]) d[Math.floor(sr * (ms + ch * 3.5) / 1000)] += g * (Math.random() < 0.5 ? -1 : 1);
+      for (let i = 0; i < n; i++) { const k = i / n, a = 0.9 - 0.75 * k; lp += (rng() * 2 - 1 - lp) * a; d[i] = i < sr * 0.012 ? 0 : lp * Math.pow(1 - k, decay); }
+      for (const [ms, g] of [[11, 0.5], [19, 0.35], [27, 0.3], [41, 0.22], [53, 0.16]]) d[Math.floor(sr * (ms + ch * 3.5) / 1000)] += g * (rng() < 0.5 ? -1 : 1);
     }
     return b;
   },
@@ -123,9 +160,18 @@ const AUD = {
     const pn = c.createPanner(); pn.panningModel = 'HRTF'; pn.distanceModel = 'inverse'; pn.refDistance = ref; pn.rolloffFactor = 0.5; pn.maxDistance = 300;
     if (pn.positionX) { pn.positionX.value = p.x; pn.positionY.value = p.y; pn.positionZ.value = p.z; } else pn.setPosition(p.x, p.y, p.z);
     const L = this.lis, d = Math.hypot(p.x - L.x, p.y - L.y, p.z - L.z);
-    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = clamp(20000 / (1 + d / 10), 1500, 20000); lp.Q.value = 0.5;
-    if (follow) follow.pn = pn;
-    lp.connect(pn); pn.connect(bus); return lp;
+    const path=soundPath(L,p.x,p.y,p.z,d);
+    const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=soundCutoff(d,path);lp.Q.value=.5;
+    lp.connect(pn);
+    if(follow||path.level!==1){
+      const shade=c.createGain();shade.gain.value=path.level;
+      pn.connect(shade);shade.connect(bus);
+      if(follow){
+        follow.pn=pn;follow.filter=lp;follow.shade=shade;
+        follow.nextPath=this.now()+.094;
+      }
+    }else pn.connect(bus);
+    return lp;
   },
   env(g, t, a, peak, dcy, end = 0.0001) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(end, t + a + dcy); },
   out(pan, ref) {   // pan: undefined (centred), a number -1..1 (stereo), or a world position {x, y, z} (3D)
@@ -176,12 +222,12 @@ const AUD = {
     s.start(t); return true;
   },
   // ---------------- SFX ----------------
-  drawStart(time) {
+  drawStart(time,recurve=false) {
     if (!this.ctx) return; this.drawStop();
     const c = this.ctx, t = this.now();
-    const s = this.noiseSrc(); const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 9; f.frequency.setValueAtTime(700, t); f.frequency.linearRampToValueAtTime(1900, t + time);
+    const s = this.noiseSrc(); const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 9; f.frequency.setValueAtTime(recurve?464:700, t); f.frequency.linearRampToValueAtTime(recurve?1230:1900, t + time);
     const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.08); g.gain.linearRampToValueAtTime(0.08, t + time);
-    const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(70, t); o.frequency.linearRampToValueAtTime(140, t + time);
+    const o = c.createOscillator(); o.type = recurve?'triangle':'sawtooth'; o.frequency.setValueAtTime(recurve?114:70,t); o.frequency.linearRampToValueAtTime(recurve?194:140,t+time);
     const og = c.createGain(); og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.03, t + time); const lf = c.createBiquadFilter(); lf.type = 'lowpass'; lf.frequency.value = 500;
     s.connect(f); f.connect(g); g.connect(this.sfx); o.connect(lf); lf.connect(og); og.connect(this.sfx);
     s.start(t); o.start(t);
@@ -198,17 +244,157 @@ const AUD = {
     n.og.gain.cancelScheduledValues(t); n.og.gain.setValueAtTime(n.og.gain.value || 0.0001, t); n.og.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
     n.s.stop(t + 0.1); n.o.stop(t + 0.1);
   },
-  release(power, type) {
+  anchor(type,recurve=false) {
+    // The stop lands against the cable. One event per completed stroke.
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(-.18);
+    if(recurve){
+      this.burst('bandpass',1570,692,1.94,.067,.114,o,t,.003);
+      this.tone('sine',515,342,.097,.09,o,t+.004,.003);
+      return;
+    }
+    this.burst('bandpass',2630,770,1.43,.041,.154,o,t,.001);
+    this.tone('triangle',380,163,.074,.085,o,t+.003,.002);
+    this.tone('sine',type?1750:1340,941,.076,.043,o,t+.008,.002);
+  },
+  letDown(draw){
+    this.drawStop();
+    if(!this.ctx||draw<.055)return;
+    const t=this.now(),o=this.out(.21);
+    this.burst('bandpass',1100+810*draw,485,5,.036+draw*.236,.105,o,t,.007);
+    this.tone('sine',172+draw*137,92,.027+.14*draw,.022+draw*.028,o,t);
+  },
+  corePulse(place,n){
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(place,8),f=382+n*117;
+    this.burst('bandpass',231+n*34,931,1.94,.134,.15,o,t,.002);
+    this.tone('sine',f,f*1.23,.114,.168,o,t,.004);
+    this.tone('sine',f*2.01,f*2.42,.124,.046,o,t+.012,.002);
+  },
+  loadSlam(place){
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(place,7);
+    this.burst('bandpass',143,423,2.2,.31,.29,o,t,.57);
+    this.tone('sine',48,113,.32,.28,o,t,.6);
+  },
+  slamCue(place){
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(place,7);
+    this.burst('bandpass',1183,841,4.3,.114,.112,o,t,.004);
+    this.tone('sine',339,426,.14,.103,o,t);
+    this.tone('sine',701,849,.106,.035,o,t+.018);
+  },
+  fallThump(place,weight,wet,big){
+    if(!this.ctx)return;
+    const t=this.now();
+    // Swarming packs often hit the ground in the same frame.
+    if(t-(this.lastFall??-1)<.051)return;
+    this.lastFall=t;
+    const o=this.out(place,3.4),k=weight*(big?1.24:1);
+    this.burst('lowpass',740,157,.78,.141,.19*k,o,t,.008);
+    this.tone('sine',big?71:111,42,.128,.127*k,o,t+.003);
+    this.burst('bandpass',wet?2360:1046,wet?478:396,1.05,wet?.273:.143,.083*k,o,t+.024,.026);
+  },
+  swing(place,big){
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(place,3);
+    this.burst('bandpass',big?302:543,1667,1.9,.174,big?.258:.178,o,t,.032);
+    this.burst('highpass',2680,1202,1,.101,.037,o,t+.024);
+  },
+  miss(place,blocked){
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(place,2.8);
+    this.burst('bandpass',blocked?1318:752,256,2,.224,blocked?.155:.104,o,t,.004);
+    this.burst('highpass',3616,963,2,.17,.043,o,t+.018);
+    if(blocked)this.tone('sine',143,50,.113,.124,o,t+.006);
+  },
+  siren(place,low,remaining){
+    if(!this.ctx)return;
+    const o=this.out(place,8.7),t=this.now(),d=Math.max(.037,Math.min(.515,remaining));
+    const f=low?476:636,end=low?572:452;
+    this.tone('triangle',f,end,d,.22,o,t,.058);
+    this.tone('sine',f*1.996,end*1.996,d,.105,o,t+.026,.038);
+    this.burst('bandpass',865,530,6,.128,.093,o,t,.029);
+  },
+  sirenOff(place){
+    if(!this.ctx)return;
+    const o=this.out(place,8.7);
+    this.tone('sine',477,99,.413,.158,o);
+    this.burst('bandpass',943,369,1.7,.126,.106,o);
+  },
+  nestPulse(place,kind){
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(place,9.5);
+    if(kind==='open'){
+      this.burst('bandpass',510,1610,1.16,.532,.216,o,t,.061);
+      for(const d of [0,.245])this.tone('triangle',107,52,.269,.145,o,t+d,.014);
+    }else if(kind==='break'){
+      this.burst('bandpass',2760,480,1.93,.273,.258,o);
+      this.tone('sine',236,44,.277,.291,o,t+.014,.026);
+      this.burst('highpass',3830,986,.94,.313,.166,o,t+.026,.012);
+    }else{
+      this.burst('lowpass',1600,308,.74,.358,.341,o);
+      this.tone('sine',95,36,.755,.252,o);
+    }
+  },
+  breakPane(place){
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(place,5.47);
+    this.burst('highpass',4625,1029,1.46,.397,.298,o,t,.001);
+    this.burst('bandpass',1236,507,2.43,.274,.219,o,t+.016,.004);
+    for(let i=0;i<6;i++){
+      const f=1383+i*527+241*Math.cos(t+i);
+      this.tone('sine',f,f*.936,.142+.109*(i%3),.041,o,t+i*.008,.001);
+    }
+    // Falling pieces strike the sill and pavement after the initial crack.
+    for(let j=0;j<5;j++){
+      const at=t+.231+j*.108+.047*Math.sin(t+2.91*j);
+      this.burst('bandpass',3125+356*j,2418,4,.101,.092-.011*j,o,at,.0017);
+      this.tone('sine',2138+638*j,2130+638*j,.137,.017,o,at+.009,.001);
+    }
+  },
+  spent(place){
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(place,3);
+    this.burst('bandpass',3416,1172,1.8,.09,.178,o,t,.001);
+    this.tone('triangle',1151,620,.134,.088,o,t+.011,.001);
+    this.burst('bandpass',2800,883,1.6,.05,.085,o,t+.224,.001);
+  },
+  ratchet(){
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(.28);
+    for(let i=0;i<3;i++){
+      this.burst('bandpass',1580+430*i,900,1.9,.031,.15,o,t+i*.031,.001);
+      this.tone('triangle',695+220*i,555+219*i,.056,.068,o,t+.006+i*.031,.001);
+    }
+  },
+  slide(type){
+    if(!this.ctx)return;
+    const o=this.out(.29);
+    this.burst('bandpass',2730,770,3.8,.123,.129,o);
+    this.burst('highpass',6900,1800,1.1,.098,type?.021:.015,o);
+  },
+  release(power,type,recurve=false) {
     if (!this.ctx) return; this.drawStop(); const t = this.now();
-    this.tone('triangle', 180 + power * 60, 60, 0.22, 0.5 * (0.5 + power * 0.5));
-    this.tone('sine', 90, 45, 0.18, 0.35);
-    this.burst('highpass', 3000, 1200, 0.7, 0.25, 0.18 + power * 0.2);
-    this.burst('bandpass', 900, 3000, 1.5, 0.3, 0.12);
-    // A short attack and a pair of settling harmonics above the existing low body.
-    const ring = 258 + 103*power;
-    this.burst('bandpass',2400,755,2,.043,.17,this.sfx,t,.001);
-    this.tone('sine',ring,ring*.78,.23,.108,this.sfx,t+.012,.002);
-    this.tone('sine',ring*2.04,ring*1.68,.13,.058,this.sfx,t+.018,.002);
+    if(recurve){
+      const hit=.46+.54*power,f=206+power*41;
+      this.burst('bandpass',1840,640,1.33,.113,.221*hit,this.sfx,t,.001);
+      this.burst('highpass',3810,1590,.91,.142,.184*hit,this.sfx,t,.002);
+      this.tone('triangle',146,66,.139,.224*hit,this.sfx,t,.0013);
+      for(const [harmonic,gain,life] of [[1,.21,.268],[2.01,.066,.184],[3.09,.047,.108]]){
+        this.tone('sine',f*harmonic,f*harmonic*.84,life,gain*hit,this.sfx,t+.004,.002);
+      }
+    }else{
+      this.tone('triangle', 180 + power * 60, 60, 0.22, 0.5 * (0.5 + power * 0.5));
+      this.tone('sine', 90, 45, 0.18, 0.35);
+      this.burst('highpass', 3000, 1200, 0.7, 0.25, 0.18 + power * 0.2);
+      this.burst('bandpass', 900, 3000, 1.5, 0.3, 0.12);
+      // A short attack and a pair of settling harmonics above the existing low body.
+      const ring = 258 + 103*power;
+      this.burst('bandpass',2400,755,2,.043,.17,this.sfx,t,.001);
+      this.tone('sine',ring,ring*.78,.23,.108,this.sfx,t+.012,.002);
+      this.tone('sine',ring*2.04,ring*1.68,.13,.058,this.sfx,t+.018,.002);
+    }
     if (type === 2) this.tone('square', 900, 300, 0.25, 0.05);
     if (type === 3) { this.tone('sawtooth', 2400, 600, 0.2, 0.06); this.tone('sine', 1200, 3000, 0.15, 0.05); }
     if (type === 4) { this.burst('highpass', 6000, 3000, 2, 0.35, 0.1); this.tone('sine', 1900, 2400, 0.25, 0.05); }
@@ -216,7 +402,13 @@ const AUD = {
     if (type === 7) { this.tone('sawtooth', 1600, 3200, 0.12, 0.04); this.burst('highpass', 5000, 7000, 3, 0.12, 0.08); }
     if (type === 8) { this.tone('sine', 2200, 2600, 0.1, 0.05); }
   },
-  nock() { if (!this.ctx) return; const t = this.now(); this.burst('bandpass', 2500, 2500, 6, 0.05, 0.12); this.tone('square', 1800, 1700, 0.03, 0.03, this.sfx, t + 0.02); },
+  nock(type) {
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(-.1);
+    this.burst('bandpass',2880,1230,2.9,.043,.19,o,t,.001);
+    this.tone('triangle',575,244,.105,.083,o,t+.001,.001);
+    this.tone('sine',type?2140:1780,1450,.047,.067,o,t+.012,.001);
+  },
   quiver() { if (!this.ctx) return; this.burst('bandpass', 1800, 900, 2, 0.18, 0.08); },
   hit(head, pan, armor = false) {
     if (!this.ctx) return;
@@ -424,13 +616,17 @@ const AUD = {
   hookReel(dt, k) { if (!this.ctx) return; this._reelT -= dt; if (this._reelT > 0) return; this._reelT = 0.05; this.burst('bandpass', 700 + 1400 * k, 900 + 1600 * k, 6, 0.06, 0.05); },
   // rain is built from layers so it never sits on one steady hiss: a slowly drifting mid "wash", a bright
   // hiss, a soft low body, plus randomly timed droplets and the odd bigger plink. Everything breathes with gusts.
-  startRain() {
-    const c = this.ctx, sr = c.sampleRate, len = sr * 12;
+  makeRain(c,rng) {
+    const sr = c.sampleRate, len = sr * 12;
     const buf = c.createBuffer(1, len, sr), d = buf.getChannelData(0);
-    fillPink(d);   // pink-ish noise: softer and more natural than white
+    fillPink(d,rng);   // pink-ish noise: softer and more natural than white
     const xf = Math.floor(sr * 0.6);   // crossfade the loop seam so the repeat can't be heard
     for (let i = 0; i < xf; i++) { const k = i / xf; d[i] = d[i] * k + d[len - xf + i] * (1 - k); }
-    this.rainBuf = buf; this.rainLen = len - xf;
+    return {buf,frames:len-xf};
+  },
+  startRain(bed=this.makeRain(this.ctx,Math.random)) {
+    const {buf,frames}=bed,c=this.ctx,sr=c.sampleRate;
+    this.rainBuf=buf; this.rainLen=frames;
     const master = c.createGain(); master.gain.value = 0; master.connect(this.amb); this.rainG = master;
     const layer = (type, freq, q, gain, lfoRate, gainDepth, freqDepth) => {
       const s = c.createBufferSource(); s.buffer = buf; s.loop = true; s.loopStart = 0; s.loopEnd = this.rainLen / sr;  // buffer loop points are seconds
@@ -449,26 +645,43 @@ const AUD = {
     };
     this._dropT = 0; this._plinkT = 0;
   },
+  // Wide street hiss gives way to the sound of rain on the roof.
+  // Isolated drops on concrete retain their actual direction on either side.
+  drip(place,rain,t){
+    const o=this.at(place,2.81,this.amb),k=.28+.72*rain;
+    const f=980+Math.sin(t*7.41)*295;
+    this.burst('bandpass',2168,871,1.7,.107,k*.083,o,t,.0017);
+    this.tone('sine',f,f*1.72,.064,k*.019,o,t+.007,.0019);
+    this.burst('highpass',5427,2801,1.3,.057,k*.025,o,t+.019,.003);
+  },
   weather(rain, snow, wind) {
     if (!this.ctx || !this.rainG) return; const t = this.now(), L = this.rainL;
+    const under=LENS.cover,px=PLAYER.x,pz=PLAYER.z;
+    const near=Math.abs(px-16)<13.5&&Math.abs(pz-95)<13;
+    const metal=under&&Math.abs(px-16)<5.55&&Math.abs(pz-95)<3.55;
     // slow, uneven swelling like gusts pushing sheets of rain past
     const swell = 0.86 + 0.14 * Math.sin(t * 0.31) * Math.sin(t * 0.083 + 1.3) + 0.06 * Math.sin(t * 1.7 + Math.sin(t * 0.21) * 3);
-    paramTarget(this.rainG.gain, (0.26 * rain) * swell * (1 + 0.25 * wind), t, 0.5);
+    paramTarget(this.rainG.gain, (0.26 * rain) * swell * (1 + 0.25 * wind) * (under ? metal?.74:.44 : 1), t, .37);
     // light rain is soft and dull with a few sharp drops; heavy rain is fuller, lower and brighter
-    paramTarget(L.wash.f.frequency, 1100 + 900 * rain, t, 1.5);
+    paramTarget(L.wash.f.frequency, under ? metal?951:658 : 1100 + 900 * rain, t, .58);
     paramTarget(L.wash.g.gain, L.wash.base * (0.6 + 0.6 * rain), t, 1.5);
-    paramTarget(L.hiss.g.gain, L.hiss.base * (0.3 + 1.4 * rain * rain), t, 1.5);
-    paramTarget(L.body.g.gain, L.body.base * rain * rain * 1.6, t, 1.5);
+    paramTarget(L.hiss.g.gain, L.hiss.base * (0.3 + 1.4 * rain * rain) * (under?.21:1), t, .43);
+    paramTarget(L.body.g.gain, L.body.base * rain * rain * (metal?2.34:1.6), t, .64);
     const gust = .84 + .16*Math.sin(.37*t + Math.sin(.17*t));
-    paramTarget(this.windG.gain, .015 + .105*wind*gust + .05*snow, t, .84);
+    paramTarget(this.windG.gain, (.015 + .105*wind*gust + .05*snow)*(under?.48:1), t, .84);
     paramTarget(this.windF.frequency, 320 + 260 * wind + 120 * Math.sin(t * 0.4) + 90 * Math.sin(t * 1.3), t, 0.6);
     if (rain < 0.03) { this._dropT = t; this._plinkT = t; return; }
+    if(near&&GAME.state==='playing'&&!THEME.pr&&!WORLD.labGround&&t>=(this._gutterT||0)){
+      const i=Math.sin(11.9*t+1.7)>.13?0:1;
+      this.drip(FUEL_HEADS[i],rain,t);
+      this._gutterT=t+(.246+.104*Math.sin(t*31.78))/(.256+.92*rain);
+    }
     // random droplets (poisson-ish spacing, clustered by the swell)
     if (this._dropT < t - 0.3) this._dropT = t;
-    const rate = (2 + 26 * rain) * swell;
+    const rate = (2 + 26 * rain) * swell * (under?.31:1);
     let n = 0;
     while (this._dropT < t + 0.12 && n++ < 8) {
-      const at = Math.max(t, this._dropT), fq = rand(2200, 7500);
+      const at = Math.max(t, this._dropT), fq = rand(2200, 7500) * (under?.49:1);
       let dest = this.amb;
       if (this.ctx.createStereoPanner && Math.random() < 0.6) { const p = this.ctx.createStereoPanner(); p.pan.value = rand(-0.9, 0.9); p.connect(this.amb); dest = p; }
       this.burst('bandpass', fq, fq * rand(0.6, 0.9), rand(4, 10), rand(0.012, 0.035), rand(0.01, 0.045) * (0.5 + rain), dest, at, 0.002);
@@ -563,9 +776,9 @@ const AUD = {
   },
 
   // ---------------- ambient ----------------
-  startAmbient() {
+  startAmbient(rain) {
     const c = this.ctx;
-    this.startRain();
+    this.startRain(rain);
     // wind: a low hollow howl that rises in gusts, storms and snow
     const wn = this.noiseSrc(true), wf = c.createBiquadFilter(); wf.type = 'bandpass'; wf.frequency.value = 420; wf.Q.value = 1.4; const wg = c.createGain(); wg.gain.value = 0; const wc = c.createGain(); wc.gain.value = Math.pow(420 / 210, 0.47); wn.connect(wf); wf.connect(wc); wc.connect(wg); wg.connect(this.amb); wn.start(); this.windG = wg; this.windF = wf;
     const r2 = this.noiseSrc(); const rf2 = c.createBiquadFilter(); rf2.type = 'lowpass'; rf2.frequency.value = 260; const rg2 = c.createGain(); rg2.gain.value = 0.25; r2.connect(rf2); rf2.connect(rg2); rg2.connect(this.amb); r2.start();

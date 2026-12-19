@@ -158,12 +158,22 @@ function castArcher(A,simpleLegs){
     segment(elbow,palm,.107,.116,.074);
     segment(palm,[palm[0],palm[1]+.08,palm[2]],.113,.109,.057);
     let prev=hand;
-    for(const [h,d] of [[.241,.023],[.449,.064],[.597,.21]]){
+    const path=BOW.recurve&&BOW.limbs?.[sign===1?0:1];
+    if(path){
+      for(const k of [0,2,4,6,8,10]){
+        const p=M4.pt(_bm,...path[k],[]);
+        segment(prev,p,k===0?.039:.034-.0018*k,k===0?.057:.015,.024);
+        prev=p;
+      }
+    }else for(const [h,d] of [[.241,.023],[.449,.064],[.597,.21]]){
       const p=M4.pt(_bm,0,h*sign,d+.039*BOW.draw,[]);
       segment(prev,p,.042,.057,.063);
       prev=p;
     }
-    segment(prev,BOW.handWorld,.009,.01,.019);
+    if(BOW.contacts){
+      const tip=M4.pt(_bm,...BOW.contacts[sign===1?0:1],[]);
+      segment(tip,M4.pt(_bm,...BOW.restPoint,[]),.007,.007,.012);
+    }
   }
   if(BOW.hasVisibleArrow)segment(BOW.handWorld,BOW.tipWorld,.017,.015);
   mesh.count=n;mesh.visible=true;

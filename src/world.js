@@ -10,12 +10,12 @@ const NAV_INF = 65535;
    grid makes runtime queries depend on nearby streets instead of total map
    size. It is deliberately independent of render chunks: gameplay remains
    deterministic even when a visual district is streamed out. */
-const WORLD_INDEX = { cell: 16, boxes: new Map(), circles: new Map(), stamp: 1, ready: false };
+const WORLD_INDEX = { cell: 16, boxes: new Map(), circles: new Map(), roofs: new Map(), stamp: 1, ready: false };
 const _worldQB = [], _worldQC = [];
 const WORLD_TILES = { cell: 56, maps: {}, out: {} };
 const worldCellKey = (i, j) => i * 2097152 + j;   // numeric key, unique for |j| < 2^20 cells (no string building per lookup)
 function buildWorldSpatialIndex() {
-  const S = WORLD_INDEX.cell; WORLD_INDEX.boxes.clear(); WORLD_INDEX.circles.clear();
+  const S = WORLD_INDEX.cell; WORLD_INDEX.boxes.clear(); WORLD_INDEX.circles.clear(); WORLD_INDEX.roofs.clear();
   const add = (map, o, x0, x1, z0, z1) => {
     for (let j = Math.floor(z0 / S); j <= Math.floor(z1 / S); j++) for (let i = Math.floor(x0 / S); i <= Math.floor(x1 / S); i++) {
       const k = worldCellKey(i, j); let a = map.get(k); if (!a) map.set(k, a = []); a.push(o);
@@ -23,6 +23,7 @@ function buildWorldSpatialIndex() {
   };
   for (const b of WORLD.boxes) add(WORLD_INDEX.boxes, b, b.x0, b.x1, b.z0, b.z1);
   for (const c of WORLD.circles) add(WORLD_INDEX.circles, c, c.x - c.r, c.x + c.r, c.z - c.r, c.z + c.r);
+  for(const q of WORLD.roofs||WORLD.indoor||[])add(WORLD_INDEX.roofs,q,q.x0,q.x1,q.z0,q.z1);
   const tiled = {
     lights: [WORLD.lights, o => o.p[0], o => o.p[2]], fires: [WORLD.fires, o => o.x, o => o.z],
     steam: [WORLD.steam, o => o[0], o => o[2]], petals: [WORLD.petals, o => o[0], o => o[2]], supplies: [WORLD.supplies, o => o.x, o => o.z],
@@ -49,16 +50,17 @@ function worldCollect(map, out, x0, x1, z0, z1, stamp) {
     for (let n = 0; n < a.length; n++) { const o = a[n]; if (o._wq !== stamp) { o._wq = stamp; out.push(o); } }
   }
 }
-function worldCandidates(x0, x1, z0, z1) {
+function worldCandidates(x0, x1, z0, z1, out=_worldQ) {
   if (!WORLD_INDEX.ready) return [WORLD.boxes, WORLD.circles];
-  _worldQB.length = 0; _worldQC.length = 0;
+  out[0].length = 0; out[1].length = 0;
   const stamp = ++WORLD_INDEX.stamp;
-  worldCollect(WORLD_INDEX.boxes, _worldQB, x0, x1, z0, z1, stamp); worldCollect(WORLD_INDEX.circles, _worldQC, x0, x1, z0, z1, stamp);
-  return _worldQ;
+  worldCollect(WORLD_INDEX.boxes,out[0],x0,x1,z0,z1,stamp);
+  worldCollect(WORLD_INDEX.circles,out[1],x0,x1,z0,z1,stamp);
+  return out;
 }
 
 function navIdx(x, z) { const i = Math.floor((x - NAV.x0) / NAV.cell), j = Math.floor((z - NAV.z0) / NAV.cell); return (i < 0 || j < 0 || i >= NAV.w || j >= NAV.h) ? -1 : j * NAV.w + i; }
-function navCenter(k, out) { out[0] = NAV.x0 + (k % NAV.w + 0.5) * NAV.cell; out[1] = NAV.z0 + (Math.floor(k / NAV.w) + 0.5) * NAV.cell; return out; }
+function navCenter(k, out) { out[0] = NAV.halls?.get(k) ?? NAV.x0 + (k % NAV.w + 0.5) * NAV.cell; out[1] = NAV.z0 + (Math.floor(k / NAV.w) + 0.5) * NAV.cell; return out; }
 
 function buildNav() {
   NAV.x0 = WORLD_BOUNDS.x0 - 2; NAV.z0 = WORLD_BOUNDS.z0 - 2;
@@ -74,6 +76,20 @@ function buildNav() {
   for (const q of WORLD.circles) if (q.h > 0.5) mark(q.x - q.r - pad, q.x + q.r + pad, q.z - q.r - pad, q.z + q.r + pad);
   for (const q of WORLD.navBlocks) mark(q.x0, q.x1, q.z0, q.z1);   // off-limits ground (the forest round the grove)
   blockSakuraDeep(B);
+  // A 1.5 m grid padded for a whole actor can fill a real doorway.
+  // Route the column through the centre of each verified clear hallway.
+  // Include the door approaches so a flanking runner can turn in time.
+  NAV.halls=new Map();
+  for(const {x,z} of WORLD.cottageHalls||[]){
+    const start=navIdx(x,z-5.49),end=navIdx(x,z+5.49);
+    for(let k=start;k<=end;k+=NAV.w){
+      const cz=navCenter(k,[])[1],r=.476;
+      const [boxes,circles]=worldCandidates(x-r,x+r,cz-r,cz+r);
+      if(boxes.some(q=>q.y0<2.24&&q.y1>.38&&x>q.x0-r&&x<q.x1+r&&cz>q.z0-r&&cz<q.z1+r))continue;
+      if(circles.some(q=>q.h>.38&&(q.x-x)**2+(q.z-cz)**2<(q.r+r)**2))continue;
+      B[k]=0;NAV.halls.set(k,x);
+    }
+  }
   // keep only cells reachable from the plaza
   const reach = new Uint8Array(N), Q = new Int32Array(N); let qh = 0, qt = 0;
   const s0 = navIdx(0, 14); reach[s0] = 1; Q[qt++] = s0;
@@ -94,10 +110,24 @@ function buildNav() {
 // Dijkstra with a binary heap settles every cell once; the old label-correcting FIFO re-expanded cells many times
 // and gave the same field. Cells at or past maxCost are never expanded, so the field is identical either way.
 const NB_DI = new Int32Array([1, -1, 0, 0, 1, 1, -1, -1]), NB_DJ = new Int32Array([0, 0, 1, -1, 1, -1, 1, -1]), NB_C = new Int32Array([10, 10, 10, 10, 14, 14, 14, 14]);
+// Some rooftops and interior pockets are wider than the five-cell
+// steering search. Anchor a flood to the closest reachable street in
+// those rare cases. This path runs once per flood, never per pursuer.
+function navSource(px,pz){
+  const k=navIdx(px,pz);
+  if(k>=0&&NAV.free[k]>=0&&!NAV.block[NAV.free[k]])return NAV.free[k];
+  const i=(px-NAV.x0)/NAV.cell-.5,j=(pz-NAV.z0)/NAV.cell-.5;
+  let nearest=-1,best=Infinity;
+  for(const cell of NAV.walk){
+    const x=(cell%NAV.w)-i,z=Math.floor(cell/NAV.w)-j,d=x*x+z*z;
+    if(d<best&&!NAV.block[cell]){nearest=cell;best=d}
+  }
+  return nearest;
+}
 function navUpdate(px, pz) {
   updateFloorNav(px,pz);
   const D = NAV.dist, B = NAV.block, W = NAV.w, H = NAV.h, touched = NAV.touched;
-  let s = navIdx(px, pz); if (s >= 0 && B[s]) s = NAV.free[s];
+  const s=navSource(px,pz);
   if (s === NAV.lastS && s >= 0) return;   // same start cell as the last flood over a static grid: the field is unchanged
   for (let i = 0; i < touched.length; i++) D[touched[i]] = NAV_INF;
   touched.length = 0; NAV.lastS = s; NAV.gen++;
@@ -133,7 +163,7 @@ function navNearestFreeScan(k) {
 function navDistAt(x, z) { const k = navIdx(x, z); if (k < 0) return 1e9; const d = NAV.dist[Math.max(0, NAV.free[k])]; return d === NAV_INF ? 1e9 : d / 10 * NAV.cell; }
 // steering target for a zombie: a point two cells down the distance field. It depends only on the zombie's cell and
 // the current field, so each cell's answer is kept until the next flood (zombies share cells and stay in one for a while)
-const _nc = [0, 0];
+const _nc = [0, 0, 0];
 function navTarget(x, z, out) {
   const k0 = navIdx(x, z); if (k0 < 0) return false;
   const D = NAV.dist; let k;
@@ -145,15 +175,22 @@ function navTarget(x, z, out) {
       for (let step = 0; step < 2; step++) {
         const i = k % W, j = (k / W) | 0; let best = k, bd = D[k];
         for (let n = 0; n < 8; n++) { const a = i + NB_DI[n], b = j + NB_DJ[n]; if (a < 0 || b < 0 || a >= W || b >= NAV.h) continue; const m = b * W + a; if (B[m]) continue; if (n >= 4 && (B[j * W + a] || B[b * W + i])) continue; if (D[m] < bd) { bd = D[m]; best = m; } }
-        if (best === k) break; k = best;
+        if (best === k) break;
+        // Align on a threshold before targeting the next row inside.
+        const entering=NAV.halls.has(best)&&!NAV.halls.has(k);
+        k=best;
+        if(entering)break;
       }
     }
     NAV.tgt[k0] = k; NAV.tgtGen[k0] = NAV.gen;
   }
   if (k < 0) return false;
-  navCenter(k, out); return D[k] !== NAV_INF;
+  navCenter(k, out); out[2]=NAV.halls.has(k)?1:0; return D[k] !== NAV_INF;
 }
-function navNearestPoint(x, z) { let k = navIdx(clamp(x, NAV.x0 + 1, WORLD_BOUNDS.x1), clamp(z, NAV.z0 + 1, WORLD_BOUNDS.z1)); if (k < 0 || NAV.block[k]) k = navNearestFree(k < 0 ? navIdx(0, 14) : k); if (k < 0) return [0, 14]; return navCenter(k, [0, 0]); }
+function navNearestPoint(x,z){
+  const k=navSource(x,z);
+  return k<0?[0,14]:navCenter(k,[0,0]);
+}
 // a spawn point out of sight, 26–60 m of walking from the player
 function navSpawnPoint(minD = 26, maxD = 62) {
   let best = null, bestScore = -1;
@@ -242,7 +279,7 @@ function updateAmbient(dt) {
   AUD.harbour(GAME.state === 'title' ? 0 : clamp((px - 150) / 30, 0, 1) * clamp((60 - Math.abs(pz + 4)) / 20, 0, 1), dt);   // water, horns, cranes near the Docks
   // steam vents breathe: a steady plume that swells in pulses, billows as it rises, leans with the wind,
   // takes the colour of the night air, and hangs thicker in the cold
-  const wx = (WX.wind + WX.gust) * 1.4, cold = 1 + 0.8 * WX.snow, fc = THEME.fog;
+  const wx = WX.flowX * 1.4, wz = WX.flowZ * 1.4, cold = 1 + 0.8 * WX.snow, fc = THEME.fog;
   const stc=fc.map((v,i)=>v*.63+THEME.ambHi[i]*.47+THEME.sun[i]*.055+.029);
   const steamNear = nearbyWorld('steam', px, pz, 52);
   for (let i = 0; i < steamNear.length; i++) {
@@ -253,12 +290,12 @@ function updateAmbient(dt) {
     if(Math.random()<dt*30*pulse*cold){
       const drift=Math.sin(GAME.time*1.61+s[0])*.16;
       fxVapour(s[0]+rand(-.23,.23)*shaft,s[1]+.065,s[2]+rand(-.15,.15)*shaft,
-        (rand(-.28,.28)+wx*.47+drift)*shaft,rand(1.19,2.11)*(.72+.37*pulse)*(counter?.61:1),
-        rand(-.19,.19)*shaft,rand(1.6,3.08)*(counter?.68:1),rand(.29,.57)*shaft,
+        (rand(-.28,.28)+(counter?0:wx*.47)+drift)*shaft,rand(1.19,2.11)*(.72+.37*pulse)*(counter?.61:1),
+        (rand(-.19,.19)+(counter?0:wz*.47))*shaft,rand(1.6,3.08)*(counter?.68:1),rand(.29,.57)*shaft,
         1.12*cold*shaft,stc,(counter?.142:.209)*Math.min(cold,1.45),!counter);
     }
     if(Math.random()<dt*5*cold)fxVapour(s[0]+rand(-.74,.74)*shaft,s[1]+.086,s[2]+rand(-.73,.73)*shaft,
-      (rand(-.35,.35)+wx*.67)*shaft,rand(.04,.25),rand(-.25,.25),rand(2.1,3.7),rand(.68,1.16)*shaft,
+      (rand(-.35,.35)+(counter?0:wx*.67))*shaft,rand(.04,.25),(rand(-.25,.25)+(counter?0:wz*.67))*shaft,rand(2.1,3.7),rand(.68,1.16)*shaft,
       .49*shaft,stc,counter?.017:.084,false);
   }
   // Persistent combustion is drawn in fxCombustion. Airborne particles follow gusts.
@@ -267,7 +304,7 @@ function updateAmbient(dt) {
   for (const t of nearbyWorld('petals', px, pz, 48)) {
     const dx = t[0] - px, dz = t[2] - pz; if (dx * dx + dz * dz > 45 * 45) continue;
     if (Math.random() < dt * 7) { const a = Math.random() * TAU, r = Math.random() * t[3];
-      emit(t[0] + Math.cos(a) * r, t[1] + rand(-0.4, 0.3), t[2] + Math.sin(a) * r, rand(0.2, 0.7) + WX.wind * 1.4 + WX.gust * 2.6, rand(-0.5, -0.2), rand(-0.3, 0.3), rand(5, 8), [1.0, 0.5 + Math.random() * 0.15, 0.68], rand(0.04, 0.07), 0.25, 0.9, 0, 0.95); }
+      emit(t[0] + Math.cos(a) * r, t[1] + rand(-0.4, 0.3), t[2] + Math.sin(a) * r, rand(0.2, 0.7) + wx * 1.28, rand(-0.5, -0.2), rand(-0.3, 0.3) + wz * 1.28, rand(5, 8), [1.0, 0.5 + Math.random() * 0.15, 0.68], rand(0.04, 0.07), 0.25, 0.9, 0, 0.95); }
   }
   // wading through a pond: little splashes round the ankles
   if (PLAYER.y < 0.05 && inPond(px, pz) && Math.hypot(PLAYER.vx, PLAYER.vz) > 1 && Math.random() < dt * 24)
@@ -277,14 +314,13 @@ function updateAmbient(dt) {
   for (let i = 0; i < n; i++) {
     if (Math.random() > n - i) break;
     const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * 14, x = px + Math.cos(a) * r, z = pz + Math.sin(a) * r;
-    const rc = THEME.rainCol, wind=WX.wind+WX.gust;
+    const rc = THEME.rainCol;
     const y=groundAt(x,z,PLAYER.y,.045);
-    let covered=false;
-    for (const q of weatherRoofs()) if (x>q.x0 && x<q.x1 && z>q.z0 && z<q.z1 && y<q.y1) {covered=true;break;}
+    const covered=shelteredAt(x,y,z);
     for (let k=0;k<2;k++){
       // Consume the same random draws for sheltered surfaces.
       const vx=rand(-.6,.6), vy=rand(.8,1.6), vz=rand(-.6,.6);
-      if (!covered) emit(x,y+.028,z,vx+wind*.36,vy,vz,.115+vy*.046,
+      if (!covered) emit(x,y+.028,z,vx+WX.flowX*.36,vy,vz+WX.flowZ*.36,.115+vy*.046,
         [rc[0]*.61,rc[1]*.64,rc[2]*.68],k?.024:.039,10,1.7,0,.75);
     }
   }
@@ -319,11 +355,13 @@ function drawMinimap(hx, W, H, time, compact=false) {
     const sx = Math.max(0, Math.floor(mx - half)), sz = Math.max(0, Math.floor(mz - half)), sw = Math.min(cv.width, Math.ceil(mx + half)) - sx, sh = Math.min(cv.height, Math.ceil(mz + half)) - sz;
     if (sw > 0 && sh > 0) hx.drawImage(cv, sx, sz, sw, sh, (NAV.x0 - PLAYER.x) * ms + sx, (NAV.z0 - PLAYER.z) * ms + sz, sw, sh);
   }
+  mapGlassBays(hx,MINI.scale);
   drawUpperMap(hx,MINI.scale);
   hx.setTransform(1, 0, 0, 1, 0, 0); const dpr = Math.min(2, devicePixelRatio || 1); hx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const cy_ = Math.cos(PLAYER.yaw), sy_ = Math.sin(PLAYER.yaw);
   const map = (x, z) => { const dx = (x - PLAYER.x) * s, dz = (z - PLAYER.z) * s; return [cx + dx * cy_ - dz * sy_, cy + dx * sy_ + dz * cy_]; };
   hx.beginPath(); hx.arc(cx, cy, R, 0, TAU); hx.clip();
+  drawAlarmMap(hx,map,s,R);
   const cull = R / s + 6;   // past this (in metres) a dot can't reach the ring, so it isn't drawn at all
   for (const sp of WORLD.supplies) {
     if (Math.abs(sp.x - PLAYER.x) > cull || Math.abs(sp.z - PLAYER.z) > cull) continue;
@@ -331,6 +369,7 @@ function drawMinimap(hx, W, H, time, compact=false) {
     if (sp.kind === 'terminal') { hx.fillStyle = GAME.intermission ? '#29e7ff' : 'rgba(41,231,255,0.45)'; hx.fillRect(x - 3.5, y - 3.5, 7, 7); }
     else { hx.fillStyle = sp.cd > 0 ? 'rgba(255,181,46,0.3)' : '#ffb52e'; hx.beginPath(); hx.moveTo(x, y - 4); hx.lineTo(x + 4, y); hx.lineTo(x, y + 4); hx.lineTo(x - 4, y); hx.fill(); }
   }
+  mapSpent(hx,map);
   for (const p of PICKUPS) {
     const [x,y] = map(p.x,p.z);
     if (p.kind === 'health') {
@@ -339,7 +378,20 @@ function drawMinimap(hx, W, H, time, compact=false) {
       hx.fillStyle = p.at ? rgbHex(ARROWS[p.at].color) : '#ffd23a'; hx.fillRect(x-1.5,y-1.5,3,3);
     }
   }
-  for (const z of ZOMBIES) { if (z.dead || Math.abs(z.x - PLAYER.x) > cull || Math.abs(z.z - PLAYER.z) > cull) continue; const [x, y] = map(z.x, z.z); hx.fillStyle = z.type === 'boss' ? '#ff3df0' : z.type === 'brute' ? '#ff6b3d' : '#ff3040'; const r = z.type === 'boss' ? 4.5 : z.type === 'brute' ? 3 : 2.2; hx.beginPath(); hx.arc(x, y, r, 0, TAU); hx.fill(); }
+  for (const z of ZOMBIES) { if (z.dead || Math.abs(z.x - PLAYER.x) > cull || Math.abs(z.z - PLAYER.z) > cull) continue; const [x, y] = map(z.x, z.z); hx.fillStyle = z.signal?'#ffd086':z.type === 'boss' ? '#ff3df0' : z.type === 'brute' ? '#ff6b3d' : '#ff3040'; const r = z.type === 'boss' ? 4.5 : z.type === 'brute' ? 3 : 2.2; hx.beginPath(); hx.arc(x, y, r, 0, TAU); hx.fill(); }
+  // Radio direction only at the rim. No aim markers through walls.
+  if(GAME.finishPursuit)for(const z of ZOMBIES){
+    if(z.dead||z.signal||z.sleep>0)continue;
+    const [x,y]=map(z.x,z.z),dx=x-cx,dy=y-cy,r=Math.hypot(dx,dy);
+    if(r<13*s)continue;
+    const pulse=(GAME.playT*.66)%1;
+    hx.save();hx.translate(cx,cy);hx.rotate(Math.atan2(dy,dx));
+    hx.strokeStyle='rgba(255,112,84,'+(1-.84*pulse)+')';hx.lineWidth=1.55;
+    hx.beginPath();
+    if(r<R-7)hx.arc(r,0,3.2+7*pulse,0,TAU);
+    else {hx.moveTo(R-9,-4);hx.lineTo(R-3,0);hx.lineTo(R-9,4)}
+    hx.stroke();hx.restore();
+  }
   drawObjectiveMinimap(hx, map, cx, cy, R, time);
   hx.restore();
   // player + ring

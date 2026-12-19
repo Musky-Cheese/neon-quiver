@@ -13,7 +13,7 @@ const ZTYPES = {
   screamer: { hp: 48, hpW: 6, speed: [1.7, 2.1], dmg: 6, scale: 1, score: 200, scrap: 11, eyes: [0.85, 0.25, 1], reach: 1.3, atk: 0.85 },
   climber: { hp: 38, hpW: 5, speed: [3.4, 4.2], dmg: 16, scale: 0.92, score: 220, scrap: 11, eyes: [0.6, 1, 0.15], reach: 1.4, atk: 0.6 },
 };
-// how long a corpse holds before it starts sinking, and before it's finally removed (blood pools use DECAL_LIFE/DECAL_CAP in fx.js)
+// Keep bodies in place. Release shafts and retire behind the player from 14 s, with hard limits on age and population.
 const CORPSE_SETTLE = 14, CORPSE_LIFE = 24, CORPSE_CAP = 26;
 // dead skin across every complexion: pallid, ashen, olive, brown, deep brown, sallow, livid, jaundiced
 const SKINS = [[0.36, 0.3, 0.25], [0.31, 0.29, 0.27], [0.25, 0.19, 0.14], [0.15, 0.095, 0.07], [0.085, 0.055, 0.042], [0.29, 0.28, 0.2], [0.27, 0.2, 0.24], [0.33, 0.27, 0.16]];
@@ -59,6 +59,7 @@ function spawnZombie(type, x, z, wave) {
   const dmgK = type === 'boss' ? 1 + Math.max(0, GAME.bossCount - 1) * 0.15 : 1 + Math.min(0.9, Math.max(0, wave - 1) * 0.035);
   const zz = {
     type, T, x, y: 0, z, yaw: Math.atan2(-x, -z), hp, maxHp: hp, speed: rand(T.speed[0], T.speed[1]) * (1 + Math.min(0.5, wave * 0.022)), dmgK, elite: false, eyes: null, scale: T.scale * rand(0.95, 1.06),
+    balance:0,balanceTime:0,overreach:0,obstructed:false,
     vaultCd: 0, lame: 0, sweep: V0(), moveName: null, down: 0, fury: 0, phase: Math.random() * TAU, state: 'walk', atkT: 0, atkCd: 0.5, flinch: 0, flash: 0, burn: 0, dieT: 0, dead: false,
     skin: pick(SKINS), ...(() => { const o = pick(OUTFITS[type]); return { cloth: o[0], pants: o[1] }; })(), hair: pick(HAIRS), seed: Math.random() * 100, side: Math.random() < 0.5 ? -1 : 1,
     bare: false, sleeve: Math.random() < 0.55, headVar: pick(['a', 'a', 'b', 'b', 'c', 'd']), top: 'shirt', gait: 'walk', idleClip: Math.random() < 0.5 ? 'idle' : 'idle_b',
@@ -74,6 +75,7 @@ function spawnZombie(type, x, z, wave) {
     R: { roll: 0, rv: 0, h: 0, hv: 0, t: 0, tv: 0, y: 0, yv: 0, l: 0, lv: 0 }, stumble: 0, legDmg: 0, crawl: false, crawlT: 0,
     // death physics
     dv: V0(), pitch: 0, pitchV: 0, roll: 0, rollV: 0, crumple: 0, crumpleMode: false, neckBleed: 0, fallBack: false,
+    turnFall:0,fold:0,landed:false,settled:false,contactAt:0,plants:null,
     head: V0(), a: V0(), b: V0(), core: V0(), hipL: V0(), knL: V0(), ftL: V0(), hipR: V0(), knR: V0(), ftR: V0(),
   };
   // what each body looks like and how it moves: clothes, build, gait
@@ -121,6 +123,7 @@ function pushOutCircle(o, rad) {
     const dx = o.x - c.x, dz = o.z - c.z, d2 = dx * dx + dz * dz, R = rad + c.r;
     if (d2 < R * R && d2 > 1e-8) { const d = Math.sqrt(d2), k = (R - d) / d; o.x += dx * k; o.z += dz * k; }
   }
+  if(typeof OBJ!=='undefined'&&OBJ.cur?.type==='nest')blockHive(o,rad);
   if(o.z>225)sakuraLimit(o,rad);
 }
 // closest-point distance² between segments p1-q1 and p2-q2
@@ -165,38 +168,29 @@ function damageZombie(z, dmg, part, hitPos, dir, arrowType, power = 1, explosive
   if (hitPos && dmg > 3) bloodBurst(hitPos[0], hitPos[1], hitPos[2], dir, part === 'head' ? 26 : 14, 1, z.type === 'boss' ? 2 : 1);
   // enough damage to the legs drops walkers and runners to a crawl
   if (!z.crawl && part === 'legs' && (z.type === 'walker' || z.type === 'runner') && z.legDmg >= 0.4 * z.maxHp && z.hp > 0) {
-    z.down=0; zBreak(z); z.crawl = true; z.crawlT = 0; z.state = 'walk'; z.speed *= 0.34; bloodBurst(z.hipL[0], 0.5, z.hipL[2], null, 16);
+    z.down=0; zBreak(z); z.crawl = true; z.crawlT = 0; z.state = 'walk'; z.speed *= 0.34; bloodBurst(z.hipL[0], z.hipL[1], z.hipL[2], null, 16);
   }
   if (z.hp <= 0) { killZombie(z, part, dir, arrowType, hitPos, power, explosive); return true; }
   return false;
 }
 function killZombie(z, part, dir, arrowType, hitPos, power = 1, explosive = false) {
   zBreak(z); z.dead = true; z.state = 'dying'; z.dieT = 0; z.burn = Math.min(z.burn, 1.5);
-  const fx = Math.sin(z.yaw), fz = Math.cos(z.yaw);
-  const along = dir ? dir[0] * fx + dir[2] * fz : -1;          // >0: shot from behind -> falls forward
-  const force = explosive ? rand(6, 9) : 1.6 + 2.8 * power;
-  z.fallBack = along < 0;
+  // Ordinary shafts stay attached to the actual struck surface. Heavy
+  // penetrating and explosive hits can still separate damaged armour.
   // head trauma
   if (part === 'head' && z.type !== 'boss') {
     if (z.type === 'brute' && !z.helmetGone) { z.helmetGone = true; spawnDebris(MODEL.brute_helmet, z.head, [(dir ? dir[0] : 0) * 5, 3.5, (dir ? dir[2] : 0) * 5], z.scale, [0.2, 0.19, 0.22], [0.1, 0.1, 0.12], [2.4, 0.2, 0.5]); }
-    else if (Math.random() < 0.5) { z.jawGone = true; spawnDebris(MODEL.jaw, z.head, [(dir ? dir[0] : 0) * 3 + rand(-1, 1), 2.5, (dir ? dir[2] : 0) * 3 + rand(-1, 1)], z.scale, z.skin, z.skin, null); bloodBurst(z.head[0], z.head[1] - 0.08, z.head[2], dir, 30, 1.2); }
-    else { z.headless = true; z.neckBleed = 1.6; bloodBurst(z.head[0], z.head[1], z.head[2], dir, 60, 1.6, 1.3); }
+    else if(arrowType===AT.BLAST||arrowType===AT.PIERCE&&power>.87){
+      if(fxRand()<.5){z.jawGone = true; spawnDebris(MODEL.jaw, z.head, [(dir?.[0]||0)*3+fxRange(-1,1), 2.5, (dir?.[2]||0)*3+fxRange(-1,1)], z.scale, z.skin, z.skin, null); bloodBurst(z.head[0], z.head[1] - 0.08, z.head[2], dir, 30, 1.2); }
+      else {z.headless=true;z.neckBleed=1.6;bloodBurst(...z.head,dir,48,1.39,1.13);}
+    }
   }
   // pinned to a wall: a strong arrow that exits into geometry close behind the target
   if (!explosive && arrowType !== 2 && power > 0.75 && dir && hitPos && !z.crawl && (z.type === 'walker' || z.type === 'runner')) {
     const t = rayWorld(hitPos[0], hitPos[1], hitPos[2], dir[0], 0, dir[2], 1.7);
     if (t !== null) { z.wallPin = { x: z.x + dir[0] * (t - 0.28), z: z.z + dir[2] * (t - 0.28), t: 0, yaw: Math.atan2(-dir[0], -dir[2]) }; }
   }
-  if (!z.wallPin) {
-    const d = dir || [-fx, 0, -fz];
-    z.dv = [d[0] * force * (z.type === 'brute' ? 0.5 : 1), explosive ? rand(3, 5) : 0.2, d[2] * force * (z.type === 'brute' ? 0.5 : 1)];
-    if (z.type === 'boss') z.dv = [0, 0, 0];
-    z.crumpleMode = !z.crawl && !explosive && (force < 3.2 || z.burn > 0) && Math.random() < 0.6;
-    const sgn = along >= 0 ? 1 : -1;
-    z.pitchSign = z.crumpleMode ? (Math.random() < 0.6 ? 1 : -1) : sgn;
-    z.pitchV = z.crumpleMode ? 0 : z.pitchSign * (force * (explosive ? 1.1 : 0.55));
-    z.rollV = rand(-1, 1) * (explosive ? 3 : 0.8); z.rollT = rand(-0.35, 0.35);
-  }
+  if(!z.wallPin)startFall(z,part,dir,power,explosive);
   GAME.onKill(z, part, arrowType);
 }
 function updateReact(z, dt) {
@@ -210,31 +204,22 @@ function updateReact(z, dt) {
 }
 function updateDying(z, dt) {
   z.dieT += dt;
-  if (z.neckBleed > 0) { z.neckBleed -= dt; if (Math.random() < dt * 30) { const p = emit(z.head[0], z.head[1] - 0.1, z.head[2], rand(-0.6, 0.6), rand(1, 2.4), rand(-0.6, 0.6), 0.8, [0.3, 0.02, 0.02], -rand(0.03, 0.06), 9.8, 0.4); p.blood = true; } }
+  if(z.neckBleed>0){
+    z.neckBleed-=dt;
+    if(fxRand()<dt*19*fxBudget()){
+      const j=clamp(z.neckBleed/.87,0,1);
+      impactDrop(z.head[0],z.head[1]-.093,z.head[2],fxRange(-.43,.43),
+        fxRange(.27,1.22)*j,fxRange(-.43,.43),fxRange(.008,.019),.79,z.floor);
+    }
+  }
   if (z.wallPin) {
     const P = z.wallPin; P.t += dt;
     const k = Math.min(1, dt * 18); z.x = lerp(z.x, P.x, k); z.z = lerp(z.z, P.z, k);
     let dy = ((P.yaw - z.yaw + Math.PI) % TAU + TAU) % TAU - Math.PI; z.yaw += dy * Math.min(1, dt * 10);
-    if (z.dieT > CORPSE_SETTLE) z.y -= dt * 0.5;
     return;
   }
-  if (z.crawl) { z.pitch = 0; if (z.dieT > CORPSE_SETTLE) z.y -= dt * 0.5; return; }
-  // translate with the hit's momentum, slide to a stop on the ground
-  z.x += z.dv[0] * dt; z.z += z.dv[2] * dt; z.y += z.dv[1] * dt;
-  const fl = z.floor || 0;
-  if (z.y > fl + 0.001) z.dv[1] -= 12 * dt; else { z.y = Math.max(z.y, z.dieT > 3.4 ? z.y : fl); z.dv[1] = Math.max(0, z.dv[1]); const f = Math.max(0, 1 - 5 * dt); z.dv[0] *= f; z.dv[2] *= f; }
-  // a body that has come to rest, and that the last push left where it was, needs no push against the static world
-  if (!(z._pq && z.x === z._px && z.y === z._py && z.z === z._pz)) { const x0 = z.x, z0 = z.z; pushOutCircle(z, 0.28 * z.scale); z._px = z.x; z._py = z.y; z._pz = z.z; z._pq = z.x === x0 && z.z === z0; }
-  // crumple: knees give first, then the body tips over
-  if (z.crumpleMode && z.crumple < 1) { z.crumple = Math.min(1, z.crumple + dt * 2.6); if (z.crumple > 0.7 && z.pitchV === 0) z.pitchV = z.pitchSign * 0.6; }
-  const lim = 1.5;
-  if (Math.abs(z.pitch) < lim || z.y > fl + 0.05) {
-    z.pitchV += z.pitchSign * (4 + 9 * Math.abs(Math.sin(z.pitch))) * dt * (z.crumpleMode && z.crumple < 0.7 ? 0 : 1);
-    z.pitch += z.pitchV * dt;
-    if (Math.abs(z.pitch) >= lim && z.y <= fl + 0.05) { z.pitch = lim * Math.sign(z.pitch); z.pitchV = -z.pitchV * 0.18; if (Math.abs(z.pitchV) > 0.8) { shakeNear(z, 0.08); bloodBurst(z.x, fl + 0.1, z.z, null, 6, 0.6); } else z.pitchV = 0; }
-  }
-  z.roll = clamp(z.roll + z.rollV * dt, -0.6, 0.6); z.rollV *= Math.max(0, 1 - 3 * dt);
-  if (z.dieT > CORPSE_SETTLE) z.y -= dt * 0.55;
+  if (z.crawl) { z.pitch = 0; return; }
+  stepFall(z,dt);
 }
 function shakeNear(z, a) { const d = Math.hypot(z.x - PLAYER.x, z.z - PLAYER.z); if (d < 10) shake(a * (1 - d / 10)); }
 
@@ -245,15 +230,21 @@ function updateZombies(dt, time) {
   if (GAME.state !== 'title') meleeAssign(dt, P);
   // corpse cap: if too many bodies are lying around, retire the oldest one (past its death flail) a little early
   let deadN = 0; for (const zz of ZOMBIES) if (zz.dead) deadN++;
+  // A wave should end with the last approach in view, even if the
+  // player pulled the pursuers a long way from their original route.
+  GAME.finishPursuit=GAME.state==='playing'&&GAME.wave>0&&!GAME.intermission&&
+    !GAME.toSpawn&&ZOMBIES.length-deadN<=3&&GAME.bossPending<=0&&!GAME.boss&&
+    GAME.playT-GAME.lastKillAt>=3.6&&!objNestAlive();
   if (deadN > CORPSE_CAP) {
     let oldestIdx = -1, oldestT = -1;
     for (let j = 0; j < ZOMBIES.length; j++) { const zz = ZOMBIES[j]; if (zz.dead && zz.dieT > 2 && zz.dieT > oldestT) { oldestT = zz.dieT; oldestIdx = j; } }
-    if (oldestIdx >= 0) ZOMBIES.splice(oldestIdx, 1);
+    if (oldestIdx >= 0) { shedShafts(ZOMBIES[oldestIdx]); ZOMBIES.splice(oldestIdx, 1); }
   }
   for (let i = ZOMBIES.length - 1; i >= 0; i--) {
     const z = ZOMBIES[i];
     z.flash = Math.max(0, z.flash - dt); z.flinch = Math.max(0, z.flinch - dt * 3); z.hpBarT = Math.max(0, z.hpBarT - dt); z.stumble = Math.max(0, z.stumble - dt);
     z.buffT = Math.max(0, (z.buffT || 0) - dt);
+    if(z.balance>0)z.balance=Math.max(0,z.balance-dt*zAtkK(z));
     updateReact(z, dt);
     z.down=Math.max(0,z.down-dt*zSlowK(z)); z.vaultCd-=dt;
     z.jaw = Math.max(0, z.jaw - dt * 1.4);
@@ -281,7 +272,11 @@ function updateZombies(dt, time) {
     }
     if (z.state === 'dying') {
       updateDying(z, dt);
-      if (z.dieT > CORPSE_LIFE) ZOMBIES.splice(i, 1);
+      if (z.dieT > CORPSE_SETTLE) {
+        if(z.quiver)shedShafts(z);
+        const away=(z.x-P.x)*Math.sin(P.yaw)+(z.z-P.z)*Math.cos(P.yaw);
+        if(z.dieT>CORPSE_LIFE||away>2.58*z.scale)ZOMBIES.splice(i,1);
+      }
       continue;
     }
     // the specials keep their distance on purpose, so time spent in their own range counts as progress
@@ -318,19 +313,36 @@ function updateZombies(dt, time) {
       _rt[0] = z.wt[0]; _rt[1] = z.wt[1]; dist = Math.hypot(_rt[0] - z.x, _rt[1] - z.z) || 1e-3;
     } else {
       dist = Math.hypot(P.x - z.x, P.z - z.z) || 1e-3;
-      if (zMantle(z, P, dt, dist)) {
+      if (!z.signal && zMantle(z, P, dt, dist)) {
         z.hunt.time = z.hunt.load = z.hunt.push = z.hunt.bank = 0;
         continue;
       }
       spd *= zRoute(z, dt, P, dist, reach, true);
+      if(GAME.finishPursuit && !z.signal && dist>13 && z.state==='walk' && !z.crawl &&
+         !z.down && !(z.sleep>0) && !z.chill && !z.stun && !z.lame && !z.balance && !z.vault &&
+         (z.type==='walker'||z.type==='brute')){
+        // Distant stragglers break into a jog, then transition back to
+        // their own gait before lunging. Never accelerate a special attack.
+        const k=zEase(GAME.playT-GAME.lastKillAt,3.6,5.2)*zEase(dist,13,21);
+        const pace=z.type==='brute'?2.08:2.71+.36*z.holdR;
+        spd*=1+k*Math.max(0,pace/Math.max(1,z.speed)-1);
+        if(dist<32&&k>.18&&GAME.playT>(z.lastCallAt||0)){
+          infectedCall(z,z.type==='brute'?'bellow':'rattle',2);
+          z.lastCallAt=GAME.playT+6.2+z.holdR;
+        }
+      }
       spd *= huntApproach(z, P, dist, reach, dt);
+      if(z.type!=='boss')spd*=packApproach(z,dt,dist);
+      if(z.balance>0)spd*=1-zEase(z.balance/z.balanceTime,.06,.91);
       if(z.down)spd=0;
       else if(!z.crawl)spd*=(1-.68*z.legDmg/z.maxHp)*(z.fury>0?1.16:1);
-      if (dist < reach + 1.8 || _rt[2]) face = P;   // close in (or holding at the ring): keep the eyes on the player
+      if(z.state==='slam'&&z.slamMark)face=z.slamMark;
+      else if(z.signal&&_rt[3]===0)face=z.signal;
+      else if (dist < reach + 1.8 || _rt[2]) face = P;   // close in (or holding at the ring): keep the eyes on the player
     }
     zLocomote(z, dt, _rt[0], _rt[1], spd, face, 0.9, GAME.state === 'title' ? Infinity : _rt[3]);
     z.phase += dt * (z.crawl ? 3.2 : z.type === 'runner' ? 11 : z.type === 'brute' ? 4.2 : z.type === 'boss' ? 3.2 : 5.2) * (z.mv > 0.1 || z.crawl ? 1 : 0.15);
-    if (z.type !== 'boss') zStallCheck(z, dt, dist, z.los && dist < 10);   // waiting its turn in sight of the player is progress
+    if (z.type !== 'boss') zStallCheck(z, dt, dist, z.signal || (z.los && dist < 10));   // waiting its turn in sight of the player is progress
     z.atkCd -= dt;
     if (z.type === 'boss') { updateBoss(z, dt, dist); continue; }
     zStrike(z, dt, P, reach);
@@ -365,7 +377,7 @@ function meleeAssign(dt, P) {
     if (z.dead || z.state === 'drop' || !MELEE_TYPES[z.type] || z.crawl) { z.tok = false; continue; }
     const d = Math.hypot(P.x - z.x, P.z - z.z);
     // frozen or stunned bodies give their place up; so does one cut off from the player (no line, not touching)
-    const ok = d < 7.5 && !(z.sleep>0) && !z.down && !z.vault && zSlowK(z) > 0 && (z.los || d < 2.6) && Math.abs((P.y || 0) - z.y) < 1.4;
+    const ok = d < 7.5 && !z.signal && !(z.sleep>0) && !z.down && !z.vault && zSlowK(z) > 0 && (z.los || d < 2.6) && Math.abs((P.y || 0) - z.y) < 1.4;
     if (!ok) { z.tok = false; continue; }
     if (z.tok) held.push(z); else { z._md = d; if (!z.tokCd) list.push(z); waiting++; }
   }
@@ -414,7 +426,7 @@ function zRoute(z, dt, P, dist, reach, melee) {
     if (FLOOR_NAV.active?.steer(z,_rt)) return 1;
     if (NAV.ready && navTarget(z.x, z.z, _nc)) {
       // a sideways offset (0.6 m at most) off the shared route, so a pack spreads across the street instead of queueing
-      const fx = _nc[0] - z.x, fz = _nc[1] - z.z, fl = Math.hypot(fx, fz) || 1, o = z.lane * 0.6;
+      const fx = _nc[0] - z.x, fz = _nc[1] - z.z, fl = Math.hypot(fx, fz) || 1, o = z.lane * (_nc[2] ? .096 : .6);
       const lx = _nc[0] + fz / fl * o, lz = _nc[1] - fx / fl * o;
       if (navOpen(lx, lz)) { _rt[0] = lx; _rt[1] = lz; } else { _rt[0] = _nc[0]; _rt[1] = _nc[1]; }
     }
@@ -489,7 +501,9 @@ function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
   if (dl > 1e-3) { dx /= dl; dz /= dl; } else { dx = Math.sin(z.yaw); dz = Math.cos(z.yaw); }
   if (spd > 0) {
     if(z.steerX===undefined || (z.x-PLAYER.x)**2+(z.z-PLAYER.z)**2<576 || (STEPN.n+(z.seed*7|0))%3===0){
-      zSpacing(z,_sep);z.steerX=_sep[0];z.steerZ=_sep[1];
+      zSpacing(z,_sep);
+      if(OBJ.cur?.type==='nest')avoidHive(z,dx,dz);
+      z.steerX=_sep[0];z.steerZ=_sep[1];
     }
     const steerGain = z.pathMetres != null ? .38 : 1;
     dx+=z.steerX*steerGain;dz+=z.steerZ*steerGain;
@@ -498,7 +512,8 @@ function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
   }
   if (zSlowK(z) <= 0) { z.sp = 0; z.mvx = 0; z.mvz = 0; }   // frozen solid / stunned: no sliding
   const facing = !!face && spd < strafeMax;
-  const turn = L.turn * (1 - (1 - L.turnRun) * Math.min(1, z.sp / Math.max(1, z.speed))) * (zSlowK(z) > 0 ? 1 : 0);
+  const recover=z.balance>0?1-.75*zEase(z.balance/z.balanceTime,.12,.84):1;
+  const turn = L.turn * recover * (1 - (1 - L.turnRun) * Math.min(1, z.sp / Math.max(1, z.speed))) * (zSlowK(z) > 0 ? 1 : 0);
   const wantYaw = facing ? Math.atan2(face.x - z.x, face.z - z.z) : spd > 0 ? Math.atan2(dx, dz) : face ? Math.atan2(face.x - z.x, face.z - z.z) : z.yaw;
   // Brake into a reversal and allow the planted leg to carry the pivot.
   const yawError = wrapA(wantYaw-z.yaw);
@@ -543,11 +558,21 @@ function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
 function zStallCheck(z, dt, dist, engaged) {
   if (GAME.state !== 'playing') return;
   const pd = z.pathMetres ?? (NAV.ready ? Math.min(navDistAt(z.x, z.z), 1e6) : dist);
+  // A moving target can keep getting farther away even during a
+  // healthy chase. Only count the pursuer's actual travel, so a body
+  // pressing against a wall cannot reset this timer by steering into it.
+  if(!engaged){
+    const approach=(PLAYER.x-z.x)*(z.x-(z.progressX??z.x))+(PLAYER.z-z.z)*(z.z-(z.progressZ??z.z));
+    if(approach>dist*2.4 && z.stuckT<.3)engaged=true;
+  }
+  if(engaged||z.progressX===undefined||pd<(z.bestD??1e9)-1){
+    z.progressX=z.x;z.progressZ=z.z;
+  }
   if (engaged || pd < (z.bestD ?? 1e9) - 1) { z.bestD = pd; z.progT = 0; } else z.progT = (z.progT || 0) + dt;
   if ((z.progT > (z.crawl ? 30 : 12) && dist > 5) || !isFinite(z.x + z.z)) {
     const s = navSpawnPoint();
     z.floor = z.y = groundAt(s[0],s[1],.15,.2);
-    z.x = s[0]; z.z = s[1]; z.lastX = z.x; z.lastZ = z.z; z.bestD = 1e9; z.progT = 0; z.stuckT = 0; z.vx = z.vz = 0; z.sp = z.mvx = z.mvz = 0; z.tok = false;
+    z.x = s[0]; z.z = s[1]; z.lastX = z.x; z.lastZ = z.z; z.bestD = 1e9; z.progT = 0; z.progressX=z.x; z.progressZ=z.z; z.stuckT = 0; z.vx = z.vz = 0; z.sp = z.mvx = z.mvz = 0; z.tok = false;
     if (z.type === 'climber') { z.climbState = 'ground'; z.y = 0; z.climbCd = rand(2, 4); }
   }
 }
@@ -666,19 +691,22 @@ function updateBoss(z, dt, dist) {
   z.slamCd -= dt; z.summonCd -= dt;
   if (z.state === 'roar') { z.roarT += dt; z.jaw = 1; if (z.roarT > 1.4) { z.state = 'walk'; } return; }
   if (z.state === 'walk') {
-    if (dist < 8 && z.slamCd <= 0) { z.state = 'slam'; z.atkT = 0; z.hitDone = false; AUD.groan(PLAYER.at(z.x, z.z, 4), 0.35, 0.5); }
-    else if (z.summonCd <= 0) { z.state = 'roar'; z.roarT = 0; z.summonCd = rand(13, 17); AUD.roar(PLAYER.at(z.x, z.z, 4)); shake(0.3); for (let k = 0; k < 2 + Math.min(3, GAME.bossCount); k++) { const s = navSpawnPoint(14, 40); GAME.spawnExtra('runner', s[0], s[1]); } }
+    if (dist < 8 && z.slamCd <= 0 && zClear(z,PLAYER,.65)) { markSlam(z,PLAYER); z.state = 'slam'; z.atkT = 0; z.hitDone = false; AUD.groan(PLAYER.at(z.x, z.z, 4), 0.35, 0.5); }
+    else if (z.summonCd <= 0) { z.state = 'roar'; z.roarT = 0; z.summonCd = rand(13, 17); AUD.roar(PLAYER.at(z.x, z.z, 4)); shake(0.3); for (let k = 0; k < 2 + Math.min(3, GAME.bossCount) && GAME.aliveCount()<GAME.maxAlive(); k++) { const s = navSpawnPoint(14, 40); GAME.spawnExtra('runner', s[0], s[1]); } }
   }
   if (z.state === 'slam') {
+    const prev=z.atkT;
     z.atkT += dt / 1.6;
+    if(prev<.304&&z.atkT>=.304&&z.slamMark)
+      AUD.slamCue(PLAYER.at(z.slamMark.x,z.slamMark.z,.54));
     if (!z.hitDone && z.atkT > 0.62) {
       z.hitDone = true; shake(1); AUD.slam(PLAYER.at(z.x, z.z, 0.5));
-      const fx = z.x + Math.sin(z.yaw) * 3.5, fz = z.z + Math.cos(z.yaw) * 3.5;
+      const mark=z.slamMark||markSlam(z,PLAYER),fx=mark.x,fz=mark.z;
       for (let k = 0; k < 80; k++) { const a = k / 80 * TAU; emit(fx + Math.cos(a) * 0.5, 0.25, fz + Math.sin(a) * 0.5, Math.cos(a) * 14, rand(0.2, 1.5), Math.sin(a) * 14, 0.7, [2.6, 0.4, 2.2], 0.45, 1, 2.8); }
       burst(fx, 0.4, fz, 40, [0.5, 0.45, 0.6], 7, 1.2, 0.6, 6, 1.5, 3);
       flashLight(fx, 1, fz, [4, 0.8, 3.4], 22, 0.5);
       const pd = Math.hypot(PLAYER.x - fx, PLAYER.z - fz);
-      if (pd < 7.5 && zClear(z,PLAYER,.6) && PLAYER.y < 0.9 && GAME.state === 'playing') PLAYER.hurt(z.T.dmg * z.dmgK * (pd < 4 ? 1 : 0.6), fx, fz);
+      if (pd < 7.5 && zClear(z,PLAYER,.6) && zClear(mark,PLAYER,.6) && PLAYER.y < 0.9 && GAME.state === 'playing') PLAYER.hurt(z.T.dmg * z.dmgK * (pd < 4 ? 1 : 0.6), fx, fz,'Warden slam');
     }
     if (z.atkT >= 1) { z.state = 'walk'; z.slamCd = rand(3.5, 5.5); }
   }
@@ -711,7 +739,7 @@ function updateZProj(dt) {
     if (!hit && GAME.state === 'playing' && !PLAYER.dead) {
       const h = clamp(ny,PLAYER.y+.29,PLAYER.y+PLAYER.eyeH-.11);
       if (Math.hypot(nx-PLAYER.x,ny-h,nz-PLAYER.z)<.44 && zClear(a,PLAYER,h)) {
-        PLAYER.hurt(a.dmg,a.x,a.z); hit=true;
+        PLAYER.hurt(a.dmg,a.x,a.z,'Spitter acid'); hit=true;
       }
     }
     if (!hit && ny <= 0.05) hit = true;
@@ -767,7 +795,7 @@ function findClimbWall(z) {
   let best = null, bestD = 2.4;
   const [boxes] = worldCandidates(z.x - bestD, z.x + bestD, z.z - bestD, z.z + bestD);
   for (const b of boxes) {
-    if (b.y1 < 3.2 || b.y1 > 9) continue;
+    if (b.y1 < 3.2 || b.y1 > 9 || b.y0 > z.y+1.2) continue;
     const cx = clamp(z.x, b.x0, b.x1), cz = clamp(z.z, b.z0, b.z1), d = Math.hypot(z.x - cx, z.z - cz);
     if (d < bestD) { bestD = d; best = b; }
   }
@@ -827,7 +855,7 @@ function updateClimber(z, dt, P) {
       zElbow[0]=zPalm[0]=z.x;zElbow[2]=zPalm[2]=z.z;
       zElbow[1]=z.y+.48;zPalm[1]=z.y+1.24;
       if(segSegDist2(zLow,zHigh,zElbow,zPalm)<.68**2 && zClear(z,P,z.y+.53)){
-        z.pounceHit=true;P.hurt(z.T.dmg*z.dmgK*1.3,z.x,z.z);
+        z.pounceHit=true;P.hurt(z.T.dmg*z.dmgK*1.3,z.x,z.z,'Climber pounce');
       }
     }
     // Shed forward velocity at the same body boundary used by ground motion.
@@ -924,13 +952,16 @@ function zPose(z, time) {
       headRx = lerp(headRx, 0.2, limp); shL = lerp(shL, -1.4, limp); shR = lerp(shR, -2.8, limp); elL = elR = -0.1;
     } else {
       rootRx = z.pitch; rootRz = z.roll;
-      const b = z.crumple;
-      hipY -= 0.5 * b; knLa = lerp(knLa, 1.6, b); knRa = lerp(knRa, 1.4, b); hipLa = lerp(hipLa, -0.9, b); hipRa = lerp(hipRa, -0.7, b); lean += 0.45 * b;
+      const knee=(z.fold||0)*zEase(z.dieT,.026,.234)*(1-zEase(Math.abs(z.pitch),.52,1.39));
+      const b=Math.max(knee,z.crumple*(1-zEase(Math.abs(z.pitch),.63,1.39)));
+      hipY-=.299*b*b+.069*b; knLa = lerp(knLa, 1.6, b); knRa = lerp(knRa, 1.4, b); hipLa = lerp(hipLa, -0.9, b); hipRa = lerp(hipRa, -0.7, b); lean += 0.45 * b;
       // arms and head lag behind the fall
-      const fling = z.fallBack ? -2.7 : -0.25;
+      const fling = z.fallBack ? -1.62 : -1.03;
       shL = lerp(shL, fling + Math.sin(z.seed) * 0.4, limp); shR = lerp(shR, fling + Math.cos(z.seed) * 0.5, limp); spread = lerp(spread, 0.55, limp); elL = elR = lerp(elL, -0.2, limp);
       headRx += -z.pitchV * 0.08; lean -= z.pitchV * 0.04;
-      if (Math.abs(z.pitch) > 1.3) { hipLa *= 0.3; hipRa *= 0.3; knLa = Math.min(knLa, 0.4); knRa = Math.min(knRa, 0.25); }
+      const unweight=zEase(Math.abs(z.pitch),1.04,1.46);
+      hipLa*=1-.7*unweight;hipRa*=1-.7*unweight;
+      knLa-=unweight*Math.max(0,knLa-.4);knRa-=unweight*Math.max(0,knRa-.25);
     }
   }
   const roll = T === 'walker' && !dying ? Math.sin(time * 2.1 + z.seed) * 0.18 + 0.12 : Math.sin(time * 3 + z.seed) * 0.05 * (dying ? 0 : 1);

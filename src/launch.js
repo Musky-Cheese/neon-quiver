@@ -25,7 +25,10 @@ function syncReadout(){
 }
 function wireMenu() {
   const dialog=$('details');
+  wireFieldGuide(dialog);
   function showOptions(options){
+    dialog.classList.remove('field-guide');
+    $('guidePanel').hidden=true;
     $('dialogTitle').textContent=options?'Settings':'Controls';
     $('optionsPanel').hidden=!options;
     $('controlsPanel').hidden=options;
@@ -61,7 +64,7 @@ function wireMenu() {
       saveLS('nq_settings',SETTINGS);
     };
   }
-  for(const key of ['sens',...VOLS.map(pair=>pair[0])]){
+  for(const key of ['sens','sharpness',...VOLS.map(pair=>pair[0])]){
     function valueLabel(){
       const n=+$(key).value;
       $(key+'Value').value=$(key+'2Value').value=key==='sens'?n.toFixed(2):Math.round(n*100)+'%';

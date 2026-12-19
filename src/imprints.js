@@ -13,7 +13,7 @@ function indexContacts(){
     if(indexed.has(key))return indexed.get(key);
     const g=mesh.geometry,p=g.attributes.position?.array,i=g.index?.array;
     if(!p||!i||g.attributes.position.itemSize!==3)return;
-    const range=pose?mesh.getGeometryRangeAt(id):{indexStart:0,indexCount:i.length};
+    const range=pose&&mesh.isBatchedMesh?mesh.getGeometryRangeAt(id):{indexStart:0,indexCount:i.length};
     const start=range.indexStart,end=start+range.indexCount;
     const blocks=new Float32Array(6*Math.ceil(range.indexCount/SURFACE_RUN));
     let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
@@ -43,7 +43,7 @@ function indexContacts(){
     const cx=x+(c*(x0+x1)+s*(z0+z1))*scale*.5,cz=z+(c*(z0+z1)-s*(x0+x1))*scale*.5;
     const rx=(Math.abs(c)*(x1-x0)+Math.abs(s)*(z1-z0))*scale*.5+.45;
     const rz=(Math.abs(c)*(z1-z0)+Math.abs(s)*(x1-x0))*scale*.5+.45;
-    const group={p,i,blocks,kind,c,s,scale,x,y,z,start,end};
+    const group={p,i,blocks,kind,c,s,scale,x,y,z,start,end,dial:pose?.dial};
     for(let k=Math.floor((cz-rz)/12);k<=Math.floor((cz+rz)/12);k++)
       for(let j=Math.floor((cx-rx)/12);j<=Math.floor((cx+rx)/12);j++){
         const key=k*65536+j;
@@ -54,6 +54,8 @@ function indexContacts(){
   for(const m of WORLD_MESHES)if(/^(near|props|garden|suburbs|glass)-/.test(m.name))
     add(m,0,null,m.name.split('-')[0]);
   for(const p of COMMERCE.placements)if(COMMERCE.batch)add(COMMERCE.batch,p.recipe[0],p,'commerce');
+  const wreck={id:'tank-wreck',geometry:MESH.tankWreck};
+  for(const t of WORLD.tanks)add(wreck,0,t,'wreck');
   for(const [key,m] of STREET_ASSETS)if(m.batch)for(const p of m.spots)add(m.batch,m.ids[0],p,key);
 }
 const faceRay=new THREE.Ray(),facePoint=new THREE.Vector3(),faceN=new THREE.Vector3();
@@ -65,6 +67,7 @@ function contactSurface(x,y,z,dir,reach=.23){
   let closest=2*reach+.0001,found=null;
   const [dx,dy,dz]=dir,[a,b,d]=faceTri;
   for(const g of groups){
+    if(g.dial!=null&&WORLD.tanks[g.dial].alive===(g.kind==='wreck'))continue;
     const {p,i,c,s,scale,blocks:t}=g;
     const u=((x-g.x)*c-(z-g.z)*s)/scale,v=(y-g.y)/scale,w=((z-g.z)*c+(x-g.x)*s)/scale;
     const r=reach/scale;
@@ -84,7 +87,7 @@ function contactSurface(x,y,z,dir,reach=.23){
         if(dot>0)faceN.negate();
         closest=dist;
         const h=dist-reach;
-        found={x:x+h*dx,y:y+h*dy,z:z+h*dz,nx:faceN.x*c+faceN.z*s,ny:faceN.y,nz:faceN.z*c-faceN.x*s,kind:g.kind};
+        found={x:x+h*dx,y:y+h*dy,z:z+h*dz,nx:faceN.x*c+faceN.z*s,ny:faceN.y,nz:faceN.z*c-faceN.x*s,kind:g.kind,dial:g.dial};
       }
     }
   }
@@ -205,7 +208,7 @@ function imprintAtlas(){
   return map;
 }
 function buildImprints(){
-  const cap=CONTACTS.limit,g=PLANE.clone(),map=imprintAtlas();
+  const cap=CONTACTS.limit+WORLD.tanks.length,g=PLANE.clone(),map=imprintAtlas();
   g.setAttribute('iPrint',new THREE.InstancedBufferAttribute(new Float32Array(cap*4),4).setUsage(THREE.DynamicDrawUsage));
   const mat=basicGPU({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
     blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,
@@ -215,7 +218,21 @@ function buildImprints(){
     const loc=vec2(mix(uv().x,uv().x.oneMinus(),stepT(0,info.w)),uv().y);
     const at=loc.mul(.976).add(.012).add(info.xy).div(vec2(4,2));
     const masks=texture(map,at).rgb.toVar();
-    const fade=info.z.mul(smoothstep(10,22,length(positionWorld.sub(cameraPosition))).oneMinus());
+    const d=length(positionWorld.sub(cameraPosition));
+    const fade=info.z.mul(smoothstep(10,22,d).oneMinus()).toVar();
+    If(info.y.lessThan(-.5),()=>{
+      // Scorch consumes reflected light instead of laying an opaque
+      // disc over the road. Char follows the hot gases out of the pad.
+      const p=loc.sub(.5).mul(2),r=length(p).toVar(),u=positionWorld.xz;
+      const n=vn(u.mul(.86)).mul(.57).add(vn(u.mul(4.5)).mul(.27))
+        .add(vn(u.mul(27)).mul(.16));
+      const flow=vn(p.div(max(.03,r)).mul(11)).mul(.21);
+      const radial=r.add(n.sub(.5).mul(.428)).add(flow);
+      const soot=smoothstep(.34,.937,radial).oneMinus().mul(smoothstep(.16,.44,r))
+        .mul(n.mul(-.416).add(1.03));
+      masks.assign(vec3(soot,0,0));
+      fade.assign(smoothstep(27,41,d).oneMinus().mul(info.z));
+    });
     const sky=PRU.ambHi.mul(.43).add(PRU.ambLo.mul(.36)).add(vec3(.008));
     const light=sky.add(PRU.day.mul(.18)).mul(abs(info.w));
     const lit=light.mul(masks.g.mul(.58).add(masks.b.mul(.22)));
@@ -241,7 +258,7 @@ function imprint(hit,w,h,angle,tile,side,light,opacity,life){
     rot,new THREE.Vector3(w,h,1));
   const marks=CONTACTS.marks;
   if(marks.length>=CONTACTS.limit)marks.shift();
-  marks.push({m:m.elements,x,y,z,tile,side,light,opacity,start:GAME.time,life});
+  marks.push({m:m.elements,x,y,z,tile,side,light,opacity,dial:hit.dial,start:GAME.time,life});
 }
 function placeTread(x,y,z,yaw,body,side,inside){
   if(body&&(body.crawl||body.lame||SETTINGS.quality===1))return;
@@ -283,6 +300,11 @@ function syncImprints(){
   if(!mesh)return;
   let count=0;
   const info=mesh.geometry.attributes.iPrint;
+  for(const t of WORLD.tanks)if(!t.alive&&(t.x-PLAYER.x)**2+(t.z-PLAYER.z)**2<46**2){
+    t.soot??=M4.trs(M4.create(),t.x,.027,t.z,-Math.PI*.5,t.yaw,0,11.71,10.87,1);
+    mesh.instanceMatrix.array.set(t.soot,count*16);
+    info.setXYZW(count++,0,-1,.94,0);
+  }
   for(let j=marks.length-1;j>=0;j--){
     const q=marks[j],t=GAME.time-q.start;
     if(t>q.life||t<0||q.tile<2&&WX.cover<.041){marks.splice(j,1);continue}

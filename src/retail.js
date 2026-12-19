@@ -45,13 +45,17 @@ function retailFront(shell,p,shop,R){
   }
   for(const side of [-1,1]){
     const a=side*(half+1.38)/2,l=half-1.38;
-    shell.box(a,.258,.037,l,.273,.143,fascia,m);
-    shell.box(a,.399,.027,l,.042,.163,accent,4);
+    const bay=GLASS_BAYS[(shop.bays?.[side]||0)-1];
+    if(bay)fitSafetyBay(shell,p,bay,accent,fascia,m,half);
+    else{
+      shell.box(a,.258,.037,l,.273,.143,fascia,m);
+      shell.box(a,.399,.027,l,.042,.163,accent,4);
+    }
     shell.box(a,2.688,.039,l,.064,.131,fascia,m);
     shell.box(side*1.342,1.64,.02,.109,3.22,.167,fascia,m);
     p.box(side*1.342,.305,-.078,.122,.525,.044,accent,4);
     for(let j=0;j<4;j++)p.box(a-side*(l*.5-.148),.134+.035*j,-.042,.239,.016,.018,C.black);
-    const n=l>3.68?3:2;
+    const n=bay?0:l>3.68?3:2;
     for(let j=1;j<n;j++){
       const x=side*(1.38+l*j/n);
       shell.box(x,1.812,.043,.042,2.77,.091,fascia,m);
@@ -63,12 +67,13 @@ function retailFront(shell,p,shop,R){
       p.box(x,1.034,.039,l/n-.069,.032,.007,accent,0);
       p.box(x,1.097,.039,l/n-.069,.012,.007,accent,0);
     }
-    for(let j=0;j<=n*3;j++){
-      const x=side*(1.42+(l-.085)*j/(n*3));
+    const ribs=l>3.68?9:6;
+    for(let j=0;j<=ribs;j++){
+      const x=side*(1.42+(l-.085)*j/ribs);
       p.box(x,2.956,.039,.027,.473,.061,accent,4,0,0,food?.22:0);
     }
     if(!clean){
-      const slats=4+Math.floor(R()*13);
+      const slats=Math.min(bay?8:16,4+Math.floor(R()*13));
       p.box(a,3.116,.158,l,.078,.13,C.hull,4);
       for(let j=0;j<slats;j++)
         p.box(a,3.02-.057*j,.161,l-.077,.021,.094,j%4===0?accent:fascia,m,0,-.385,side*.003);
@@ -275,26 +280,7 @@ function soupHouse(p,hands,shop,R){
   const towel=hands.at(1.009,1.231,d-.84,.13);
   towel.box(0,.013,0,.216,.026,.239,C.paper,15);
   towel.box(-.065,.027,0,.014,.005,.238,C.red,15);
-  for(let a=1.6-half,n=0;a<half-1.4;a+=1.3,n++){
-    if(n%3===2){
-      cafeCup(hands,a-.029,1.165,d-2.489,4,salt,1);
-      continue;
-    }
-    const place=hands.at(a,1.166,d-2.4,0);
-    cafeCup(place,-.337,0,-.135,1,C.tin);
-    place.post(-.337,.062,-.135,.043,.004,[.116,.064,.011],10,10);
-    place.post(.278,.067,-.112,.048,.134,C.dark,13,9);
-    for(let j=0;j<8;j++){
-      place.post(.278+R()*.051-.027,.174,-.112+R()*.05-.025,.006,.225+R()*.024,
-        j%3?C.tin:C.copper,13,4,R()*.077-.039,R()*.134-.067);
-    }
-    for(let j=0;j<3;j++){
-      const nori=place.at(-.061+.033*j,.146,.071,.3-.104*j,-.32,-.09+j*.066);
-      nori.box(0,0,0,.039,.071,.006,C.green,15);
-    }
-    place.box(.187,.012,-.241,.094,.008,.132,C.chalk,15,-.12);
-    for(let j=0;j<5;j++)place.box(.187,.018,-.211-j*.014,.055-R()*.011,.003,.006,C.grey,0,-.12);
-  }
+  setNoodleCounter(hands,shop);
 }
 
 // Folded leaves have a real midrib and droop under their own weight.

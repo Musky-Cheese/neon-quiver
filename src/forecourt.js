@@ -2,7 +2,8 @@
 // Heavy structural parts cast shadows, the service fittings stream in close.
 function forecourtDetail(){
   const s=new Site(16,0,95,0,'structure'),p=new Site(16,0,95),C=FERRIC,R=mulberry(7041);
-  s.cover(0,4.91,0,11.064,7.046);
+  s.cover(0,4.923,0,11.10,7.10);
+  fuelGutters(s,p);
   const teal=[.024,.187,.153];
   for(const u of [-1,1]){
     const f=s.at(0,4.59,u*3.535,u===1?0:Math.PI);
@@ -222,4 +223,115 @@ function fuelPricePanel(c){
   }
   fuelType(c,'OPEN   24H',38,465,56,'#e7e4d6',253);
   fuelType(c,'SELF   /   L',479,461,33,'#7cc8b3',163,'right');
+}
+
+// Diagonally opposite downpipes have been torn off. The empty clamps,
+// limestone deposits and exposed ferrules are visible in dry weather too.
+const FUEL_HEADS=[{x:11.982,y:.076,z:91.293,side:-1},{x:20.018,y:.076,z:98.707,side:1}];
+function fuelGutters(s,p){
+  const C=FERRIC;
+  for(const v of [-1,1]){
+    // The flashing sits below the illuminated stripe, clear of ARC's fascia.
+    s.box(0,4.257,3.569*v,11.065,.108,.078,C.grey,4);
+    s.box(0,4.301,3.613*v,11.071,.019,.024,C.zinc,4);
+    for(let i=-4;i<=4;i++){
+      const y=4.262,z=3.619*v;
+      p.box(i*1.244,y,z,.064,.144,.014,C.tin,4);
+      p.post(i*1.244,y-.023,z+.011*v,.011,.022,C.hull,4,6,Math.PI/2);
+    }
+    for(const u of [-1,1]){
+      const x=u*4.018,z=v*3.707,open=u===v;
+      const tin=open?[.26,.21,.157]:C.tin;
+      s.box(x,4.247,v*3.627,.312,.177,.267,C.grey,4);
+      s.box(x,4.286,v*3.756,.339,.074,.052,tin,4);
+      p.box(x,4.227,v*3.765,.279,.046,.015,C.hull,4);
+      p.post(x,4.154,z,.085,.093,tin,4,13);
+      p.post(x,4.115,z,.096,.027,C.zinc,4,13);
+      p.post(x,4.10,z,.071,.009,C.black,15,13);
+      for(const d of [-1,1]){
+        p.box(x+.144*d,4.244,v*3.706,.029,.213,.151,tin,4);
+        p.post(x+.145*d,4.225,v*3.792,.016,.029,C.zinc,4,6,Math.PI/2);
+      }
+      const a=4.219*u,b=2.854*v;
+      for(const h of [.486,1.729,3.41]){
+        p.box(a+u*.066,h,b,.144,.064,.092,C.grey,4);
+        if(open){
+          const angle=u>0?.21:-.37;
+          for(const d of [-1,1]){
+            p.box(a,h+d*.024,b+.074*d*v,.145,.033,.021,C.tin,4,0,angle,d*angle);
+            p.post(a-.051*u,h+.004*d,b+.075*d*v,.009,.033,C.hull,4,6,Math.PI/2);
+          }
+          p.box((h<.87?4.301:4.329)*u,h-.066,b,.005,.139,.053,[.178,.107,.067],15);
+        }else p.post(a,h,b,.086,.072,C.zinc,4,12);
+      }
+      if(!open){
+        p.wire([[x,4.13,z],[x,4.034,z],[x+.032*u,3.946,z-.052*v],
+          [a,3.717,b+.102*v],[a,3.601,b],[a,.389,b],[a,.308,b],[x+.107*u,.226,b-.14*v],
+          [x,.202,2.574*v],[x,.139,2.574*v]],.068,C.grey,4,11);
+        for(const h of [.307,3.633])p.post(a,h,b,.079,.088,tin,4,11);
+        p.post(x,.144,2.574*v,.076,.038,C.zinc,4,11);
+        p.post(x,.124,2.574*v,.06,.007,C.hull,15,11);
+      }else{
+        for(let j=0;j<5;j++){
+          const d=.071-j*.03,h=.025+.027*(j*5%3);
+          p.box(x+d,4.21-h*.5,v*3.775,.014,h,.008,[.33,.186,.109],15);
+        }
+        p.box(x+.075*u,4.103,z,.033,.079,.038,[.191,.083,.045],4,.32,0,.218*u);
+      }
+    }
+  }
+}
+
+// Analytic flight keeps each rivulet pinned to its outlet. We draw short
+// exposures of accelerating drops, their spray and a thin wave on impact
+// directly into the spare ribbon buffer. No spawns, state or CPU particles
+// survive a trip away from the station. Preserve fire and combat effects.
+function fuelRunoff(cam,time,n){
+  if(Math.abs(cam[0]-16)>36||Math.abs(cam[2]-95)>34||THEME.pr||WORLD.labGround)return n;
+  const rain=wxRainK();
+  if(rain<.037)return n;
+  const d=PART.data,limit=MAXP+FX_RESERVE,rc=THEME.rainCol;
+  const budget=fxBudget(),fade=Math.min(1,(rain-.037)*4);
+  function draw(x,y,z,w,a,dx,dy,dz,mode=FX_DROP){
+    if(n>=limit||a<.002)return;
+    const i=n++*FX_STRIDE;
+    d[i]=x;d[i+1]=y;d[i+2]=z;
+    d[i+3]=rc[0]*.79+.107;d[i+4]=rc[1]*.82+.119;d[i+5]=rc[2]*.81+.126;d[i+6]=a;
+    d[i+7]=w;d[i+8]=mode;d[i+9]=dx;d[i+10]=dy;d[i+11]=dz;
+  }
+  for(const h of FUEL_HEADS){
+    const x=h.x,z=h.z,v=h.side,dist=Math.hypot(cam[0]-x,cam[2]-z);
+    if(dist>29)continue;
+    const k=fade*clamp((29-dist)/15,0,1),close=dist<13;
+    const strength=rain*(v>0?.74:1);
+    const num=Math.ceil(budget*(close?14+36*strength:8+13*strength));
+    for(let j=0;j<num;j++){
+      const seed=v*42.15+j*8.71;
+      const w=.5+.5*Math.sin(seed*.61),vx=Math.sin(seed)*.073,vz=.036*v+.081*Math.cos(seed*1.21);
+      const vy=.57+w*.69,flight=(Math.sqrt(vy*vy+19.62*4.041)-vy)/9.81;
+      const period=flight+.254+w*.131;
+      const t=(time+j*1.618+v*.341+1.73)%period;
+      const bx=x+vx*.35,bz=z+vz*.34;
+      const ax=WX.flowX*.219*(.55+w),az=WX.flowZ*.219*(.55+w);
+      const width=.004+w*.012*strength;
+      const alpha=k*(.119+.302*strength)*(.68+.54*w);
+      if(t<flight){
+        const end=Math.min(flight,t+.014+w*.019),dt=end-t;
+        draw(bx+vx*t+ax*t*t,4.0955-t*(vy+4.905*t),bz+vz*t+az*t*t,width,alpha,
+          dt*(vx+ax*(t+end)),-dt*(vy+4.905*(t+end)),dt*(vz+az*(t+end)));
+      }else if(close){
+        const age=t-flight,u=age/.32;
+        const tx=bx+vx*flight+ax*flight*flight,tz=bz+vz*flight+az*flight*flight;
+        if(j%3===0&&u<1)draw(tx,.056,tz,.034+.408*Math.sqrt(u),alpha*.277*(1-u),0,u,1,FX_WAVE);
+        for(let r=0;r<2;r++){
+          const angle=seed+3.41*r,up=.83+.59*w-.14*r;
+          if(age>=2*up/9.81)continue;
+          const dx=Math.sin(angle)*(.41+w*.56),dz=Math.cos(angle)*(.67+w*.52);
+          draw(tx+dx*age,.058+age*(up-4.905*age),tz+dz*age,.013,k*(.225+.311*w),
+            dx*.015,.015*(up-9.81*age),dz*.015,FX_BEAM);
+        }
+      }
+    }
+  }
+  return n;
 }

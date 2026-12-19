@@ -89,6 +89,12 @@ for(const [key,profile] of Object.entries({
   noir:[.33,.25,.018,.018], neon:[.29,.17,.016,.014],
   blackout:[.14,.25,.006,.023], smog:[.26,.39,.014,.013], amber:[.34,.36,.017,.013]
 }))THEMES[key].sensor=profile;
+// The visible celestial body and cast shadows share one vector. Only
+// Photorealism uses the fixed solar elevation from the lightmap bake.
+for(const [key,altitude] of Object.entries({dawn:15,amber:12,smog:43,noir:24,neon:25,blackout:35})){
+  const t=THEMES[key],[x,,z]=t.discDir;
+  t.sunDir=t.discDir=[x,Math.hypot(x,z)*Math.tan(altitude*Math.PI/180),z];
+}
 const THEME_ORDER = ['noir', 'smog', 'amber', 'dawn', 'blackout', 'neon', 'photo'];
 let THEME = THEMES.noir;
 function setTheme(k) { const prev = THEME; THEME = THEMES[k] || THEMES.noir; if (prev !== THEME && typeof onThemeChanged === 'function') onThemeChanged(); }
@@ -113,16 +119,16 @@ function applyThemeUniforms() {
 // daylight sun and albedos are unchanged. Meter targets are linear luminance.
 Object.assign(THEMES.photo,{
   middle:.121,interior:1.93,shaft:[.128,.103,.069],mist:.029,horizon:1.35,expo:.626,thr:1.28,
-  bloom:.105,sat:1.032,airK:.166,grade:[1.018,1.005,.991],practical:.46,fogDen:.00245,envK:.52,zFill:.139,zRim:.058
+  bloom:.105,sat:1.032,airK:.166,grade:[1.018,1.005,.991],practical:.46,fogDen:.00245,envK:.52,zFill:.154,zRim:.064
 });
 Object.assign(THEMES.neon,{
-  middle:.052,interior:1.07,shaft:[.028,.045,.127],mist:.091,horizon:.91,fog:[.059,.042,.092],
+  zFill:.132,middle:.052,interior:1.09,shaft:[.028,.045,.127],mist:.091,horizon:.91,fog:[.059,.042,.092],
   ambLo:[.026,.025,.042],neon:.894,sign:.924,shop:.729,wet:1,lamp:[.87,1.2,1.77],bloom:.359,
   thr:.766,expo:1.015,sat:1.022,halation:.59,streak:.122,lift:[.0015,.003,.007],
   grade:[1.016,1.019,1.04],airK:.68,practical:.44,fogDen:.0068,ambHi:[.067,.085,.128],white:.35
 });
 Object.assign(THEMES.noir,{
-  middle:.039,interior:1.27,shaft:[.024,.039,.061],mist:.136,horizon:1.28,fog:[.037,.055,.075],
+  zFill:.149,middle:.039,interior:1.27,shaft:[.024,.039,.061],mist:.136,horizon:1.28,fog:[.037,.055,.075],
   ambHi:[.042,.059,.079],lamp:[2.26,1.357,.696],rain:.925,airK:.86,neon:.265,sign:.476,expo:1.156,
   sat:.846,grade:[1.008,1.012,1.037],lift:[.001,.003,.006],bloom:.364,halation:.75,thr:.807,
   streak:.104,practical:.52,fogDen:.0089,ambLo:[.018,.02,.024],sun:[.068,.083,.097],wet:1.11
@@ -135,17 +141,18 @@ Object.assign(THEMES.blackout,{
 });
 Object.assign(THEMES.dawn,{
   middle:.105,interior:1.32,shaft:[.11,.12,.14],mist:.117,horizon:1.76,fog:[.327,.397,.497],
-  glow:[.496,.226,.148],sun:[1.07,.78,.58],expo:.879,sat:.86,grade:[.985,1.008,1.035],bloom:.214,
-  halation:.36,streak:.032,practical:.388,zFill:.111,zRim:.133,fogDen:.0043,ambHi:[.295,.341,.416],win:.105
+  glow:[.496,.226,.148],sun:[1.108,.84,.63],ambLo:[.151,.157,.172],expo:.906,sat:.86,grade:[.985,1.008,1.035],bloom:.214,
+  halation:.36,streak:.032,practical:.388,zFill:.154,zRim:.151,fogDen:.0043,ambHi:[.295,.341,.416],win:.105
 });
 Object.assign(THEMES.amber,{
-  middle:.063,interior:1.23,shaft:[.152,.075,.03],mist:.115,horizon:1.43,sun:[.898,.457,.155],
-  fog:[.266,.113,.046],expo:1.02,sat:.817,grade:[1.027,.988,.956],lift:[.004,.003,.004],bloom:.315,
-  halation:.72,streak:.089,practical:.363,fogDen:.0095,ambHi:[.16,.129,.104]
+  zFill:.153,zRim:.168,zen:[.076,.104,.181],mid:[.268,.151,.111],cloud:[.29,.188,.147],
+  ambLo:[.095,.077,.081],middle:.065,interior:1.29,shaft:[.152,.075,.03],mist:.115,horizon:1.43,sun:[.898,.457,.155],
+  fog:[.27,.131,.061],expo:1.061,sat:.864,grade:[1.017,.992,.98],lift:[.004,.003,.004],bloom:.315,
+  halation:.72,streak:.089,practical:.363,fogDen:.0095,ambHi:[.185,.157,.161]
 });
 Object.assign(THEMES.smog,{
-  middle:.065,interior:1.2,shaft:[.063,.064,.045],mist:.214,horizon:.58,fog:[.143,.153,.119],
-  fogDen:.0164,ambHi:[.105,.126,.132],sun:[.221,.182,.115],expo:.969,sat:.574,
+  zFill:.149,zRim:.137,middle:.071,interior:1.27,shaft:[.068,.068,.051],mist:.174,horizon:.58,fog:[.143,.153,.119],
+  fogDen:.0152,ambLo:[.067,.071,.076],ambHi:[.138,.159,.163],sun:[.226,.192,.137],expo:1.013,sat:.662,
   grade:[1.017,1.02,.965],lift:[.002,.003,.003],bloom:.217,halation:.42,streak:.045,practical:.339,
   lamp:[1.47,1.185,.803],shop:.28
 });

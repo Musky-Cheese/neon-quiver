@@ -1,5 +1,5 @@
-// Fixed scenery is folded into the prop chunks. None of these details
-// registers a solid, objective, spawn or interactive pickup.
+// Scenery stays in the prop chunks. The signal bars have independent
+// arrow tests without changing vehicle navigation or spawn clearances.
 const rescueBars=[];
 function evacuation(g,B,board){
   const rand=mulberry(80627),m=M4.create(),metal=[.08,.093,.103],chalk=[.64,.65,.56],
@@ -50,7 +50,8 @@ function evacuation(g,B,board){
       // The light bar housing and livery follow each mesh. Keep the
       // dynamic lenses at the actual bar position, including the tilted van.
       const [a,b]=at(0,mounted?-.293:-.56);
-      rescueBars.push({x:a,z:b,ry,mounted});
+      rescueCab(g,s,mounted,board);
+      rescueBars.push({x:a,z:b,ry,mounted,c:ap,s:bp,active:0,cool:0,surface:'metal'});
       kit(...at(1.49,1.2),true);
     }else if(i%3===0)kit(...at(-1.28,.21),false);
     // Loose wiper, a half-detached sill and rust flakes at the wheel arch.
@@ -79,19 +80,36 @@ function evacuation(g,B,board){
 }
 function warningBars(t){
   for(const a of rescueBars){
-    if((a.x-PLAYER.x)**2+(a.z-PLAYER.z)**2>60**2)continue;
-    const p=(t*.582+Math.abs(a.x)*.17)%1;
+    const d=(a.x-PLAYER.x)**2+(a.z-PLAYER.z)**2;
+    if(d>68**2)continue;
+    const running=a.active>0,ready=!a.cool;
+    const phase=running?(a.age/.62)*Math.PI:t*2.73+a.x;
+    const lens=running?[1,.291,.029]:ready?[1,.56,.061]:a.cryo?[.17,.52,.82]:[.249,.122,.038];
+    const pulse=running?1.8:ready?.71+.38*Math.sin(phase):.15;
+    const part=(u,y,v,w,h,l,c,gain)=>{
+      const x=a.x+u*a.c+v*a.s,z=a.z-u*a.s+v*a.c;
+      drawItem(MESH.metal,M4.trs(poolM(),x,y,z,0,a.ry,0,w,h,l),c,gain?c.map(v=>v*gain):null);
+    };
     for(const side of [-1,1]){
-      const distance=Math.abs(p-(side<0?.149:.498));
-      const k=Math.max(0,1-distance/.161)**2*(.73+.27*Math.sin(t*.88+a.z));
-      const c=side<0?[1,.037,.019]:[.025,.224,1];
-      const u=side*(a.mounted?.535:.447),x=a.x+u*Math.cos(a.ry),z=a.z-u*Math.sin(a.ry);
-      if(!a.mounted){
-        drawItem(MESH.box,M4.trs(poolM(),x,2.859,z,0,a.ry,0,.596,.088,.21),c.map(v=>v*.39),c.map(v=>v*(.067+k*2.61)));
-      }else if(k>.003){
-        drawItem(MESH.box,M4.trs(poolM(),x,2.869,z,0,a.ry,0,.557,.052,.206),c,c.map(v=>v*k*2.11));
+      const k=ready?(running?.18+.82*(.5+side*.5*Math.cos(phase))**2:.12+.24*(.5+side*.5*Math.cos(phase))**5):.012;
+      const c=side<0?[.024,.235,1]:[1,.045,.014];
+      const u=side*.534,x=a.x+u*a.c,z=a.z-u*a.s;
+      // Opaque shutters cover the damaged lens while the relay resets.
+      part(u,2.894,0,.551,.112,.214,ready?c:[.036,.051,.051],k*(running?5.6:1.76));
+      if(d<30**2)part(side*.866,2.903,0,.044,.096,.215,ready?c:lens,k*4);
+      part(0,2.907,side*.167,.142,.085,.017,lens,pulse);
+      if(k>.14)dynP(x,3.012,z,running?10.8:4.8,c[0]*k*(running?6.1:2.2),c[1]*k*(running?6.1:2.2),c[2]*k*(running?6.1:2.2));
+    }
+    if(a.shards>0){
+      const age=.94-a.shards;
+      // The protective cover breaks free in several thick pieces.
+      for(let i=0;i<6;i++){
+        const side=i%2?1:-1;
+        const x=.18+.183*i+age*(2.4+.31*i),y=2.911+.22*Math.sin(age*6)-4.84*age*age;
+        if(y<.086)continue;
+        drawItem(MESH.box,M4.trs(poolM(),a.x+a.c*x*side,y,a.z-a.s*x*side,age*(i+4),a.ry,age*11,.073,.018,.124),
+          i%2?[.56,.06,.031]:[.061,.232,.613]);
       }
-      if(k>.022)dynL([x,2.951,z],5,c[0]*k*2.7,c[1]*k*2.7,c[2]*k*2.7);
     }
   }
 }

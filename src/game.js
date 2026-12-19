@@ -13,7 +13,7 @@ function drawItem(mesh, m, col, emit, flash = 0, list = WORLD_ITEMS, skin) { if 
 
 /* ---------------- settings (per-viewer) ---------------- */
 // quality: 1 = Performance, 2 = High, 3 = Ultra. res: 'auto' (resolution scales itself when frames run slow) or a fixed percentage
-const SETTINGS = { sens: 1, music: true, volMaster: 1, volSfx: 1, volMusic: 1, volAmb: 1, quality: 2, res: 'auto', look: 'noir', readout: 'field', camera: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'steady' : 'body', v: 2 };
+const SETTINGS = { sens: 1, sharpness: .65, music: true, volMaster: 1, volSfx: 1, volMusic: 1, volAmb: 1, quality: 2, res: 'auto', look: 'noir', readout: 'field', camera: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'steady' : 'body', v: 2 };
 const QUALITY_NAMES = { 1: 'Performance', 2: 'High', 3: 'Ultra' }, RES_STEPS = [100, 85, 75, 67, 50];
 function loadLS(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
 function saveLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
@@ -27,6 +27,7 @@ if (![1, 2, 3].includes(SETTINGS.quality)) SETTINGS.quality = 2;
 if (SETTINGS.res !== 'auto' && !RES_STEPS.includes(SETTINGS.res)) SETTINGS.res = 'auto';
 if (!['body','steady','classic'].includes(SETTINGS.camera)) SETTINGS.camera='steady';
 if (!['field','full','minimal'].includes(SETTINGS.readout)) SETTINGS.readout='field';
+if (!Number.isFinite(SETTINGS.sharpness) || SETTINGS.sharpness < 0 || SETTINGS.sharpness > 1) SETTINGS.sharpness=.65;
 if (!THEME_ORDER.includes(SETTINGS.look)) SETTINGS.look = 'noir';
 if (!(+SETTINGS.sens > 0 && +SETTINGS.sens < 100)) SETTINGS.sens = 1;
 // A Look preview link must not change the player's preference on the next settings save.
@@ -43,14 +44,15 @@ const EYE = 1.62, CROUCH_DROP = 0.55;
 function newAmmo() { const a = ARROWS.map(() => 0); a[0] = 20; return a; }
 const PLAYER = {
   x: 0, y: 0, z: 14, vx: 0, vz: 0, vy: 0, yaw: 0, pitch: 0, roll: 0, grounded: true,
-  hp: 100, maxHp: 100, speedMult: 1, drawTime: 1, reloadTime: 0.62, dmgMult: 1, powerMult: 1, armor: 0, quiverMax: 20, regenInt: 4, swayK: 1, recoverR: 1.3,
+  lastHit:null, hp: 100, maxHp: 100, speedMult: 1, drawTime: 1, reloadTime: 0.62, dmgMult: 1, powerMult: 1, armor: 0, quiverMax: 20, regenInt: 4, swayK: 1, recoverR: 1.3,
   stam: 5, stamMax: 5, stamT: 0, winded: false, crouch: 0, eyeH: EYE, swayX: 0, swayY: 0, ammo: newAmmo(),
   dmgFlash: 0, hurtDirs: [], vmIn: 0, fov: 78, lastHurt: 0, dead: false, deathT: 0, beat: 0,
   // where a sound happens, for AUD's 3D panner (height defaults to roughly head level)
   at(x, z, y) { return { x, y: y === undefined ? this.y + 1.4 : y, z }; },
-  hurt(d, fx, fz) {
+  hurt(d, fx, fz, cause='Infected') {
     if (this.dead || GAME.state !== 'playing') return;
     d *= 1 - this.armor;   // Armor Plating
+    this.lastHit={cause,damage:Math.ceil(d),t:GAME.playT};
     this.hp -= d; this.lastHurt = GAME.playT; this.dmgFlash = Math.min(1, this.dmgFlash + 0.35 + d / 60); shake(0.25 + d / 80); AUD.hurt();
     const ang = Math.atan2(fx - this.x, fz - this.z); this.hurtDirs.push({ ang, t: 1.2 });
     if (this.hp <= 0) { this.hp = 0; GAME.gameOver(); }
@@ -60,6 +62,8 @@ const PLAYER = {
 function applyUpgrades() {
   const P = PLAYER;
   P.drawTime = UPG.draw[upLv('drawspeed')]; P.powerMult = UPG.power[upLv('power')]; P.quiverMax = UPG.quiver[upLv('quiver')];
+  P.reloadTime=BOW.recurve?FIELD_BOW.nock:.62;
+  if(BOW.recurve)P.drawTime*=FIELD_BOW.draw;
   P.swayK = UPG.sway[upLv('aim')]; P.recoverR = UPG.recover[upLv('recovery')];
   P.regenInt = UPG.regen[upLv('regen')]; P.maxHp = UPG.maxhp[upLv('maxhp')]; P.armor = UPG.armor[upLv('armor')]; P.stamMax = UPG.stamina[upLv('stamina')];
 }
@@ -69,7 +73,7 @@ function availTypes() { const a = [0]; for (const id of LOADOUT.equipped) a.push
 function slotType(n) { const id = LOADOUT.equipped[n]; return id ? SPECIAL_AT[id] : -1; }
 function firstLoaded() { for (const t of availTypes()) if (PLAYER.ammo[t] > 0) return t; return 0; }
 let _oooT = -9;
-function outOfArrows() { AUD.deny(); flashQuiver(0); if (GAME.time - _oooT > 2.5) { _oooT = GAME.time; GAME.toast('OUT OF ARROWS · PICK UP SPENT ONES', '#ff6fb4'); } }
+function outOfArrows() { AUD.deny(); flashQuiver(0); if (GAME.time - _oooT > 2.5) { _oooT = GAME.time; GAME.toast('OUT OF ARROWS · HOLD M TO FIND SHAFTS', '#ff6fb4'); } }
 // every wave starts with a full quiver of standard arrows and each equipped special topped up to its allotment
 function refillForWave() {
   const P = PLAYER; P.ammo[0] = Math.max(P.ammo[0], P.quiverMax);
@@ -161,7 +165,7 @@ function fireArrow(power) {
   PLAYER.ammo[type]--;
   camBasis(PLAYER.swayX, PLAYER.swayY);   // the arrow goes where the swaying crosshair is
   const eye = [PLAYER.x, PLAYER.y + PLAYER.eyeH - (PLAYER.sink || 0), PLAYER.z];
-  const spd = (40 + 64 * power) * A.speed;
+  const spd = (40 + 64 * power) * A.speed*(BOW.recurve?FIELD_BOW.speed:1);
   const spr = (1 - power) * 0.012;   // tiny spread when not fully drawn
   const dx = _cf[0] + (Math.random() - 0.5) * spr, dy = _cf[1] + (Math.random() - 0.5) * spr, dz = _cf[2] + (Math.random() - 0.5) * spr, jl = Math.hypot(dx, dy, dz);
   const a = {
@@ -170,13 +174,23 @@ function fireArrow(power) {
     pierce: type === AT.PIERCE ? UPG.pierce[upLv('piercer')] : 0,
     split: type === AT.SCATTER ? UPG.split[upLv('splitter')] : 0, tok: null,
   };
+  a.flight={counted:false,impact:BOW.recurve?FIELD_BOW.impact:1};
+  if(BOW.state==='release'&&power===1&&BOW.quick)a.quick=BOW.quick;
   if (type === 0) a.tok = recToken(a);   // standard arrows can be picked up again
   PROJ.push(a);
-  AUD.release(power, type); shake(0.04 + power * 0.05);
-  zNoise(PLAYER.x,PLAYER.z,11);
+  AUD.release(power,type,BOW.recurve);shake((.04+power*.05)*(BOW.recurve?.78:1));
+  zNoise(PLAYER.x,PLAYER.z,BOW.recurve?FIELD_BOW.noise:11);
   GAME.shots++;
   if (PLAYER.ammo[type] <= 0) { const nx = firstLoaded(); if (nx !== type && PLAYER.ammo[nx] > 0) BOW.nextType = nx; }
   updateQuiverHUD();
+}
+// A fan of bolts and a through-shot are each one release. Preserve the
+// per-contact hit count for combat diagnostics and cap accuracy at one
+// direct hit per player shot. Synthetic test rays have no flight record.
+function countShot(a){
+  if(!a.flight||a.flight.counted)return;
+  a.flight.counted=true;
+  GAME.onTarget++;
 }
 // Splitter: one arrow leaves the bow and breaks into a fan of bolts ~4 m out
 function splitArrow(a) {
@@ -185,13 +199,13 @@ function splitArrow(a) {
   for (let k = 0; k < n; k++) {
     const off = (n === 1 ? 0 : (k / (n - 1) - 0.5) * 2) * cone + rand(-0.008, 0.008), up = rand(-0.3, 0.3) * cone;
     const jx = d[0] + rx * off, jy = d[1] + up, jz = d[2] + rz * off, jl = Math.hypot(jx, jy, jz);
-    PROJ.push({ x: a.x, y: a.y, z: a.z, vx: jx / jl * sp, vy: jy / jl * sp, vz: jz / jl * sp, type: AT.SCATTER, power: a.power, hits: [], age: 0, stuck: false, stuckT: 0, dir: [jx / jl, jy / jl, jz / jl], stuckZ: null, life: 1.2, pierce: 0, split: 0, tok: null });
+    PROJ.push({ x: a.x, y: a.y, z: a.z, vx: jx / jl * sp, vy: jy / jl * sp, vz: jz / jl * sp, type: AT.SCATTER, power: a.power, flight:a.flight, quick:a.quick, hits: [], age: 0, stuck: false, stuckT: 0, dir: [jx / jl, jy / jl, jz / jl], stuckZ: null, life: 1.2, pierce: 0, split: 0, tok: null });
   }
   fxFan(a,rx,rz);
   AUD.split(PLAYER.at(a.x,a.z,a.y));
 }
 // level-aware special effects (armory.js UPG); a locked arrow never reaches these, but Lv 1 is the floor anyway
-function arrowDamage(a, A) { return 52 * (0.3 + 0.7 * a.power) * A.dmg * (1 + (PLAYER.powerMult - 1) * a.power) * PLAYER.dmgMult; }
+function arrowDamage(a, A) { return 52 * (0.3 + 0.7 * a.power) * A.dmg * (1 + (PLAYER.powerMult - 1) * a.power) * PLAYER.dmgMult * (a.flight?.impact??1); }
 function blastAt(x, y, z) { const L = Math.max(1, upLv('blast')); explode(x, y, z, UPG.blastR[L], L >= 3); }
 function cryoAt(x, y, z, t) { const c = UPG.cryo[Math.max(1, upLv('cryo'))]; cryoHit(x, y, z, t, c[0], c[1]); }
 function shockAt(x, y, z, t, dmg) { const L = Math.max(1, upLv('shock')); shockChain(x, y, z, t, UPG.shock[L], Math.max(14, dmg * 0.45), L >= 3 ? 1 : 0); }
@@ -206,16 +220,16 @@ function dropZombieArrow(z) { const i = z.stuck.findIndex((sa) => sa.type === 0)
 function updateRecovery() {
   const P = PLAYER; let got = 0, back = 0;
   if (P.ammo[0] < P.quiverMax) {
-    const r = P.recoverR, r2 = r * r, top = r > 1.5 ? 4 : 2.6;
+    const r = P.recoverR, top = r > 1.5 ? 4 : 2.6;
     for (let i = PROJ.length - 1; i >= 0 && P.ammo[0] + got < P.quiverMax; i--) {
-      const a = PROJ[i]; if (!a.stuck || !a.tok || a.tok.done) continue;
-      const dx = a.x - P.x, dz = a.z - P.z, dy = a.y - P.y; if (dx * dx + dz * dz > r2 || dy < -1 || dy > top) continue;
+      const a = PROJ[i];
+      if(!looseShaft(a)||!stowable(a.x,a.y,a.z,r,top))continue;
       a.tok.done = true; PROJ.splice(i, 1); got++;
     }
     const rc = r + 0.6;
     for (const z of ZOMBIES) {
       if (!z.dead || !z.quiver || P.ammo[0] + got >= P.quiverMax) continue;
-      if ((z.x - P.x) ** 2 + (z.z - P.z) ** 2 > rc * rc) continue;
+      if(!stowable(z.x,(z.floor??0)+.38,z.z,rc,1.9))continue;
       const n = Math.min(z.quiver, P.quiverMax - P.ammo[0] - got);
       for (let k = 0; k < n; k++) { const t = z.toks && z.toks.pop(); if (t) t.done = true; dropZombieArrow(z); }
       z.quiver -= n; got += n;
@@ -239,16 +253,26 @@ const LEG_SEGS = ['hipL', 'knL', 'knL', 'ftL', 'hipR', 'knR', 'knR', 'ftR'];
 function updateProjectiles(dt) {
   for (let i = PROJ.length - 1; i >= 0; i--) {
     const a = PROJ[i];
-    if (a.stuck) { a.stuckT += dt; if (a.stuckT > (a.tok ? 40 : 14) || (a.stuckZ && a.stuckZ.dead && a.stuckZ.dieT > 4)) PROJ.splice(i, 1); continue; }
-    a.age += dt; if (a.age > (a.life || 6)) { PROJ.splice(i, 1); continue; }
-    if (a.split && a.age > 0.04) { splitArrow(a); PROJ.splice(i, 1); continue; }
-    _seg0[0] = a.x; _seg0[1] = a.y; _seg0[2] = a.z;
-    a.vy -= GRAV * dt * (a.type === 3 ? 0.35 : 1);
-    const nx = a.x + a.vx * dt, ny = a.y + a.vy * dt, nz = a.z + a.vz * dt;
-    _seg1[0] = nx; _seg1[1] = ny; _seg1[2] = nz;
-    const sl = Math.hypot(a.vx, a.vy, a.vz); a.dir[0] = a.vx / sl; a.dir[1] = a.vy / sl; a.dir[2] = a.vz / sl;
-    const A = ARROWS[a.type];
-    let hitSurface = null;
+    if (a.stuck) { a.stuckT += dt; if(a.drop&&!a.drop.done){if(a.drop.bay)updatePaneArrow(a);else updateAlarmArrow(a)} if (a.stuckT > (a.tok ? 40 : 14) || (a.stuckZ && a.stuckZ.dead && a.stuckZ.dieT > 4)) PROJ.splice(i, 1); continue; }
+    if(!flyShaft(a,dt))PROJ.splice(i,1);
+    else if(a.stuck){
+      const trimmed=trimShafts(a);
+      if(trimmed>=0&&trimmed<i)i--;
+    }
+  }
+}
+// Spend the entire interval in flight, including the part after a glass
+// strike, a through-shot or a fan opening. Long frames trace short chords
+// of the ballistic arc. Velocity and drop use the exact constant-g step.
+function flyShaft(a,remaining){
+  const A=ARROWS[a.type],g=GRAV*(a.type===AT.PIERCE?.35:1);
+  if(a.age+remaining>(a.life||6))return false;
+  while(remaining>1e-9){
+    const dt=Math.min(remaining,1/60,a.split?Math.max(0,.04-a.age):Infinity);
+    _seg0[0]=a.x;_seg0[1]=a.y;_seg0[2]=a.z;
+    const nx=a.x+a.vx*dt,ny=a.y+(a.vy-.5*g*dt)*dt,nz=a.z+a.vz*dt;
+    _seg1[0]=nx;_seg1[1]=ny;_seg1[2]=nz;
+    let hitSurface=null,dial=null;
     // --- find earliest hit
     let best = 1.01, hitKind = null, hitZ = null, hitPart = null; const segL = Math.hypot(nx - a.x, ny - a.y, nz - a.z) || 1e-3;
     // zombies
@@ -268,32 +292,68 @@ function updateProjectiles(dt) {
       for (let L = 0; L < 8; L += 2) if (segSegDist2(_seg0, _seg1, z[LEG_SEGS[L]], z[LEG_SEGS[L + 1]], _so) < lr * lr && _so.s < best - 0.02) { best = _so.s; hitKind = 'z'; hitZ = z; hitPart = 'legs'; }
     }
     // the hive nest (field objective)
-    { const t = objNestHit(_seg0, _seg1, _so); if (t >= 0 && t < best) { best = t; hitKind = 'n'; } }
+    { const t=objNestHit(_seg0,_seg1,_so); if(t>=0&&t<best){best=t;hitKind='n';hitPart=_so.port} }
     // ground
     if (ny <= 0.02) { const t = (a.y - 0.02) / (a.y - ny); if (t < best) { best = t; hitKind = 'w'; } }
     // boxes (slab test)
     const [nearBoxes, nearCircles] = worldCandidates(Math.min(a.x, nx) - 0.2, Math.max(a.x, nx) + 0.2, Math.min(a.z, nz) - 0.2, Math.max(a.z, nz) + 0.2);
     for (const b of nearBoxes) {
-      let t0 = 0, t1 = 1; const d = [nx - a.x, ny - a.y, nz - a.z], o = [a.x, a.y, a.z], mn = [b.x0, b.y0, b.z0], mx = [b.x1, b.y1, b.z1]; let ok = true;
-      for (let ax = 0; ax < 3 && ok; ax++) { if (Math.abs(d[ax]) < 1e-9) { if (o[ax] < mn[ax] || o[ax] > mx[ax]) ok = false; } else { let ta = (mn[ax] - o[ax]) / d[ax], tb = (mx[ax] - o[ax]) / d[ax]; if (ta > tb) { const q = ta; ta = tb; tb = q; } t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) ok = false; } }
-      if (ok && t0 < best) { best = t0; hitKind = 'w'; hitSurface = b; }
+      const t=boxHit(b,a.x,a.y,a.z,nx-a.x,ny-a.y,nz-a.z,1);
+      if(t<best){best=t;hitKind='w';hitSurface=b}
     }
     // circles (vertical cylinders)
     for (const c of nearCircles) {
-      const ox = a.x - c.x, oz = a.z - c.z, dx = nx - a.x, dz = nz - a.z; const A2 = dx * dx + dz * dz; if (A2 < 1e-9) continue;
-      const Bq = 2 * (ox * dx + oz * dz), C = ox * ox + oz * oz - c.r * c.r; const disc = Bq * Bq - 4 * A2 * C; if (disc < 0) continue;
-      const t = (-Bq - Math.sqrt(disc)) / (2 * A2); if (t < 0 || t > best) continue; const y = a.y + (ny - a.y) * t; if (y > c.h) continue; best = t; hitKind = 'w'; hitSurface = c;
+      const t=roundHit(c,a.x,a.y,a.z,nx-a.x,ny-a.y,nz-a.z,1);
+      const tank=c.dial==null?null:WORLD.tanks[c.dial];
+      const q=tank?tankDialHit(tank,a.x,a.y,a.z,nx-a.x,ny-a.y,nz-a.z,1):Infinity;
+      if(Math.min(t,q)<=best){
+        best=Math.min(t,q);hitKind='w';hitSurface=c;dial=q<=t?tank:null;
+      }
     }
-    if (!hitKind) { fxTrail(a,nx,ny,nz); a.x = nx; a.y = ny; a.z = nz; continue; }
+    let signal=null;
+    if(Math.max(a.y,ny)>1.2)for(const van of rescueBars){
+      const t=rescueHit(van,_seg0,_seg1,_so);
+      if(t>=best)continue;
+      best=t;hitKind='w';hitSurface=van;dial=null;signal=_so.bar?van:null;
+    }
+    const elapsed=dt*(hitKind?clamp(best,0,1):1);
+    a.age+=elapsed;remaining-=elapsed;
+    a.vy-=g*elapsed;
+    const sl=Math.hypot(a.vx,a.vy,a.vz);
+    a.dir[0]=a.vx/sl;a.dir[1]=a.vy/sl;a.dir[2]=a.vz/sl;
+    if(!hitKind){
+      fxTrail(a,nx,ny,nz);a.x=nx;a.y=ny;a.z=nz;
+      if(a.split&&a.age>=.04-1e-9){
+        // Only the parent splits. Children inherit the release token and
+        // run the fraction of this frame after the 40 ms fuse expires.
+        const first=PROJ.length;
+        splitArrow(a);
+        for(let k=PROJ.length-1;k>=first;k--){
+          if(!flyShaft(PROJ[k],remaining))PROJ.splice(k,1);
+        }
+        return false;
+      }
+      continue;
+    }
     const hx = a.x + (nx - a.x) * best, hy = a.y + (ny - a.y) * best, hz = a.z + (nz - a.z) * best;
     fxTrail(a,hx,hy,hz);
+    if(hitKind==='w'&&hitSurface?.pane){
+      const b=GLASS_BAYS[hitSurface.pane-1];
+      if(!b.broken&&hy>b.base+.004){
+        if(strikeBay(b,a,hx,hy,hz))return false;
+        if(a.stuck){a.stuckT=remaining;return true;}
+        continue;
+      }
+    }
     if (hitKind === 'n') {
-      const nd = arrowDamage(a, A); objNestDamage(nd, hx, hy, hz); GAME.hits++; AUD.hit(false, PLAYER.at(hx, hz, hy));
+      const nd=arrowDamage(a,A);countShot(a);GAME.hits++;
+      strikeHive(OBJ.cur,a,nd,hitPart,hx,hy,hz);
       if (a.type === AT.BLAST) blastAt(hx, hy, hz); else if (a.type === AT.FROST) cryoAt(hx, hy, hz, null); else if (a.type === AT.SHOCK) shockAt(hx, hy, hz, null, nd); else if (a.type === AT.TRACER) tracerAt(hx, hz, null);
-      PROJ.splice(i, 1); continue;
+      return false;
     }
     if (hitKind === 'z') {
       const z = hitZ; a.hits.push(z);
+      countShot(a);quickHit(a);
       const dmgBase = arrowDamage(a, A);
       const mult = hitPart === 'head' ? (z.type === 'boss' ? 1.8 : 2.6) : hitPart === 'core' ? 2.2 : 1;
       const dmg = dmgBase * mult;
@@ -314,35 +374,42 @@ function updateProjectiles(dt) {
       if (a.type===AT.SCATTER) fxChip(hx,hy,hz,-dir[0]*2,1,-dir[2]*2,A.glow,.098,.28);
       AUD.hit(hitPart !== 'body', PLAYER.at(hx, hz, hy), armor);
       if (killed) { GAME.hitMarker(true, true); } else if (wasAlive && !z.dead && Math.random() < 0.6) infectedCall(z, z.type === 'brute' || z.type === 'boss' ? 'bellow' : 'choke', 2);
-      if (a.type === AT.FROST) { cryoAt(hx, hy, hz, z); PROJ.splice(i, 1); continue; }
-      if (a.type === AT.SHOCK) { shockAt(hx, hy, hz, z, dmg); PROJ.splice(i, 1); continue; }
-      if (a.type === AT.TRACER) { tracerAt(hx, hz, z); PROJ.splice(i, 1); continue; }
-      if (a.type === AT.BLAST) { blastAt(hx, hy, hz); PROJ.splice(i, 1); continue; }
-      if (a.type === 3 && a.pierce > 0) { AUD.pierce(PLAYER.at(hx,hz,hy)); a.pierce--; a.x = hx + a.dir[0] * 0.05; a.y = hy + a.dir[1] * 0.05; a.z = hz + a.dir[2] * 0.05; continue; }
-      PROJ.splice(i, 1); continue; // arrow now drawn as stuck on zombie
+      if (a.type === AT.FROST) { cryoAt(hx, hy, hz, z); return false; }
+      if (a.type === AT.SHOCK) { shockAt(hx, hy, hz, z, dmg); return false; }
+      if (a.type === AT.TRACER) { tracerAt(hx, hz, z); return false; }
+      if (a.type === AT.BLAST) { blastAt(hx, hy, hz); return false; }
+      if(a.type===AT.PIERCE&&a.pierce>0){
+        AUD.pierce(PLAYER.at(hx,hz,hy));a.pierce--;
+        // hits[] excludes this body on the next sweep, so a nearby
+        // second target or thin wall cannot disappear into an offset.
+        a.x=hx;a.y=hy;a.z=hz;
+        continue;
+      }
+      return false; // arrow now drawn as stuck on zombie
     } else {
       a.x = hx - a.dir[0] * 0.05; a.y = hy - a.dir[1] * 0.05; a.z = hz - a.dir[2] * 0.05;
-      a.stuck = true; a.stuckT = 0;
+      a.stuck = true; a.stuckT = remaining;
       const material = fxSurface(hitSurface,hx,hy,hz);
-      const spot=a.contact=impactSite(hx,hy,hz,a.dir,material);
+      if(hy<.68&&a.type!==AT.BLAST)stirWindfall(hx,hy,hz,.81,.776+1.78*a.power);
+      if(hitSurface?.dial!=null)a.tank=hitSurface.dial;
+      const spot=a.contact=signal||dial?{x:hx,y:hy,z:hz}:impactSite(hx,hy,hz,a.dir,material);
+      if(dial)tripDial(dial,a,hx,hy,hz);
+      if(signal){countShot(a);hitAlarm(signal,a,hx,hy,hz)}
       a.embed=material==='wood'?.115:material==='metal'?.031:.058;
       fxSurfaceHit(spot?.x??hx,spot?.y??hy,spot?.z??hz,a.dir,spot?.kind==='glass'?'glass':material);
       if (a.type===AT.PIERCE) fxPierce(hx,hy,hz,a.dir,false);
       if (a.type===AT.SCATTER) fxChip(hx,hy,hz,-a.dir[0]*2,1,-a.dir[2]*2,A.glow,.098,.29);
-      if (a.type === AT.BLAST) { blastAt(hx, hy + 0.2, hz); PROJ.splice(i, 1); continue; }
-      if (a.type === AT.FROST) { cryoAt(hx, hy + 0.2, hz, null); PROJ.splice(i, 1); continue; }
+      if (a.type === AT.BLAST) { blastAt(a.x,Math.max(.12,a.y),a.z); return false; }
+      if (a.type === AT.FROST) { cryoAt(hx, hy + 0.2, hz, null); return false; }
       if (a.type === AT.SHOCK) shockAt(hx, hy + 0.2, hz, null, arrowDamage(a, A));
       if (a.type === AT.TRACER) tracerAt(hx, hz, null);
-      if (a.type === AT.SCATTER) { PROJ.splice(i, 1); continue; }   // shards shatter on walls
+      if (a.type === AT.SCATTER) { return false; }   // shards shatter on walls
       zNoise(hx,hz,14);
       AUD.thunk(PLAYER.at(hx, hz, hy), material);
-      let nst = 0; for (const p of PROJ) if (p.stuck) nst++;
-      if (nst > 60) {   // too many in the walls: drop the oldest one that can't be picked up again, else the oldest
-        let k = PROJ.findIndex(p => p.stuck && p !== a && (!p.tok || p.tok.done)); if (k < 0) k = PROJ.findIndex(p => p.stuck && p !== a);
-        if (k >= 0) { const g = PROJ[k]; if (g.tok) g.tok.proj = null; PROJ.splice(k, 1); if (k < i) i--; }
-      }
+      return true;
     }
   }
+  return true;
 }
 /* height of the highest walkable top under a footprint of radius rad. Only tops you are already level
    with (or just below, so a jump that clips an edge still lands) count; taller things stay walls. */
@@ -362,23 +429,67 @@ function groundAt(x, z, y, rad) {
   }
   return h;
 }
-/* ray vs static world (boxes + cylinders); returns distance or null */
-function rayWorld(ox, oy, oz, dx, dy, dz, maxD) {
-  const L = Math.hypot(dx, dy, dz) || 1; dx /= L; dy /= L; dz /= L;
-  let best = null; const o = [ox, oy, oz], d = [dx, dy, dz];
-  const ex = ox + dx * maxD, ez = oz + dz * maxD;
-  const [boxes, circles] = worldCandidates(Math.min(ox, ex), Math.max(ox, ex), Math.min(oz, ez), Math.max(oz, ez));
-  for (const b of boxes) {
-    let t0 = 0, t1 = maxD, ok = true; const mn = [b.x0, b.y0, b.z0], mx = [b.x1, b.y1, b.z1];
-    for (let a = 0; a < 3 && ok; a++) { if (Math.abs(d[a]) < 1e-9) { if (o[a] < mn[a] || o[a] > mx[a]) ok = false; } else { let ta = (mn[a] - o[a]) / d[a], tb = (mx[a] - o[a]) / d[a]; if (ta > tb) { const q = ta; ta = tb; tb = q; } t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) ok = false; } }
-    if (ok && (best === null || t0 < best)) best = t0;
+// Entry through a cylinder's side or lid. A descending ray may be
+// directly over its footprint, even when the horizontal velocity is zero.
+// A source inside the body (e.g. an exploding tank) may radiate out.
+function roundHit(c,x,y,z,dx,dy,dz,limit){
+  const ox=x-c.x,oz=z-c.z,r2=c.r*c.r;
+  if(y>=c.h){
+    if(dy>=0)return Infinity;
+    const top=(c.h-y)/dy;
+    if(top>limit)return Infinity;
+    const rx=ox+top*dx,rz=oz+top*dz;
+    if(rx*rx+rz*rz<=r2)return top;
   }
-  for (const c of circles) {
-    const px = ox - c.x, pz = oz - c.z, A = dx * dx + dz * dz; if (A < 1e-9) continue;
-    const B = 2 * (px * dx + pz * dz), C = px * px + pz * pz - c.r * c.r, D = B * B - 4 * A * C; if (D < 0) continue;
-    const t = (-B - Math.sqrt(D)) / (2 * A); if (t < 0 || t > maxD) continue; if (oy + dy * t > c.h) continue; if (best === null || t < best) best = t;
+  const a=dx*dx+dz*dz,b=ox*dx+oz*dz;
+  if(a<1e-14||b>=0)return Infinity;
+  const disc=b*b-a*(ox*ox+oz*oz-r2);
+  if(disc<0)return Infinity;
+  const t=(-b-Math.sqrt(disc))/a;
+  return t>=0&&t<=limit&&y+dy*t<=c.h?t:Infinity;
+}
+// Clip the interval in the original units (seconds, metres or a fraction).
+// Keep the entry and exit scalar. Repeated visibility queries and every
+// arrow microstep used to allocate up to four vectors per nearby box.
+function boxHit(b,x,y,z,dx,dy,dz,limit){
+  let entry=0,exit=limit;
+  if(Math.abs(dx)<1e-9){if(x<b.x0||x>b.x1)return Infinity}
+  else{
+    const u=(b.x0-x)/dx,v=(b.x1-x)/dx;
+    entry=Math.max(entry,Math.min(u,v));exit=Math.min(exit,Math.max(u,v));
+    if(entry>exit)return Infinity;
   }
-  return best;
+  if(Math.abs(dz)<1e-9){if(z<b.z0||z>b.z1)return Infinity}
+  else{
+    const u=(b.z0-z)/dz,v=(b.z1-z)/dz;
+    entry=Math.max(entry,Math.min(u,v));exit=Math.min(exit,Math.max(u,v));
+    if(entry>exit)return Infinity;
+  }
+  if(Math.abs(dy)<1e-9){if(y<b.y0||y>b.y1)return Infinity}
+  else{
+    const u=(b.y0-y)/dy,v=(b.y1-y)/dy;
+    entry=Math.max(entry,Math.min(u,v));exit=Math.min(exit,Math.max(u,v));
+    if(entry>exit)return Infinity;
+  }
+  return entry;
+}
+// Optional private scratch prevents a sound emitted by a collision from
+// overwriting the set of surfaces still being walked by that collision.
+function rayWorld(ox,oy,oz,dx,dy,dz,maxD,info=null){
+  const L=Math.hypot(dx,dy,dz)||1;dx/=L;dy/=L;dz/=L;
+  let best=Infinity,body=null;
+  const ex=ox+dx*maxD,ez=oz+dz*maxD;
+  const near=worldCandidates(Math.min(ox,ex),Math.max(ox,ex),Math.min(oz,ez),Math.max(oz,ez),info?.batches);
+  for(const b of near[0]){
+    const t=boxHit(b,ox,oy,oz,dx,dy,dz,maxD);
+    if(t<best){best=t;body=b}
+  }
+  for(const c of near[1]){
+    const t=roundHit(c,ox,oy,oz,dx,dy,dz,maxD);
+    if(t<best){best=t;body=c}
+  }
+  if(info)info.body=body;
+  return body?best:null;
 }
 const FIRES = [];
 function updateFires(dt) {
@@ -388,22 +499,37 @@ function updateFires(dt) {
     for (const z of zombieCandidates(f.x - 1.8, f.x + 1.8, f.z - 1.8, f.z + 1.8)) if (!z.dead && Math.hypot(z.x - f.x, z.z - f.z) < 1.8) z.burn = Math.max(z.burn, 2);
   }
 }
+// A blast is evaluated against the intact scene first. Use the round's
+// contact point for visibility, with a small skin for flush surface hits.
+function pressureLine(x,y,z,x1,y1,z1,pad=.035){
+  const dx=x1-x,dy=y1-y,dz=z1-z,d=Math.hypot(dx,dy,dz);
+  if(d<=pad+.026)return true;
+  const k=.023/d;
+  return rayWorld(x+dx*k,y+dy*k,z+dz*k,dx,dy,dz,d-pad-.023)===null;
+}
+function pressureHit(x,y,z,p){
+  return pressureLine(x,y,z,p.x,p.y+(p.crawl?.42:.96),p.z);
+}
 // R: damage radius (Blast Arrow 2–4 m by level; tanks, the nest and the Warden's death use the full 6 m). knock: hard shove for survivors
-function explode(x, y, z, R = 6, knock = true) {
+function explode(x, y, z, R = 6, knock = true, source='Blast arrow', tank=false) {
   const q = clamp(R / 6, 0.35, 1);   // smaller blasts spend fewer particles
   zNoise(x,z,28);
   objBlast(x, y, z, R, 160 * PLAYER.dmgMult);
   AUD.explode(PLAYER.at(x, z, y), q); shake(clamp(1.2 - Math.hypot(x - PLAYER.x, z - PLAYER.z) / 30, 0.15, 0.9) * (0.5 + 0.5 * q));
   fxDetonate(x,y,z,R);
+  stirWindfall(x,y,z,R*1.14,7.38,true);
   for (const zz of zombieCandidates(x - R * 1.4, x + R * 1.4, z - R * 1.4, z + R * 1.4)) {
     if (zz.dead) continue; const d = Math.hypot(zz.x - x, (zz.y + 1) - y, zz.z - z);
-    if (d < R * (zz.type === 'boss' ? 1.4 : 1)) { const k = 1 - d / (R * 1.4); const dir = [(zz.x - x) / (d || 1), 0, (zz.z - z) / (d || 1)];
+    if (d < R * (zz.type === 'boss' ? 1.4 : 1) && pressureHit(x,y,z,zz)) { const k = 1 - d / (R * 1.4); const dir = [(zz.x - x) / (d || 1), 0, (zz.z - z) / (d || 1)];
       const killed = damageZombie(zz, (70 + 110 * k) * PLAYER.dmgMult, 'body', [zz.x, 1.1 * zz.scale, zz.z], dir, 2, 1, true);
       if (!killed) { const kb = knock ? 12 : 3; zz.vx += dir[0] * kb * k; zz.vz += dir[2] * kb * k; if (knock && zz.type !== 'boss') zz.stumble = Math.max(zz.stumble, 0.8); }
       GAME.hitMarker(false, killed); }
   }
-  const pd = Math.hypot(PLAYER.x - x, PLAYER.z - z); if (pd < Math.min(3.2, R * 0.6) && GAME.state === 'playing') PLAYER.hurt(8, x, z);
-  hazBlast(x, z, R, y);   // fuel tanks in reach go up too
+  const pd = Math.hypot(PLAYER.x - x, PLAYER.z - z);
+  if (pd < Math.min(BREACH_EDGE, R * .6) && GAME.state === 'playing' && pressureHit(x,y,z,PLAYER))
+    PLAYER.hurt(8, x, z, source);
+  hazBlast(x, z, R, y);
+  if(!tank)pressureGlass(x,y,z,R);   // the tank's larger outer front goes last
 }
 
 /* ---------------- pickups ---------------- */
@@ -549,7 +675,7 @@ function drawShaft(x,y,z,d,type,age,depth=0){
 function drawProjectiles() {
   for(const a of PROJ){
     const d=a.dir;
-    if(!a.stuck){drawShaft(a.x,a.y,a.z,d,a.type,0);continue}
+    if(!a.stuck||a.drop){drawShaft(a.x,a.y,a.z,d,a.type,0);continue}
     const h=a.contact;
     drawShaft(h?.x??a.x+d[0]*.05,h?.y??a.y+d[1]*.05,h?.z??a.z+d[2]*.05,d,a.type,a.stuckT,a.embed||.048);
   }
@@ -557,13 +683,16 @@ function drawProjectiles() {
 
 /* ---------------- game state ---------------- */
 const GAME = {
-  state: 'title', wave: 0, toSpawn: 0, spawnT: 0, score: 0, scrap: 0, kills: 0, headshots: 0, shots: 0, hits: 0, combo: 0, comboT: 0,
+  state: 'title', wave: 0, toSpawn: 0, spawnT: 0, score: 0, scrap: 0, kills: 0, headshots: 0, shots: 0, hits: 0, onTarget:0, combo: 0, comboT: 0,
   best: loadLS('nq_best', 0), bestWave: loadLS('nq_bestwave', 0), time: 0, playT: 0, bossCount: 0, clearT: 0, bannerT: 0, banner: null, lastType: 0, frozen: false,
-  boss: null, bossPending: 0, hm: { t: 0, head: false, kill: false }, startT: 0, toasts: [],
+  boss: null, bossPending: 0, breach:null, hm: { t: 0, head: false, kill: false }, startT: 0, toasts: [],
   newGame() {
-    infectedReset(); resetCameraRig();
+    resetBudget();
+    infectedReset(); resetCameraRig(); resetAlarms(); resetGlassBays(); resetWindfall(); resetImpacts();
     AUD.setMusicScreen(false);
-    for (const k of ['wave', 'score', 'scrap', 'kills', 'headshots', 'shots', 'hits', 'combo', 'comboT', 'bossCount']) this[k] = 0;
+    for (const k of ['wave', 'score', 'scrap', 'kills', 'headshots', 'shots', 'hits', 'onTarget', 'combo', 'comboT', 'bossCount']) this[k] = 0;
+    PLAYER.lastHit=null;PLAYER.captor=null;this.front=this.previousFront=null;this.breach=null;
+    this.finishPursuit=false;this.lastKillAt=this.playT;
     loadoutReset(); RECQ.length = 0; ARCS.length = 0; this.lastType = 0;
     ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; DECALS.length = 0; resetImprints(); DEBRIS.length = 0; this.boss = null; this.intermission = false; this.interT = 0; for (const sp of WORLD.supplies) sp.cd = 0; this.clearedShown = false; this.bossPending = 0; this.toasts = []; this.bannerT = 0; this.toSpawn = 0; document.getElementById('bossbar').hidden = true;
     Object.assign(PLAYER, { x: 0, y: 0, z: 14, vx: 0, vz: 0, vy: 0, yaw: 0, pitch: 0.02, dead: false, deathT: 0, dmgFlash: 0, vmIn: 0, hurtDirs: [] });
@@ -580,7 +709,7 @@ const GAME = {
     }
     applyUpgrades(); PLAYER.hp = PLAYER.maxHp; PLAYER.lastHurt = -99; PLAYER.captor=null; PLAYER.fling = false; PLAYER.peakY = 0; HOOK.state = 'idle'; HOOK.cd = 0;
     PLAYER.ammo = newAmmo(); PLAYER.ammo[0] = PLAYER.quiverMax; Object.assign(PLAYER, { stam: PLAYER.stamMax, stamT: 0, winded: false, crouch: 0, eyeH: EYE, swayX: 0, swayY: 0 });
-    Object.assign(BOW, { draw: 0, state: 'ready', t: 0, type: 0, nextType: -1, hold: 0, walkPhase:0, walkAmt:0, sprintAmt:0, lagX:0,lagY:0,kick:0 });
+    Object.assign(BOW, { draw: 0, redrawing:false, swapFrom:0, quick:null, carryOld:false, relFrom:0, state: 'ready', t: 0, type: 0, nextType: -1, hold: 0, walkPhase:0, walkAmt:0, sprintAmt:0, lagX:0,lagY:0,kick:0 });
     PLAYER.fov=78; PLAYER.roll=0; resetArcher();
     this.state = 'playing'; this.startT = this.time; setScreen(null); updateQuiverHUD(); hudScore(); hudWave();
     objReset(); wxReset(); resetBlackout(); hazReset(); PLAYER.sink = 0;
@@ -594,8 +723,10 @@ const GAME = {
     const boss = this.wave % 5 === 0, M = mutRoll(this.wave);   // a sector alert bends this wave (objectives.js)
     const n = Math.round((10 + this.wave * 5) * (boss ? (this.wave >= 10 ? 0.75 : 0.55) : 1) * (M ? M.count : 1));
     Object.assign(PACE,{rest:0,lastPeak:-99,stamp:this.playT,shots:this.shots,heat:0});
+    this.front=chooseFront(this,M);
+    this.lastKillAt=this.playT; this.finishPursuit=false;
     this.toSpawn = n; this.spawnT = 1.2; this.clearT = 0;
-    this.showBanner(`WAVE ${this.wave}`, boss ? 'THE WARDEN IS COMING' : M ? `SECTOR ALERT · ${M.name} · ${M.sub}` : this.wave === 1 ? 'SURVIVE THE NIGHT' : `${n} INFECTED INBOUND`, boss ? '#ff3df0' : M ? M.col : '#ff2e88');
+    this.showBanner(`WAVE ${this.wave}`, boss ? 'THE WARDEN IS COMING' : M ? `SECTOR ALERT · ${M.name} · ${M.sub}` : this.wave === 1 ? 'SURVIVE THE NIGHT' : this.front ? `${this.front.name} · ${n} INFECTED` : `${n} INFECTED INBOUND`, boss ? '#ff3df0' : M ? M.col : '#ff2e88');
     AUD.waveHorn(boss); AUD.intensity = boss ? 1 : Math.min(0.9, 0.55 + this.wave * 0.05);
     if (boss) this.bossPending = 4;
     objWaveStart(this.wave);
@@ -618,11 +749,11 @@ const GAME = {
     else type = 'walker';
     type = mutType(zMix(type,w));
     // pick a spawn out of sight but not far off (18-44 m of walking), so a wave is on top of the player quickly
-    const s = navSpawnPoint(18, 44);
+    const s = frontSpawn(this.front,PLAYER);
     const spawnOffset = (kind,r) => {
       const x=s[0]+rand(-r,r), z=s[1]+rand(-r,r);
       // Members of one pack can straddle a cell edge at the waterline.
-      if (z>225 && (!navOpen(x,z) || sakuraInside(SAKURA_DEEP,x,z))) return spawnZombie(kind,s[0],s[1],w);
+      if (!navOpen(x,z) || (z>225 && sakuraInside(SAKURA_DEEP,x,z))) return spawnZombie(kind,s[0],s[1],w);
       return spawnZombie(kind,x,z,w);
     };
     const z = spawnOffset(type,.4);
@@ -630,7 +761,7 @@ const GAME = {
     mutSpawned(z);
     // from wave 6, runners sometimes come as a pack from the same spot
     if (type === 'runner' && w >= 6 && this.toSpawn > 2 && Math.random() < Math.min(0.35, 0.1 + (w - 6) * 0.03)) {
-      const extra = Math.min(this.toSpawn - 1, w >= 14 ? 3 : 2);
+      const extra = Math.min(this.toSpawn - 1, this.maxAlive()-this.aliveCount(), w >= 14 ? 3 : 2);
       for (let k = 0; k < extra; k++) { const pack=spawnOffset('runner',1.2);
         pack.flank=k%2?z.side:-z.side; pack.lane=pack.flank*.9; mutSpawned(pack); this.toSpawn--; }
     }
@@ -640,11 +771,15 @@ const GAME = {
   aliveCount() { let n = 0; for (const z of ZOMBIES) if (!z.dead) n++; return n; },
   update(dt) {
     if (this.state === 'playing') {
+      if(this.breach){
+        stepCore(dt);
+        if(this.state!=='playing')return;
+      }
       const maxAlive = this.maxAlive();
-      if (this.toSpawn > 0) { this.spawnT -= dt; if (this.spawnT <= 0 && this.aliveCount() < maxAlive) { this.spawnOne(); this.toSpawn--; this.spawnT = zPace(this,PLAYER)*Math.max(0.3, 1.4 - this.wave * 0.09) * rand(0.6, 1.3) * ((mutDef() || {}).spawnK || 1); } }
+      if (this.toSpawn > 0) { this.spawnT -= dt; if (this.spawnT <= 0 && this.aliveCount() < maxAlive) { this.spawnOne(); this.toSpawn--; this.spawnT = frontPace(this,PLAYER)*Math.max(0.3, 1.4 - this.wave * 0.09) * rand(0.6, 1.3) * ((mutDef() || {}).spawnK || 1); } }
       if (this.bossPending > 0) { this.bossPending -= dt; if (this.bossPending <= 0) this.spawnBoss(); }
       if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0) { this.combo = 0; hudScore(); } }
-      if (this.wave > 0 && this.toSpawn === 0 && this.bossPending <= 0 && this.aliveCount() === 0 && !objNestAlive()) {
+      if (!this.breach && !MUT.pops.length && this.wave > 0 && this.toSpawn === 0 && this.bossPending <= 0 && this.aliveCount() === 0 && !objNestAlive()) {
         this.clearT += dt;
         if (this.clearT > 0.4 && !this.clearedShown) {
           const M = mutDef(); this.clearedShown = true; const bonus = Math.round((20 + this.wave * 6) * (M ? M.bonus : 1)); this.scrap += bonus; this.score += bonus * 12;
@@ -673,6 +808,7 @@ const GAME = {
   onKill(z, part, arrowType) {
     if (this.state !== 'playing') return;   // fires, tanks and bursting bodies can still drop them after you're overrun
     const head = part === 'head';
+    this.lastKillAt=this.playT;
     this.combo++; this.comboT = 3.5;
     const mult = 1 + Math.min(8, Math.floor(this.combo / 3)) * 0.25;
     const pts = Math.round(z.T.score * (z.elite ? 2 : 1) * (head ? 1.5 : 1) * mult);
@@ -683,7 +819,11 @@ const GAME = {
     if (head) this.toast(`HEADSHOT  +${pts}`, '#ffd23a'); else if (z.elite) this.toast(`ELITE DOWN  +${pts}`, '#f4f0ff'); else if (z.type === 'brute') this.toast(`BRUTE DOWN  +${pts}`, '#ff2e88');
     // drops
     const r = Math.random();
-    if (z.type === 'boss') { for (let k = 0; k < 6; k++) dropPickup(z.x + rand(-3, 3), z.z + rand(-3, 3), k < 4 ? 'ammo' : 'health', false, z.y); explode(z.x, 2, z.z); this.showBanner('WARDEN DOWN', `+${pts}`, '#ffd23a'); this.boss = null; document.getElementById('bossbar').hidden = true; shake(1.2); }
+    if (z.type === 'boss') {
+      armCore(z,pts);
+      this.boss=null;
+      document.getElementById('bossbar').hidden=true;
+    }
     else if (z.type === 'brute' ? r < 0.75 : r < 0.16) dropPickup(z.x, z.z, undefined, false, z.y);
     else if (PLAYER.ammo[0] < PLAYER.quiverMax * 0.3 && Math.random() < 0.3) dropPickup(z.x, z.z, 'ammo', true, z.y);   // running dry: the dead give back arrows
     hudScore();
@@ -693,13 +833,13 @@ const GAME = {
   showBanner(title, sub, color) { this.banner = { title, sub, color }; this.bannerT = 3; },
   openShop() {
     if (this.state !== 'playing') return;
-    this.state = 'shop'; AUD.drawStop(); INPUT.mouseDown = false; INPUT.keys = {}; syncReadout(); HOOK.aiming = false; HOOK.aim = null; BOW.state = 'ready'; BOW.draw = 0;
+    this.state = 'shop'; AUD.drawStop(); INPUT.mouseDown = false; INPUT.keys = {}; syncReadout(); HOOK.aiming = false; HOOK.aim = null; BOW.state = 'ready'; BOW.draw = 0; BOW.quick=null; BOW.hold=0;
     if (BOW.nextType >= 0) { BOW.type = BOW.nextType; BOW.nextType = -1; } BOW.carryOld = false;   // finish a half-done arrow swap
     if (document.exitPointerLock) document.exitPointerLock(); setScreen('shop'); armoryOpen(); AUD.armory();
   },
   closeShop() { if (this.state !== 'shop') return; setScreen(null); this.state = 'playing'; requestLock(); if (!this.intermission) this.startWave(); },   // Esc keeps the countdown running
   startNow() { this.intermission = false; this.interT = 0; this.closeShop(); },
-  pause() { if (this.state !== 'playing') return; this.state = 'paused'; AUD.drawStop(); INPUT.mouseDown = false; if (BOW.state === 'drawing') BOW.state = 'letdown'; setScreen('pause'); if (document.exitPointerLock && INPUT.locked) document.exitPointerLock(); },
+  pause() { if (this.state !== 'playing') return; this.state = 'paused'; AUD.drawStop(); INPUT.mouseDown = false; BOW.redrawing=false; BOW.hold=0; if (BOW.state === 'drawing') BOW.state = 'letdown'; setScreen('pause'); if (document.exitPointerLock && INPUT.locked) document.exitPointerLock(); },
   // best score and wave: on death, and whenever a run is left (quit, graphics reset, closing the tab)
   saveBest() {
     if (this.score > this.best) { this.best = this.score; saveLS('nq_best', this.best); }
@@ -707,11 +847,18 @@ const GAME = {
   },
   resume() { if (this.state !== 'paused') return; this.state = 'playing'; setScreen(null); requestLock(); },
   gameOver() {
+    this.breach=null;
     this.state = 'over'; PLAYER.dead = true; AUD.drawStop(); AUD.gameOver(); AUD.intensity = 0.2; INPUT.mouseDown = false;
     const newBest = this.score > this.best; this.saveBest();
+    const cause=PLAYER.lastHit;
     setTimeout(() => {
+      if(this.state!=='over'||cause!==PLAYER.lastHit)return;
+      const clue=defeatClue(cause?.cause);
+      $('goCause').hidden=!cause;
+      $('goSource').textContent=cause?cause.cause.toUpperCase()+'   /   '+cause.damage+' DAMAGE':'';
+      $('goCounter').textContent=clue;
       if (document.exitPointerLock) document.exitPointerLock();
-      document.getElementById('goStats').innerHTML = [['Wave reached', this.wave], ['Score', this.score.toLocaleString()], ['Kills', this.kills], ['Headshots', this.headshots], ['Accuracy', this.shots ? Math.round(this.hits / this.shots * 100) + '%' : '—'], ['Best', this.best.toLocaleString()]]
+      document.getElementById('goStats').innerHTML = [['Wave reached', this.wave], ['Score', this.score.toLocaleString()], ['Kills', this.kills], ['Headshots', this.headshots], ['Accuracy', this.shots ? Math.round(this.onTarget / this.shots * 100) + '%' : '—'], ['Best', this.best.toLocaleString()]]
         .map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join('');
       document.getElementById('goBest').hidden = !newBest;
       setScreen('over');
@@ -758,6 +905,9 @@ function hudFrame() {
   hudCls('hp', 'low', hpK < 0.3);
   let alive = 0; for (const z of ZOMBIES) if (!z.dead) alive++;
   if (GAME.intermission) { const t = Math.max(0, Math.ceil(GAME.interT)); hudSet('remain', 't', `${GAME.wave ? 'NEXT WAVE' : 'STARTS'} IN ${t}s · N TO START NOW`); hudCls('remain', 'soon', t <= 5); hudCls('remain', 'count', true); }
+  else if(GAME.breach&&!alive&&!GAME.toSpawn){
+    hudSet('remain','t','CORE UNSTABLE');hudCls('remain','soon',true);hudCls('remain','count',true);
+  }
   else { hudSet('remain', 't', GAME.wave ? `${alive + GAME.toSpawn} INFECTED` : ''); hudCls('remain', 'soon', false); hudCls('remain', 'count', false); }
   hudCls('hp', 'regen', !!PLAYER.regen);
   hudSet('stFill', 's', `scaleX(${clamp(PLAYER.stam / PLAYER.stamMax, 0, 1).toFixed(3)})`); hudCls('stam', 'winded', PLAYER.winded); hudCls('stam', 'full', PLAYER.stam >= PLAYER.stamMax);
@@ -798,6 +948,12 @@ function drawHUD2D(time) {
     hx.fillStyle = 'rgba(8,6,16,0.7)'; hx.fillRect(p[0] - w / 2 - 1, p[1] - 1, w + 2, 5); hx.fillStyle = k > 0.5 ? '#a6ff3a' : k > 0.25 ? '#ffb52e' : '#ff3040'; hx.fillRect(p[0] - w / 2, p[1], w * k, 3);
   }
   hx.globalAlpha = 1;
+  let actionHint=false;
+  if(!minimal&&GAME.state==='playing'){
+    drawAlarmHints(hx,W,H);
+    drawSpentHint(hx,W,H);
+    actionHint=dialHint(hx,W,H)||drawGlassHint(hx,W,H);
+  }
   drawMarks(W, H);
   // floating numbers
   hx.textAlign = 'center'; hx.textBaseline = 'middle';
@@ -820,15 +976,34 @@ function drawHUD2D(time) {
     hx.moveTo(cx, cy + gap); hx.lineTo(cx, cy + gap + len); hx.moveTo(cx, cy - gap - len * 0.6); hx.lineTo(cx, cy - gap);
     if(!minimal)hx.stroke();
     hx.fillStyle='#fff'; hx.beginPath(); hx.arc(cx,cy,minimal?1.7:1.45,0,TAU); hx.fill();
-    // draw power arc
-    if (d > 0) { hx.lineWidth = full?3:1.7; hx.globalAlpha = 0.9; hx.beginPath(); hx.arc(cx, cy, ring, -Math.PI / 2, -Math.PI / 2 + TAU * d); hx.stroke();
+    // Arc follows projectile energy input. The contracted sight still
+    // follows the eye, so zoom and launch direction stay independent.
+    if (d > 0) { hx.lineWidth = full?3:1.7; hx.globalAlpha = 0.9; hx.beginPath(); hx.arc(cx, cy, ring, -Math.PI / 2, -Math.PI / 2 + TAU * BOW.draw); hx.stroke();
       hx.globalAlpha = 0.18; hx.beginPath(); hx.arc(cx, cy, ring, 0, TAU); hx.stroke(); hx.globalAlpha = 1;
+      if(BOW.draw<1){
+        // First notch marks minimum release power.
+        const a=TAU*.2-Math.PI*.5, ux=Math.cos(a),uy=Math.sin(a);
+        hx.lineWidth=1.6;hx.globalAlpha=BOW.draw>=.2?.79:.52;
+        hx.beginPath();hx.moveTo(cx+ux*(ring-2.3),cy+uy*(ring-2.3));hx.lineTo(cx+ux*(ring+2.3),cy+uy*(ring+2.3));hx.stroke();hx.globalAlpha=1;
+      }else if(BOW.hold<.22){
+        const k=BOW.hold/.22;
+        hx.lineWidth=1.3;hx.globalAlpha=(1-k)*.78;
+        hx.beginPath();hx.arc(cx,cy,ring+3.4+3*k,0,TAU);hx.stroke();hx.globalAlpha=1;
+      }
+      if(inQuickWindow(BOW)&&upLv('quick')){
+        hx.lineWidth=2.45; hx.strokeStyle='#ffc175'; hx.beginPath();
+        hx.arc(cx,cy,ring,-Math.PI/2,-Math.PI/2+TAU*(1-BOW.hold*4)); hx.stroke();
+      }
       if (BOW.draw >= 1 && (full || BOW.hold>2.2)) { hx.font = '700 11px "Quiver Cn", sans-serif'; hx.fillStyle = col; hx.fillText(BOW.hold > 2.2 ? 'STEADY…' : 'FULL DRAW', cx, cy + ring + 16); } }
     hx.shadowBlur = 0;
-    // arrow drop hint (ticks under the crosshair)
+    if(BOW.quick?.rate>1&&!minimal){
+      hx.fillStyle='#ffc175';hx.font='700 11px "Quiver Cn", sans-serif';
+      hx.fillText('QUICK NOCK',cx,cy+ring+15);
+    }
     // hit marker
     if (GAME.hm.t > 0) { const k = GAME.hm.t / 0.18, r0 = 8 + (1 - k) * 4, r1 = r0 + 7; hx.strokeStyle = GAME.hm.kill ? '#ff3040' : GAME.hm.head ? '#ffd23a' : '#ffffff'; hx.lineWidth = GAME.hm.kill ? 3 : 2; hx.globalAlpha = k;
       hx.beginPath(); for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { hx.moveTo(cx + sx * r0, cy + sy * r0); hx.lineTo(cx + sx * r1, cy + sy * r1); } hx.stroke(); hx.globalAlpha = 1; }
+    if(!minimal)warnOffscreen(hx,cx,cy,W,H);
     // damage direction arcs
     for (const h of PLAYER.hurtDirs) {
       const rel = h.ang - Math.atan2(-Math.sin(PLAYER.yaw), -Math.cos(PLAYER.yaw)), a = -rel - Math.PI / 2;
@@ -844,7 +1019,7 @@ function drawHUD2D(time) {
     hx.font = '600 13px "IBM Plex Mono", monospace';
     GAME.toasts.forEach((t,i) => {
       const w = Math.min(W*.78, hx.measureText(t.text).width + 22);
-      const y = H / 2 + 84 + i * 25 + Math.max(0,t.t-1.45)*30;
+      const y = H / 2 + (actionHint?101:84) + i * 25 + Math.max(0,t.t-1.45)*30;
       hx.globalAlpha = Math.min(1,t.t*3) * (1-i*.12);
       hx.fillStyle = '#071220d9'; hx.fillRect(cx-w/2,y-11,w,22);
       hx.fillStyle = t.color; hx.fillRect(cx-w/2,y-11,2,22); hx.fillText(t.text,cx,y,w-14);
@@ -854,22 +1029,27 @@ function drawHUD2D(time) {
   if(!minimal)drawMinimap(hx,W,H,time,!full);
   drawObjective(hx, W, H); drawFieldObjectiveHUD(hx, W, H);
   // banners
-  if (GAME.bannerT > 0 && GAME.banner) {
-    const t = 3 - GAME.bannerT; const a = Math.min(1, t * 4, GAME.bannerT * 2);
+  const banner=GAME.breach||GAME.banner;
+  if (banner&&(GAME.bannerT>0||GAME.breach)) {
+    const t = 3 - GAME.bannerT; const a = GAME.breach?1:Math.min(1, t * 4, GAME.bannerT * 2);
     const h=full?clamp(H*.055,25,62):clamp(H*.035,20,45);
     const y=full?Math.max(137,H*.265):Math.max(GAME.boss?119:85,H*.164);
     hx.save(); hx.globalAlpha = a; hx.textAlign = 'center'; hx.textBaseline = 'middle';
     hx.font = `700 ${Math.round(h)}px "Chakra Petch", sans-serif`;
-    const edge = Math.min(W*.29,hx.measureText(GAME.banner.title).width/2)+14;
-    hx.fillStyle = GAME.banner.color;
+    const edge = Math.min(W*.29,hx.measureText(banner.title).width/2)+14;
+    hx.fillStyle = banner.color;
     for (const side of [-1,1]) hx.fillRect(cx+side*edge,y-1,side*h*.84*a,2);
     hx.shadowColor = '#030b13'; hx.shadowBlur = 6; hx.lineWidth = 3; hx.strokeStyle = '#071321de';
-    hx.strokeText(GAME.banner.title,cx,y,W*.58); hx.fillText(GAME.banner.title,cx,y,W*.58);
-    if (GAME.banner.sub) {
+    hx.strokeText(banner.title,cx,y,W*.58); hx.fillText(banner.title,cx,y,W*.58);
+    if (banner.sub) {
       hx.font = `600 ${Math.max(12,Math.round(h*.31))}px "IBM Plex Mono", monospace`;
-      const width = Math.min(W*.67,hx.measureText(GAME.banner.sub).width+22), sy = y+h*.63+10;
+      const width = Math.min(W*.67,hx.measureText(banner.sub).width+22), sy = y+h*.63+10;
       hx.shadowBlur = 0; hx.fillStyle = '#081321d6'; hx.fillRect(cx-width/2,sy-h*.17-5,width,h*.34+10);
-      hx.fillStyle = '#e9f6ff'; hx.fillText(GAME.banner.sub,cx,sy,width-14);
+      hx.fillStyle = '#e9f6ff'; hx.fillText(banner.sub,cx,sy,width-14);
+      if(GAME.breach){
+        hx.fillStyle=banner.color;
+        hx.fillRect(cx-width/2,sy+h*.17+5,width*(1-GAME.breach.t/BREACH_TIME),2);
+      }
     }
     hx.restore();
   }
@@ -990,6 +1170,7 @@ function updatePlayer(dt) {
   }
   else if (P.y > gy + 0.03) P.grounded = false;
   pushOutCircle(P, 0.42);
+  if(hooked)settleHook(P,dt);
   P.x = clamp(P.x, WORLD_BOUNDS.x0, WORLD_BOUNDS.x1); P.z = clamp(P.z, WORLD_BOUNDS.z0, WORLD_BOUNDS.z1);
   if (P.x > 226.5) clampPortEdge(P);
   if (P.z < -140) P.x = clamp(P.x, -59.5, 59.5);
@@ -1026,6 +1207,7 @@ function updatePlayer(dt) {
 // in, and leans to the side the weight is on (right = forward turned a quarter clockwise). Levels move in 1/50 steps,
 // so one that hasn't changed isn't re-sent to the audio thread.
 function audioFrame() {
+  localReturns(AUD);
   infectedTrack();
   const P = PLAYER, rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw), q = x => Math.round(x * 50) / 50;
   if (GAME.state === 'playing') AUD.detailAmbience();
@@ -1053,7 +1235,15 @@ function step(dt) {
       // Animation LOD: full rate close up; progressively lower only where distance and fog hide the difference.
       z._pdt = (z._pdt || 0) + dt;
       const zd2 = (z.x - PLAYER.x) ** 2 + (z.z - PLAYER.z) ** 2, phase = STEPN.n + (z.seed * 10 | 0);
-      if (z.rig && z.state === 'dying' && z.dieT > 4 && z.dieT < CORPSE_SETTLE && phase % 12) continue;
+      if(z.rig&&z.state==='dying'){
+        // Clothing and facial motion finish after the contact springs.
+        // Leave the final palette on the GPU until the rig is recycled.
+        if(z.settled&&z.dieT>2.16&&(z.sink<.0005||z.sink>.4995)){
+          const detail=zd2<18**2?3:zd2<=26**2?2:1;
+          if(z.restDetail>=detail&&z.restY===z.y){z._pdt=0;continue}
+          z.restDetail=detail;z.restY=z.y;
+        }else if(z.dieT>4&&phase%12)continue;
+      }
       if(z.rig && zd2>144 && phase%2 && z.state==='walk' &&
         (z.x-PLAYER.x)*Math.sin(PLAYER.yaw)+(z.z-PLAYER.z)*Math.cos(PLAYER.yaw)>3) continue;
       // Keep active strikes, falls and fresh hits on the simulation clock.
@@ -1061,7 +1251,9 @@ function step(dt) {
           !(t-z.snapAt<.45)&&((zd2>58**2&&phase%4)||(zd2>(SETTINGS.quality===1?21:31)**2&&phase%2)))continue;
       poseZombieRig(z, z.chill > 0 && z.chillK <= 0 && !z.dead ? 0 : z._pdt, t); z._pdt = 0; } }
     for (const z of ZOMBIES) if (z.moveName) zContact(z,PLAYER);
+    if(GAME.state==='playing')tickAlarms(dt);
     updateProjectiles(dt); updateArcs(dt); updateZProj(dt); updateFires(dt); updatePickups(dt); updateDebris(dt);
+    updateWindfall(dt);
   }
   if (GAME.state !== 'paused') { updateParticles(dt); updateLights(dt); updateFloats(dt); updateDecals(dt); }
   if (NAV.ready) { NAV.t -= dt; if (NAV.t <= 0 && GAME.state !== 'title') { NAV.t = 0.3; navUpdate(PLAYER.x, PLAYER.z); } }
@@ -1080,27 +1272,70 @@ function step(dt) {
 const AUTO_RATIOS = [1,1,.92,.84,.76,.68,.59,.5];
 const PERF = { scale: 1, pressure: 0, reduced: false };
 function resetBudget(q=SETTINGS.quality,res=SETTINGS.res) {
-  Object.assign(PERF,{q,res,scale:1,pressure:0,reduced:false,level:0,acc:0,n:0,late:0,calm:0,hold:6,probe:false,slip:0});
+  Object.assign(PERF,{q,res,scale:1,pressure:0,reduced:false,level:0,acc:0,n:0,late:0,calm:0,hold:6,probe:false,slip:0,slow:0,prior:0,plateau:0,
+    steady:0,period:0,lastPeriod:0,paced:0,locked:false,floor:0,delay:0});
 }
 function trackBudget(raw) {
   const p=PERF;
   if(p.q!==SETTINGS.quality||p.res!==SETTINGS.res)resetBudget();
   if(p.res!=='auto'||window.__NQ_CAPTURE||GAME.state!=='playing'||raw<=0||raw>=.5||document.hidden)return;
+  // A fixed output cadence from 24 to 54 Hz can look like an overloaded
+  // GPU. Vote on the dominant interval so one doubled frame doesn't
+  // replace it. A mixed 16.7/33.3 ms cadence should still seek 60 Hz.
+  const possible=raw>=.0184&&raw<=.0423;
+  if(possible&&!p.steady)p.period=raw;
+  if(possible&&Math.abs(raw-p.period)<=.00065)p.steady++;
+  else if(p.steady)p.steady--;
   p.acc+=Math.min(raw,.052);p.n++;
   if(raw>.0181)p.late++;
   const mean=p.acc/p.n;
   // If nearly every frame misses 30 fps, react in the first short window.
-  const urgent=p.n===20&&p.late>=16&&mean>.034;
+  const urgent=p.n===20&&p.late>=16&&p.steady<16&&mean>.034;
   if(!urgent&&p.n<60)return;
   // Several isolated misses in consecutive windows can add up to a
   // persistent slowdown. A single bad frame in an otherwise clean run
   // should never cause a resize or look like spare time for an upgrade.
   const busy=p.late&&mean>.01685;
   p.slip=busy?p.slip+Math.min(2,p.late):0;
-  if(urgent||(p.late>=4&&mean>.0176)||p.slip>=4){
+  // A vote of 56 allows two misses in a 60-frame window. Require
+  // matching means and several windows at different internal sizes.
+  const even=p.n===60&&p.steady>=56&&Math.abs(mean-p.period)<.00055&&
+    (!p.lastPeriod||Math.abs(p.period-p.lastPeriod)<.00065);
+  p.steady=0;
+  p.paced=even?p.paced+1:0;
+  if(p.locked&&!even){
+    // If recovering detail causes real misses, keep the last successful
+    // step. Retry cautiously. Faster pacing releases the limit immediately.
+    if(urgent||mean>p.lastPeriod+.00055){
+      p.floor=Math.min(AUTO_RATIOS.length-1,p.level+1);
+      p.delay=16;
+    }else p.floor=p.delay=0;
+    p.locked=false;
+  }
+  p.lastPeriod=p.n===60?p.period:0;
+  p.period=0;
+  if(even&&p.paced>=5){
+    p.locked=true;
+    if(p.delay&&!--p.delay)p.floor=0;
+    p.level=Math.max(p.floor,p.level-1);
+    p.probe=false;p.calm=0;p.hold=6;p.prior=0;p.slip=0;p.slow=0;p.plateau=0;
+  }else if(urgent||(p.late>=4&&mean>.0176)||p.slip>=4){
     p.slip=0;
-    if(p.probe)p.hold=Math.min(60,p.hold*2);
-    p.level=Math.min(AUTO_RATIOS.length-1,p.level+(urgent?2:1));
+    // On a CPU-bound turn, an obscured tab or a momentary GPU spike,
+    // blindly chasing missed vblanks all the way to 50% only loses detail.
+    // Track benefit per step. Below 84%, give weak gains time to settle.
+    // A genuine sub-30 FPS load can still use the entire ladder.
+    const stalled=p.level>=3 && p.prior>0 && mean>=p.prior*.953;
+    p.plateau=stalled?p.plateau+1:0;
+    p.slow=mean>.0208?p.slow+1:0;
+    const shortfall=mean>.024 || p.slow>=2;
+    const floor=p.basePixels>3.9e6?6:p.basePixels>2.6e6?5:4;
+    const limit=mean>=.031||urgent?7:shortfall?(p.plateau>=2?floor:6):floor;
+    if(p.probe)p.hold=Math.min(30,p.hold*2);
+    if(p.level<limit||p.probe||urgent){
+      p.prior=mean;
+      p.level=Math.min(AUTO_RATIOS.length-1,p.level+(urgent?2:1));
+    }
     p.calm=0;p.probe=false;
   }else if(mean<.0173&&!p.late){
     // Spare frames can fund an immediate step up. At a capped refresh rate,
@@ -1108,7 +1343,10 @@ function trackBudget(raw) {
     // Keep counting at native resolution so a later scene change can't
     // be mistaken for an unsuccessful probe.
     if(p.level||p.probe)p.calm++;
-    if(p.level&&(mean<.0125||p.calm>=p.hold)){
+    p.plateau=0;p.slow=0;p.prior=0;p.floor=p.delay=0;
+    // Restore a heavily undersampled scene promptly after the load leaves.
+    const recover=p.level>=4?Math.min(p.hold,2+Math.floor(p.hold/9)):p.hold;
+    if(p.level&&(mean<.0125||p.calm>=recover)){
       p.level--;p.probe=true;p.calm=0;
     }else if(p.calm>=3){
       p.probe=false;
@@ -1175,12 +1413,27 @@ function render(time) {
   // laptop's 1-2 MP window never got a pixel fewer however far PERF.scale fell
   const q = SETTINGS.quality, auto = SETTINGS.res === 'auto';
   const cw = canvas.clientWidth || 1, ch = canvas.clientHeight || 1;
-  let dpr = Math.min(2, devicePixelRatio || 1); if (q >= 3 && !auto) dpr = Math.min(2.25, dpr * 1.5);
-  if (cw * ch * dpr * dpr > 8.3e6) dpr = Math.sqrt(8.3e6 / (cw * ch));
-  if (auto && q === 1) dpr = Math.min(dpr, Math.sqrt(921600 / (cw * ch)));
-  dpr *= auto ? Math.sqrt(PERF.scale) : SETTINGS.res / 100;
-  if (window.__NQ_CAPTURE) dpr = window.__NQ_CAPTURE_DPR || 1;
-  const W = Math.max(1, Math.round(cw * dpr)), H = Math.max(1, Math.round(ch * dpr));
+  const density=Math.min(2,devicePixelRatio||1);
+  const cap=Math.sqrt(8.3e6/(cw*ch));
+  const native=Math.min(cap,density);
+  const base=q===1&&auto?Math.min(native,Math.sqrt(921600/(cw*ch))):
+    q>=3&&!auto?Math.min(cap,2.25,density*1.5):native;
+  const pixels=cw*ch*native*native;
+  if(auto&&PERF.viewport&&Math.abs(pixels/PERF.viewport-1)>.28)resetBudget();
+  PERF.viewport=pixels;PERF.basePixels=cw*ch*base*base;
+  const scene=base*(auto?Math.sqrt(PERF.scale):SETTINGS.res/100);
+  // Evaluate the lens transform and reconstruct from linear HDR in one
+  // sampling step. A browser resize after gamma and grain loses fine detail.
+  // Leave supersampling intact. On Performance, the full-size lens is
+  // the first thing to give up when over budget on a 1080p screen.
+  const capture=window.__NQ_CAPTURE;
+  const cheap=auto&&q===1&&(PERF.level>0||native*native*cw*ch>2.36e6);
+  const out=capture?window.__NQ_CAPTURE_DPR||1:cheap?scene:native;
+  const k=capture?1:scene/out;
+  R3.outW=Math.max(1,Math.round(cw*out));
+  R3.outH=Math.max(1,Math.round(ch*out));
+  R3.inputScale=k;
+  const W=Math.max(1,Math.floor(R3.outW*k)),H=Math.max(1,Math.floor(R3.outH*k));
   mpi = 0; WORLD_ITEMS.n = 0; VM_ITEMS.n = 0;
   setOptics(W,H);
   const cam = setCamera(time);
@@ -1188,8 +1441,8 @@ function render(time) {
   // ---- collect draws (rigs of zombies that left the list were released in step's syncRigs)
   drawCityDynamic(time);
   for (const z of ZOMBIES) if(bodyLOD(z,cam))drawZombie(z, time);
-  drawDebris();
-  drawProjectiles(); drawArcs(); drawZProj(); drawPickups(time); drawSupplies(time); drawObjectives(time); drawHazards(time); drawHook();
+  drawDebris(); drawWindfall(cam);
+  drawProjectiles(); drawArcs(); drawZProj(); drawSlamWarning(); drawCoreWarning(); drawPickups(time); drawSupplies(time); drawObjectives(time); drawHazards(time); drawHook();
   if (GAME.state === 'playing' || GAME.state === 'paused' || GAME.state === 'shop' || (GAME.state === 'over' && PLAYER.deathT < 0.6) || GAME.showBowInTitle) drawBowViewmodel(camM, time, PLAYER);
   drawArcher();
   render3(time, W, H, cameraFov(fov), cam);
@@ -1216,7 +1469,14 @@ function wireUI() {
   for (const [k, b] of VOLS) for (const id of [k, k + '2']) { const s = $(id); s.value = SETTINGS[k];
     s.addEventListener('input', () => { AUD.init(); SETTINGS[k] = +s.value; $(k).value = $(k + '2').value = s.value; AUD.setVolume(b, s.value); saveLS('nq_settings', SETTINGS); });
     if (b === 'sfx' || b === 'master') s.addEventListener('change', () => AUD.thunk()); }   // a sample hit to judge the level by
-  for (const id of ['sens', 'sens2']) { const s = $(id); s.value = SETTINGS.sens; s.addEventListener('input', () => { SETTINGS.sens = +s.value; $('sens').value = $('sens2').value = s.value; saveLS('nq_settings', SETTINGS); }); }
+  for (const key of ['sens','sharpness']) for (const id of [key,key+'2']) {
+    const s = $(id); s.value = SETTINGS[key];
+    s.addEventListener('input', () => {
+      SETTINGS[key] = +s.value;
+      $(key).value = $(key+'2').value = s.value;
+      saveLS('nq_settings',SETTINGS);
+    });
+  }
   for (const id of ['look', 'look2']) { const s = $(id); s.innerHTML = THEME_ORDER.map(k => `<option value="${k}">${THEMES[k].name}</option>`).join(''); s.value = initialLook; s.addEventListener('change', () => { SETTINGS.look = s.value; setTheme(s.value); $('look').value = $('look2').value = s.value; saveLS('nq_settings', SETTINGS); }); }
   for (const id of ['camera','camera2']) {
     const select=$(id); select.value=SETTINGS.camera;
@@ -1241,8 +1501,8 @@ function wireUI() {
   wireMenu();
 }
 function toTitle() {
-  GAME.saveBest(); objReset(); GAME.intermission = false; GAME.interT = 0; GAME.toSpawn = 0; GAME.bossPending = 0; HOOK.state = 'idle'; HOOK.aiming = false;
-  GAME.state = 'title'; ZOMBIES.length = 0; DECALS.length = 0; resetImprints(); DEBRIS.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; GAME.boss = null; $('bossbar').hidden = true; hazReset();
+  GAME.saveBest(); objReset(); GAME.intermission = false; GAME.interT = 0; GAME.toSpawn = 0; GAME.bossPending = 0; GAME.breach=null; HOOK.state = 'idle'; HOOK.aiming = false;
+  GAME.state = 'title'; resetAlarms(); resetGlassBays(); resetWindfall(); resetImpacts(); ZOMBIES.length = 0; DECALS.length = 0; resetImprints(); DEBRIS.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; GAME.boss = null; $('bossbar').hidden = true; hazReset();
   stagePlaza();
   setScreen('title'); updateTitleStats(); AUD.intensity = 0.35; AUD.setMusicScreen(true);
 }
@@ -1291,7 +1551,8 @@ async function boot() {
   const rigReady=loadZombieRig(window.__NQ_RIG_URL || 'models/zombie.glb?v=' + (typeof RIG_VER === 'string' ? RIG_VER : '0'));
   const firstAssets=Promise.all([loadModels(), loadAdArt(), loadStreetAssets(), rigReady]);
   try { await Promise.race([Promise.all([document.fonts.load('700 40px "Quiver Cn"'), document.fonts.load('400 40px "Quiver Cn"')]), new Promise(r => setTimeout(r, 1500))]); } catch (e) { }
-  await firstAssets; makeDecalTextures();
+  await firstAssets; queueSurfaces(); makeDecalTextures();
+  AUD.standby();
   await bootStep('Building the city', 0.16, 1.5);
   buildCity();
   const skyline=prepareSkyline();
@@ -1300,7 +1561,7 @@ async function boot() {
   preparePublicLight(COURT_LIGHT);
   // Sheltered lights and steam must be present when the tile lists are built.
   if (!WORLD.labGround) buildStreetDetail();
-  lightCheckpoints(); buildWorldSpatialIndex(); buildNav();
+  lightCheckpoints(); buildWorldSpatialIndex(); buildNav(); prepareGlassBays(); prepareAlarms();
   const walkers=loadMeshyZombies(t => t.startsWith('walker'));
   await bootStep('Wiring the neon', 0.34, .85);
   await buildWorld3(skyline);
@@ -1309,13 +1570,13 @@ async function boot() {
   const daylight=prepareDaylight();
   await bootStep('Loading models', 0.44, 1.5);
   await Promise.all([
-    walkers, daylight, ROOM_LIGHT.job, STREET_LIGHT.job, PUBLIC_LIGHT.job, STALL_LIGHT.job, COURT_LIGHT.job, REFLECT.job,
+    walkers, daylight, ROOM_LIGHT.job, STREET_LIGHT.job, PUBLIC_LIGHT.job, STALL_LIGHT.job, COURT_LIGHT.job, SKY_VOLUME.job, REFLECT.job,
     loadMeshyCars(),
     loadMeshyTrees(),
     loadMeshyProps(),
   ]);
   buildStreetAssets();
-  indexContacts();
+  indexContacts();seedWindfall();indexShopViews();
   const breeds=loadMeshyZombies();
   await bootStep('Preparing graphics', .50, 3);
   gpuCheck();
@@ -1326,6 +1587,16 @@ async function boot() {
   if (new URLSearchParams(location.search).has('tree')) { GAME.newGame(); PLAYER.x = -18; PLAYER.z = 166; PLAYER.yaw = -2.2; PLAYER.pitch = 0.02; }
   const compat=NQ_BACKEND==='webgl2', playLabel=$('playBtn').textContent;
   setMenuBusy(true);
+  // First raster of the SVG glyphs, outlined type and translucent bars
+  // can stall the compositor. Paint the real HUD under the opaque splash.
+  const panel=$('hud'), preview=GAME.state==='title';
+  if(preview){
+    panel.inert=true;
+    // Isolate this layer even when the browser flattens the splash.
+    panel.style.opacity='.006';
+    panel.hidden=false;
+    updateQuiverHUD(); hudWave(); hudScore(); hudFrame();
+  }
   await bootStep('Preparing city lighting',.50,.1);
   const warmStart=performance.now(), initialPrograms=renderer.info.memory.programs;
   await prepareTitle();
@@ -1335,12 +1606,38 @@ async function boot() {
   warmShaders();
   await bootStep('Finishing character uploads',.97,.18);
   await breeds;
+  // Allow a slow decode to finish before input opens. A stalled optional
+  // map must still leave a playable city and may complete in the background.
+  if(ULTRA.job)await Promise.race([ULTRA.job,new Promise(r=>setTimeout(r,1800))]);
   warmMeshyZombies();
-  if (compat) await waitForPlazaGL();
+  if(compat){
+    // ANGLE defers some first-person work until the actual eye,
+    // near rig and shadow casters have all been drawn together.
+    // No step, input, wave or camera animation runs during these draws.
+    if(preview){
+      const saved={...PLAYER};
+      try{
+        GAME.state='playing';
+        Object.assign(PLAYER,{x:0,y:0,z:14,yaw:0,pitch:.02,vmIn:1,fov:78,eyeH:EYE,roll:0});
+        render(GAME.time);
+      }finally{
+        GAME.state='title';
+        Object.assign(PLAYER,saved);
+        resetArcher(); REFL_CACHE.valid=false; warmShadows();
+        render(GAME.time);
+      }
+    }
+    await waitForPlazaGL();
+  }
   R3.warm={ms:Math.round(performance.now()-warmStart),programs:renderer.info.memory.programs-initialPrograms,
     prepareMs:Math.round(prepared-warmStart),replayMs:Math.round(performance.now()-replay),
     latePrograms:renderer.info.memory.programs-preparedPrograms};
   REFL_CACHE.valid=false; warmShadows();
+  if(preview){
+    panel.hidden=true;
+    panel.style.opacity='';
+    panel.inert=false;
+  }
   window.NQ_MZ_READY=true;
   $('playBtn').textContent=playLabel;
   setMenuBusy(false);
@@ -1350,11 +1647,12 @@ async function boot() {
 /* ---------------- capture / debug API (used to render ad assets) ---------------- */
 window.NQ = {
   sakura: {shore:SAKURA_SHORE, deep:SAKURA_DEEP, trail:SAKURA_TRAIL, links:SAKURA_LINKS, crosses:sakuraCrosses, inside:sakuraInside, limit:sakuraLimit, water:SAKURA_WATER, map:MINI},
-  FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT,
-  ARCHER, CONTACTS, contactSurface, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
+  PART,DLIGHTS,FLOATS,SHAKE,WINDFALL,resetWindfall,stirWindfall,scuffWindfall,updateWindfall,looseClear,looseHeight,
+  FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT, rescueBars, ALARM, rescueHit, GLASS_BAYS,
+  ARCHER, CONTACTS, contactSurface, SKY_VOLUME, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, SHOP_VIEW, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, surfaceIDs, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },
   fire(t, power = 1) { BOW.type = t; fireArrow(power); },
-  OBJ, objStart, MUT, MUTS, mutRoll, AUD, ADS, HOOK, hookFire, hookAim, ULTRA, NQU, WX, LENS, HAZ, waterAt, districtAt, DISTRICTS, WORLD_BOUNDS,
+  OBJ, objStart, MUT, MUTS, mutRoll, AUD, infectedCall, ADS, HOOK, hookFire, hookAim, ULTRA, NQU, WX, LENS, HAZ, waterAt, districtAt, DISTRICTS, WORLD_BOUNDS,
   killTest(z, part, dir, hit, power, ex) { killZombie(z, part, dir, 0, hit, power, ex); },
   dmgTest(z, d, part, hit, dir) { return damageZombie(z, d, part, hit, dir, 0, 1); },
   DECALS, decalCount() { return DECALS.length; },
@@ -1369,7 +1667,7 @@ window.NQ = {
   occMap() { return NQU.uOcc.value; },
   bow(state, draw, type) { Object.assign(BOW, { state, draw, type, nextType: -1, t: 0, hold: 0 }); },
   GPOST, GRADE_U, NEON_L, CL, EYE:ADAPT, REFLECT, TEXN, NQP, NQN, GPU_PROF, TSL: THREE.TSL, buildPostGPU, BLACK_TEX: () => GPU_BLACK,
-  clear() { ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; },
+  clear() { GAME.breach=null; ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; },
   shootAt(x, y, z, type = 0, power = 1) { const d = [x - PLAYER.x, y - (PLAYER.y + PLAYER.eyeH), z - PLAYER.z]; const L = Math.hypot(...d); const spd = (40 + 64 * power) * ARROWS[type].speed; PROJ.push({ x: PLAYER.x + d[0] / L * 2, y: PLAYER.y + 1.5 + d[1] / L * 2, z: PLAYER.z + d[2] / L * 2, vx: d[0] / L * spd, vy: d[1] / L * spd, vz: d[2] / L * spd, type, power, pierce: 5, hits: [], age: 0, stuck: false, stuckT: 0, dir: [d[0] / L, d[1] / L, d[2] / L] }); },
 };
 if (new URLSearchParams(location.search).get('animlab')==='1') launchAnimLab().catch(e=>{console.error(e);window.NQ_FATAL?.(e)});

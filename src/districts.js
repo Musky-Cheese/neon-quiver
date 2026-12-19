@@ -314,18 +314,24 @@ function buildDistricts(C) {
   quad(-64, 64, 100, 163, 0.012, [0.06, 0.08, 0.045], 19);                          // overgrown lawns
   quad(-64, 64, 74, 100, 0.012, [0.07, 0.07, 0.07], 3); quad(-64, -24, 74, 100, 0.013, [0.06, 0.08, 0.045], 19); quad(24, 64, 74, 100, 0.013, [0.06, 0.08, 0.045], 19);
   quad(-6, 6, 100, 155.8, 0.016, [0.05, 0.05, 0.055], 3);                             // the avenue runs on to the gardens
-  for (const sz of [116, 142]) {                                                     // cross streets + sidewalks
-    quad(-62, 62, sz - 5, sz + 5, 0.017, [0.05, 0.05, 0.055], 3);
-    for (const o of [-6.2, 6.2]) quad(-62, 62, sz + o - 1.2, sz + o + 1.2, 0.03, [0.2, 0.2, 0.2], 16);
+  // The old 10 m quads paved right through the front yards. These are
+  // single-lane service streets between the gates, wider at the junction.
+  for(const sz of [116,142]){
+    for(const s of [-1,1]){
+      const a=s*10.95,b=s*62;
+      quad(Math.min(a,b),Math.max(a,b),sz-1.992,sz+1.992,.017,[.05,.05,.055],3);
+    }
+    quad(-10.95,10.95,sz-2.53,sz+2.53,.017,[.05,.05,.055],3);
   }
-  for (const o of [-7.2, 7.2]) quad(o - 1.2, o + 1.2, 100, 155.8, 0.03, [0.2, 0.2, 0.2], 16);
+  for(const o of [-7.2,7.2])for(const [a,b] of [[100,113.47],[118.53,139.47],[144.53,155.8]])
+    quad(o-1.2,o+1.2,a,b,.03,[.20,.20,.20],16);
   // houses: [row z, facing]; lots every 11 m either side of the avenue
   for (const [hz, face] of [[106.5, '+z'], [125.5, '-z'], [132.5, '+z'], [151.5, '-z']])
     for (const hx of [-51, -40, -29, -18, 18, 29, 40, 51]) {
       const x=hx+(R()-.5)*1.2;
       if ((hx===-40&&hz===106.5)||(hx===29&&hz===132.5)) {
         C.ghost(g=>propHouse(g,R,x,hz,face,solid));
-        openCottage(SG,x,hz-1,solid,hx>0);
+        openCottage(SG,x,hx>0?133.89:hz-1,solid,hx>0);
       } else propHouse(SG,R,x,hz,face,solid);
     }
   for (const [x, z] of [[-10, 104], [10, 128], [-10, 148], [10, 104]]) lamp(x, z);
@@ -389,7 +395,7 @@ function buildDistricts(C) {
   }
   propFootBridge(SG, 0, 158.5, solid);
   WORLD.navBlocks.push({ x0: -150, x1: -61, z0: 151, z1: 166 }, { x0: 61, x1: 108, z0: 76, z1: 110.4 }, { x0: 61, x1: 108, z0: 121.6, z1: 166 });
-  WORLD.supplies.push({ kind: 'terminal', x: 8.5, z: 108, ry: -1.2, d: 'suburbs' }, { kind: 'cache', x: -40, z: 118, d: 'suburbs' }, { kind: 'cache', x: 44, z: 145, d: 'suburbs' });
+  WORLD.supplies.push({ kind: 'terminal', x: 8.5, z: 108, ry: -1.2, d: 'suburbs' }, { kind: 'cache', x: -42.49, z: 113.26, d: 'suburbs' }, { kind: 'cache', x: 44, z: 145, d: 'suburbs' });
 
   /* ---------------- SAKURA GARDENS (far south) ---------------- */
   // no buildings: the grove is walled in by cherry forest that fades into the mist
@@ -622,17 +628,17 @@ function buildDistricts(C) {
   // Petrochem 7: a tank farm, a process unit still venting, a loading rack and a tanker at the jetty. Down the access
   // road from the Suburbs, or through the gate at the south end of the Docks. The small fuel tanks still hold pressure.
   {
-    const YEL = [0.8, 0.6, 0.08], CONCR = [0.2, 0.2, 0.19];
+    const CONCR = [0.2, 0.2, 0.19];
     setG('near');
-    quad(104, 228, 66, 146, 0.012, [0.068, 0.066, 0.062], 16);                        // plant concrete
-    quad(199, 213, 40, 66, 0.012, [0.07, 0.068, 0.064], 16);                          // the gate through the Docks wall
-    quad(60, 108, 108.5, 123.5, 0.013, [0.04, 0.05, 0.035], 19);                      // verges of the access road
-    quad(62, 226, 111, 121, 0.016, [0.045, 0.045, 0.05], 3);                           // the road in, carrying on through the plant to the jetty
-    quad(201, 211, 40, 144, 0.017, [0.045, 0.045, 0.05], 3);                           // north-south haul road from the Docks
-    for (let x = 64; x < 224; x += 5) if (x < 199 || x > 211) quad(x, x + 2.4, 115.9, 116.1, 0.021, YEL, 16);
-    for (let z = 42; z < 142; z += 5) if (z < 109 || z > 121) quad(205.9, 206.1, z, z + 2.4, 0.021, YEL, 16);
-    quad(114, 166, 72, 97, 0.014, [0.055, 0.052, 0.048], 16);                          // inside the bund
-    quad(226.8, 228.4, 66, 146, 0.04, [0.45, 0.35, 0.05], 16);                         // painted quay edge
+    // 3.0625 is the haul road, 3.25 the expansion-cut yard. The
+    // crossings and traffic arrows are part of the asphalt finish.
+    quad(104,228,66,146,.012,PC7.slab,3.25);
+    quad(199,213,40,66,.012,PC7.slab,3.25);
+    quad(60,108,108.5,123.5,.013,[.04,.05,.035],19);
+    quad(62,226,111,121,.016,[.045,.045,.05],3.0625);
+    quad(201,211,40,144,.017,[.045,.045,.05],3.0625);
+    quad(114,166,72,97,.014,[.086,.081,.075],3.25);
+    yardStencil(C.getG(),227.2,106,1.59,80);
     row('x', 104, 164, 56, 66, '+z', 12, 22, () => dind([0.13, 0.125 + R() * 0.03, 0.12]));   // the north wall: backs onto the market
     // fences: chain-link on posts, barbed wire on top (the woods show through)
     const fence = (x0, z0, x1, z1) => {
@@ -662,8 +668,21 @@ function buildDistricts(C) {
       for (let i = 0; i < 9; i++) { const t = 0.3 + i * 0.5; rot(108.6, py + dy * t, pz + dz * t, 0.12, 0.5, 0.12, i % 2 ? [0.72, 0.7, 0.66] : [0.62, 0.06, 0.05], 0, 8, -a, 0, 0); }
       rot(108.6, py - dy * 0.35, pz - dz * 0.35, 0.26, 0.45, 0.26, SOOT, 0, 4, -a, 0, 0); }   // counterweight
     WORLD.circles.push({ x: 108.6, z: 121.1, r: 0.2, h: 1.2 });
-    addSign(signTexture('DANGER  FLAMMABLE', '#ff3040', 'panel'), 107.85, 2.1, 103, -Math.PI / 2, 4, 1, [1.2, 1.2, 1.2], 0, false);
-    addSign(signTexture('NO NAKED FLAMES', '#ff3040', 'panel'), 107.85, 2.1, 129, -Math.PI / 2, 4, 1, [1.2, 1.2, 1.2], 0, false);
+    // Backing, crimped edges and bolts prevent the reverse face of a
+    // warning placard from reading backwards across the tank yard.
+    for(const [z,warning] of [[103,'DANGER  FLAMMABLE'],[129,'NO NAKED FLAMES']]){
+      const face=petroDisplay('HAZ|'+warning);
+      B(108,2.1,z,.163,1.147,4.157,PC7.ink,0,4);
+      for(const s of [-1,1]){
+        // Mirror the mounting, retaining one procedural seed per sign.
+        if(s===-1)addSign(face,107.907,2.1,z,-Math.PI/2,4,1,[.89,.89,.89],0,false);
+        else WORLD.signs.push({...WORLD.signs[WORLD.signs.length-1],
+          m:M4.trs(M4.create(),108.093,2.1,z,0,Math.PI/2,0,4,1,1)});
+        B(108,2.1+s*.552,z,.206,.043,4.197,PC7.steel,0,4);
+        B(108,2.1,z+s*2.069,.206,1.119,.043,PC7.steel,0,4);
+        for(const t of [-1,1])B(108,2.1+s*.516,z+t*1.939,.214,.046,.046,PC7.zinc,0,4);
+      }
+    }
     lamp(74, 111.4); lamp(94, 120.6);
     propHoverCar(C.getG(), R, 85, 117.5, 2.2, [0.2, 0.2, 0.08], 0); solid(83, 87, 0, 1.3, 115.6, 119.4);
     barrier(98, 113.5, 0); barrier(117, 119.3, 0);

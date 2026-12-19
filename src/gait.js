@@ -138,6 +138,7 @@ function gaitState(z) {
     run: 0,
     energy: 0,
     pelvis: 0,
+    strike:0, strikeVelocity:0, support:0,
     lean: 0,
     bank: 0,
     offset: 0,

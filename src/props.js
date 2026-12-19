@@ -444,7 +444,7 @@ function houseJoinery(box,x,z,w,d,h,trim,burnt,boarded,garage) {
   for(const side of [-1,1]){
     // Fascia, porch shoes and properly supported handrails.
     front(side*1.4,.86,1.6,.215,.34,.212,c);
-    front(side*1.4,2.605,1.6,.234,.177,.294,c);
+    front(side*1.4,2.905,1.6,.234,.177,.294,c);
     front(side*1.508,1.32,.872,.211,.098,1.748,c);
     front(side*1.509,1.008,.429,.076,.611,.077,c);
     front(side*.315,1.634,.066,.059,1.642,.052,c);
@@ -477,7 +477,7 @@ function houseJoinery(box,x,z,w,d,h,trim,burnt,boarded,garage) {
   }
   if(!burnt){
     front(0,h-.083,.24,w+.591,.161,.521,c);
-    front(0,2.829,2.16,3.565,.167,.147,c);
+    front(0,3.129,2.16,3.565,.167,.147,c);
     front(0,2.032,.061,.56,.708,.046,glass,10);
     front(0,2.05,.094,.059,.71,.048,c);
     front(0,2.054,.095,.586,.054,.048,c);
@@ -503,16 +503,56 @@ function houseJoinery(box,x,z,w,d,h,trim,burnt,boarded,garage) {
   }
   // Bridge the two old step heights, and run a jointed path to the gate.
   front(0,.34,1.733,1.673,.243,.463,[.26,.249,.228],16);
-  for(let i=0;i<3;i++)front(0,.044,2.716+i*.679,1.345,.04,.638,[.212,.206,.18],16);
+  const reach=Math.abs(z-(z<129?116:142))-face-1.83;
+  for(let i=0;i<4;i++){
+    const length=(reach-2.379)*.25;
+    front(0,.033,2.379+(i+.5)*length,1.345,.061,length-.017,[.212,.206,.18],16);
+  }
   for(const s of [-1,1]){
     front(s*.969,.536,4.4,.153,1.072,.137,c);
     front(s*.969,1.083,4.4,.187,.081,.168,trim);
   }
 }
 
+// Closed lots have two unbroken rails, inset pickets, an occasional
+// replacement slat and weathered end grain. Keep the gate at least 1.8 m.
+function picketFence(g,P,x,z,v,burnt,box){
+  const U=mulberry(Math.floor(pHash(x,z,87)*0x7fffffff));
+  const kind=Math.floor(U()*4);
+  const paint=burnt?[.061,.052,.046]:[[.44,.414,.354],[.215,.16,.114],[.199,.243,.22],[.366,.356,.303]][kind];
+  const total=kind===1?12:kind===2?15:14,half=.049+U()*.033;
+  const base=.848+U()*.095,arc=(U()-.298)*.161;
+  for(const s of [-1,1]){
+    const end=s*5.144;
+    box(end,.501,v,.143,1.002,.133,paint,0,13);
+    box(end,1.012,v,.165,.045,.146,paint.map(a=>a*.63),0,13);
+    for(const y of [.308,.671])box(s*3.063,y,v-.031,4.136,.079,.067,paint.map(a=>a*.72),0,13);
+    for(let j=0;j<total;j++){
+      const t=(j+.5)/total,fx=s*(1.047+4.019*t)+(U()-.5)*.025;
+      const a=half*(.911+U()*.18),snap=U()<(burnt?.416:.066);
+      const tilt=(U()-.5)*(snap?.104:.032),h=base-arc*4*t*(1-t)+(U()-.5)*.038;
+      const f=snap?.42+U()*.326:h,lo=Math.min(.043,f-.26)-U()*.024;
+      const lift=.772+U()*.331;
+      const col=!burnt&&U()<.047?[.301,.197,.104]:paint.map(a=>a*lift);
+      const plank=[[-a,lo],[a,lo]];
+      if(snap)plank.push([a,f-.049],[-a,f+.036]);
+      else if(kind===1)plank.push([a,h-.069],[0,h],[-a,h-.069]);
+      else if(kind===3)plank.push([a,h],[-a,h]);
+      else plank.push([a,h-.029],[a-.024,h],[.024-a,h],[-a,h-.029]);
+      g.extrude(pChild(P,fx,0,v+.024,0,0,tilt),plank,.045,col,0,13);
+    }
+  }
+}
+
 function propHouse(g, R, x, z, face, solid) {
-  const ry = face === '+z' ? 0 : Math.PI, fz = face === '+z' ? 1 : -1, P = pT(M4.create(), x, 0, z, ry);
-  const burnt = R() < 0.15, two = R() < 0.55, w = 7.5 + R() * 1.5, d = 7 + R() * 1.2, h = two ? 5.8 : 3.2;
+  const ry = face === '+z' ? 0 : Math.PI, fz = face === '+z' ? 1 : -1;
+  const burnt = R() < 0.15, two = R() < 0.55, w = 7.5 + R() * 1.5, lotDepth = 7 + R() * 1.2, h = two ? 5.8 : 3.2;
+  // Keep the street facade, gate and frontage in their seeded positions.
+  // Shorten the rear of the two inner rows to make a continuous fire lane.
+  const row=z,inner=z===125.5||z===132.5;
+  const d=inner?4.52+(lotDepth-7)*.29:lotDepth;
+  z+=fz*(lotDepth-d)*.5;
+  const P=pT(M4.create(),x,0,z,ry);
   const wall = burnt ? [0.05, 0.045, 0.04] : SIDING[Math.floor(R() * SIDING.length)], trim = burnt ? [0.03, 0.03, 0.03] : [0.36, 0.35, 0.33];
   const box = (lx, ly, lz, sx, sy, sz, c, e, mat, lry = 0, lrx = 0) => g.box(M4.mul(PM.c, P, M4.trs(PM.b, lx, ly, lz, lrx, lry, 0, sx, sy, sz)), c, e, mat);
   // Scuffed plaster under the fitted sash windows.
@@ -529,8 +569,8 @@ function propHouse(g, R, x, z, face, solid) {
   } else for (let i = 0; i < 5; i++) box(-w / 2 + 0.6 + i * (w - 1.2) / 4, h + 0.8, -1, 0.14, 0.14, d + 0.8, [0.02, 0.02, 0.02], 0, 16, 0, 0.5 * (i % 2 ? 1 : -1));
   // porch, door, steps
   box(0, 0.35, d / 2 - 0.1, 3.2, 0.7, 1.8, [0.2, 0.15, 0.1], 0, 13);
-  for (const sx of [-1.4, 1.4]) box(sx, 1.7, d / 2 + 0.6, 0.14, 2.0, 0.14, trim, 0, 13);
-  box(0, 2.75, d / 2 + 0.1, 3.5, 0.12, 2.2, trim, 0, 13);
+  for (const sx of [-1.4, 1.4]) box(sx, 1.85, d / 2 + 0.6, 0.14, 2.3, 0.14, trim, 0, 13);
+  box(0, 3.05, d / 2 + 0.1, 3.5, 0.12, 2.2, trim, 0, 13);
   box(0, 1.55, d / 2 - 1.0 + 0.01, 1.0, 2.1, 0.08, burnt ? [0.01, 0.01, 0.01] : [0.12, 0.06, 0.04], 0, 13);
   box(0, 0.12, d / 2 + 1.1, 1.6, 0.24, 0.6, [0.2, 0.2, 0.2], 0, 16);
   // Deep door jambs, doorstep, rainwater downspouts and wall light.
@@ -547,21 +587,25 @@ function propHouse(g, R, x, z, face, solid) {
   // boarded windows on abandoned houses
   const boarded = !burnt && R() < 0.45;
   // garage with a ribbed door on some
-  const gar = R() < 0.4, gs = R() < 0.5 ? 1 : -1;
+  const parking=R()<.4, gs=R()<.5?1:-1;
+  // A full garage needs 3.8 m clear. Between houses the narrow side
+  // yards belong to the through route. Keep garages on the end lots.
+  const gar=parking&&(Math.abs(x)<20?x*gs*fz<0:Math.abs(x)>50&&x*gs*fz>0);
   if (gar) { box(gs * (w / 2 + 1.9), 1.5, -0.5, 3.6, 3.0, 6, wall, 0, 16); box(gs * (w / 2 + 1.9), 1.2, 2.51, 3.0, 2.4, 0.06, [0.22, 0.22, 0.22], 0, 8); }
   houseJoinery(box,x,z,w,d,h,trim,burnt,boarded,gar?gs:0);
   // Ghost lots only consume the original generator's draws. The two open
   // cottages occupying those sites register their own coordinates.
   if(GEO_EMIT&&typeof STREET_DETAIL!=='undefined')
-    STREET_DETAIL.homes.push({x,z:z-fz,yaw:ry,w,d,h,rise,chimney,burnt,boarded,garage:gar?gs:0,gs,trim,lap});
+    STREET_DETAIL.homes.push({x,z:z-fz,yaw:ry,row,w,d,h,rise,chimney,burnt,boarded,garage:gar?gs:0,parking,gs,trim,lap});
   // front yard: picket fence with a gate gap, a hedge, bins, a wrecked car in the drive
   const fzl = d / 2 + 3.4;
-  for (let fx = -5.2; fx <= 5.2; fx += 0.32) if (Math.abs(fx) > 0.9) box(fx, 0.45, fzl, 0.08, 0.9, 0.04, burnt ? [0.05, 0.05, 0.05] : [0.5, 0.49, 0.46], 0, 13);
-  for (const fy of [0.3, 0.7]) for (const s of [-1, 1]) box(s * 3.05, fy, fzl, 4.3, 0.06, 0.05, [0.45, 0.44, 0.41], 0, 13);
+  picketFence(g,P,x,z,fzl,burnt,box);
   if (R() < 0.7) {   // a hedge, or a few garden bushes, along the front of the house (the two rolls the old blob took)
     R(); R();
     const hp = pPt(P, -gs * 3.2, 0, d / 2 + 1.6), pick = pHash(hp[0], hp[2], 41);
-    if (pick < 0.4) propHedge(hp[0], hp[2], ry, 3.0, 0.95 + pHash(hp[0], hp[2], 43) * 0.3, 47);
+    // Leave a clear patch round the burn barrel in a scorched garden.
+    if (burnt) { const b=pPt(P,-gs*4.52,0,d/2+.87); propBush(b[0],b[2],.594,72,0); }
+    else if (pick < 0.4) propHedge(hp[0], hp[2], ry, 3.0, 0.95 + pHash(hp[0], hp[2], 43) * 0.3, 47);
     else { const n = pick < 0.75 ? 3 : 2; for (let i = 0; i < n; i++) { const bp = pPt(P, -gs * 3.2 + (i - (n - 1) / 2) * (3.2 / n) + (pHash(hp[0], hp[2], 50 + i) - 0.5) * 0.4, 0, d / 2 + 1.6 + (pHash(hp[0], hp[2], 60 + i) - 0.5) * 0.5); propBush(bp[0], bp[2], 1, 70 + i, 0.4); } }
   }
   const wp = pPt(P, gs * (w / 2 + 1.9), 0, d / 2 + 1.5);
@@ -581,6 +625,17 @@ function propHouse(g, R, x, z, face, solid) {
   const hx = w / 2 + 0.2, z0 = z - fz * (d / 2 + 1) , z1 = z + fz * (d / 2 - 1);
   solid(x - hx, x + hx, 0, h, Math.min(z0, z1), Math.max(z0, z1));
   if (gar) { const gx = x + gs * (w / 2 + 1.9) * (fz > 0 ? 1 : -1); const ga = z - fz * 3.5, gb = z + fz * 2.5; solid(gx - 1.8, gx + 1.8, 0, 3, Math.min(ga, gb), Math.max(ga, gb)); }
+  // Three shallow rises. A complete central approach fits between the
+  // balustrades even at sprint speed. Top clearance includes a standing body.
+  const porch=(x0,x1,y0,y1,v0,v1,material)=>{
+    const a=z1+fz*v0,b=z1+fz*v1;
+    solid(x+x0,x+x1,y0,y1,Math.min(a,b),Math.max(a,b),material);
+  };
+  porch(-.8,.8,0,.24,1.97,2.4,'concrete');
+  porch(-.835,.835,0,.462,1.8,1.97,'concrete');
+  porch(-1.6,1.6,0,.7,0,1.8,'wood');
+  for(const side of [-1.44,1.44])porch(side-.102,side+.102,.7,3,.05,1.704,'wood');
+  porch(-1.75,1.75,2.99,3.117,0,2.2,'wood');
   const zf = z + fz * fzl;
   for (const s of [-1, 1]) { const a = x + s * 0.9, b = x + s * 5.3; solid(Math.min(a, b), Math.max(a, b), 0, 0.9, zf - 0.08, zf + 0.08); }
 }
@@ -590,6 +645,14 @@ function propHighway(g, R, z, solid) {
   const conc = [0.3, 0.3, 0.29], dark = [0.1, 0.1, 0.1];
   const B = (x, y, zz, sx, sy, sz, c, e = 0, mat = 16) => g.box(M4.trs(PM.a, x, y, zz, 0, 0, 0, sx, sy, sz), c, e, mat);
   B(0, 7.0, z, 136, 1.0, 14, conc);                                        // deck
+  // Use the real underside for projectiles, the winch and line of sight.
+  // This span shades the street, but isn't a 136 m wall at street level.
+  WORLD.boxes.push({x0:-68,x1:68,y0:6.5,y1:7.537,z0:z-7,z1:z+7,
+    surface:'concrete',walkable:true,overhead:true});
+  for(const o of [-5,0,5])WORLD.boxes.push({x0:-65,x1:65,y0:5.801,y1:6.5,z0:z+o-.595,z1:z+o+.595,
+    surface:'metal',overhead:true});
+  for(const s of [-1,1])WORLD.boxes.push({x0:-68,x1:68,y0:7.5,y1:8.5,
+    z0:z+s*6.8-.2,z1:z+s*6.8+.2,surface:'concrete',overhead:true});
   B(0,7.518,z,135.98,.038,13.24,[.064,.062,.063],0,3);
   for (const o of [-5, 0, 5]) B(0, 6.2, z + o, 136, 0.7, 0.9, dark);       // girders underneath
   for (const s of [-1, 1]) { B(0, 8.0, z + s * 6.8, 136, 1.0, 0.4, conc); B(0, 8.55, z + s * 6.8, 136, 0.1, 0.45, [0.9, 0.55, 0.1], 0.25, 0); }
@@ -617,7 +680,10 @@ function propHighway(g, R, z, solid) {
   for (const x of [-7.6, -4.4, 4.4, 7.6]) propBarrier(g, x, z + 0.5, false);
   propHoverCar(g, R, -5.5, z + 4.2, 1.3, [0.25, 0.08, 0.06], 0); solid(-8, -3, 0, 1.6, z + 2.8, z + 5.6);
   // sodium lamps bolted under the deck
-  for (const o of [-3.5, 3.5]) { B(0, 5.75, z + o, 0.6, 0.12, 0.3, [1, 0.55, 0.2], 3, 0); WORLD.lights.push({ p: [0, 5.2, z + o], r: 11, c: [1.6, 0.75, 0.22], shop: true }); }
+  for(const o of [-3.5,3.5]){
+    B(0,5.75,z+o,1.76,.12,.3,[1,.573,.261],2.82,4.1875);
+    WORLD.lights.push({p:[0,5.2,z+o],r:11,c:[1.6,.75,.22],shop:true,daylight:.321});
+  }
 }
 /* ---------- gas station: canopy over two pump islands and a kiosk ---------- */
 function propGasStation(g, x, z, solid) {
@@ -630,6 +696,9 @@ function propGasStation(g, x, z, solid) {
   });
   // Keep the forecourt below the shop's 6 cm tile surface, including the threshold.
   B(0,.025,0,16,.05,12,[.27,.27,.26],0,16.375);
+  // The sole, spent arrows and splashes meet the face of the slab.
+  solid(x-8,x+8,0,.05,z-6,z+6,'concrete');
+  solid(x-5.55,x+5.55,4.19,4.923,z-3.55,z+3.55,'metal');
   const start=GEO_EMIT?.length;
   // Unlit soffit with inset lamps. Only the narrow lenses cast light.
   B(0,4.6,0,11,.6,7,teal,0,11);
@@ -733,10 +802,28 @@ function propShopInterior(L, type) {
   if (legacy) for (const dd of [2.2, 5.6]) Bl(0, dd, RH - 0.12, W * 0.6, 0.25, 0.04, T.glow, 1.25, 0);
   // front: real glass either side of an open doorway (you can see in from the street), mullions, a lintel above
   for (const s of [-1, 1]) {
-    L.glass(s * (1.4 + W / 2) / 2, 0.06, 1.65, W / 2 - 1.4, 0.03, 3.1, T.glow);
+    const bay=safetyBay(L,room,s);
+    if(!bay)L.glass(s * (1.4 + W / 2) / 2, 0.06, 1.65, W / 2 - 1.4, 0.03, 3.1, T.glow);
     Bl(s * (W / 2 - 0.05), 0.06, 1.6, 0.1, 0.12, 3.2, [0.06, 0.06, 0.07], 0, 4); Bl(s * (1.4 + W / 2) / 2, 0.06, 0.08, W / 2 - 1.4, 0.14, 0.16, [0.06, 0.06, 0.07], 0, 4);
-    Sl(s * 1.3, s * W / 2, 0, 0.12, 0, 3.2);
-    if (type!=='kiosk' && R() < 0.75) { const a = s * (1.4 + W / 2) / 2 + (R() - 0.5), c = [[1, 0.2, 0.3], [0.3, 1, 0.5], [1, 0.8, 0.2]][Math.floor(R() * 3)]; Bl(a, 0.14, 2.2, 0.7, 0.02, 0.22, c, 3, 0); }   // neon OPEN in the window
+    if(!bay)Sl(s * 1.3, s * W / 2, 0, 0.12, 0, 3.2);
+    if(type!=='kiosk'&&R()<.75){
+      const a=s*(1.4+W/2)/2+(R()-.5),c=[[1,.2,.3],[.3,1,.5],[1,.8,.2]][Math.floor(R()*3)];
+      // Hang the lightbox on the fixed frame, independent of the safety pane.
+      const at=bay?s*(bay.end+W/2)*.5:a;
+      Bl(at,.154,2.2,.783,.083,.282,[.045,.048,.051],0,4);
+      Bl(at,.107,2.2,.721,.018,.204,c,1.46,0);
+      const word={clinic:'TRIAGE',cyberdoc:'IMPLANTS',pawn:'CASH',bar:'LIVE',
+        ramen:'HOT SOUP',hotel:'VACANCY',grocer:'FRESH',herbal:'TEA',conbini:'25 H',
+        volt:'REPAIRS',memory:'BACKUP',lucky:'JACKPOT',cafe:'ONLINE',hardware:'TOOLS'}[type]||'OPEN';
+      const text=s>0?word:['OPEN','24 H','ENTRY'][Math.abs(Math.round(a*41))%3];
+      const tex=shopPanel('tube',text);
+      WORLD.signs.push({tex,m:L.MS(at,.094,2.2,Math.PI,.719,.181,1).slice(),col:c.map(k=>k*2.79+.071),
+        mode:0,seed:17.42,add:false,range:52});
+      for(const u of [-1,1]){
+        Bl(at+u*.268,.154,2.512,.017,.018,.358,[.091,.094,.098],0,4);
+        Bl(at+u*.268,.11,2.67,.051,.14,.029,[.164,.172,.181],0,4);
+      }
+    }
   }
   Bl(0, 0.06, (3.2 + RH) / 2, W, 0.2, RH - 3.2, [0.05, 0.05, 0.06], 0, 4);
   if (legacy) light(0, D * 0.5, RH - 0.8, 10, [T.glow[0] * 1.5, T.glow[1] * 1.5, T.glow[2] * 1.5]);

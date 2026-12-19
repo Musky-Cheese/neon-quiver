@@ -1,5 +1,6 @@
 /* ============================================================
    Field objectives: optional goals that turn up mid-wave (from wave 3)
+   - LAST CALL: trip a van siren, reach its side recorder and extract the log before the signal fails
    - UPLINK: stand in the beacon's ring for 20 s while runners converge (60 s limit)
    - NEST:   a pulsing hive keeps birthing the infected; the wave can't end until it dies
    - BOUNTY: a named Alpha (a souped-up elite) leads runner packs; bring it down inside 90 s
@@ -7,8 +8,8 @@
    All pay out scrap, score and supplies. One per wave at most, never on Warden waves.
    ============================================================ */
 const OBJ = { cur: null, t: 0, armed: false, delay: 0, last: null };
-const OBJ_COL = { uplink: '#a6ff3a', nest: '#ff3df0', bounty: '#ffd23a', drop: '#ff8a2e' };
-const OBJ_NAME = { uplink: 'UPLINK', nest: 'NEST', bounty: 'ALPHA', drop: 'SUPPLY DROP' };
+const OBJ_COL = { rescue:'#71f1da', uplink: '#a6ff3a', nest: '#ff3df0', bounty: '#ffd23a', drop: '#ff8a2e' };
+const OBJ_NAME = { rescue:'LAST CALL', uplink: 'UPLINK', nest: 'NEST', bounty: 'ALPHA', drop: 'SUPPLY DROP' };
 const ALPHA_NAMES = ['THE BUTCHER', 'OLD TOM', 'KNUCKLES', 'THE GRIN', 'MOTHER', 'BIG SAL', 'LOCKJAW', 'THE DEACON', 'PATIENT ZERO', 'HOLLOW JACK'];
 
 function objReset() { OBJ.cur = null; OBJ.armed = false; OBJ.delay = 0; OBJ.last = null; mutReset(); }
@@ -16,25 +17,75 @@ function objReset() { OBJ.cur = null; OBJ.armed = false; OBJ.delay = 0; OBJ.last
 function objWaveStart(wave) {
   OBJ.cur = null; OBJ.armed = wave >= 3 && wave % 5 !== 0 && Math.random() < 0.75; OBJ.delay = rand(8, 18);
 }
-function objOpenSpot() {
+function objOpenSpot(type) {
   for (let t = 0; t < 30; t++) {
     const p = navSpawnPoint(25, 55); let ok = true;
     for (const [ox, oz] of [[2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]]) { const k = navIdx(p[0] + ox, p[1] + oz); if (k < 0 || NAV.block[k]) { ok = false; break; } }
-    if (ok) return p;
+    if(ok&&(type!=='nest'||broodSite(p[0],p[1])))return p;
   }
   return navSpawnPoint(25, 55);
 }
+function rescueTarget(){
+  // A new opportunity only if the actual walking route is near, a
+  // beacon is ready and at least one equipped arrow can trip it.
+  if(!availTypes().some(t=>t!==AT.FROST&&PLAYER.ammo[t]>0))return null;
+  let best=54,van=null;
+  for(const a of rescueBars){
+    if(a.cool||a.active||!a.route?.size)continue;
+    for(const node of a.route.values()){
+      if(node.steps)break;
+      const d=navDistAt(node.x,node.z);
+      if(d<best){best=d;van=a}
+    }
+  }
+  return van;
+}
+function nearRecorder(a){
+  const dx=PLAYER.x-a.x,dz=PLAYER.z-a.z;
+  const side=Math.abs(dx*a.c-dz*a.s),along=dx*a.s+dz*a.c;
+  return PLAYER.y<1.42&&side>=1.01&&side<3.08&&Math.abs(along-1.15)<1.47;
+}
+function drawRecorder(o){
+  const a=o.van;
+  if((a.x-PLAYER.x)**2+(a.z-PLAYER.z)**2>50**2)return;
+  const light=a.active?.77+.23*Math.sin(a.age*5.12):.1;
+  for(const side of [-1,1]){
+    const part=(u,y,v,w,h,d,color,emit)=>drawItem(MESH.metal,
+      M4.trs(poolM(),a.x+u*side*a.c+v*a.s,y,a.z-u*side*a.s+v*a.c,0,a.ry,0,w,h,d),color,emit);
+    part(1.129,1.45,1.15,.162,.272,.45,KIT.coal);
+    part(1.199,1.45,1.15,.047,.222,.378,KIT.slate);
+    part(1.226,1.427,1.15,.013,.092,.252,KIT.coal);
+    part(1.233,1.524,1.15,.035,.02,.323,KIT.ivory,[.41*light,2.72*light,1.9*light]);
+    for(let j=0;j<4;j++){
+      const k=clamp(o.prog/o.need*4-j,.03,1);
+      part(1.238,1.427,1.231-.055*j,.013,.058,.037,KIT.slate,[.48*k,2.2*k,1.78*k]);
+    }
+  }
+}
 // a different objective from last time
-function objPick() { const k = Object.keys(OBJ_COL).filter(t => t !== OBJ.last); return OBJ.last = pick(k); }
+function objPick() {
+  const k=Object.keys(OBJ_COL).filter(t=>t!==OBJ.last&&(t!=='rescue'||rescueTarget()));
+  return OBJ.last=pick(k);
+}
 function objStart(type) {
-  const [x, z] = objOpenSpot(), w = GAME.wave;
+  if(type==='rescue'){
+    const van=rescueTarget();
+    if(van){
+      OBJ.cur={type,van,x:van.x,z:van.z,limit:55,need:1.12,prog:0,t:0,tick:0};
+      GAME.showBanner('LAST CALL','SHOOT THE ROOF SIREN  ·  HOLD E AT EITHER SIDE OF THE VAN',OBJ_COL.rescue);
+      AUD.waveHorn(false);return;
+    }
+    type='drop';
+  }
+  const [x, z] = objOpenSpot(type), w = GAME.wave;
   if (type === 'uplink') {
     OBJ.cur = { type, x, z, r: 5, need: 20, prog: 0, limit: 60, t: 0, spawnT: 3 };
     GAME.showBanner('FIELD OBJECTIVE', 'HOLD THE DATA UPLINK · 20s INSIDE THE RING', OBJ_COL.uplink);
   } else if (type === 'nest') {
     const hp = 420 + w * 70;
-    OBJ.cur = { type, x, z, hp, maxHp: hp, t: 0, spawnT: 2, flash: 0, y: 1.1 };
-    GAME.showBanner('FIELD OBJECTIVE', 'DESTROY THE HIVE NEST BEFORE IT FLOODS THE STREETS', OBJ_COL.nest);
+    const base=groundAt(x,z,.16,.24);
+    OBJ.cur={type,x,z,base,hp,maxHp:hp,t:0,spawnT:5.2,flash:0,y:base+1.1,prevented:0,chill:0,flare:0};
+    GAME.showBanner('FIELD OBJECTIVE', 'HIVE NEST  ·  SHOOT A GOLD VENT TO STOP THE NEXT PAIR', OBJ_COL.nest);
   } else if (type === 'bounty') {
     // a brute that shrugs off arrows, or a runner that's hard to pin down: either way it keeps calling its pack
     const s = navSpawnPoint(32, 60), brute = Math.random() < 0.55;
@@ -56,8 +107,12 @@ function objFinish(ok) {
   if (ok) {
     const scrap = (o.type === 'bounty' ? 60 : o.type === 'nest' ? 50 : o.type === 'drop' ? 35 : 40) + w * (o.type === 'bounty' ? 8 : 6);
     GAME.scrap += scrap; GAME.score += scrap * 14; hudScore();
-    const title = { nest: 'NEST DESTROYED', uplink: 'UPLINK SECURED', bounty: 'BOUNTY CLAIMED', drop: 'DROP SECURED' }[o.type];
-    if (o.type === 'drop') {
+    const title = { rescue:'LOG RECOVERED', nest: 'NEST DESTROYED', uplink: 'UPLINK SECURED', bounty: 'BOUNTY CLAIMED', drop: 'DROP SECURED' }[o.type];
+    if(o.type==='rescue'){
+      const hp=Math.min(PLAYER.maxHp-PLAYER.hp,20);
+      PLAYER.hp+=hp;AUD.heal();gearReceipt([.52,2.76,2.13]);
+      GAME.showBanner(title,'+'+scrap+' SCRAP'+(hp>0?'  ·  +'+Math.ceil(hp)+' HP':''),OBJ_COL.rescue);
+    }else if (o.type === 'drop') {
       // a full quiver, a top-up of every special you carry and a patch-up
       const P = PLAYER; P.ammo[0] = Math.max(P.ammo[0], P.quiverMax);
       for (const t of availTypes()) if (t) P.ammo[t] += ALLOT[t];
@@ -69,7 +124,7 @@ function objFinish(ok) {
       for (let k = 0; k < 3; k++) dropPickup(o.x + rand(-2, 2), o.z + rand(-2, 2), k === 0 ? 'health' : 'ammo');
     }
     AUD.cleared();
-  } else GAME.showBanner('OBJECTIVE FAILED', { uplink: 'THE UPLINK WENT DARK', bounty: 'THE BOUNTY EXPIRED', drop: 'THE INFECTED LOOTED THE DROP', nest: '' }[o.type], '#ff3040');
+  } else GAME.showBanner('OBJECTIVE FAILED', { rescue:'THE SIGNAL WAS LOST', uplink: 'THE UPLINK WENT DARK', bounty: 'THE BOUNTY EXPIRED', drop: 'THE INFECTED LOOTED THE DROP', nest: '' }[o.type], '#ff3040');
   OBJ.cur = null;
 }
 function objNestAlive() { return !!(OBJ.cur && OBJ.cur.type === 'nest'); }
@@ -86,7 +141,16 @@ function updateObjectives(dt) {
   const o = OBJ.cur; if (!o) return;
   o.t += dt;
   const d = Math.hypot(PLAYER.x - o.x, PLAYER.z - o.z), maxAlive = GAME.maxAlive();
-  if (o.type === 'uplink') {
+  if(o.type==='rescue'){
+    if(GAME.intermission){OBJ.cur=null;return}
+    const ok=o.van.active>0&&nearRecorder(o.van);
+    if(ok&&INPUT.keys.KeyE){
+      o.prog+=dt;o.tick-=dt;
+      if(o.tick<=0){o.tick=.27;AUD.tick()}
+    }else o.prog=o.van.active?Math.max(0,o.prog-dt*2):0;
+    if(o.prog>=o.need)objFinish(true);
+    else if(o.t>o.limit||o.van.cool>0&&o.van.cool+o.t+o.need>o.limit)objFinish(false);
+  }else if (o.type === 'uplink') {
     const inside = d < o.r && PLAYER.y < 2.2;
     if (inside) o.prog += dt;
     // while you hold it, runners home in on the signal
@@ -96,14 +160,7 @@ function updateObjectives(dt) {
     if (o.prog >= o.need) objFinish(true);
     else if (o.t > o.limit || GAME.intermission) objFinish(false);
   } else if (o.type === 'nest') {
-    o.flash = Math.max(0, o.flash - dt);
-    o.spawnT -= dt;
-    if (o.spawnT <= 0) {
-      o.spawnT = Math.max(3.5, 7 - GAME.wave * 0.15);
-      if (GAME.aliveCount() < maxAlive) for (let k = 0; k < 2; k++) { const a = Math.random() * TAU; GAME.spawnExtra(Math.random() < 0.35 ? 'runner' : 'walker', o.x + Math.cos(a) * 2.2, o.z + Math.sin(a) * 2.2); }
-      burst(o.x, 0.6, o.z, 24, [0.35, 0.02, 0.05], 5, 0.8, 0.12, 6, 1.2, 1);
-    }
-    if (Math.random() < dt * 8) emit(o.x + rand(-1, 1), 0.2, o.z + rand(-1, 1), rand(-0.2, 0.2), rand(0.4, 1.2), rand(-0.2, 0.2), rand(1, 2), [0.12, 0.02, 0.08], rand(0.2, 0.4), -0.2, 0.6, 0.5, 0.5);
+    hiveStep(o,dt);
   } else if (o.type === 'bounty') {
     const a = o.a;
     if (!a || a.dead || ZOMBIES.indexOf(a) < 0) { OBJ.cur = null; return; }   // cleared some other way (new game, debug)
@@ -135,37 +192,31 @@ function updateObjectives(dt) {
   }
 }
 // arrows and blasts against the nest
-function objNestHit(seg0, seg1, so) {
-  const o = OBJ.cur; if (!o || o.type !== 'nest') return -1;
-  const c = [o.x, o.y, o.z], r = 1.25;
-  return segPointDist2(seg0, seg1, c, so) < r * r ? so.s : -1;
-}
 function objNestDamage(dmg, hx, hy, hz) {
   const o = OBJ.cur; if (!o || o.type !== 'nest') return;
   o.hp -= dmg; o.flash = 0.12; GAME.hitMarker(false, false);
   burst(hx, hy, hz, 14, [0.4, 0.02, 0.2], 5, 0.6, 0.08, 8, 1.3, 1);
   floatText(hx, hy + 0.3, hz, Math.round(dmg).toString(), '#ff9ce8', 1);
-  if (o.hp <= 0) { const x = o.x, z = o.z; objFinish(true); explode(x, 1, z); }   // finish first: the blast must not hit the dead nest again
+  if (o.hp <= 0) { const x = o.x, z = o.z; objFinish(true); explode(x, o.y, z,6,true,'Hive rupture'); }   // finish first: the blast must not hit the dead nest again
 }
 function objBlast(x, y, z, R, dmg) {
   const o = OBJ.cur; if (!o || o.type !== 'nest') return;
-  const d = Math.hypot(o.x - x, o.z - z); if (d < R) objNestDamage(dmg * (1 - d / R * 0.6), o.x, o.y, o.z);
+  const d = Math.hypot(o.x - x, o.z - z); if (d < R && pressureLine(x,y,z,o.x,o.y,o.z)) objNestDamage(dmg * (1 - d / R * 0.6), o.x, o.y, o.z);
 }
 
 function drawObjectives(time) {
   drawMutators(time);
   const o = OBJ.cur; if (!o) return;
-  if (o.type === 'uplink') {
+  if(o.type==='rescue'){
+    drawRecorder(o);
+  }else if (o.type === 'uplink') {
     const k = 0.6 + 0.4 * Math.sin(time * 5), f = o.prog / o.need;
     drawItem(MESH.cyl, M4.trs(poolM(), o.x, 1.1, o.z, 0, 0, 0, 0.35, 2.2, 0.35), [0.12, 0.13, 0.14]);
     drawItem(MESH.box, M4.trs(poolM(), o.x, 2.35, o.z, 0, time, 0, 0.5, 0.3, 0.5), [0.6, 1, 0.3], [1.4 * k, 3.2 * k, 0.5 * k]);
     drawItem(MESH.cyl, M4.trs(poolM(), o.x, 20, o.z, 0, 0, 0, 0.1 + f * 0.2, 36, 0.1 + f * 0.2), [0.6, 1, 0.3], [0.8, 2.2 * (0.4 + f), 0.3]);
     for (let i = 0; i < 24; i++) { const a = i / 24 * TAU + time * 0.3; drawItem(MESH.box, M4.trs(poolM(), o.x + Math.cos(a) * o.r, 0.05, o.z + Math.sin(a) * o.r, 0, -a, 0, 0.9, 0.05, 0.12), [0.6, 1, 0.3], i / 24 < f ? [1.2, 3, 0.4] : [0.2, 0.5, 0.08]); }
   } else if (o.type === 'nest') {
-    const p = 1 + 0.08 * Math.sin(time * 3.2), hf = o.hp / o.maxHp, fl = o.flash > 0 ? 1.8 : 1;
-    drawItem(MESH.sphere, M4.trs(poolM(), o.x, o.y, o.z, 0, time * 0.2, 0, 1.25 * p, 1.05 * p, 1.25 * p), [0.14, 0.03, 0.06], [0.6 * fl * (0.5 + 0.5 * Math.sin(time * 3.2)), 0.02, 0.35 * fl]);
-    for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + 0.4, s = 0.45 + 0.1 * Math.sin(time * 2 + i); drawItem(MESH.sphere, M4.trs(poolM(), o.x + Math.cos(a) * 1.3, 0.35, o.z + Math.sin(a) * 1.3, 0, 0, 0, s, s * 0.7, s), [0.1, 0.02, 0.05], [0.9 * hf, 0.05, 0.6 * hf]); }
-    drawItem(MESH.sphere, M4.trs(poolM(), o.x, o.y + 0.2, o.z + 0.9, 0, 0, 0, 0.35, 0.35, 0.35), [1, 0.3, 0.9], [3.2 * fl, 0.4, 2.6 * fl]);
+    drawHive(o);
   } else if (o.type === 'bounty') {
     // a gold halo turning over the Alpha's head
     const a = o.a; if (!a || a.dead) return; const k = 0.7 + 0.3 * Math.sin(time * 6);
@@ -233,7 +284,7 @@ function drawFieldObjectiveHUD(hx, W, H) {
   const o = OBJ.cur; if (!o || GAME.state !== 'playing') return;
   const col = OBJ_COL[o.type], cx = W / 2, cy = H / 2;
   const d = Math.hypot(o.x - PLAYER.x, o.z - PLAYER.z);
-  const close = (o.type === 'uplink' && d < o.r) || (o.type === 'drop' && d < 2.4);
+  const close = (o.type==='rescue'&&nearRecorder(o.van)) || (o.type === 'uplink' && d < o.r) || (o.type === 'drop' && d < 2.4);
   if (!close && o.type !== 'bounty') {   // pointer toward it (the Alpha has its own through-wall mark)
     const ang = Math.atan2(o.x - PLAYER.x, o.z - PLAYER.z), fwd = Math.atan2(-Math.sin(PLAYER.yaw), -Math.cos(PLAYER.yaw));
     let rel = ang - fwd; rel = ((rel + Math.PI) % TAU + TAU) % TAU - Math.PI;
@@ -248,8 +299,20 @@ function drawFieldObjectiveHUD(hx, W, H) {
   // status line + bar under the wave counter
   const bw = 220, by = 96;
   let f, label;
-  if (o.type === 'uplink') { f = o.prog / o.need; label = d < o.r ? `UPLINK ${Math.ceil(o.need - o.prog)}s · HOLD THE RING` : `REACH THE UPLINK · ${Math.max(0, Math.ceil(o.limit - o.t))}s LEFT`; }
-  else if (o.type === 'nest') { f = o.hp / o.maxHp; label = 'DESTROY THE HIVE NEST'; }
+  if(o.type==='rescue'){
+    const a=o.van,seconds=Math.ceil(o.limit-o.t);
+    f=close&&a.active?o.prog/o.need:1-o.t/o.limit;
+    label=a.cool?'SIREN RESET '+Math.ceil(a.cool)+'s  ·  '+seconds+'s LEFT':
+      a.active?(close?'HOLD E TO COPY LOG':'REACH THE SIDE OF THE VAN')+'  ·  '+a.active.toFixed(1)+'s':
+      'SHOOT THE ROOF SIREN  ·  '+seconds+'s LEFT';
+  }
+  else if (o.type === 'uplink') { f = o.prog / o.need; label = d < o.r ? `UPLINK ${Math.ceil(o.need - o.prog)}s · HOLD THE RING` : `REACH THE UPLINK · ${Math.max(0, Math.ceil(o.limit - o.t))}s LEFT`; }
+  else if(o.type==='nest'){
+    f=o.hp/o.maxHp;
+    label=o.chill?'FROZEN  ·  HIT A BLUE VENT   '+o.chill.toFixed(1)+' s':
+      broodOpen(o)?'FULL DRAW  ·  HIT A GOLD VENT   '+o.spawnT.toFixed(1)+' s':
+      'DESTROY NEST  ·  NEXT PAIR   '+o.spawnT.toFixed(1)+' s';
+  }
   else if (o.type === 'bounty') { f = o.a ? o.a.hp / o.a.maxHp : 0; label = `BOUNTY · ${o.a ? o.a.alpha : ''} · ${Math.max(0, Math.ceil(o.limit - o.t))}s`; }
   else { f = o.prog / o.need; label = !o.landed ? 'SUPPLY DROP INBOUND' : d < 2.4 ? (o.prog > 0 ? 'CRACKING THE CRATE · KEEP HOLDING E' : 'HOLD E TO CRACK THE CRATE') : `REACH THE DROP · ${Math.max(0, Math.ceil(o.limit - o.t))}s LEFT`; }
   hx.font = '600 12px "IBM Plex Mono", monospace'; hx.textAlign = 'center';
@@ -330,12 +393,12 @@ function updateMutators(dt) {
     flashLight(x, y + 0.5, zz, [2.2, 4, 0.6], 10, 0.3);
     AUD.pop(PLAYER.at(x, zz, y));
     for (const o of zombieCandidates(x - VOL_R, x + VOL_R, zz - VOL_R, zz + VOL_R)) {
-      if (o.dead || o === z) continue; const d = Math.hypot(o.x - x, o.z - zz); if (d > VOL_R) continue;
+      if (o.dead || o === z) continue; const d = Math.hypot(o.x - x, o.z - zz); if (d > VOL_R||!pressureHit(x,y,zz,o)) continue;
       const k = 1 - d / VOL_R, dir = [(o.x - x) / (d || 1), 0, (o.z - zz) / (d || 1)];
       if (!damageZombie(o, (22 + 26 * k) * PLAYER.dmgMult, 'body', [o.x, 1.1 * o.scale, o.z], dir, 2, 1, true)) { o.vx += dir[0] * 6 * k; o.vz += dir[2] * 6 * k; }
     }
     const pd = Math.hypot(PLAYER.x - x, PLAYER.z - zz);
-    if (pd < VOL_R && GAME.state === 'playing') { PLAYER.hurt((9 + GAME.wave * 0.6) * (1 - pd / VOL_R * 0.5), x, zz); shake(0.25); }
+    if (pd < VOL_R && GAME.state === 'playing' && pressureHit(x,y,zz,PLAYER)) { PLAYER.hurt((9 + GAME.wave * 0.6) * (1 - pd / VOL_R * 0.5), x, zz,'Volatile infected'); shake(0.25); }
   }
 }
 function drawMutators(time) {

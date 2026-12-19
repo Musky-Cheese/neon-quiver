@@ -46,7 +46,7 @@ module.exports = async (p, save) => {
   assert.deepEqual(state.inGarden, [], 'Preserve the original garden lightmap geometry');
   for(const {x,z,counts} of state.cars) {
     const checkpoint = (x===15 && z===-17) || (x===-2.8 && z===-58);
-    const upgraded = [[-21,12],[57,2.6],[24,22],[-55,-3]].some(([a,b]) => x===a && z===b);
+    const upgraded = [[-21,12],[-5.5,84.2],[57,2.6],[24,22],[-55,-3]].some(([a,b]) => x===a && z===b);
     assert.deepEqual(counts,checkpoint ? [0,0,1] : upgraded ? [1,0,0] : [0,1,0], 'vehicle at '+x+','+z);
   }
   const [near,mid,away,back] = state.stream;

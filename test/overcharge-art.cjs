@@ -7,23 +7,27 @@ function block(k,a,b){
   assert.ok(i>=0 && j>i, 'missing fixture boundary '+a);
   return s.slice(i,j);
 }
-// Optional comparison when the production commit is available locally.
+// The hand and nocking trajectory are animated now. Compare the actual
+// initial conditions of the shot instead of constraining the hand to a
+// rigid pose. Use the previous deployed version as the reference.
 if(process.argv.includes('--compare')){
-  const old=require('node:child_process').execFileSync('git',['show','0f2cc8c:src/bow.js'],{encoding:'utf8'});
-  const anchors=bow=>new Function(block('engine',"'use strict';",'/* ---------------- renderer')+'\n'+bow+'\n'+`
-    const MESH={},MODEL={},SETTINGS={camera:'classic'},drawItem=()=>{},poolM=()=>M4.create(),VM_ITEMS={},upLv=()=>3,PLAYER={vmIn:1,fov:70};
-    const cam=M4.trs(M4.create(),-4,2,13,.01,2,.32,1,1,1),output=[];
-    for(const type of [0,2,3,4,6,7,8]) for(const state of ['ready','drawing','release','reload','letdown']){
-      for(const t of [0,.12,.44,.58,.9,1]){
-        Object.assign(BOW,{type,state,t,draw:t,relFrom:.85,carryOld:t<.45});
-        drawBowViewmodel(cam,7,PLAYER);
-        output.push([BOW.hasVisibleArrow,...BOW.tipWorld,...BOW.handWorld]);
-      }
-    }
-    return output;
-  `)();
-  assert.deepEqual(anchors(src('bow')),anchors(old));
-  console.log('210 hand/tip samples match production.');
+  const prior=k=>require('node:child_process').execFileSync('git',['show','7d65f01:src/'+k+'.js'],{encoding:'utf8'});
+  const launches=read=>{
+    const game=read('game');
+    const code=[block('engine',"'use strict';",'/* ---------------- renderer'),read('bow'),
+      game.slice(game.indexOf('const PROJ ='),game.indexOf('function splitArrow')),
+      `const PLAYER={x:-31,y:4.2,z:20,eyeH:1.61,swayX:.014,swayY:.01,ammo:Array(9).fill(1000)},
+       GAME={shots:0}, shake=()=>{}, AUD={release(){}},recToken=()=>null,updateQuiverHUD=()=>{},zNoise=()=>{},
+       UPG={pierce:[0,2,3,5],split:[0,3,4,5]},upLv=()=>3;
+       Math.random=mulberry(79);
+       for(const type of [0,2,3,4,6,7,8])for(const power of [.2,.32,.5,.65,.91,1])for(const angle of [-2.89,-1,.02,.41,2.91]){
+         PLAYER.yaw=angle;PLAYER.pitch=angle*.39;BOW.type=type;fireArrow(power);
+       }
+       return PROJ.map(a=>[a.type,a.x,a.y,a.z,a.vx,a.vy,a.vz,...a.dir,a.power,a.pierce,a.split]);`];
+    return new Function('Math',code.join('\n'))(Object.create(Math));
+  };
+  assert.deepEqual(launches(src),launches(prior));
+  console.log('210 launch positions, directions, velocities and powers match production.');
 }
 const {manifest,blob}=new Function(src('models')+';return {manifest:MODEL_MANIFEST,blob:MODEL_BLOB}')();
 const packed=zlib.gunzipSync(Buffer.from(blob,'base64'));
@@ -80,7 +84,7 @@ const code=[
   block('engine',"'use strict';",'/* ---------------- renderer'),
   block('engine','let GEO_EMIT','  build() {')+'}',
   block('game','const MPOOL','/* ---------------- settings'),
-  src('bow'),
+  src('bow'),src('fingers'),
   block('game','function supplyRefill','/* ---------------- input'),
   block('game','const PICKUPS =','function drawProjectiles'),
   block('districts','function supplyProp','function buildDistricts'),
@@ -90,11 +94,11 @@ const code=[
   block('objectives','function drawObjectives','function drawFieldObjectiveHUD'),
   `const MESH={box:'box',metal:'metal',cyl:'cyl',ring:'ring',cone:'cone',sphere:'sphere',
      medPouch:'aid',quiverBag:'bag',chargeCage:'cage',
-     nqNocked:'nocked',nqKnuckles:'knuckles',nqFingers:'fingers',nqRiser:'riser',nqCuff:'cuff',nqCam:'cam',nqLeaf0:'leaf0',nqLeaf1:'leaf1',nqLeaf2:'leaf2',nqLeaf3:'leaf3'};
+     nqNocked:'nocked',nqBowPalm:'bowPalm',nqDrawPalm:'drawPalm',nqFlex:'fold',nqProximal:'base',nqMedial:'middle',nqDistal:'end',nqRiser:'riser',nqCuff:'cuff',nqSleeve:'jacket',nqServing:'serving',nqCam:'cam',nqLeaf0:'leaf0',nqLeaf1:'leaf1',nqLeaf2:'leaf2',nqLeaf3:'leaf3'};
    const verticalRay=[0,-1,0], contactSurface=()=>null;
    const MODEL={g_left:'left',g_right:'right',g_forearm:'sleeve'}, NEON={amber:[1,.55,.11],cyan:[.1,.8,.93]};
    const WORLD={lights:[],boxes:[],supplies:[]}, OBJ={}, SETTINGS={quality:2}, counts={};
-   const PLAYER={x:0,z:30,y:0,maxHp:100,hp:97,ammo:Array(9).fill(0),quiverMax:20,vmIn:1,fov:70};
+   const PLAYER={x:0,z:30,y:0,maxHp:100,hp:97,ammo:Array(9).fill(0),quiverMax:20,vmIn:1,fov:70,reloadTime:.62};
    const noop=()=>{}, nearbyWorld=()=>WORLD.supplies, availTypes=()=>[0,2], ALLOT={2:2};
    const drawMutators=noop, updateQuiverHUD=noop, burst=noop, groundAt=(x,z,y)=>y, rgbHex=noop, upLv=()=>3;
    const AUD={pickup(t){this.last=t},heal(){this.last='heal'}};
@@ -159,7 +163,7 @@ const code=[
    }
    for(const [mesh,cap] of Object.entries({box:96,metal:80,cyl:64,cone:12,ring:12,sphere:8}))
      assert.ok(counts[mesh]<=cap,'unwarmed '+mesh);
-   for(const [mesh,n] of Object.entries({nocked:1,fingers:1,knuckles:1,riser:1,cam:2,cuff:2,leaf0:2,leaf1:2,leaf2:2,leaf3:2}))
+   for(const [mesh,n] of Object.entries({nocked:1,base:10,middle:10,end:10,fold:2,bowPalm:1,drawPalm:1,riser:1,cam:2,cuff:1,jacket:1,sleeve:1,serving:2,leaf0:2,leaf1:2,leaf2:2,leaf3:2}))
      assert.equal(counts[mesh],n,'missing hardware '+mesh);
    GEO_EMIT=[];
    const g=new Geo();
