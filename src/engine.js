@@ -381,9 +381,6 @@ const MESH = {};
     g = new Geo(); g.rbox(null, 1, 1, 1, .044, W, 0, mat, 1); MESH[name] = g.build();
   }
   g = new Geo(); g.ring(null, W, 0, 0, 1, 0.04, 40, 5); MESH.ring = g.build();
-  // Extra segments for the plaza projection, seen almost edge-on at street level.
-  g = new Geo(); g.ring(null, W, 0, 31, 1, 0.032, 96, 10); MESH.holoRing = g.build();
-  g = new Geo(); g.sphere(null, W, 0, 31, 32, 20); MESH.holoCore = g.build();
 })();
 
 /* ---------------- Canvas textures ---------------- */

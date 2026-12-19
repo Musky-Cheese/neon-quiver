@@ -30,9 +30,11 @@ function growBatch(b, need) {
   g.setIndex(b.geo.index);
   const mk = (n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * n), n); a.setUsage(THREE.DynamicDrawUsage); return a; };
   g.setAttribute('iTint', mk(4)); g.setAttribute('iEmit', mk(3)); g.setAttribute('iSkin', mk(3));
-  const im = new THREE.InstancedMesh(g, b.vm ? MAT.vm : MAT.inst, cap);
+  const projected=b.geo===MESH.holoRing||b.geo===MESH.holoCore||b.geo===MESH.holoFan;
+  const im = new THREE.InstancedMesh(g,projected?projectorGPU():b.vm?MAT.vm:MAT.inst,cap);
+  if(projected)im.renderOrder=4;
   im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  im.frustumCulled = false; im.castShadow = !b.vm && b.geo !== MESH.holoRing && b.geo !== MESH.holoCore; im.receiveShadow = !b.vm; im.matrixAutoUpdate = false;   // identity, never moves
+  im.frustumCulled = false; im.castShadow = !b.vm&&!projected; im.receiveShadow=!b.vm&&!projected; im.matrixAutoUpdate = false;   // identity, never moves
   if (b.vm) im.layers.set(LAYER_VM);
   if (b.im) { scene.remove(b.im); b.im.dispose(); b.im.geometry.dispose(); }
   scene.add(im); b.im = im; b.cap = cap;
@@ -968,6 +970,7 @@ function buildWorld3() {
   addWorldChunks(WORLD.meshGarden, true, true, 'garden');
   addWorldChunks(WORLD.meshForest, false, true, 'forest');
   addWorldChunks(WORLD.meshSub, true, true, 'suburbs');
+  buildProjection();
   if (!WORLD.labGround) installDressing();
   installSakuraWater();
   buildCommerceBatches();
@@ -1429,7 +1432,7 @@ function warmShaders() {
   // regrown mid-game (the first flame, the first helmet knocked off, a crowded blast) used to stall the frame for every pass it
   // then entered. The bow's batches are built the same way by drawing it once now.
   // Reserve busy-wave capacity so a resize cannot invalidate the warmed passes.
-  for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MESH.nqShaft, 128], [MODEL.jaw, 16], [MODEL.brute_helmet, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
+  for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MESH.nqShaft, 128], [MESH.holoRing, 3], [MESH.holoCore,1], [MESH.holoFan,1], [MODEL.jaw, 16], [MODEL.brute_helmet, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
   // Reserve for the most detailed special and both wrist panels before the first swap.
   for (const [geo, cap] of [[MESH.box,96], [MESH.metal,80], [MESH.cyl,64], [MESH.cone,12], [MESH.ring,12], [MESH.sphere,8]]) growBatch(batchFor(geo, true), cap);
   const showBow = GAME.showBowInTitle; GAME.showBowInTitle = true;

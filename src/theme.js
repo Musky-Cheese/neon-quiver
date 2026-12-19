@@ -111,7 +111,7 @@ function applyThemeUniforms() {
 // daylight sun and albedos are unchanged. Meter targets are linear luminance.
 Object.assign(THEMES.photo,{
   middle:.121,interior:1.93,shaft:[.128,.103,.069],mist:.029,horizon:1.35,expo:.626,thr:1.28,
-  bloom:.105,sat:1.032,airK:.166,grade:[1.018,1.005,.991],practical:.46,fogDen:.00245,envK:.52
+  bloom:.105,sat:1.032,airK:.166,grade:[1.018,1.005,.991],practical:.46,fogDen:.00245,envK:.52,zFill:.139,zRim:.058
 });
 Object.assign(THEMES.neon,{
   middle:.052,interior:1.07,shaft:[.028,.045,.127],mist:.091,horizon:.91,fog:[.059,.042,.092],
@@ -134,7 +134,7 @@ Object.assign(THEMES.blackout,{
 Object.assign(THEMES.dawn,{
   middle:.105,interior:1.32,shaft:[.11,.12,.14],mist:.117,horizon:1.76,fog:[.327,.397,.497],
   glow:[.496,.226,.148],sun:[1.07,.78,.58],expo:.879,sat:.86,grade:[.985,1.008,1.035],bloom:.214,
-  halation:.36,streak:.032,practical:.388,fogDen:.0043,ambHi:[.295,.341,.416],win:.105
+  halation:.36,streak:.032,practical:.388,zFill:.111,zRim:.133,fogDen:.0043,ambHi:[.295,.341,.416],win:.105
 });
 Object.assign(THEMES.amber,{
   middle:.063,interior:1.23,shaft:[.152,.075,.03],mist:.115,horizon:1.43,sun:[.898,.457,.155],

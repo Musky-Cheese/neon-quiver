@@ -243,14 +243,23 @@ function updateAmbient(dt) {
   // steam vents breathe: a steady plume that swells in pulses, billows as it rises, leans with the wind,
   // takes the colour of the night air, and hangs thicker in the cold
   const wx = (WX.wind + WX.gust) * 1.4, cold = 1 + 0.8 * WX.snow, fc = THEME.fog;
-  const stc = [fc[0] * 1.15 + 0.055, fc[1] * 1.15 + 0.055, fc[2] * 1.15 + 0.065];
+  const stc=fc.map((v,i)=>v*.63+THEME.ambHi[i]*.47+THEME.sun[i]*.055+.029);
   const steamNear = nearbyWorld('steam', px, pz, 52);
   for (let i = 0; i < steamNear.length; i++) {
     const s = steamNear[i];
     if (Math.abs(s[0] - px) > 50 || Math.abs(s[2] - pz) > 50) continue;
     const pulse = 0.55 + 0.9 * Math.max(0, Math.sin(GAME.time * 0.8 + i * 2.3)) ** 2;
-    if (Math.random() < dt * 30 * pulse * cold) emit(s[0] + rand(-0.25, 0.25), s[1] + 0.05, s[2] + rand(-0.25, 0.25), rand(-0.3, 0.3) + wx * 0.3, rand(1.3, 2.4) * (0.7 + 0.4 * pulse), rand(-0.3, 0.3), rand(2.2, 3.6), stc, -rand(0.3, 0.55), -0.35, 0.55, 0.75 * cold, 0.2);
-    if (Math.random() < dt * 5 * cold) emit(s[0] + rand(-1.2, 1.2), 0.12, s[2] + rand(-1.2, 1.2), rand(-0.3, 0.3) + wx * 0.5, rand(0.05, 0.25), rand(-0.3, 0.3), rand(3, 5), stc, -rand(0.7, 1.1), -0.02, 0.4, 0.35, 0.1);   // low mist pooling round the grate
+    const counter=s[1]>.85,shaft=counter?.34:1;
+    if(Math.random()<dt*30*pulse*cold){
+      const drift=Math.sin(GAME.time*1.61+s[0])*.16;
+      fxVapour(s[0]+rand(-.23,.23)*shaft,s[1]+.065,s[2]+rand(-.15,.15)*shaft,
+        (rand(-.28,.28)+wx*.47+drift)*shaft,rand(1.19,2.11)*(.72+.37*pulse)*(counter?.61:1),
+        rand(-.19,.19)*shaft,rand(1.6,3.08)*(counter?.68:1),rand(.29,.57)*shaft,
+        1.12*cold*shaft,stc,(counter?.142:.209)*Math.min(cold,1.45),!counter);
+    }
+    if(Math.random()<dt*5*cold)fxVapour(s[0]+rand(-.74,.74)*shaft,s[1]+.086,s[2]+rand(-.73,.73)*shaft,
+      (rand(-.35,.35)+wx*.67)*shaft,rand(.04,.25),rand(-.25,.25),rand(2.1,3.7),rand(.68,1.16)*shaft,
+      .49*shaft,stc,counter?.017:.084,false);
   }
   // Persistent combustion is drawn in fxCombustion. Airborne particles follow gusts.
   for (const f of nearbyWorld('fires', px, pz, 52)) fxFireAir(f.x, f.y, f.z, 1, dt);

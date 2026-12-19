@@ -410,9 +410,6 @@ const MESH = {};
     g = new Geo(); g.rbox(null, 1, 1, 1, .044, W, 0, mat, 1); MESH[name] = g.build();
   }
   g = new Geo(); g.ring(null, W, 0, 0, 1, 0.04, 40, 5); MESH.ring = g.build();
-  // Extra segments for the plaza projection, seen almost edge-on at street level.
-  g = new Geo(); g.ring(null, W, 0, 31, 1, 0.032, 96, 10); MESH.holoRing = g.build();
-  g = new Geo(); g.sphere(null, W, 0, 31, 32, 20); MESH.holoCore = g.build();
 })();
 
 /* ---------------- Canvas textures ---------------- */
@@ -1671,16 +1668,6 @@ function nqSurface(material, builder) {
     base.mulAssign(wet1.mul(-0.3).add(1).mul(glow.mul(-0.4).add(1)));
     emis.assign(vec3(1.78, 0.85, 0.29).mul(glow).mul(fl).mul(NQN.uNeon.mul(0.55).add(0.48)));
     rough.assign(mix(mix(0.9, 0.48, wet1), 0.75, glow)); rimK.assign(0.2);
-  }).ElseIf(kind === 'inst' ? M(30.5, 31.5) : float(0).greaterThan(1), () => {
-    if (kind !== 'inst') return;
-    // Projected light. Fade the scan lines before they get thinner than a pixel.
-    const facing = clampT(abs(dot(N0, normalize(cameraPosition.sub(W)))), 0, 1);
-    const scan = W.y.mul(11).sub(T.mul(0.7)), detail = smoothstep(0.16, 0.54, fwidth(scan)).oneMinus();
-    const lines = cos(scan.mul(6.283185)).mul(detail).mul(0.16).add(0.98);
-    const edge = facing.oneMinus().pow(2);
-    emis.mulAssign(facing.mul(facing).mul(0.84).add(0.26).mul(lines));
-    emis.addAssign(iemit.b.mul(dynK).mul(edge).mul(vec3(0.08, 0.38, 0.8)));
-    base.mulAssign(0.15); envK.assign(0);
   }).ElseIf(facadeOn ? M(34.5, 35.5) : float(0).greaterThan(1), () => {
     if (!facadeOn) return;
     const weave = vn(W.xz.add(W.y).mul(145)), dye = vn(W.xz.mul(2.2).add(W.y));
@@ -2292,9 +2279,10 @@ function fxCloudNode(p,s,c,explosive) {
     const col=mix(vec3(.033,.024,.031),fxTemperature(temp).mul(.81),smoothstep(-.18,.11,temp));
     return vec4(col.mul(a),a.mul(.91));
   }
-  const a=smoothstep(.09,.99,body).oneMinus().mul(mask).mul(c.a);
+  const vapour=stepT(94,phase),eddy=smoothstep(.31,.76,n).mul(.76).add(.24);
+  const a=smoothstep(.09,.99,body).oneMinus().mul(mask).mul(c.a).mul(mix(1,eddy,vapour));
   const illumination=smoothstep(.08,.47,age).oneMinus().mul(smoothstep(.1,.95,p.y.negate().add(.52)));
-  const soot=smoothstep(.06,.19,c.b).oneMinus();
+  const soot=smoothstep(.06,.19,c.b).oneMinus().mul(vapour.oneMinus());
   const ambient=c.rgb.mul(n.mul(.96).add(.56)).add(NQN.uFogCol.mul(.48)).add(NQN.uRimCol.mul(.024));
   const scatter=vec3(.24,.054,.008).mul(illumination).mul(soot);
   return vec4(ambient.add(scatter).mul(a),a);
@@ -8221,7 +8209,7 @@ function applyThemeUniforms() {
 // daylight sun and albedos are unchanged. Meter targets are linear luminance.
 Object.assign(THEMES.photo,{
   middle:.121,interior:1.93,shaft:[.128,.103,.069],mist:.029,horizon:1.35,expo:.626,thr:1.28,
-  bloom:.105,sat:1.032,airK:.166,grade:[1.018,1.005,.991],practical:.46,fogDen:.00245,envK:.52
+  bloom:.105,sat:1.032,airK:.166,grade:[1.018,1.005,.991],practical:.46,fogDen:.00245,envK:.52,zFill:.139,zRim:.058
 });
 Object.assign(THEMES.neon,{
   middle:.052,interior:1.07,shaft:[.028,.045,.127],mist:.091,horizon:.91,fog:[.059,.042,.092],
@@ -8244,7 +8232,7 @@ Object.assign(THEMES.blackout,{
 Object.assign(THEMES.dawn,{
   middle:.105,interior:1.32,shaft:[.11,.12,.14],mist:.117,horizon:1.76,fog:[.327,.397,.497],
   glow:[.496,.226,.148],sun:[1.07,.78,.58],expo:.879,sat:.86,grade:[.985,1.008,1.035],bloom:.214,
-  halation:.36,streak:.032,practical:.388,fogDen:.0043,ambHi:[.295,.341,.416],win:.105
+  halation:.36,streak:.032,practical:.388,zFill:.111,zRim:.133,fogDen:.0043,ambHi:[.295,.341,.416],win:.105
 });
 Object.assign(THEMES.amber,{
   middle:.063,interior:1.23,shaft:[.152,.075,.03],mist:.115,horizon:1.43,sun:[.898,.457,.155],
@@ -9280,6 +9268,13 @@ function fxSmoke(x, y, z, vx, vy, vz, life, size, spread, tint = FX_SOOT, alpha 
   const p = emit(x,y,z,vx,vy,vz,life,tint,-size,-.17,.48,spread,alpha);
   p.mode = FX_SMOKE; p.rise = true; p.seed = fxRand() * 80;
 }
+// Steam and exhaust share the smoke renderer, with a distinct phase band
+// for water vapour. Use separate random numbers so weather and quality
+// cannot change the sequence of attacks.
+function fxVapour(x,y,z,vx,vy,vz,life,size,spread,tint,opacity,swirl=true){
+  const p=emit(x,y,z,vx,vy,vz,life,tint,-size,-.08,swirl?.61:.86,spread,opacity);
+  p.mode=FX_SMOKE;p.rise=swirl;p.seed=96+fxRand()*65;
+}
 function fxEmber(x, y, z, vx, vy, vz, life, size, grav, col = FX_SPARK) {
   const p = emit(x,y,z,vx,vy,vz,life,col,size,grav,.54);
   p.seed = fxRand() * 80; p.ember = true; p.rise = grav < 2;
@@ -9788,6 +9783,73 @@ function traceBody(z,dt){
       mark(z.x,z.floor+.036,z.z,.25,.61,Math.atan2(z.dv[0],z.dv[2]));
   }else if(z.bleedUntil>GAME.time&&fxRand()<dt*3.3)
     floorStain(z.x+fxRange(-.14,.14),z.y,z.z,fxRange(.065,.154));
+}
+
+// Projection onto the mist above the fountain. These three geometries use
+// a dedicated light-only pass. They do not write depth, draw opaque surfaces,
+// cast shadows or hide an infected behind an illuminated arc.
+let projectionMaterial;
+function buildProjection(){
+  const ice=[.48,.92,1],white=[1,1,1];
+  const g=new Geo();
+  g.ring(null,ice,1,31,1,.0136,192,6);
+  g.ring(null,ice,.41,31,.971,.0038,160,4);
+  for(let i=0;i<96;i++){
+    const a=i*TAU/96,long=i%8===0,len=long?.077:i%2?.021:.036;
+    const r=.96-len*.5;
+    g.box(M4.trs(M4.create(),r*Math.sin(a),0,r*Math.cos(a),0,a,0,long?.013:.0056,.006,len),long?white:ice,long?.82:.46,31);
+    if(long)g.ring(M4.trs(M4.create(),1.004*Math.sin(a),0,1.004*Math.cos(a),0,a,0,1,1,1),white,.96,31,.029,.0049,14,4);
+  }
+  MESH.holoRing=g.build();
+  const c=new Geo();
+  c.sphere(null,white,1,32,32,18);
+  for(let j=-3;j<=3;j++){
+    const y=j*.154;
+    c.ring(M4.trs(M4.create(),0,y,0,0,0,0,1,1,1),ice,.65,31,Math.sqrt(.44-y*y),.012,40,4);
+  }
+  MESH.holoCore=c.build();
+  const fan=new Geo();
+  fan.cyl(null,ice,.21,33,54,.5,.056,false);
+  fan.cyl(null,white,.11,33,24,.283,.059,false);
+  fan.cyl(null,white,.72,34,16,.0034,.008,false);
+  MESH.holoFan=fan.build();
+}
+function projectorGPU(){
+  if(projectionMaterial)return projectionMaterial;
+  const m=basicGPU({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide});
+  m.forceSinglePass=true;
+  m.outputNode=Fn(()=>{
+    const W=positionWorld,L=attribute('position','vec3'),q=attribute('nqm','vec2'),time=NQN.uTime;
+    const facing=abs(dot(normalize(normalWorldGeometry),normalize(cameraPosition.sub(W))));
+    const row=W.y.mul(23).sub(time.mul(1.87)),resolved=smoothstep(.15,.48,fwidth(row)).oneMinus();
+    const aperture=cos(row.mul(6.283185)).mul(resolved).mul(.29).add(.896);
+    const sweep=fract(W.y.mul(.17).sub(time.mul(.23)));
+    const flare=pow(max(0,sweep),24);
+    const k=facing.mul(.53).add(.47).mul(aperture).mul(q.x).toVar();
+    If(q.y.greaterThan(32.5),()=>{
+      const h=L.y.add(.5),theta=atan(L.z,L.x.add(.000001));
+      const scatter=vn(vec2(theta.mul(24).add(time.mul(.12)),h.mul(.92))).toVar();
+      const caustic=pow(scatter,3).mul(1.14).add(.104);
+      const intensity=select(q.y.greaterThan(33.5),float(.291),caustic.mul(.649));
+      k.assign(mix(1,.023,smoothstep(0,.93,h)).mul(intensity).mul(q.x).mul(aperture));
+    }).ElseIf(q.y.greaterThan(31.5),()=>{
+      const band=sin(W.y.mul(56).add(time)).mul(.29).add(.715);
+      k.mulAssign(band.mul(facing.mul(-.6).add(.86)));
+    }).Else(()=>{
+      // Faint scanning interference travels round the ring. Gaps between
+      // segments shrink in the distance to avoid shimmer on the skyline.
+      const a=atan(L.x,L.z.add(.00001)).mul(3.819719);
+      const gap=smoothstep(.015,.057,abs(fract(a).sub(.5)));
+      const fine=smoothstep(.14,.39,fwidth(a)).oneMinus();
+      const grazing=smoothstep(.07,.88,facing);
+      k.mulAssign(mix(1,gap,fine).mul(grazing.mul(.63).add(.37)));
+    });
+    const air=exp(length(W.sub(cameraPosition)).mul(NQN.uFogDen).mul(-1.5));
+    const col=attribute('iEmit','vec3').mul(attribute('color','vec3')).mul(.74).mul(NQN.uDyn);
+    return vec4(col.mul(mix(1,.31,PRU.day)),clampT(k.mul(air).mul(flare.mul(.75).add(.78)),0,.95));
+  })();
+  projectionMaterial=m;
+  return m;
 }
 
 /* ============================================================
@@ -10548,7 +10610,8 @@ function drawCityDynamic(time) {
     const k = 1 - i * 0.17;
     drawItem(MESH.holoRing, m, [0.025, 0.19, 0.26], [0.056 * k, 1.17 * k, 1.86 * k]);
   }
-  drawItem(MESH.cyl, M4.trs(poolM(), 0, 8, 0, 0, 0, 0, 0.075, 12, 0.075), [0.024, 0.15, 0.21], [0.065, 0.68, 1.1]);
+  drawItem(MESH.holoFan, M4.trs(poolM(),0,5.03,0,0,time*.051,0,6.3,6.16,6.3),
+    [.024,.15,.21],[.144,1.57,2.39]);
   const pulse = 0.5 + 0.5 * Math.sin(time * 2);
   drawItem(MESH.holoCore, M4.trs(poolM(), 0, 4.8 + Math.sin(time) * 0.2, 0, time, time * 0.7, 0, 0.9, 0.9, 0.9), [0.035, 0.21, 0.3], [0.52 + pulse * 0.26, 2.1 + pulse * 0.62, 2.8 + pulse * 0.78]);
 }
@@ -17146,14 +17209,23 @@ function updateAmbient(dt) {
   // steam vents breathe: a steady plume that swells in pulses, billows as it rises, leans with the wind,
   // takes the colour of the night air, and hangs thicker in the cold
   const wx = (WX.wind + WX.gust) * 1.4, cold = 1 + 0.8 * WX.snow, fc = THEME.fog;
-  const stc = [fc[0] * 1.15 + 0.055, fc[1] * 1.15 + 0.055, fc[2] * 1.15 + 0.065];
+  const stc=fc.map((v,i)=>v*.63+THEME.ambHi[i]*.47+THEME.sun[i]*.055+.029);
   const steamNear = nearbyWorld('steam', px, pz, 52);
   for (let i = 0; i < steamNear.length; i++) {
     const s = steamNear[i];
     if (Math.abs(s[0] - px) > 50 || Math.abs(s[2] - pz) > 50) continue;
     const pulse = 0.55 + 0.9 * Math.max(0, Math.sin(GAME.time * 0.8 + i * 2.3)) ** 2;
-    if (Math.random() < dt * 30 * pulse * cold) emit(s[0] + rand(-0.25, 0.25), s[1] + 0.05, s[2] + rand(-0.25, 0.25), rand(-0.3, 0.3) + wx * 0.3, rand(1.3, 2.4) * (0.7 + 0.4 * pulse), rand(-0.3, 0.3), rand(2.2, 3.6), stc, -rand(0.3, 0.55), -0.35, 0.55, 0.75 * cold, 0.2);
-    if (Math.random() < dt * 5 * cold) emit(s[0] + rand(-1.2, 1.2), 0.12, s[2] + rand(-1.2, 1.2), rand(-0.3, 0.3) + wx * 0.5, rand(0.05, 0.25), rand(-0.3, 0.3), rand(3, 5), stc, -rand(0.7, 1.1), -0.02, 0.4, 0.35, 0.1);   // low mist pooling round the grate
+    const counter=s[1]>.85,shaft=counter?.34:1;
+    if(Math.random()<dt*30*pulse*cold){
+      const drift=Math.sin(GAME.time*1.61+s[0])*.16;
+      fxVapour(s[0]+rand(-.23,.23)*shaft,s[1]+.065,s[2]+rand(-.15,.15)*shaft,
+        (rand(-.28,.28)+wx*.47+drift)*shaft,rand(1.19,2.11)*(.72+.37*pulse)*(counter?.61:1),
+        rand(-.19,.19)*shaft,rand(1.6,3.08)*(counter?.68:1),rand(.29,.57)*shaft,
+        1.12*cold*shaft,stc,(counter?.142:.209)*Math.min(cold,1.45),!counter);
+    }
+    if(Math.random()<dt*5*cold)fxVapour(s[0]+rand(-.74,.74)*shaft,s[1]+.086,s[2]+rand(-.73,.73)*shaft,
+      (rand(-.35,.35)+wx*.67)*shaft,rand(.04,.25),rand(-.25,.25),rand(2.1,3.7),rand(.68,1.16)*shaft,
+      .49*shaft,stc,counter?.017:.084,false);
   }
   // Persistent combustion is drawn in fxCombustion. Airborne particles follow gusts.
   for (const f of nearbyWorld('fires', px, pz, 52)) fxFireAir(f.x, f.y, f.z, 1, dt);
@@ -22776,9 +22848,11 @@ function growBatch(b, need) {
   g.setIndex(b.geo.index);
   const mk = (n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * n), n); a.setUsage(THREE.DynamicDrawUsage); return a; };
   g.setAttribute('iTint', mk(4)); g.setAttribute('iEmit', mk(3)); g.setAttribute('iSkin', mk(3));
-  const im = new THREE.InstancedMesh(g, b.vm ? MAT.vm : MAT.inst, cap);
+  const projected=b.geo===MESH.holoRing||b.geo===MESH.holoCore||b.geo===MESH.holoFan;
+  const im = new THREE.InstancedMesh(g,projected?projectorGPU():b.vm?MAT.vm:MAT.inst,cap);
+  if(projected)im.renderOrder=4;
   im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  im.frustumCulled = false; im.castShadow = !b.vm && b.geo !== MESH.holoRing && b.geo !== MESH.holoCore; im.receiveShadow = !b.vm; im.matrixAutoUpdate = false;   // identity, never moves
+  im.frustumCulled = false; im.castShadow = !b.vm&&!projected; im.receiveShadow=!b.vm&&!projected; im.matrixAutoUpdate = false;   // identity, never moves
   if (b.vm) im.layers.set(LAYER_VM);
   if (b.im) { scene.remove(b.im); b.im.dispose(); b.im.geometry.dispose(); }
   scene.add(im); b.im = im; b.cap = cap;
@@ -23714,6 +23788,7 @@ function buildWorld3() {
   addWorldChunks(WORLD.meshGarden, true, true, 'garden');
   addWorldChunks(WORLD.meshForest, false, true, 'forest');
   addWorldChunks(WORLD.meshSub, true, true, 'suburbs');
+  buildProjection();
   if (!WORLD.labGround) installDressing();
   installSakuraWater();
   buildCommerceBatches();
@@ -24175,7 +24250,7 @@ function warmShaders() {
   // regrown mid-game (the first flame, the first helmet knocked off, a crowded blast) used to stall the frame for every pass it
   // then entered. The bow's batches are built the same way by drawing it once now.
   // Reserve busy-wave capacity so a resize cannot invalidate the warmed passes.
-  for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MESH.nqShaft, 128], [MODEL.jaw, 16], [MODEL.brute_helmet, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
+  for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MESH.nqShaft, 128], [MESH.holoRing, 3], [MESH.holoCore,1], [MESH.holoFan,1], [MODEL.jaw, 16], [MODEL.brute_helmet, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
   // Reserve for the most detailed special and both wrist panels before the first swap.
   for (const [geo, cap] of [[MESH.box,96], [MESH.metal,80], [MESH.cyl,64], [MESH.cone,12], [MESH.ring,12], [MESH.sphere,8]]) growBatch(batchFor(geo, true), cap);
   const showBow = GAME.showBowInTitle; GAME.showBowInTitle = true;

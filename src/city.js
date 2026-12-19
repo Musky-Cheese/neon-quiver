@@ -756,7 +756,8 @@ function drawCityDynamic(time) {
     const k = 1 - i * 0.17;
     drawItem(MESH.holoRing, m, [0.025, 0.19, 0.26], [0.056 * k, 1.17 * k, 1.86 * k]);
   }
-  drawItem(MESH.cyl, M4.trs(poolM(), 0, 8, 0, 0, 0, 0, 0.075, 12, 0.075), [0.024, 0.15, 0.21], [0.065, 0.68, 1.1]);
+  drawItem(MESH.holoFan, M4.trs(poolM(),0,5.03,0,0,time*.051,0,6.3,6.16,6.3),
+    [.024,.15,.21],[.144,1.57,2.39]);
   const pulse = 0.5 + 0.5 * Math.sin(time * 2);
   drawItem(MESH.holoCore, M4.trs(poolM(), 0, 4.8 + Math.sin(time) * 0.2, 0, time, time * 0.7, 0, 0.9, 0.9, 0.9), [0.035, 0.21, 0.3], [0.52 + pulse * 0.26, 2.1 + pulse * 0.62, 2.8 + pulse * 0.78]);
 }

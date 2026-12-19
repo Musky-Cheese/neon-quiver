@@ -882,16 +882,6 @@ function nqSurface(material, builder) {
     base.mulAssign(wet1.mul(-0.3).add(1).mul(glow.mul(-0.4).add(1)));
     emis.assign(vec3(1.78, 0.85, 0.29).mul(glow).mul(fl).mul(NQN.uNeon.mul(0.55).add(0.48)));
     rough.assign(mix(mix(0.9, 0.48, wet1), 0.75, glow)); rimK.assign(0.2);
-  }).ElseIf(kind === 'inst' ? M(30.5, 31.5) : float(0).greaterThan(1), () => {
-    if (kind !== 'inst') return;
-    // Projected light. Fade the scan lines before they get thinner than a pixel.
-    const facing = clampT(abs(dot(N0, normalize(cameraPosition.sub(W)))), 0, 1);
-    const scan = W.y.mul(11).sub(T.mul(0.7)), detail = smoothstep(0.16, 0.54, fwidth(scan)).oneMinus();
-    const lines = cos(scan.mul(6.283185)).mul(detail).mul(0.16).add(0.98);
-    const edge = facing.oneMinus().pow(2);
-    emis.mulAssign(facing.mul(facing).mul(0.84).add(0.26).mul(lines));
-    emis.addAssign(iemit.b.mul(dynK).mul(edge).mul(vec3(0.08, 0.38, 0.8)));
-    base.mulAssign(0.15); envK.assign(0);
   }).ElseIf(facadeOn ? M(34.5, 35.5) : float(0).greaterThan(1), () => {
     if (!facadeOn) return;
     const weave = vn(W.xz.add(W.y).mul(145)), dye = vn(W.xz.mul(2.2).add(W.y));
@@ -1503,9 +1493,10 @@ function fxCloudNode(p,s,c,explosive) {
     const col=mix(vec3(.033,.024,.031),fxTemperature(temp).mul(.81),smoothstep(-.18,.11,temp));
     return vec4(col.mul(a),a.mul(.91));
   }
-  const a=smoothstep(.09,.99,body).oneMinus().mul(mask).mul(c.a);
+  const vapour=stepT(94,phase),eddy=smoothstep(.31,.76,n).mul(.76).add(.24);
+  const a=smoothstep(.09,.99,body).oneMinus().mul(mask).mul(c.a).mul(mix(1,eddy,vapour));
   const illumination=smoothstep(.08,.47,age).oneMinus().mul(smoothstep(.1,.95,p.y.negate().add(.52)));
-  const soot=smoothstep(.06,.19,c.b).oneMinus();
+  const soot=smoothstep(.06,.19,c.b).oneMinus().mul(vapour.oneMinus());
   const ambient=c.rgb.mul(n.mul(.96).add(.56)).add(NQN.uFogCol.mul(.48)).add(NQN.uRimCol.mul(.024));
   const scatter=vec3(.24,.054,.008).mul(illumination).mul(soot);
   return vec4(ambient.add(scatter).mul(a),a);

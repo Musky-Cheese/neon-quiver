@@ -2,6 +2,8 @@
 // game pose, weapon, weather, action and projection, with no renderer patches.
 const path=require('node:path'), fs=require('node:fs'), assert=require('node:assert/strict');
 const views={
+  spawn:[0,14,0,.02],shelter:[.2,15,-.81,-.014],bus:[-2,15,.56,-.13],
+  deck:[-7,4,-.89,.13],civic:[.32,11,.025,.16],edge:[-19,36,2.818,-.23],
   plaza:[0,26,0,-.04],crossing:[-3,39.3,2.92,.016], canopies:[80,1,-1.61,.01],
   gate:[0,69,Math.PI,-.04],street:[-15,116,1.55,.07],pump:[14,87.4,-2.9,.11],
   stair:[-67,0,1.57,.09],passage:[-91,-34,0,.07],platform:[-111.35,-94,-.69,-.06,.44],
@@ -39,7 +41,7 @@ module.exports=async (p,save)=>{
         if(!wet)Object.assign(N.WX,{state:'dry',forced:'dry',precip:0,wet:.29,snow:0,cover:0,flash:0});
         if(wet==='snow')Object.assign(N.WX,{state:'snow',forced:'snow',snow:1,precip:.65,cover:.87,wet:.26,flash:0});
         Object.assign(N.LENS,{t:-1,chk:0,wet:0,run:0,frost:0});
-        N.DBG.noVM=vm==='off'||(!vm&&!['gate','plaza','street','gear','draw','reach','shot','aim'].includes(name));
+        N.DBG.noVM=vm==='off'||(!vm&&!['spawn','gate','plaza','street','gear','draw','reach','shot','aim'].includes(name));
         if(['gate','shot','aim','reach'].includes(name)){
           const a=name==='reach'?2.8:name==='gate'?9:5.6;
           for(const [dx,dz,kind] of [[.07,a,'walker'],[1.64,a+3.2,'walker'],[-1.63,a+3.85,'runner']]){
