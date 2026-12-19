@@ -208,7 +208,7 @@ function objNestDamage(dmg, hx, hy, hz) {
   o.hp -= dmg; o.flash = 0.12; GAME.hitMarker(false, false);
   burst(hx, hy, hz, 14, [0.4, 0.02, 0.2], 5, 0.6, 0.08, 8, 1.3, 1);
   floatText(hx, hy + 0.3, hz, Math.round(dmg).toString(), '#ff9ce8', 1);
-  if (o.hp <= 0) { const x = o.x, z = o.z; objFinish(true); explode(x, 1, z); }   // finish first: the blast must not hit the dead nest again
+  if (o.hp <= 0) { const x = o.x, z = o.z; objFinish(true); explode(x, 1, z,6,true,'Hive rupture'); }   // finish first: the blast must not hit the dead nest again
 }
 function objBlast(x, y, z, R, dmg) {
   const o = OBJ.cur; if (!o || o.type !== 'nest') return;
@@ -407,7 +407,7 @@ function updateMutators(dt) {
       if (!damageZombie(o, (22 + 26 * k) * PLAYER.dmgMult, 'body', [o.x, 1.1 * o.scale, o.z], dir, 2, 1, true)) { o.vx += dir[0] * 6 * k; o.vz += dir[2] * 6 * k; }
     }
     const pd = Math.hypot(PLAYER.x - x, PLAYER.z - zz);
-    if (pd < VOL_R && GAME.state === 'playing') { PLAYER.hurt((9 + GAME.wave * 0.6) * (1 - pd / VOL_R * 0.5), x, zz); shake(0.25); }
+    if (pd < VOL_R && GAME.state === 'playing') { PLAYER.hurt((9 + GAME.wave * 0.6) * (1 - pd / VOL_R * 0.5), x, zz,'Volatile infected'); shake(0.25); }
   }
 }
 function drawMutators(time) {

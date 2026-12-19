@@ -27,7 +27,7 @@ function zImpulse(z, part, hit, dir, power, blast) {
 // leave collision resolution active during the entire step.
 function zMantle(z, p, dt, d) {
   if (
-    !z.vault &&
+    !z.vault && !z.balance &&
     d < 13 &&
     d > 2 &&
     z.stuckT > 0.26 &&

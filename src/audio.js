@@ -213,6 +213,32 @@ const AUD = {
     this.burst('bandpass',1100+810*draw,485,5,.036+draw*.236,.105,o,t,.007);
     this.tone('sine',172+draw*137,92,.027+.14*draw,.022+draw*.028,o,t);
   },
+  loadSlam(place){
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(place,7);
+    this.burst('bandpass',143,423,2.2,.31,.29,o,t,.57);
+    this.tone('sine',48,113,.32,.28,o,t,.6);
+  },
+  slamCue(place){
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(place,7);
+    this.burst('bandpass',1183,841,4.3,.114,.112,o,t,.004);
+    this.tone('sine',339,426,.14,.103,o,t);
+    this.tone('sine',701,849,.106,.035,o,t+.018);
+  },
+  swing(place,big){
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(place,3);
+    this.burst('bandpass',big?302:543,1667,1.9,.174,big?.258:.178,o,t,.032);
+    this.burst('highpass',2680,1202,1,.101,.037,o,t+.024);
+  },
+  miss(place,blocked){
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(place,2.8);
+    this.burst('bandpass',blocked?1318:752,256,2,.224,blocked?.155:.104,o,t,.004);
+    this.burst('highpass',3616,963,2,.17,.043,o,t+.018);
+    if(blocked)this.tone('sine',143,50,.113,.124,o,t+.006);
+  },
   siren(place,low,remaining){
     if(!this.ctx)return;
     const o=this.out(place,8.7),t=this.now(),d=Math.max(.037,Math.min(.515,remaining));

@@ -59,6 +59,7 @@ function spawnZombie(type, x, z, wave) {
   const dmgK = type === 'boss' ? 1 + Math.max(0, GAME.bossCount - 1) * 0.15 : 1 + Math.min(0.9, Math.max(0, wave - 1) * 0.035);
   const zz = {
     type, T, x, y: 0, z, yaw: Math.atan2(-x, -z), hp, maxHp: hp, speed: rand(T.speed[0], T.speed[1]) * (1 + Math.min(0.5, wave * 0.022)), dmgK, elite: false, eyes: null, scale: T.scale * rand(0.95, 1.06),
+    balance:0,balanceTime:0,overreach:0,obstructed:false,
     vaultCd: 0, lame: 0, sweep: V0(), moveName: null, down: 0, fury: 0, phase: Math.random() * TAU, state: 'walk', atkT: 0, atkCd: 0.5, flinch: 0, flash: 0, burn: 0, dieT: 0, dead: false,
     skin: pick(SKINS), ...(() => { const o = pick(OUTFITS[type]); return { cloth: o[0], pants: o[1] }; })(), hair: pick(HAIRS), seed: Math.random() * 100, side: Math.random() < 0.5 ? -1 : 1,
     bare: false, sleeve: Math.random() < 0.55, headVar: pick(['a', 'a', 'b', 'b', 'c', 'd']), top: 'shirt', gait: 'walk', idleClip: Math.random() < 0.5 ? 'idle' : 'idle_b',
@@ -254,6 +255,7 @@ function updateZombies(dt, time) {
     const z = ZOMBIES[i];
     z.flash = Math.max(0, z.flash - dt); z.flinch = Math.max(0, z.flinch - dt * 3); z.hpBarT = Math.max(0, z.hpBarT - dt); z.stumble = Math.max(0, z.stumble - dt);
     z.buffT = Math.max(0, (z.buffT || 0) - dt);
+    if(z.balance>0)z.balance=Math.max(0,z.balance-dt*zAtkK(z));
     updateReact(z, dt);
     z.down=Math.max(0,z.down-dt*zSlowK(z)); z.vaultCd-=dt;
     z.jaw = Math.max(0, z.jaw - dt * 1.4);
@@ -324,9 +326,12 @@ function updateZombies(dt, time) {
       }
       spd *= zRoute(z, dt, P, dist, reach, true);
       spd *= huntApproach(z, P, dist, reach, dt);
+      if(z.type!=='boss')spd*=packApproach(z,dt,dist);
+      if(z.balance>0)spd*=1-zEase(z.balance/z.balanceTime,.06,.91);
       if(z.down)spd=0;
       else if(!z.crawl)spd*=(1-.68*z.legDmg/z.maxHp)*(z.fury>0?1.16:1);
-      if(z.signal&&_rt[3]===0)face=z.signal;
+      if(z.state==='slam'&&z.slamMark)face=z.slamMark;
+      else if(z.signal&&_rt[3]===0)face=z.signal;
       else if (dist < reach + 1.8 || _rt[2]) face = P;   // close in (or holding at the ring): keep the eyes on the player
     }
     zLocomote(z, dt, _rt[0], _rt[1], spd, face, 0.9, GAME.state === 'title' ? Infinity : _rt[3]);
@@ -499,7 +504,8 @@ function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
   }
   if (zSlowK(z) <= 0) { z.sp = 0; z.mvx = 0; z.mvz = 0; }   // frozen solid / stunned: no sliding
   const facing = !!face && spd < strafeMax;
-  const turn = L.turn * (1 - (1 - L.turnRun) * Math.min(1, z.sp / Math.max(1, z.speed))) * (zSlowK(z) > 0 ? 1 : 0);
+  const recover=z.balance>0?1-.75*zEase(z.balance/z.balanceTime,.12,.84):1;
+  const turn = L.turn * recover * (1 - (1 - L.turnRun) * Math.min(1, z.sp / Math.max(1, z.speed))) * (zSlowK(z) > 0 ? 1 : 0);
   const wantYaw = facing ? Math.atan2(face.x - z.x, face.z - z.z) : spd > 0 ? Math.atan2(dx, dz) : face ? Math.atan2(face.x - z.x, face.z - z.z) : z.yaw;
   // Brake into a reversal and allow the planted leg to carry the pivot.
   const yawError = wrapA(wantYaw-z.yaw);
@@ -667,19 +673,22 @@ function updateBoss(z, dt, dist) {
   z.slamCd -= dt; z.summonCd -= dt;
   if (z.state === 'roar') { z.roarT += dt; z.jaw = 1; if (z.roarT > 1.4) { z.state = 'walk'; } return; }
   if (z.state === 'walk') {
-    if (dist < 8 && z.slamCd <= 0) { z.state = 'slam'; z.atkT = 0; z.hitDone = false; AUD.groan(PLAYER.at(z.x, z.z, 4), 0.35, 0.5); }
-    else if (z.summonCd <= 0) { z.state = 'roar'; z.roarT = 0; z.summonCd = rand(13, 17); AUD.roar(PLAYER.at(z.x, z.z, 4)); shake(0.3); for (let k = 0; k < 2 + Math.min(3, GAME.bossCount); k++) { const s = navSpawnPoint(14, 40); GAME.spawnExtra('runner', s[0], s[1]); } }
+    if (dist < 8 && z.slamCd <= 0 && zClear(z,PLAYER,.65)) { markSlam(z,PLAYER); z.state = 'slam'; z.atkT = 0; z.hitDone = false; AUD.groan(PLAYER.at(z.x, z.z, 4), 0.35, 0.5); }
+    else if (z.summonCd <= 0) { z.state = 'roar'; z.roarT = 0; z.summonCd = rand(13, 17); AUD.roar(PLAYER.at(z.x, z.z, 4)); shake(0.3); for (let k = 0; k < 2 + Math.min(3, GAME.bossCount) && GAME.aliveCount()<GAME.maxAlive(); k++) { const s = navSpawnPoint(14, 40); GAME.spawnExtra('runner', s[0], s[1]); } }
   }
   if (z.state === 'slam') {
+    const prev=z.atkT;
     z.atkT += dt / 1.6;
+    if(prev<.304&&z.atkT>=.304&&z.slamMark)
+      AUD.slamCue(PLAYER.at(z.slamMark.x,z.slamMark.z,.54));
     if (!z.hitDone && z.atkT > 0.62) {
       z.hitDone = true; shake(1); AUD.slam(PLAYER.at(z.x, z.z, 0.5));
-      const fx = z.x + Math.sin(z.yaw) * 3.5, fz = z.z + Math.cos(z.yaw) * 3.5;
+      const mark=z.slamMark||markSlam(z,PLAYER),fx=mark.x,fz=mark.z;
       for (let k = 0; k < 80; k++) { const a = k / 80 * TAU; emit(fx + Math.cos(a) * 0.5, 0.25, fz + Math.sin(a) * 0.5, Math.cos(a) * 14, rand(0.2, 1.5), Math.sin(a) * 14, 0.7, [2.6, 0.4, 2.2], 0.45, 1, 2.8); }
       burst(fx, 0.4, fz, 40, [0.5, 0.45, 0.6], 7, 1.2, 0.6, 6, 1.5, 3);
       flashLight(fx, 1, fz, [4, 0.8, 3.4], 22, 0.5);
       const pd = Math.hypot(PLAYER.x - fx, PLAYER.z - fz);
-      if (pd < 7.5 && zClear(z,PLAYER,.6) && PLAYER.y < 0.9 && GAME.state === 'playing') PLAYER.hurt(z.T.dmg * z.dmgK * (pd < 4 ? 1 : 0.6), fx, fz);
+      if (pd < 7.5 && zClear(z,PLAYER,.6) && zClear(mark,PLAYER,.6) && PLAYER.y < 0.9 && GAME.state === 'playing') PLAYER.hurt(z.T.dmg * z.dmgK * (pd < 4 ? 1 : 0.6), fx, fz,'Warden slam');
     }
     if (z.atkT >= 1) { z.state = 'walk'; z.slamCd = rand(3.5, 5.5); }
   }
@@ -712,7 +721,7 @@ function updateZProj(dt) {
     if (!hit && GAME.state === 'playing' && !PLAYER.dead) {
       const h = clamp(ny,PLAYER.y+.29,PLAYER.y+PLAYER.eyeH-.11);
       if (Math.hypot(nx-PLAYER.x,ny-h,nz-PLAYER.z)<.44 && zClear(a,PLAYER,h)) {
-        PLAYER.hurt(a.dmg,a.x,a.z); hit=true;
+        PLAYER.hurt(a.dmg,a.x,a.z,'Spitter acid'); hit=true;
       }
     }
     if (!hit && ny <= 0.05) hit = true;
@@ -828,7 +837,7 @@ function updateClimber(z, dt, P) {
       zElbow[0]=zPalm[0]=z.x;zElbow[2]=zPalm[2]=z.z;
       zElbow[1]=z.y+.48;zPalm[1]=z.y+1.24;
       if(segSegDist2(zLow,zHigh,zElbow,zPalm)<.68**2 && zClear(z,P,z.y+.53)){
-        z.pounceHit=true;P.hurt(z.T.dmg*z.dmgK*1.3,z.x,z.z);
+        z.pounceHit=true;P.hurt(z.T.dmg*z.dmgK*1.3,z.x,z.z,'Climber pounce');
       }
     }
     // Shed forward velocity at the same body boundary used by ground motion.

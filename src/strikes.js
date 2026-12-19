@@ -71,7 +71,7 @@ function zStrike(z, dt, p, reach) {
     z.state = 'attack';
     z.atkT = 0;
     z.hitDone = false;
-    z.prevHand = null;
+    z.prevHand = null;z.overreach=0;z.obstructed=false;
     z.duration = STRIKES[z.moveName].length * (0.94 + 0.12 * z.holdR) * (z.fury > 0 ? 0.9 : 1);
     z.mvx *= 0.2;
     z.mvz *= 0.2;
@@ -82,17 +82,37 @@ function zStrike(z, dt, p, reach) {
     infectedCall(z, cue, 3);
   }
   if (!z.moveName) return;
+  const t=z.atkT;
   z.atkT += (dt * zAtkK(z)) / z.duration;
+  if(t<.323&&z.atkT>=.323)AUD.swing(p.at(z.x,z.z,z.y+(z.crawl?.32:1.2)),z.moveName==='maul');
+  if(!z.hitDone&&t<=.76&&z.atkT>.76){
+    const dx=Math.sin(z.yaw),dz=Math.cos(z.yaw);
+    const blocked=rayWorld(z.x,z.y+(z.crawl?.27:.78),z.z,dx,0,dz,.87*z.scale);
+    z.obstructed=blocked!==null;
+    z.overreach=z.moveName==='drive'?1:z.moveName==='maul'?.86:.54;
+    AUD.miss(p.at(z.x+.43*dx,z.z+.43*dz,z.y+.6),z.obstructed);
+  }
   if (z.atkT >= 1) {
+    const missed=!z.hitDone;
     zBreak(z);
     z.atkCd = rand(0.38, 0.75);
+    if(missed){
+      // A missed commitment costs balance. Yield the inside lane and
+      // brake before turning. The case where a hit lands is unchanged.
+      z.balance=z.balanceTime=.22+.25*z.overreach;
+      z.atkCd+=z.balance*.8;
+      z.tok=false;z.tokCd=Math.max(z.tokCd||0,z.balance+.08);
+      z.flank=-z.handSide;
+    }
   }
 }
 function zDrive(z, dt) {
   const t = z.atkT,
     u = t + (dt * zAtkK(z)) / z.duration;
   const launch=z.moveName==='drive'?.225:.29;
-  const step=z.stepDistance*(zEase(u,launch,.61)-zEase(t,launch,.61));
+  const miss=z.overreach&&!z.obstructed&&!z.crawl?(z.moveName==='drive'?.354:.132)*z.overreach:0;
+  const step=z.stepDistance*(zEase(u,launch,.61)-zEase(t,launch,.61))+
+    miss*(zEase(u,.76,.997)-zEase(t,.76,.997));
   z.x += Math.sin(z.yaw) * step;
   z.z += Math.cos(z.yaw) * step;
 }
@@ -142,7 +162,7 @@ function zContact(z, p) {
     ) {
       z.hitDone = true;
       const hp = p.hp;
-      p.hurt(z.T.dmg * z.dmgK * STRIKES[z.moveName].power * (z.buffT > 0 ? 1.2 : 1), z.x, z.z);
+      p.hurt(z.T.dmg * z.dmgK * STRIKES[z.moveName].power * (z.buffT > 0 ? 1.2 : 1), z.x, z.z,attackSource(z));
       if (z.moveName === 'snare' && hp > p.hp && !p.captor) p.captor = z;
       return;
     }
@@ -211,4 +231,23 @@ function zStrikePose(z, B) {
       addRot(el, -0.39 * settle, 0, 0);
     }
   }
+}
+
+// The wrist falls first, then a delayed recovery through hips and
+// shoulder. This layer runs after attack sampling, before foot support.
+function missPose(z,B){
+  if(!z.overreach||(!z.moveName&&!z.balance))return;
+  const s=z.handSide,a=z.moveName?zEase(z.atkT,.762,1):zEase(z.balance/z.balanceTime,0,1);
+  const w=a*z.overreach;
+  if(!w)return;
+  const arm=s<0?B.shoulderL:B.shoulderR;
+  const elbow=s<0?B.elbowL:B.elbowR;
+  const lean=z.obstructed?-.156:.224;
+  B.pelvis.position.z+=lean*w*.17;
+  B.pelvis.position.y-=.053*w;
+  addRot(B.pelvis,.069*w,-.097*s*w,.06*s*w);
+  addRot(B.spine,lean*w,-.227*s*w,-.126*s*w);
+  addRot(B.neck,-.4*lean*w,.12*s*w,.07*s*w);
+  addRot(arm,(z.obstructed?-.35:.3)*w,-.19*s*w,.21*s*w);
+  addRot(elbow,-(z.obstructed?.88:.21)*w,0,0);
 }

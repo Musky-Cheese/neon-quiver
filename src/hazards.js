@@ -56,7 +56,7 @@ function hazFrost(x, z) {
 function tankBlast(t) {
   const x = t.x, z = t.z, R = TANK_BLAST_R, pd = Math.hypot(PLAYER.x - x, PLAYER.z - z);
   t.alive = false; t.fuse = 0; t.cook = null; t.burnT = TANK_BURN; t.deadWave = GAME.wave; t.circle.h = 1.6;
-  explode(x, 1.8, z);   // the blast core: flash, sound, the inner ring of damage, the hive nest
+  explode(x, 1.8, z,6,true,'Fuel tank');   // the blast core: flash, sound, the inner ring of damage, the hive nest
   AUD.tankBoom(PLAYER.at(x, z, 1.8)); shake(clamp(1.5 - pd / 26, 0.15, 1.1));
   // The gameplay core already emitted pressure, light and the first fireball.
   // This second, taller lobe is the fuel column above the tank.
@@ -69,7 +69,7 @@ function tankBlast(t) {
     GAME.hitMarker(false, killed);
   }
   const hurt = pd < R ? Math.round(46 * (1 - pd / R) ** 1.2) : 0;
-  if (hurt > 0 && GAME.state === 'playing' && !PLAYER.dead) PLAYER.hurt(hurt, x, z);
+  if (hurt > 0 && GAME.state === 'playing' && !PLAYER.dead) PLAYER.hurt(hurt, x, z,'Fuel tank');
   for (let i = PROJ.length - 1; i >= 0; i--) { const a = PROJ[i]; if (a.stuck && a.y > 1.5 && Math.hypot(a.x - x, a.z - z) < t.r + 0.6) PROJ.splice(i, 1); }   // arrows in its wall go with it
   for (let i = 0; i < 7; i++) { const a = Math.random() * TAU, rr = rand(1.9, 5.5); FIRES.push({ x: x + Math.cos(a) * rr, z: z + Math.sin(a) * rr, t: rand(6, 11) }); }
   hazBlast(x, z, R - 1.5);

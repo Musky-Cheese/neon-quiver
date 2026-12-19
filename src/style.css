@@ -117,6 +117,15 @@ button, select, input { font-family: var(--f); }
 .stat { background: rgba(9, 7, 18, 0.95); padding: 12px 8px; display: grid; gap: 4px; }
 .stat span { font-size: 11px; letter-spacing: 0.2em; color: var(--dim); text-transform: uppercase; }
 .stat b { font-size: 24px; font-variant-numeric: tabular-nums; }
+.defeat-cause { border-left:3px solid #ff875e; width:100%; padding:11px 14px 12px; background:linear-gradient(90deg,#40252ad9,#13243288); text-align:left; }
+.defeat-cause strong { display:block; font:600 12px/1.4 var(--mono); letter-spacing:.09em; color:#ffbd8e; }
+.defeat-cause span { display:block; color:#f2eeec; font:500 16px/1.33 var(--type); margin-top:4px; }
+#scr-over { overflow-y:auto; }
+@media(max-height:620px) {
+  #scr-over .center-panel { gap:10px; padding-block:14px; }
+  #scr-over .last-run { font-size:clamp(28px,8vh,46px); }
+  #scr-over .stat { padding-block:7px; }
+}
 .newbest { color: var(--amber); letter-spacing: 0.3em; font-size: 13px; font-weight: 700; text-shadow: 0 0 12px var(--amber); }
 .muted { color: var(--dim); font-size: 14px; margin: 0; }
 

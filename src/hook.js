@@ -101,7 +101,7 @@ function updateHook(dt) {
 // falls: anything past 5 m hurts, and it climbs fast
 function hookLanded(drop) {
   const d = hookRisk(drop);
-  if (d > 0) { PLAYER.hurt(d, PLAYER.x + Math.sin(PLAYER.yaw) * 0.01, PLAYER.z + 0.01); shake(0.4 + d / 60); GAME.toast(`HARD LANDING  -${d}`, '#ff5a3c'); }
+  if (d > 0) { PLAYER.hurt(d, PLAYER.x + Math.sin(PLAYER.yaw) * 0.01, PLAYER.z + 0.01,'Hard landing'); shake(0.4 + d / 60); GAME.toast(`HARD LANDING  -${d}`, '#ff5a3c'); }
 }
 
 function drawHook() {

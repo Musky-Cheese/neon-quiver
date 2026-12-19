@@ -8,7 +8,7 @@ function initHunt(z) {
     : z.type === 'runner' ? (k < .56 ? 'cut' : 'coil')
     : z.type === 'brute' ? 'heave' : '';
   z.hunt = {
-    style, time: 0, rest: 0, load: 0, push: 0, bank: 0, probe: 0, clear: false,
+    avoid:0,yield:0,bankStep:0,scan:(z.seed%1)*.173,pass:0,passT:0,style, time: 0, rest: 0, load: 0, push: 0, bank: 0, probe: 0, clear: false,
     range: (z.type === 'runner' ? 8.6 : 5.65) + (z.seed * 2.07 % 1) * 3.3,
     hold: (style === 'coil' ? .43 : style === 'heave' ? .68 : .84) + z.holdR * .49,
     voice: .88 + .23 * (z.seed * 1.73 % 1), calls: 0, steps: 0, stepAt: 0, warned: false,
@@ -39,7 +39,7 @@ function huntApproach(z, p, d, reach, dt) {
   const h = z.hunt;
   if (!h.style) return 1;
   h.rest = Math.max(0, h.rest - dt);
-  const ok = z.los && z.mode === 'pursue' && z.state === 'walk' && d < 19 &&
+  const ok = !z.balance && z.los && z.mode === 'pursue' && z.state === 'walk' && d < 19 &&
     d > reach + (z.type === 'runner' ? 2.28 : .91) && !_rt[2] && !z.down && !z.crawl &&
     !(z.sleep > 0) && !z.wakeBlend && !z.stumble && !z.stun && !z.chill && !z.flinch &&
     // Getting back up to speed from a stop also trips the stall timer.
@@ -142,4 +142,63 @@ function huntPose(z, B, m) {
     blendRot(elbow, .7 * a, watch ? -.12 : -1.25, 0, 0);
     addRot(arm, -.54 * b, 0, .19 * s * b);
   }
+}
+
+// Keep a short-lived passing side when a slower neighbour fills a lane.
+// Only probe a local pair of footholds. A blocked door becomes single file.
+// Existing flow, pursuit, mantle and strike ownership remain authoritative.
+function packStep(z,dx,dz,side,heavy){
+  const span=heavy?1.03:1.36,reach=z.type==='runner'?2.33:1.86;
+  const x=dx*reach+dz*side*span,y=dz*reach-dx*side*span;
+  const tx=z.x+x,tz=z.z+y;
+  if(!navOpen(tx,tz)||!navOpen(z.x+x*.54,z.z+y*.54))return false;
+  if(Math.abs(groundAt(tx,tz,z.y+.24,.24)-z.y)>.33)return false;
+  return rayWorld(z.x,z.y+.48,z.z,x,0,y,Math.hypot(x,y)+.27)===null;
+}
+function packApproach(z,dt,d){
+  const h=z.hunt;
+  if(!h||z.mode==='divert'||z.moveName||z.crawl||z.tok||z.balance||z.down||z.stun||z.wakeBlend||
+    z.vault||z.pathMetres!=null||d<5.4||d>24||z.sleep>0||z.state!=='walk'||_rt[2]||
+    z.mode==='search'||z.mode==='investigate'){
+    if(h)h.bankStep=h.pass=h.passT=h.avoid=h.yield=0;
+    return 1;
+  }
+  const x=_rt[0]-z.x,y=_rt[1]-z.z,len=Math.hypot(x,y);
+  if(len<.84)return 1;
+  const dx=x/len,dz=y/len;
+  if(h.passT>0)h.passT-=dt;
+  if((h.scan-=dt)<=0){
+    h.scan=.185+.064*z.holdR;
+    let ahead=false,left=0,right=0;
+    for(const q of zombieCandidates(z.x-4.2,z.x+4.2,z.z-4.2,z.z+4.2)){
+      if(q===z||q.dead||Math.abs(q.y-z.y)>1.12)continue;
+      const ax=q.x-z.x,az=q.z-z.z,long=ax*dx+az*dz;
+      if(long<-.65||long>3.76)continue;
+      const lat=ax*dz-az*dx,r=Math.abs(lat);
+      if(r>2.87)continue;
+      const weight=(4-long)/(1+Math.abs(r-1.34));
+      if(lat<0)left+=weight;else right+=weight;
+      if(long>.55&&r<.52*(z.scale+q.scale)&&(q.mv||0)<z.speed*1.26)ahead=true;
+    }
+    const obstacle=z.stuckT>.31&&!h.time;
+    h.avoid=h.yield=0;
+    if(ahead||obstacle){
+      let side=h.passT>0&&h.pass?h.pass:Math.abs(left-right)<.27?z.side:left<right?-1:1;
+      const heavy=z.type==='brute';
+      if(!packStep(z,dx,dz,side,heavy)){
+        side=-side;
+        if(!packStep(z,dx,dz,side,heavy))side=0;
+      }
+      if(side){
+        h.pass=side;h.passT=.93;
+        h.avoid=side*(obstacle?.688:z.type==='runner'?.493:heavy?.291:.424);
+      }else if(ahead)h.yield=.205;
+    }
+  }
+  h.bankStep=lerp(h.bankStep||0,h.avoid,Math.min(1,dt*7.4));
+  if(Math.abs(h.bankStep)>.005){
+    const offset=Math.min(len,4.77)*h.bankStep*(1-.64*Math.abs(h.bank));
+    _rt[0]+=dz*offset;_rt[1]-=dx*offset;
+  }
+  return 1-h.yield;
 }
