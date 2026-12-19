@@ -126,7 +126,7 @@ async function prepareTitle(){
     }
     envFinish(d.id); ENV.cur=null;envShow(d.id);ENV_DIRTY=false;
   }
-  if (b.isWebGLBackend && SETTINGS.quality>=3) {
+  if (b.isWebGLBackend && temporalAA(SETTINGS.quality)) {
     // Ultra's temporal resolve rotates its attachments between frames.
     // Prime the additional pipeline configurations with the live PMREM.
     await preparePrograms(draw,'Ultra history',.91,.96);

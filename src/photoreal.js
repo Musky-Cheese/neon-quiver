@@ -4,7 +4,7 @@
    baked for one section, Sakura Gardens from the torii to the manor, court and hall:
      - a 2048 x 2048 lightmap: the ground from above in its lower-left quarter, wall, floor and beam charts in the rest
      - two probe grids (garden, manor) that light small geometry and everything that moves
-   The shader side is in gpu.js (NQ_PR, PRU, PRT). Nothing here runs, and nothing under baked/ is fetched, in any other
+   The shader side is in gpu.js (PRU, PRT). Nothing here runs, and nothing under baked/ is fetched, in any other
    Look. Lightmap UVs are not stored: prLayout derives them from the built world, the same way in the game and in the
    export for the bake (tools/photoreal), and a hash of the result ties a bake to the geometry it was made for.
    ============================================================ */
@@ -143,19 +143,18 @@ function prLayout() {
 function prApply() {
   const on = !!THEME.pr;
   if (on === PR.on) return;
-  // The node builder caches per InstancedMesh and pass. Touch dormant
-  // batches while switching, including the mirror, before a projectile needs one.
-  R3.primeBatches = true;
-  PR.on = on; NQ_PR_ON = on;
-  for (const m of NQ_MATS) { if (on) m.defines.NQ_PR = 1; else delete m.defines.NQ_PR; m.needsUpdate = true; }
+  // All Looks share the same shadow casters and material programs. An
+  // inactive street lamp has zero energy and never refreshes its shadow.
+  PR.on=on; PRU.day.value=on?1:0;
   if (!on) { for (const m of PR.meshes) m.material = MAT.static; PRU.on.value = PR.k = 0; }
   else if (PR.state === 'ready' && PR.layout && PR.manifest?.layout === PR.layout.hash) prUseCharts();
-  // Reuse the quality system's stable light identities. Mutating castShadow on
-  // a cached light can leave a disposed Three.js shadow node on reentry.
-  selectSpotLights(SETTINGS.quality);
+}
+function prChartMaterial(){
+  if(!PR.mat){PR.mat=nqMaterial('static');PR.mat.defines.NQ_LM=1;}
+  return PR.mat;
 }
 function prUseCharts() {
-  if (!PR.mat) { PR.mat = nqMaterial('static'); PR.mat.defines.NQ_PR = 1; PR.mat.defines.NQ_LM = 1; }
+  prChartMaterial();
   for (const m of PR.meshes) m.material = PR.mat;
 }
 function prSetLightmap(tex, range) { PRT.lm.value = tex; PRU.lmRange.value = range; }

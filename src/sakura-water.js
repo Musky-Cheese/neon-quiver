@@ -131,7 +131,7 @@ function sakuraWaterMaterial() {
     const fp = length(fwidth(p)), close = smoothstep(.017, .085, fp).oneMinus();
     const bank = smoothstep(.04, .65, depth).oneMinus();
     const B = NQN.uOccB, mapUV = p.sub(B.xy).mul(B.zw);
-    const sky = read(TEXN.occ, mapUV).r, light = read(TEXN.litter, mapUV);
+    const sky = read(TEXN.occ,mapUV).depth(int(0)).r, light = read(TEXN.occ,mapUV).depth(int(1));
     const open = float(1).sub(river.mul(smoothstep(1.75, 2, abs(p.x)).oneMinus()))
       .sub(lake.mul(smoothstep(6.65, 6.85, abs(p.x.sub(10))).oneMinus())
         .mul(smoothstep(4.4, 4.6, abs(p.y.sub(301))).oneMinus()));

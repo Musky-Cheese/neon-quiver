@@ -28,8 +28,20 @@ const tours={
  try{
  const errors=[],height=+(process.env.H||720),width=Math.round(height*16/9);
  const p=await b.newPage({viewport:{width,height}});
+ if(process.env.SHADER_STATS)await p.addInitScript(require('./shader-budget.cjs').install);
  if(process.env.BOOT_TRACE)await p.addInitScript(require('./overcharge-profile.cjs'));
- if(process.env.DIAG)p.on('console',m=>console.log(m.type(),m.text().slice(0,180)));
+ if(process.env.DIAG){
+   const stages=[];
+   p.on('console',m=>{
+     const line=m.text().slice(0,240);
+     if(line.startsWith('Start')||m.type()==='warning'||m.type()==='error'){
+       stages.push([Date.now(),line]);
+       if(stages.length>300)stages.shift();
+       save('stages',stages);
+     }
+     console.log(m.type(),line);
+   });
+ }
  p.on('pageerror',e=>{errors.push(e.message);console.log(e.stack?.slice(0,500))});
  p.on('console',m=>{if(m.type()==='error'||/Using original street/.test(m.text())){errors.push(m.text().slice(0,300));console.error(errors.at(-1))}});
  let bytes=0;
@@ -54,7 +66,7 @@ const tours={
    let s=155;Math.random=()=> (s=(Math.imul(s,1664525)+1013904223)>>>0)/4294967296;
  },{look:process.env.LOOK||'neon',q:+(process.env.Q||2)});
  const t0=Date.now();
- await p.goto('http://localhost/index.html?gpu='+api+(process.env.PROFILE?'&prof=1':''));
+ await p.goto('http://localhost/index.html?gpu='+api+(process.env.AA?'&aa='+process.env.AA:'')+(process.env.PROFILE?'&prof=1':''));
  if(process.env.TEST_TITLE){
    await p.waitForFunction(()=>document.querySelector('#playBtn:disabled')&&document.querySelector('#loading').hidden,null,{timeout:90000});
    await p.locator('#sens').press('ArrowRight');

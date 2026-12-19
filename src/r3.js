@@ -1042,7 +1042,7 @@ function buildOcclusion() {
   // Sky and roof in RG, ground contact and a broader shelter field in BA.
   // Derive from footprints rather than roof heights: no soot pools below a
   // skybridge and no contact shadow above a parked vehicle.
-  const packed=new Uint8Array(W*H*4);
+  const packed=new Uint8Array(W*H*8); // second layer carries litter and bounced colour
   function touch(x0,z0,x1,z1,h,r=0){
     const d=2.8+r,loX=Math.max(0,Math.floor((x0-d-X0)/C)),hiX=Math.min(W-1,Math.ceil((x1+d-X0)/C));
     const loZ=Math.max(0,Math.floor((z0-d-Z0)/C)),hiZ=Math.min(H-1,Math.ceil((z1+d-Z0)/C));
@@ -1061,7 +1061,7 @@ function buildOcclusion() {
     touch(b.x0,b.z0,b.x1,b.z1,b.y1);
   }
   for(const c of WORLD.circles)if(c.h>.23&&(c.y0||0)<=.32)touch(c.x,c.z,c.x,c.z,c.h,c.r);
-  const tex = new THREE.DataTexture(packed, W, H, THREE.RGBAFormat, THREE.UnsignedByteType);
+  const tex = new THREE.DataArrayTexture(packed,W,H,2);
   tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
   NQU.uOcc.value = tex; NQU.uOccB.value.set(X0, Z0, 1 / (W * C), 1 / (H * C));
   const inn = new Uint8Array(W * H);
@@ -1127,7 +1127,7 @@ function buildOcclusion() {
   for(const contact of DRESS.contacts)stamp(...contact);
   for(const t of WORLD.carSpots)stamp(t.x,t.z,.94,t.kind==='van'?2.26:1.94,t.ry,1.12,.95,0,0);
   for(const o of WORLD.circles)if(o.h>.6&&o.r<2)stamp(o.x,o.z,0,0,0,o.r+1,.88,0,0);
-  const lpx = new Uint8Array(W * H * 4);
+  const lpx = packed.subarray(W * H * 4);
   for (let k = 0; k < W * H; k++) {
     lpx[k * 4] = Math.round(Math.min(1, pmax > 0 ? pet[k] / (0.3 * pmax) : 0) * 255);
     lpx[k * 4 + 2] = Math.round(255 * Math.min(1,warm[k]));
@@ -1136,8 +1136,7 @@ function buildOcclusion() {
     lpx[k * 4 + 1] = Math.round(Math.min(1, leaf[k] * 1.1) * 255);
   }
   for(let i=0;i<px.length;i++){packed[i*4]=px[i];packed[i*4+1]=inn[i]}
-  const tl = new THREE.DataTexture(lpx, W, H, THREE.RGBAFormat, THREE.UnsignedByteType); tl.magFilter = tl.minFilter = THREE.LinearFilter; tl.needsUpdate = true;
-  NQU.uLitter.value = tl;
+  tex.needsUpdate=true;
 }
 
 /* ---------------- environment: one cube capture per district, swapped as you walk ----------------
@@ -1332,7 +1331,7 @@ function loadUltraTextures() {
   const weathering=load('weathering.webp').catch(()=>null);
   Promise.all([Promise.all(names.map(n => load(n + '.jpg'))), garden, weathering]).then(([ims,extra,wear]) => {
     const depth = extra ? TEX_LAYERS.length : 8;
-    const arr = ims.map((im, index) => {
+    const arr = ims.slice(0,2).map((im, index) => {
       // The startup quality determines the resident texture budget for this session.
       const scale = SETTINGS.quality === 1 ? .5 : 1;
       const w = im.width * scale, h = im.height / 8 * scale, row = w * 4;
@@ -1352,6 +1351,17 @@ function loadUltraTextures() {
             for(let i=0;i<src.length;i+=4)src[i+3]=field[i];
           }else for(let i=3;i<src.length;i+=4)src[i]=L===1?0:127;
         }
+        // Tangent normals live on a hemisphere. Reconstruct Z at sample
+        // time and use BA for occlusion and roughness. Only the slate layer
+        // needs height, stored in its own unused albedo alpha channel.
+        if(index===1||L===12){
+          const orm=(L<8?ims:extra)[2],oh=orm.height/8;
+          cx.drawImage(orm,0,(L%8)*oh,orm.width,oh,0,0,w,h);
+          const pixels=cx.getImageData(0,0,w,h).data;
+          if(index===1)for(let i=0;i<src.length;i+=4){
+            src[i+2]=pixels[i];src[i+3]=pixels[i+1];
+          }else for(let i=0;i<src.length;i+=4)src[i+3]=pixels[i+2];
+        }
         for (let y = 0; y < h; y++) d.set(src.subarray(y * row, (y + 1) * row), (L * h + h - 1 - y) * row);
       }
       const t = new THREE.DataArrayTexture(d, w, h, depth);
@@ -1359,15 +1369,15 @@ function loadUltraTextures() {
       t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(8, renderer.getMaxAnisotropy()); t.needsUpdate = true;
       return { t, d, w, h };
     });
-    const [A, N, O] = arr;
+    const [A,N]=arr;
     for (let L = 0; L < depth; L++) {   // per-layer means: the photo adds detail around the city's own colours
       let r = 0, g = 0, b = 0, ro = 0, c = 0, co = 0;
       for (let y = 0; y < A.h; y += 8) for (let x = 0; x < A.w; x += 8) { const i = ((L * A.h + y) * A.w + x) * 4; r += (A.d[i] / 255) ** 2.2; g += (A.d[i + 1] / 255) ** 2.2; b += (A.d[i + 2] / 255) ** 2.2; c++; }
-      for (let y = 0; y < O.h; y += 8) for (let x = 0; x < O.w; x += 8) { ro += O.d[((L * O.h + y) * O.w + x) * 4 + 1] / 255; co++; }
+      for(let y=0;y<N.h;y+=8)for(let x=0;x<N.w;x+=8){ro+=N.d[((L*N.h+y)*N.w+x)*4+3]/255;co++;}
       NQU.uTexM.value[L].set(r / c, g / c, b / c, ro / co);
     }
-    for (const t of [A.t, N.t, O.t]) renderer.initTexture(t);   // upload + mipmaps now, outside any frame (no mid-frame stall or half-bound state)
-    NQU.uTexA.value = A.t; NQU.uTexN.value = N.t; NQU.uTexR.value = O.t;
+    for (const t of [A.t, N.t]) renderer.initTexture(t);   // upload + mipmaps now, outside any frame (no mid-frame stall or half-bound state)
+    NQU.uTexA.value = A.t; NQU.uTexN.value = N.t;
     ULTRA.wear=!!wear;
     ULTRA.state = 'ready'; NQU.uTexOn.value = depth / 8;
   }).catch((e) => { ULTRA.state = 'failed'; console.warn('surface textures failed to load', e); });
@@ -1385,7 +1395,7 @@ function applyQuality3(q) {
 }
 function selectSpotLights(q) {
   const U = q >= 3;
-  const count = THEME.pr ? 1 : U ? N_SPOTS : q === 1 ? 1 : N_SHADOW_SPOTS;
+  const count = U ? N_SPOTS : q === 1 ? 1 : N_SHADOW_SPOTS;
   const ms = U ? 2048 : q === 1 ? 512 : 1024;
   SPOTS.forEach((sp, i) => {
     const active = i < count ? sp.caster : sp.fill;
@@ -1409,8 +1419,11 @@ function warmShaders() {
   g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(9), 3)); g.setAttribute('nqm', new THREE.BufferAttribute(new Float32Array(6), 2));
   for (const [k, w] of [['iTint', 4], ['iEmit', 3], ['iSkin', 3]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(w), w));
   g.setIndex([0, 1, 2]);   // the real meshes are indexed, and the index is part of the program key: an unindexed stand-in warms a program nothing else uses
-  const stand = [new THREE.Mesh(g, MAT.static)]; stand[0].receiveShadow = true;
-  for (const m of stand) { m.frustumCulled = false; scene.add(m); }
+  // A second stand-in primes the UV chart path without fetching the
+  // daylight texture for players who never select that Look.
+  g.setAttribute('uv1',new THREE.BufferAttribute(new Float32Array(6).fill(-1),2));
+  const stand=[new THREE.Mesh(g,MAT.static),new THREE.Mesh(g,prChartMaterial())];
+  for(const m of stand){m.receiveShadow=true;m.frustumCulled=false;scene.add(m)}
   // Every instanced batch the game can ever draw exists from here on, sized for a busy wave, and flushList draws each one as a
   // single invisible instance during the warm-up: three compiles a program per InstancedMesh per pass, so a batch born or
   // regrown mid-game (the first flame, the first helmet knocked off, a crowded blast) used to stall the frame for every pass it
