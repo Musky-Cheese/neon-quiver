@@ -169,6 +169,7 @@ function residentialWalls(s,p,row,R){
   }
   if(!burnt){
     const face=p.at(0,0,inset);
+    face.cover(0,2.84,1.11,3.48,2.11);
     const c=pHash(x,z+Math.cos(yaw),13)<.5?C.green:C.copper;
     for(const u of [-1,1]){
       face.beam([u*1.399,2.097,1.569],[u*.879,2.653,1.569],.072,.096,trim,13);

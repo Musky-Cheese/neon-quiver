@@ -627,7 +627,9 @@ function nqSurface(material, builder) {
     nqTL.assign(7); nqTS.assign(0.85);
     // Garden flagstones (16.25). Water catches in the worn depressions, leaving
     // the high grain matte. Sample the existing rain reflection only on wet tops.
-    If(mat.greaterThan(16.1), () => {
+    If(facadeOn?mat.greaterThan(16.32):float(0).greaterThan(1),()=>{
+      if(facadeOn)forecourtFinish(W,top,ag);
+    }).ElseIf(mat.greaterThan(16.1), () => {
       const film = smoothstep(0.155, 0.33, ag).oneMinus().mul(wet1).mul(top);
       base.mulAssign(film.mul(-0.18).add(1.15));
       rough.assign(mix(0.58, 0.36, film));
@@ -1638,12 +1640,15 @@ function rainGPU(geo) {
   const dens = clampT(U.uDens.mul(patchD.mul(0.6).add(0.7)), 0, 1), rnd = fract(a2.x.mul(7.31).add(P.x.mul(0.137)).add(P.y.mul(0.071)));
   const cameraRange=length(vec3(x,y,z).sub(cp));
   const fade=smoothstep(.55,2.64,cameraRange).mul(smoothstep(14,29,cameraRange).oneMinus());
-  const K=stepT(rnd,dens).mul(fract(rnd.mul(13.7)).mul(.93).add(.38)).mul(indoorAt(x,z,y).oneMinus()).mul(fade);
   const wind = U.uWind.mul(.27).add(sin(T.mul(1.3).add(P.y.mul(.21))).mul(.043));
   const len = fract(rnd.mul(5.3)).mul(.34).add(.13).mul(U.uDens.mul(.32).add(.84));
   const fall=cp.y.sub(y).mul(.23).sub(a2.y.mul(len));
+  // Test the displaced drop at its lower endpoint. In cross-wind the
+  // same streak can otherwise be visible a metre inside the roof line.
+  const xDrop=x.add(cp.y.sub(y).mul(.23).mul(wind));
+  const K=stepT(rnd,dens).mul(fract(rnd.mul(13.7)).mul(.93).add(.38)).mul(indoorAt(xDrop,z,y).oneMinus()).mul(fade);
   m.positionNode = vec3(x.add(fall.mul(wind)), y.add(a2.y.mul(len)), z.add(a2.y.mul(.027)));
-  const wetUV=vec2(x,z).sub(NQN.uOccB.xy).mul(NQN.uOccB.zw);
+  const wetUV=vec2(xDrop,z).sub(NQN.uOccB.xy).mul(NQN.uOccB.zw);
   const spill=TEXN.occ.sample(wetUV).depth(int(1)).level(0);
   const catchLight=smoothstep(.91,.992,dot(normalize(vec3(x,y,z).sub(cp)),DREAD.beam.xyz)).mul(DREAD.beam.w).mul(fade);
   const sparkle=vec3(.47,.433,.35).mul(catchLight).add(vec3(.64,.31,.13).mul(spill.b)).add(vec3(.07,.29,.54).mul(spill.a));

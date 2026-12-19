@@ -1,7 +1,7 @@
 // Marks use the existing instanced decal batches. Keep a separate random
 // sequence so a wet footstep never changes a spawn or arrow roll.
 function shelteredAt(x,y,z) {
-  for(const q of WORLD.indoor)if(x>q.x0&&x<q.x1&&z>q.z0&&z<q.z1&&y<q.y1)return true;
+  for(const q of weatherRoofs())if(x>q.x0&&x<q.x1&&z>q.z0&&z<q.z1&&y<q.y1)return true;
   return false;
 }
 function mark(x,y,z,w,h,rot,wall=false,kind=0){

@@ -36,6 +36,16 @@ module.exports = async (p, save) => {
   assert.equal(scene.meters, 8);
   assert.ok(scene.largest>0 && scene.largest<.5, 'Only strip lights should cast light');
 
+  const cover=await p.evaluate(()=>{
+    const N=NQ;
+    return [[16,95,0,0,0],[16,95,0,0,5.1],[16,89,0,0,0],[3.4,12.5,0,0,0]].map(p=>{
+      resetScene(p); N.LENS.chk=0; N.pose(home); N.renderOnce();
+      return {covered:N.LENS.cover, camera:Array.from(N.camera.matrixWorld.elements.slice(12,15))};
+    });
+  });
+  save('cover',cover);
+  assert.deepEqual(cover.map(v=>v.covered),[1,0,0,1],'Lens cover follows open-sided shelters and roof height');
+
   for (const look of ['photo','neon']) {
     await p.evaluate(look => {
       NQ.SETTINGS.look=look;

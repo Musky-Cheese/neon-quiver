@@ -222,6 +222,7 @@ function transitMap(ctx,closed){
   ctx.globalAlpha=1;
 }
 function civicShelter(s,p,i,R){
+  s.cover(0,3.028,0,3.11,2.072);
   const C=FERRIC,broken=i===0,hot=broken?C.amber:C.cyan,side=broken||i===3?1:-1;
   for(const u of [-1,1]){
     const x=u*.82;

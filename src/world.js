@@ -280,7 +280,7 @@ function updateAmbient(dt) {
     const rc = THEME.rainCol, wind=WX.wind+WX.gust;
     const y=groundAt(x,z,PLAYER.y,.045);
     let covered=false;
-    for (const q of WORLD.indoor) if (x>q.x0 && x<q.x1 && z>q.z0 && z<q.z1 && y<q.y1) {covered=true;break;}
+    for (const q of weatherRoofs()) if (x>q.x0 && x<q.x1 && z>q.z0 && z<q.z1 && y<q.y1) {covered=true;break;}
     for (let k=0;k<2;k++){
       // Consume the same random draws for sheltered surfaces.
       const vx=rand(-.6,.6), vy=rand(.8,1.6), vz=rand(-.6,.6);

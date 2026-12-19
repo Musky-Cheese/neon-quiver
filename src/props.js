@@ -638,7 +638,7 @@ function propGasStation(g, x, z, solid) {
     tex,m:M4.trs(M4.create(),x+a,y,z+d,0,ry,0,w,w/4,1),col:[1,1,1],mode:0,seed:42.65,add:false,store:'kiosk'
   });
   // Keep the forecourt below the shop's 6 cm tile surface, including the threshold.
-  B(0,.025,0,16,.05,12,[.27,.27,.26]);
+  B(0,.025,0,16,.05,12,[.27,.27,.26],0,16.375);
   const start=GEO_EMIT?.length;
   // Unlit soffit with inset lamps. Only the narrow lenses cast light.
   B(0,4.6,0,11,.6,7,teal,0,11);

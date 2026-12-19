@@ -221,3 +221,47 @@ function residentialSurfaces(W,N,wall,T,wet,mat,mx,C,layer,strength){
     envK.assign(NQN.uEnvK.mul(2.59));rimK.assign(.281);bump.assign(beads.mul(.00061));
   });
 }
+
+// Trowelled concrete at the filling station (16.375). Rain stops beneath
+// the canopy. Wheels carry a thin film under it, following the same two
+// tracks that abrade the surface. Fuel stains pool near each hose.
+function forecourtFinish(W,top,ag){
+  const {base,rough,bump,wetRefl,envK}=NQP;
+  const p=W.xz.sub(vec2(16,95)).toVar(),a=abs(p);
+  const q=abs(a.sub(vec2(2,1))),g=vn(p.mul(23));
+  const grit=vn(p.mul(4.16)),dirt=float(.33).toVar(),scar=float(0).toVar(),pool=vn(p.mul(.679)).toVar();
+  If(NQN.uTexOn.greaterThan(.5),()=>{
+    dirt.assign(wearSample(p.mul(.14),0));
+    scar.assign(wearSample(p.mul(.098).add(.119),1));
+    pool.assign(wearSample(p.mul(.157),3));
+  });
+  const aa=clampT(max(fwidth(p).x,fwidth(p).y),.003,.12);
+  const gaps=abs(fract(p.div(vec2(3.98,3.008)).add(vec2(.5,.29))).sub(.5)).mul(vec2(3.98,3.008));
+  const joint=smoothstep(.001,aa.add(.012),min(gaps.x,gaps.y).add(g.sub(.5).mul(.011)))
+    .oneMinus().mul(clampT(float(.02).div(aa),0,1));
+  const under=length(max(vec2(q.x.sub(.576),a.y.sub(1.944)),vec2(0)));
+  const soot=smoothstep(.023,.331,under.add(grit.mul(.118))).oneMinus();
+  const stripe=abs(min(a.x,abs(a.x.sub(3.96))).sub(.823).add(grit.mul(.054)));
+  const tire=smoothstep(.065,.309,stripe.add(g.mul(.053))).oneMinus().mul(dirt.mul(.72).add(.38));
+  const fuel=length(vec2(a.x.sub(1.186),q.y.mul(.76)));
+  const oil=smoothstep(.04,.26,fuel.sub(pool.mul(.393)).add(grit.mul(.222)).add(g.mul(.076))).oneMinus();
+  const exposed=smoothstep(-.31,.829,max(a.x.sub(5.467),a.y.sub(3.51)));
+  const wet=NQN.uWet.mul(max(exposed,tire.mul(.642).add(.12))).mul(top).toVar();
+  const water=smoothstep(.44,.75,pool.add(wet.mul(.252))).mul(wet);
+  const roughOil=oil.mul(dirt.mul(.55).add(.46));
+  base.mulAssign(grit.mul(.28).add(dirt.mul(.486)).add(.738).mul(tire.mul(-.43).add(1))
+    .mul(scar.mul(-.681).add(1)).mul(joint.mul(-.69).add(1)).mul(soot.mul(-.49).add(1)));
+  base.mulAssign(mix(vec3(1),vec3(.182,.136,.107),roughOil));
+  // A stencilled one-way arrow. Ragged edges expose the slab under worn paint.
+  const z=p.y.add(4.033),shaft=stepT(a.x,.118).mul(stepT(-.924,z)).mul(stepT(z,.314));
+  const head=stepT(0,z).mul(stepT(z.add(a.x.mul(1.36)),.863));
+  const wash=smoothstep(.32,.65,dirt.mul(.675).add(g.mul(.455))).mul(top);
+  base.assign(mix(base,vec3(.648,.529,.275),max(shaft,head).mul(wash)));
+  base.mulAssign(water.mul(-.468).add(1));
+  const glossy=clampT(water.add(tire.mul(.177)).add(roughOil.mul(.84)),0,1);
+  rough.assign(mix(ag.mul(-.32).add(.853),.143,glossy));
+  bump.addAssign(joint.mul(-.012).sub(scar.mul(.006)).add(g.mul(.0016)));
+  bump.mulAssign(water.mul(-.729).add(1));
+  wetRefl.assign(water.mul(.789).add(oil.mul(.091)));
+  envK.mulAssign(glossy.mul(.625).add(.984));
+}

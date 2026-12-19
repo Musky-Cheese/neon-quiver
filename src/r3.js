@@ -1071,7 +1071,7 @@ function buildOcclusion() {
   roomLighting(tex);
   NQU.uOcc.value = tex; NQU.uOccB.value.set(X0, Z0, 1 / (W * C), 1 / (H * C));
   const inn = new Uint8Array(W * H);
-  for (const q of WORLD.indoor) {
+  for (const q of weatherRoofs()) {
     const i0 = Math.max(0, Math.ceil((q.x0 - X0) / C - 0.5)), i1 = Math.min(W - 1, Math.floor((q.x1 - X0) / C - 0.5));
     const j0 = Math.max(0, Math.ceil((q.z0 - Z0) / C - 0.5)), j1 = Math.min(H - 1, Math.floor((q.z1 - Z0) / C - 0.5));
     // Store roof elevation at 10 cm precision. Overlapping canopies take
@@ -1555,7 +1555,7 @@ function updateLens(T, time) {
   const m = camera.matrixWorld.elements, x = m[12], y = m[13], z = m[14];
   if ((LENS.chk -= dt) <= 0) {
     LENS.chk = 0.25; let c = 0;
-    for (const q of WORLD.indoor) if (x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1 && y < q.y1) { c = 1; break; }
+    for (const q of weatherRoofs()) if (x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1 && y < q.y1) { c = 1; break; }
     if (!c) for (const b of WORLD.boxes) if (b.y0 > y && b.y0 < y + 14 && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) { c = 1; break; }
     LENS.cover = c;
   }

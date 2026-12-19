@@ -68,6 +68,13 @@ class Site {
     this.g.quad(this.root,a,b,c,d,n,col,e,m);
     if(both)this.g.quad(this.root,d,c,b,a,n.map(u=>-u),col,e,m);
   }
+  // Roof masks cover open-sided structures without turning a street into
+  // an interior for navigation, sound or exposure. Only axis-aligned sites.
+  cover(x,y,z,w,d){
+    const a=this.pt(x-w/2,y,z-d/2),b=this.pt(x+w/2,y,z+d/2);
+    STREET_DETAIL.roofs.push({x0:Math.min(a[0],b[0]),x1:Math.max(a[0],b[0]),
+      z0:Math.min(a[2],b[2]),z1:Math.max(a[2],b[2]),y1:a[1]});
+  }
   light(x,y,z,r,c,room,daylight){
     WORLD.lights.push({p:this.pt(x,y,z),r,c,room,daylight,shop:true});
   }
@@ -86,10 +93,13 @@ class Site {
       col:[brightness,brightness,brightness],mode:-1,seed:.63,add:false,range});
   }
 }
+function weatherRoofs(){return STREET_DETAIL.roofs||WORLD.indoor}
 function buildStreetDetail(){
+  STREET_DETAIL.roofs=WORLD.indoor.slice();
   civicDetail();
   dressRetail();
   residentialDetail();
+  forecourtDetail();
   const d=STREET_DETAIL;
   for(const [key,{g,kind}] of d.batches){
     if(!g.n)continue;
