@@ -68,7 +68,7 @@ function contactShadow(world){
     });
     const k=clampT(sum.mul(.224),0,.72).mul(smoothstep(20,42,z).oneMinus());
     return vec4(k,min(z,64),0,1);
-  })()).setResolutionScale(.5);
+  })(),null,null,{depthBuffer:false,resolutionScale:.5});
   raw.name='Contact shadows';
   const factor=Fn(()=>{
     const z=min(depthAt(screenUV),64), px=vec2(1).div(res);

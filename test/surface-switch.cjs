@@ -37,6 +37,12 @@ module.exports=async(page,save)=>{
      assert.equal(w,quality===1?512:1024);assert.equal(d,18);assert.equal(released,true);
    }
    if(switched && q!==1 && quality!==1)assert.equal(report.at(-2).maps[0][3],frame.maps[0][3],'redundant full resolution reload');
+   // An unowned threshold texture used to leak two full resolution
+   // attachments on each switch. Compare identical repeated round trips.
+   const a=report.length;
+   if(a>=6&&[1,2,3,4].every(i=>report[a-i].q===report[a-i-2].q)){
+     assert.ok(frame.tex<=report[a-3].tex+1,'post textures leaked on a repeated round trip');
+   }
    q=quality;
  }
 };

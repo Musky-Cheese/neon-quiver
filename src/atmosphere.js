@@ -113,7 +113,7 @@ function buildShafts(world,q) {
     const phase=pow(max(dot(ray,SHAFT.direction),0),5).mul(2.9).add(.36);
     const scattering=travel.mul(-.038).exp().oneMinus().mul(sum.div(steps)).mul(phase);
     return vec4(SHAFT.colour.mul(scattering),min(D,100));
-  })()).setResolutionScale(.5);
+  })(),null,null,{depthBuffer:false,resolutionScale:.5});
   light.name='Sun shafts';
   const composite=Fn(()=>{
     // Reject across-depth samples instead of blurring through a post or hand.

@@ -5,7 +5,6 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
-import { gaussianBlur } from 'three/addons/tsl/display/GaussianBlurNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 const RIG_VER = "022d61ecc2";   // content hash: a new model always busts the browser cache
 const TREE_VER = "0cb8844f20";   // Meshy tree model cache key
@@ -3606,6 +3605,27 @@ const fxHeatUV = Fn(() => {
   });
   return coord;
 });
+// A horizontal streak needs one convolution. The generic separable filter
+// ran a second 45-tap vertical pass at zero radius for each of three bands.
+// Use the same normalized weights and HDR precision. Share one shader and
+// explicitly own the threshold buffer, including across quality changes.
+function streakBand(input,spacing) {
+  const scale=uniform(spacing);
+  const band=Fn(()=>{
+    const step=vec2(scale.div(THREE.TSL.screenSize.x),0).toVar();
+    const tap=p=>input.sample(p).setUpdateMatrix(false).rgb;
+    const sigma=23/3,sum=tap(screenUV).toVar();
+    let norm=1;
+    for(let i=1;i<23;i++){
+      const weight=Math.exp(-.5*(i/sigma)**2);
+      const offset=step.mul(i);
+      sum.addAssign(tap(screenUV.add(offset)).add(tap(screenUV.sub(offset))).mul(weight));
+      norm+=2*weight;
+    }
+    return vec4(sum.div(norm),1);
+  })();
+  return convertToTexture(band,null,null,{resolutionScale:.5,depthBuffer:false});
+}
 // Only quality changes require a new post graph. Each Look drives the same grade uniforms.
 const postKey = q => q;
 function buildPostGPU(q) {
@@ -3616,7 +3636,7 @@ function buildPostGPU(q) {
     state.bindFramebuffer(gl.READ_FRAMEBUFFER,null);
     state.bindFramebuffer(gl.DRAW_FRAMEBUFFER,null);
   }
-  GPOST.contact?.raw.dispose(); GPOST.shaft?.light.dispose(); GPOST.meter?.dispose();
+  GPOST.contact?.raw.dispose(); GPOST.shaft?.light.dispose(); GPOST.meter?.dispose(); GPOST.denoise?.dispose();
   if (GPOST.pipe) { GPOST.pipe.dispose(); for (const k of ['world', 'vm', 'bloom', 'ao', 'pre', 'comb', 'taa', 'san']) if (GPOST[k]) GPOST[k].dispose(); if (GPOST.streak) for (const n of GPOST.streak) n.dispose(); }
   const useTAA = temporalAA(q);   // (GPOST.noTAA + GPOST.key = -1 swaps at runtime, for A/B)
   const world = pass(scene, camera, { samples: useTAA || q === 1 ? 0 : 4 }), vmP = pass(scene, vmCamera, { samples: 4 });
@@ -3632,7 +3652,7 @@ function buildPostGPU(q) {
   vmP.setMRT(mrt({ output }).setClearColor('output', 0x000000, 0));   // transparent wherever the bow isn't, whoever triggers the pass
   const worldColour = world.getTextureNode('output');
   let col = q > 1 && !useTAA ? worldColour.sample(fxHeatUV()).rgb : worldColour.rgb;
-  let aoN = null, pre = null;
+  let aoN = null, pre = null, aoFilter = null;
   if (q >= 3) {   // Ultra: real-time GTAO for contact shadows at feet, corners, under cars and between bodies
     // from its own depth + view-normal prepass of the opaque city, without MSAA (GTAO can't read a multisampled depth
     // buffer), as three's GTAOPass does; glass, glows and cones are left out, so they cast no fake occlusion
@@ -3641,7 +3661,7 @@ function buildPostGPU(q) {
     const pd = pre.getTextureNode('depth'), pn = pre.getTextureNode('output');
     aoN = ao(pd, pn, camera);
     aoN.radius.value = 1.1; aoN.distanceExponent.value = 1.4; aoN.thickness.value = 1.2; aoN.scale.value = 1.1; aoN.samples.value = 16; aoN.distanceFallOff.value = 1;
-    const aoT = denoise(aoN.getTextureNode(), pd, pn, camera);
+    const aoT = aoFilter = denoise(aoN.getTextureNode(), pd, pn, camera);
     aoT.lumaPhi.value = 10; aoT.depthPhi.value = 2; aoT.normalPhi.value = 3; aoT.radius.value = 6;
     col = col.mul(mix(1, aoT.r, 0.85));
   }
@@ -3659,6 +3679,7 @@ function buildPostGPU(q) {
       const v = select(ok, c, vec3(0)), m = max(max(v.r, v.g), v.b);
       return vec4(v.mul(min(float(1), float(24).div(max(m, 1e-4)))), 1);
     })());
+    san.renderTarget.depthBuffer=false;
     san.name = 'taaInput';
     taaN = traa(san, world.getTextureNode('depth'), world.getTextureNode('velocity'), camera);
     taaN.reactiveNode = world.getTextureNode('reactive');
@@ -3685,6 +3706,7 @@ function buildPostGPU(q) {
     const level = min(m, 1.25).add(excess.mul(4.75).div(excess.add(4.75)));
     return vec4(v.mul(level.div(max(m, 1e-5))), 1);
   })());
+  comb.renderTarget.depthBuffer=false;
   comb.name = 'composite';
   const bl = bloom(comb, 0.6, 0.55, 1.0);
   const blT = bl.getTextureNode();
@@ -3694,9 +3716,8 @@ function buildPostGPU(q) {
   // cinema lens draws. Thresholded at full resolution, then three widening horizontal blurs at half resolution; the first
   // samples between four pixels, an exact 2x2 average, so a one-pixel light never shimmers as the camera moves.
   const sSrc = Fn(() => { const c = comb.sample(screenUV).rgb, l = max(max(c.r, c.g), c.b); return vec4(c.mul(smoothstep(U.uStreakThr, U.uStreakThr.mul(4), l)), 1); })();
-  const st1 = gaussianBlur(sSrc, vec2(1, 0), 10, { resolutionScale: 0.5 }), st2 = gaussianBlur(st1.getTextureNode(), vec2(4, 0), 10), st3 = gaussianBlur(st2.getTextureNode(), vec2(16, 0), 10);
-  for (const g of [st1, st2, st3]) for (const rt of [g._horizontalRT, g._verticalRT]) rt.texture.type = THREE.HalfFloatType;   // HDR: the hot cores must not clip at 1
-  const stT = st3.getTextureNode(), st2T = st2.getTextureNode(), st1T = st1.getTextureNode();
+  const hotStreak=convertToTexture(sSrc,null,null,{depthBuffer:false});
+  const st1T=streakBand(hotStreak,1), st2T=streakBand(st1T,4), stT=streakBand(st2T,16);
   const grade = Fn(() => {
     const u0 = screenUV, cc = u0.sub(0.5), r2 = dot(cc, cc);
     // Water on the lens. Beads land, sit and slowly evaporate; in steady rain some grow heavy and run down the glass, leaving
@@ -3879,7 +3900,7 @@ function buildPostGPU(q) {
   });
   const pipe = new THREE.RenderPipeline(renderer, grade());
   pipe.outputColorTransform = false;   // the grade does its own tone curve + gamma
-  Object.assign(GPOST, { pipe, world, meter, shaft, contact, vm: vmP, bloom: bl, ao: aoN, pre, comb, streak: [st1, st2, st3], key: postKey(q), taa: taaN, san });
+  Object.assign(GPOST, { pipe, world, meter, shaft, contact, vm: vmP, bloom: bl, ao: aoN, denoise:aoFilter, pre, comb, streak: [hotStreak, st1T, st2T, stT], key: postKey(q), taa: taaN, san });
 }
 
 /* ---------------- GPU timing per pass (?prof=1): WebGPU timestamp queries, one per render call ----------------
@@ -4291,7 +4312,7 @@ function buildShafts(world,q) {
     const phase=pow(max(dot(ray,SHAFT.direction),0),5).mul(2.9).add(.36);
     const scattering=travel.mul(-.038).exp().oneMinus().mul(sum.div(steps)).mul(phase);
     return vec4(SHAFT.colour.mul(scattering),min(D,100));
-  })()).setResolutionScale(.5);
+  })(),null,null,{depthBuffer:false,resolutionScale:.5});
   light.name='Sun shafts';
   const composite=Fn(()=>{
     // Reject across-depth samples instead of blurring through a post or hand.
@@ -4463,7 +4484,7 @@ function contactShadow(world){
     });
     const k=clampT(sum.mul(.224),0,.72).mul(smoothstep(20,42,z).oneMinus());
     return vec4(k,min(z,64),0,1);
-  })()).setResolutionScale(.5);
+  })(),null,null,{depthBuffer:false,resolutionScale:.5});
   raw.name='Contact shadows';
   const factor=Fn(()=>{
     const z=min(depthAt(screenUV),64), px=vec2(1).div(res);
