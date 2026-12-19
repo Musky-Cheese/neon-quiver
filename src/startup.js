@@ -35,7 +35,7 @@ nameInstanceBlocks(renderer.backend);
 // camera) doesn't cover reflection targets, post, or all shadow overrides.
 // Defer its blocking LINK_STATUS and bindings until the GPU reports done.
 // No draw uses an incomplete pipeline. Keep the normal path on other backends.
-async function preparePrograms(draw, stage, lo, hi) {
+async function preparePrograms(draw, stage, lo, hi, progress=bootStep) {
   const b=renderer.backend, gl=b.gl, ext=b.parallel;
   if (!gl || !b._completeCompile) return;
   const finish=b._completeCompile, submit=b.draw, pending=[];
@@ -65,12 +65,31 @@ async function preparePrograms(draw, stage, lo, hi) {
     }
     if(gl.isContextLost())throw Error('Graphics context lost while preparing '+stage);
     if (pending.length) {
-      await bootStep(stage+' · '+done+' / '+total+' · '+Math.floor((performance.now()-start)/1000)+' s',lo+(hi-lo)*done/total,.16);
+      await progress(stage+' · '+done+' / '+total+' · '+Math.floor((performance.now()-start)/1000)+' s',lo+(hi-lo)*done/total,.16);
       if (document.hidden) await new Promise(resolve=>setTimeout(resolve,32));
     }
   }
   REFL_CACHE.valid=false; warmShadows();
-  await bootStep(stage+' · '+total+' / '+total,hi,.12);
+  await progress(stage+' · '+total+' / '+total,hi,.12);
+}
+async function prepareWebGPU(draw, progress=bootStep) {
+  const b=renderer.backend;
+  const submit=b.draw, create=b.createRenderPipeline, pending=[];
+  try {
+    b.draw=()=>{};
+    b.createRenderPipeline=function(ro){create.call(this,ro,pending);};
+    await draw();
+  } finally {
+    b.draw=submit; b.createRenderPipeline=create;
+  }
+  let done=0;
+  await Promise.all(pending.map(async p=>{
+    await p;
+    ++done;
+    if(done%4===0 || done===pending.length)
+      await progress('City and effects · '+done+' / '+pending.length,.73+.14*done/pending.length,.16);
+  }));
+  REFL_CACHE.valid=false; warmShadows();
 }
 async function prepareTitle(){
   const b=renderer.backend;
@@ -78,7 +97,7 @@ async function prepareTitle(){
   // Generate both sets before the surface arrays stream in, exactly as in
   // production. Three groups textures by identity when it builds a graph.
   const draw=()=>{render(GAME.time);warmShaders();};
-  if (b.isWebGLBackend) await preparePrograms(async ()=>{
+  const stages=async ()=>{
     // Keep the original placeholder bindings through all dry runs. r186
     // groups texture references by UUID while building the shader graph.
     try {
@@ -94,25 +113,11 @@ async function prepareTitle(){
       await bootStep('Building characters and bow',.69,.2);
       R3.prime='main'; warmShaders();
     } finally {R3.prime=null;}
-    loadUltraTextures();
-  },'Linking programs',.73,.87);
+    loadUltraTextures(); loadClouds();
+  };
+  if (b.isWebGLBackend) await preparePrograms(stages,'Linking programs',.73,.87);
   else {
-    const submit=b.draw, create=b.createRenderPipeline, pending=[];
-    try {
-      b.draw=()=>{};
-      b.createRenderPipeline=function(ro){create.call(this,ro,pending);};
-      draw();
-    } finally {
-      b.draw=submit; b.createRenderPipeline=create;
-    }
-    let done=0;
-    await Promise.all(pending.map(async p=>{
-      await p;
-      ++done;
-      if(done%4===0 || done===pending.length)
-        await bootStep('City and effects · '+done+' / '+pending.length,.51+.36*done/pending.length,.16);
-    }));
-    REFL_CACHE.valid=false; warmShadows();
+    await prepareWebGPU(stages);
   }
   for(const m of Object.values(MZ)) m.warmed=false;
   if (ENV.live) {
@@ -126,7 +131,7 @@ async function prepareTitle(){
     }
     envFinish(d.id); ENV.cur=null;envShow(d.id);ENV_DIRTY=false;
   }
-  if (b.isWebGLBackend && SETTINGS.quality>=3) {
+  if (b.isWebGLBackend && temporalAA(SETTINGS.quality)) {
     // Ultra's temporal resolve rotates its attachments between frames.
     // Prime the additional pipeline configurations with the live PMREM.
     await preparePrograms(draw,'Ultra history',.91,.96);
@@ -136,7 +141,7 @@ async function prepareTitle(){
 
 // On ANGLE, the first real Ultra draws can trigger extra driver work after
 // LINK_STATUS. Never advertise ready with that command stream outstanding.
-async function waitForPlazaGL() {
+async function waitForPlazaGL(progress=bootStep) {
   const gl=renderer.backend.gl;
   if (!gl?.fenceSync) return;
   const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
@@ -149,9 +154,60 @@ async function waitForPlazaGL() {
       if (status===gl.ALREADY_SIGNALED || status===gl.CONDITION_SATISFIED) return;
       if (status===gl.WAIT_FAILED || gl.isContextLost()) throw Error('Graphics context lost on the plaza frame');
       const elapsed=Math.floor((performance.now()-start)/1000);
-      await bootStep('Rendering the plaza · '+elapsed+' s',.99,.16);
+      await progress('Rendering the plaza · '+elapsed+' s',.99,.16);
       // Sync status may only change after returning to the event loop.
       if (document.hidden) await new Promise(resolve=>setTimeout(resolve,32));
     }
   } finally { gl.deleteSync(fence); }
+}
+
+// A cold quality change can rebuild all scene shaders. The title or pause
+// menu stays behind the modal, and gameplay cannot resume mid-traversal.
+let changingQuality = false;
+async function changeQuality(value) {
+  const q = [1, 2, 3].includes(value) ? value : 2;
+  if (changingQuality || q === SETTINGS.quality || GPU.lost) return;
+  const old = SETTINGS.quality, backend = renderer.backend;
+  const dialog = $('graphicsChange'), stage = $('graphicsStage');
+  const progress = label => { stage.textContent = label; return paintProgress(); };
+  const still = document.createElement('canvas');
+  changingQuality = true;
+  try {
+    // The dry run clears the back buffer. Keep a small copy of the last
+    // view behind the menu until a complete frame has reached the screen.
+    render(GAME.time);
+    still.className = 'graphics-still';
+    still.setAttribute('aria-hidden', 'true');
+    still.width = Math.min(canvas.width, 1280);
+    still.height = Math.max(1, Math.round(canvas.height * still.width / canvas.width));
+    const ctx = still.getContext('2d');
+    if (ctx) {
+      ctx.drawImage(canvas, 0, 0, still.width, still.height);
+      canvas.after(still);
+    }
+    SETTINGS.quality = q;
+    syncQualityUI();
+    $('graphicsTitle').textContent = 'Applying ' + $('quality').selectedOptions[0].textContent;
+    dialog.showModal();
+    await progress('Preparing lighting');
+    const draw = () => { render(GAME.time); warmShaders(); };
+    if (backend.isWebGLBackend) {
+      await preparePrograms(draw, 'City and effects', 0, 1, progress);
+    } else if (backend.device?.createRenderPipelineAsync) {
+      await prepareWebGPU(draw, progress);
+    }
+    await progress('Rendering the scene');
+    render(GAME.time);
+    if (backend.isWebGLBackend) await waitForPlazaGL(paintProgress);
+    else await backend.device.queue.onSubmittedWorkDone();
+    if (!GPU.lost) saveLS('nq_settings', SETTINGS);
+  } catch (error) {
+    SETTINGS.quality = old;
+    syncQualityUI();
+    throw error;
+  } finally {
+    still.remove();
+    changingQuality = false;
+    dialog.close();
+  }
 }

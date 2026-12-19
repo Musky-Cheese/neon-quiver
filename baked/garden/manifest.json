@@ -1,6 +1,6 @@
 {
  "version": 1,
- "layout": "6f5eb736",
+ "layout": "98ffea5d",
  "sun": {
   "dir": [
    0.83,
@@ -15,15 +15,15 @@
  },
  "baked": {
   "blender": "5.2.2 LTS",
-  "device": "HIP: AMD Radeon RX 7900 GRE",
-  "samples": 256,
+  "device": "HIP: AMD Radeon RX 7900 GRE, AMD Radeon(TM) Graphics",
+  "samples": 1024,
   "seconds": {
-   "sky": 29.8,
-   "sun-indirect": 20.0,
-   "local": 23.1
+   "sky": 168.9,
+   "sun-indirect": 183.1,
+   "local": 148.9
   },
-  "total": 74.0,
-  "layout": "6f5eb736",
+  "total": 502.1,
+  "layout": "98ffea5d",
   "calibration": [
    239,
    0
@@ -34,7 +34,7 @@
  "lightmap": {
   "file": "lightmap.webp",
   "size": 2048,
-  "range": 2.722614049911499
+  "range": 2.722262382507324
  },
  "probes": {
   "file": "probes.bin",
@@ -43,22 +43,22 @@
    60,
    8
   ],
-  "range": 6.0839056968688965,
+  "range": 6.088886260986328,
   "grids": [
    {
     "grid": "ext",
     "probes": 10944,
-    "buried": 204
+    "buried": 192
    },
    {
     "grid": "int",
     "probes": 7680,
-    "buried": 778
+    "buried": 759
    }
   ]
  },
  "levels": {
-  "sky": 0.05331670492887497,
+  "sky": 0.05325314402580261,
   "skyScale": 1.0,
   "local": 1.6
  }

@@ -13,7 +13,7 @@ function drawItem(mesh, m, col, emit, flash = 0, list = WORLD_ITEMS, skin) { if 
 
 /* ---------------- settings (per-viewer) ---------------- */
 // quality: 1 = Performance, 2 = High, 3 = Ultra. res: 'auto' (resolution scales itself when frames run slow) or a fixed percentage
-const SETTINGS = { sens: 1, music: true, volMaster: 1, volSfx: 1, volMusic: 1, volAmb: 1, quality: 2, res: 'auto', look: 'noir', v: 2 };
+const SETTINGS = { sens: 1, music: true, volMaster: 1, volSfx: 1, volMusic: 1, volAmb: 1, quality: 2, res: 'auto', look: 'noir', readout: 'field', camera: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'steady' : 'body', v: 2 };
 const QUALITY_NAMES = { 1: 'Performance', 2: 'High', 3: 'Ultra' }, RES_STEPS = [100, 85, 75, 67, 50];
 function loadLS(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
 function saveLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
@@ -25,6 +25,8 @@ if (SAVED_SETTINGS.v !== 2) {   // from the Fast/Laptop/Balanced/Sharp/Ultra + A
 }
 if (![1, 2, 3].includes(SETTINGS.quality)) SETTINGS.quality = 2;
 if (SETTINGS.res !== 'auto' && !RES_STEPS.includes(SETTINGS.res)) SETTINGS.res = 'auto';
+if (!['body','steady','classic'].includes(SETTINGS.camera)) SETTINGS.camera='steady';
+if (!['field','full','minimal'].includes(SETTINGS.readout)) SETTINGS.readout='field';
 if (!THEME_ORDER.includes(SETTINGS.look)) SETTINGS.look = 'noir';
 if (!(+SETTINGS.sens > 0 && +SETTINGS.sens < 100)) SETTINGS.sens = 1;
 // A Look preview link must not change the player's preference on the next settings save.
@@ -85,7 +87,9 @@ function supplyRefill() {
 const INPUT = { keys: {}, mouseDown: false, dx: 0, dy: 0, locked: false, freeLook: false };
 const gameEl = document.getElementById('game');
 addEventListener('keydown', (e) => {
+  if ($('details').open || changingQuality) return;
   const k = e.code; INPUT.keys[k] = true;
+  if (k==='KeyM' && !e.repeat) syncReadout();
   if (GAME.state === 'playing') {
     const dn = /^Digit([1-3])$/.exec(k); if (dn) selectSlot(+dn[1] - 1);
     if (k === 'Backquote') selectArrow(0);
@@ -93,15 +97,15 @@ addEventListener('keydown', (e) => {
     if (k === 'KeyX') selectArrow(GAME.lastType);
     // grapple: hold Q to preview the anchor and fall risk, release to fire; Q while reeling cuts the rope
     if (k === 'KeyQ' && !e.repeat) { if (HOOK.state === 'reel') hookFire(); else if (HOOK.state === 'idle') { HOOK.aiming = true; HOOK.aimT = 0; } }
-    if (k === 'KeyP' || k === 'Escape') GAME.pause();
+    if (!e.repeat && (k === 'KeyP' || k === 'Escape')) GAME.pause();
     if (k === 'Space') e.preventDefault();
     if (k === 'KeyE' && GAME.nearTerminal) GAME.openShop();
     if (k === 'KeyN' && GAME.intermission) { GAME.interT = 0; }
-  } else if (GAME.state === 'paused' && (k === 'KeyP')) GAME.resume();
+  } else if (GAME.state === 'paused' && !e.repeat && k === 'KeyP') GAME.resume();
   else if (GAME.state === 'shop' && k === 'Escape') { e.preventDefault(); GAME.closeShop(); }   // back to the street; the countdown keeps running
 });
-addEventListener('keyup', (e) => { INPUT.keys[e.code] = false; if (e.code === 'KeyQ' && HOOK.aiming) { HOOK.aiming = false; HOOK.aim = null; if (GAME.state === 'playing') hookFire(); } });
-addEventListener('blur', () => { INPUT.keys = {}; HOOK.aiming = false; if (INPUT.mouseDown) { INPUT.mouseDown = false; } if (GAME.state === 'playing') GAME.pause(); });
+addEventListener('keyup', (e) => { INPUT.keys[e.code] = false; if(e.code==='KeyM')syncReadout(); if (e.code === 'KeyQ' && HOOK.aiming) { HOOK.aiming = false; HOOK.aim = null; if (GAME.state === 'playing') hookFire(); } });
+addEventListener('blur', () => { INPUT.keys = {}; syncReadout(); HOOK.aiming = false; if (INPUT.mouseDown) { INPUT.mouseDown = false; } if (GAME.state === 'playing') GAME.pause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && GAME.state === 'playing') GAME.pause(); });
 addEventListener('pagehide', () => { if (GAME.state !== 'title') GAME.saveBest(); });
 addEventListener('mousemove', (e) => { if (GAME.state !== 'playing') return; if (INPUT.locked || INPUT.freeLook) { INPUT.dx += e.movementX || 0; INPUT.dy += e.movementY || 0; } });
@@ -320,7 +324,9 @@ function updateProjectiles(dt) {
       a.x = hx - a.dir[0] * 0.05; a.y = hy - a.dir[1] * 0.05; a.z = hz - a.dir[2] * 0.05;
       a.stuck = true; a.stuckT = 0;
       const material = fxSurface(hitSurface,hx,hy,hz);
-      fxSurfaceHit(hx,hy,hz,a.dir,material);
+      const spot=a.contact=impactSite(hx,hy,hz,a.dir,material);
+      a.embed=material==='wood'?.115:material==='metal'?.031:.058;
+      fxSurfaceHit(spot?.x??hx,spot?.y??hy,spot?.z??hz,a.dir,spot?.kind==='glass'?'glass':material);
       if (a.type===AT.PIERCE) fxPierce(hx,hy,hz,a.dir,false);
       if (a.type===AT.SCATTER) fxChip(hx,hy,hz,-a.dir[0]*2,1,-a.dir[2]*2,A.glow,.098,.29);
       if (a.type === AT.BLAST) { blastAt(hx, hy + 0.2, hz); PROJ.splice(i, 1); continue; }
@@ -408,7 +414,7 @@ function dropPickup(x, z, forceType, std = false, dropY = 0) {
   // arrow drops: standard arrows, or one of the specials you have equipped
   const sp = availTypes().slice(1), at = kind === 'ammo' && !std && sp.length && Math.random() < 0.45 ? pick(sp) : 0;
   // Visual floor only. Preserve the existing horizontal collection radius.
-  PICKUPS.push({ x, z, kind, at, t: 0, floor: groundAt(x,z,dropY,.09) });
+  PICKUPS.push({ x, z, kind, at, t: 0, heading: Math.atan2(PLAYER.x-x,PLAYER.z-z), floor: groundAt(x,z,dropY,.09) });
 }
 function updatePickups(dt) {
   for (let i = PICKUPS.length - 1; i >= 0; i--) {
@@ -436,55 +442,50 @@ function updatePickups(dt) {
     }
   }
 }
-const MED_GLOW = [.22,2.4,.83], MED_LABEL = [.16,.97,.49];
+const MED_GLOW = [.22,2.4,.83], MED_LABEL = [.16,.97,.49], MED_CASE = [.34,.064,.028];
+// A clipped rubber foot loses most of its speed on each bounce. Derive the
+// pose from age so a pause or a different frame rate never changes the fall.
+function supplyLift(t) {
+  if (t >= .84) return 0;
+  let speed=.68, h=.73;
+  for(let i=0; i<3; i++) {
+    const impact=Math.sqrt(speed*speed+19.62*h), flight=(speed+impact)/9.81;
+    if (t < flight) return Math.max(0,h+t*(speed-4.905*t));
+    t-=flight;
+    h=0; speed=impact*.26;
+  }
+  return 0;
+}
 function dropProfile(type) {
   if (KIT_DROPS[type]) return KIT_DROPS[type];
-  const {parts,add} = kitParts(), {slate,coal,foil,ivory,brass,shell} = KIT;
+  const {parts,add} = kitParts();
   const c = type < 0 ? MED_LABEL : ARROWS[type].color;
-  const cylinder = (x,y,z,r,h,col,on=false)=>add(MESH.cyl,x,y,z,r,h,r,col,on);
+  const body = type < 0 ? MESH.medPouch : type === AT.STD ? MESH.quiverBag : MESH.chargeCage;
+  parts.push({mesh:body, m:M4.create(), c:[1,1,1]});
   if (type < 0) {
-    // Wide thumb pad, gauge window and capped injector. The raised cross
-    // faces the player instead of vanishing edge-on during the idle motion.
-    cylinder(0,-.25,0,.09,.106,slate);
-    cylinder(0,-.207,0,.16,.042,ivory);
-    cylinder(0,-.139,0,.137,.099,c,true);
-    cylinder(0,.017,0,.199,.24,ivory);
-    cylinder(0,.143,0,.221,.034,slate);
-    cylinder(0,.205,0,.07,.113,foil);
-    cylinder(0,.262,0,.184,.045,c);
-    add(MESH.metal,0,.016,.093,.155,.172,.029,coal);
-    add(MESH.box,0,.016,.11,.137,.041,.008,c,true);
-    add(MESH.box,0,.016,.11,.041,.137,.009,c,true);
-    for (const side of [-1,1]) {
-      add(MESH.metal,side*.084,-.144,0,.031,.134,.049,shell);
-      add(MESH.box,side*.111,.134,0,.132,.039,.097,ivory);
+    // Silicone patches on both faces and a fibre strip along each end.
+    for(const side of [-1,1]) {
+      add(MESH.box,0,.104,side*.147,.116,.032,.004,c,true);
+      add(MESH.box,0,.104,side*.148,.032,.101,.004,c,true);
+      for (const s of [-1,1]) add(MESH.box,s*.097,.205,side*.111,.039,.012,.003,c,true);
+      add(MESH.cyl,side*.18,.186,.007,.064,.012,.064,c,true);
     }
-  } else if (type === AT.STD) {
-    // Soft-sided quiver with a fan of three vanes above the metal buckle.
-    add(MESH.metal,0,-.104,0,.266,.287,.131,slate);
-    for (const side of [-1,1]) {
-      add(MESH.metal,.134*side,-.106,0,.028,.30,.15,shell);
-      add(MESH.box,side*.039,-.105,.075,.096,.027,.014,c,true,0,0,-side*.57);
+    add(MESH.box,0,.318,0,.049,.004,.015,c,true);
+  } else if(type === AT.STD) {
+    for (const side of [-1,1]) for(const sign of [-1,1]) {
+      add(MESH.box,sign*.029,.155,side*.111,.078,.019,.005,c,true,0,0,-sign*.57);
+      add(MESH.box,sign*.055,.306,side*.089,.039,.008,.004,c,true);
     }
-    for (const y of [-.239,.018]) add(MESH.box,0,y,0,.316,.047,.171,brass);
-    for (let j=-1;j<=1;j++) {
-      const r=-j*.18, tip=j ? .238 : .298;
-      add(MESH.cyl,j*.092,.103,0,.028,tip,.028,foil,false,0,0,r);
-      add(MESH.metal,j*.11,tip-.084,0,.061,.104,.024,shell,false,0,0,r);
-      add(MESH.box,j*.11,tip-.081,.014,.027,.091,.008,c,true,0,0,r);
-      add(MESH.cyl,j*.121,tip-.017,0,.04,.029,.04,c,true,0,0,r);
+    for(let j=-1;j<=1;j++) {
+      const h = j ? .589 : .641;
+      add(MESH.cyl,j*.1,h-.003,0,.025,.017,.025,c,true,0,0,-j*.171);
+      add(MESH.cyl,j*.084,h-.106,0,.019,.027,.019,c,true,0,0,-j*.171);
     }
   } else {
-    // The lower cassette and copper contacts repeat across the special
-    // family. The upper module is the specific head also seen in the hand.
-    cylinder(0,-.135,0,.273,.22,slate);
-    cylinder(0,-.241,0,.30,.052,shell);
-    cylinder(0,-.20,0,.283,.021,c,true);
-    cylinder(0,-.075,0,.307,.083,coal);
-    cylinder(0,-.044,0,.312,.028,brass);
-    for (const side of [-1,1]) add(MESH.metal,side*.127,-.14,.076,.062,.179,.061,foil);
-    for (let j=-1;j<=1;j++) add(MESH.box,j*.042,-.116,.152,.026,.08,.015,c,true);
-    const seat = M4.trs(M4.create(),0,.132,0,0,0,0,.856,.40,.856);
+    add(MESH.cyl,0,.071,0,.277,.019,.277,c,true);
+    for(const s of [-1,1]) for(let j=-1;j<=1;j++)
+      add(MESH.box,j*.021,.129,s*.138,.012,.048,.006,c,true);
+    const seat = M4.trs(M4.create(),0,.366,0,0,0,0,.697,.319,.697);
     for (const part of chargeProfile(type))
       parts.push({...part,m:M4.mul(M4.create(),seat,part.m)});
   }
@@ -495,37 +496,62 @@ function drawPickups(time) {
   for (const p of PICKUPS) {
     const type = p.kind === 'health' ? -1 : p.at;
     const c = type<0 ? MED_LABEL : ARROWS[type].color, g = type<0 ? MED_GLOW : ARROWS[type].glow;
-    const dx = PLAYER.x-p.x, dz = PLAYER.z-p.z, d2 = dx*dx+dz*dz, floor = p.floor || 0;
+    const dx = PLAYER.x-p.x, dz = PLAYER.z-p.z, d2 = dx*dx+dz*dz;
+    // Sample once, including small kerbs and tile lips that do not block walking.
+    if (p.surface === undefined) {
+      const floor=p.floor || 0, at=contactSurface(p.x,floor,p.z,verticalRay,.105);
+      p.surface=at && at.ny>.96 ? at.y : floor;
+      p.heading ??= Math.atan2(dx,dz);
+    }
     const phase = time*(type<0 ? 2.45 : 2.04)+p.x+p.z*.26;
-    const strength = p.t>20 ? .49+.31*Math.sin(time*13) : .55+.065*Math.sin(phase);
-    // Limit close-up bloom while retaining colour separation at a distance.
-    const near = 1-smooth((d2-9)/48);
-    const light = g.map(v=>v*strength*(1-near*(type<0 ? .05 : .38)));
-    const y = floor+.91+.057*Math.sin(phase), yaw = Math.atan2(dx,dz)+.34*Math.sin(phase*.64);
-    if (d2 < (SETTINGS.quality===1 ? 225 : 484)) {
-      const pose = M4.trs(poolM(),p.x,y,p.z,.072,yaw,type<0 ? -.25 : .083,1,1,1);
+    const strength = p.t>20 ? .58+.31*Math.sin(time*13) : .73+.055*Math.sin(phase);
+    const reach = smooth((d2-10)/64);
+    const light = g.map(v=>v*strength*(.86+.52*reach));
+    const lift = supplyLift(p.t), twist = Math.sin(p.x*3.544+p.z*2.81);
+    const yaw = p.heading + twist*(.39+lift*.91);
+    const pitch = lift*.363, roll = lift*twist*.61;
+    const y = p.surface+lift+.16*(Math.abs(Math.sin(pitch))+Math.abs(Math.sin(roll)));
+    const high = type<0 ? .321 : type===AT.STD ? .644 : .531;
+    p.lightY = y + high*.54;
+    p.angle = yaw;
+    p.lift = lift;
+    if (d2 < (SETTINGS.quality===1 ? 289 : 676)) {
+      const pose = M4.trs(poolM(),p.x,y,p.z,pitch,yaw,roll,1,1,1);
       kitDraw(dropProfile(type),pose,light,WORLD_ITEMS);
-      drawItem(MESH.ring,M4.trs(poolM(),p.x,floor+.042,p.z,0,0,0,.302,.11,.302),KIT.slate,light.map(v=>v*.46));
     } else {
-      drawItem(MESH.cyl,M4.trs(poolM(),p.x,y,p.z,0,yaw,0,.24,.47,.24),KIT.slate);
-      drawItem(MESH.cyl,M4.trs(poolM(),p.x,y+.107,p.z,0,yaw,0,.27,.129,.27),c,light);
+      const mesh = type>0 ? MESH.cyl : MESH.box;
+      drawItem(mesh,M4.trs(poolM(),p.x,y+high*.5,p.z,0,yaw,0,.312,high,.223),type<0?MED_CASE:KIT.slate);
+      drawItem(mesh,M4.trs(poolM(),p.x,y+high*.73,p.z,0,yaw,0,.321,.066,.234),c,light);
     }
-    // A fine, long-range beacon leaves the close-up unobstructed.
-    const reach = smooth((d2-8)/64);
-    if (reach>0) {
-      const h = .30+3.3*reach;
-      drawItem(MESH.cyl,M4.trs(poolM(),p.x,y+.39+h*.5,p.z,0,0,0,.034,h,.034),c,light);
-    }
+    p.beacon = reach;
+    p.sourceY = y + high;
   }
 }
+// One physical shaft for the free arrow, a struck surface and a moving
+// target. Oscillate the nock in two damped transverse modes about the fixed
+// contact. The graphics offset never alters the pickup or damage volume.
+function drawShaft(x,y,z,d,type,age,depth=0){
+  const k=1/(Math.hypot(...d)||1),dx=d[0]*k,dy=d[1]*k,dz=d[2]*k;
+  let vx=dx,vy=dy,vz=dz;
+  if(depth>0&&age>=0&&age<.66){
+    const amp=.053*Math.exp(-9.25*age),v=amp*Math.sin(81*age),u=.6*amp*Math.sin(67*age);
+    vx+=u*dz-dx*dy*v;vy+=v*(1-dy*dy);vz-=u*dx+dz*dy*v;
+    const m=1/(Math.hypot(vx,vy,vz)||1);vx*=m;vy*=m;vz*=m;
+  }
+  const len=.78-depth,bx=x-vx*len,by=y-vy*len,bz=z-vz*len;
+  drawItem(MESH.nqShaft,M4.align(poolM(),bx,by,bz,x+depth*vx,y+depth*vy,z+depth*vz,1,1),UNPAINTED);
+  const A=ARROWS[type],fl=depth?Math.max(.24,1-age/14):1;
+  drawItem(MESH.cyl,M4.align(poolM(),bx,by,bz,bx+vx*.047,by+vy*.047,bz+vz*.047,.015,.015),
+    A.color,A.glow.map(v=>v*.56*fl));
+  if(!depth&&type)drawItem(MESH.cyl,M4.align(poolM(),x-dx*.076,y-dy*.076,z-dz*.076,
+    x-dx*.052,y-dy*.052,z-dz*.052,.024,.024),A.color,A.glow);
+}
 function drawProjectiles() {
-  for (const a of PROJ) {
-    const A = ARROWS[a.type], d = a.dir; const L = 0.78;
-    const bx = a.x - d[0] * L, by = a.y - d[1] * L, bz = a.z - d[2] * L;
-    drawItem(MESH.box, M4.align(poolM(), bx, by, bz, a.x, a.y, a.z, 0.02, 0.02), [0.08, 0.08, 0.09]);
-    const fl = a.stuck ? Math.max(0.3, 1 - a.stuckT / 14) : 1;
-    drawItem(MESH.box, M4.align(poolM(), bx, by, bz, bx + d[0] * 0.14, by + d[1] * 0.14, bz + d[2] * 0.14, 0.05, 0.05), A.color, [A.glow[0] * 0.6 * fl, A.glow[1] * 0.6 * fl, A.glow[2] * 0.6 * fl]);
-    if (!a.stuck) drawItem(MESH.cone, M4.align(poolM(), a.x - d[0] * 0.07, a.y - d[1] * 0.07, a.z - d[2] * 0.07, a.x, a.y, a.z, 0.05, 0.05), A.color, A.glow);
+  for(const a of PROJ){
+    const d=a.dir;
+    if(!a.stuck){drawShaft(a.x,a.y,a.z,d,a.type,0);continue}
+    const h=a.contact;
+    drawShaft(h?.x??a.x+d[0]*.05,h?.y??a.y+d[1]*.05,h?.z??a.z+d[2]*.05,d,a.type,a.stuckT,a.embed||.048);
   }
 }
 
@@ -535,11 +561,11 @@ const GAME = {
   best: loadLS('nq_best', 0), bestWave: loadLS('nq_bestwave', 0), time: 0, playT: 0, bossCount: 0, clearT: 0, bannerT: 0, banner: null, lastType: 0, frozen: false,
   boss: null, bossPending: 0, hm: { t: 0, head: false, kill: false }, startT: 0, toasts: [],
   newGame() {
-    infectedReset();
+    infectedReset(); resetCameraRig();
     AUD.setMusicScreen(false);
     for (const k of ['wave', 'score', 'scrap', 'kills', 'headshots', 'shots', 'hits', 'combo', 'comboT', 'bossCount']) this[k] = 0;
     loadoutReset(); RECQ.length = 0; ARCS.length = 0; this.lastType = 0;
-    ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; DECALS.length = 0; DEBRIS.length = 0; this.boss = null; this.intermission = false; this.interT = 0; for (const sp of WORLD.supplies) sp.cd = 0; this.clearedShown = false; this.bossPending = 0; this.toasts = []; this.bannerT = 0; this.toSpawn = 0; document.getElementById('bossbar').hidden = true;
+    ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; DECALS.length = 0; resetImprints(); DEBRIS.length = 0; this.boss = null; this.intermission = false; this.interT = 0; for (const sp of WORLD.supplies) sp.cd = 0; this.clearedShown = false; this.bossPending = 0; this.toasts = []; this.bannerT = 0; this.toSpawn = 0; document.getElementById('bossbar').hidden = true;
     Object.assign(PLAYER, { x: 0, y: 0, z: 14, vx: 0, vz: 0, vy: 0, yaw: 0, pitch: 0.02, dead: false, deathT: 0, dmgFlash: 0, vmIn: 0, hurtDirs: [] });
     // Local review links use normal Play, input and wave timing.
     if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
@@ -554,7 +580,8 @@ const GAME = {
     }
     applyUpgrades(); PLAYER.hp = PLAYER.maxHp; PLAYER.lastHurt = -99; PLAYER.captor=null; PLAYER.fling = false; PLAYER.peakY = 0; HOOK.state = 'idle'; HOOK.cd = 0;
     PLAYER.ammo = newAmmo(); PLAYER.ammo[0] = PLAYER.quiverMax; Object.assign(PLAYER, { stam: PLAYER.stamMax, stamT: 0, winded: false, crouch: 0, eyeH: EYE, swayX: 0, swayY: 0 });
-    Object.assign(BOW, { draw: 0, state: 'ready', t: 0, type: 0, nextType: -1, hold: 0 });
+    Object.assign(BOW, { draw: 0, state: 'ready', t: 0, type: 0, nextType: -1, hold: 0, walkPhase:0, walkAmt:0, sprintAmt:0, lagX:0,lagY:0,kick:0 });
+    PLAYER.fov=78; PLAYER.roll=0; resetArcher();
     this.state = 'playing'; this.startT = this.time; setScreen(null); updateQuiverHUD(); hudScore(); hudWave();
     objReset(); wxReset(); resetBlackout(); hazReset(); PLAYER.sink = 0;
     this.intermission = true; this.interT = 8; this.showBanner('GET READY', 'FIRST WAVE INBOUND', '#29e7ff');
@@ -666,13 +693,13 @@ const GAME = {
   showBanner(title, sub, color) { this.banner = { title, sub, color }; this.bannerT = 3; },
   openShop() {
     if (this.state !== 'playing') return;
-    this.state = 'shop'; AUD.drawStop(); INPUT.mouseDown = false; INPUT.keys = {}; HOOK.aiming = false; HOOK.aim = null; BOW.state = 'ready'; BOW.draw = 0;
+    this.state = 'shop'; AUD.drawStop(); INPUT.mouseDown = false; INPUT.keys = {}; syncReadout(); HOOK.aiming = false; HOOK.aim = null; BOW.state = 'ready'; BOW.draw = 0;
     if (BOW.nextType >= 0) { BOW.type = BOW.nextType; BOW.nextType = -1; } BOW.carryOld = false;   // finish a half-done arrow swap
     if (document.exitPointerLock) document.exitPointerLock(); setScreen('shop'); armoryOpen(); AUD.armory();
   },
   closeShop() { if (this.state !== 'shop') return; setScreen(null); this.state = 'playing'; requestLock(); if (!this.intermission) this.startWave(); },   // Esc keeps the countdown running
   startNow() { this.intermission = false; this.interT = 0; this.closeShop(); },
-  pause() { if (this.state !== 'playing') return; this.state = 'paused'; AUD.drawStop(); INPUT.mouseDown = false; if (BOW.state === 'drawing') BOW.state = 'letdown'; setScreen('pause'); drawLogo($('pauseLogo'), 'PAUSED', '#29e7ff'); if (document.exitPointerLock && INPUT.locked) document.exitPointerLock(); },
+  pause() { if (this.state !== 'playing') return; this.state = 'paused'; AUD.drawStop(); INPUT.mouseDown = false; if (BOW.state === 'drawing') BOW.state = 'letdown'; setScreen('pause'); if (document.exitPointerLock && INPUT.locked) document.exitPointerLock(); },
   // best score and wave: on death, and whenever a run is left (quit, graphics reset, closing the tab)
   saveBest() {
     if (this.score > this.best) { this.best = this.score; saveLS('nq_best', this.best); }
@@ -687,7 +714,7 @@ const GAME = {
       document.getElementById('goStats').innerHTML = [['Wave reached', this.wave], ['Score', this.score.toLocaleString()], ['Kills', this.kills], ['Headshots', this.headshots], ['Accuracy', this.shots ? Math.round(this.hits / this.shots * 100) + '%' : '—'], ['Best', this.best.toLocaleString()]]
         .map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join('');
       document.getElementById('goBest').hidden = !newBest;
-      setScreen('over'); drawLogo(document.getElementById('goLogo'), 'OVERRUN', '#ff3040');
+      setScreen('over');
     }, 1600);
   },
 };
@@ -738,6 +765,7 @@ function hudFrame() {
   if (GAME.boss) hudSet('bossFill', 's', `scaleX(${clamp(GAME.boss.hp / GAME.boss.maxHp, 0, 1)})`);
 }
 function setScreen(name) {
+  if($('details').open)$('details').close();
   if (name === null && document.activeElement && document.activeElement.blur) document.activeElement.blur();
   for (const s of ['title', 'pause', 'shop', 'over']) $('scr-' + s).hidden = s !== name;
   $('hud').hidden = !(name === null && GAME.state !== 'title');
@@ -747,9 +775,11 @@ function setScreen(name) {
 /* ---------------- HUD (canvas) ---------------- */
 const hud = $('hud2d'), hx = hud.getContext('2d');
 const _vp = M4.create(), _clip = [0, 0, 0, 0];
-function toScreen(x, y, z, W, H) {
+function toScreen(x, y, z, W, H, distort=true) {
   const m = _vp; const cx = m[0] * x + m[4] * y + m[8] * z + m[12], cy = m[1] * x + m[5] * y + m[9] * z + m[13], cw = m[3] * x + m[7] * y + m[11] * z + m[15];
-  if (cw <= 0.1) return null; return [(cx / cw * 0.5 + 0.5) * W, (1 - (cy / cw * 0.5 + 0.5)) * H, cw];
+  if (cw <= 0.1) return null;
+  const s=distort?lensProject(cx/cw,cy/cw):1;
+  return [(cx / cw * s + 1) * W * .5, (1 - cy / cw * s) * H * .5, cw];
 }
 function drawHUD2D(time) {
   const dpr = Math.min(2, devicePixelRatio || 1);
@@ -759,8 +789,9 @@ function drawHUD2D(time) {
   if (GAME.state === 'title' || !HUDVIS.on) return;
   const cx = W / 2, cy = H / 2;
   const A = ARROWS[BOW.type], col = rgbHex(A.color);
+  const mode=readoutMode(), full=mode==='full', minimal=mode==='minimal';
   // hp bars over damaged zombies
-  for (const z of ZOMBIES) {
+  if(!minimal) for (const z of ZOMBIES) {
     if (z.dead || z.hpBarT <= 0 || z.type === 'boss') continue;
     const p = toScreen(z.x, z.y + 2.15 * z.scale, z.z, W, H); if (!p) continue;
     const w = clamp(600 / p[2], 18, 70), k = z.hp / z.maxHp; hx.globalAlpha = Math.min(1, z.hpBarT);
@@ -770,7 +801,7 @@ function drawHUD2D(time) {
   drawMarks(W, H);
   // floating numbers
   hx.textAlign = 'center'; hx.textBaseline = 'middle';
-  for (const f of FLOATS) {
+  if(!minimal) for (const f of FLOATS) {
     const p = toScreen(f.x, f.y, f.z, W, H); if (!p) continue;
     const a = Math.min(1, f.life / f.max * 2); const s = clamp(26 / Math.sqrt(p[2]), 12, 26) * f.size * (1 + (1 - f.life / f.max) * 0.1);
     hx.font = `700 ${s}px "Quiver Cn", "TeX Gyre Heros Cn", sans-serif`; hx.globalAlpha = a;
@@ -780,18 +811,19 @@ function drawHUD2D(time) {
   // crosshair
   if (GAME.state === 'playing') {
     // the crosshair rides the aim sway, so what you see is where the arrow goes
-    const ppr = (H / 2) / Math.tan(PLAYER.fov * Math.PI / 360), cx = W / 2 - PLAYER.swayX * ppr, cy = H / 2 - PLAYER.swayY * ppr;
-    const d = BOW.state === 'drawing' ? easeOut(BOW.draw) : 0; const gap = lerp(22, 5, d), len = lerp(9, 7, d);
-    hx.strokeStyle = col; hx.lineWidth = 2; hx.shadowColor = col; hx.shadowBlur = 8 * d;
+    const [cx,cy] = reticlePosition(W,H);
+    const d = BOW.state === 'drawing' ? easeOut(BOW.draw) : 0;
+    const gap=full?lerp(22,5,d):lerp(12,4,d), len=full?lerp(9,7,d):lerp(6,4,d), ring=full?34:minimal?15:22;
+    hx.strokeStyle=col; hx.lineWidth=full?2:1.4; hx.shadowColor=full?col:'#020609'; hx.shadowBlur=full?8*d:3;
     hx.beginPath();
     hx.moveTo(cx - gap - len, cy); hx.lineTo(cx - gap, cy); hx.moveTo(cx + gap, cy); hx.lineTo(cx + gap + len, cy);
     hx.moveTo(cx, cy + gap); hx.lineTo(cx, cy + gap + len); hx.moveTo(cx, cy - gap - len * 0.6); hx.lineTo(cx, cy - gap);
-    hx.stroke();
-    hx.fillStyle = '#fff'; hx.beginPath(); hx.arc(cx, cy, 1.6, 0, TAU); hx.fill();
+    if(!minimal)hx.stroke();
+    hx.fillStyle='#fff'; hx.beginPath(); hx.arc(cx,cy,minimal?1.7:1.45,0,TAU); hx.fill();
     // draw power arc
-    if (d > 0) { hx.lineWidth = 3; hx.globalAlpha = 0.9; hx.beginPath(); hx.arc(cx, cy, 34, -Math.PI / 2, -Math.PI / 2 + TAU * d); hx.stroke();
-      hx.globalAlpha = 0.18; hx.beginPath(); hx.arc(cx, cy, 34, 0, TAU); hx.stroke(); hx.globalAlpha = 1;
-      if (BOW.draw >= 1) { hx.font = '700 11px "Quiver Cn", sans-serif'; hx.fillStyle = col; hx.fillText(BOW.hold > 2.2 ? 'STEADY…' : 'FULL DRAW', cx, cy + 50); } }
+    if (d > 0) { hx.lineWidth = full?3:1.7; hx.globalAlpha = 0.9; hx.beginPath(); hx.arc(cx, cy, ring, -Math.PI / 2, -Math.PI / 2 + TAU * d); hx.stroke();
+      hx.globalAlpha = 0.18; hx.beginPath(); hx.arc(cx, cy, ring, 0, TAU); hx.stroke(); hx.globalAlpha = 1;
+      if (BOW.draw >= 1 && (full || BOW.hold>2.2)) { hx.font = '700 11px "Quiver Cn", sans-serif'; hx.fillStyle = col; hx.fillText(BOW.hold > 2.2 ? 'STEADY…' : 'FULL DRAW', cx, cy + ring + 16); } }
     hx.shadowBlur = 0;
     // arrow drop hint (ticks under the crosshair)
     // hit marker
@@ -819,11 +851,13 @@ function drawHUD2D(time) {
     });
     hx.globalAlpha = 1;
   }
-  drawMinimap(hx, W, H, time); drawObjective(hx, W, H); drawFieldObjectiveHUD(hx, W, H);
+  if(!minimal)drawMinimap(hx,W,H,time,!full);
+  drawObjective(hx, W, H); drawFieldObjectiveHUD(hx, W, H);
   // banners
   if (GAME.bannerT > 0 && GAME.banner) {
     const t = 3 - GAME.bannerT; const a = Math.min(1, t * 4, GAME.bannerT * 2);
-    const h = clamp(H*.055,25,62), y = Math.max(137,H*.265);
+    const h=full?clamp(H*.055,25,62):clamp(H*.035,20,45);
+    const y=full?Math.max(137,H*.265):Math.max(GAME.boss?119:85,H*.164);
     hx.save(); hx.globalAlpha = a; hx.textAlign = 'center'; hx.textBaseline = 'middle';
     hx.font = `700 ${Math.round(h)}px "Chakra Petch", sans-serif`;
     const edge = Math.min(W*.29,hx.measureText(GAME.banner.title).width/2)+14;
@@ -901,6 +935,7 @@ function updatePlayer(dt) {
   const drawSlow = BOW.state === 'drawing' && BOW.draw >= 1 ? 0.7 : 1;
   const sens = 0.0022 * SETTINGS.sens * drawSlow;
   P.yaw -= INPUT.dx * sens; P.pitch = clamp(P.pitch - INPUT.dy * sens, -1.45, 1.45);
+  const turnX=INPUT.dx*sens, turnY=INPUT.dy*sens;
   BOW.lagX = clamp(BOW.lagX + INPUT.dx * 0.00005, -0.03, 0.03); BOW.lagY = clamp(BOW.lagY - INPUT.dy * 0.00005, -0.03, 0.03);
   BOW.lagX *= Math.max(0, 1 - dt * 8); BOW.lagY *= Math.max(0, 1 - dt * 8);
   INPUT.dx = 0; INPUT.dy = 0;
@@ -947,7 +982,10 @@ function updatePlayer(dt) {
   // land on whatever is under your feet: benches, planters, barriers, the fountain rim
   const gy = groundAt(P.x, P.z, P.y, 0.26);
   if (!hooked && P.y <= gy && P.vy <= 0) {
-    if (!P.grounded) { if (P.vy < -3) AUD.land(Math.min(1.5, -P.vy / 6)); hookLanded((P.peakY ?? gy) - gy); P.fling = false; }
+    if (!P.grounded) { if (P.vy < -3) {
+        if(SETTINGS.camera==='body')FIELD_CAM.step=clamp(-P.vy*.28,0,2.85);
+        AUD.land(Math.min(1.5, -P.vy / 6));
+      } hookLanded((P.peakY ?? gy) - gy); P.fling = false; }
     P.y = gy; P.vy = 0; P.grounded = true; P.peakY = gy;
   }
   else if (P.y > gy + 0.03) P.grounded = false;
@@ -968,8 +1006,9 @@ function updatePlayer(dt) {
     P.swayX = amp * (Math.sin(t * 1.15) * 0.75 + Math.sin(t * 2.7 + 1.3) * 0.25); P.swayY = amp * (Math.sin(t * 1.6 + 2.1) * 0.6 + Math.sin(t * 0.85 + 0.4) * 0.4); }
   BOW.walkAmt = lerp(BOW.walkAmt, P.grounded ? clamp(hs / 5.4, 0, 1.3) : 0, Math.min(1, dt * 8));
   BOW.sprintAmt = lerp(BOW.sprintAmt, sprint && hs > 3 ? 1 : 0, Math.min(1, dt * 6));
-  const ph0 = BOW.walkPhase; BOW.walkPhase += dt * hs * 1.6 * (1 + BOW.sprintAmt * 0.35);
-  if (P.grounded && hs > 1.5 && Math.floor(ph0 / Math.PI) !== Math.floor(BOW.walkPhase / Math.PI)) { AUD.step(0.5 + BOW.sprintAmt * 0.7); wetStep(P.x,P.y,P.z,P.yaw); }   // footsteps
+  const ph0 = BOW.walkPhase; BOW.walkPhase += dt*hs*TAU/strideDistance(hs);
+  if (P.grounded && hs > 1.5 && Math.floor(ph0 / Math.PI) !== Math.floor(BOW.walkPhase / Math.PI)) { AUD.step(0.5 + BOW.sprintAmt * 0.7); P.stepSide=Math.floor(BOW.walkPhase/Math.PI)%2?1:-1; }   // footsteps
+  cameraMotion(dt,turnX,turnY);
   P.roll = lerp(P.roll, -fx * 0.012 + Math.sin(BOW.walkPhase) * 0.014 * BOW.sprintAmt, Math.min(1, dt * 6));
   P.fov = lerp(P.fov, 78 - (BOW.state === 'drawing' ? easeOut(BOW.draw) * 14 : 0) + BOW.sprintAmt * 6, Math.min(1, dt * 10));
   P.dmgFlash = Math.max(0, P.dmgFlash - dt * 1.4);
@@ -1006,7 +1045,7 @@ function step(dt) {
   if (GAME.state === 'playing' || GAME.state === 'shop') GAME.playT += dt;   // the run's own clock: stops while paused
   const t = GAME.time;
   AUD.listen(PLAYER.x, PLAYER.y + PLAYER.eyeH, PLAYER.z, PLAYER.yaw); audioFrame();
-  if (GAME.state === 'playing') { updatePlayer(dt); updateBow(dt, INPUT); }
+  if (GAME.state === 'playing') { updatePlayer(dt); updateBow(dt, INPUT); archerStride(dt); stepFromBoot(); }
   else if (GAME.state === 'over') { PLAYER.deathT += dt; }
   else if (GAME.state === 'title') { updateBow(dt, INPUT); }
   if (GAME.state !== 'paused' && GAME.state !== 'shop') {
@@ -1034,34 +1073,58 @@ function step(dt) {
   if ((GAME.state === 'playing') && BOW.hasVisibleArrow && BOW.type === 2 && Math.random() < dt * 20) { const p = BOW.tipWorld; emit(p[0], p[1], p[2], rand(-0.2, 0.2), rand(-0.2, 0.2), rand(-0.2, 0.2), 0.2, [2, 0.3, 2], 0.03, 0, 3); }
 }
 
-const PERF = { scale: 1, acc: 0, n: 0, pressure: 0, fAcc: 0, fN: 0, fSlow: 0, calm: 0 };
+// Auto starts at native density. Spend the first step of headroom on
+// reflections, shafts and shadow updates before resampling the main image.
+// These are pixel ratios, not area ratios. Keep resolution changes discrete
+// so a stable workload doesn't constantly reset temporal history.
+const AUTO_RATIOS = [1,1,.92,.84,.76,.68,.59,.5];
+const PERF = { scale: 1, pressure: 0, reduced: false };
+function resetBudget(q=SETTINGS.quality,res=SETTINGS.res) {
+  Object.assign(PERF,{q,res,scale:1,pressure:0,reduced:false,level:0,acc:0,n:0,late:0,calm:0,hold:6,probe:false,slip:0});
+}
+function trackBudget(raw) {
+  const p=PERF;
+  if(p.q!==SETTINGS.quality||p.res!==SETTINGS.res)resetBudget();
+  if(p.res!=='auto'||window.__NQ_CAPTURE||GAME.state!=='playing'||raw<=0||raw>=.5||document.hidden)return;
+  p.acc+=Math.min(raw,.052);p.n++;
+  if(raw>.0181)p.late++;
+  const mean=p.acc/p.n;
+  // If nearly every frame misses 30 fps, react in the first short window.
+  const urgent=p.n===20&&p.late>=16&&mean>.034;
+  if(!urgent&&p.n<60)return;
+  // Several isolated misses in consecutive windows can add up to a
+  // persistent slowdown. A single bad frame in an otherwise clean run
+  // should never cause a resize or look like spare time for an upgrade.
+  const busy=p.late&&mean>.01685;
+  p.slip=busy?p.slip+Math.min(2,p.late):0;
+  if(urgent||(p.late>=4&&mean>.0176)||p.slip>=4){
+    p.slip=0;
+    if(p.probe)p.hold=Math.min(60,p.hold*2);
+    p.level=Math.min(AUTO_RATIOS.length-1,p.level+(urgent?2:1));
+    p.calm=0;p.probe=false;
+  }else if(mean<.0173&&!p.late){
+    // Spare frames can fund an immediate step up. At a capped refresh rate,
+    // probe slowly and back off exponentially if the faster setting fails.
+    // Keep counting at native resolution so a later scene change can't
+    // be mistaken for an unsuccessful probe.
+    if(p.level||p.probe)p.calm++;
+    if(p.level&&(mean<.0125||p.calm>=p.hold)){
+      p.level--;p.probe=true;p.calm=0;
+    }else if(p.calm>=3){
+      p.probe=false;
+      if(!p.level)p.hold=6;
+    }
+  }else p.calm=0;
+  p.pressure=p.level?Math.min(1,.5+.077*p.level):0;
+  p.scale=AUTO_RATIOS[p.level]**2;
+  p.acc=0;p.n=0;p.late=0;
+}
 const FRAME_ERR = { n: 0 };
 function frame(now) {
   requestAnimationFrame(frame);
   now /= 1000; const raw = now - lastT; let dt = Math.min(0.05, raw); lastT = now;
-  if (SETTINGS.res !== 'auto') PERF.scale = 1;
-  else if (!window.__NQ_CAPTURE && GAME.state === 'playing' && raw < 0.5) {
-    PERF.acc += raw; PERF.n++;
-    // back up: at once with frames to spare (a high-refresh screen), or after three windows in a row (~4.5 s) at a 60 Hz
-    // screen's vsync, which is as fast as frames can show there: one heavy moment never costs a fast PC the rest of the run
-    if (PERF.n >= 90) {
-      const avg = PERF.acc / PERF.n; PERF.pressure = lerp(PERF.pressure, clamp((avg - 1 / 60) / 0.018, 0, 1), 0.5);
-      if (avg > 0.024 && PERF.scale > 0.25) { PERF.scale *= 0.8; PERF.calm = 0; }
-      else if (avg < 0.012 && PERF.scale < 1) PERF.scale = Math.min(1, PERF.scale * 1.15);
-      else if (avg < 0.0175) { if (++PERF.calm >= 3 && PERF.scale < 1) { PERF.scale = Math.min(1, PERF.scale * 1.15); PERF.calm = 0; } }
-      else PERF.calm = 0;
-      PERF.acc = 0; PERF.n = 0;
-    }
-    // fast path for genuinely slow machines: a third of a second where nearly every frame misses 30 fps steps the
-    // resolution down right away instead of waiting out the 1.5 s window (a lone hitch never qualifies; scaling back
-    // up still only happens through the slow window above, so fast frames render exactly as before)
-    PERF.fAcc += raw; PERF.fN++; if (raw > 0.028) PERF.fSlow++;
-    if (PERF.fN >= 20) {
-      const avg = PERF.fAcc / PERF.fN;
-      if (PERF.fSlow >= 16 && avg > 0.034 && PERF.scale > 0.25) { PERF.scale *= 0.8; PERF.calm = 0; PERF.pressure = lerp(PERF.pressure, clamp((avg - 1 / 60) / 0.018, 0, 1), 0.5); PERF.acc = 0; PERF.n = 0; }
-      PERF.fAcc = 0; PERF.fN = 0; PERF.fSlow = 0;
-    }
-  }
+  if (changingQuality) return;
+  trackBudget(raw);
   if (GAME.noLoop) return;
   const c0 = performance.now();
   try {
@@ -1082,38 +1145,54 @@ function setCamera(time) {
   const P = PLAYER;
   let x = P.x, y = P.y + P.eyeH - (P.sink || 0), z = P.z, yaw = P.yaw, pitch = P.pitch, roll = P.roll;
   if (GAME.state === 'title') {
-    const a = time * 0.06; x = Math.sin(a) * 19; z = Math.cos(a) * 19; y = 3.2 + Math.sin(time * 0.2) * 0.6; yaw = a + 0.35; pitch = 0.1; roll = 0;
+    const a=OPENING, t=SETTINGS.camera==='steady'?0:time-a.start;
+    const dolly=.22*Math.sin(t*.154)+.074*Math.sin(t*.33);
+    x=a.x+dolly; z=a.z-.153*Math.sin(t*.154); y=a.eye+.038*Math.sin(t*.192);
+    yaw=a.yaw+dolly*.164; pitch=a.pitch-.006*Math.sin(t*.192); roll=0;
+    // Keep the foreground walker framed on narrow screens.
+    yaw-=clamp(1.55-FIELD_CAM.aspect,0,1.23)*.26;
   } else if (GAME.state === 'over') {
     const k = easeOut(Math.min(1, P.deathT / 1.2)); y = lerp(P.y + 1.62, 0.35, k); roll = k * 1.2; pitch = lerp(P.pitch, 0.3, k);
   }
-  const bob = Math.sin(BOW.walkPhase * 2) * 0.03 * BOW.walkAmt * (1 + BOW.sprintAmt);
-  const sh = SHAKE.amt * SHAKE.amt * 0.06;
+  let bob = 0;
+  const steady=SETTINGS.camera==='steady';
+  if (GAME.state!=='title' && GAME.state!=='over') {
+    if(SETTINGS.camera==='body'){
+      const c=FIELD_CAM;
+      x+=Math.cos(yaw)*c.left; z-=Math.sin(yaw)*c.left; y+=c.lift;
+      pitch+=c.pitch; yaw+=c.yaw; roll+=c.roll;
+    }else if(steady)roll*=.16;
+    else bob=Math.sin(BOW.walkPhase*2)*.03*BOW.walkAmt*(1+BOW.sprintAmt);
+  }
+  const sh = SHAKE.amt * SHAKE.amt * (steady?.012:.06);
   M4.trs(camM, x + (Math.random() - 0.5) * sh, y + bob + (Math.random() - 0.5) * sh, z, pitch + (Math.random() - 0.5) * sh * 0.5, yaw + (Math.random() - 0.5) * sh * 0.5, roll, 1, 1, 1);
   return [x, y, z];
 }
 function render(time) {
-  // resolution: up to native 4K (Ultra supersamples at 1.5x), times the Resolution setting: Auto scales the pixel
+  // resolution: up to native 4K (fixed Ultra supersamples at 1.5x), times the Resolution setting: Auto scales the pixel
   // count down when frames run slow and back up when they don't; a fixed percentage scales width and height.
   // Auto scales this screen's own pixel count: scaling the 4K cap instead only ever bit on screens near 4K, so a slow
   // laptop's 1-2 MP window never got a pixel fewer however far PERF.scale fell
   const q = SETTINGS.quality, auto = SETTINGS.res === 'auto';
   const cw = canvas.clientWidth || 1, ch = canvas.clientHeight || 1;
-  let dpr = Math.min(2, devicePixelRatio || 1); if (q >= 3) dpr = Math.min(2.25, dpr * 1.5);
+  let dpr = Math.min(2, devicePixelRatio || 1); if (q >= 3 && !auto) dpr = Math.min(2.25, dpr * 1.5);
   if (cw * ch * dpr * dpr > 8.3e6) dpr = Math.sqrt(8.3e6 / (cw * ch));
   if (auto && q === 1) dpr = Math.min(dpr, Math.sqrt(921600 / (cw * ch)));
   dpr *= auto ? Math.sqrt(PERF.scale) : SETTINGS.res / 100;
   if (window.__NQ_CAPTURE) dpr = window.__NQ_CAPTURE_DPR || 1;
   const W = Math.max(1, Math.round(cw * dpr)), H = Math.max(1, Math.round(ch * dpr));
   mpi = 0; WORLD_ITEMS.n = 0; VM_ITEMS.n = 0;
+  setOptics(W,H);
   const cam = setCamera(time);
-  const fov = GAME.state === 'title' ? 70 : PLAYER.fov;
+  const fov = GAME.state === 'title' ? OPENING.fov : PLAYER.fov;
   // ---- collect draws (rigs of zombies that left the list were released in step's syncRigs)
   drawCityDynamic(time);
   for (const z of ZOMBIES) if(bodyLOD(z,cam))drawZombie(z, time);
   drawDebris();
   drawProjectiles(); drawArcs(); drawZProj(); drawPickups(time); drawSupplies(time); drawObjectives(time); drawHazards(time); drawHook();
   if (GAME.state === 'playing' || GAME.state === 'paused' || GAME.state === 'shop' || (GAME.state === 'over' && PLAYER.deathT < 0.6) || GAME.showBowInTitle) drawBowViewmodel(camM, time, PLAYER);
-  render3(time, W, H, fov, cam);
+  drawArcher();
+  render3(time, W, H, cameraFov(fov), cam);
 }
 /* ---------------- UI wiring ---------------- */
 // quality (Performance / High / Ultra) and resolution (Auto / fixed %) dropdowns, on the title screen and in the pause menu
@@ -1122,7 +1201,10 @@ function syncQualityUI() {
   for (const id of ['res', 'res2']) { const s = $(id); if (s) s.value = String(SETTINGS.res); }
   for (const id of ['backend', 'backend2']) { const e = $(id); if (!e) continue; e.textContent = BACKEND_NAME(); e.title = NQ_BACKEND === 'webgpu' ? '' : 'WebGPU isn\u2019t available here, so the game draws through WebGL2. ' + ((window.NQ_BOOT && window.NQ_BOOT.why) || ''); }
 }
-function syncMusicBtn() { const b = $('musicBtn'); if (b) b.textContent = 'Title music: ' + (SETTINGS.music ? 'On' : 'Off'); }
+function syncMusicBtn() {
+  $('musicBtn').setAttribute('aria-pressed',String(SETTINGS.music));
+  $('musicState').textContent=SETTINGS.music?'Music on':'Music off';
+}
 function wireUI() {
   $('playBtn').addEventListener('click', () => { AUD.init(); AUD.setMusic(SETTINGS.music); AUD.click(); ZOMBIES.length = 0; GAME.newGame(); requestLock(); });
   $('resumeBtn').addEventListener('click', () => { AUD.click(); GAME.resume(); });
@@ -1136,17 +1218,33 @@ function wireUI() {
     if (b === 'sfx' || b === 'master') s.addEventListener('change', () => AUD.thunk()); }   // a sample hit to judge the level by
   for (const id of ['sens', 'sens2']) { const s = $(id); s.value = SETTINGS.sens; s.addEventListener('input', () => { SETTINGS.sens = +s.value; $('sens').value = $('sens2').value = s.value; saveLS('nq_settings', SETTINGS); }); }
   for (const id of ['look', 'look2']) { const s = $(id); s.innerHTML = THEME_ORDER.map(k => `<option value="${k}">${THEMES[k].name}</option>`).join(''); s.value = initialLook; s.addEventListener('change', () => { SETTINGS.look = s.value; setTheme(s.value); $('look').value = $('look2').value = s.value; saveLS('nq_settings', SETTINGS); }); }
-  for (const id of ['quality', 'quality2']) { const s = $(id); s.addEventListener('change', () => { SETTINGS.quality = [1, 2, 3].includes(+s.value) ? +s.value : 2; saveLS('nq_settings', SETTINGS); syncQualityUI(); }); }
-  for (const id of ['res', 'res2']) { const s = $(id); s.addEventListener('change', () => { SETTINGS.res = s.value === 'auto' ? 'auto' : +s.value; PERF.scale = 1; PERF.acc = 0; PERF.n = 0; saveLS('nq_settings', SETTINGS); syncQualityUI(); }); }
+  for (const id of ['camera','camera2']) {
+    const select=$(id); select.value=SETTINGS.camera;
+    select.addEventListener('change',()=>{
+      SETTINGS.camera=select.value;
+      $('camera').value=$('camera2').value=SETTINGS.camera;
+      resetCameraRig(); saveLS('nq_settings',SETTINGS);
+    });
+  }
+  $('graphicsChange').addEventListener('cancel', e => e.preventDefault());
+  for (const id of ['quality', 'quality2']) $(id).addEventListener('change', e => {
+    changeQuality(+e.target.value).catch(err => {
+      if (GPU.lost) return;
+      console.error(err);
+      if ($('details').open) $('details').close();
+      window.NQ_FATAL?.(err);
+    });
+  });
+  for (const id of ['res', 'res2']) { const s = $(id); s.addEventListener('change', () => { SETTINGS.res = s.value === 'auto' ? 'auto' : +s.value; resetBudget(); saveLS('nq_settings', SETTINGS); syncQualityUI(); }); }
   syncQualityUI();
   syncMusicBtn();
-  addEventListener('resize', () => { if (GAME.state === 'title') drawLogo($('logo'), 'NEON QUIVER', '#ff2e88', true, true); });
+  wireMenu();
 }
 function toTitle() {
   GAME.saveBest(); objReset(); GAME.intermission = false; GAME.interT = 0; GAME.toSpawn = 0; GAME.bossPending = 0; HOOK.state = 'idle'; HOOK.aiming = false;
-  GAME.state = 'title'; ZOMBIES.length = 0; DECALS.length = 0; DEBRIS.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; GAME.boss = null; $('bossbar').hidden = true; hazReset();
-  for (let i = 0; i < 9; i++) { const zz = spawnZombie(pick(['walker', 'walker', 'walker', 'runner', 'brute']), rand(-30, 30), rand(-30, 30), 1); zz.speed *= 0.5; }
-  setScreen('title'); updateTitleStats(); drawLogo($('logo'), 'NEON QUIVER', '#ff2e88', true, true); AUD.intensity = 0.35; AUD.setMusicScreen(true);
+  GAME.state = 'title'; ZOMBIES.length = 0; DECALS.length = 0; resetImprints(); DEBRIS.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; GAME.boss = null; $('bossbar').hidden = true; hazReset();
+  stagePlaza();
+  setScreen('title'); updateTitleStats(); AUD.intensity = 0.35; AUD.setMusicScreen(true);
 }
 function updateTitleStats() { $('bestScore').textContent = GAME.best ? GAME.best.toLocaleString() : '—'; $('bestWave').textContent = GAME.bestWave || '—'; }
 
@@ -1181,6 +1279,9 @@ function bootStep(label, to, secs) {
   $('ldStep').textContent = label;
   if ($('playBtn').disabled) $('playBtn').textContent=label;
   const f = $('ldFill'); f.style.transitionDuration = secs + 's'; f.style.transform = 'scaleX(' + to + ')';
+  return paintProgress();
+}
+function paintProgress() {
   if (document.hidden) return Promise.resolve();
   return new Promise(r => { let done = false; const go = () => { if (!done) { done = true; setTimeout(r, 0); } }; requestAnimationFrame(go); setTimeout(go, 100); });
 }
@@ -1192,18 +1293,29 @@ async function boot() {
   try { await Promise.race([Promise.all([document.fonts.load('700 40px "Quiver Cn"'), document.fonts.load('400 40px "Quiver Cn"')]), new Promise(r => setTimeout(r, 1500))]); } catch (e) { }
   await firstAssets; makeDecalTextures();
   await bootStep('Building the city', 0.16, 1.5);
-  buildCity(); lightCheckpoints(); buildWorldSpatialIndex(); buildNav();
+  buildCity();
+  const skyline=prepareSkyline();
+  await bootStep('Fitting the street lights',.26,.78);
+  preparePublicLight();
+  preparePublicLight(COURT_LIGHT);
+  // Sheltered lights and steam must be present when the tile lists are built.
+  if (!WORLD.labGround) buildStreetDetail();
+  lightCheckpoints(); buildWorldSpatialIndex(); buildNav();
   const walkers=loadMeshyZombies(t => t.startsWith('walker'));
-  await bootStep('Wiring the neon', 0.34, 4.5);
-  buildWorld3();
+  await bootStep('Wiring the neon', 0.34, .85);
+  await buildWorld3(skyline);
+  // Deriving the chart coordinates changes the garden vertex buffers.
+  // Do it before the renderer sees them, including for later Look swaps.
+  const daylight=prepareDaylight();
   await bootStep('Loading models', 0.44, 1.5);
   await Promise.all([
-    walkers,
+    walkers, daylight, ROOM_LIGHT.job, STREET_LIGHT.job, PUBLIC_LIGHT.job, STALL_LIGHT.job, COURT_LIGHT.job, REFLECT.job,
     loadMeshyCars(),
     loadMeshyTrees(),
     loadMeshyProps(),
   ]);
   buildStreetAssets();
+  indexContacts();
   const breeds=loadMeshyZombies();
   await bootStep('Preparing graphics', .50, 3);
   gpuCheck();
@@ -1213,13 +1325,8 @@ async function boot() {
   toTitle();
   if (new URLSearchParams(location.search).has('tree')) { GAME.newGame(); PLAYER.x = -18; PLAYER.z = 166; PLAYER.yaw = -2.2; PLAYER.pitch = 0.02; }
   const compat=NQ_BACKEND==='webgl2', playLabel=$('playBtn').textContent;
-  if (compat) {
-    // Sensitivity, music and volume are live during the compile. Keep the
-    // render graph fixed until all of its targets and programs are ready.
-    for (const id of ['playBtn','quality','look','res']) $(id).disabled=true;
-    $('loading').hidden=true;
-    await bootStep('Preparing city lighting',.5,.1);
-  }
+  setMenuBusy(true);
+  await bootStep('Preparing city lighting',.50,.1);
   const warmStart=performance.now(), initialPrograms=renderer.info.memory.programs;
   await prepareTitle();
   const prepared=performance.now(), preparedPrograms=renderer.info.memory.programs;
@@ -1235,11 +1342,8 @@ async function boot() {
     latePrograms:renderer.info.memory.programs-preparedPrograms};
   REFL_CACHE.valid=false; warmShadows();
   window.NQ_MZ_READY=true;
-  if (compat) {
-    $('playBtn').textContent=playLabel;
-    for (const id of ['playBtn','quality','look','res']) $(id).disabled=false;
-  }
-  $('loading').hidden = true;
+  $('playBtn').textContent=playLabel;
+  setMenuBusy(false);
   requestAnimationFrame(frame);
   window.NQ_READY = true;
 }
@@ -1247,7 +1351,7 @@ async function boot() {
 window.NQ = {
   sakura: {shore:SAKURA_SHORE, deep:SAKURA_DEEP, trail:SAKURA_TRAIL, links:SAKURA_LINKS, crosses:sakuraCrosses, inside:sakuraInside, limit:sakuraLimit, water:SAKURA_WATER, map:MINI},
   FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT,
-  DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
+  ARCHER, CONTACTS, contactSurface, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },
   fire(t, power = 1) { BOW.type = t; fireArrow(power); },
   OBJ, objStart, MUT, MUTS, mutRoll, AUD, ADS, HOOK, hookFire, hookAim, ULTRA, NQU, WX, LENS, HAZ, waterAt, districtAt, DISTRICTS, WORLD_BOUNDS,

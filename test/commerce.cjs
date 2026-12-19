@@ -17,7 +17,7 @@ const fixture = [
   'const SAKURA_DEEP=[];', source('sakura-nav'),
   slice(engine, "'use strict';", '/* ---------------- renderer'),
   slice(engine, 'let GEO_EMIT', '  build() {') + 'build() { return this; }}',
-  source('props'), source('rebirth-market'), source('rebirth-port'), source('rebirth-nav'),
+  source('props'), source('market-stock'), source('rebirth-market'), source('harbour'), source('rebirth-port'), source('rebirth-nav'),
   slice(world, 'const NAV =', '// shortest-path distances'),
   slice(world, 'function navNearestFree(', 'function navDistAt'),
   world.match(/const NB_DI.*$/m)[0],
@@ -31,7 +31,7 @@ const fixture = [
    const WORLD = {boxes:[], circles:[], indoor:[], supplies:[], glass:[], signs:[], lights:[],
       navBlocks:[], fires:[], petals:[], steam:[], halos:[], treeSpots:[], propSpots:[], carSpots:[]};
    const g = new Geo(), m = M4.create(), R = mulberry(7);
-   const no = () => {}, placeStreetAsset = no, placeRebirth = no, billboardTexture = no, signTexture = no, MARKET_ORDER = [];
+   const no = () => {}, placeStreetAsset = no, placeRebirth = no, placeTransit = no, billboardTexture = no, signTexture = no, MARKET_ORDER = [];
    const C = {
      B: (x,y,z,w,h,d,c,e=0,mat=0,ry=0) => g.box(M4.trs(m,x,y,z,0,ry,0,w,h,d),c,e,mat),
      solid: (x0,x1,y0,y1,z0,z1) => WORLD.boxes.push({x0,x1,y0,y1,z0,z1}),

@@ -11,7 +11,7 @@ function buildWarrens(C) {
   const half = Math.PI/2;
   const bar = (p,q,w,color=iron) => C.getG().box(M4.align(m,...p,...q,w,w),color,0,4);
   const pipe = (p,q,w,color=iron,n=7) => C.getG().cyl(M4.align(m,...p,...q,w,w),color,0,4,n);
-  const light = (x,y,z,r,c) => WORLD.lights.push({p:[x,y,z], r, c, shop:true});
+  const light = (x,y,z,r,c,daylight=.412) => WORLD.lights.push({p:[x,y,z], r, c, shop:true, daylight, shelter:true});
   // Baked enamel and tube lettering. Repeated shop fronts share an atlas
   // layer in the existing sign batches. Grain and rain marks stay in UVs.
   const labels = new Map();
@@ -44,7 +44,7 @@ function buildWarrens(C) {
       labels.set(key,canvasTex(cv));
     }
     WORLD.signs.push({tex:labels.get(key), m:M4.trs(M4.create(),...p,0,yaw,0,w,vertical?4*w:.25*w,1),
-      col:[bright,bright,bright],mode:0,seed:59.5,add:vertical});
+      col:[bright,bright,bright],mode:0,seed:59.5,add:vertical,print:!vertical});
   }
   function collider(x0,x1,y0,y1,z0,z1,walkable=false) {
     WORLD.boxes.push({x0:Math.min(x0,x1),x1:Math.max(x0,x1),y0,y1,
@@ -72,6 +72,7 @@ function buildWarrens(C) {
       const x = x0+i*dx, z = z0+i*dz, top = y+(i+1)*rise;
       const wx = runX ? 0 : w/2, wz = runX ? w/2 : 0;
       deck(x-wx,x+dx+wx,top,z-wz,z+dz+wz,iron,.093);
+      B(x+dx*.569,top+.003,z+dz*.569,runX?.244:w-.094,.007,runX?w-.094:.244,zinc,0,54);
       B(x+.066*dx,top-.018,z+.066*dz,runX ? .048 : w-.04,.044,runX?w-.04:.048,i%6 ? zinc : paint,.18,4);
     }
     for (const s of [-1,1]) {
@@ -113,15 +114,16 @@ function buildWarrens(C) {
     if (covered) {
       beam(length/2,0,2.86,length+.31,2*hw+.32,.113,[.112,.215,.183],0,8);
       for (let i=0;i<=4;i++) beam(length*i/4,0,2.7,.12,2*hw+.35,.15,iron);
-      beam(length*.5,0,2.51,.18,1.62,.074,ice,1.24);
+      beam(length*.5,0,2.51,.18,1.62,.074,ice,.89,43);
       light(...point(length/2,0,2.2),6,[.214,.793,.824]);
       collider(x0,x1,y+2.69,y+2.91,z0,z1);
     }
     for (const h of [-.56,.56]) pipe(point(0,h,-.31),point(length,h,-.31),.15,h<0?rust:iron);
     for (let i=0;i<length;i+=1.5) beam(i,0,-.31,.13,hw*2,.24,iron);
     beam(length/2,0,-.472,.21,1.88,.073,zinc);
-    beam(length/2,0,-.53,.15,1.72,.06,warm,1.82);
+    beam(length/2,0,-.53,.15,1.72,.06,warm,.861,43);
     light(...point(length/2,0,-.85),6,[1.12,.623,.298]);
+    courtCrossing({length,hw,covered,point,beam,pipe,bar,light,iron,zinc,dark,paint});
   }
 
   // Sleeves and hems are cut to shape. Clothes peg directly to the sagging
@@ -170,7 +172,7 @@ function buildWarrens(C) {
         box(p,1.65,.1,4.48,3.3,.21,dark);
         box(p,1.59,.24,4.13,3.18,.14,i%2?jade:zinc,8);
         for (let j=1;j<11;j++) box(p,j*.276,.314,4.13,.036,.03,iron);
-        box(p,3.16,1.75,1.34,.117,.18,cream,0,1.76);
+        box(p,3.16,1.75,1.34,.117,.18,cream,43,.86);
         light(-75.91,2.97,s*17+p,5.24,i%2?[.46,.93,.86]:[1,.53,.31]);
       }
     }
@@ -250,7 +252,7 @@ function buildWarrens(C) {
       solid(a,b,h,t,c,d);
     };
     const rb = (u,y,v,w,h,d,c,mat=15) => C.getG().rbox(pT(m,...P(u,y,v)),w,h,d,.046,c,0,mat,1);
-    const lightAt = (u,y,v,r,c) => light(...P(u,y,v),r,c);
+    const lightAt = (u,y,v,r,c,daylight) => light(...P(u,y,v),r,c,daylight);
     const id = (west?2:0)+(s>0?1:0), sideStair = id===1 || id===2;
     const plaster = [[.196,.273,.245],[.265,.201,.14],[.133,.223,.255],[.271,.24,.21]][id];
     const trim = [jade,rust,[.146,.24,.29],red][id];
@@ -371,11 +373,11 @@ function buildWarrens(C) {
     for (const v of [6.12,6.31]) pipe(P(0,2.64,v),P(16,2.64,v),.092,iron);
     for (const u of [3.07,8.34,13.35]) {
       box(u,2.87,7.42,1.84,.12,.38,iron);
-      box(u,2.79,7.42,1.68,.041,.24,u===3.07?strip:warm,1.62);
+      box(u,2.79,7.42,1.68,.041,.24,u===3.07?strip:warm,.79,43);
       lightAt(u,2.51,7.42,5.42,u===3.07 ? (id%2?[1.51,.78,.29]:[.326,1.07,1.09]):[.93,.572,.29]);
     }
     box(8.42,2.97,13.5,.37,.152,2.14,iron);
-    box(8.42,2.86,13.5,.27,.07,2.02,ice,1.22);
+    box(8.42,2.86,13.5,.27,.07,2.02,ice,.716,43);
     lightAt(8.42,2.48,13.5,6.5,[.263,.814,.956]);
     for (const u of [10.74,15.61]) box(u,1.4,8.92,.122,2.8,.15,iron);
     box(13.18,1.41,8.94,4.71,2.71,.12,trim,0,8);
@@ -427,6 +429,8 @@ function buildWarrens(C) {
       solid(.64,5.42,0,2.1,8.93,10.29);
     }
 
+    courtArcade({id,P,box,bar,pipe,lightAt,trim,iron,zinc,dark,cream,wood});
+
     // Public stairs. The outer stairs turn at a side landing. The front
     // flights end at a separate landing so the street is always traversable.
     if (sideStair) {
@@ -454,7 +458,7 @@ function buildWarrens(C) {
     for (let i=0;i<9;i++) box(14.82,3.925+i*.234,5.954,1.91,.09,.131,zinc);
     for (const u of [13.89,15.75]) box(u,4.86,5.928,.062,2.33,.119,iron);
     box(14.82,6.14,5.906,2.18,.126,.35,iron);
-    box(14.82,6.067,5.831,2.04,.043,.119,strip,1.46);
+    box(14.82,6.067,5.831,2.04,.043,.119,strip,.78,43);
     lightAt(14.82,5.81,5.56,6.1,id%2?[1.1,.57,.236]:[.145,.708,.91]);
     deck(X(0),X(16),6.6,Z(8.84),Z(17.5),zinc,.23);
     rail(X(15.96),Z(6.18),X(15.96),Z(11.93),6.6,trim);
@@ -510,19 +514,18 @@ function buildWarrens(C) {
       for (const t of [-.018,.018]) bar(P(u-.18,4.141,15.61+t),P(u+.21,4.141,15.776+t),.012,wood);
     }
     if (id===1 || id===2) {
-      rb(13.64,3.611,15.88,2.766,.512,1.128,bed);
-      rb(13.64,4.064,16.31,2.766,.827,.235,bed);
-      for(const u of [12.36,14.92]) rb(u,3.918,15.91,.271,.295,1.011,bed);
+      rb(13.64,3.611,15.88,2.766,.512,1.128,bed,52);
+      rb(13.64,4.064,16.31,2.766,.827,.235,bed,52);
+      for(const u of [12.36,14.92]) rb(u,3.918,15.91,.271,.295,1.011,bed,52);
       solid(12.12,15.1,3.3,4.49,15.22,16.46);
     }
     box(7.98,3.32,13.26,15.6,.04,8.15,wood,0,13);
-    box(6,3.349,13.62,3.6,.019,4.21,bed,0,15);
+    box(6,3.349,13.62,3.6,.019,4.21,bed,0,52);
     for (const u of [4.36,7.64]) box(u,3.361,13.62,.038,.016,4.04,cream,0,15);
     wall(.26,3.67,3.3,5.64,12.72,12.88,trim);
     rb(1.61,3.551,15.74,2.43,.37,2.98,wood,13);
     rb(1.61,3.847,15.74,2.4,.253,2.96,cream);
-    rb(1.61,4.021,15.37,2.437,.19,2.38,bed);
-    for (const u of [1.06,2.12]) rb(u,4.061,16.88,.98,.248,.58,cream);
+    rb(1.61,3.989,15.382,2.413,.097,2.349,bed,52);
     solid(.35,2.86,3.3,4.08,14.2,17.28);
     for (const u of [1.04,2.21,3.38]) {
       box(u,3.87,9.61,1.13,1.05,.91,trim,0,13);
@@ -544,16 +547,17 @@ function buildWarrens(C) {
     solid(7.78,11.67,3.3,5.59,16.2,17.45);
     box(12.22,3.73,9.82,3.34,.77,.87,wood,0,13);
     box(12.22,4.882,9.61,2.46,1.45,.32,dark);
-    box(12.22,4.87,9.776,2.28,1.263,.02,id===2?iron:ice,id===2?0:.46,10);
-    if (id!==2) for (let i=0;i<7;i++) box(12.22,4.368+i*.164,9.792,2.28,.018,.014,iron);
+    box(12.22,4.87,9.776,2.28,1.263,.02,id===2?iron:dark,id===2?0:.03,10);
     solid(10.54,13.91,3.3,5.6,9.32,10.28);
     box(8.05,6.256,13.08,2.72,.153,.53,iron);
-    for (const v of [12.96,13.21]) box(8.05,6.16,v,2.43,.072,.089,strip,1.59);
-    lightAt(8.05,5.82,13.08,9,id%2?[1.75,1.023,.522]:[.633,1.35,1.26]);
-    lightAt(3.23,5.01,15.81,5.57,[1.76,.713,.209]);
+    for (const v of [12.96,13.21]) box(8.05,6.16,v,2.43,.072,.089,strip,.86,43);
+    lightAt(8.05,5.82,13.08,9,id%2?[1.75,1.023,.522]:[.86,1.41,1.36],.672);
+    lightAt(3.23,5.01,15.81,5.57,[1.76,.815,.339],.538);
     pipe(P(3.23,6.33,15.81),P(3.23,5.27,15.81),.025,iron);
     pipe(P(3.23,5.14,15.81),P(3.23,5.41,15.81),.464,cream,10);
-    box(3.23,5.1,15.81,.243,.091,.243,warm,1.5);
+    box(3.23,5.1,15.81,.243,.091,.243,warm,.838,43);
+
+    courtHome(C.getG(),{P,box,pipe,bar,rb,lightAt,id,s,trim,bed,cream,zinc,iron,wood,dark,warm,table});
 
     // Roof laundry and cistern. Hoop-wrapped tank, plinth, tank lid,
     // feed line and overflow. The drain turns down into the rear wall.
@@ -570,7 +574,7 @@ function buildWarrens(C) {
     pipe(P(15.78,6.6,15.86),P(15.78,9.6,15.86),.086,zinc);
     for (const u of [ux,15.78]) solid(u-.049,u+.049,6.6,9.4,15.81,15.914);
     box(12.07,9.45,17.24,3.37,.192,.51,iron);
-    box(12.07,9.33,17.14,3.16,.076,.21,strip,1.35);
+    box(12.07,9.33,17.14,3.16,.076,.21,strip,.71,43);
     lightAt(12.07,8.96,16.41,8.3,id%2?[1.32,.736,.38]:[.113,.822,1.2]);
     for (let i=0;i<4;i++) {
       const x=10.19+i*1.14;

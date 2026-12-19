@@ -1,6 +1,8 @@
 // Two cottages open onto the 116 and 142 cross streets. The rear kitchen
 // door and the front hallway form a continuous route through each shell.
 function openCottage(g,x,z,solid,east){
+  if(typeof STREET_DETAIL!=='undefined')
+    STREET_DETAIL.homes.push({x,z,yaw:0,w:8,d:8,h:3.38,rise:2.17,open:true,east,trim:[.41,.37,.29]});
   const trim=[.41,.37,.29],wood=[.23,.118,.073],iron=[.059,.074,.083],
     plaster=east?[.25,.38,.35]:[.43,.31,.245], cream=[.62,.55,.43],lamp=[1,.65,.31],
     denim=[.079,.149,.174], M=M4.create();
@@ -24,7 +26,8 @@ function openCottage(g,x,z,solid,east){
       wall(d*2.53,.48,s*3.94,2.91,.96,.18,plaster);
       wall(d*1.32,1.69,s*3.94,.48,1.46,.18,plaster);
       wall(d*3.63,1.69,s*3.94,.59,1.46,.18,plaster);
-      box(d*2.45,1.68,s*3.94,1.86,1.48,.045,denim,10);
+      WORLD.glass.push({m:M4.trs(M4.create(),x+d*2.45,1.68,z+s*3.94,0,0,0,1.86,1.48,.039),
+        c:[.176,.242,.267]});
       solid(x+d*2.45-.93,x+d*2.45+.93,.95,2.43,z+s*3.94-.06,z+s*3.94+.06);
       for(const h of [1,1.71,2.41])box(d*2.45,h,s*3.97,2,.077,.29,trim);
       for(const dx of [-.89,0,.89])box(d*2.45+dx,1.69,s*3.96,.069,1.51,.21,trim);

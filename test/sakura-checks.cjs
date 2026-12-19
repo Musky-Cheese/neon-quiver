@@ -83,6 +83,13 @@ module.exports=async(p,save)=>{
     check('cryo',!!ice&&N.waterAt(ice.x,ice.z)===0&&N.waterAt(-98,-112)===2);
     N.run(920);check('thaw',N.HAZ.ice.length===0&&N.waterAt(-98,-95)===2);
     resetScene([-17.9,199,-.82,-.18]);const weather=[];
+    // The fixed daylight bake keeps the garden clear, even with snow
+    // requested. Exercise both that lock and the actual weather cycle.
+    if(N.SETTINGS.look==='photo'){
+      N.WX.forced='snow';N.run(60);N.renderOnce();
+      check('constantDaylight',N.WX.precip===0&&N.WX.snow===0&&N.WX.cover===0);
+      N.SETTINGS.look='noir';N.setTheme('noir');N.renderOnce();
+    }
     for(const type of ['snow','rain','dry']){
       N.WX.forced=type;
       for(let i=0;i<5;i++){N.run(660);N.renderOnce();}

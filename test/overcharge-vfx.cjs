@@ -12,6 +12,7 @@ const runtime=[
   before('engine','/* ---------------- renderer'),
   before('bow','const BOW ='),
   before('hazards','function hazReset'),
+  before('sakura-house','function sakuraHouse'),
   src('fx'),
   `
   Math.random=()=>assert.fail('Presentation used gameplay randomness');
@@ -69,6 +70,10 @@ const runtime=[
   const z={chill:2,chillK:0,frostStart:1};
   assert.ok(fxFrostAmount(z,1.3)>fxFrostAmount(z,1));
   z.chill=0;assert.equal(fxFrostAmount(z,1.31),0);
+  fxVapour(0,.2,2,.04,1.08,0,2.5,.3,.86,[.24,.29,.33],.19);
+  tick();assert.ok(modes().includes(FX_SMOKE));
+  assert.ok(PART.p.some(p=>p.alive&&p.seed>=96&&p.rise));
+  flush();
   // Stress pool reuse. No stale mode, ember, smoke or blood flags may survive.
   for(const p of PART.p) {p.ember=true;p.rise=true;p.blood=true;p.mode=FX_BEAM}
   for(let i=0;i<MAXP+50;i++)emit(i,1,0,0,0,0,1,[1,1,1],.05);

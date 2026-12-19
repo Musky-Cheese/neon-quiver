@@ -308,6 +308,12 @@ function updateZombies(dt, time) {
     }
     let dist, face = null;
     if (GAME.state === 'title') {
+      // Idle for the opening shot. No pursuit or melee tokens on the title.
+      if (z.titleYaw!==undefined) {
+        z.yaw=z.titleYaw+.058*Math.sin((time-OPENING.start)*.59+z.seed);
+        z.phase+=dt*.78;
+        continue;
+      }
       if (!z.wt || Math.hypot(z.wt[0] - z.x, z.wt[1] - z.z) < 2) z.wt = [rand(-30, 30), rand(-30, 30)];
       _rt[0] = z.wt[0]; _rt[1] = z.wt[1]; dist = Math.hypot(_rt[0] - z.x, _rt[1] - z.z) || 1e-3;
     } else {
@@ -994,10 +1000,8 @@ function drawZombie(z, time) {
     if (sa.part === 'head' && (z.headless)) continue;
     const F = sa.part === 'head' ? _F.neck : _F.tor;
     const a = M4.pt(F, sa.lp[0], sa.lp[1], sa.lp[2], [0, 0, 0]);
-    const d = M4.dir(F, sa.ld[0], sa.ld[1], sa.ld[2], [0, 0, 0]); const L = Math.hypot(d[0], d[1], d[2]) || 1;
-    const len = 0.6; const bx = a[0] - d[0] / L * len, by = a[1] - d[1] / L * len, bz = a[2] - d[2] / L * len;
-    const m = M4.align(poolM(), a[0], a[1], a[2], bx, by, bz, 0.02, 0.02); drawItem(MESH.box, m, [0.08, 0.08, 0.09]);
-    const A = ARROWS[sa.type]; const m2 = M4.align(poolM(), bx + d[0] / L * 0.04, by + d[1] / L * 0.04, bz + d[2] / L * 0.04, bx, by, bz, 0.035, 0.035); drawItem(MESH.box, m2, A.color, A.glow);
+    const d=M4.dir(F,...sa.ld,[0,0,0]);
+    drawShaft(a[0],a[1],a[2],d,sa.type,GAME.time-(sa.since??GAME.time),.138);
   }
 }
 function drawDebris() {

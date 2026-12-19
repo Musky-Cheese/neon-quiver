@@ -147,24 +147,41 @@ module.exports=async (page,save)=>{
  });
  await check('minimap',()=>{
    const N=NQ,hud=document.getElementById('hud2d'),ctx=hud.getContext('2d');
-   const r=Math.min(92,Math.max(58,Math.min(hud.clientHeight,hud.clientWidth)*.11)),cx=24+r,cy=98+r;
-   const pixel=(x,y)=>[...ctx.getImageData(Math.round(x),Math.round(y),1,1).data].slice(0,3);
-   N.play();N.HUDVIS.on=true;const missing=[],upper={};let markers=0;
-   // A terminal 15 metres north appears above the player when facing north
-   // and to the right when facing west. Check the actual HUD pixels.
-   for(const s of N.WORLD.supplies.filter(s=>s.kind==='terminal')){
-     for(const [yaw,dx,dy] of [[0,0,-27],[Math.PI/2,27,0]]){
-       resetScene([s.x,s.z+15,yaw]);N.renderOnce();
-       const rgb=pixel(cx+dx,cy+dy);
-       if(rgb[0]>60||rgb[1]<210||rgb[2]<230)missing.push([s.d,yaw,rgb]);else markers++;
+   const dpr=hud.width/hud.clientWidth;
+   const pixel=(x,y)=>[...ctx.getImageData(Math.round(x*dpr),Math.round(y*dpr),1,1).data].slice(0,3);
+   N.play();N.HUDVIS.on=true;
+   const old=N.SETTINGS.readout,held=N.INPUT.keys.KeyM,layouts={};
+   try{
+     // A terminal 15 m north moves to the right when turning west. Check
+     // actual pixels in both map sizes and in Minimal's held-map override.
+     for(const mode of old?['full','field','minimal']:['full']){
+       if(old)N.SETTINGS.readout=mode;
+       const compact=mode==='field',missing=[],upper={};let markers=0;
+       const size=Math.min(hud.clientHeight,hud.clientWidth);
+       const r=compact?Math.min(76,Math.max(43,size*.075)):Math.min(92,Math.max(58,size*.11));
+       const cx=24+r,cy=(compact?70:98)+r,offset=compact?22.5:27;
+       for(const s of N.WORLD.supplies.filter(s=>s.kind==='terminal')){
+         for(const [yaw,dx,dy] of [[0,0,-offset],[Math.PI/2,offset,0]]){
+           resetScene([s.x,s.z+15,yaw]);
+           N.INPUT.keys.KeyM=mode==='minimal';N.renderOnce();
+           const rgb=pixel(cx+dx,cy+dy);
+           if(rgb[0]>60||rgb[1]<210||rgb[2]<230)missing.push([s.d,yaw,rgb]);else markers++;
+         }
+       }
+       for(const [d,x,z,y] of [['nexus',-126,129,8.4],['warrens',-108.84,0,6.6]]){
+         resetScene([x,z,0,0,y]);N.navUpdate(x,z);
+         N.INPUT.keys.KeyM=mode==='minimal';N.renderOnce();
+         const data=ctx.getImageData((cx-40)*dpr,(cy-40)*dpr,80*dpr,80*dpr).data;let n=0;
+         for(let i=0;i<data.length;i+=4)if(data[i]<80&&data[i+1]>108&&data[i+2]>117&&data[i+2]<200)n++;
+         upper[d]=n;
+       }
+       layouts[mode]={markers,missing,upper};
      }
+   }finally{
+     if(old)N.SETTINGS.readout=old;
+     N.INPUT.keys.KeyM=held;
    }
-   for(const [d,x,z,y] of [['nexus',-126,129,8.4],['warrens',-108.84,0,6.6]]){
-     resetScene([x,z,0,0,y]);N.navUpdate(x,z);N.renderOnce();
-     const data=ctx.getImageData(cx-40,cy-40,80,80).data;let n=0;
-     for(let i=0;i<data.length;i+=4)if(data[i]<80&&data[i+1]>108&&data[i+2]>117&&data[i+2]<200)n++;
-     upper[d]=n;
-   }
-   return {ok:!missing.length&&markers===22&&Object.values(upper).every(n=>n>20),markers,missing,upper};
+   const ok=Object.values(layouts).every(t=>!t.missing.length&&t.markers===22&&Object.values(t.upper).every(n=>n>20));
+   return {ok,layouts};
  });
 };

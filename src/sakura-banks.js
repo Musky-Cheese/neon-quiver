@@ -89,18 +89,49 @@ function sakuraOutcrop(g,x,z,s,angle) {
   }
 }
 function sakuraLilies(g,x,z,seed){
-  // Small cupped leaves with a radial cleft, one flower per colony.
-  for(let j=0;j<7;j++){
-    const a=seed+j*2.4,u=x+.137*Math.sqrt(j)*Math.cos(a),v=z+.137*Math.sqrt(j)*Math.sin(a);
-    const r=.071+.073*pHash(x,z,j),y=.046+.003*j;
-    const rim=i=>[u+r*Math.cos(a+i*.55),y+.01,v+r*Math.sin(a+i*.55)];
-    for(let i=0;i<10;i++)g.quad(null,[u,y,v],rim(i+1),rim(i),[u,y,v],[0,1,0],[.048,.14+.087*pHash(x,z,j),.079],0,0);
+  const R=mulberry(57231*seed);
+  // Central vein, curled margin and a notch facing away from the stem.
+  for(let j=0;j<10;j++){
+    const a=seed+j*2.4,offset=Math.sqrt(j)*.171;
+    const u=x+offset*Math.cos(a),v=z+offset*Math.sin(a);
+    const r=.081+.089*R(),y=.039+.0014*j,shade=.61+.54*R();
+    const pad=[.051*shade,.143*shade,.033+.038*R()],ratio=.83+.157*R();
+    const centre=[u,y,v],ring=[],rim=[],points=[];
+    for(let i=0;i<=16;i++){
+      const t=a+.159+i*(TAU-.318)/16,d=r*(.951+.079*R())*(1+.083*Math.cos(t-a));
+      const dx=d*Math.cos(t),dz=d*Math.sin(t)*ratio;
+      ring.push([u+dx*.759,y+.003,v+dz*.759]);
+      rim.push([u+dx,y+.004+.008*R()**2+.017*Math.max(0,Math.sin(t+seed))**6,v+dz]);
+      points.push([u+dx,v+dz]);
+      if(!i)continue;
+      const ink=pad.map(c=>c*(.94+.117*R())),lip=ink.map(c=>c*1.26);
+      gardenRockFace(g,centre,ring[i],ring[i-1],ink,0);
+      gardenRockFace(g,ring[i-1],ring[i],rim[i],lip,0);
+      gardenRockFace(g,ring[i-1],rim[i],rim[i-1],lip,0);
+      if(i%2){
+        const end=ring[i],near=ring[i-1],tip=[u,y+.002,v];
+        const line=ink.map(c=>c*1.89);
+        gardenRockFace(g,tip,[end[0],end[1]+.001,end[2]],[lerp(end[0],near[0],.048),end[1]+.001,lerp(end[2],near[2],.048)],line,0);
+      }
+    }
+    SAKURA_WATER.pads.push(points);
   }
-  for(let i=0;i<12;i++){
-    const a=i*2.4,h=.129+i*.004;
-    g.blob(pT(PM.a,x+.041*Math.cos(a),h,z+.041*Math.sin(a),-a,0,.4+i*.06),.059,.013,.026,.03,seed,[.9,.535+.018*i,.649],.098,0,6,4);
+  // Two whorls of folded petals around a short cup of golden stamens.
+  for(let i=0;i<19;i++){
+    const a=i*2.4+seed,dx=Math.cos(a),dz=Math.sin(a),f=i/19;
+    const radius=.129-f*.088,h=.057+.089*f+.015*R();
+    const at=(t,b,lip)=>[x+dx*t*radius-dz*b,.063+h*t*t+lip,z+dz*t*radius+dx*b];
+    const c=[.958,.708+.107*f,.753+.051*f],inside=[.956,.474+.114*f,.527+.166*f];
+    const p=at(.05,0,0),q=at(.475,.026,.019),r=at(.503,-.026,.021),m=at(.516,0,.006),tip=at(1,0,0);
+    for(const [a,b,d,shade] of [[p,m,q,inside],[p,r,m,inside],[q,m,tip,c],[m,r,tip,c]]){
+      gardenRockFace(g,a,b,d,shade,0);
+      gardenRockFace(g,a,d,b,shade,0);
+    }
   }
-  g.blob(pT(PM.a,x,.15,z),.031,.024,.031,.1,seed,[.87,.47,.091],.14,0,6,4);
+  for(let j=0;j<17;j++){
+    const a=j*2.4,r=Math.sqrt(j)*.007;
+    g.tube([[x,.066,z],[x+r*Math.cos(a),.127-.021*R(),z+r*Math.sin(a)]],[.0022,.0036],[.853,.369+.252*R(),.035],.023,0,5);
+  }
 }
 function propPond(g,R,cx,cz,rx,rz){
   // Consume the original forty stone rolls to keep following landmarks fixed.
@@ -121,6 +152,7 @@ function propPond(g,R,cx,cz,rx,rz){
     if(h<.17)sakuraOutcrop(g,x-u*.31,z-v*.31,.117+h*.74,a);
   }
   sakuraBank(g,bank,true);
+  pondMargin(g);
   for(const [x,z] of [[-19,195.13],[-16.53,197.07],[-14.55,185.91],[-6.02,197.29]])
     sakuraRush(g,x,z,.78);
   for(let i=0;i<n;i++)sakuraStrip('pond',grid[i],grid[(i+1)%n]);

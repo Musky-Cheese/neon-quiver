@@ -142,17 +142,17 @@ const NQU = {
   uZFill: { value: 0.1 }, uZRim: { value: 0.25 }, uWind: { value: 0.3 },
   uReflOn: { value: 0 }, uRain: { value: 0.5 }, uUpCol: { value: new THREE.Color() },
   // baked sky-visibility map of the city (r3.js buildOcclusion): x0, z0, 1/width, 1/depth in metres
-  uOcc: { value: null }, uOccB: { value: new THREE.Vector4(0, 0, 0, 0) }, uIndoor: { value: null }, uLitter: { value: null },
+  uOcc: { value: null }, uOccB: { value: new THREE.Vector4(0, 0, 0, 0) }, uIndoor: { value: null },
   // Ultra: CC0 Poly Haven texture arrays (textures/*.jpg, packed by tools/pack_textures.py), triplanar in world space
-  uPaper: { value: 0 }, uTexA: { value: null }, uTexN: { value: null }, uTexR: { value: null }, uTexOn: { value: 0 },
+  uPaper: { value: 0 }, uWindowTile: { value: 0 }, uTexA: { value: null }, uTexN: { value: null }, uTexOn: { value: 0 },
   uSnowCov: { value: 0 },   // weather.js: how snowed-over the city is
-  uTexM: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0.5, 0.5, 0.5, 0.5)) },   // per layer: mean linear albedo (rgb), mean roughness (a)
+  uTexM: { value: Array.from({ length: 18 }, () => new THREE.Vector4(0.5, 0.5, 0.5, 0.5)) },   // per layer: mean linear albedo (rgb), mean roughness (a)
   // per layer: x = 1 / tile size in metres, y = normal strength   [asphalt, concrete, brick, rust, corrugated, pavers, plaster, cast concrete]
   uTexS: { value: [[1 / 3.5, 1.0], [1 / 3, 0.8], [1 / 2.4, 1.1], [1 / 2, 0.9], [1 / 2, 1.0], [1 / 2.6, 1.0], [1 / 3, 0.7], [1 / 3, 0.9],
-    [.54,.72], [.45,.65], [.39,.65], [.36,.42], [.42,.92], [.48,.95], [.38,.76], [.37,.93]].map(([a, b]) => new THREE.Vector2(a, b)) },
+    [.54,.72], [.45,.65], [.39,.65], [.36,.42], [.42,.92], [.48,.95], [.38,.76], [.37,.93], [.5,.73], [.5,.88]].map(([a, b]) => new THREE.Vector2(a, b)) },
 };
 const TEX_LAYERS = ['asphalt', 'concrete', 'brick', 'rust', 'corrugated', 'pavers', 'plaster', 'castconc',
-  'timber', 'hinoki', 'clay', 'kawara', 'slate', 'gravel', 'moss', 'rock'];
+  'timber', 'hinoki', 'clay', 'kawara', 'slate', 'gravel', 'moss', 'rock', 'grass', 'forest-floor'];
 /* One physically-based material family for everything solid.
    Static geometry carries   color = albedo (or ao/cloth/blood masks for sculpts), nqm = (emissive k, material id).
    Instanced items carry     iTint (rgb + flash), iEmit, iSkin per instance.
@@ -357,7 +357,14 @@ class Geo {
   build() {
     const n = this.n, v = this.v;
     const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), nqm = new Float32Array(n * 2);
-    for (let i = 0; i < n; i++) { const o = i * 11; pos.set(v.slice(o, o + 3), i * 3); nor.set(v.slice(o + 3, o + 6), i * 3); col.set(v.slice(o + 6, o + 9), i * 3); nqm[i * 2] = v[o + 9]; nqm[i * 2 + 1] = v[o + 10]; }
+    // Deinterleave without allocating three short-lived arrays per vertex.
+    for (let i = 0; i < n; i++) {
+      const o = i * 11, j = i * 3;
+      pos[j] = v[o];   pos[j+1] = v[o+1]; pos[j+2] = v[o+2];
+      nor[j] = v[o+3]; nor[j+1] = v[o+4]; nor[j+2] = v[o+5];
+      col[j] = v[o+6]; col[j+1] = v[o+7]; col[j+2] = v[o+8];
+      nqm[i*2] = v[o+9]; nqm[i*2+1] = v[o+10];
+    }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('nqm', new THREE.BufferAttribute(nqm, 2));
@@ -381,9 +388,6 @@ const MESH = {};
     g = new Geo(); g.rbox(null, 1, 1, 1, .044, W, 0, mat, 1); MESH[name] = g.build();
   }
   g = new Geo(); g.ring(null, W, 0, 0, 1, 0.04, 40, 5); MESH.ring = g.build();
-  // Extra segments for the plaza projection, seen almost edge-on at street level.
-  g = new Geo(); g.ring(null, W, 0, 31, 1, 0.032, 96, 10); MESH.holoRing = g.build();
-  g = new Geo(); g.sphere(null, W, 0, 31, 32, 20); MESH.holoCore = g.build();
 })();
 
 /* ---------------- Canvas textures ---------------- */

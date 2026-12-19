@@ -28,9 +28,9 @@ const CENTRAL = (() => {
       g.box(M4.mul(m,basis,M4.align(a,...u,...v,w,d)),c,e,4);
     const section = (x,y,z,len,path,c,mat=4,ry=half) =>
       g.extrude(tr(x,y,z,1,1,1,ry),path,len,c,0,mat);
-    const glass = (x,y,z,w,h,d,ry=0,rx=0,rz=0) =>
-      WORLD.glass.push({ m:tr(x,y,z,w,h,d,ry,rx,rz).slice(), c:[.11,.25,.3] });
-    const light = (x,y,z,r,c) => WORLD.lights.push({p:point(x,y,z),r,c,shop:true});
+    const glass = (x,y,z,w,h,d,ry=0,rx=0,rz=0,inside=false) =>
+      WORLD.glass.push({ m:tr(x,y,z,w,h,d,ry,rx,rz).slice(), c:[.11,.25,.3],inside });
+    const light = (x,y,z,r,c,daylight) => WORLD.lights.push({p:point(x,y,z),r,c,shop:true,daylight});
     function block(x,y,z,w,h,d,walkable=false) {
       const [x0,y0,z0] = point(x-w/2,y-h/2,z-d/2), [x1,y1,z1] = point(x+w/2,y+h/2,z+d/2);
       const b = {x0:Math.min(x0,x1),x1:Math.max(x0,x1),y0,y1,z0:Math.min(z0,z1),z1:Math.max(z0,z1)};
@@ -208,9 +208,90 @@ const CENTRAL = (() => {
     if (!high) light(dir*9.54,.74,0,4.5,dir>0?[1.17,.88,.58]:[.98,.055,.03]);
   }
 
+  // The S7 is viewed across the plaza, from below and from a moving cable.
+  // Use a recessed, lit saloon and real glazing. The silhouettes belong in the
+  // same static cell as the underframe, including the guide rollers and bus.
+  function skyCoach(k,index,lit,stripe){
+    const {box,cyl,beam,panel}=k;
+    for(const d of both){
+      const u=d*5.61;
+      box(u,-.393,0,1.975,.538,2.532,ink);
+      box(u,-.361,0,2.31,.271,2.397,frame);
+      box(u,-.205,0,2.821,.128,2.616,steel);
+      for(const s of both){
+        const z=s*1.339;
+        for(const i of both){
+          const a=u+i*.686;
+          cyl(a,-.547,z,.319,.289,seal,0,0,9);
+          box(a,-.44,z,.452,.15,.276,steel);
+          box(a,-.419,z+.107*s,.172,.116,.194,frame);
+          cyl(a,-.401,z+.208*s,.092,.035,stone,half,0,7);
+        }
+        box(u,-.264,z,1.281,.192,.083,ink);
+        box(u,-.243,z+.044*s,1.066,.048,.035,stone);
+        box(d*2.736,1.459,s*1.523,.931,1.168,.14,pale,11);
+        box(d*2.553,1.469,s*1.606,.447,.973,.079,ink,10);
+        // A small route box in the opposite corner of each door bay.
+        box(d*6.471,2.058,s*1.631,1.301,.243,.041,ink);
+        if(s===d)panel(d*6.471,2.058,s*1.657,s<0?Math.PI:0,1.199,.188,'S7|SKY LINE',lit?1.16:.28);
+        for(const j of both){
+          const leaf=d*4.5+j*.618;
+          box(leaf,1.403,s*1.629,.845,1.035,.027,seal);
+          box(leaf,1.386,s*1.657,.755,.93,.017,lit?[.137,.235,.283]:ink,10,lit?.35:0);
+          box(leaf,.337,s*1.628,1.19,.078,.034,pale,4);
+        }
+        box(d*4.5,1.021,s*1.62,.049,2.04,.054,seal,15);
+        box(d*4.5,2.189,s*1.651,.34,.083,.058,lit?ice:stop,0,lit?.68:.271);
+        box(d*4.5,-.035,s*1.634,2.551,.083,.17,steel);
+        box(d*2.789,.39,s*1.65,.543,.26,.049,frame);
+        for(let j=0;j<3;j++)box(d*2.789,.308+j*.079,s*1.678,.5,.039,.018,ink);
+      }
+      box(0,-.056,d*1.53,14.529,.19,.192,ink);
+      box(0,-.089,d*1.634,14.471,.057,.041,steel);
+      box(0,-.346,d*1.129,7.939,.341,.237,frame);
+      for(let j=-3;j<=3;j++){
+        box(j*1.137,-.371,d*1.263,.945,.267,.044,ink);
+        box(j*1.137,-.452,d*1.286,.921,.071,.027,stone);
+      }
+      box(0,1.486,d*1.61,4.593,.045,.043,steel);
+      box(0,.911,d*1.627,4.61,.086,.092,seal,15);
+      box(0,2.086,d*1.586,4.58,.111,.034,ink);
+      panel(1.449*d,1.819,d*1.61,d<0?Math.PI:0,.975,.151,index===1?'evac':'route',lit?.543:.171);
+      // Lower the smoked blind in one section. Its position and the
+      // abandoned service card vary between cars.
+      const blind=index===1?.432:index===3?.299:.126;
+      box((index%2?-1:1)*1.504,1.977-blind/2,d*1.465,1.377,blind,.024,frame,15);
+      box((index%2?-1:1)*1.504,1.974-blind,d*1.465,1.39,.027,.046,steel);
+      box(-.683*d,1.511,d*1.562,.125,.186,.021,ochre);
+      for(let i=0;i<3;i++)box(-.683*d,1.516-i*.026,d*1.58,.084,.012,.018,ink);
+      box(0,1.941,d*.867,5.49,.045,.04,steel);
+      box(0,.504,d*1.202,4.411,.569,.321,ink);
+      box(0,.811,d*1.202,4.38,.117,.334,stripe,15);
+      for(let j=-3;j<=3;j++){
+        const x=j*.653+.09*Math.sin(index*1.792+j);
+        box(x,1.837,d*.867,.027,.214,.029,seal);
+        box(x,1.724,d*.867,.127,.035,.043,ochre);
+        if(j%3===0)cyl(x-.14,1.118,d*.858,.056,2.2,steel,0,0,6);
+      }
+      const bulb=index%2?white:[.732,.927,1];
+      box(0,2.186,d*.769,5.824,.15,.557,lit?bulb:steel,0,lit?.87:0);
+      for(let j=-1;j<=1;j++){
+        const on=lit&&(j!==-1||index!==1);
+        box(j*1.707,2.102,d*.836,1.514,.084,.156,on?bulb:stone,0,on?2.15:0);
+      }
+      box(0,2.037,d*1.446,4.484,.139,.063,lit?bulb:stone,0,lit?.433:0);
+    }
+    box(0,2.253,0,14.481,.089,2.762,lit?[.565,.583,.55]:frame,0,lit?.902:0);
+    for(const d of both){
+      beam([d*2.61,2.861,-.68],[d*3.141,3.486,-.68],.074);
+      beam([d*2.61,2.861,.68],[d*3.141,3.486,.68],.074);
+      box(d*3.143,3.483,0,.152,.092,1.62,ink);
+    }
+  }
   function coach(g,x,y,z,angle,index,n,line) {
     const k=kit(g,x,y,z,angle), {box,beam,cyl,glass,section,block,panel,light}=k;
     const mono=line===0, metro=line===3, lit=mono?index!==2:metro?index===1:line===1 || index!==0;
+    if(!mono&&typeof STREET_DETAIL!=='undefined')STREET_DETAIL.coaches.push({x,y,z,angle,index,line,lit});
     const stripe=metro?[.6,.028,.142]:line===1?teal:red;
     const code=metro?'M3|WEST':mono?'S7|SKY LINE':line===1?'01|PORT SEVEN':'02|SAKURA';
     const nose=index===0?-1:index===n-1?1:0;
@@ -218,7 +299,7 @@ const CENTRAL = (() => {
     // door track. Air conditioner, radiator bank and a folded pantograph above.
     section(0,0,0,14.5,[[-1.61,2.28],[1.61,2.28],[1.61,2.41],[1.49,2.56],[1.22,2.69],[.86,2.74],[-.86,2.74],[-1.22,2.69],[-1.49,2.56],[-1.61,2.41]],pale,11);
     box(0,-.086,0,14.54,.172,3.18,frame);
-    box(0,.004,0,14.51,.011,2.96,[.14,.158,.164],15);
+    box(0,.004,0,14.51,.011,2.96,[.137,.154,.153],mono?15:42);
     box(0,2.78,0,7,.17,1.92,ink);
     section(0,0,0,6.85,[[-.86,2.85],[.86,2.85],[.68,3.07],[-.68,3.07]],steel);
     for(let j=0;j<8;j++) box(j*.68-2.38,3.079,0,.33,.023,1.14,frame);
@@ -234,7 +315,10 @@ const CENTRAL = (() => {
       block(0,-y/2,0,15,y,3.23,true);
       block(0,2.505,0,14.5,.45,3.18);
       if (nose) block(nose*7.98,1.14,0,1.83,2.82,2.98);
-    } else box(0,-.37,0,13.8,.62,1.99,frame);
+    }else{
+      box(0,-.37,0,13.8,.62,1.99,frame);
+      skyCoach(k,index,lit,stripe);
+    }
 
     for(const s of both) {
       const side=s*1.53;
@@ -249,8 +333,7 @@ const CENTRAL = (() => {
       box(0,2.06,side,6.48,.2,.16,ink);
       for(const j of [-1,0,1]) {
         const u=j*1.51;
-        if(!mono) glass(u,1.465,s*1.51,1.43,1.01,.028);
-        else box(u,1.465,s*1.51,1.43,1.01,.028,lit?white:frame,10,lit?.63:0);
+        glass(u,1.465,s*1.51,1.43,1.01,.028);
         box(u,1.753,s*1.534,1.41,.034,.046,steel);
         if(j!==1) box(u+.755,1.465,side,.091,1.015,.16,ink);
       }
@@ -260,23 +343,25 @@ const CENTRAL = (() => {
         const seat=index%2?[.053,.123,.184]:[.013,.173,.187];
         box(0,.215,s*1.329,4.488,.391,.333,frame);
         box(0,.105,s*1.265,4.452,.194,.229,ink);
-        k.bevel(0,.442,s*1.283,4.49,.129,.444,.058,seat,15);
-        k.bevel(0,.707,s*1.405,4.48,.489,.137,.064,seat,15,s*.165);
+        k.bevel(0,.442,s*1.283,4.49,.129,.444,.058,seat,41);
+        k.bevel(0,.707,s*1.405,4.48,.489,.137,.064,seat,41,s*.165);
         box(0,.313,s*1.159,4.467,.04,.024,steel);
         box(0,.419,s*1.057,4.379,.018,.022,teal,0,.219);
         // Individual seat backs, textile piping and the priority end bay.
         for(let j=0;j<8;j++) {
           const u=(j-3.5)*.553;
-          box(u,.727,s*1.327,.521,.369,.029,j===0&&s>0?ochre:seat,15,0,0,s*.165);
+          box(u,.727,s*1.327,.521,.369,.029,j===0&&s>0?ochre:seat,41,0,0,s*.165);
           box(u,.887,s*1.339,.485,.031,.032,j===0&&s>0?gold:steel,15);
         }
         for (let j=-3;j<=3;j++) {
           box(j*.553,.506,s*1.287,.013,.009,.36,ink,15);
           if(j%2===0) {
             const u=j*.604;
-            box(u,1.971,s*.889,.036,.244,.036,seal,15);
-            for(const t of both) beam([u,1.86,s*.89],[u+t*.079,1.743,s*.89],.027,gold);
-            box(u,1.739,s*.89,.169,.028,.031,gold,15);
+            box(u,1.977,s*.889,.041,.228,.014,seal,15);
+            // Radiused grab handles with a wide lower grip.
+            const loop=[[0,1.866],[.029,1.855],[.073,1.774],[.075,1.757],[.069,1.747],[.048,1.741],
+              [-.048,1.741],[-.069,1.747],[-.075,1.757],[-.073,1.774],[-.029,1.855],[0,1.866]];
+            g.tube(loop.map(([dx,h])=>k.point(u+dx,h,s*.89)),loop.map(([,h])=>h<=1.748?.016:.012),gold,0,15,8);
           }
         }
         box(0,2.094,s*.89,5.62,.044,.044,steel);
@@ -284,11 +369,11 @@ const CENTRAL = (() => {
         block(0,1.045,s*1.376,6.47,2.102,.507);
         for(const t of both) {
           const u=t*2.275;
-          glass(u,.99,s*1.23,.036,1.012,.36);
+          glass(u,.99,s*1.23,.036,1.012,.36,0,0,0,true);
           cyl(u,1.141,s*1.027,.058,2.29,steel,0,0,7);
           for (const h of [.041,2.236]) cyl(u,h,s*1.027,.123,.083,frame,0,0,7);
           beam([u,2.11,s*1.027],[u,2.11,s*.874],.044);
-          box(u,1.17,s*1.027,.065,.32,.065,gold,15);
+          cyl(u,1.17,s*1.027,.081,.328,gold,0,0,12,0,15);
           box(u,.784,s*1.233,.036,.056,.414,ochre);
           beam([u,.652,s*1.028],[u,.652,s*1.427],.042,steel);
           box(u,2.139,s*1.318,.048,.392,.083,steel);
@@ -333,13 +418,12 @@ const CENTRAL = (() => {
         } else {
           for(const j of both) {
             box(u+j*.618,1.064,s*1.528,1.186,2.18,.16,stripe,11);
-            box(u+j*.618,1.409,s*1.622,.78,.977,.043,ink,10);
           }
         }
       }
       if(!mono) {
         box(0,2.266,s*.57,13.79,.054,.247,ink);
-        for (const t of [-1,0,1]) box(t*4.386,2.232,s*.57,4.16,.025,.132,lit?white:steel,0,lit?.745:.026);
+        for (const t of [-1,0,1]) box(t*4.386,2.232,s*.57,4.16,.025,.132,lit?white:steel,43,lit?.945:0);
         box(0,.014,s*.91,14.4,.01,.041,ochre,0,.25);
         box(0,2.257,s*.251,14.293,.061,.034,steel);
       }
@@ -356,7 +440,7 @@ const CENTRAL = (() => {
         box(u,.022+j*.0005,v,.144,.004,.079,j%4?stone:ochre,0,.036,r()*Math.PI);
       }
       if(index===1) {
-        k.bevel(-1.117,.618,1.234,.414,.226,.263,.078,ochre,15);
+        k.bevel(-1.117,.618,1.234,.414,.226,.263,.078,metro?ochre:line===1?seal:red,15);
         beam([-1.29,.68,1.243],[-1.1,.86,1.244],.035,seal);
         beam([-.934,.68,1.244],[-1.1,.86,1.244],.035,seal);
         cyl(-.517,.074,1.023,.119,.293,steel,half,0,8);
@@ -375,8 +459,8 @@ const CENTRAL = (() => {
       }
     }
     if(!mono) {
-      if(lit) for(const u of [-4.5,0,4.5]) light(u,1.936,0,4.7,line===1?[.94,.88,.68]:[.56,.83,.97]);
-      else light(-4.5,1.975,0,4.5,[.64,.065,.023]);
+      if(lit) for(const u of [-4.5,0,4.5]) light(u,1.936,0,4.7,line===1?[.94,.88,.68]:[.741,.841,.938],.377);
+      else light(-4.5,1.975,0,4.5,[.64,.065,.023],.243);
     }
   }
   function train(g,x,y,z,line,count) {
@@ -1263,7 +1347,7 @@ const CENTRAL = (() => {
         seatRow(g,s*8,.44,z-.881,Math.PI,z===-156.25?ochre:teal);
         light(s*8,4.117,z,8.994,[.431,.896,1.062]);
         box(s*8,4.532,z,3.42,.128,.376,frame);
-        box(s*8,4.448,z,3.26,.069,.196,ice,0,.739);
+        box(s*8,4.448,z,3.26,.069,.196,ice,43,.771);
         for(const t of both) box(s*8+t*1.38,8.947,z,.029,8.846,.029,steel);
       }
     }
@@ -1276,8 +1360,8 @@ const CENTRAL = (() => {
       for(const x of [-47,-29,-.25,27,46]) {
         const a=z===-148.75;
         box(x,4.685,z+3.387,4.856,.162,.342,frame);
-        box(x,4.555,z+3.387,4.624,.072,.21,ice,0,.749);
-        light(x,4.278,z+3.571,11.513,[.891,1.258,1.53]);
+        box(x,4.555,z+3.387,4.624,.072,.21,ice,43,.843);
+        light(x,4.278,z+3.571,11.513,[.891,1.258,1.53],.543);
         for(const d of both) box(x+d*1.905,8.113,z+3.387,.046,6.823,.046,steel);
         if(Math.abs(x)<40) board(k,x,4.037,z+3.406,0,3.834,a?'01|PORT SEVEN|TRACK 1   /   LOCAL':'02|SAKURA|TRACK 2   /   RAPID',.132);
       }
@@ -1378,8 +1462,8 @@ const CENTRAL = (() => {
         box(s*w*.25,4.516,-.032,span-.372,.131,.355,ochre);
         box(s*w*.25,5.904,-8.475,.32,.167,14.367,frame);
         for(const v of [-3.59,-12.137]) {
-          box(s*w*.25,5.731,v,.182,.136,4.669,ice,0,.714);
-          light(s*w*.25,5.102,v,10.67,dark?[.985,.244,.071]:[.457,1.164,1.328]);
+          box(s*w*.25,5.731,v,.182,.136,4.669,ice,43,.78);
+          light(s*w*.25,5.102,v,10.67,dark?[.985,.244,.071]:[.457,1.164,1.328],.605);
         }
         box(s*w*.25,.031,-7.944,.14,.025,14.719,ochre);
         for(let j=0;j<5;j++) box(s*1.416,1.286,-6.802-j*.834,.435,2.561,.273,steel,8);

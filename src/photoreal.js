@@ -4,8 +4,8 @@
    baked for one section, Sakura Gardens from the torii to the manor, court and hall:
      - a 2048 x 2048 lightmap: the ground from above in its lower-left quarter, wall, floor and beam charts in the rest
      - two probe grids (garden, manor) that light small geometry and everything that moves
-   The shader side is in gpu.js (NQ_PR, PRU, PRT). Nothing here runs, and nothing under baked/ is fetched, in any other
-   Look. Lightmap UVs are not stored: prLayout derives them from the built world, the same way in the game and in the
+   The shader side is in gpu.js (PRU, PRT). Garden lighting files load only for the daylight Look.
+   Lightmap UVs are not stored. prLayout derives them from the built world, the same way in the game and in the
    export for the bake (tools/photoreal), and a hash of the result ties a bake to the geometry it was made for.
    ============================================================ */
 const PR_SECTION = { x0: -36, z0: 160, x1: 36, z1: 228 };
@@ -143,19 +143,18 @@ function prLayout() {
 function prApply() {
   const on = !!THEME.pr;
   if (on === PR.on) return;
-  // The node builder caches per InstancedMesh and pass. Touch dormant
-  // batches while switching, including the mirror, before a projectile needs one.
-  R3.primeBatches = true;
-  PR.on = on; NQ_PR_ON = on;
-  for (const m of NQ_MATS) { if (on) m.defines.NQ_PR = 1; else delete m.defines.NQ_PR; m.needsUpdate = true; }
+  // All Looks share the same shadow casters and material programs. An
+  // inactive street lamp has zero energy and never refreshes its shadow.
+  PR.on=on; PRU.day.value=on?1:0;
   if (!on) { for (const m of PR.meshes) m.material = MAT.static; PRU.on.value = PR.k = 0; }
   else if (PR.state === 'ready' && PR.layout && PR.manifest?.layout === PR.layout.hash) prUseCharts();
-  // Reuse the quality system's stable light identities. Mutating castShadow on
-  // a cached light can leave a disposed Three.js shadow node on reentry.
-  selectSpotLights(SETTINGS.quality);
+}
+function prChartMaterial(){
+  if(!PR.mat){PR.mat=nqMaterial('static');PR.mat.defines.NQ_LM=1;}
+  return PR.mat;
 }
 function prUseCharts() {
-  if (!PR.mat) { PR.mat = nqMaterial('static'); PR.mat.defines.NQ_PR = 1; PR.mat.defines.NQ_LM = 1; }
+  prChartMaterial();
   for (const m of PR.meshes) m.material = PR.mat;
 }
 function prSetLightmap(tex, range) { PRT.lm.value = tex; PRU.lmRange.value = range; }
@@ -169,10 +168,17 @@ function prSetProbes(tex, range) {
 // the probe texture's size: six cube faces of the wider grid across, both grids' z rows down, y layers deep
 const prProbeDims = () => [6 * Math.max(PR_PROBES.ext.n[0], PR_PROBES.int.n[0]), PR_PROBES.ext.n[2] + PR_PROBES.int.n[2], Math.max(PR_PROBES.ext.n[1], PR_PROBES.int.n[1])];
 
+function prepareDaylight(){
+  if(WORLD.labGround)return;
+  prLayout();
+  if(!THEME.pr||PR.state!=='idle')return;
+  prApply();
+  return prLoad();
+}
 async function prLoad() {
   PR.state = 'loading';
   try {
-    const get = async (f, as) => { PR.step = 'fetch ' + f; const r = await fetch(PR_DIR + f); PR.step = 'read ' + f; if (!r.ok) throw new Error(f + ' ' + r.status); return r[as](); };
+    const get = async (f, as) => { PR.step = 'fetch ' + f; const r = await fetch(PR_DIR + f + '?v=' + PR_VER); PR.step = 'read ' + f; if (!r.ok) throw new Error(f + ' ' + r.status); return r[as](); };
     PR.step = 'manifest'; const man = await get('manifest.json', 'json');
     if (!PR.on) { PR.state = 'idle'; return; }
     const [w, h, d] = prProbeDims();
@@ -195,15 +201,15 @@ async function prLoad() {
     PR.manifest = man; PR.state = 'ready';
   } catch (e) { PR.state = 'missing'; PR.note = String(e.message || e); console.warn('[photoreal] no baked light: ' + PR.note); }
 }
-// once a frame from the renderer. Starts the stream after the title screen, then fades the baked light in.
+// Start a later Look change as soon as it is selected. The shaders are
+// already primed by this point. Fade the result as both textures arrive.
 function prFrame() {
   const now = performance.now() / 1000, dt = now - PR.t; PR.t = now;   // wall clock: the fade also runs while the game clock is paused
   if (!!THEME.pr !== PR.on) prApply();
   if (!PR.on) return;
-  const T = THEME; PRU.ambHi.value.setRGB(...T.ambHi); PRU.ambLo.value.setRGB(...T.ambLo);
   PRU.box.value.set(PR_SECTION.x0, PR_SECTION.z0, PR_SECTION.x1, PR_SECTION.z1);
   PRU.gB.value.set(PR_GROUND.x0, PR_GROUND.z0, 1 / PR_GROUND.size, 0);
-  if (PR.state === 'idle' && GAME.state !== 'title' && WORLD_MESHES.length) { prLayout(); prLoad(); }
+  if (PR.state === 'idle' && !WORLD.labGround && WORLD_MESHES.length) { prLayout(); prLoad(); }
   if (PR.state === 'ready' && PR.k < 1) PR.k = Math.min(1, PR.k + Math.max(0, Math.min(0.1, dt)) * 1.2);
   if (PR.state === 'ready' || PR.debug) PRU.on.value = PR.debug ? 1 : PR.k * PR.k * (3 - 2 * PR.k);
 }
@@ -226,7 +232,7 @@ function prExportList() {
       }
       continue;
     }
-    if (!m.isMesh || m.isBatchedMesh || m.isInstancedMesh || m.isSkinnedMesh || !m.geometry.index || !m.geometry.attributes.position) continue;
+    if (!m.isMesh || m.isBatchedMesh || m.isInstancedMesh || m.geometry.isInstancedBufferGeometry || m.isSkinnedMesh || !m.geometry.index || !m.geometry.attributes.position) continue;
     const bs = m.geometry.boundingSphere; if (!bs) continue;
     const c = bs.center.clone().applyMatrix4(m.matrixWorld);
     if (c.x + bs.radius < S.x0 - R || c.x - bs.radius > S.x1 + R || c.z + bs.radius < S.z0 - R || c.z - bs.radius > S.z1 + R) continue;

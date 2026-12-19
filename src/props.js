@@ -303,7 +303,7 @@ function propSakura(g, R, x, z, s = 1, planter = false, ringCol = null, detail =
     if (planter) WORLD.circles.push({ x, z, r: 1.45, h: 0.86 });
   }
 }
-// a plain (non-blossom) tree: the textured Meshy model stands here (r3.js loadMeshyTrees draws WORLD.treeSpots in one
+// a plain (non-blossom) tree: the folded-leaf model stands here (r3.js loadMeshyTrees draws WORLD.treeSpots in one
 // batch). s is the old procedural tree's scale (about 4.4 m tall at 1). The spot rolls its own dice from its position,
 // so the city's shared random sequence is untouched. solidTree: a trunk you can't walk through (the yards, not the woods).
 function propTreeSpot(x, z, s = 1, solidTree = false) {
@@ -418,22 +418,13 @@ function propShrine(g, x, z, solid) {
   for (const sx of [-0.9, 0.9]) WORLD.lights.push({ p: [x + sx, 3.05, z - 3.2], r: 6, c: [1.15, 0.32, 0.19], shop: true });
 }
 function propSteppingStone(g, R, x, z) {
-  g.blob(pT(PM.a, x, 0.08, z, R() * 6), 0.5, 0.16, 0.44, 0.15, R() * 99, [0.22, 0.22, 0.21], 0, 16, 10, 6);
+  gardenTread(g,x,z,R()*6,R()*99);
   // Traversable stone treads, using the same step allowance as the bridge.
   WORLD.boxes.push({x0:x-.36,x1:x+.36,z0:z-.32,z1:z+.32,y0:0,y1:.2,walkable:true});
 }
 // flat stone path along a polyline (flagstones with gaps)
 function propPath(g, R, pts, w, y = 0.018) {
-  for (let i = 0; i < pts.length - 1; i++) {
-    const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 1.1));
-    for (let k = 0; k < n; k++) {
-      const t = (k + 0.5) / n, px = ax + (bx - ax) * t, pz = az + (bz - az) * t, ry = Math.atan2(bx - ax, bz - az);
-      const sh = 0.85 + R() * 0.2, c = 0.19 + R() * 0.05;
-      // Leave the buried underside open for the reflected camera below the ground.
-      g.box(M4.trs(PM.a, px + (R() - 0.5) * 0.08, y, pz + (R() - 0.5) * 0.08, 0,
-        ry + (R() - 0.5) * 0.12, 0, w * sh, 0.04, L / n * 0.9), [c, c, c * 0.95], 0, 16.25, true);
-    }
-  }
+  gardenPaving(g,R,pts,w,y);
 }
 function inPond(x, z) { return waterAt(x, z) > 0; }   // any water you wade through (see hazards.js)
 function inKoiPond(x,z) {
@@ -525,13 +516,16 @@ function propHouse(g, R, x, z, face, solid) {
   const wall = burnt ? [0.05, 0.045, 0.04] : SIDING[Math.floor(R() * SIDING.length)], trim = burnt ? [0.03, 0.03, 0.03] : [0.36, 0.35, 0.33];
   const box = (lx, ly, lz, sx, sy, sz, c, e, mat, lry = 0, lrx = 0) => g.box(M4.mul(PM.c, P, M4.trs(PM.b, lx, ly, lz, lrx, lry, 0, sx, sy, sz)), c, e, mat);
   // Scuffed plaster under the fitted sash windows.
-  box(0, h / 2, -1, w, h, d, wall, 0, burnt ? 16 : 20);
+  const lap=!burnt && pHash(x,z,528)<.67;
+  box(0, h / 2, -1, w, h, d, wall, 0, burnt ? 16 : lap ? 37 : 20);
   box(0, 0.25, -1, w + 0.3, 0.5, d + 0.3, [0.16, 0.16, 0.16], 0, 16);                                     // foundation
   // roof: gable across the width, or charred rafters when burnt
+  let rise=0,chimney=false;
   if (!burnt) {
     const rh = 1.8 + R() * 0.8, roof = R() < 0.5 ? [0.09, 0.08, 0.08] : [0.12, 0.07, 0.06];
     g.extrude(M4.mul(PM.c, P, pT(PM.b, 0, h, -1, Math.PI / 2)), [[-d / 2 - 0.5, 0], [d / 2 + 0.5, 0], [0, rh]], w + 0.6, roof, 0, 8);
-    if (R() < 0.6) box(w * 0.28, h + rh * 0.7, -1.5, 0.6, 1.8, 0.6, [0.18, 0.1, 0.08], 0, 9);           // chimney
+    rise=rh; chimney=R()<.6;
+    if (chimney) box(w * 0.28, h + rh * 0.7, -1.5, 0.6, 1.8, 0.6, [0.18, 0.1, 0.08], 0, 9);           // chimney
   } else for (let i = 0; i < 5; i++) box(-w / 2 + 0.6 + i * (w - 1.2) / 4, h + 0.8, -1, 0.14, 0.14, d + 0.8, [0.02, 0.02, 0.02], 0, 16, 0, 0.5 * (i % 2 ? 1 : -1));
   // porch, door, steps
   box(0, 0.35, d / 2 - 0.1, 3.2, 0.7, 1.8, [0.2, 0.15, 0.1], 0, 13);
@@ -556,6 +550,10 @@ function propHouse(g, R, x, z, face, solid) {
   const gar = R() < 0.4, gs = R() < 0.5 ? 1 : -1;
   if (gar) { box(gs * (w / 2 + 1.9), 1.5, -0.5, 3.6, 3.0, 6, wall, 0, 16); box(gs * (w / 2 + 1.9), 1.2, 2.51, 3.0, 2.4, 0.06, [0.22, 0.22, 0.22], 0, 8); }
   houseJoinery(box,x,z,w,d,h,trim,burnt,boarded,gar?gs:0);
+  // Ghost lots only consume the original generator's draws. The two open
+  // cottages occupying those sites register their own coordinates.
+  if(GEO_EMIT&&typeof STREET_DETAIL!=='undefined')
+    STREET_DETAIL.homes.push({x,z:z-fz,yaw:ry,w,d,h,rise,chimney,burnt,boarded,garage:gar?gs:0,gs,trim,lap});
   // front yard: picket fence with a gate gap, a hedge, bins, a wrecked car in the drive
   const fzl = d / 2 + 3.4;
   for (let fx = -5.2; fx <= 5.2; fx += 0.32) if (Math.abs(fx) > 0.9) box(fx, 0.45, fzl, 0.08, 0.9, 0.04, burnt ? [0.05, 0.05, 0.05] : [0.5, 0.49, 0.46], 0, 13);
@@ -631,7 +629,7 @@ function propGasStation(g, x, z, solid) {
     tex,m:M4.trs(M4.create(),x+a,y,z+d,0,ry,0,w,w/4,1),col:[1,1,1],mode:0,seed:42.65,add:false,store:'kiosk'
   });
   // Keep the forecourt below the shop's 6 cm tile surface, including the threshold.
-  B(0,.025,0,16,.05,12,[.27,.27,.26]);
+  B(0,.025,0,16,.05,12,[.27,.27,.26],0,16.375);
   const start=GEO_EMIT?.length;
   // Unlit soffit with inset lamps. Only the narrow lenses cast light.
   B(0,4.6,0,11,.6,7,teal,0,11);
@@ -722,9 +720,15 @@ function propGasStation(g, x, z, solid) {
 function propShopInterior(L, type) {
   const { Bl, BlP, Sl, W, D, RH, R, light } = L;
   const T = SHOP_DEFS[type];
-  BlP(0, D / 2, 0.03, W, D, 0.06, T.floor, 0, T.fmat);                                       // floor, walls, ceiling (these cast shadows: no moonlight indoors)
-  BlP(0, D - 0.03, RH / 2, W, 0.06, RH, T.wall, 0, T.wmat); for (const s of [-1, 1]) BlP(s * (W / 2 - 0.03), D / 2, RH / 2, 0.06, D, RH, T.wall, 0, T.wmat);
-  BlP(0, D / 2, RH - 0.05, W, D, 0.1, T.ceil, 0, 20);
+  const room=typeof registerRoom==='function'?registerRoom(L,type):null;
+  function shell(index,...args){
+    const geo=BlP(...args);
+    if(room)markRoomPlane(geo,room.surfaces[index]);
+  }
+  shell(0,0,D/2,.03,W,D,.06,T.floor,0,T.fmat);
+  shell(2,0,D-.03,RH/2,W,.06,RH,T.wall,0,T.wmat);
+  for(const s of [-1,1])shell(s<0?3:4,s*(W/2-.03),D/2,RH/2,.06,D,RH,T.wall,0,T.wmat);
+  shell(1,0,D/2,RH-.05,W,D,.1,T.ceil,0,20);
   const legacy = type === 'clinic';
   if (legacy) for (const dd of [2.2, 5.6]) Bl(0, dd, RH - 0.12, W * 0.6, 0.25, 0.04, T.glow, 1.25, 0);
   // front: real glass either side of an open doorway (you can see in from the street), mullions, a lintel above

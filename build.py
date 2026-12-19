@@ -9,7 +9,7 @@ for w, st, f in [(400, 'normal', 'heroscn-regular.woff'), (700, 'normal', 'heros
 for fam, pre, ws in [('Chakra Petch', 'chakrapetch', [(400, 'regular'), (500, 'medium'), (600, 'semibold'), (700, 'bold')]), ('IBM Plex Mono', 'ibmplexmono', [(400, 'regular'), (500, 'medium'), (600, 'semibold')])]:
     for w, n in ws:
         fonts += '@font-face{font-family:"%s";font-weight:%d;font-style:normal;font-display:swap;src:url(fonts/%s-%s.woff) format("woff");}\n' % (fam, w, pre, n)
-css = S('style.css').replace('/*__FONTS__*/', fonts)
+css = (S('style.css') + '\n' + S('launch.css')).replace('/*__FONTS__*/', fonts)
 # the game module: three.js's WebGPURenderer (WebGPU, or its own WebGL2 backend where WebGPU is missing) with TSL shaders
 IMPORTS = '''import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -28,14 +28,14 @@ MZ_FILES = sorted(f for f in os.listdir(os.path.join(root, 'models')) if f.start
 # one content hash per car, prop and zombie model: changing one model only busts the browser cache for that file
 STREET_FILES = sorted(f for f in os.listdir(os.path.join(root, 'models')) if f.startswith('street_') and f.endswith('.glb'))
 MODEL_VER = {f[:-4]: hashlib.sha1(open(os.path.join(root, 'models', f), 'rb').read()).hexdigest()[:10] for f in ['car_sedan.glb', 'car_van.glb'] + PROP_FILES + MZ_FILES + STREET_FILES}
-TEX_VER = hashlib.sha1(b''.join(open(os.path.join(root, 'textures', f), 'rb').read() for f in ('albedo.jpg', 'normal.jpg', 'orm.jpg', 'garden-albedo.webp', 'garden-normal.webp', 'garden-orm.webp'))).hexdigest()[:10]
+TEX_VER = hashlib.sha1(b''.join(open(os.path.join(root, 'textures', f), 'rb').read() for f in ('albedo.jpg', 'normal.jpg', 'orm.jpg', 'garden-albedo.webp', 'garden-normal.webp', 'garden-orm.webp', 'ground-albedo.webp', 'ground-normal.webp', 'ground-orm.webp', 'weathering.webp', 'window-bays.webp', 'plaza.webp'))).hexdigest()[:10]
 # recorded sound sets: sounds/<set>_<n>.ogg (+ an .mp3 twin for browsers without Vorbis), written by tools/make_sounds.py
 SND_DIR = os.path.join(root, 'sounds')
 SND_FILES = sorted(f for f in os.listdir(SND_DIR) if f.endswith('.ogg')) if os.path.isdir(SND_DIR) else []
 SND_SETS = {}
 for f in SND_FILES: k = f[:-4].rsplit('_', 1)[0]; SND_SETS[k] = SND_SETS.get(k, 0) + 1
 SND_VER = hashlib.sha1(b''.join(open(os.path.join(SND_DIR, f), 'rb').read() for f in SND_FILES)).hexdigest()[:10]
-SRC = ['models.js', 'engine.js', 'startup.js', 'gpu.js', 'blackout.js', 'reflections.js', 'atmosphere.js', 'cluster.js', 'street-assets.js', 'props.js', 'architecture.js', 'dressing.js', 'sakura-house.js', 'sakura-water.js', 'sakura-banks.js', 'sakura-trees.js', 'sakura-lake.js', 'sakura-nav.js', 'interiors.js', 'shopfronts.js', 'shop-art.js', 'theme.js', 'seg.js', 'audio.js', 'infected-audio.js', 'weather.js', 'fx.js', 'traces.js', 'city.js', 'aftermath.js', 'crossings.js', 'streets.js', 'rebirth-homes.js', 'rebirth-rail.js', 'rebirth-warrens.js', 'rebirth-market.js', 'rebirth-port.js', 'rebirth-nav.js', 'rebirth-nexus.js', 'rebirth-petrochem.js', 'districts.js', 'world.js', 'bow.js', 'hook.js', 'zombies.js', 'strikes.js', 'stride.js', 'instinct.js', 'hunt.js', 'objectives.js', 'hazards.js', 'captured.js', 'gait.js', 'footing.js', 'crawl.js', 'collapse.js', 'action-pose.js', 'anatomy.js', 'faces.js', 'infected-lod.js', 'rig.js', 'r3.js', 'photoreal.js', 'armory.js', 'ads.js', 'lab-entry.js', 'game.js']
+SRC = ['models.js', 'engine.js', 'startup.js', 'surfaces.js', 'gpu.js', 'blackout.js', 'reflections.js', 'atmosphere.js', 'camera.js', 'contact.js', 'clouds.js', 'cluster.js', 'street-assets.js', 'vehicle-trim.js', 'props.js', 'garden-stone.js', 'architecture.js', 'dressing.js', 'street-detail.js', 'civic.js', 'commuters.js', 'transit-detail.js', 'hospital.js', 'residential.js', 'forecourt.js', 'undergrowth.js', 'retail.js', 'room-light.js', 'indirect.js', 'stalls.js', 'market-stock.js', 'sakura-house.js', 'sakura-water.js', 'sakura-banks.js', 'sakura-trees.js', 'sakura-lake.js', 'sakura-nav.js', 'interiors.js', 'shopfronts.js', 'shop-art.js', 'lettering.js', 'fascia.js', 'theme.js', 'seg.js', 'audio.js', 'infected-audio.js', 'weather.js', 'fx.js', 'traces.js', 'imprints.js', 'projector.js', 'city.js', 'aftermath.js', 'crossings.js', 'streets.js', 'rebirth-homes.js', 'rebirth-rail.js', 'courts.js', 'rebirth-warrens.js', 'rebirth-market.js', 'harbour.js', 'rebirth-port.js', 'rebirth-nav.js', 'rebirth-nexus.js', 'rebirth-petrochem.js', 'districts.js', 'world.js', 'bow.js', 'bow-hardware.js', 'supply-cases.js', 'boots.js', 'archer.js', 'hook.js', 'zombies.js', 'strikes.js', 'stride.js', 'instinct.js', 'hunt.js', 'objectives.js', 'hazards.js', 'captured.js', 'gait.js', 'footing.js', 'crawl.js', 'collapse.js', 'action-pose.js', 'wardrobe.js', 'anatomy.js', 'faces.js', 'infected-lod.js', 'rig.js', 'r3.js', 'photoreal.js', 'armory.js', 'screens.js', 'ads.js', 'lab-entry.js', 'launch.js', 'game.js']
 CONSTS = 'const RIG_VER = "%s";   // content hash: a new model always busts the browser cache\n' % RIG_VER + 'const TREE_VER = "%s";   // Meshy tree model cache key\n' % TREE_VER + 'const MODEL_VER = %s;   // Meshy cars, props and zombies: cache key per file\n' % json.dumps(MODEL_VER) + 'const PROP_MODELS = %s;\n' % json.dumps([f[5:-4] for f in PROP_FILES]) + 'const MZ_TYPES = %s;\n' % json.dumps([f[3:-4] for f in MZ_FILES]) + 'const TEX_VER = "%s";   // same for the Ultra texture strips\n' % TEX_VER
 CONSTS += 'const BODY_VER = ' + json.dumps({f[3:-4]: hashlib.sha1(open(os.path.join(root, 'models', f[:-4]+'.lod'), 'rb').read()).hexdigest()[:10] for f in MZ_FILES}) + ';\n'
 CONSTS += 'const DERMIS_VER = ' + json.dumps({f[3:-4]: hashlib.sha1(open(os.path.join(root, 'textures', f[:-4]+'.webp'), 'rb').read()).hexdigest()[:10] for f in MZ_FILES}) + ';\n'
@@ -43,11 +43,19 @@ CONSTS += 'const SND_SETS = %s;   // takes per recorded sound set\nconst SND_VER
 CONSTS += '// Adapted from The 100STYLE Dataset by Ian Mason https://www.ianxmason.com/100style/ CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ See MOTION-CREDITS.md\n'
 CONSTS += 'const CAPTURE_DATA = ' + open(os.path.join(root, 'models', 'gaits.json'), encoding='utf8').read().strip() + ';\n'
 CONSTS += 'const SCENERY_LOD = ' + open(os.path.join(root, 'models', 'scenery-lod.json'), encoding='utf8').read().strip() + ';\n'
+garden_dir = os.path.join(root, 'baked', 'garden')
+garden_id = hashlib.sha1(b''.join(open(os.path.join(garden_dir, f), 'rb').read() for f in ('manifest.json','lightmap.webp','probes.bin'))).hexdigest()[:10]
+CONSTS += 'const PR_VER = "%s";\n' % garden_id
 ref_dir = os.path.join(root, 'baked', 'reflections')
 ref_id = hashlib.sha1(b''.join(open(os.path.join(ref_dir, f), 'rb').read() for f in sorted(os.listdir(ref_dir)) if f.endswith('.webp'))).hexdigest()[:10] if os.path.isdir(ref_dir) else '0'
+with open(os.path.join(ref_dir, 'sites.json'), encoding='utf8') as f:
+    ref_sites = json.load(f)
+assert len(ref_sites)==192
+CONSTS += 'const REF_SITES = %s;\n' % json.dumps(ref_sites, separators=(',', ':'))
 CONSTS += 'const REF_VER = "%s";\n' % ref_id
 with open(os.path.join(SND_DIR, 'infected.json'), encoding='utf8') as f:
     CONSTS += 'const INFECTED_TAKES = ' + json.dumps(json.load(f)) + ';\n'
+CONSTS += 'const CLOUD_VER = "' + hashlib.sha1(open(os.path.join(root, 'textures', 'cloud-field.webp'), 'rb').read()).hexdigest()[:10] + '";\n'
 js = IMPORTS + CONSTS + '\n'.join(S(f) for f in SRC)
 open(os.path.join(root, 'game.js'), 'w', encoding='utf-8', newline='\n').write(js)   # LF + UTF-8 on every OS, so a Windows build and a cloud build are byte-identical
 boot = S('boot.js').replace('/*__GAME__*/""', json.dumps('game.js?v=' + hashlib.sha1(js.encode()).hexdigest()[:10]))

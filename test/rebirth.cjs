@@ -28,10 +28,22 @@ const tours={
  try{
  const errors=[],height=+(process.env.H||720),width=Math.round(height*16/9);
  const p=await b.newPage({viewport:{width,height}});
+ if(process.env.SHADER_STATS)await p.addInitScript(require('./shader-budget.cjs').install,!!process.env.BASE_LIMITS);
  if(process.env.BOOT_TRACE)await p.addInitScript(require('./overcharge-profile.cjs'));
- if(process.env.DIAG)p.on('console',m=>console.log(m.type(),m.text().slice(0,180)));
+ if(process.env.DIAG){
+   const stages=[];
+   p.on('console',m=>{
+     const line=m.text().slice(0,240);
+     if(line.startsWith('Start')||m.type()==='warning'||m.type()==='error'){
+       stages.push([Date.now(),line]);
+       if(stages.length>300)stages.shift();
+       save('stages',stages);
+     }
+     console.log(m.type(),line);
+   });
+ }
  p.on('pageerror',e=>{errors.push(e.message);console.log(e.stack?.slice(0,500))});
- p.on('console',m=>{if(m.type()==='error'||/Using original street/.test(m.text())){errors.push(m.text().slice(0,300));console.error(errors.at(-1))}});
+ p.on('console',m=>{if(m.type()==='error'||/Using original street|car load failed|tree load failed|prop load failed|shader warm-up/.test(m.text())){errors.push(m.text().slice(0,300));console.error(errors.at(-1))}});
  let bytes=0;
  await p.route('**/*',r=>{
   const u=new URL(r.request().url()),fn=path.resolve(root,'.'+u.pathname);
@@ -47,6 +59,10 @@ const tours={
  });
  await p.addInitScript(({look,q})=>{
    window.__NQ_CAPTURE=window.__NQ_CAPTURE_DPR=1;
+   // Fail fast on boot exceptions. A broken geometry builder can throw
+   // before the title's error panel even exists.
+   window.addEventListener('error',e=>{if(e.error)window.__NQ_TEST_ERR=e.error.stack||e.message});
+   window.addEventListener('unhandledrejection',e=>{window.__NQ_TEST_ERR=e.reason?.stack||String(e.reason)});
    const observe=()=>{const hint=document.getElementById('loading'); const info=JSON.stringify([window.NQ_BOOT,hint?.innerText]);
      if(!window.NQ_READY && window.lastInfo!==info){window.lastInfo=info;console.debug('Start',info)}};
    const poll=setInterval(()=>window.NQ_READY?clearInterval(poll):observe(),1000);
@@ -54,23 +70,45 @@ const tours={
    let s=155;Math.random=()=> (s=(Math.imul(s,1664525)+1013904223)>>>0)/4294967296;
  },{look:process.env.LOOK||'neon',q:+(process.env.Q||2)});
  const t0=Date.now();
- await p.goto('http://localhost/index.html?gpu='+api+(process.env.PROFILE?'&prof=1':''));
+ await p.goto('http://localhost/index.html?gpu='+api+(process.env.AA?'&aa='+process.env.AA:'')+(process.env.PROFILE?'&prof=1':''));
  if(process.env.TEST_TITLE){
    await p.waitForFunction(()=>document.querySelector('#playBtn:disabled')&&document.querySelector('#loading').hidden,null,{timeout:90000});
+   await p.click('#openSettings');
    await p.locator('#sens').press('ArrowRight');
    const state=await p.evaluate(()=>({locked:document.querySelector('#playBtn').disabled,label:document.querySelector('#playBtn').textContent,
       sens:NQ.SETTINGS.sens,ready:!!window.NQ_READY}));
    if(state.ready||!state.locked||state.sens!==1.05)throw Error(JSON.stringify(state));
+   await p.click('#closeDetails');
    save('interactive',state);
    await p.screenshot({path:path.join(out,'loading.jpg'),type:'jpeg',quality:92});
  }
- await p.waitForFunction(()=>window.NQ_READY||document.querySelector('#sysErr:not([hidden]),#nogl:not([hidden])'),null,{timeout:480000});
+ await p.waitForFunction(()=>window.__NQ_TEST_ERR||window.NQ_READY||document.querySelector('#sysErr:not([hidden]),#nogl:not([hidden])'),null,{timeout:480000});
+ const bootError=await p.evaluate(()=>window.__NQ_TEST_ERR);
+ if(bootError)throw Error(bootError);
  if(!await p.evaluate(()=>window.NQ_READY))throw Error(await p.locator('#sysErr:visible,#nogl:visible').first().innerText());
  const ready=Date.now()-t0;
  if(process.env.TEST_TITLE&&await p.locator('#playBtn').isDisabled())throw Error('Play stayed disabled');
  if(process.env.KEY_TRACE)save('ready-keys',await p.evaluate(()=>Object.fromEntries(['vertex','fragment'].map(k=>[k,[...NQ.renderer._pipelines.programs[k].keys()]]))));
  if(process.env.BOOT_TRACE)save('startup',await p.evaluate(()=>bootReport()));
  await p.waitForFunction(()=>NQ.ULTRA.state==='ready'&&window.NQ_MZ_READY,null,{timeout:240000});
+ if(task==='launch'){
+   await require('./launch.cjs')(p,name=>p.screenshot({path:path.join(out,name+'.jpg'),quality:95}));
+   save('launch',{api,ready,bytes,errors});
+   if(errors.length)process.exitCode=1;
+   return;
+ }
+ // Capture the real opening behind the loader, before Play clears its actors.
+ if(task==='arrival'){
+  const data=await p.evaluate(()=>{
+   NQ.noLoop(true);
+   NQ.run(50);
+   for(let i=0;i<12;i++)NQ.renderOnce();
+   return document.querySelector('#gl').toDataURL('image/webp',.924);
+  });
+  if(!data.startsWith('data:image/webp;')||errors.length)throw Error('Arrival capture failed '+errors.join(','));
+  fs.writeFileSync(path.join(out,'arrival.webp'),Buffer.from(data.split(',')[1],'base64'));
+  return;
+ }
  const meta=await p.evaluate(snow=>{
   const N=NQ, {device,gl}=N.renderer.backend;
   N.noLoop(true);N.play();

@@ -1,7 +1,7 @@
 // Marks use the existing instanced decal batches. Keep a separate random
 // sequence so a wet footstep never changes a spawn or arrow roll.
 function shelteredAt(x,y,z) {
-  for(const q of WORLD.indoor)if(x>q.x0&&x<q.x1&&z>q.z0&&z<q.z1&&y<q.y1)return true;
+  for(const q of weatherRoofs())if(x>q.x0&&x<q.x1&&z>q.z0&&z<q.z1&&y<q.y1)return true;
   return false;
 }
 function mark(x,y,z,w,h,rot,wall=false,kind=0){
@@ -137,14 +137,16 @@ function syncWounds(z,r) {
 }
 const stepRings=Array.from({length:3},()=>uniform(new THREE.Vector4(0,0,-10,0)));
 let stepIndex=0;
-function wetStep(x,y,z,yaw,body=null){
+function wetStep(x,y,z,yaw,body=null,side=1){
   if((x-PLAYER.x)**2+(z-PLAYER.z)**2>225)return;
   const inside=shelteredAt(x,y,z);
   if(body&&body.bleedUntil>GAME.time&&fxRand()<.62){
     if(body.crawl||body.lame)mark(x,y+.034,z,.114,.52,yaw,false,1);
     else mark(x,y+.034,z,.148,.29,yaw,false,4);
   }
-  if(inside||(!waterAt(x,z)&&(WX.wet<.61||THEME.rain<.2)))return;
+  const flooded=waterAt(x,z);
+  if(!flooded)placeTread(x,y,z,yaw,body,side,inside);
+  if(inside||(!flooded&&(WX.wet<.61||THEME.rain<.2||WX.cover>.21)))return;
   if(!body||fxRand()<.21){
     stepRings[stepIndex++%3].value.set(x,z,GAME.time,y);
   }

@@ -1,36 +1,36 @@
 # Neon Quiver
 
-**Lighting overhaul.** It is live in the public game linked below. To run it locally, extract the game, then run `Play Neon Quiver.cmd` on Windows with Python 3 installed. On other platforms run `python3 play-local.py`. Keep the local server open while playing. Open [Full Neon](http://127.0.0.1:8000/?look=neon) or [Photorealism](http://127.0.0.1:8000/?look=photo). Select any of the seven Looks in Settings. Explore the city storefronts, the lantern path and the manor. See the [lighting and rendering notes](PHOTOREALISM.md) and the [1080p combat results](docs/lighting-performance.md).
+[**Play Neon Quiver**](https://musky-cheese.github.io/neon-quiver/) · [Daylight](https://musky-cheese.github.io/neon-quiver/?look=photo) · [Rain Noir](https://musky-cheese.github.io/neon-quiver/?look=noir) · [Full Neon](https://musky-cheese.github.io/neon-quiver/?look=neon)
 
-[Animation review and pipeline](ANIMATION.md) · [Motion credits](MOTION-CREDITS.md) · [Earlier locomotion notes](LOCOMOTION.md) · Run `python tools/animlab.py` for a local preview.
+![Sector 7 at night, rendered in Neon Quiver](textures/arrival.webp)
 
-A first-person archery survival game that runs in the browser. Sector 7 is under quarantine: a rain-soaked cyberpunk city at night, with the plaza at its heart and districts all around it. Hold the bow, draw, release, and survive endless zombie waves that find you wherever you go.
+A first-person archery survival game for desktop browsers. Sector 7 is under quarantine. Follow the tracks through the city, fight the infected and recover arrows between waves.
 
-**▶ Play it now: [musky-cheese.github.io/neon-quiver](https://musky-cheese.github.io/neon-quiver/)** (desktop browser, keyboard and mouse)
+New players start on **High** with **Auto** resolution, a compact HUD and the body camera. The camera defaults to **Stabilized** when reduced motion is requested. Choose any of seven Looks on the title screen. Use Settings or pause to adjust the camera, HUD, graphics and audio.
 
-- **Rendered with three.js** (r186, vendored in `vendor/`, no CDN): physically based lighting, shadows from the street lamps, mirror-accurate reflections in the puddles with rain ripples, light cones in the rain, procedural brick, concrete, steel and asphalt detail, bloom, and real-time ambient occlusion on Ultra. On WebGPU every neon tube, trim and sign lights the walls and wet streets around it (clustered lighting, hundreds of lights at once), and Ultra smooths edges with temporal anti-aliasing (`?aa=msaa` keeps 4x MSAA instead).
-- **Download:** about 1.7 MB compressed for the code (the page, the game, and three.js's WebGPU build with its node post-processing), plus about 17.6 MB of models before the title screen: the zombie rig, the cars, the trees, the garden bushes and lanterns, and the walker zombies. The other zombie breeds (9.6 MB) and the surface textures (5.6 MB) stream in behind it. Photorealism also loads about 0.9 MB of baked lighting after the title screen. Each active Look streams a 128–201 kB local reflection atlas on first use.
-- **Rigged zombies:** one skinned mesh per infected, rigged and animated in Blender (`models/zombie.glb`, built by `tools/make_rig.py`). Walk, run, heavy, crawl, attack, slam and roar clips blend into hit reactions and physics-driven deaths.
-- **Desktop only:** keyboard and mouse, in any current Chrome, Edge, Firefox or Safari with WebGPU or WebGL2.
-- **One renderer, two backends:** the game draws with three.js's WebGPURenderer and shaders written in TSL (three's node shading language). Where the browser has a working WebGPU adapter it runs on **WebGPU**; where it doesn't (no WebGPU, no adapter for this GPU or driver, or WebGPU fails to start) the same renderer and shaders run on its **WebGL2 compatibility** backend, with lighter atmospheric effects. There is nothing to choose: **Settings** (title or pause screen) shows which backend is drawing, and hovering it on WebGL2 says why WebGPU wasn't used.
+- [Rendering guide](docs/camera-and-lighting.md) covers the camera, physical materials, lighting, weather, quality settings and checks for the current scene.
+- [Animation review](ANIMATION.md) and [motion credits](MOTION-CREDITS.md) explain the rig. Run `python tools/animlab.py` to inspect it locally.
+- The game loads its own three.js r186 build, shaders, fonts and scenes from this repository. A fresh desktop High session through the start of the first wave requested about 54 MB of data before HTTP compression. Caching and Looks affect transfer size.
+- A keyboard and mouse are required. The renderer uses WebGPU when available and falls back to WebGL2. Settings shows the active renderer.
+- First load includes shader compilation and preparing the city. Changing quality can require another compilation. Lighting Looks can be changed independently.
 
 ## Play locally
 
-Serve the folder, then open it: `python3 -m http.server`, then `http://localhost:8000`. (Opening `index.html` straight from disk won't work, because browsers block ES modules on `file://`.)
+On Windows with Python 3 installed, run `Play Neon Quiver.cmd`. On other platforms run `python3 play-local.py`. Keep the server open while playing. A static server such as `python3 -m http.server 8000` also works. Open [localhost](http://localhost:8000/) through the server so the browser can load the modules and assets.
 
-To rebuild after editing `src/`, run `python3 build.py`. It writes `index.html` (the page and its boot script) and `game.js` (the game). Add `?gpu=webgl` to the URL to force the WebGL2 backend even where WebGPU works (handy for checking it, and for comparing the two with `?prof=1`), or `?gpu=webgpu` to skip the WebGPU check.
+Run `python3 build.py` after editing the sources. It writes `index.html` and `game.js` and updates the asset version keys.
 
 ## Deploy
 
-The game is live at **https://musky-cheese.github.io/neon-quiver/**, served by GitHub Pages straight from `main` at the repository root (`.nojekyll` keeps Pages from running Jekyll over it). There is no build step on the server: `index.html` and `game.js` are committed.
+GitHub Pages serves [the game](https://musky-cheese.github.io/neon-quiver/) from `main`.
 
-To publish a change:
-1. Run `python3 build.py` and commit the rebuilt `index.html` and `game.js` together with the `src/` change.
-2. Push (or merge) to `main`. Pages redeploys within a minute or two; its CDN caches files for 10 minutes, so give it that long before checking. `game.js` is loaded as `game.js?v=<hash>`, so players never get a stale build next to a new page.
+To publish a change, follow these steps.
+1. Run `python3 build.py`, check `node --check game.js` and commit the rebuilt `index.html` and `game.js` with their sources and assets.
+2. Push or merge to `main`, then check that Pages serves the new script URL and a playable first wave.
 
 The link-preview tags (`og:*`, `twitter:*`, canonical) point at that URL. If the game moves, change `SITE` in `build.py` and rebuild.
 
-**Elsewhere (Netlify, Vercel, Cloudflare Pages, itch.io):** the folder is static, so upload it as is. For itch.io, zip it and upload it as an HTML game with `index.html` as the entry point. Only `index.html`, `game.js`, `manifest.webmanifest`, the icons, `vendor/`, `models/`, `textures/`, `fonts/` and `ads/social-1200x628.jpg` are needed at runtime; `src/`, `tools/`, `test/` and the rest of `ads/` can stay out of the zip.
+For another static host, preserve the root files and relative paths. Include `index.html`, `game.js`, `manifest.webmanifest`, icons, `vendor/`, `assets/`, `baked/`, `models/`, `textures/`, `sounds/`, `fonts/` and `ads/`. Keep licenses with the distributed files. Use HTTPS for WebGPU outside localhost.
 
 ## Controls
 
@@ -46,13 +46,14 @@ The link-preview tags (`og:*`, `twitter:*`, canonical) point at that URL. If the
 | F | Toggle the flashlight. The beam casts shadows and catches rain and dust. |
 | E | Open the Armory at a terminal between waves · hold at a Supply Drop to crack it |
 | N | Start the next wave early (between waves) |
-| P / Esc | Pause (Esc in the Armory goes back to the street) |
+| P / Esc | Pause. Esc returns to the street from the Armory. |
+| Hold M | Show the full HUD while using Compact or Minimal. |
 
-Keyboard and mouse only: on a phone or tablet the title screen says so.
+The title screen flags the desktop requirement on a phone or tablet.
 
 ## What's in the game
 
-- **Bow viewmodel with real animation:** limbs flex and cams glow as you draw, the string snaps and oscillates on release, then the hand pulls back, reaches for the quiver and nocks the next arrow. Arrows fly with gravity drop.
+- The compound bow has moving cams, flexing carbon limbs, sight hardware and a string that oscillates on release. The archer’s hands, sleeves and boots move with the shot and stride. Arrows drop under gravity.
 - **Standard arrows plus six specials:** you carry 20 standard arrows into each wave (more with Quiver Size) and pick spent ones back up off the street and out of the bodies. Special arrows are unlocked and levelled in the Armory, and up to three ride in the quiver at once: **Piercer** (flat and fast, passes through 2/3/5 bodies), **Blast Arrow** (detonates on impact, 2–4 m, knockback at Lv 3), **Shock Arrow** (arcs to 2/3/5 nearby zombies, stuns at Lv 3), **Cryo Arrow** (slows what it hits 40–50%, freezes it solid at Lv 3, and still ices over flood water), **Splitter** (breaks into 3/4/5 bolts a few metres out) and **Tracer** (tags zombies with a marker you see through walls for 4–8 s; Lv 3 tags the whole group). Each equipped special is topped up at the start of every wave.
 - **Follow the trail.** Local outages dim nearby signs and lamps together. Wet footprints, blood trails and embedded shafts mark wounded infected. Check the plaza for stranded medical vans and the hospital for the isolation ward. [Rendering and test notes](NIGHTFALL.md)
 - **Read the approach.** Some walkers stop and tilt their heads. Look away and they can rush early. Others drag a foot, reach straight ahead, or veer to one side. Runners cut across your aim or crouch before a sprint. A brute shifts its weight before it surges. Listen for a sharp breath behind you, scraping palms near the ground and the rattle before an acid shot. [Movement and audio notes](INFECTED.md)
@@ -68,29 +69,29 @@ Keyboard and mouse only: on a phone or tablet the title screen says so.
 - **Grappling hook (Q):** fire at any wall, pole, crane or container within 36 m and get reeled toward it, keeping your momentum when it lets go (Q again cuts the rope; 8 s cooldown). You always come back down to the street, and falls over 5 m hurt, so the reticle turns green / amber / red to show what the landing will cost. X switches back to your last arrow.
 - **Field objectives:** from wave 3, most waves throw up an optional goal mid-fight (never the same one twice running): hold a **Data Uplink** ring for 20 seconds while runners converge; destroy a **Hive Nest** that keeps birthing the infected (the wave can't end while it lives); claim a **Bounty** on a named, gold-eyed **Alpha** (a souped-up elite brute or runner with its own Meshy body: gold eye plate, tally-marked riot vest and gold sash; marked through walls) that keeps howling up runner packs, inside 90 seconds; or reach a parachuted **Supply Drop** and hold **E** beside it for 4 seconds to crack it open (a full quiver, a top-up of every equipped special and 30 HP) before the infected loot it. All pay scrap; the objective shows on the minimap.
 - **Sector alerts:** from wave 4, about two in five regular waves come with a twist, named on the wave banner and paid for with a bigger clear bonus: **Frenzy** (runners and climbers only), **Ironclad** (brutes in force), **Swarm** (nearly twice as many at half the health), **Blood Moon** (elites everywhere, from wave 6) and **Volatile** (bodies swell and burst a moment after they drop, hurting nearby infected and you, and chaining). Never on Warden waves, and never the same alert twice in a row. Tune them in `MUTS` (`objectives.js`).
-- **Weather that changes:** every minute or two the sky shifts between dry spells, drizzle, steady rain, wind-driven downpours with lightning and thunder, and snow that settles white on the streets and melts when the rain returns. Streets soak and dry gradually.
+- Weather shifts between dry spells, drizzle, steady rain, wind-driven downpours with lightning and thunder, and snow. Streets soak and dry gradually. Photorealism keeps dry daylight.
 - **Headshots and combos.** Chain kills to build a score multiplier.
-- **The city:** a procedural skyline, neon signs, holo billboards, flying traffic, a monorail crossing overhead, rain and bloom.
+- Medical bags, quivers and special arrow cases land on the street. Compact and Full show markers for distant equipment. Minimal keeps the lights on the cases.
 - Best score and best wave are saved in the browser.
-- **Quality: High or Ultra** (Settings → Quality). Both draw the full city: photo-scanned PBR surface textures, 4x MSAA, the wet-street mirror at full resolution, bloom, lamp shadows and real stone sills, lintels, ledges and cornices on street-facing buildings. New players start on High.
-- **Resolution** (Settings → Resolution): **Auto** (the default) renders up to native 4K and lowers the resolution by itself when frames run slow, raising it again when they don't; or pick a fixed 100%, 85%, 75%, 67% or 50%, which never changes. It scales the quality level's own render size, so on Ultra 100% still means 1.5x supersampling. Saved settings from older versions move to High (Ultra stays Ultra), with Auto resolution.
-- **Trees:** every cherry tree is the same hand-built sakura (a gnarled trunk, limbs spreading low, loose sprays of flower cards you can see twigs through), from the big ones in the garden and the plaza planters to the forest round the grove and the suburbs' yards, thinned to lighter detail levels with distance from where you can stand. The plain trees (suburban yards, the dark woods along the suburbs and round the refinery) are one textured Meshy model drawn in a single batch, culled tree by tree, each a shade lighter or darker and swaying in the wind.
+- **Performance, High and Ultra** share the city and enemy layouts. The presets scale ground cover, detail distance, shadow maps, reflections, effects and antialiasing.
+- **Resolution** offers Auto or a fixed 100%, 85%, 75%, 67% or 50%. Auto targets 60 FPS. It can reduce the cost of secondary passes before resizing the main picture. A fixed percentage uses the selected preset’s render size.
+- Cherry trees and deciduous street trees have separate meshes. The 58 street trees switch between distant canopies and a close-up model with forked branches, textured bark and individually folded leaves.
 - **Garden bushes and stone lanterns:** every bush is a textured Meshy model: clipped hedge sections, round boxwood, a loose evergreen shrub, pink satsuki azaleas and blue mophead hydrangeas, each a little taller or shorter, turned and toned differently, along the hedge at the Sakura Gardens torii, round the pond, at the lantern feet and in the suburbs' front yards. The path is lit by weathered kasuga-doro stone lanterns and the pond by low yukimi-doro, their paper fire boxes glowing and flickering softly. The Flooded Metro's tracks are clear of cars.
-- **Lens and film:** bright lights throw long, thin anamorphic streaks the way a cinema lens draws them, hot neon cores burn toward white while their glow keeps its colour, bright lamps carry a faint warm halation fringe, and the grain sits in the mid-tones like film stock.
-- **Ultra quality** adds to High: real-time GTAO contact shadows, 1.5x supersampling, 4x-resolution moon/sun shadows over a wider area, the wet-street mirror refreshed every frame, and full-rate 2x-resolution shadows on all six nearby lamps. The surface textures (asphalt, concrete, brick, rusted and corrugated steel, pavers, plaster) are projected triplanar in world space on top of the city's own shading on both levels.
+- **Body camera, Stabilized and Classic** change how the world moves in the frame. The game corrects the projected HUD for lens curvature. Exposure responds to brightness and eases through doorways.
+- **Ultra** adds wider 4096-pixel sun shadows and screen-space ambient occlusion. Fixed Ultra uses up to 1.5× supersampling before the resolution percentage and the pixel cap. WebGPU uses temporal antialiasing by default on Ultra. WebGL2 uses four hardware samples.
 - **Built to keep running:** if the browser resets the graphics card (after sleep, or a busy GPU) the game pauses, says so, and offers a reload (your best score is saved). If something breaks, an error screen explains it and offers a reload instead of a frozen picture.
-- **Look pass:** the infected get a soft camera-side fill and a two-tone neon rim so they read against the city, wet sheen on heads and shoulders in the rain, and brighter eyes. Towers have more life in their windows (office floors left on, blue TV rooms), mast beacons and car hazards blink on their own beat, clouds glow from the city below, working hover-car pods light the street, canopies sway with the weather and let light through their edges, and blossom petals ride the gusts. Art direction sheets for all of it live on the design canvas.
+- Each Look has 192 local reflection captures. Rain adds droplets to the bow and darkens the webbing. Snow builds on upward-facing surfaces, shakes off on release and melts under shelter. Wet and snowy ground records heel strikes.
 - Add `?prof=1` to the URL for a performance overlay: the backend, GPU time per render pass from timestamp queries (shadows, wet-street mirror, env map, world, bow, AO prepass, GTAO, bloom, grade), CPU frame time, draw calls and triangles. It needs a browser that exposes timestamp queries; on the WebGL2 backend the passes inside the post pipeline are timed together under one entry.
 
 ## Sponsor ad slots
 
-The game has 15 sponsor ad slots. Who fills each one comes from `ads/sponsors.json`, which is fetched after the game boots so it never delays loading. It ships with every slot empty. An unsold slot shows a neon "PUT YOUR COMPANY AD HERE" sign ("YOUR AD HERE" on the small terminal flyers). Open the game with `?ads=demo` to fill every slot with that message plus the slot id and the art size (1024×512), for sales-sheet screenshots. Screenshots of every slot are in `ads/slots/`.
+The 17 sponsor slots share a [manifest](ads/sponsors.json). It loads after startup and ships empty. Unbooked screens in the city show local bulletins. The Armory displays the Port Seven poster and an invitation to advertise. Use `?ads=demo` to preview the slot IDs and 1024×512 artwork guide.
 
 | Slot id | Where | Notes |
 |---|---|---|
-| `title-1` … `title-4` | Holo billboards on the plaza facades (north, east, west, east by the south corner) | Seen as the title screen's camera circles the plaza |
+| `title-1` … `title-4` | Holo billboards on the plaza facades (north, east, west, east by the south corner) | Visible from the plaza |
 | `spawn` | Holo billboard on the north facade, straight ahead when wave 1 starts | |
-| `terminal-hub`, `terminal-yard`, `terminal-market`, `terminal-docks`, `terminal-warrens`, `terminal-suburbs`, `terminal-garden`, `terminal-metro`, `terminal-refinery` | A 1.2 × 0.6 m lit flyer on an arm beside each Armory terminal | In view while the player stands at the terminal |
+| `terminal-hub`, `terminal-yard`, `terminal-market`, `terminal-docks`, `terminal-warrens`, `terminal-suburbs`, `terminal-garden`, `terminal-metro`, `terminal-refinery`, `terminal-station`, `terminal-nexus` | A 1.2 × 0.6 m lit flyer on an arm beside each Armory terminal | In view while the player stands at the terminal |
 | `armory` | "SPONSORED" card in the Armory screen's left menu | A link only when the manifest gives a `url` |
 
 **Art:** one size for every slot, so one image fits them all. Use 1024×512 px (2:1 landscape), PNG or JPG, under 500 KB. Keep the logo inside the centred safe area of 896×384 px. Light or bright art on a dark or transparent background reads best: in the city the slots are additive neon, so black shows as clear. The template is `ads/sponsors/TEMPLATE-1024x512.png` (safe area outlined). In the city the art is drawn into a 512×256 layer of the holo billboards' sign texture (the same 2:1 aspect). That keeps the slots in the batch the billboards already use, so they add no shader programs. The Armory card shows the image at full size.
@@ -105,7 +106,7 @@ The game has 15 sponsor ad slots. Who fills each one comes from `ads/sponsors.js
 }
 ```
 
-`name` is the alt text and label. `image` is a path to the art (same-origin; another host must send CORS headers or the slot keeps its pitch). `url` is optional and only used by the Armory card: it opens in a new tab (`rel="noopener sponsored"`), and only `http`/`https` urls are accepted. An empty object or a missing key leaves the slot unsold.
+`name` supplies the image label. `image` points to a local asset or a CORS-enabled image. Only the Armory uses the optional `url`. The link opens in a new tab with `rel="noopener sponsored"` and accepts HTTP or HTTPS. Omit the key to use the default artwork.
 
 **To add a sponsor:**
 1. Put the 1024×512 image in `ads/sponsors/`.
@@ -116,7 +117,7 @@ The game has 15 sponsor ad slots. Who fills each one comes from `ads/sponsors.js
 
 To advertise, DM [@fouadmoabi8](https://x.com/fouadmoabi8) on X (Twitter).
 
-For developers: the slot registry, the unsold art and the loader live in `src/ads.js` (`ADS.slots`, `AD_SIZE`, `ADS_CONTACT`).
+The slot registry and loader live in `src/ads.js`. See `src/screens.js` for the city bulletins.
 
 ## Ad and marketing assets (`ads/`)
 
@@ -153,7 +154,7 @@ Each part is built from blended spheres, voxel-remeshed and smoothed, then sculp
 
 ## Editing the game
 
-The readable source is in `src/`:
+See [the rendering guide](docs/camera-and-lighting.md) for the camera, lighting and new geometry. The rest of the readable source lives in `src/`.
 
 - `boot.js`: runs before any game code: checks for a working WebGPU adapter and device, tells the game whether to use the WebGL2 backend, then loads `game.js`
 - `engine.js`: math, geometry, the renderer and the shared shader uniforms
@@ -167,7 +168,7 @@ The readable source is in `src/`:
 - `bow.js`: bow viewmodel and draw/release/reload animation
 - `zombies.js`: enemy types, AI and procedural animation
 - `armory.js`: the between-waves Armory: catalog and prices (`ARMORY`), what each level does (`UPG`), the quiver loadout and the screen itself
-- `ads.js`: sponsor ad slots: the slot registry, unsold art, manifest loader and the Armory card
+- `ads.js` and `screens.js` manage sponsor slots, bulletins and the Armory card.
 - `game.js`: player, arrows, arrow recovery, waves, HUD and the main loop
 - `hunt.js` and `infected-audio.js` handle individual approaches, upper-body poses, 3D voices and footfalls.
 - `audio.js`: synthesized sound effects, ambience and music, with reverb, 3D (HRTF) positioning and per-bus volume
@@ -180,8 +181,9 @@ Balance numbers you will probably want to tune live near the top of their files:
 ## Credits
 
 - Code, the city, the bow, the Blender-sculpted zombie rig (`models/zombie.glb`) and all audio (synthesized at runtime) were made for this project.
-- **3D models:** the textured zombies (`models/mz_*.glb`), cars (`car_sedan`, `car_van`), the plain tree (`tree.glb`) and the garden bushes and stone lanterns (`prop_*.glb`) were generated with [Meshy](https://www.meshy.ai) and processed with the scripts in `tools/`.
+- [Meshy](https://www.meshy.ai) supplied original models for the textured infected, legacy vehicles, garden bushes and stone lanterns. See [asset integration](ASSET_INTEGRATION.md) and the [Last Transit source list](tools/last-transit/sources.json) for processing and provenance.
 - **Engine:** [three.js](https://threejs.org) r186 (WebGPURenderer, TSL and the GLTFLoader, BufferGeometryUtils, SkeletonUtils, SimplexNoise, bloom, GTAO, denoise and Gaussian blur addons), © 2010–2026 three.js authors, MIT License (`vendor/LICENSE-three.js.txt`).
 - The UI font is a subset of **TeX Gyre Heros Condensed** by GUST e-foundry, renamed "Quiver Cn" for embedding, and used under the GUST Font License.
 - The Armory uses Latin subsets of **Chakra Petch** (Cadson Demak) and **IBM Plex Mono** (IBM), both under the SIL Open Font License (`fonts/OFL-*.txt`).
+- Poly Haven provided the CC0 scans [Leafy Grass](https://polyhaven.com/a/leafy_grass) by Charlotte Baglioni and [Forest Ground 01](https://polyhaven.com/a/forrest_ground_01) and [Tree Bark 03](https://polyhaven.com/a/tree_bark_03) by Rob Tuytel. `tools/pack-ground.cjs` and `tools/photoreal/deciduous.cjs` prepare the maps and geometry.
 - Ultra surface textures: [Poly Haven](https://polyhaven.com) (CC0): asphalt_02, concrete_wall_008, red_brick_03, rusty_metal_02, corrugated_iron_02, concrete_pavers, plastered_wall_02, concrete_floor_worn_001. Re-fetch with `tools/fetch_textures.py`, pack with `tools/pack_textures.py`.

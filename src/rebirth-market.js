@@ -164,12 +164,10 @@ function marketGoods(g, n, shift = 0) {
   const rand = mulberry(4127 + 3 * n + shift);
   const bowl = (x, y, z, filled = true) => {
     lathe(x, y, z, [[0.088, 0], [0.093, 0.028], [0.15, 0.061], [0.206, 0.151], [0.202, 0.171, jade],
-      [0.193, 0.171, porcelain], [0.184, 0.14, filled ? copper : porcelain]], porcelain, 15, 16);
+      [0.193, 0.171, porcelain], [0.184, 0.14, filled ? copper : porcelain]], porcelain, 49, 26);
     if (!filled) return;
     // Noodles, half an egg, sliced scallions and a nori sheet.
-    const noodles = [];
-    for (let k = 0; k < 17; k++) noodles.push([x + (k - 8) * 0.012, y + 0.147 + k * 0.0006, z + Math.sin(k * 1.52) * 0.106]);
-    tube(noodles, 0.012, ivory, 0);
+    fillBroth(g,x,y,z);
     egg(x - 0.084, y + 0.155, z + 0.057, 0.114, 0.04, 0.085, ivory);
     egg(x - 0.084, y + 0.174, z + 0.057, 0.068, 0.018, 0.055, gold);
     box(x - 0.048, y + 0.197, z - 0.115, 0.113, 0.125, 0.01, [0.015, 0.053, 0.028], 0, 0, 0.18, -0.22);
@@ -177,9 +175,9 @@ function marketGoods(g, n, shift = 0) {
     for (const a of [0, 0.04]) bar([x + a + 0.047, y + 0.151, z], [x + a + 0.225, y + 0.408, z - 0.138], 0.011, bamboo, 13);
   };
   const jar = (x, y, z, c, cap, r = 0.07, h = 0.22) =>
-    lathe(x, y, z, [[r * 0.86, 0], [r, 0.02], [r, h * 0.25], [r * 1.004, h * 0.28, ivory],
+    stockBottle(g,x,y,z,r,h,c,cap,[[r * 0.86, 0], [r, 0.02], [r, h * 0.25], [r * 1.004, h * 0.28, ivory],
       [r * 1.004, h * 0.61, ivory], [r, h * 0.63], [r, h * 0.77], [r * 0.6, h * 0.84],
-      [r * 0.62, h * 0.87, cap], [r * 0.62, h, cap]], c, 15, 8);
+      [r * 0.62, h * 0.87, cap], [r * 0.62, h, cap]]);
   const scale = x => {
     box(x, 1.068, 0.96, 0.5, 0.15, 0.44, steel, 4);
     cylinder(x, 1.184, 0.96, 0.4, 0.064, porcelain, 4);
@@ -208,13 +206,13 @@ function marketGoods(g, n, shift = 0) {
     box(-0.38, 1.06, 0.98, 1.974, 0.12, 0.652, ink, 4);
     for (const s of [-1, 1]) box(-0.38, 1.163, 0.98 + s * 0.31, 1.974, 0.14, 0.049, steel, 4);
     for (let i = 0; i < 29; i++)
-      egg(-1.23 + (i % 10) * 0.185, 1.13, 0.793 + Math.floor(i / 10) * 0.18, 0.221, 0.12, 0.148, [0.78, 0.061, 0.008], 0, rand() * 2.8);
+      egg(-1.23 + (i % 10) * 0.185, 1.13, 0.793 + Math.floor(i / 10) * 0.18, 0.221, 0.12, 0.148, [0.49, 0.052, 0.008], 0, rand() * 2.01);
     for (let i = 0; i < 8; i++) {
       const x = -1.19 + i * 0.225;
       bar([x, 1.238, 0.582], [x, 1.238, 1.513], 0.015, bamboo, 13);
       for (let j = 0; j < 5; j++) {
         const c = j % 2 ? i % 2 ? green : gold : i % 3 ? [0.72, 0.215, 0.063] : chili;
-        egg(x, 1.251, 0.72 + j * 0.134, 0.141 + rand() * 0.045, 0.114, 0.138, c, 15, 0, rand());
+        skewerPortion(g,x,1.251,.72+j*.134,.141+rand()*.045,c,rand(),j%2===1);
       }
     }
     box(1.14, 1.036, 0.999, 0.76, 0.072, 0.528, steel, 4);
@@ -230,13 +228,13 @@ function marketGoods(g, n, shift = 0) {
         [0.261, 0, oak], [0.276, 0.019], [0.276, 0.098], [0.282, 0.105, oak], [0.282, 0.124, bamboo],
         [0.258, 0.124], [0.258, 0.081, ivory]], bamboo, 13, 18);
       const y = 1 + count * 0.124;
+      bindSteamer(g,x,z,count,closed);
       if (closed) {
         lathe(x, y, z, [[0.279, 0], [0.28, 0.041], [0.24, 0.084], [0.023, 0.125]], bamboo, 13, 16);
         tube([[x - 0.071, y + 0.1, z], [x - 0.052, y + 0.17, z], [x + 0.053, y + 0.17, z], [x + 0.069, y + 0.1, z]], 0.016, oak, 13);
       } else for (let i = 0; i < 7; i++) {
         const a = i / 6 * TAU, r = i < 6 ? 0.16 : 0;
-        lathe(x + Math.sin(a) * r, y - 0.043, z + Math.cos(a) * r,
-          [[0.044, 0], [0.064, 0.031], [0.055, 0.068], [0.017, 0.093], [0.027, 0.117]], ivory, 0, 8);
+        pleatedBao(g,x+Math.sin(a)*r,y-.043,z+Math.cos(a)*r,a+.71*x);
       }
     };
     steamer(-1.202, 1.046, 4, true); steamer(-0.551, 1.021, 2, false);
@@ -248,10 +246,11 @@ function marketGoods(g, n, shift = 0) {
     for (let i = 0; i < 3; i++) {
       const x = -0.997 + i * 1.01, c = [jade, porcelain, copper][i];
       lathe(x, 1, 0.881, [[0.13, 0], [0.188, 0.05], [0.194, 0.16], [0.129, 0.242],
-        [0.121, 0.261, gold], [0.112, 0.298, c], [0.025, 0.328], [0.032, 0.37, gold]], c, 15, 16);
+        [0.121, 0.261, gold], [0.112, 0.298, c], [0.025, 0.328], [0.032, 0.37, gold]], c, 49, 24);
+      glazeTea(g,x,.881);
       tube([[x + 0.135, 1.081, 0.881], [x + 0.245, 1.14, 0.881], [x + 0.301, 1.26, 0.881], [x + 0.379, 1.293, 0.881]], [0.074, 0.052, 0.031, 0.037], c, 15);
       tube([[x - 0.12, 1.07, 0.881], [x - 0.24, 1.09, 0.881], [x - 0.273, 1.207, 0.881], [x - 0.148, 1.209, 0.881]], 0.024, c, 15);
-      for (const s of [-1, 1]) lathe(x + s * 0.151, 1, 1.257, [[0.047, 0], [0.079, 0.107], [0.076, 0.12, gold], [0.07, 0.1, tea]], c, 15);
+      for (const s of [-1, 1]) lathe(x + s * 0.151, 1, 1.257, [[0.047, 0], [0.079, 0.107], [0.076, 0.12, gold], [0.07, 0.1, tea]], c, 49, 18);
     }
     for (let i = 0; i < 8; i++) jar(-1.2 + i * 0.334, 1.31, -0.869, i % 2 ? tea : jade, bamboo, 0.112, 0.317);
   }
@@ -267,28 +266,19 @@ function marketGoods(g, n, shift = 0) {
       box(-0.34, bed(z) - 0.037, z, 2.44, 0.157, 0.032, steel, 4);
       box(-0.34, bed(z), z + d * 0.019, 2.41, 0.027, 0.012, ice, 15, 0.66);
     }
-    for (let i = 0; i < 43; i++) {
-      const z = 0.693 + rand() * 0.577;
-      box(-1.46 + rand() * 2.239, bed(z) - 0.024, z, 0.081, 0.087, 0.079, i % 3 ? ice : porcelain, 15, 0.1, rand(), rand());
+    for(let i=0;i<164;i++){
+      const z=.689+rand()*.626,x=-1.474+rand()*2.22,r=.016+.044*rand();
+      const c=(i%3?ice:porcelain).map(v=>v*(.7+.26*rand()));
+      g.blob(pT(m,x,bed(z)-.017,z),r*1.07,r*.786,r,.339,i,c,.026,49,5,3);
     }
-    for (let k = 0; k < 6; k++) {
-      const x = -1.12 + (k % 3) * 0.714 + rand() * 0.102 + (k > 2 ? .108 : 0), z = (k < 3 ? 0.81 : 1.179) + rand() * 0.093;
-      const length = 0.739 + rand() * 0.265, slope = (rand() - 0.5) * 0.41, sign = (k+shift)%5 < 2 ? -1 : 1;
-      const c = (k + shift) % 3 ? [0.031, 0.197, 0.248] : [0.634, 0.077, 0.021];
-      const pt = (u, v = 0, w = 0) => [x + sign * u * length, bed(z) + 0.086 + v * 0.743 - w * 0.675 + slope * u, z + v * 0.675 + w * 0.743];
-      tube([pt(-0.251), pt(-0.165), pt(0), pt(0.174), pt(0.283), pt(0.345)],
-        [0.021, 0.053, 0.11, 0.107, 0.059, 0.012], silver, 4, 0.053, 12);
-      tube([pt(-0.267, 0.006), pt(-0.169, 0.039), pt(0, 0.063), pt(0.155, 0.06), pt(0.283, 0.043)],
-        [0.013, 0.042, 0.067, 0.068, 0.028], c, 15, 0.089, 10);
-      const start = g.i.length;
-      for (const s of [-1, 1]) {
-        g.quad(null, pt(-0.212, s * 0.023), pt(-0.389, s * 0.139), pt(-0.336, 0), pt(-0.205), [0, 0.675, 0.743], c, 0.075, 15);
-      }
-      g.quad(null, pt(-0.118, 0.072), pt(-0.139, 0.182), pt(0.018, 0.121), pt(0.071, 0.072), [0, 0.675, 0.743], c, 0.063, 15);
-      g._fixWinding(start);
-      tube([pt(0.195, 0.074, 0.084), pt(0.158, 0, 0.122), pt(0.198, -0.063, 0.083)], 0.009, c, 15);
-      egg(...pt(0.245, 0.029, 0.084), 0.057, 0.059, 0.059, gold, 15);
-      egg(...pt(0.245, 0.029, 0.099), 0.042, 0.041, 0.043, ink, 15);
+    for(let k=0;k<6;k++){
+      const x=-1.151+(k%3)*.749+rand()*.088+(k>2?.083:0);
+      const z=(k<3?.811:1.157)+rand()*.089;
+      const length=.817+rand()*.113,slant=(rand()-.5)*.209,sign=(k+shift)%5<2?-1:1;
+      const c=(k+shift)%3?[.049,.128,.146]:[.321,.068,.036];
+      // The fish lies on its flank with depth along the ice bed normal.
+      const pt=(u,v=0,w=0)=>[x+sign*u*length,bed(z)+.05+v*.88-(w+u*slant)*.474,z+v*.474+(w+u*slant)*.88];
+      marketFish(g,pt,c,sign);
     }
     scale(1.211);
     for (let k = 0; k < 6; k++) {
@@ -308,7 +298,8 @@ function marketGoods(g, n, shift = 0) {
       const fruit = [chili, [0.865, 0.297, 0.018], green][(i + shift) % 3];
       for (let j = 0; j < 20; j++) {
         const px = x + ((j % 4) - 1.5) * 0.173 + rand() * 0.018, py = 1.088 + (j >= 12 ? 0.13 : 0), pz = 0.806 + (j % 12 / 4 | 0) * 0.189 + (j >= 12 ? 0.076 : 0);
-        egg(px, py, pz, 0.168, 0.156, 0.171, fruit.map(v => v * (0.83 + rand() * 0.24)), 15);
+        egg(px, py, pz, 0.168, 0.156, 0.171, fruit.map(v => v * (0.83 + rand() * 0.24)), 46);
+        if(j>=12)fruitStem(g,px,py,pz,j);
         if (j > 11) egg(px + 0.021, py + 0.08, pz, 0.078, 0.029, 0.039, green, 0, 0, rand() * 2);
       }
     }
@@ -410,7 +401,8 @@ function marketCounter(g, n) {
   }
   box(0, 2.285, 1.625, 1.872, 0.516, 0.094, ink, 4);
   box(0, 2.427, -0.354, 2.344, 0.072, 0.186, ink, 4);
-  box(0, 2.384, -0.354, 2.167, 0.035, 0.139, n === 4 || n === 7 ? [0.418, 0.877, 1] : [1, 0.599, 0.286], 0, 0.74);
+  box(0,2.384,-.354,2.167,.035,.139,n===4||n===7?[.566,.877,1]:[1,.723,.433],43,.69);
+  stallCanopy(g,n);
   for (const s of [-1, 1]) bar([s, 2.425, -0.36], [s, 2.445, -1.097], 0.028, steel);
   if (n === 3 || n === 0) {
     for (const x of [-0.96, 0, 0.96]) {
@@ -582,8 +574,8 @@ function buildNightMarket(C) {
       if (n === 0 || n === 3) for (const dx of [-0.96, 0, 0.96]) WORLD.circles.push({ x: x + dx, z: z + s * 2, r: 0.212, h: 0.615 });
       if ((n === 0 || n === 2) && (k + row) % 2 === 0) WORLD.steam.push([x - s * (n ? 0.536 : 1.19), n ? 1.247 : 1.462, z + s]);
       const glow = n === 4 || n === 7 ? [0.61, 1.21, 1.65] : [1.72, 0.946, 0.41];
-      WORLD.lights.push({ p: [x, 2.114, z + s * 1.589], r: 5.6, c: glow, shop: true });
-      if (n === 1) WORLD.lights.push({ p: [x - 0.378 * s, 1.429, z + s], r: 1.71, c: [0.735, 0.131, 0.021], shop: true });
+      WORLD.lights.push({ p: [x, 2.114, z + s * 1.589], r: 5.6, c: glow, shop: true, shelter:true, daylight: .461 });
+      if (n === 1) WORLD.lights.push({ p: [x - 0.378 * s, 1.429, z + s], r: 1.71, c: [0.735, 0.131, 0.021], shop: true, daylight: .391 });
     }
   }
   marketHall(C);
@@ -596,7 +588,7 @@ function buildNightMarket(C) {
       hangMarketLamp(x - s * 0.855, 2.3, z + s * 0.821, kind);
     }
     C.solid(x - 1.161, x + 1.161, 0, 1.28, z - 0.676, z + 0.676);
-    WORLD.lights.push({ p: [x + 0.2 * s, 1.914, z + s * 0.879], r: 5.639, c: [1.424, 0.572, 0.236], shop: true });
+    WORLD.lights.push({ p: [x + 0.2 * s, 1.914, z + s * 0.879], r: 5.639, c: [1.424, 0.572, 0.236], shop: true, daylight:.337 });
     if (recipe !== 1) WORLD.steam.push([x + 0.55, 1.415, z]);
   }
   for (const [x, z] of [[82, -5], [89, 5], [98, -5], [101, 6], [115, 6], [126, -5], [133, -7], [86, 25], [116, -24]]) {

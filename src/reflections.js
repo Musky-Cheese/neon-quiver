@@ -1,44 +1,79 @@
-// Reflection captures, in atlas order. Centres in metres, then proxy boxes.
-// The first three are inside the shoji wall, the next three face the garden.
-const REF_CENTRES=[
-  [-5.52,2.39,219],[0,2.48,216.32],[5.41,2.45,219],
-  [0,2.51,214.24],[0,1.76,209.86],[-2.1,1.87,186],
-  [0,2.42,19],[0,2.57,-19],[0,2.24,-57],[0,2.32,-109],
-  [81,2.29,0],[113,2.3,0],[-84,2.24,0],[-112,2.14,0],
-  [-113,2.35,-96],[-104,2.57,100]
-];
-// Half extents relative to the capture point. Overlap near doorways but
-// clamp the start of the ray to the room, even when it originates on trim.
-const REF_BOXES=[
-  [2.21,1.21,4.01],[4,1.24,6.63],[2.33,1.21,4.01],
-  [9.13,1.41,1.19],[13.2,2.32,3.33],[24,7,21.7],
-  [40,22,23],[40,22,23],[6,9,19],[20,10,36],
-  [16,10,8],[24,9,10],[16,9,6],[21,9,6],[17,4,28],[19,6,21]
-];
-const REFLECT = {
-  centres:uniformArray(REF_CENTRES.map((v,i)=>new THREE.Vector4(...v,i)),'vec4').setGroup(renderGroup),
-  boxes:uniformArray(REF_BOXES.map(v=>new THREE.Vector4(...v,0)),'vec4').setGroup(renderGroup),
-  tex:texture(filteredPlaceholder(GPU_BLACK.clone())), gain:uniform(0), key:'', ready:false, cache:new Map(), fade:0,
+// Each Look shares a set of room and street cameras. The first 96 have
+// 64 px faces. Smaller captures for peripheral streets start at mip 1.
+// A world-space lookup field keeps the chosen pair stable as the eye moves.
+const REF_CENTRES=REF_SITES.map(site=>site.slice(1,4));
+const REF_BOXES=REF_SITES.map(site=>site.slice(4,7));
+const REF_W=1536,REF_H=3840;
+const REFLECT={
+  centres:uniformArray(REF_CENTRES.map((v,i)=>new THREE.Vector4(...v,
+    i<96?i%8*192:(i-96)%16*96)),'vec4').setGroup(renderGroup),
+  boxes:uniformArray(REF_BOXES.map((v,i)=>new THREE.Vector4(...v,
+    i<96?Math.floor(i/8)*256:2944+Math.floor((i-96)/16)*128)),'vec4').setGroup(renderGroup),
+  tex:texture(filteredPlaceholder(GPU_BLACK.clone())),gain:uniform(0),layer:uniform(0),
+  key:'',ready:false,cache:new Map(),sources:new Map(),serial:0,fade:0,field:false,
   mirror:uniform(new THREE.Matrix4(),'mat4').setGroup(renderGroup)
 };
-function syncProbes() {
-  if (GAME.state==='title'||WORLD.labGround||window.probeTools) { REFLECT.gain.value=0;return; }
-  const k=THEME_ORDER.find(id=>THEMES[id]===THEME),p=REFLECT;
+async function loadReflectionField(tex,layer){
+  if(!ROOM_LIGHT.plots.length)return;
+  const {data,width,height}=tex.image,p=REFLECT;
+  try{
+    const im=new Image();im.src='baked/reflections/field.webp?v='+REF_VER;await im.decode();
+    if(im.width!==width||im.height!==2*height)throw Error('field size');
+    const c=document.createElement('canvas');c.width=width;c.height=2*height;
+    const ctx=c.getContext('2d',{willReadFrequently:true});
+    ctx.drawImage(im,0,0);
+    const cells=ctx.getImageData(0,0,width,2*height).data,page=width*height*4;
+    const start=page*layer;
+    data.set(cells.subarray(0,page),start);
+    for(let i=0;i<page;i+=4){
+      if(cells[i]>=REF_SITES.length||cells[i+1]>=REF_SITES.length)throw Error('capture index');
+      data[start+i+3]=cells[page+i];
+    }
+    p.layer.value=layer;p.field=true;tex.needsUpdate=true;
+  }catch(err){console.warn('Using district reflections',err.message)}
+}
+async function fetchProbes(k,serial){
+  const p=REFLECT;
+  if(!p.cache.has(k)){
+    if(!p.sources.has(k))p.sources.set(k,fetch('baked/reflections/'+k+'.webp?v='+REF_VER).then(r=>{
+      if(!r.ok)throw Error('HTTP '+r.status);
+      return r.blob();
+    }));
+    const blob=await p.sources.get(k);
+    if(p.serial!==serial)return;
+    const bmp=await createImageBitmap(blob,{colorSpaceConversion:'none',premultiplyAlpha:'none'});
+    if(p.serial!==serial){bmp.close();return}
+    if(bmp.width!==REF_W||bmp.height!==REF_H){bmp.close();throw Error('atlas size')}
+    // Inactive post and shadow variants can retain a texture binding until
+    // they are next drawn. Recycle the two textures in place so those
+    // bindings never point at a disposed texture with a closed ImageBitmap.
+    let t,previous;
+    if(p.cache.size===2){
+      const [retired,slot]=p.cache.entries().next().value;
+      p.cache.delete(retired);
+      t=slot;previous=t.image;t.image=bmp;
+    }else{
+      t=new THREE.Texture(bmp);t.flipY=false;t.generateMipmaps=false;
+      t.minFilter=t.magFilter=THREE.LinearFilter;
+    }
+    t.needsUpdate=true;renderer.initTexture(t);
+    previous?.close();p.cache.set(k,t);
+  }
+  if(p.serial!==serial)return;
+  // Keep two recently used Looks resident. Retain just the compressed
+  // file for the others, so cycling Looks doesn't leave seven GPU atlases.
+  const tex=p.cache.get(k);
+  p.cache.delete(k);p.cache.set(k,tex);p.tex.value=tex;p.ready=true;
+}
+function syncProbes(){
+  const p=REFLECT;
+  if(!p.field||WORLD.labGround||window.probeTools){p.gain.value=0;return}
+  const k=THEME_ORDER.find(id=>THEMES[id]===THEME);
   if(p.key!==k){
     p.key=k;p.ready=false;p.fade=0;p.gain.value=0;
-    if(!p.cache.has(k))p.cache.set(k,(async()=>{
-      const res=await fetch('baked/reflections/'+k+'.webp?v='+REF_VER);
-      if(!res.ok)throw Error('HTTP '+res.status);
-      const bmp=await createImageBitmap(await res.blob(),{colorSpaceConversion:'none',premultiplyAlpha:'none'});
-      if(bmp.width!==768||bmp.height!==1024)throw Error('atlas size');
-      const t=new THREE.Texture(bmp);
-      t.flipY=false;t.generateMipmaps=false;t.minFilter=t.magFilter=THREE.LinearFilter;t.needsUpdate=true;
-      renderer.initTexture(t);return t;
-    })());
-    p.cache.get(k).then(tex=>{
-      if(p.key!==k)return;
-      p.tex.value=tex;p.ready=true;
-    }).catch(e=>{p.cache.delete(k); console.warn('Using district reflections',k,e.message)});
+    fetchProbes(k,++p.serial).catch(e=>{
+      p.sources.delete(k);console.warn('Using district reflections',k,e.message);
+    });
   }
   if(p.ready)p.fade=Math.min(1,p.fade+(window.__NQ_CAPTURE?1:.06));
   p.gain.value=p.fade*(THEME.reflection??1);
@@ -57,52 +92,51 @@ function probeSample(index,ray,W,rough) {
   const coord=select(X,vec2(d.z.mul(sg),d.y),select(Y,vec2(d.x.negate(),d.z.mul(sg.negate())),vec2(d.x.mul(sg.negate()),d.y)));
   const q=coord.div(max(abs(side),.0001)).mul(.5).add(.5);
   const face=vec2(select(X,float(0),select(Y,float(1),float(2))),stepT(side,0));
-  const origin=vec2(fract(c.w.mul(.25)).mul(768),floor(c.w.mul(.25)).mul(256));
-  const mip=clampT(rough.mul(7.6).sub(.7),0,3),lo=floor(mip);
+  const origin=vec2(c.w,REFLECT.boxes.element(i).w);
+  const mip=clampT(rough.mul(7.6).sub(.7),stepT(95.5,index),3),lo=floor(mip);
   const band=m=>{
     const s=select(m.lessThan(1),float(64),select(m.lessThan(2),float(32),float(16)));
     const y=select(m.greaterThanEqual(3),float(224),float(256).sub(s.mul(4)));
-    const at=origin.add(face.mul(s)).add(q.mul(s.sub(2))).add(vec2(1,y.add(1))).div(vec2(768,1024));
+    const at=origin.add(face.mul(s)).add(q.mul(s.sub(2))).add(vec2(1,y.add(1))).div(vec2(REF_W,REF_H));
     const v=REFLECT.tex.sample(at).level(0).rgb.toVar();
     return v.mul(v).mul(v).mul(6);
   };
   return mix(band(lo),band(lo.add(1)),fract(mip));
 }
-// Select by the shaded point rather than the eye. Exactly two captures
-// bracket each point along its street or room. Fade at unmeasured boundaries.
-function localRadiance(W,ray,rough,fallback) {
-  const result=fallback.toVar(),x=W.x,z=W.z,ax=abs(x),az=abs(z);
-  If(REFLECT.gain.greaterThan(.001).and(NQN.uEnvK.greaterThan(0)).and(rough.lessThan(.6)).and(W.y.lessThan(17)),()=>{
-    const first=float(0).toVar(),last=float(0).toVar(),blend=float(0).toVar(),gain=float(0).toVar();
-    const pair=(i,j,k,g)=>{first.assign(i);last.assign(j);blend.assign(k);gain.assign(g)};
-    const band=(p,a,b)=>smoothstep(a,b,abs(p)).oneMinus();
-    If(z.greaterThan(157).and(z.lessThan(227)).and(ax.lessThan(25)),()=>{
-      const room=band(x,7.42,7.63).mul(band(z.sub(219),3.91,4.12)).mul(band(W.y,4.29,4.62));
-      If(room.greaterThan(.01),()=>{
-        const door=band(x,1.55,1.82).mul(smoothstep(215,215.86,z).oneMinus());
-        If(door.greaterThan(.001),()=>pair(1,3,door,1))
-          .Else(()=>pair(1,select(x.lessThan(0),float(0),float(2)),smoothstep(.8,5.16,ax),room));
-      }).Else(()=>{
-        const weight=band(x,13,25).mul(band(z.sub(192),28,35)).mul(band(W.y,4.4,8));
-        If(z.lessThan(210),()=>pair(5,4,smoothstep(199,209.99,z),weight))
-          .Else(()=>pair(4,3,smoothstep(210,214,z),weight.mul(band(z.sub(210),4.6,6))));
+// Read the indices at the nearest cell centre and the two weights at
+// continuous street coordinates. Sorting by influence lets the blend
+// cross a nearest-camera boundary at 50 percent without a visible step.
+function localRadiance(W,ray,rough,fallback){
+  const p=REFLECT,result=fallback.toVar(),x=W.x,z=W.z,ax=abs(x),az=abs(z);
+  If(p.gain.greaterThan(.001).and(NQN.uEnvK.greaterThan(0)).and(rough.lessThan(.6)),()=>{
+    const first=float(0).toVar(),second=float(0).toVar(),weight=float(0).toVar(),gain=float(0).toVar();
+    If(W.y.lessThan(13),()=>{
+      const field=NQN.uOccB,local=W.xz.sub(field.xy),uv=local.mul(field.zw).toVar();
+      const centre=floor(local.mul(2)).add(.5).mul(.5).mul(field.zw);
+      const read=q=>TEXN.occ.sample(q).depth(int(p.layer)).level(0);
+      const ids=floor(read(centre).xy.mul(255).add(.5)).toVar(),f=read(uv).zw.toVar();
+      first.assign(ids.x);second.assign(ids.y);weight.assign(f.x.mul(.5));
+      const i=int(first),height=p.centres.element(i).y.add(p.boxes.element(i).y);
+      const fade=smoothstep(min(9,height),min(13,height.add(1.96)),W.y).oneMinus();
+      gain.assign(f.y.mul(fade));
+    }).ElseIf(az.lessThan(55).and(ax.lessThan(141)),()=>{
+      const west=x.lessThan(-49),east=x.greaterThan(49);
+      first.assign(58);second.assign(59);
+      weight.assign(smoothstep(33,74,W.y));
+      gain.assign(smoothstep(13,21,W.y).mul(smoothstep(43,55,az).oneMinus())
+        .mul(smoothstep(94,114,W.y).oneMinus()).mul(.74));
+      If(west.or(east),()=>{
+        first.assign(select(west,float(60),float(61)));weight.assign(0);
+        gain.mulAssign(smoothstep(49,73,ax).mul(smoothstep(117,141,ax).oneMinus()).mul(smoothstep(35,54,W.y).oneMinus()));
       });
-    }).ElseIf(ax.lessThan(44).and(az.lessThan(42)),()=>{
-      pair(7,6,smoothstep(-19,19,z),band(x,35,44).mul(band(z,35,42)));
-    }).ElseIf(ax.lessThan(20).and(z.lessThan(-38)),()=>{
-      pair(8,9,smoothstep(55,108,az),smoothstep(42,48,az).mul(band(x,6,20)).mul(band(z,117,140)));
-    }).ElseIf(ax.greaterThan(63).and(az.lessThan(22)),()=>{
-      const left=x.lessThan(0),g=band(z,5,22).mul(band(ax.sub(98),27,36));
-      pair(select(left,float(12),float(10)),select(left,float(13),float(11)),smoothstep(81,113,ax),g);
-    }).ElseIf(x.lessThan(-77),()=>{
-      const id=select(z.lessThan(0),float(14),float(15));
-      pair(id,id,0,band(x.add(108),12,26).mul(band(az.sub(98),12,29)));
     });
-    If(gain.greaterThan(.001),()=>{
-      const A=probeSample(first,ray,W,rough);
-      const B=probeSample(last,ray,W,rough);
-      const k=gain.mul(REFLECT.gain).mul(smoothstep(.36,.6,rough).oneMinus());
-      result.assign(mix(result,mix(A,B,blend),min(1,k)));
+    If(gain.greaterThan(.006),()=>{
+      const radiance=probeSample(first,ray,W,rough).toVar();
+      If(weight.greaterThan(.008),()=>{
+        radiance.assign(mix(radiance,probeSample(second,ray,W,rough),weight));
+      });
+      const k=gain.mul(p.gain).mul(smoothstep(.36,.6,rough).oneMinus());
+      result.assign(mix(result,radiance,min(1,k)));
     });
   });
   return result;
@@ -151,6 +185,27 @@ function updateFootShade() {
       }
     }
     shadePose.makeScale(r*1.33,1,r*(z.crawl?1.62:.98)).setPosition(z.x,floor+lift,z.z);
+    m.setMatrixAt(n++,shadePose);
+  }
+  if(ARCHER.active && PLAYER.grounded && !PLAYER.wading){
+    for(const f of ARCHER.feet){
+      if(n>=128)break;
+      const strength=1-zEase(f.sole[1]-f.surface,.017,.194);
+      if(strength<=.055)continue;
+      const r=.077;
+      shadePose.makeRotationY(f.yaw).scale(shadeSize.set(.272*strength,1,.55*strength))
+        .setPosition(f.sole[0]-r*Math.sin(f.yaw),f.surface+(f.surface<.01?.042:.015),f.sole[2]-r*Math.cos(f.yaw));
+      m.setMatrixAt(n++,shadePose);
+    }
+  }
+  // Contact follows the sole of the case, independently of the LED or
+  // of the low-frequency refresh of the street lights.
+  for (const p of PICKUPS) {
+    if (n>=128) break;
+    if (p.surface===undefined || p.lift>.14 || (p.x-PLAYER.x)**2+(p.z-PLAYER.z)**2>22*22) continue;
+    const r=1-zEase(p.lift,.012,.14);
+    shadePose.makeRotationY(p.angle).scale(shadeSize.set((p.kind==='health'?.83:.69)*r,1,(p.at?.61:.51)*r))
+      .setPosition(p.x,p.surface+.009,p.z);
     m.setMatrixAt(n++,shadePose);
   }
   if(R3.warming&&!n)m.setMatrixAt(n++,shadePose.makeScale(0,0,0));

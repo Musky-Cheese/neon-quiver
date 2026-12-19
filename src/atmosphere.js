@@ -1,50 +1,70 @@
-// Exposure follows protected middle tones. The small meter is sampled only
-// after the normal render has submitted, with at most one read in flight.
-const ADAPT={look:null,last:-1,scale:1,meter:1,running:false,samples:0,inside:0,live:false};
+// The previous exposure lives in a single half-float pixel. Keeping the
+// reduction, temporal filter and grade on the same queue removes the WebGL
+// readback stall. A cleared history pixel means neutral gain.
+const ADAPT={look:null,last:-1,scale:1,samples:0,inside:0,live:false};
 const SHAFT={
   colour:uniform(new THREE.Vector3()),direction:uniform(new THREE.Vector3()),
   inverse:uniform(new THREE.Matrix4()),pose:uniform(new THREE.Matrix4()),
   mist:uniform(new THREE.Vector3())
 };
 function makeMeter(world) {
-  const target=new THREE.RenderTarget(12,8,{depthBuffer:false,type:THREE.UnsignedByteType});
+  const pair=[0,1].map(()=>new THREE.RenderTarget(1,1,{depthBuffer:false,type:THREE.HalfFloatType,
+    minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter}));
   const mat=new THREE.NodeMaterial(),source=texture(world.getTexture('output'));
+  const state=texture(GPU_BLACK),param=uniform(new THREE.Vector3());
   mat.fragmentNode=Fn(()=>{
-    const rgb=source.sample(uv().mul(.88).add(.06)).rgb;
-    const Y=clampT(dot(rgb,vec3(.2126,.7152,.0722)),.001,1);
-    return vec4(THREE.TSL.log2(Y).mul(.1).add(1),0,0,1);
+    const sum=float(0).toVar(),high=float(0).toVar();
+    Loop(96,({i})=>{
+      const y=floor(float(i).div(12)),x=float(i).sub(y.mul(12));
+      const st=vec2(x,y).add(.5).div(vec2(12,8)).mul(.88).add(.06);
+      const rgb=source.sample(st).level(0).rgb;
+      const Y=dot(rgb,vec3(.2126,.7152,.0722));
+      const logY=THREE.TSL.log2(select(Y.greaterThan(.001),min(Y,1),float(.001)));
+      const center=abs(x.sub(5.5)).lessThan(3).and(abs(y.sub(3.5)).lessThan(2));
+      const weight=select(center,float(3),float(1));
+      sum.addAssign(weight.mul(clampT(logY,-8.5,-.85)));
+      high.addAssign(weight.mul(clampT(logY.add(1.2).div(1.2),0,1)));
+    });
+    // Softly protect the upper tail, especially through bright doorways.
+    const lum=THREE.TSL.exp2(sum.div(144));
+    const headroom=min(1,high.mul(2.5/144)).mul(.17).oneMinus();
+    const key=clampT(headroom.mul(pow(param.x.div(lum),param.y)),.737,1.46);
+    const old=state.sample(vec2(.5)).level(0).gb.add(1);
+    const avg=mix(old.y,key,exp(param.z.mul(-5.855)).oneMinus());
+    const tau=select(avg.greaterThan(old.x),float(.62),float(.244));
+    const gain=mix(old.x,avg,exp(param.z.negate().div(tau)).oneMinus());
+    return vec4(lum,gain.sub(1),avg.sub(1),1);
   })();
   const quad=new THREE.QuadMesh(mat);quad.name='Luminance';
-  return {target,quad,dispose(){target.dispose();mat.dispose()}};
-}
-function readMeter() {
-  const m=GPOST.meter,look=THEME;
-  if(!m||ADAPT.running||R3.tick%12||R3.warming||GAME.state==='title'||
-    (window.__NQ_CAPTURE&&!ADAPT.live)||WX.flash>.02)return;
-  const prev=renderer.getRenderTarget();
-  renderer.setRenderTarget(m.target);
-  try {m.quad.render(renderer)} finally {renderer.setRenderTarget(prev)}
-  ADAPT.running=true;
-  renderer.readRenderTargetPixelsAsync(m.target,0,0,12,8).then(data=>{
-    if(GPOST.meter!==m||THEME!==look)return;
-    // WebGPU aligns row starts to 256 bytes but the last row ends at pixel 12.
-    // WebGL uses 48 bytes per row. Dividing buffer length by 8 reads padding.
-    const stride=data.length===12*8*4?48:256;
-    let sum=0,total=0;
-    for(let y=0;y<8;y++)for(let x=0;x<12;x++){
-      const weight=(x>=3&&x<9&&y>=2&&y<6)?3:1;
-      const logY=data[y*stride+x*4]/25.5-10;
-      sum+=weight*clamp(logY,-8.5,-.85);total+=weight;
-    }
-    const lum=2**(sum/total);
-    ADAPT.meter=clamp((look.middle/lum)**.215,.78,1.32);
-    ADAPT.samples++;ADAPT.luminance=lum;
-  }).catch(()=>{ADAPT.meter=1}).finally(()=>{ADAPT.running=false});
+  let next=0,last=-1;
+  return {
+    gain:state.sample(vec2(.5)).level(0).g.add(1),
+    reset(){state.value=GPU_BLACK;last=-1},
+    update(T,now){
+      if(R3.warming||GAME.state==='title'||(window.__NQ_CAPTURE&&!ADAPT.live)||WX.flash>.02)return;
+      if(last>=0&&now-last<.045)return;
+      const target=pair[next],prev=renderer.getRenderTarget();
+      param.value.set(T.middle,T.pr?.268:.235,last<0?.0167:clamp(now-last,0,.137));
+      renderer.setRenderTarget(target);
+      try {quad.render(renderer)} finally {renderer.setRenderTarget(prev)}
+      state.value=target.texture;next^=1;last=now;ADAPT.samples++;
+    },
+    // Diagnostics explicitly request a sample outside the game loop.
+    async sample(){
+      if(last<0)return [0,1,1];
+      const data=await renderer.readRenderTargetPixelsAsync(pair[next^1],0,0,1,1);
+      const half=THREE.DataUtils.fromHalfFloat;
+      return [half(data[0]),1+half(data[1]),1+half(data[2])];
+    },
+    dispose(){for(const rt of pair)rt.dispose();mat.dispose()}
+  };
 }
 function updateEye(T) {
   const now=performance.now()*.001,dt=clamp(now-ADAPT.last,0,.1),p=camera.matrixWorld.elements;
   const fixed=window.__NQ_CAPTURE&&!ADAPT.live;
-  if(ADAPT.look!==T){ADAPT.look=T;ADAPT.meter=1;ADAPT.scale=1}
+  if(ADAPT.look!==T||fixed!==ADAPT.fixed||GAME.state==='title'){
+    ADAPT.look=T;ADAPT.fixed=fixed;ADAPT.scale=1;GPOST.meter.reset();
+  }
   ADAPT.last=now;
   // A continuous spatial ramp starts on the veranda before crossing the sill.
   let inside=0;
@@ -54,8 +74,8 @@ function updateEye(T) {
     inside=Math.max(inside,t*t*(3-2*t));
   }
   ADAPT.inside=inside;
-  const goal=lerp(1,T.interior*(T.pr?1:.84),inside)*(fixed?1:ADAPT.meter);
-  const tau=goal>ADAPT.scale?.86:.38;
+  const goal=lerp(1,T.interior*(T.pr?1:.94),inside);
+  const tau=goal>ADAPT.scale?.62:.244;
   ADAPT.scale=fixed?goal:lerp(ADAPT.scale,goal,1-Math.exp(-dt/tau));
   SHAFT.inverse.value.copy(camera.projectionMatrixInverse);
   SHAFT.pose.value.copy(camera.matrixWorld);

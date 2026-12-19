@@ -11,7 +11,7 @@ const WORLD = {
   petals: [],   // [x, y, z, radius] blossom canopies that shed petals
   carSpots: [], // wrecked cars {x, z, ry, kind: 'sedan'|'van', paint, roll} drawn from the Meshy models (r3.js loadMeshyCars)
   propSpots: [], // Meshy props {kind, x, z, ry, h, len, tint}: bushes, hedges, stone lanterns (r3.js loadMeshyProps)
-  treeSpots: [], // plain trees {x, z, h, ry, tint}: one textured Meshy model, batched (r3.js loadMeshyTrees)
+  treeSpots: [], // plain trees {x, z, h, ry, tint}: one textured avenue tree, batched (r3.js loadMeshyTrees)
   blossoms: [], // flat list, 12 floats per flower card: x, y, z, nx, ny, nz, size, r, g, b, glow, variant (r3.js buildBlossoms)
   ponds: [],    // {x, z, rx, rz} shallow water you wade through
   navBlocks: [],   // {x0,x1,z0,z1} ground zombies never path through
@@ -83,7 +83,7 @@ function billboardTexture(kind) {
     x.strokeStyle = '#ffb52e'; x.lineWidth = 5; for (let i = 0; i < 3; i++) { x.beginPath(); x.moveTo(140 + i * 30, 215); x.bezierCurveTo(170 + i * 30, 180, 200 + i * 30, 250, 240 + i * 30, 215); x.stroke(); }
   } else { // curfew / ad for archery :)
     const g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, 'rgba(255,46,136,0.5)'); g.addColorStop(1, 'rgba(60,0,90,0.3)'); x.fillStyle = g; x.fillRect(0, 0, 512, 256);
-    x.shadowBlur = 0; segText(x, 'CURFEW 20:00', 256, 100, 70, { color: '#ff2e88', align: 'center', glow: 0.7 });
+    x.shadowBlur = 0; segText(x, 'CURFEW 23:00', 256, 100, 70, { color: '#ff2e88', align: 'center', glow: 0.7 });
     x.shadowColor = '#ff2e88'; x.shadowBlur = 14; x.fillStyle = '#ffe6f1'; x.font = F(400, 30); x.fillText('VIOLATORS WILL BE RECYCLED', 256, 190);
   }
   return canvasTex(cv);
@@ -102,11 +102,20 @@ function buildCity() {
   // ---------- ground ----------
   gFar.quad(null, [-900, -0.04, 900], [228.5, -0.04, 900], [228.5, -0.04, -900], [-900, -0.04, -900], [0, 1, 0], [0.045, 0.045, 0.06], 0, 3);
   g.quad(null, [-PLAZA, 0.02, PLAZA], [PLAZA, 0.02, PLAZA], [PLAZA, 0.02, -PLAZA], [-PLAZA, 0.02, -PLAZA], [0, 1, 0], [0.085, 0.085, 0.115], 0, 2);
-  // curbs / sidewalks around plaza (visual only)
-  const curbC = [0.12, 0.12, 0.15];
-  for (const s of [-1, 1]) {
-    B(s * 24, 0.08, s * (PLAZA + 1), 34, 0.16, 2, curbC); B(-s * 24, 0.08, s * (PLAZA + 1), 34, 0.16, 2, curbC); // (split at street)
-    B(s * (PLAZA + 1), 0.08, 24, 2, 0.16, 34, curbC); B(s * (PLAZA + 1), 0.08, -24, 2, 0.16, 34, curbC);
+  // The pavement follows the original curb and stops at all four avenues.
+  // Damp cast slabs meet a service channel at the shop threshold.
+  const mixStone=mulberry(124651);
+  for(const s of [-1,1])for(const t of [-1,1]){
+    for(let j=0;j<25;j++)for(let k=0;k<2;k++){
+      const length=33/25,a=s*(7+length*(j+.5)),b=t*(40.5+k);
+      const v=.14+mixStone()*.064,c=[v*1.049,v,v*.936];
+      const h=.152+mixStone()*.008;
+      B(a,h*.5,b,length-.014,h,.988,c,0,16.25);
+      B(b,h*.5,a,.988,h,length-.014,c,0,16.25);
+    }
+    B(41*s,.078,41*t,1.983,.156,1.983,[.178,.174,.161],0,16.25);
+    B(23.5*s,.043,42.165*t,32.99,.152,.31,[.092,.089,.078],0,16.25);
+    B(42.165*t,.043,23.5*s,.31,.152,32.99,[.092,.089,.078],0,16.25);
   }
   // neon edge line of plaza
   for (const s of [-1, 1]) {
@@ -119,8 +128,10 @@ function buildCity() {
   const neonPick = () => [NEON.mag, NEON.cyan, NEON.amber, NEON.violet, NEON.cyan, NEON.mag][Math.floor(R() * 6)];
   const signWords = [['KAIJU NOODLE', 'font'], ['HOTEL ORBIT', 'panel'], ['OPEN 25H', 'seg'], ['ARC MEDICAL', 'panel'], ['SYNTH BAR', 'font'], ['CYBERDOC', 'seg'], ['NO EXIT', 'seg'],
     ['PAWN + CHIPS', 'panel'], ['KARAOKE', 'font'], ['VOLT', 'seg'], ['DATA CAFE', 'panel'], ['LUCKY 88', 'seg'], ['RAMEN', 'font'], ['MEMORY SHOP', 'panel'], ['SECTOR 7', 'seg'], ['CLONE CLINIC', 'font']];
-  const vertWords = ['HOTEL', 'BAR', 'RAMEN', 'LIVE', 'OPEN', 'TATTOO', 'CHIPS', 'CLUB'];
-  let sw = 0, vw = 0, bb = 0;
+  const bladeNames={ramen:'RAMEN',clinic:'CLINIC',pawn:'CHIPS',conbini:'OPEN',bar:'BAR',lucky:'LUCKY',
+    cafe:'CAFE',volt:'VOLT',memory:'MEMORY',hotel:'HOTEL',karaoke:'LIVE',cyberdoc:'DOC',diner:'KAIJU',
+    grocer:'FRESH',herbal:'HERBS',hardware:'TOOLS',tattoo:'TATTOO'};
+  let sw = 0, bb = 0;
   const RC = mulberry(555), rc = (a, b) => a + RC() * (b - a);   // street clutter has its own dice so the city layout stays put
   const SMALL = [['NOODLES', '#ff5a3c', 'font'], ['PHARMACY', '#3cff9a', 'panel'], ['CASH 4 CHROME', '#ffb52e', 'seg'], ['HOSTEL', '#29e7ff', 'panel'], ['REPAIR', '#ff2e88', 'seg'], ['SUSHI', '#ff3040', 'font'], ['NAILS', '#b44dff', 'font'], ['DENTIST', '#9fe7ff', 'panel'], ['LAUNDRY', '#a6ff3a', 'seg'], ['NO VACANCY', '#ff3040', 'seg']].map(([t, c, st]) => [signTexture(t, c, st), hex(c)]);
   const bagC = [[0.02, 0.02, 0.025], [0.03, 0.035, 0.04], [0.12, 0.1, 0.05]];
@@ -191,12 +202,12 @@ function buildCity() {
     const th = Math.atan2(-nx, -nz), ca = Math.cos(th), sa = Math.sin(th);   // a rotation (never a mirror) from room space to world
     const wp = (a, dd) => [fx + a * ca + dd * sa, fz - a * sa + dd * ca];
     const Bl = (a, dd, y, sa, sd, sy, c, e = 0, mat = 16) => { const [x, z] = wp(a, dd); B(x, y, z, tx ? sa : sd, sy, tz ? sa : sd, c, e, mat); };
-    const BlP = (...args) => { const pg = g; g = gProps; Bl(...args); g = pg; };
+    const BlP = (...args) => { const pg = g; g = gProps; Bl(...args); g = pg; return gProps; };
     const Sl = (a0, a1, d0, d1, y0, y1) => { const [xa, za] = wp(a0, d0), [xb, zb] = wp(a1, d1); solid(Math.min(xa, xb), Math.max(xa, xb), y0, y1, Math.min(za, zb), Math.max(za, zb)); };
     const Mm = M4.create();
     const Mr = (a, dd, y, ry = 0, rx = 0, rz = 0) => { const [x, z] = wp(a, dd); return M4.trs(Mm, x, y, z, rx, th + ry, rz, 1, 1, 1); };
     const MS = (a, dd, y, ry, sx, sy, sz, rx = 0, rz = 0) => { const [x, z] = wp(a, dd); return M4.trs(Mm, x, y, z, rx, th + ry, rz, sx, sy, sz); };
-    const glass = (a, dd, y, sa, sd, sy, c) => { const [x, z] = wp(a, dd); WORLD.glass.push({ m: M4.trs(M4.create(), x, y, z, 0, th, 0, sa, sy, sd), c }); };
+    const glass = (a, dd, y, sa, sd, sy, c) => { const [x, z] = wp(a, dd); WORLD.glass.push({ m: M4.trs(M4.create(), x, y, z, 0, th, 0, sa, sy, sd), c,inside:dd>.22 }); };
     const halo = (a, dd, y, s, c) => { const [x, z] = wp(a, dd); WORLD.halos.push({ p: [x, y, z], s, c }); };
     { const [xa, za] = wp(-W / 2, 0.3), [xb, zb] = wp(W / 2, D); WORLD.indoor.push({ x0: Math.min(xa, xb), x1: Math.max(xa, xb), z0: Math.min(za, zb), z1: Math.max(za, zb), y1: RH }); }
     Bl(0, DF / 2, (h + RH) / 2, span, DF, h - RH, col, 0, smat); Sl(-span / 2, span / 2, 0, DF, RH, h);
@@ -294,8 +305,8 @@ function buildCity() {
   // RB is the building's own dice. Scenery only: nothing up here is solid.
   const CROWN_NEON = [NEON.mag, NEON.cyan, NEON.amber, NEON.violet];
   // the towers' giant blade signs share a few textures (one per word and colour), so they add layers, not batches
-  const TALL_WORDS = ['HOTEL', 'ARCADE', 'SYNTH', 'KAIJU', 'CHROME', 'NOODLE', 'CASINO', 'CLONES'], TALL_TEX = new Map();
-  const tallSign = (i, c) => { const k = i + ':' + c; if (!TALL_TEX.has(k)) TALL_TEX.set(k, signTexture(TALL_WORDS[i], rgbHex(c), 'panel', true)); return TALL_TEX.get(k); };
+  const TALL_WORDS = ['HOTEL', 'ARCADE', 'SYNTH', 'KAIJU', 'CHROME', 'NOODLE', 'CASINO', 'CLONES'];
+  const tallSign = (i, c) => bladeArt(TALL_WORDS[i], rgbHex(c), true);
   function roofTop(RB, cx, cz, w, d, y, col, tenement, smat) {
     const rr = (a, b) => a + RB() * (b - a), Mt = M4.create(), STEEL = [0.07, 0.07, 0.08];
     const beacon = (x, yy, z) => B(x, yy, z, 0.6, 0.6, 0.6, NEON.red, 3, 24);
@@ -452,7 +463,8 @@ function buildCity() {
       elevation.box(0,y-.19,.66,span*.92,.076,.09,neonPick(),0,1.08);
     }
     // storefront: glowing window + awning
-    const sc = neonPick();
+    const accent = neonPick(), shopHue = SHOP_DEFS[opt.shop]?.glow;
+    const sc = shopHue ? shopHue.map((v,i)=>v*v*.68+accent[i]*.32) : accent;
     const trimStart = GEO_EMIT?.length;
     const pw = P(0, 1.8, 0.05); if (!opt.shop && !cut) B(pw[0], 1.8, pw[2], tx ? span * 0.8 : 0.1, 2.6, tz ? span * 0.8 : 0.1, [sc[0] * 0.3 + 0.1, sc[1] * 0.3 + 0.1, sc[2] * 0.3 + 0.1], 0.9);
     const pa = P(0, 3.6, 0.9); B(pa[0], 3.6, pa[2], tx ? span * 0.85 : 1.8, 0.2, tz ? span * 0.85 : 1.8, [0.05, 0.05, 0.07]);
@@ -479,25 +491,32 @@ function buildCity() {
       for (const u of [-width/2,0,width/2]) shutter(u,1.65,.23,.16,3.3,.24,[.05,.055,.064]);
     }
     // horizontal sign above storefront
-    const [txt, st] = opt.shop ? [SHOP_DEFS[opt.shop].sign, SHOP_DEFS[opt.shop].st] : signWords[sw++ % signWords.length];
-    const signW = Math.min(span * 0.7, 11), sp = P(r(-span * 0.1, span * 0.1), 5.2, 0.15);
-    const branded=['ramen','pawn','conbini'].includes(opt.shop);
-    const faceMap=branded ? shopPanel(opt.shop,txt) : signTexture(txt, rgbHex([nc, sc, NEON.amber][sw % 3]), st);
-    addSign(faceMap, sp[0], sp[1], sp[2], ry, signW, signW / 4, [1.6, 1.6, 1.6], 0, !branded && st !== 'panel');
-    if (branded) WORLD.signs.at(-1).store=opt.shop;
+    const txt = opt.shop ? SHOP_DEFS[opt.shop].sign : signWords[sw++ % signWords.length][0];
+    // A perpendicular row closes the east ends above the covered passage.
+    // Leave blank wall inside it, and trim the neighbouring board to the
+    // daylight opening. Preserve both layout rolls even on a buried plot.
+    const limit=tx&&Math.abs(fz)<43 ? (Math.abs(fz)>37?42.5:138) : Infinity;
+    const visible=Math.max(0,span-Math.max(0,x1-limit));
+    const signW=Math.min(visible*.72,11),clearance=Math.max(0,(visible*.85-signW)*.5-.29);
+    const sp=P((visible-span)*.5+r(-clearance,clearance),5.18,.676);
+    if(GEO_EMIT&&visible>3.6){
+      fitFascia(g,addSign,txt,opt.shop,signW,sp,ry);
+      canopyDetail(g,P(0,3.6,0),ry,span*.85,sc,txt);
+    }
+    else R();
     // vertical blade sign
     if (R() < 0.75) {
-      const along = (R() < 0.5 ? -1 : 1) * (span / 2 - 2.5), vh = r(7, 12), vy = r(9, 16);
-      const vp = P(along, vy, 1.2); const vc = neonPick();
-      B(vp[0], vy, vp[2], tx ? 0.25 : 2.3, vh + 0.4, tz ? 0.25 : 2.3, [0.03, 0.03, 0.04]);
-      const hexc = rgbHex(vc);
-      const t = signTexture(vertWords[vw++ % vertWords.length], hexc, 'font', true);
-      // both faces of the blade (perpendicular to facade)
-      // each face turned the way it faces (+t on the +t side): ry + 90° had both faces turned inward on half the streets, and
-      // the box between them hides the far face, so those blades read mirrored
-      const bry = Math.atan2(tx, tz);
-      addSign(t, vp[0] + tx * 0.14, vy, vp[2] + tz * 0.14, bry, 2.1, vh, [1.8, 1.8, 1.8], 0, true);
-      addSign(t, vp[0] - tx * 0.14, vy, vp[2] - tz * 0.14, bry + Math.PI, 2.1, vh, [1.8, 1.8, 1.8], 0, true);
+      const along = (R()<.5?-1:1)*(visible/2-1.72)+(visible-span)*.5, vh=r(6.4,10.8), vy=Math.max(7.09+vh*.5,r(9,16));
+      const vp = P(along, vy, 1.823); const vc = neonPick();
+      const word=bladeNames[opt.shop]||txt.split(' ')[0];
+      if(GEO_EMIT&&visible>3.6){
+        fitBlade(g,vp,ry,vh,vc);
+        B(vp[0],vy,vp[2],tx?.25:2.3,vh+.4,tz?.25:2.3,[.03,.03,.04]);
+        const t=bladeArt(word,rgbHex(vc)),bry=Math.atan2(tx,tz);
+        // Face outwards on either side of the opaque backplate.
+        for(const side of [1,-1])addSign(t,vp[0]+tx*.14*side,vy,vp[2]+tz*.14*side,
+          bry+(side<0?Math.PI:0),2.1,vh,[1.8,1.8,1.8],0,true);
+      }else {R();R();}
     }
     // facade + street detail: a drainpipe, cornice ledges, AC units under windows, small projecting signs, and rubbish at the kerb
     { const dcol = [col[0] * 0.75, col[1] * 0.75, col[2] * 0.75];
@@ -507,7 +526,7 @@ function buildCity() {
         const y = 3.3 * Math.floor(rc(2, Math.min(h0 / 3.3 - 1, 9))) + 0.45, a = rc(-span / 2 + 1, span / 2 - 1);
         if (y>5 && y<h0-.42 && sty!==1) cityCondenser(elevation,a,y,i%2===0,y<15);
       }
-      if (RC() < 0.7) { const [tex, sc2] = SMALL[Math.floor(RC() * SMALL.length)], a = rc(-span / 2 + 1.5, span / 2 - 1.5), y = rc(6, 9), q = P(a, y, 0.9), bry = Math.atan2(tx, tz);
+      if (RC() < 0.7) { const [tex, sc2] = SMALL[Math.floor(RC() * SMALL.length)], a = rc(-span / 2 + 1.5, span / 2 - 1.5), y = rc(7, 9.36), q = P(a, y, 0.9), bry = Math.atan2(tx, tz);
         B(q[0], y, q[2], tx ? 0.12 : 1.5, 0.7, tz ? 0.12 : 1.5, [0.03, 0.03, 0.04]);
         for (const o of [0.07, -0.07]) WORLD.signs.push({ tex, m: M4.trs(M4.create(), q[0] + tx * o, y, q[2] + tz * o, 0, bry + (o < 0 ? Math.PI : 0), 0, 1.4, 0.35, 1), col: [sc2[0] * 1.4, sc2[1] * 1.4, sc2[2] * 1.4], mode: 0, seed: RC() * 100, add: true }); }
       if(cut){ fz+=cut.side*cut.width/2;span=fullSpan; }
@@ -547,6 +566,7 @@ function buildCity() {
       const by = r(20, Math.min(h - 10, 34)), bw = Math.min(span * 0.8, 18); const bp = P(0, by, 1.58);
       elevation.box(0,by,1.45,bw+.23,bw/2+.24,.2,[.032,.046,.057]);
       for (const side of [-1,1]) elevation.box(side*bw*.39,by,.69,.21,bw*.42,1.4,[.11,.135,.14]);
+      screenFrame(g,bp,ry,bw);
       const kind = bb++ % 5; addSign(billboardTexture(kind), bp[0], by, bp[2], ry, bw, bw / 2, kind === 4 ? [1, 1, 1] : [1.3, 1.3, 1.3], 1, true);
     }
   }
@@ -651,6 +671,7 @@ function buildCity() {
   // into the spatial prop batches instead of submitting the train every frame.
   const steel = [0.105,0.13,0.16], amber = [1,0.39,0.085];
   CENTRAL.train(g, 7, 25.125, -24, 0, 4);
+  guideway(g);
   for (const side of [-1,1]) {
     const z = -24+side*1.18;
     B(0,21.52,z,84,0.25,0.31,steel,0,4);
@@ -686,18 +707,10 @@ function buildCity() {
     if (i%3===0) B(x*16,0.032,z*16,1.25,0.019,0.17,amber,3.7,0,a);
   }
   // Receipts, municipal notices and discarded tickets collect at drains.
-  const scraps = mulberry(7411);
-  for (const [x,z] of [[-6,13],[6,-13],[15,5],[-15,-5],[-21,14],[23,21],[-6,24],[9,-25]]) {
+  for (const [x,z] of CIVIC_DRAINS) {
     B(x,0.033,z,1.6,0.023,0.69,[0.018,0.02,0.027]);
     for (let i=-7;i<=7;i++) B(x+i*0.1,0.051,z,0.05,0.038,0.65,steel,0,4);
     if (Math.abs(x)<7 && Math.abs(z)<15) WORLD.steam.push([x,0.08,z]);
-    for (let j=0;j<19;j++) {
-      const px=x+(scraps()-0.5)*5, pz=z+0.5+scraps()**2*3.7, a=scraps()*6.28;
-      const paper=scraps()<0.8?[0.54,0.51,0.41]:[0.69,0.2,0.04];
-      const size=0.13+scraps()*0.18, y=0.026+j*0.0005;
-      B(px,y,pz,size,0.004,size*1.37,paper,0.095,0,a);
-      B(px,y+0.003,pz,size*0.77,0.003,size*0.27,steel,0,0,a);
-    }
   }
   // crashed hover-cars (props.js)
   propHoverCar(g, R, 15, -17, 0.55, [0.25, 0.05, 0.12], 1);
@@ -756,7 +769,8 @@ function drawCityDynamic(time) {
     const k = 1 - i * 0.17;
     drawItem(MESH.holoRing, m, [0.025, 0.19, 0.26], [0.056 * k, 1.17 * k, 1.86 * k]);
   }
-  drawItem(MESH.cyl, M4.trs(poolM(), 0, 8, 0, 0, 0, 0, 0.075, 12, 0.075), [0.024, 0.15, 0.21], [0.065, 0.68, 1.1]);
+  drawItem(MESH.holoFan, M4.trs(poolM(),0,5.03,0,0,time*.051,0,6.3,6.16,6.3),
+    [.024,.15,.21],[.144,1.57,2.39]);
   const pulse = 0.5 + 0.5 * Math.sin(time * 2);
   drawItem(MESH.holoCore, M4.trs(poolM(), 0, 4.8 + Math.sin(time) * 0.2, 0, time, time * 0.7, 0, 0.9, 0.9, 0.9), [0.035, 0.21, 0.3], [0.52 + pulse * 0.26, 2.1 + pulse * 0.62, 2.8 + pulse * 0.78]);
 }

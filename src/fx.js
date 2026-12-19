@@ -69,6 +69,13 @@ function fxSmoke(x, y, z, vx, vy, vz, life, size, spread, tint = FX_SOOT, alpha 
   const p = emit(x,y,z,vx,vy,vz,life,tint,-size,-.17,.48,spread,alpha);
   p.mode = FX_SMOKE; p.rise = true; p.seed = fxRand() * 80;
 }
+// Steam and exhaust share the smoke renderer, with a distinct phase band
+// for water vapour. Use separate random numbers so weather and quality
+// cannot change the sequence of attacks.
+function fxVapour(x,y,z,vx,vy,vz,life,size,spread,tint,opacity,swirl=true){
+  const p=emit(x,y,z,vx,vy,vz,life,tint,-size,-.08,swirl?.61:.86,spread,opacity);
+  p.mode=FX_SMOKE;p.rise=swirl;p.seed=96+fxRand()*65;
+}
 function fxEmber(x, y, z, vx, vy, vz, life, size, grav, col = FX_SPARK) {
   const p = emit(x,y,z,vx,vy,vz,life,col,size,grav,.54);
   p.seed = fxRand() * 80; p.ember = true; p.rise = grav < 2;
@@ -149,7 +156,7 @@ function fxCombustion(time, cam, fov, aspect) {
   }
   function heatAt(x,y,z,h,ratio,d2) {
     if (SETTINGS.quality===1 || PERF.pressure>=.67 || d2>=nearest || d2<=.9) return;
-    const p=toScreen(x,y,z,1,1);
+    const p=toScreen(x,y,z,1,1,false);   // heat haze is applied before the lens
     if (!p || p[0]<-.1 || p[0]>1.1 || p[1]<-.1 || p[1]>1.1) return;
     const u=x-cam[0],v=y-cam[1],w=z-cam[2];
     if (rayWorld(...cam,u,v,w,Math.hypot(u,v,w)-.18)!==null) return;

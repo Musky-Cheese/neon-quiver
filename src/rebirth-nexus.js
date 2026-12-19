@@ -15,19 +15,20 @@ function buildNexus(C) {
     B(x,y,z,w,h,.046,c,e,0,a);
   }
   function glass(x,y,z,w,h,d){
-    WORLD.glass.push({m:M4.trs(M4.create(),x,y,z,0,0,0,w,h,d),c:[.17,.48,.56]});
+    WORLD.glass.push({m:M4.trs(M4.create(),x,y,z,0,0,0,w,h,d),c:[.17,.48,.56],inside:z>91.19&&z<140.81});
     solid(x-w/2,x+w/2,y-h/2,y+h/2,z-d/2,z+d/2);
   }
-  const light=(x,y,z,r,c)=>WORLD.lights.push({p:[x,y,z],r,c,shop:true});
+  const light=(x,y,z,r,c)=>WORLD.lights.push({p:[x,y,z],r,c,shop:true,daylight:y<12?.431:.184});
   function slab(x0,x1,z0,z1,y,c=tile){
     if(x1<=x0||z1<=z0)return;
     const t=.22;
-    B((x0+x1)/2,y-t/2,(z0+z1)/2,x1-x0,t,z1-z0,c,0,21);
+    B((x0+x1)/2,y-t/2,(z0+z1)/2,x1-x0,t,z1-z0,c,0,45);
     WORLD.boxes.push({x0,x1,z0,z1,y0:y-t,y1:y,walkable:true});
   }
   function fixture(x,y,z,on=true,red=false){
+    if(on&&typeof STREET_DETAIL!=='undefined')STREET_DETAIL.medLamps.push({x,y,z,red});
     B(x,y,z,2.62,.105,.57,slate,0,4);
-    for(const dz of [-.12,.12]) B(x,y-.07,z+dz,2.3,.043,.125,on?(red?rose:lamp):alum,on?1.12:0);
+    for(const dz of [-.12,.12]) B(x,y-.07,z+dz,2.3,.043,.125,on?(red?rose:lamp):alum,on?1.12:0,43);
     for(const dx of [-1.18,1.18]) B(x+dx,y-.058,z,.08,.06,.53,alum,0,4);
     if(on)light(x,y-.45,z,7.5,red?[1.7,.12,.062]:[.76,1.11,1.27]);
   }
@@ -187,6 +188,7 @@ function buildNexus(C) {
       const a=x-w/2+.37+i*.72;
       B(a,y+.45,z-.44,.68,.73,.036,alum,0,4);B(a,y+.68,z-.475,.33,.042,.045,enamel,0,4);
     }
+    if(typeof STREET_DETAIL!=='undefined')STREET_DETAIL.desks.push([x,y,z,w]);
     workstation(x,y,z,y>0?2:x<-104?0:1);
     for(let i=0;i<5;i++)B(x+w*.33,y+.96+.007*i,z-.08,.22,.009,.31,enamel,0,0,R()*.45);
   }
@@ -213,6 +215,7 @@ function buildNexus(C) {
       B(x,y+.96,z+.72,.8,.21,.49,tile);
       for(const i of [-1,1])for(const j of [-1,1])roll(x+.41*i,y+.36,z+.8*j,.065,.72,alum);
     }
+    if(typeof STREET_DETAIL!=='undefined')STREET_DETAIL.beds.push([x,y,z,flipped]);
     vital(x-1.01,y,z+.67,!flipped);
     for(const turn of [-1,1]) {
       const u=x+turn*.46;
@@ -284,7 +287,7 @@ function buildNexus(C) {
   // Continuous bands of slab, split at the atrium and at actual stair openings.
   setG('near');
   WORLD.indoor.push({x0:-131,x1:-77,z0:91,z1:141,y1:12.6});
-  B(-104,-.06,116,54,.18,50,tile,0,21);
+  B(-104,-.06,116,54,.18,50,tile,0,45);
   for(let l=1;l<=3;l++){
     const y=l*4.2,za=[103,119,130][l-1],zb=za+9;
     const cuts=[...new Set([91,96,109,za,zb,141])].sort((a,b)=>a-b);
@@ -423,7 +426,8 @@ function buildNexus(C) {
         for(let k=-2;k<=2;k++)roll(x+dx+k*.31,y+1.75,zz+.282,.12,.21,k===1?ochre:alum);
       }
       B(x,y+3.68,zz+2.6,.065,.11,5,alum,0,4);
-      for(let i=0;i<16;i++) B(x+.05*Math.sin(i*2),y+2.33,zz+.4+i*.095,.055,2.54,.117,i%2?jade:tile);
+      // The hanging divider is draped on this track by detailNexus.
+      if(typeof STREET_DETAIL!=='undefined')STREET_DETAIL.curtains.push([x,y,zz]);
       solid(x-.08,x+.08,y+1.01,y+3.6,zz+.34,zz+1.95);
     }
   }
