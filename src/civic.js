@@ -345,3 +345,73 @@ function discardedForms(ground,y,R){
     if(i%3===0)for(let j=0;j<9;j++)print(.019+j*.043,.236,.021,.081,C.black);
   }
 }
+
+// Cantilevered evacuation walk and deep Warren truss, seen from below on
+// the opening run. The S7 is a straddle monorail with side guide rollers.
+function guideway(g){
+  const {black,rubber,hull,grey,tin,zinc,sage,oxide,amber,gold}=FERRIC;
+  const b=new Site(0,23.5,-24,0,'',g);
+  const rail=[.134,.156,.145];
+  for(const d of [-1,1]){
+    b.box(0,.92,d*.814,84,.112,.29,tin,4);
+    b.box(0,.419,d*1.112,84,.196,.074,rail,4);
+    b.box(0,.109,d*1.134,84,.055,.139,tin,4);
+    b.box(0,-.2,d*.674,84,.172,.163,hull,4);
+    b.box(0,-1.831,d*1.209,84,.065,.378,grey,4);
+    b.box(0,-2.115,d*1.211,84,.048,.392,hull,4);
+    // The orange line belongs to the service catwalk on the south side.
+    const walk=d===1,v=walk?2.559:1.552;
+    if(walk){
+      b.box(0,.74,2.14,84,.092,.823,sage,8);
+      b.box(0,.834,v,84,.132,.109,hull,4);
+      for(const y of [1.274,1.831])b.box(0,y,v,84,.048,.055,y>1.5?amber:grey,4);
+    }else{
+      b.box(0,.288,-v,84,.245,.23,black,4);
+      b.box(0,.436,-v,84,.049,.269,grey,4);
+    }
+    for(let i=-14;i<=14;i++){
+      const x=i*3,single=i<14;
+      b.box(x,-1.001,d*1.14,.146,2.081,.16,hull,4);
+      b.box(x,.392,d*1.204,.253,.944,.168,grey,4);
+      b.box(x,.018,d*1.34,.209,.172,walk?2.475:.697,hull,4);
+      if(walk){
+        b.beam([x,.034,1.219],[x,.701,2.292],.124,.123,hull);
+        b.box(x,1.219,v,.073,1.216,.072,grey,4);
+        b.box(x,.694,2.096,.139,.123,1.034,grey,4);
+        if(single)b.box(x+1.5,.656,1.842,2.994,.1,.119,rail,4);
+      }else b.beam([x,.017,-1.66],[x,.476,-1.139],.098,.107,rail);
+      const y=i%2===0?-1.796:-.182;
+      b.box(x,y,d*1.304,.52,.328,.063,rail,4);
+      for(const a of [-1,1])b.box(x+a*.149,y,d*1.35,.058,.082,.042,tin,4);
+      if(i%4===0&&i>=-14&&i+4<=14){
+        b.sag([x,-.072,d*1.422],[x+12,-.072,d*1.422],.394,.032,rubber,15,8);
+        b.sag([x,-.051,d*1.442],[x+12,-.051,d*1.442],.632,.024,black,15,8);
+      }
+      if(i%4===2){
+        b.box(x,-.39,d*1.448,1.344,.534,.272,grey,8);
+        b.box(x,-.143,d*1.469,1.436,.079,.327,hull,4);
+        b.box(x-.189,-.394,d*1.59,.728,.272,.041,black,4);
+        for(let k=0;k<3;k++)b.box(x-.189,-.464+k*.071,d*1.617,.686,.023,.031,zinc,4);
+        b.box(x+.369,-.362,d*1.591,.233,.148,.048,gold,0,0,0,0,.25);
+      }
+    }
+  }
+  for(let i=-14;i<=14;i++){
+    const x=i*3;
+    b.box(x,-1.932,0,.143,.181,2.48,hull,4);
+    b.box(x,-.092,0,.162,.152,2.782,grey,4);
+    if(i<14)b.beam([x,-2.004,i%2?1.07:-1.07],[x+3,-2.004,i%2?-1.07:1.07],.118,.087,grey);
+    if(!(i%3)){
+      b.box(x,-2.064,0,.244,.092,1.114,black,4);
+      b.box(x,-2.126,0,.168,.052,.866,[.412,.597,.684],0,0,0,0,.438);
+    }
+  }
+  // Anti-climb partitions, access boxes and joint plates break the silhouette.
+  for(const x of [-35.85,-15.114,9.14,31.51]){
+    b.box(x,1.311,2.523,.879,.717,.265,hull,4);
+    b.box(x,1.308,2.666,.746,.576,.062,grey,4);
+    b.box(x,1.442,2.712,.542,.168,.047,oxide);
+    b.box(x+.226,1.139,2.719,.07,.137,.058,black,4);
+    b.box(x,1.718,2.548,.966,.087,.424,grey,4);
+  }
+}

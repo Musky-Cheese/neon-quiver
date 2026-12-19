@@ -208,6 +208,86 @@ const CENTRAL = (() => {
     if (!high) light(dir*9.54,.74,0,4.5,dir>0?[1.17,.88,.58]:[.98,.055,.03]);
   }
 
+  // The S7 is viewed across the plaza, from below and from a moving cable.
+  // Use a recessed, lit saloon and real glazing. The silhouettes belong in the
+  // same static cell as the underframe, including the guide rollers and bus.
+  function skyCoach(k,index,lit,stripe){
+    const {box,cyl,beam,panel}=k;
+    for(const d of both){
+      const u=d*5.61;
+      box(u,-.393,0,1.975,.538,2.532,ink);
+      box(u,-.361,0,2.31,.271,2.397,frame);
+      box(u,-.205,0,2.821,.128,2.616,steel);
+      for(const s of both){
+        const z=s*1.339;
+        for(const i of both){
+          const a=u+i*.686;
+          cyl(a,-.547,z,.319,.289,seal,0,0,9);
+          box(a,-.44,z,.452,.15,.276,steel);
+          box(a,-.419,z+.107*s,.172,.116,.194,frame);
+          cyl(a,-.401,z+.208*s,.092,.035,stone,half,0,7);
+        }
+        box(u,-.264,z,1.281,.192,.083,ink);
+        box(u,-.243,z+.044*s,1.066,.048,.035,stone);
+        box(d*2.736,1.459,s*1.523,.931,1.168,.14,pale,11);
+        box(d*2.553,1.469,s*1.606,.447,.973,.079,ink,10);
+        // A small route box in the opposite corner of each door bay.
+        box(d*6.471,2.058,s*1.631,1.301,.243,.041,ink);
+        if(s===d)panel(d*6.471,2.058,s*1.657,s<0?Math.PI:0,1.199,.188,'S7|SKY LINE',lit?1.16:.28);
+        for(const j of both){
+          const leaf=d*4.5+j*.618;
+          box(leaf,1.403,s*1.629,.845,1.035,.027,seal);
+          box(leaf,1.386,s*1.657,.755,.93,.017,lit?[.137,.235,.283]:ink,10,lit?.35:0);
+          box(leaf,.337,s*1.628,1.19,.078,.034,pale,4);
+        }
+        box(d*4.5,1.021,s*1.62,.049,2.04,.054,seal,15);
+        box(d*4.5,2.189,s*1.651,.34,.083,.058,lit?ice:stop,0,lit?.68:.271);
+        box(d*4.5,-.035,s*1.634,2.551,.083,.17,steel);
+        box(d*2.789,.39,s*1.65,.543,.26,.049,frame);
+        for(let j=0;j<3;j++)box(d*2.789,.308+j*.079,s*1.678,.5,.039,.018,ink);
+      }
+      box(0,-.056,d*1.53,14.529,.19,.192,ink);
+      box(0,-.089,d*1.634,14.471,.057,.041,steel);
+      box(0,-.346,d*1.129,7.939,.341,.237,frame);
+      for(let j=-3;j<=3;j++){
+        box(j*1.137,-.371,d*1.263,.945,.267,.044,ink);
+        box(j*1.137,-.452,d*1.286,.921,.071,.027,stone);
+      }
+      box(0,1.486,d*1.61,4.593,.045,.043,steel);
+      box(0,.911,d*1.627,4.61,.086,.092,seal,15);
+      box(0,2.086,d*1.586,4.58,.111,.034,ink);
+      panel(1.449*d,1.819,d*1.61,d<0?Math.PI:0,.975,.151,index===1?'evac':'route',lit?.543:.171);
+      // Lower the smoked blind in one section. Its position and the
+      // abandoned service card vary between cars.
+      const blind=index===1?.432:index===3?.299:.126;
+      box((index%2?-1:1)*1.504,1.977-blind/2,d*1.465,1.377,blind,.024,frame,15);
+      box((index%2?-1:1)*1.504,1.974-blind,d*1.465,1.39,.027,.046,steel);
+      box(-.683*d,1.511,d*1.562,.125,.186,.021,ochre);
+      for(let i=0;i<3;i++)box(-.683*d,1.516-i*.026,d*1.58,.084,.012,.018,ink);
+      box(0,1.941,d*.867,5.49,.045,.04,steel);
+      box(0,.504,d*1.202,4.411,.569,.321,ink);
+      box(0,.811,d*1.202,4.38,.117,.334,stripe,15);
+      for(let j=-3;j<=3;j++){
+        const x=j*.653+.09*Math.sin(index*1.792+j);
+        box(x,1.837,d*.867,.027,.214,.029,seal);
+        box(x,1.724,d*.867,.127,.035,.043,ochre);
+        if(j%3===0)cyl(x-.14,1.118,d*.858,.056,2.2,steel,0,0,6);
+      }
+      const bulb=index%2?white:[.732,.927,1];
+      box(0,2.186,d*.769,5.824,.15,.557,lit?bulb:steel,0,lit?.87:0);
+      for(let j=-1;j<=1;j++){
+        const on=lit&&(j!==-1||index!==1);
+        box(j*1.707,2.102,d*.836,1.514,.084,.156,on?bulb:stone,0,on?2.15:0);
+      }
+      box(0,2.037,d*1.446,4.484,.139,.063,lit?bulb:stone,0,lit?.433:0);
+    }
+    box(0,2.253,0,14.481,.089,2.762,lit?[.565,.583,.55]:frame,0,lit?.902:0);
+    for(const d of both){
+      beam([d*2.61,2.861,-.68],[d*3.141,3.486,-.68],.074);
+      beam([d*2.61,2.861,.68],[d*3.141,3.486,.68],.074);
+      box(d*3.143,3.483,0,.152,.092,1.62,ink);
+    }
+  }
   function coach(g,x,y,z,angle,index,n,line) {
     const k=kit(g,x,y,z,angle), {box,beam,cyl,glass,section,block,panel,light}=k;
     const mono=line===0, metro=line===3, lit=mono?index!==2:metro?index===1:line===1 || index!==0;
@@ -235,7 +315,10 @@ const CENTRAL = (() => {
       block(0,-y/2,0,15,y,3.23,true);
       block(0,2.505,0,14.5,.45,3.18);
       if (nose) block(nose*7.98,1.14,0,1.83,2.82,2.98);
-    } else box(0,-.37,0,13.8,.62,1.99,frame);
+    }else{
+      box(0,-.37,0,13.8,.62,1.99,frame);
+      skyCoach(k,index,lit,stripe);
+    }
 
     for(const s of both) {
       const side=s*1.53;
@@ -250,8 +333,7 @@ const CENTRAL = (() => {
       box(0,2.06,side,6.48,.2,.16,ink);
       for(const j of [-1,0,1]) {
         const u=j*1.51;
-        if(!mono) glass(u,1.465,s*1.51,1.43,1.01,.028);
-        else box(u,1.465,s*1.51,1.43,1.01,.028,lit?white:frame,10,lit?.63:0);
+        glass(u,1.465,s*1.51,1.43,1.01,.028);
         box(u,1.753,s*1.534,1.41,.034,.046,steel);
         if(j!==1) box(u+.755,1.465,side,.091,1.015,.16,ink);
       }
@@ -336,7 +418,6 @@ const CENTRAL = (() => {
         } else {
           for(const j of both) {
             box(u+j*.618,1.064,s*1.528,1.186,2.18,.16,stripe,11);
-            box(u+j*.618,1.409,s*1.622,.78,.977,.043,ink,10);
           }
         }
       }

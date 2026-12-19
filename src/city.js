@@ -670,6 +670,7 @@ function buildCity() {
   // into the spatial prop batches instead of submitting the train every frame.
   const steel = [0.105,0.13,0.16], amber = [1,0.39,0.085];
   CENTRAL.train(g, 7, 25.125, -24, 0, 4);
+  guideway(g);
   for (const side of [-1,1]) {
     const z = -24+side*1.18;
     B(0,21.52,z,84,0.25,0.31,steel,0,4);
