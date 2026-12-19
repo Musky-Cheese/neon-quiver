@@ -36463,7 +36463,11 @@ function updateWorldStreaming(cam, force = false) {
       const d2=Math.max(0,b.min.x-x,x-b.max.x)**2+Math.max(0,b.min.z-z,z-b.max.z)**2;
       const cut=SETTINGS.quality===1?92:141;
       m.userData.coarse=SETTINGS.quality<3&&d2>(cut+(m.userData.coarse?-9:9))**2;
-      m.geometry.setDrawRange(0,m.userData.coarse?m.userData.coarseCount:m.geometry.index.count);
+      const count=m.userData.coarse?m.userData.coarseCount:m.geometry.index.count;
+      m.geometry.setDrawRange(0,count);
+      // Detail-only chunks have no distant silhouette. Skip the empty draw
+      // until the ordinary stream check brings back the full index range.
+      if(!count){m.visible=false;continue;}
     }
     const s = m.geometry.boundingSphere; if (!s) { m.visible = true; active++; continue; } const r = detailRange(m, m.userData.streamRadius);
     const d2 = (s.center.x - x) ** 2 + (s.center.z - z) ** 2;

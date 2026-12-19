@@ -71,6 +71,11 @@ foreach ($api in 'webgpu','webgl') {
   node test/rebirth.cjs "../qa/$api-modes" $api test test/nightfall-modes.cjs
   node test/rebirth.cjs "../qa/$api-lens" $api test test/lens-resolution.cjs
   node test/rebirth.cjs "../qa/$api-turns" $api test test/material-turns.cjs
+  foreach ($preset in 1,2,3) {
+    $env:Q = "$preset"
+    node test/rebirth.cjs "../qa/$api-street-$preset" $api test test/street-lod.cjs
+  }
+  $env:Q = '2'
   node test/rebirth.cjs "../qa/$api-faces" $api test test/expression.cjs
   node test/rebirth.cjs "../qa/$api-particles" $api test test/particle-screen.cjs
 }
