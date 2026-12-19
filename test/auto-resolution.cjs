@@ -53,19 +53,21 @@ GAME.state='playing';window.__NQ_CAPTURE=1;run(120,16);
 assert.ok(p.level===0&&p.n===0);
 window.__NQ_CAPTURE=0;
 p.basePixels=1920*1080;
-run(840,48);
+// Averaging 48 FPS by missing every fourth 60 Hz refresh is
+// different from an even 48 Hz cap.
+run(840,i=>i%4===1?1/30:1/60);
 assert.equal(p.level,4,'Persistent small misses on High should not collapse to 540p');
 run(120);assert.equal(p.level,3,'Recover detail quickly after sustained pressure');
 run(200,20);assert.equal(p.level,7,'Very slow devices can use the final steps');
 run(480,110);assert.equal(p.level,0);
 // A 30 Hz cap is indistinguishable from missed vblanks until several
 // lighter steps fail to buy a single faster frame. Then probe back up.
-for(const hz of [29.97,30,40]){
+for(const hz of [23.976,24,25,29.97,30,40,45,48,50]){
   run(180, i=>1/hz+Math.sin(i*2.5)*.00014);
   assert.ok(p.level>=2,'Still respond to genuine initial load');
-  run(420,i=>i%75===7?.049:1/hz);
+  run(420,i=>i%75===7?Math.min(.049,2/hz):1/hz);
   assert.equal(p.level,0,'Regain detail at a fixed presentation cadence');
-  run(180,hz);assert.equal(p.level,0,'Hold stable 30 and 40 Hz');
+  run(180,hz);assert.equal(p.level,0,'Hold stable '+hz+' Hz');
   run(60,60);assert.ok(!p.locked);
 }
 run(180,30);run(120,40);

@@ -1279,13 +1279,13 @@ function trackBudget(raw) {
   const p=PERF;
   if(p.q!==SETTINGS.quality||p.res!==SETTINGS.res)resetBudget();
   if(p.res!=='auto'||window.__NQ_CAPTURE||GAME.state!=='playing'||raw<=0||raw>=.5||document.hidden)return;
-  // A fixed 30 or 40 Hz presentation interval can look like an overloaded
-  // machine forever. Count tightly spaced intervals independently of the
-  // mean. Mixed 16.7/33.3 ms delivery should still seek a higher frame rate.
-  if(raw>=.0245&&raw<=.0339){
-    if(!p.period||Math.abs(raw-p.period)>.00065){p.period=raw;p.steady=0}
-    p.steady++;
-  }
+  // A fixed output cadence from 24 to 54 Hz can look like an overloaded
+  // GPU. Vote on the dominant interval so one doubled frame doesn't
+  // replace it. A mixed 16.7/33.3 ms cadence should still seek 60 Hz.
+  const possible=raw>=.0184&&raw<=.0423;
+  if(possible&&!p.steady)p.period=raw;
+  if(possible&&Math.abs(raw-p.period)<=.00065)p.steady++;
+  else if(p.steady)p.steady--;
   p.acc+=Math.min(raw,.052);p.n++;
   if(raw>.0181)p.late++;
   const mean=p.acc/p.n;
@@ -1297,7 +1297,9 @@ function trackBudget(raw) {
   // should never cause a resize or look like spare time for an upgrade.
   const busy=p.late&&mean>.01685;
   p.slip=busy?p.slip+Math.min(2,p.late):0;
-  const even=p.n===60&&p.steady>=58&&Math.abs(mean-p.period)<.00055&&
+  // A vote of 56 allows two misses in a 60-frame window. Require
+  // matching means and several windows at different internal sizes.
+  const even=p.n===60&&p.steady>=56&&Math.abs(mean-p.period)<.00055&&
     (!p.lastPeriod||Math.abs(p.period-p.lastPeriod)<.00065);
   p.steady=0;
   p.paced=even?p.paced+1:0;
@@ -1311,6 +1313,7 @@ function trackBudget(raw) {
     p.locked=false;
   }
   p.lastPeriod=p.n===60?p.period:0;
+  p.period=0;
   if(even&&p.paced>=5){
     p.locked=true;
     if(p.delay&&!--p.delay)p.floor=0;
