@@ -678,6 +678,10 @@ async function changeQuality(value) {
     syncQualityUI();
     $('graphicsTitle').textContent = 'Applying ' + $('quality').selectedOptions[0].textContent;
     dialog.showModal();
+    if((q===1?512:1024)!==ULTRA.size){
+      await progress('Loading surface detail');
+      await changeSurfaceDetail(q);
+    }
     await progress('Preparing lighting');
     const draw = () => { render(GAME.time); warmShaders(); };
     if (backend.isWebGLBackend) {
@@ -32759,6 +32763,8 @@ function buildSigns() {
   for (const g of groups.values()) {
     const n = g.list.length;
     const arr = signArrayGPU(g.texs), mat = signMaterialGPU(arr, g.add);
+    // Only sponsor slots can receive a late image and request a layer update.
+    if(!ADS.slots.some(slot=>g.layer.has(slot.sign?.tex)))arr.onUpdate=releaseStaticPixels;
     const geo = new THREE.BufferGeometry(); geo.index = PLANE.index;   // WebGPU reads an InstancedBufferGeometry's own instanceCount, not the mesh's count
     for (const k of ['position', 'normal', 'uv']) geo.setAttribute(k, PLANE.attributes[k]);
     const col = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3), sg = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
@@ -33292,7 +33298,9 @@ function addWorldChunks(geo, castShadow, receiveShadow, name) {
   // reach the depth test in a different order, and where skyline faces overlap that moves a few distant pixels (0.03% of
   // the Sakura Gardens view). Use ?farchunk=56 to compare the previous grouping.
   const chunks = spatialChunks(geo, name === 'props' ? 36 : name === 'far' ? WORLD_FAR_CHUNK : WORLD_CHUNK_SIZE);
-  // the chunks own compact copies of everything now: keep only the source's index (triangle counts for tests)
+  // Chunks own compact copies. Keep the source count for build statistics,
+  // not a second copy of every triangle in the city.
+  if(geo.index)geo.index.array=null;
   for (const k of Object.keys(geo.attributes)) geo.deleteAttribute(k);
   for (let i = 0; i < chunks.length; i++) {
     const mesh = new THREE.Mesh(chunks[i], MAT.static);
@@ -33858,6 +33866,9 @@ function buildOcclusion({px,W,H,C,X0,Z0}) {
   for(const c of WORLD.circles)if(c.h>.23&&(c.y0||0)<=.32)touch(c.x,c.z,c.x,c.z,c.h,c.r);
   const tex = new THREE.DataArrayTexture(packed,W,H,layers);
   tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
+  // Each lighting job completes before the first frame. Authoring tools
+  // inspect the decoded field directly, so retain its bytes in capture mode.
+  if(!window.__NQ_CAPTURE&&!window.probeTools)tex.onUpdate=releaseStaticPixels;
   ROOM_LIGHT.job=roomLighting(tex);
   STREET_LIGHT.job=streetLighting(tex);
   PUBLIC_LIGHT.job=publicLighting(tex);
@@ -34188,10 +34199,24 @@ function profFrame(cpuMs) {
   PROF.cpu = 0; PROF.n = 0;
 }
 const BACKEND_NAME = () => NQ_BACKEND === 'webgpu' ? 'WebGPU' : 'WebGL2 (compatibility)';
-/* ---- surface textures: CC0 texture arrays (textures/*.jpg), loaded once at the first frame, on High and Ultra alike ---- */
-const ULTRA = { state: 'none' };
-function loadUltraTextures() {
-  if (ULTRA.state !== 'none') return; ULTRA.state = 'loading';
+// Immutable uploads can release CPU staging storage after submission.
+// Dimensions and texture identity survive. Both backends recreate the city
+// on device loss. Never use for mutable buffers or streamed layers.
+function releaseStaticPixels(t){
+  t.image.data=null;
+  t.onUpdate=null;
+}
+/* ---- surface textures: CC0 colour and normal arrays, streamed as one pair ---- */
+const ULTRA = { state: 'none', job:null, size:0 };
+async function changeSurfaceDetail(q){
+  if(ULTRA.job)await ULTRA.job;
+  const size=q===1?512:1024;
+  if(ULTRA.size!==size)await loadUltraTextures(size);
+}
+function loadUltraTextures(size=0) {
+  if(ULTRA.job||(!size&&ULTRA.state!=='none'))return ULTRA.job;
+  if(!size)size=SETTINGS.quality===1?512:1024;
+  ULTRA.state='loading';
   const load = file => new Promise((ok, rej) => {
     const im = new Image(); im.onload = () => ok(im); im.onerror = rej;
     im.src = 'textures/' + file + '?v=' + TEX_VER;
@@ -34202,12 +34227,12 @@ function loadUltraTextures() {
   const weathering=load('weathering.webp').catch(()=>null);
   const interiors=load('window-bays.webp').catch(()=>null);
   const deposits=load('plaza.webp').catch(()=>null);
-  Promise.all([Promise.all(names.map(n => load(n + '.jpg'))), garden, weathering, ground, interiors, deposits]).then(([ims,extra,wear,turf,bays,traces]) => {
+  ULTRA.job=Promise.all([Promise.all(names.map(n => load(n + '.jpg'))), garden, weathering, ground, interiors, deposits]).then(([ims,extra,wear,turf,bays,traces]) => {
     const tracks=traces?.width===1024&&traces.height===8192;
     const depth = extra ? (turf?TEX_LAYERS.length:16) : 8;
     const arr = ims.slice(0,2).map((im, index) => {
-      // The startup quality determines the resident texture budget for this session.
-      const scale = SETTINGS.quality === 1 ? .5 : 1;
+      // The graphics menu can change this budget within a session.
+      const scale = size/im.width;
       const w = im.width * scale, h = im.height / 8 * scale, row = w * 4;
       const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
       const cx = cv.getContext('2d', { willReadFrequently: true });
@@ -34269,14 +34294,34 @@ function loadUltraTextures() {
       for(let y=0;y<N.h;y+=8)for(let x=0;x<N.w;x+=8){ro+=N.d[((L*N.h+y)*N.w+x)*4+3]/255;co++;}
       NQU.uTexM.value[L].set(r / c, g / c, b / c, ro / co);
     }
-    for (const t of [A.t, N.t]) renderer.initTexture(t);   // upload + mipmaps now, outside any frame (no mid-frame stall or half-bound state)
-    NQU.uTexA.value = A.t; NQU.uTexN.value = N.t;
+    // Pipeline variants that are currently inactive can still refer to the
+    // first Texture object. Reallocate its GPU storage in place on resize.
+    // The generation increases so every pass gets a fresh binding.
+    for(const [map,slot] of [[A,NQU.uTexA],[N,NQU.uTexN]]){
+      if(ULTRA.size){
+        const resident=slot.value;
+        resident.dispose();
+        resident.image=map.t.image;
+        resident.needsUpdate=true;
+        map.t=resident;
+      }
+      map.t.onUpdate=releaseStaticPixels;
+      renderer.initTexture(map.t);
+      slot.value=map.t;
+    }
+    gpuSyncTextures();
+    ULTRA.size=A.w;
     ULTRA.wear=!!wear;
     ULTRA.tracks=tracks&&depth>=16;
     NQU.uWindowTile.value=bays?.width===1024&&bays.height===1024?A.w/4:0;
     ULTRA.windows=NQU.uWindowTile.value>0;
     ULTRA.state = 'ready'; NQU.uTexOn.value = depth / 8;
-  }).catch((e) => { ULTRA.state = 'failed'; console.warn('surface textures failed to load', e); });
+  }).catch((e) => {
+    // Keep the last complete pair in use on an interrupted transfer.
+    ULTRA.state = ULTRA.size?'ready':'failed';
+    console.warn('surface textures failed to load', e);
+  }).finally(()=>{ULTRA.job=null});
+  return ULTRA.job;
 }
 function applyQuality3(q) {
   GRASS_RANGE.value=q>=3?52:q===1?19:33;

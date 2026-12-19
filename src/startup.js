@@ -189,6 +189,10 @@ async function changeQuality(value) {
     syncQualityUI();
     $('graphicsTitle').textContent = 'Applying ' + $('quality').selectedOptions[0].textContent;
     dialog.showModal();
+    if((q===1?512:1024)!==ULTRA.size){
+      await progress('Loading surface detail');
+      await changeSurfaceDetail(q);
+    }
     await progress('Preparing lighting');
     const draw = () => { render(GAME.time); warmShaders(); };
     if (backend.isWebGLBackend) {
