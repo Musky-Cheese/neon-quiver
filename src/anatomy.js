@@ -9,7 +9,7 @@ const INJURY = {
   brute:         [ 0, 0, 0, 0,    0,4.6,.63,.06],
   spitter:       [30,15,17,-2,0x461,6.9,.98,.29],
   climber:       [27, 9,16, 2,0x852,4.8,.93,.27],
-  screamer:      [33,25,16, 2,0x204,6.8,1.3,.39],
+  screamer:      [31,20,16, 2,0x204,6.8,1.3,.39],
   alpha:         [37,16,13,-3,0x082,6.3,1.2,.36],
   boss:          [35,14,22, 2,0x111,6.1,1.2,.35]
 };
@@ -73,15 +73,22 @@ function buildAnatomy(name,geo,close,skel,logical){
     const downturn=name==='screamer'?2:name==='runner'?2.9:name==='alpha'?1.2:4.6;
     const mid=x=>my+skew*x/width-downturn*(x/width)**2+.57*Math.sin(x*.21+skew)
       +2.6*Math.exp(-(((x/width-.58*Math.sign(skew))/.31)**2));
+    // The Screamer's chin recedes under the open mouth. Carry the
+    // mandibular margin out to the front of the lower teeth, then
+    // ease it back into the original profile at the throat.
+    const jawDepth=name==='screamer'?-43:-27;
+    const upperDepth=name==='boss'?-51:name==='spitter'?-36:-27;
     for(let i=0;i<p.count;i++){
       const x=X(i),y=Y(i)-mid(x),z=Z(i)-mz;
       if(Math.abs(x)>width+29||Math.abs(y)>height+25||z< -72||z>28)continue;
       const r=(Math.abs(x/width)**2.5+Math.abs(y/height)**2.5)**.4;
       dist[i]=r-1;
-      const blend=(1-zEase(r,1,1.84))*zEase(z+recess*(x/width)**2,-27,-12);
+      const blend=(1-zEase(r,1,1.84))*zEase(z+recess*(x/width)**2,y<0?jawDepth:upperDepth,-12);
       const target=mz-recess*(x/width)**2+1.25-1.3*Math.cos(x*.28);
       p.setZ(i,lerp(p.getZ(i),oz+target*.001,blend*.83));
-      const a=lerp(wt.getY(i)*(id.getY(i)===jaw?1:0),clamp(.5-y/(2*height),0,1),blend);
+      let weight=0;
+      for(let j=0;j<4;j++)if(id.getComponent(i,j)===jaw)weight+=wt.getComponent(i,j);
+      const a=lerp(weight,clamp(.5-y/(2*height),0,1),blend);
       if(blend>.001&&Math.abs(x)<width+16){id.setXYZW(i,neck,jaw,0,0);wt.setXYZW(i,1-a,a,0,0)}
     }
     function edge(a,b){
@@ -140,20 +147,26 @@ function buildAnatomy(name,geo,close,skel,logical){
     // Keep each chipped tooth embedded in its own scalloped gum line.
     const roots=mulberry(my*817+cx*79);
     for(let arch=0;arch<2;arch++){
-      const dir=arch?-1:1,rootY=my+dir*(height*.75+1.16),arc=arch?4.3:0;
+      const dir=arch?-1:1,rootY=my+dir*(height*.75+1.16);
+      const arc=(arch?4.3:0)+(name==='boss'?3.8:name==='spitter'?2.95:0);
+      // Two profiles have a recessed cheek. Turn the outer gum
+      // and the last molar into the same recess, including in profile.
+      const turn=s=>arch?0:name==='boss'?zEase(-s,.39,.89)*16.8:
+        name==='spitter'?zEase(s,.39,.85)*14.8:0;
       const attachment=s=>rootY+skew*s-downturn*s*s;
       grid(48,6,(u,v)=>{
         const s=u*2-1,x=s*width*.87,k=(v-.5)*Math.PI;
         const fold=Math.sin(x*.973+.5*arch);
         return vertex(x,attachment(s*.87)+Math.sin(k)*4.5+dir*fold*.88,
-          mz-12-16.4*s*s+4.7*Math.cos(k)-arc+.37*fold,
+          mz-12-16.4*s*s+4.7*Math.cos(k)-arc+.37*fold-turn(s*.87),
           s,Math.sin(k),Math.cos(k),tone([.163,.029,.024],.67+.19*fold+.13*Math.cos(k)),2,arch,arch?6:5,u,-.52);
       });
       for(let i=0;i<10;i++){
         const j=i-4.5,at=Math.abs(j),tooth=i+arch*3,canine=at===2.5;
         const absent=lost&(1<<(tooth%12));
         const x=j*(7.58-.352*at)*size*(arch?.915:1)+roots()*.69-.345,s=x/width;
-        const z=mz-8.36-20.4*s*s-arc+1.14*roots();
+        if(!arch&&((name==='boss'&&i===0)||(name==='spitter'&&i>=8)))continue;
+        const z=mz-8.36-20.4*s*s-arc+1.14*roots()-turn(s);
         const y=attachment(s)-dir*.77;
         const len=Math.min(height*.672+1.75,(canine?12.3:11.38)*size)*(.82+.23*roots())*(arch?.86:1);
         const wide=(at===.5?4.2:at===1.5?3.45:canine?3.31:2.87)*size*(.92+.13*roots())*(arch?.87:1);
@@ -214,32 +227,37 @@ function buildAnatomy(name,geo,close,skel,logical){
   }
   // A convex, almond-shaped exposed cornea. The two lid margins meet on
   // its surface. Their corners stay fixed during independent partial blinks.
+  const lashes=mulberry(8313+ey*47+cx);
+  const fringe=[];
   for(const side of [-1,1]){
     const ex=side*sep,ez=(side<0?dl:dr)-.1;
     const injured=(name==='alpha'&&side>0)||(name==='walker_vendor'&&side<0);
-    const gap=aperture*.855*(injured?.41:1+.055*side*Math.sign(skew));
+    const gap=aperture*(name==='brute'?.849:.819)*(injured?.41:1+.055*side*Math.sign(skew));
     const half=name==='alpha'?14.9:name==='climber'?11.9:13.1;
     const slant=side*(name==='runner'||name==='boss'?2.29:1.21);
-    const shape=u=>Math.max(0,1-u*u)**.68;
+    const shape=u=>Math.max(0,1-u*u)**.686;
+    // The peak of the upper lid is nasal, the lower margin temporal.
+    const arc=u=>slant*u+shape(u)*(.43-.73*u*side);
     const depth=(a,b)=>ez+1.35-5.9*a*a-1.02*b*b-side*2.6*a;
     for(let j=0;j<p.count;j++){
-      const dx=(X(j)-ex)/half,dy=(Y(j)-ey-slant*dx)/gap;
+      const dx=(X(j)-ex)/half,dy=(Y(j)-ey-arc(dx))/gap;
       if(Math.abs(dx)>1.7||Math.abs(dy)>4||Math.abs(Z(j)-ez)>20)continue;
       const blend=1-zEase(dx*dx+dy*dy*.72,.78,1.59);
       const back=depth(dx,dy)-2.4;
       p.setZ(j,lerp(p.getZ(j),oz+back*.001,blend));
     }
-    grid(18,7,(u,v)=>{
+    grid(20,7,(u,v)=>{
       const a=2*u-1,b=(v*2-1)*shape(a);
-      return vertex(ex+a*half,ey+slant*a+gap*b,depth(a,b),a*.94+side*.19,b*.54,1,
+      return vertex(ex+a*half,ey+arc(a)+gap*b,depth(a,b),a*.94+side*.19,b*.54,1,
         [side*3.1+a*half*.10,b*gap*.10,injured?1:0],4);
     });
     for(const upper of [-1,1]){
-      grid(18,6,(u,v,i,j)=>{
+      grid(20,6,(u,v,i,j)=>{
         const a=2*u-1,b=shape(a),y=b*gap;
-        const y0=ey+slant*a+upper*y;
+        const y0=ey+arc(a)+upper*y;
         const out=[-.23,.03,.41,1.31,2.95,4.81,7.15][j],front=[.58,.87,.97,.61,-.76,-2.19,-7.6][j];
-        const scale=(.61+.39*b)*(upper>0?.72:1.09)*[.66,1.21,1.04,.78,.62,.83,.38][j];
+        const scale=(.59+.41*b)*(upper>0?.74:1.01)*[.57,1.03,.96,.74,.62,.75,.38][j]
+          *(1+.082*Math.sin(17*a*side+name.length+j*.44));
         const c=tone(name==='screamer'?[.27,.173,.157]:name==='climber'?[.085,.042,.032]:[.128,.074,.061],scale);
         // Close the upper lid much further than the lower one. Move the
         // crease with the margin, with no gap opening at full closure.
@@ -248,16 +266,42 @@ function buildAnatomy(name,geo,close,skel,logical){
           a*.52+side*.16,upper*[.24,-.08,-.61,-.44,.11,.57,.81][j],1,c,5,0,5,pull*.001,side*(1+v));
       },upper===-1);
     }
-    oval(ex-side*(half-.86),ey-1.4,ez-.4,1.75,1.21,1.3,[.149,.028,.021],2);
+    if(!injured&&name!=='boss'&&name!=='climber'){
+      // Broken tufts at the lash line. Match lift all the way to
+      // the tip. Do not apply the sleeve/loose-hair wind response.
+      tris=fringe;
+      const count=name==='walker_vendor'||name==='screamer'?17:11;
+      for(let i=0;i<count;i++){
+        const a=side*(-.61+1.49*(i+.76*lashes())/count),b=shape(a);
+        const len=(1.4+lashes()*1.8)*(.84+.18*side*a)*(count>13?1.15:.81);
+        const x=ex+a*half,y=ey+arc(a)+b*gap+.35,z=depth(a,b)+.62;
+        const tilt=.4+lashes()*.61,wide=.16+lashes()*.1;
+        grid(1,2,(u,v)=>vertex(x+len*side*tilt*v+(u-.5)*wide*2*(1-.86*v),
+          y+len*v*(.8*v-.36),z+len*v*(1-.36*v),
+          .3*a,-.1-.44*v,1,[.018,.012,.012],5,0,5,-1.48*b*gap*.001,side*2.5));
+      }
+      tris=index;
+    }
+    oval(ex-side*(half-.86),ey-1.4,ez-.4,1.65,1.11,1.18,[.132,.025,.021],2);
   }
   tris=fine;
+  for(const i of fringe)fine.push(i);
   // Narrow tapered ribbons. Roots are sampled on the scan itself, including
   // temple flyaways. At a distance the original silhouette takes over.
-  function ribbon(x,y,z,dx,dy,dz,bow,wide,c,tag=6,bone=neck,partId=5){
-    grid(1,dy< -46?4:dy< -9?2:1,(u,t)=>{
+  function ribbon(x,y,z,dx,dy,dz,bow,wide,c,tag=6,bone=neck,partId=5,root=-1){
+    // The shader bends with the square of V. A 2 mm beard bristle
+    // cannot flutter by the same distance as a 120 mm lock of hair.
+    const flex=Math.min(1,Math.abs(dy)/(tag===6?78:54));
+    grid(1,dy< -46?5:dy< -9?3:1,(u,t)=>{
       const a=Math.sin(t*Math.PI),b=wide*(1-.91*t)*(2*u-1);
-      return vertex(x+dx*t+bow*a+b,y+dy*t,z+dz*t+a*1.25,dx*.034+(u-.5)*.84,.21,1,
-        tone(c,.48+.59*a),tag,0,partId,u,t,bone);
+      const i=vertex(x+dx*t+bow*a+b,y+dy*t,z+dz*t+a*1.25,dx*.034+(u-.5)*.84,.21,1,
+        tone(c,.54+.54*a),tag,0,partId,u,t*flex,bone);
+      if(root>=0)for(let j=0;j<4;j++){
+        const k=extra.skinWeight.length-4+j;
+        extra.skinIndex[k]=id.getComponent(root,j);
+        extra.skinWeight[k]=wt.getComponent(root,j);
+      }
+      return i;
     },dy<0);
   }
   const long=name==='screamer'||name==='runner'||name==='walker_vendor';
@@ -270,17 +314,19 @@ function buildAnatomy(name,geo,close,skel,logical){
       const cap=y>ey+(long?67:74)&&z>(dl+dr)*.5-105&&name!=='spitter';
       const temple=ax>(name==='runner'?82:69)&&ax<110&&z>dl-110;
       if((cap||temple)&&random()<.26){
-        const len=long&&temple?31+117*random():6+12*random();
-        ribbon(x,y,z,side*(random()*10-3),-len,random()*6+.9,side*(1+random()*2.5),.37+random()*.93,tone(locks,1.21+random()*2.16));
+        const len=long&&temple?31+117*random():4.5+10*random();
+        const short=len<20;
+        ribbon(x,y,z,side*(random()*(short?5.7:10)-2),-len,random()*(short?2.7:6)+.9,
+          side*(.5+random()*(short?1.21:2.5)),.25+random()*(short?.49:.855),tone(locks,1.34+random()*2));
       }
     }
-    if(beard&&y>my-39&&y<my+3&&z>mz-32&&ax<49&&(ax>33||y<my-14)&&random()<.42)
-      ribbon(x,y,z,random()*2-1,-1.2-random()*2.6,1.92,.47,.39,tone(locks,1.39+random()*1.2),6,id.getX(j));
+    if(beard&&y>my-39&&y<my+3&&z>mz-32&&ax<49&&(ax>width+3||y<my-height-6)&&random()<.42)
+      ribbon(x,y,z,random()*2-1,-1.2-random()*2.6,1.92,.47,.39,tone(locks,1.39+random()*1.2),6,id.getX(j),part.getX(j),j);
     if(y>ey+7&&y<ey+16&&Math.abs(ax-sep)<16&&z>dl-8&&n.getZ(j)>.4&&name!=='boss'&&name!=='climber'&&random()<.47)
       ribbon(x,y,z,side*4,-1.85,1.3,side*1.55,.65,tone(locks,1.2+random()));
   }
   // Extend each ragged cuff and lower hem from outer-facing vertices only.
-  // Keep the same dominant limb as the root so folds follow the arm.
+  // Use the same binding as the root so folds follow the arm.
   if(name!=='climber'&&name!=='boss'){
     const cloth=name==='walker_dock'?[.265,.061,.016]:name==='spitter'?[.18,.15,.033]:
       name==='walker_vendor'?[.115,.073,.045]:[.029,.024,.022];
@@ -292,7 +338,7 @@ function buildAnatomy(name,geo,close,skel,logical){
       if(logical(joint.name).startsWith('elbow')&&p.getY(j)<joint.matrixWorld.elements[13]-.244)continue;
       const side=Math.sign(x);
       ribbon(x,y+2,z-1,side*(4+random()*9),-15-random()*44,7+random()*7,3*side,
-        1.2+random()*5.5,tone(cloth,.7+random()),7,id.getX(j),part.getX(j));count++;
+        1.2+random()*5.5,tone(cloth,.7+random()),7,id.getX(j),part.getX(j),j);count++;
     }
   }
   // Each bind pose has a different arm length. Measure two narrow slices
