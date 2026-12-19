@@ -1,6 +1,6 @@
-// Run from the game root with meshoptimizer 1.0.1 installed. Only indices are stored.
+// Run from the game root with the pinned tools/fal_assets dependencies installed. Only indices are stored.
 const fs=require('node:fs'), crypto=require('node:crypto');
-const {MeshoptSimplifier:S,MeshoptEncoder:E}=require('meshoptimizer');
+const {MeshoptSimplifier:S,MeshoptEncoder:E}=require('./fal_assets/node_modules/meshoptimizer');
 (async()=>{
  const {MeshoptDecoder:D}=await import('../vendor/addons/libs/meshopt_decoder.module.js');
  await Promise.all([S.ready,E.ready,D.ready]);
@@ -17,7 +17,10 @@ const {MeshoptSimplifier:S,MeshoptEncoder:E}=require('meshoptimizer');
    throw Error(file);
   }
   const pos=unpack(p.attributes.POSITION),idx=unpack(p.indices);
-  const [low,error]=S.simplify(idx,pos,3,3*Math.floor(idx.length/15),file==='tree.glb'?.025:/kasuga|yukimi/.test(file)?.016:.035,['Permissive','Prune']);
+  // Preserve canopy volume instead of simplifying away disconnected leaves.
+  const [low,error]=j.asset.generator==='Neon Quiver / Deciduous'
+    ?[Uint32Array.from(require('./photoreal/deciduous.cjs').crown().coarse),'hand built']
+    :S.simplify(idx,pos,3,3*Math.floor(idx.length/15),file==='tree.glb'?.025:/kasuga|yukimi/.test(file)?.016:.035,['Permissive','Prune']);
   console.log(file,idx.length/3,low.length/3,error);
   if(low.length>.8*idx.length)continue;
   const key=crypto.createHash('sha1').update(b).digest('hex').slice(0,10);

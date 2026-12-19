@@ -303,7 +303,7 @@ function propSakura(g, R, x, z, s = 1, planter = false, ringCol = null, detail =
     if (planter) WORLD.circles.push({ x, z, r: 1.45, h: 0.86 });
   }
 }
-// a plain (non-blossom) tree: the textured Meshy model stands here (r3.js loadMeshyTrees draws WORLD.treeSpots in one
+// a plain (non-blossom) tree: the folded-leaf model stands here (r3.js loadMeshyTrees draws WORLD.treeSpots in one
 // batch). s is the old procedural tree's scale (about 4.4 m tall at 1). The spot rolls its own dice from its position,
 // so the city's shared random sequence is untouched. solidTree: a trunk you can't walk through (the yards, not the woods).
 function propTreeSpot(x, z, s = 1, solidTree = false) {

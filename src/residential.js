@@ -14,6 +14,20 @@ function residentialDetail(){
     }
   }
   overheadService();
+  // A tree on the seam between driveway and pavement needs an actual
+  // opening. Seat a split, cast-iron grate over a shallow soil bed.
+  for(const t of WORLD.treeSpots){
+    if(t.lakeMaple||Math.abs(t.x)>11||t.z<99||t.z>155)continue;
+    const p=new Site(t.x,0,t.z),M=FERRIC;
+    p.lathe(0,0,0,[[.704,.005],[.704,.035],[.68,.056,M.tin],[.644,.056],[.632,.041],[.224,.041,M.black]],M.dark,4,40);
+    p.post(0,.032,0,.242,.033,[.039,.026,.014],0,24);
+    for(const r of [.254,.407,.592])p.ring(0,.056,0,r,.012,M.hull,4,32);
+    for(let i=0;i<48;i++){
+      const s=p.at(0,0,0,i*TAU/48);
+      s.box(0,.052,.444,i%3===0?.043:.024,.018,.409,i%7===3?M.dark:M.hull,4);
+      if(i%6===0)s.post(0,.065,.622,.017,.015,M.zinc,4,6);
+    }
+  }
 }
 function homePane(p,x,y,z,w,h,lit,R){
   const g=p.g,start=g.n,seed=[lit?1:.018,R(),R()];

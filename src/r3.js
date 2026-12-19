@@ -855,8 +855,8 @@ async function loadMeshyCars() {
 
 /* ---------------- Meshy trees ----------------
    The plain (non-blossom) trees: the suburbs' yards, the dark woods along its edges and round the refinery fence
-   (WORLD.treeSpots, placed by props.js propTreeSpot: x, z, height, yaw, tint). One textured Meshy model
-   (models/tree.glb from tools/meshy_tree.py: colour and normal maps, COLOR_0.r marking the leaves) in one BatchedMesh,
+   (WORLD.treeSpots, placed by props.js propTreeSpot: x, z, height, yaw, tint). One folded-leaf tree
+   (models/tree.glb from tools/photoreal/deciduous.cjs: bark, veins and wind weights) in one BatchedMesh,
    culled tree by tree, each a shade lighter or darker. */
 // Reuse the original vertex attributes and material. Indices are keyed by
 // the GLB content hash so replacing an asset automatically falls back to full detail.
@@ -883,7 +883,9 @@ function updateSceneryLODs(x,z) {
       const s=spots[i], d2=(s.x-x)**2+(s.z-z)**2;
       // Revisit only after streaming moves 12 m. Leave a band to avoid toggling.
       const limit = range + (state[i] ? -7 : 7);
-      const next = SETTINGS.quality < 3 && d2 > limit*limit ? 1 : 0;
+      const tree=batch.name==='meshy-trees',ultra=SETTINGS.quality>=3;
+      const reach=limit+(tree&&ultra?41:0);
+      const next=(!ultra||tree)&&d2>reach*reach?1:0;
       if (next !== state[i]) { batch.setGeometryIdAt(i,next ? far : gid); state[i]=next; }
     }
   }
@@ -899,9 +901,19 @@ async function loadMeshyTrees() {
     if (!geo.index) { const n0 = geo.attributes.position.count, ix = new Uint32Array(n0); for (let i = 0; i < n0; i++) ix[i] = i; geo.setIndex(new THREE.BufferAttribute(ix, 1)); }
     if (!geo.attributes.normal) geo.computeVertexNormals();
     const pos = geo.attributes.position, n = pos.count, ca = geo.attributes.color;
-    // the converter paints the leaf mask into the vertex colour's red: it becomes nqm.x (wind, leaf shading) and the colour goes back to white, so the texture shows as scanned
+    // Red marks leaf surfaces. Green is the sky visibility of each spray.
+    // Blue marks the flexible length from the stalk to the leaf tip.
+    const avenue=gltf.parser.json.asset.generator==='Neon Quiver / Deciduous';
     const nqm = new Float32Array(n * 2), col = new Float32Array(n * 3).fill(1);
-    for (let i = 0; i < n; i++) { nqm[i * 2] = ca ? ca.getX(i) : 1; nqm[i * 2 + 1] = 26; }
+    for (let i=0;i<n;i++) {
+      nqm[i*2]=ca?ca.getX(i):1;
+      nqm[i*2+1]=26;
+      if(avenue&&ca){
+        nqm[i*2+1]=26.08+.234*ca.getZ(i);
+        const light=ca.getY(i);
+        col[i*3]=col[i*3+1]=col[i*3+2]=light;
+      }
+    }
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setAttribute('nqm', new THREE.BufferAttribute(nqm, 2));
     for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv', 'color', 'nqm'].includes(k)) geo.deleteAttribute(k);
     // stand the model on its trunk base at the origin, 1 unit tall: the per-tree height is the scale
@@ -913,7 +925,7 @@ async function loadMeshyTrees() {
     if (tex) { mat.map = tex; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; }
     if (sm.normalMap) { mat.normalMap = sm.normalMap; mat.normalScale.set(1, 1); }
     mat.defines.NQ_TREE = 1; mat.needsUpdate = true;
-    const {batch,gid} = sceneryBatch(geo,mat,spots,TREE_VER,78);
+    const {batch,gid} = sceneryBatch(geo,mat,spots,TREE_VER,54);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
     for (const s of spots) {
       const id = batch.addInstance(gid);
@@ -1540,9 +1552,12 @@ function selectSpotLights(q) {
   const U = q >= 3;
   // On a 16-texture WebGPU device the clustered light list, surfaces,
   // probes and sky leave space for the sun and five shadow maps. The last
-  // lamp stays in the pool as an unshadowed fill. WebGL uses a separate path.
-  const compact = NQ_BACKEND==='webgpu' && renderer.backend.device.limits.maxSampledTexturesPerShaderStage<17;
-  const count = U ? N_SPOTS-(compact?1:0) : q === 1 ? 1 : N_SHADOW_SPOTS;
+  // lamp stays in the pool as an unshadowed fill. ANGLE on D3D11 can
+  // lose its context on the first draw with five or six shadowed spots.
+  // Keep the High shader there and increase map resolution on Ultra.
+  const gpu=NQ_BACKEND==='webgpu';
+  const compact=gpu && renderer.backend.device.limits.maxSampledTexturesPerShaderStage<17;
+  const count=U&&gpu ? N_SPOTS-(compact?1:0) : q===1?1:N_SHADOW_SPOTS;
   const ms = U ? 2048 : q === 1 ? 512 : 1024;
   SPOTS.forEach((sp, i) => {
     const active = i < count ? sp.caster : sp.fill;

@@ -252,6 +252,22 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
       const p = positionLocal.toVar(), nqm = attribute('nqm', 'vec2');
       const D0 = this.defines, on = D0.NQ_CARDS ? float(1) : D0.NQ_TREE ? nqm.x : stepT(13.5, nqm.y).mul(stepT(nqm.y, 14.5));   // NQ_TREE: nqm.x is the leaf mask
       const t = NQN.uTime, hk = smoothstep(1.2, 4.5, p.y).mul(on);
+      if(D0.NQ_TREE) {
+        // Give the entire connected branch the same bend. Faster flutter
+        // is weighted from the stem outwards so every leaf stays attached.
+        const flex=smoothstep(26.081,26.307,nqm.y);
+        const root=smoothstep(.32,4.61,p.y).mul(NQN.uWind.add(.128));
+        const sway=sin(t.mul(1.456).add(p.x.mul(.456)).add(p.z.mul(.61)));
+        const pulse=sin(t.mul(3.923).add(p.x.mul(5.22)).add(p.y.mul(3.868)));
+        const drift=root.mul(flex).mul(pulse);
+        const bent=vec3(sway.mul(.062).mul(root).add(drift.mul(.017)),
+          drift.mul(.022),root.mul(.021).mul(sway).add(drift.mul(.008)));
+        const branch=stepT(26.035,nqm.y);
+        p.addAssign(bent.mul(branch));
+        // Retain the original short sway for clipped shrubs.
+        return p.add(vec3(sin(t.add(p.z)).mul(.044),0,sway.mul(.026))
+          .mul(hk).mul(branch.oneMinus()).mul(NQN.uWind));
+      }
       // Material 35 stores cloth slack in nqm.x. Seams at mast fittings stay pinned.
       if (this.nqKind === 'static' && !this.map) {
         If(nqm.y.equal(23).and(p.x.greaterThan(228)).and(p.y.lessThan(-.51)),()=>{
@@ -722,14 +738,37 @@ function nqSurface(material, builder) {
   surface(15.5, 16.5, () => {    // cast concrete: aggregate, pits, wet tops
     if (!city) return;
     const ag = vn(W.xz.mul(1.7).add(W.y.mul(1.3))).mul(0.25).add(vn(W.xz.mul(9).add(W.y.mul(7))).mul(0.12));
-    const pit = smoothstep(0.78, 0.9, vn(W.xz.mul(31).add(W.y.mul(29)))).mul(stepT(159,W.z).oneMinus()), top = stepT(0.5, N0.y);
+    const face=W.xz.add(W.y.mul(vec2(.941,.363)));
+    const area=max(fwidth(face).x,fwidth(face).y);
+    const pore=smoothstep(.765,.974,vn(face.mul(46))).mul(smoothstep(.009,.032,area).oneMinus());
+    const pit=pore.mul(stepT(159,W.z).oneMinus()),top=stepT(.5,N0.y);
     base.mulAssign(ag.add(0.78).mul(pit.mul(-0.35).add(1)).mul(streak.mul(0.2).mul(top.oneMinus()).oneMinus()).mul(mix(1, 0.7, wetK.mul(top))));
-    bumpH.assign(pit.mul(-0.004).add(ag.mul(0.004))); rough.assign(mix(0.92, 0.4, wetK.mul(top).mul(0.8))); rimK.assign(0.3);
+    bumpH.assign(pit.mul(-.00072).add(ag.mul(.00375))); rough.assign(mix(0.92, 0.4, wetK.mul(top).mul(0.8))); rimK.assign(0.3);
     // Drip marks on exposed concrete and splashback along the base course.
     const tide = smoothstep(.12,.71,W.y).oneMinus().mul(vn(fcW.mul(vec2(5,1))));
     const seep = smoothstep(.52,.87,vn(fcW.mul(vec2(7,.49))).add(streak.mul(.23)));
     base.mulAssign(tide.mul(.39).add(seep.mul(.23)).mul(top.oneMinus()).oneMinus());
     nqTL.assign(7); nqTS.assign(0.85);
+    if(facadeOn)If(W.y.greaterThan(.029).and(W.y.lessThan(.031)).and(W.z.greaterThan(99))
+      .and(W.z.lessThan(157)).and(abs(W.x).lessThan(62)).and(N0.y.greaterThan(.92)),()=>{
+      // The two cross streets meet the North Avenue sidewalk. Saw cuts
+      // follow each pavement, with salt and grass settling along the seam.
+      const along=abs(W.x).lessThan(8.407);
+      const uv=select(along,W.zx,W.xz).toVar();
+      const centre=select(along,float(7.2),min(abs(W.z.sub(116)),abs(W.z.sub(142))));
+      const lane=select(along,abs(W.x).sub(centre),centre.sub(6.2));
+      const u=uv.x.mul(.67).add(.323);
+      const edge=abs(fract(u).sub(.5)).mul(1.493);
+      const grit=vn(uv.mul(33)).sub(.5);
+      const nick=edge.add(grit.mul(.022));
+      const saw=smoothstep(.004,.023,nick).oneMinus().mul(smoothstep(.021,.102,area).oneMinus());
+      const flush=smoothstep(.95,1.2,abs(lane).add(grit.mul(.158)));
+      const slab=vn(vec2(floor(u),floor(uv.y.mul(.13)))).mul(.268).add(.733);
+      base.mulAssign(slab.mul(saw.mul(-.626).add(1)).mul(flush.mul(-.38).add(1)));
+      base.assign(mix(base,vec3(.083,.091,.034),flush.mul(grit.add(.47)).mul(.379)));
+      bumpH.subAssign(saw.mul(.0032));
+      rough.addAssign(saw.mul(.13));
+    });
     // Garden flagstones (16.25). Water catches in the worn depressions, leaving
     // the high grain matte. Sample the existing rain reflection only on wet tops.
     If(facadeOn?mat.greaterThan(16.32):float(0).greaterThan(1),()=>{
@@ -1021,18 +1060,21 @@ function nqSurface(material, builder) {
     rough.assign(n2.mul(-0.08).add(0.85)); rimK.assign(0.15); bumpH.assign(n2.mul(0.0006).add(n3.mul(0.0003)));
     nqTL.assign(6); nqTS.assign(0.7);
   });
-  surface(25.5, 26.5, () => {    // textured Meshy tree (nqm.x: 1 on the leaves, 0 on the bark): the scan's own colour, matte, clumps a shade apart
+  surface(25.5, 26.5, () => {    // broadleaf trees and shrubs. Red vertex channel separates foliage from bark.
     if (!city) return;
     const leaf = mx, clump = vn(W.xz.mul(1.7).add(W.y.mul(1.3))).toVar();
     // Blue ambient light all but extinguishes the dark green scan. Give only
     // the masked leaves a soft jade bounce, retaining shadows in the texture.
     const veins = smoothstep(.006,.19,base.g).mul(.76).add(.24);
-    const jade = mix(vec3(.026,.105,.081),vec3(.15,.32,.092),clump);
+    const fine=stepT(26.04,mat);
+    const jade=mix(vec3(.026,.105,.081),vec3(.15,.32,.092),clump).mul(fine.mul(-.716).add(1));
     const density = smoothstep(.14,.83,clump.add(N0.y.mul(.12)));
     base.addAssign(jade.mul(veins).mul(leaf).mul(density.mul(.7).add(.28)));
     emis.assign(jade.mul(veins).mul(leaf).mul(density).mul(NQN.uNeon.mul(.16).add(.11)));
+    const transmitted=fine.mul(leaf).mul(PRU.day.mul(.236).add(.056));
+    emis.addAssign(base.mul(transmitted).mul(density.mul(.711).add(.419)));
     const wetBark = wet1.mul(leaf.oneMinus());
-    base.mulAssign(wetBark.mul(-0.25).add(1)); rough.assign(mix(mix(0.82, 0.55, wetBark), 0.92, leaf)); rimK.assign(mix(0.3, 0.55, leaf));
+    base.mulAssign(wetBark.mul(-0.25).add(1)); rough.assign(mix(mix(0.82, 0.55, wetBark), 0.92, leaf)); rimK.assign(mix(.3,.55,leaf).mul(fine.mul(-.796).add(1)));
   });
   surface(26.5, 27.5, () => {    // Meshy stone lantern (nqm.x: its paper fire box): weathered granite, darker in the rain, the paper lit from inside
     if (!city) return;
