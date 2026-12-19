@@ -173,7 +173,7 @@ button, select, input { font-family: var(--f); }
 .aq-sponart span:nth-child(2) { font-size:clamp(18px,1.7vw,35px); }
 .aq-sponart small { font:500 clamp(8px,.62vw,13px) var(--mono); color:var(--dim); }
 .aq-sponart.img { background:#07080f; position:relative; }
-.aq-sponart img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; display:block; }
+.aq-sponart img,.aq-sponart canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; display:block; }
 .aq-spon.live:hover .aq-sponart { border-color:var(--cyan); }
 .aq-main { display:grid; grid-template-rows:auto 1fr auto; }
 .aq-tabhead h2 { font-size:1.48em; font-weight:600; }

@@ -215,7 +215,7 @@ button, select, input { font-family: var(--f); }
 .aq-sponart span:nth-child(2) { font-size:clamp(18px,1.7vw,35px); }
 .aq-sponart small { font:500 clamp(8px,.62vw,13px) var(--mono); color:var(--dim); }
 .aq-sponart.img { background:#07080f; position:relative; }
-.aq-sponart img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; display:block; }
+.aq-sponart img,.aq-sponart canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; display:block; }
 .aq-spon.live:hover .aq-sponart { border-color:var(--cyan); }
 .aq-main { display:grid; grid-template-rows:auto 1fr auto; }
 .aq-tabhead h2 { font-size:1.48em; font-weight:600; }
@@ -784,7 +784,7 @@ button, select, input { font-family: var(--f); }
       <div class="aq-body">
         <nav class="aq-nav" aria-label="Shop categories">
           <div class="aq-tabs" id="aqTabs"></div>
-          <a class="aq-spon" id="aqSpon" aria-label="Sponsored slot"><div class="aq-sponlbl">SPONSORED</div><div class="aq-sponart"><span>PUT YOUR COMPANY</span><span>AD HERE</span></div></a>
+          <a class="aq-spon" id="aqSpon" aria-label="Sponsored slot"><div class="aq-sponlbl">SPONSOR A SLOT</div><div class="aq-sponart"></div></a>
           <div class="aq-hint"><kbd>Esc</kbd> Back to street<br><kbd>↑↓</kbd> Browse<br><kbd>Tab</kbd> Next control</div>
         </nav>
         <section class="aq-main">
@@ -871,7 +871,7 @@ button, select, input { font-family: var(--f); }
    ?gpu=webgl forces the WebGL2 backend (tests, and checking the fallback); ?gpu=webgpu skips the probe.
    ============================================================ */
 (function () {
-  var GAME_JS = "game.js?v=4f707aa4b3";   // build.py: 'game.js?v=…'
+  var GAME_JS = "game.js?v=dbe03c374f";   // build.py: 'game.js?v=…'
   var q = new URLSearchParams(location.search), forced = q.get('gpu');
   var B = window.NQ_BOOT = { forceWebGL: false, why: '', backend: null };   // backend: set by engine.js once the renderer is up
 

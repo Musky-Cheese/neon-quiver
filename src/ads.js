@@ -18,10 +18,10 @@ const ADS_CONTACT = '@fouadmoabi8';   // advertisers DM this X (Twitter) handle 
 const ADS = {
   demo: new URLSearchParams(location.search).get('ads') === 'demo',
   slots: [
-    { id: 'title-1', kind: 'world', at: [-15.9, 33.2, -42.1], note: 'plaza, north facade (title orbit)' },
-    { id: 'title-2', kind: 'world', at: [42.1, 31.1, -13.8], note: 'plaza, east facade (title orbit)' },
-    { id: 'title-3', kind: 'world', at: [-42.1, 29.4, 15], note: 'plaza, west facade (title orbit)' },
-    { id: 'title-4', kind: 'world', at: [42.1, 26.5, 33.4], note: 'plaza, east facade by the south corner (title orbit)' },
+    { id: 'title-1', kind: 'world', at: [-15.9, 33.2, -42.1], note: 'plaza, north facade' },
+    { id: 'title-2', kind: 'world', at: [42.1, 31.1, -13.8], note: 'plaza, east facade' },
+    { id: 'title-3', kind: 'world', at: [-42.1, 29.4, 15], note: 'plaza, west facade' },
+    { id: 'title-4', kind: 'world', at: [42.1, 26.5, 33.4], note: 'plaza, east facade by the south corner' },
     { id: 'spawn', kind: 'world', at: [14.8, 24.6, -42.1], note: 'straight ahead of the player when wave 1 starts' },
     ...['hub', 'yard', 'market', 'docks', 'warrens', 'suburbs', 'garden', 'metro', 'refinery', 'station', 'nexus'].map(d => ({ id: 'terminal-' + d, kind: 'terminal', d, note: 'flyer beside the ' + d + ' Armory terminal' })),
     { id: 'armory', kind: 'ui', note: 'SPONSORED card in the Armory menu' },
@@ -112,19 +112,28 @@ function adsInit() {
   }).catch(() => { });
 }
 const adsUrl = (u) => { try { const x = new URL(u, location.href); return x.protocol === 'https:' || x.protocol === 'http:' ? x.href : null; } catch (e) { return null; } };
-// the Armory's SPONSORED card: the sponsor's art (a link only when the manifest gives a url), else the pitch
+// Show the same Port Seven artwork as the plaza when the slot is vacant.
+// Booked art and the sales preview continue to use the full 2:1 panel.
 function adsCard() {
   const el = document.getElementById('aqSpon'); if (!el) return;
   const slot = adsSlot('armory'), e = (ADS.manifest && ADS.manifest.armory) || null, url = e && e.url ? adsUrl(e.url) : null;
-  const art = el.querySelector('.aq-sponart');
-  if (!ADS.demo && e && slot.img && slot.img.complete && slot.img.naturalWidth) {
+  const art = el.querySelector('.aq-sponart'), label = el.querySelector('.aq-sponlbl');
+  const booked = !ADS.demo && e && slot.img && slot.img.complete && slot.img.naturalWidth;
+  label.textContent = booked || ADS.demo ? 'SPONSORED' : 'SPONSOR A SLOT';
+  if (booked) {
     art.textContent = ''; const im = document.createElement('img'); im.src = slot.img.src; im.alt = e.name || 'Sponsor'; art.appendChild(im); art.classList.add('img');
+  } else if (!ADS.demo) {
+    const poster = document.createElement('canvas');
+    poster.width = 512; poster.height = 256;
+    poster.setAttribute('aria-hidden','true');
+    bulletin(poster, slot);
+    art.replaceChildren(poster); art.classList.add('img');
   } else {
     art.classList.remove('img');
-    art.innerHTML = '<span>PUT YOUR COMPANY</span><span>AD HERE</span>' + (ADS.demo ? `<small>armory · ${AD_SIZE[0]}×${AD_SIZE[1]}</small>` : '');
+    art.innerHTML = `<span>PUT YOUR COMPANY</span><span>AD HERE</span><small>armory · ${AD_SIZE[0]}×${AD_SIZE[1]}</small>`;
   }
-  if (url && !ADS.demo) { el.href = url; el.target = '_blank'; el.rel = 'noopener sponsored'; el.classList.add('live'); el.setAttribute('aria-label', 'Sponsored: ' + (e.name || url)); }
-  else { el.removeAttribute('href'); el.removeAttribute('target'); el.removeAttribute('rel'); el.classList.remove('live'); el.setAttribute('aria-label', 'Sponsored slot'); }
+  if (url && booked) { el.href = url; el.target = '_blank'; el.rel = 'noopener sponsored'; el.classList.add('live'); el.setAttribute('aria-label', 'Sponsored: ' + (e.name || url)); }
+  else { el.removeAttribute('href'); el.removeAttribute('target'); el.removeAttribute('rel'); el.classList.remove('live'); el.setAttribute('aria-label',booked || ADS.demo ? 'Sponsored slot' : 'Sponsor a slot · Mistral Port Seven'); }
 }
 // per frame: on-screen seconds per slot. A world slot counts when it is within sign range, inside a cone round the
 // view direction and facing the camera (no occlusion test); the Armory card counts while the Armory is open
