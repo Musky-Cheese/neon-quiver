@@ -23,7 +23,7 @@ function buildWorldSpatialIndex() {
   };
   for (const b of WORLD.boxes) add(WORLD_INDEX.boxes, b, b.x0, b.x1, b.z0, b.z1);
   for (const c of WORLD.circles) add(WORLD_INDEX.circles, c, c.x - c.r, c.x + c.r, c.z - c.r, c.z + c.r);
-  for(const q of weatherRoofs())add(WORLD_INDEX.roofs,q,q.x0,q.x1,q.z0,q.z1);
+  for(const q of WORLD.roofs||WORLD.indoor||[])add(WORLD_INDEX.roofs,q,q.x0,q.x1,q.z0,q.z1);
   const tiled = {
     lights: [WORLD.lights, o => o.p[0], o => o.p[2]], fires: [WORLD.fires, o => o.x, o => o.z],
     steam: [WORLD.steam, o => o[0], o => o[2]], petals: [WORLD.petals, o => o[0], o => o[2]], supplies: [WORLD.supplies, o => o.x, o => o.z],
