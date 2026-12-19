@@ -389,7 +389,7 @@ function buildNeonLights() {
   // signs: each canvas's mean colour, once per texture
   const cv = document.createElement('canvas'); cv.width = 16; cv.height = 4; const cx = cv.getContext('2d', { willReadFrequently: true }); const mean = new Map();
   for (const q of SIGNS) {
-    const s = q.s, img = s.tex.image; if (!img || !img.width) continue;
+    const s = q.s, img = s.tex.image; if (!img || !img.width || s.range) continue;
     let mc = mean.get(s.tex);
     if (!mc) {
       cx.clearRect(0, 0, 16, 4); cx.drawImage(img, 0, 0, 16, 4); const D = cx.getImageData(0, 0, 16, 4).data; let r = 0, g = 0, b = 0;
@@ -949,7 +949,7 @@ function updateWorldStreaming(cam, force = false) {
       m.userData.coarse=SETTINGS.quality<3&&d2>(cut+(m.userData.coarse?-9:9))**2;
       m.geometry.setDrawRange(0,m.userData.coarse?m.userData.coarseCount:m.geometry.index.count);
     }
-    const s = m.geometry.boundingSphere; if (!s) { m.visible = true; active++; continue; } const r = m.userData.streamRadius;
+    const s = m.geometry.boundingSphere; if (!s) { m.visible = true; active++; continue; } const r = detailRange(m, m.userData.streamRadius);
     const d2 = (s.center.x - x) ** 2 + (s.center.z - z) ** 2;
     m.visible = d2 <= (r + s.radius) ** 2;
     if (m.visible) active++;
@@ -957,7 +957,7 @@ function updateWorldStreaming(cam, force = false) {
   streamDressing(x,z);
   WORLD_STREAM.active = active;
   const sr = 260;
-  for (const q of SIGNS) { const e = q.s.m; q.vis = (e[12] - x) ** 2 + (e[14] - z) ** 2 < sr * sr; }
+  for (const q of SIGNS) { const e = q.s.m, r = q.s.range || sr; q.vis = (e[12] - x) ** 2 + (e[14] - z) ** 2 < r * r; }
   SIGNS_DIRTY = true;
   REFL_CACHE.valid = false;   // newly resident geometry must appear in the next mirror refresh
 }
@@ -971,7 +971,7 @@ function buildWorld3() {
   addWorldChunks(WORLD.meshForest, false, true, 'forest');
   addWorldChunks(WORLD.meshSub, true, true, 'suburbs');
   buildProjection();
-  if (!WORLD.labGround) installDressing();
+  if (!WORLD.labGround) { installDressing(); buildStreetDetail(); }
   installSakuraWater();
   buildCommerceBatches();
   buildBlossoms();
@@ -1236,7 +1236,7 @@ const reflCam = new THREE.PerspectiveCamera(); reflCam.matrixAutoUpdate = false;
 reflCam.coordinateSystem = renderer.coordinateSystem;   // the projection is copied from the main camera: never rebuilt from reflCam's own fov
 const _S = new THREE.Matrix4().makeScale(1, -1, 1);
 const REFL_CACHE = { valid: false, frame: 0, matrix: new THREE.Matrix4(), quality: -1 };
-const MIRROR_NEAR = 70, MIRROR_SMALL = /^(props|garden|forest|suburbs|glass|blossoms)/, _mirrorOff = [];
+const MIRROR_NEAR = 70, MIRROR_SMALL = /^(props|garden|forest|suburbs|glass|blossoms|street-detail)/, _mirrorOff = [];
 function renderReflection(r) {
   const scale = (SETTINGS.quality === 1 ? 0.5 : SETTINGS.quality === 2 ? 0.8125 : 1)*(PERF.reduced?.77:1);
   const W = Math.max(4, Math.round(R3.W * scale)), H = Math.max(4, Math.round(R3.H * scale));
@@ -1275,7 +1275,7 @@ function renderReflection(r) {
     const c = m.geometry.boundingSphere;
     if (!c) continue;
     // Keep the opposite tree line and its ridges together across the lake.
-    const reach = PLAYER.z > 222 && /^(garden|forest)/.test(m.name) ? 118 : MIRROR_NEAR;
+    const reach = m.userData.density && m.userData.density !== 'structure' ? 14 : PLAYER.z > 222 && /^(garden|forest)/.test(m.name) ? 118 : MIRROR_NEAR;
     if ((c.center.x-PLAYER.x)**2 + (c.center.z-PLAYER.z)**2 > (reach+c.radius)**2) {
       m.visible = false;
       mirrorOff.push(m);

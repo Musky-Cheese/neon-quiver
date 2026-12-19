@@ -882,6 +882,20 @@ function nqSurface(material, builder) {
     base.mulAssign(wet1.mul(-0.3).add(1).mul(glow.mul(-0.4).add(1)));
     emis.assign(vec3(1.78, 0.85, 0.29).mul(glow).mul(fl).mul(NQN.uNeon.mul(0.55).add(0.48)));
     rough.assign(mix(mix(0.9, 0.48, wet1), 0.75, glow)); rimK.assign(0.2);
+  }).ElseIf(facadeOn ? M(35.5, 36.5) : float(0).greaterThan(1), () => {
+    // Catch basin. The city mirror lies at street level, a metre below
+    // the water. Use local light and sky reflection at this surface.
+    if (!facadeOn) return;
+    const r=length(W.xz), edge=smoothstep(3.12,3.52,r);
+    const swell=sin(r.mul(18).sub(T.mul(4.8)).add(vn(W.xz.mul(2)).mul(3.8)));
+    const cross=sin(dot(W.xz,vec2(14.6,23.3)).add(swell).add(T.mul(2.6)));
+    const rain=nqRipple(W.xz.mul(2.2),T).mul(max(.16,NQN.uRain));
+    bumpH.assign(swell.mul(.0031).add(cross.mul(.0016)).add(rain.mul(.0038)));
+    const caustic=smoothstep(1.27,2,swell.add(cross)).mul(.24).add(.066);
+    base.mulAssign(caustic.mul(2).add(.64));
+    emis.assign(vec3(.014,.32,.512).mul(caustic.add(edge.mul(.19))).mul(NQN.uNeon));
+    rough.assign(rain.mul(.047).add(.083));metal.assign(.014);
+    envK.assign(NQN.uEnvK.mul(1.76)); rimK.assign(0); wetRefl.assign(0);
   }).ElseIf(facadeOn ? M(34.5, 35.5) : float(0).greaterThan(1), () => {
     if (!facadeOn) return;
     const weave = vn(W.xz.add(W.y).mul(145)), dye = vn(W.xz.mul(2.2).add(W.y));
@@ -1442,7 +1456,8 @@ function signMaterialGPU(arr, add) {
     });   // neon tubes hold steady (the random dropouts read as flicker)
     const t = texture(arr, u).depth(int(S.z.add(0.5)));
     const pulse=pow(max(0,sin(T.mul(.49).add(S.x.mul(46)))),92);
-    flick.mulAssign(circuitNode(positionWorld).mul(pulse.mul(-.21).add(1)));
+    // Paper maps and physical labels are independent of the power grid.
+    flick.mulAssign(select(S.y.lessThan(-.5),float(1),circuitNode(positionWorld).mul(pulse.mul(-.21).add(1))));
     const c = fogMix(t.rgb.mul(col).mul(flick), length(positionWorld.sub(cameraPosition)));
     return vec4(c, t.a.mul(m.uA));
   })();

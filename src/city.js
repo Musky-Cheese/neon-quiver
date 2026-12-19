@@ -686,18 +686,10 @@ function buildCity() {
     if (i%3===0) B(x*16,0.032,z*16,1.25,0.019,0.17,amber,3.7,0,a);
   }
   // Receipts, municipal notices and discarded tickets collect at drains.
-  const scraps = mulberry(7411);
-  for (const [x,z] of [[-6,13],[6,-13],[15,5],[-15,-5],[-21,14],[23,21],[-6,24],[9,-25]]) {
+  for (const [x,z] of CIVIC_DRAINS) {
     B(x,0.033,z,1.6,0.023,0.69,[0.018,0.02,0.027]);
     for (let i=-7;i<=7;i++) B(x+i*0.1,0.051,z,0.05,0.038,0.65,steel,0,4);
     if (Math.abs(x)<7 && Math.abs(z)<15) WORLD.steam.push([x,0.08,z]);
-    for (let j=0;j<19;j++) {
-      const px=x+(scraps()-0.5)*5, pz=z+0.5+scraps()**2*3.7, a=scraps()*6.28;
-      const paper=scraps()<0.8?[0.54,0.51,0.41]:[0.69,0.2,0.04];
-      const size=0.13+scraps()*0.18, y=0.026+j*0.0005;
-      B(px,y,pz,size,0.004,size*1.37,paper,0.095,0,a);
-      B(px,y+0.003,pz,size*0.77,0.003,size*0.27,steel,0,0,a);
-    }
   }
   // crashed hover-cars (props.js)
   propHoverCar(g, R, 15, -17, 0.55, [0.25, 0.05, 0.12], 1);
