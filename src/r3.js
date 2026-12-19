@@ -1333,9 +1333,8 @@ function envFace(face) {   // one cube face, as CubeCamera.update renders it, th
   renderer.render(scene, faceCam);
   envHide(false); capRT.texture.generateMipmaps = gm; renderer.setRenderTarget(prevT); NQU.uEnvK.value = ek;
 }
-function envFinish(id) {   // the captured cube -> this district's PMREM (and, the first time, the scene's)
+function envFinish(id) {
   ENV.pm[id] = pmrem.fromCubemap(capRT.texture, ENV.pm[id] || null);
-  if (!ENV.live) { ENV.live = pmrem.fromCubemap(capRT.texture); scene.environment = ENV.live.texture; }   // once, at boot
 }
 function envShow(id) { if (ENV.cur === id) return; renderer.copyTextureToTexture(ENV.pm[id].texture, ENV.live.texture); ENV.cur = id; }
 function updateEnv(cam) {
@@ -1344,7 +1343,19 @@ function updateEnv(cam) {
   const d = districtAt(cam[0], cam[2]);
   if (ENV.pm[d.id]) { ENV.job = null; envShow(d.id); return; }
   if (!ENV.job || ENV.job.id !== d.id) { ENV.job = { id: d.id, face: 0 }; cubeCam.position.set(d.env[0], d.env[1], d.env[2]); }
-  if (!ENV.live) { for (let f = 0; f < 6; f++) envFace(f); ENV.job.face = 6; }   // first frame: nothing to show yet
+  if (!ENV.live) {
+    // Bind the permanent reflection target BEFORE visiting the city. Otherwise
+    // every surface in the first six faces compiles a second program without
+    // an environment map, one that is never used again after the title.
+    // The PMREM generator needs an allocated cube, even in the dry traversal.
+    const prev=renderer.getRenderTarget();
+    renderer.setRenderTarget(capRT,0); renderer.clear(true,true,false);
+    renderer.setRenderTarget(prev);
+    ENV.live=pmrem.fromCubemap(capRT.texture);
+    scene.environment=ENV.live.texture;
+    for (let f=0;f<6;f++) envFace(f);
+    ENV.job.face=6;
+  }
   if (ENV.job.face < 6) { envFace(ENV.job.face++); return; }
   envFinish(d.id); ENV.job = null; ENV.cur = null; envShow(d.id);
 }
@@ -1451,7 +1462,7 @@ function renderReflection(r) {
   const cm = camera.matrixWorld.elements, pm = REFL_CACHE.matrix.elements;
   const dx = cm[12] - pm[12], dy = cm[13] - pm[13], dz = cm[14] - pm[14];
   const movedFar = dx * dx + dy * dy + dz * dz > 16;
-  const turnedFar = Math.abs(cm[0] - pm[0]) + Math.abs(cm[2] - pm[2]) + Math.abs(cm[8] - pm[8]) + Math.abs(cm[10] - pm[10]) > 0.7;
+  const turnedFar = Math.abs(cm[0] - pm[0]) + Math.abs(cm[2] - pm[2]) + Math.abs(cm[8] - pm[8]) + Math.abs(cm[9] - pm[9]) + Math.abs(cm[10] - pm[10]) > 0.7;
   const cadence = SETTINGS.quality >= 3 ? (PERF.reduced ? 3 : 1) : SETTINGS.quality === 1 ? 4 : PERF.pressure > 0.55 || ZOMBIES.length >= 24 ? 3 : 2;
   // Offset throttled mirror refreshes from the sun pass. If the
   // schedules collide, defer once. Camera jumps and invalidations still win.
@@ -1466,7 +1477,7 @@ function renderReflection(r) {
   reflCam.projectionMatrix.copy(camera.projectionMatrix); reflCam.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
   reflCam.matrixWorld.copy(_S).multiply(camera.matrixWorld).multiply(_S); reflCam.matrixWorldInverse.copy(reflCam.matrixWorld).invert();
   REFLECT.mirror.value.multiplyMatrices(reflCam.projectionMatrix,reflCam.matrixWorldInverse);
-  NQU.uReflOn.value = 0; TEXN.refl.value = GPU_BLACK;   // a pass can't sample the target it draws into
+  NQU.uReflOn.value = 0; TEXN.refl.value = GPU_MIRROR;   // a pass can't sample the target it draws into
   const f = THEME.fog; r.setRenderTarget(reflRT); r.setClearColor(new THREE.Color(f[0], f[1], f[2]), 1); r.clear(true, true, false);
   renderer.shadowMap.needsUpdate = false;
   partPoints.visible = false; rainLines.visible = false; snowPts.visible = false;
@@ -1859,7 +1870,7 @@ function renderGPU(T, W, H, time) {
     GPU_PROF.tag = 'reflection';
     const view=camera.matrixWorld.elements;
     const closedHall=Math.abs(view[12])<7.41&&view[14]>213.12&&view[14]<222.94&&view[13]<4.42&&view[10]<-.72;
-    if (THEME.wet > 0.2 && (!closedHall||R3.warming||R3.primeBatches)) renderReflection(renderer); else { NQU.uReflOn.value = 0; TEXN.refl.value = GPU_BLACK; }
+    if (THEME.wet > 0.2 && (!closedHall||R3.warming||R3.primeBatches)) renderReflection(renderer); else { NQU.uReflOn.value = 0; TEXN.refl.value = GPU_MIRROR; }
     GPU_PROF.tag = null; renderer.setRenderTarget(null);
     const f = T.fog; renderer.setClearColor(_clr.setRGB(f[0], f[1], f[2]), 0);   // alpha 0: the bow pass lays over the world by its alpha
     if (R3.prime !== 'mirror') { GPOST.pipe.render(); GPOST.meter.update(T,ADAPT.last); }

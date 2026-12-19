@@ -31,9 +31,12 @@ function surfaceStandIn(){
 function filteredPlaceholder(t){
   t.minFilter=t.magFilter=THREE.LinearFilter;t.needsUpdate=true;return t;
 }
+// The mirror can't sample itself. A nearest-filtered black binding made
+// WebGPU compile separate textureLoad variants for the exact same surfaces.
+const GPU_MIRROR=filteredPlaceholder(GPU_BLACK.clone());
 const GPU_ALBEDO=surfaceStandIn(),GPU_NORMAL=surfaceStandIn();
 const GPU_CITY=filteredPlaceholder(new THREE.DataArrayTexture(new Uint8Array([255,0,0,0,0,0,0,0]),1,1,2));
-const TEXN = { occ: texture(GPU_CITY), indoor: texture(GPU_BLACK), refl: texture(GPU_BLACK), texA: texture(GPU_ALBEDO), texN: texture(GPU_NORMAL) };
+const TEXN = { occ: texture(GPU_CITY), indoor: texture(GPU_BLACK), refl: texture(GPU_MIRROR), texA: texture(GPU_ALBEDO), texN: texture(GPU_NORMAL) };
 function gpuSyncTextures() {
   TEXN.occ.value = NQU.uOcc.value || GPU_CITY; TEXN.indoor.value = NQU.uIndoor.value || GPU_BLACK;
   TEXN.texA.value = NQU.uTexA.value || GPU_ALBEDO; TEXN.texN.value = NQU.uTexN.value || GPU_NORMAL;
@@ -327,8 +330,9 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
         const visible=smoothstep(.003,.046,min(border.x,border.y)).mul(stepT(.01,clip.w));
         const fres = pow(ndv.oneMinus(), 5).mul(0.96).add(0.04);
         const str = clampT(NQP.wetRefl, 0, 1).oneMinus().mul(0.026).add(0.003);   // wet asphalt stretches lights into streaks
-        const rc = TEXN.refl.sample(suv).rgb.mul(0.34).add(TEXN.refl.sample(suv.sub(vec2(0, str))).rgb.mul(0.26))
-          .add(TEXN.refl.sample(suv.sub(vec2(0, str.mul(2.2)))).rgb.mul(0.22)).add(TEXN.refl.sample(suv.add(vec2(0, str))).rgb.mul(0.18));
+        const tap = at => TEXN.refl.sample(at).setUpdateMatrix(false).rgb;
+        const rc = tap(suv).mul(0.34).add(tap(suv.sub(vec2(0, str))).mul(0.26))
+          .add(tap(suv.sub(vec2(0, str.mul(2.2)))).mul(0.22)).add(tap(suv.add(vec2(0, str))).mul(0.18));
         // kept faint, and the mirrored lights capped below the lens streak threshold: the street should hint at what stands
         // on it, not lay a second row of lamps across the floor
         const shoulder=rc.div(max(max(rc.r,max(rc.g,rc.b)).sub(.48),0).mul(.62).add(1));
@@ -458,6 +462,11 @@ function nqSurface(material, builder) {
       emis.addAssign(lc.rgb.mul(lc.a).mul(leafK.oneMinus()).mul(NQN.uNeon.mul(0.06).add(0.03)));   // petals glow faintly, like the canopy
     });
   };
+  // Cull impossible branches at graph construction. UV lightmaps belong to
+  // the garden only. Batched facades are the separate shop/market kit.
+  // Fractional variants share the enclosing integer finish.
+  const ids=D.NQ_CAR ? [4,10,15,25] : D.NQ_LM ? [4,8,11,12,13,14,15,16,17,19,20,28,30] :
+    inst ? [4,6,7] : facadeOn&&builder.object.isBatchedMesh ? [4,8,10,11,13,15,30,35,43,46,47,48,49,50,51] : null;
   // Keep a runtime material switch only on batches of mixed surfaces.
   let branches=null, matched=false;
   function surface(a,b,fn){
@@ -465,7 +474,7 @@ function nqSurface(material, builder) {
       if(fixed>a && fixed<b){matched=true;fn();}
       return;
     }
-    if(D.NQ_CAR && ![4,10,15,25].some(id=>id>a && id<b))return;
+    if(ids && !ids.some(id=>id>a && id<b))return;
     const test=M(a,b);
     branches=branches?branches.ElseIf(test,fn):If(test,fn);
   }
@@ -484,7 +493,7 @@ function nqSurface(material, builder) {
     emis.assign(base.mul(scatter.mul(.745).add(high.mul(.29))).mul(sky).mul(nqOcc.mul(.63).add(.37)));
     rough.assign(wet1.mul(-.201).add(.919));rimK.assign(.058);
   }
-  if(facadeOn)branches=If(M(0.5, 1.5).or(M(8.5, 9.5)), () => {   // facades with windows (concrete panels or brick)
+  if(facadeOn&&!ids)branches=If(M(0.5, 1.5).or(M(8.5, 9.5)), () => {   // facades with windows (concrete panels or brick)
     If(abs(N0.y).lessThan(0.5), () => {
       const fc = fcW, cell = fc.div(vec2(2.4, 3.3)), id = floor(cell).toVar(), f = fract(cell).toVar();
       // Far windows span a few pixels, so hard window edges, mullions, blinds and the room parallax resolved to a different
