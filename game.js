@@ -30395,7 +30395,7 @@ const PL = [];
 for (let i = 0; i < MAX_PL; i++) { const l = new THREE.PointLight(0xffffff, 0, 10, 1); l.layers.enableAll(); scene.add(l); PL.push(l); }
 const SPOTS = [];      // pool of spot lights parked on the nearest street lamps / floodlights
 const N_SPOTS = 6, N_SHADOW_SPOTS = 4;
-const SHADOW_CACHE = { sunX: Infinity, sunZ: Infinity, frame: -1 };
+const SHADOW_CACHE = { sunX: Infinity, sunZ: Infinity, frame: -1, high: false };
 const PL_K = Math.PI * 0.142;   // matches the old (1-d/r)^2 falloff with decay=1 lights
 function setPL(l, p, c, r) { l.position.set(p[0], p[1], p[2]); l.color.setRGB(c[0], c[1], c[2]); l.distance = r; l.intensity = PL_K * r; }
 function buildLights() {
@@ -30473,8 +30473,10 @@ function updateLights3(cam) {
       s.angle=1.2;s.penumbra=.55;s.decay=1;
       s.shadow.camera.near=.5;s.shadow.normalBias=.03;s.shadow.bias=-.0008;
     }
+    if (sp.idle) s.shadow.needsUpdate = false;
     if (T.pr) { sp.lamp = null; s.intensity = 0; continue; }   // Photorealism: daylight, the lamps are off and their shadow maps idle
-    if (sp.lamp !== l) { sp.lamp = l; s.shadow.needsUpdate = true; }
+    if (sp.idle) sp.lamp = l;
+    else if (sp.lamp !== l) { sp.lamp = l; s.shadow.needsUpdate = true; }
     // Ultra keeps shadows fresh (half the lamps refresh on each frame) without forcing every shadow map to redraw
     // in the same frame every frame — that all-at-once cost was compounding with heavy single-frame spikes (e.g. a
     // multi-kill AOE hit) into visible stalls. High refreshes each lamp every third frame (every fourth under load).
@@ -31742,15 +31744,22 @@ function selectSpotLights(q) {
   // Keep the High shader there and increase map resolution on Ultra.
   const gpu=NQ_BACKEND==='webgpu';
   const compact=gpu && renderer.backend.device.limits.maxSampledTexturesPerShaderStage<17;
-  const count=U&&gpu ? N_SPOTS-(compact?1:0) : q===1?1:N_SHADOW_SPOTS;
+  // Rebuilding every lit material to remove three shadow maps costs up
+  // to a minute on ANGLE. Keep the High program once it has been built.
+  // A session that starts on Performance still compiles just one shadow.
+  if (q > 1) SHADOW_CACHE.high = true;
+  const count = U && gpu ? N_SPOTS - (compact ? 1 : 0) : SHADOW_CACHE.high ? N_SHADOW_SPOTS : 1;
   const ms = U ? 2048 : q === 1 ? 512 : 1024;
   SPOTS.forEach((sp, i) => {
     const active = i < count ? sp.caster : sp.fill;
     if (sp.s !== active) {
       scene.remove(sp.s); scene.add(active); sp.s = active; sp.lamp = null;
     }
-    sp.caster.shadow.mapSize.set(ms, ms);
-    sp.caster.shadow.needsUpdate = true;
+    sp.idle = q === 1 && i > 0 && i < count;
+    const shadow = sp.caster.shadow, size = sp.idle ? 4 : ms;
+    shadow.intensity = sp.idle ? 0 : 1;
+    shadow.mapSize.set(size, size);
+    shadow.needsUpdate = !sp.idle;
   });
 }
 
