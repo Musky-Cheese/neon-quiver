@@ -245,6 +245,52 @@ function householdUtilities(s,p,row,R){
     housePlate(box.at(0,.087,.147),num);
     if(R()<.364)box.box(-.04,.171,.189,.119,.009,.127,C.paper,15,.087,.313);
   }
+  if(garage){
+    const x=garage*(w/2+1.9),frame=s.at(x,0,-.5+1);
+    // The exposed side of the garage faces the pavement on the avenue
+    // lots. Close the slab edge and give the water a path to the drain.
+    const side=p.at(x+garage*1.803,0,.5,garage*Math.PI/2);
+    const soot=[.063,.057,.051],grout=[.198,.193,.179];
+    side.box(0,.153,0,5.985,.286,.116,soot,16);
+    side.box(0,.299,.006,6.007,.035,.149,grout,16);
+    side.box(0,2.891,.025,6.083,.106,.12,C.dark,4);
+    side.post(0,2.907,.107,.075,6.093,C.grey,4,9,0,Math.PI/2);
+    const pipe=side.at(2.704*garage,0,.085);
+    pipe.wire([[0,2.919,0],[0,2.748,0],[-.087,2.621,.041],[-.087,.23,.041],
+      [-.087,.121,.148],[-.087,.094,.22]],.041,C.zinc,4,8);
+    for(const y of [.441,1.417,2.53]){
+      pipe.box(-.087,y,-.011,.187,.028,.085,C.dark,4);
+      pipe.post(-.087,y,.041,.048,.039,C.hull,4,9);
+    }
+    const vent=side.at(-1.826*garage,2.298,.024);
+    vent.box(0,0,0,.869,.47,.068,C.hull,4);
+    vent.box(0,0,.041,.792,.397,.014,C.black);
+    for(let i=-3;i<=3;i++)vent.box(0,i*.051,.082,.768,.024,.082,C.grey,4,0,.543);
+    for(const s of [-1,1])for(const t of [-1,1])vent.post(s*.406,t*.201,.041,.011,.015,C.zinc,4,6,Math.PI/2);
+    for(let i=0;i<4;i++){
+      const clip=side.at(-2.31+i*1.492,2.723,.031);
+      clip.box(0,0,0,.044,.264,.079,C.hull,4);
+    }
+    side.sag([-2.93,2.81,.107],[2.78,2.738,.102],.261,.012,C.rubber,15);
+    // Local origins for the house and garage differ by half a metre.
+    frame.box(0,3.017,0,3.84,.137,6.293,C.grey,4);
+    frame.box(0,3.113,0,3.694,.062,6.176,[.137,.119,.104],16);
+    for(const u of [-1,1]){
+      frame.box(u*1.846,3.08,0,.042,.113,6.268,C.tin,4);
+      const end=p.at(x,0,.5+u*3.043,u>0?0:Math.PI);
+      end.box(0,2.922,.04,3.598,.083,.162,C.hull,4);
+      if(u>0){
+        end.box(0,2.64,.076,.425,.149,.118,C.grey,4);
+        end.box(0,2.639,.146,.388,.103,.041,C.chalk,0,0,0,0,burnt?.017:.287);
+        for(let i=-1;i<=1;i++)end.box(i*1.244,.944,.044,.056,1.462,.078,C.grey,4);
+      }else{
+        end.box(0,1.14,.016,1.342,2.285,.107,C.hull,4);
+        end.box(0,1.125,.076,1.216,2.145,.043,C.sage,11);
+        end.box(.507,1.069,.137,.163,.051,.072,C.tin,4);
+        for(let j=0;j<6;j++)end.box(0,1.41+j*.082,.124,.741,.042,.057,C.dark,4,0,.213);
+      }
+    }
+  }
   if(burnt){
     // Warped rafters punctuate the ruined silhouette. Restore the physical
     // threshold on the charred houses without closing a street opening.
@@ -288,27 +334,6 @@ function householdUtilities(s,p,row,R){
   row.tap=elec.pt(0,top,.012);
   s.beam([x,top-.026,front+.117],[x,top+.002,front+.781],.028,.036,C.grey);
   s.post(x,top+.034,front+.779,.039,.115,C.tin,4,6);
-  if(garage){
-    const x=garage*(w/2+1.9),frame=s.at(x,0,-.5+1);
-    // Local origins for the house and garage differ by half a metre.
-    frame.box(0,3.017,0,3.84,.137,6.293,C.grey,4);
-    frame.box(0,3.113,0,3.694,.062,6.176,[.137,.119,.104],16);
-    for(const u of [-1,1]){
-      frame.box(u*1.846,3.08,0,.042,.113,6.268,C.tin,4);
-      const end=p.at(x,0,.5+u*3.043,u>0?0:Math.PI);
-      end.box(0,2.922,.04,3.598,.083,.162,C.hull,4);
-      if(u>0){
-        end.box(0,2.64,.076,.425,.149,.118,C.grey,4);
-        end.box(0,2.639,.146,.388,.103,.041,C.chalk,0,0,0,0,.287);
-        for(let i=-1;i<=1;i++)end.box(i*1.244,.944,.044,.056,1.462,.078,C.grey,4);
-      }else{
-        end.box(0,1.14,.016,1.342,2.285,.107,C.hull,4);
-        end.box(0,1.125,.076,1.216,2.145,.043,C.sage,11);
-        end.box(.507,1.069,.137,.163,.051,.072,C.tin,4);
-        for(let j=0;j<6;j++)end.box(0,1.41+j*.082,.124,.741,.042,.057,C.dark,4,0,.213);
-      }
-    }
-  }
   if(!boarded&&R()>.286){
     const q=p.at(-u*1.216,.707,front+.594);
     q.lathe(0,0,0,[[.091,0],[.105,.016],[.131,.172],[.141,.189],[.132,.209,C.copper]],C.oxide,16,10);
