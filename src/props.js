@@ -722,9 +722,15 @@ function propGasStation(g, x, z, solid) {
 function propShopInterior(L, type) {
   const { Bl, BlP, Sl, W, D, RH, R, light } = L;
   const T = SHOP_DEFS[type];
-  BlP(0, D / 2, 0.03, W, D, 0.06, T.floor, 0, T.fmat);                                       // floor, walls, ceiling (these cast shadows: no moonlight indoors)
-  BlP(0, D - 0.03, RH / 2, W, 0.06, RH, T.wall, 0, T.wmat); for (const s of [-1, 1]) BlP(s * (W / 2 - 0.03), D / 2, RH / 2, 0.06, D, RH, T.wall, 0, T.wmat);
-  BlP(0, D / 2, RH - 0.05, W, D, 0.1, T.ceil, 0, 20);
+  const room=typeof registerRoom==='function'?registerRoom(L,type):null;
+  function shell(index,...args){
+    const geo=BlP(...args);
+    if(room)markRoomPlane(geo,room.surfaces[index]);
+  }
+  shell(0,0,D/2,.03,W,D,.06,T.floor,0,T.fmat);
+  shell(2,0,D-.03,RH/2,W,.06,RH,T.wall,0,T.wmat);
+  for(const s of [-1,1])shell(s<0?3:4,s*(W/2-.03),D/2,RH/2,.06,D,RH,T.wall,0,T.wmat);
+  shell(1,0,D/2,RH-.05,W,D,.1,T.ceil,0,20);
   const legacy = type === 'clinic';
   if (legacy) for (const dd of [2.2, 5.6]) Bl(0, dd, RH - 0.12, W * 0.6, 0.25, 0.04, T.glow, 1.25, 0);
   // front: real glass either side of an open doorway (you can see in from the street), mullions, a lintel above

@@ -170,16 +170,11 @@ function ramenCounter(L,K){
   }
   K.box(0,D-.61,.6,W-1.9,1.06,1.08,iron,0,4);
   K.box(0,D-.61,1.15,W-1.85,1.12,.056,steel,0,4);
-  for(let a=-2.7;a<=2.7;a+=1.35){
-    K.lat(a,D-.66,1.18,[[.21,0],[.247,.04],[.25,.35],[.264,.36],[.264,.39],[.238,.39],[.238,.28]],steel,0,4,14);
-    for(const s of [-1,1])K.rb(a+s*.28,D-.66,1.46,.114,.073,.043,.017,iron,0,4);
-    K.cyl(a,D-.66,1.468,.235,.013,[.29,.085,.025],0,15,12);
-    K.tube(a,D-.66,1.48,a+.14,D-.55,1.84,.016,iron);
-  }
+  // Cookware, the pass and order slips are streamed together in retail.js.
   K.box(0,D-.72,3.49,W-1,1.25,.41,[.14,.14,.16],0,4);
   for(let a=1-W/2;a<W/2-.9;a+=.15)K.box(a,D-1.36,3.49,.097,.034,.26,iron,0,4);
   K.box(0,D-1.347,3.29,W-1.15,.04,.042,[.86,.53,.2],.67,0);
-  shopBoard(L,0,D-.135,2.59,4.76,shopPanel('menu','MENU'),'ramen');
+  shopBoard(L,0,D-.178,2.59,4.76,shopPanel('menu','MENU'),'ramen');
   // Alternating paper and cane rings. A short dark cord anchors each fixture.
   for(let a=1.2-W/2;a<W/2-.69;a+=1.69){
     const drop=.04*Math.sin(a*3), y=2.53+drop;

@@ -238,6 +238,7 @@ const _statLit = []; let _statT = 0;
 const byFD = (a, b) => a.fd - b.fd, byLD = (a, b) => a.ld - b.ld;
 function updateLights3(cam) {
   const T = THEME;
+  ROOM_LIGHT.ambient.value.set(...T.ambHi,T===THEMES.blackout?.032:T.pr?.37:T===THEMES.neon?.228:.246);
   const m=camera.matrixWorld.elements, beam=DREAD.on&&GAME.state!=='title';
   DREAD.beam.value.set(-m[8],-m[9],-m[10],beam?1:0);
   const inside=T.pr?0:ADAPT.inside;
@@ -971,7 +972,7 @@ function buildWorld3() {
   addWorldChunks(WORLD.meshForest, false, true, 'forest');
   addWorldChunks(WORLD.meshSub, true, true, 'suburbs');
   buildProjection();
-  if (!WORLD.labGround) { installDressing(); buildStreetDetail(); }
+  if (!WORLD.labGround) installDressing();
   installSakuraWater();
   buildCommerceBatches();
   buildBlossoms();
@@ -984,7 +985,7 @@ function buildWorld3() {
 /* ---------------- shopfront glass: see-through, fresnel-bright at grazing angles, rain-beaded and grimy low down ---------------- */
 function buildGlass() {
   if (!WORLD.glass.length) return;
-  const gg = new Geo(); for (const q of WORLD.glass) gg.box(q.m, q.c, 0, 0);
+  const gg = new Geo(); for (const q of WORLD.glass) gg.box(q.m, q.c, q.inside?1:0, 0);
   const mat = glassMaterialGPU();
   const chunks = spatialChunks(gg.build());
   for (let i = 0; i < chunks.length; i++) {
@@ -1045,7 +1046,8 @@ function buildOcclusion() {
   // Sky and roof in RG, ground contact and a broader shelter field in BA.
   // Derive from footprints rather than roof heights: no soot pools below a
   // skybridge and no contact shadow above a parked vehicle.
-  const packed=new Uint8Array(W*H*8); // second layer carries litter and bounced colour
+  const layers=2+(ROOM_LIGHT.plots.length ? ROOM_LIGHT.layers : 0);
+  const packed=new Uint8Array(W*H*layers*4); // litter, bounced colour and charted interiors
   function touch(x0,z0,x1,z1,h,r=0){
     const d=2.8+r,loX=Math.max(0,Math.floor((x0-d-X0)/C)),hiX=Math.min(W-1,Math.ceil((x1+d-X0)/C));
     const loZ=Math.max(0,Math.floor((z0-d-Z0)/C)),hiZ=Math.min(H-1,Math.ceil((z1+d-Z0)/C));
@@ -1064,8 +1066,9 @@ function buildOcclusion() {
     touch(b.x0,b.z0,b.x1,b.z1,b.y1);
   }
   for(const c of WORLD.circles)if(c.h>.23&&(c.y0||0)<=.32)touch(c.x,c.z,c.x,c.z,c.h,c.r);
-  const tex = new THREE.DataArrayTexture(packed,W,H,2);
+  const tex = new THREE.DataArrayTexture(packed,W,H,layers);
   tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
+  roomLighting(tex);
   NQU.uOcc.value = tex; NQU.uOccB.value.set(X0, Z0, 1 / (W * C), 1 / (H * C));
   const inn = new Uint8Array(W * H);
   for (const q of WORLD.indoor) {

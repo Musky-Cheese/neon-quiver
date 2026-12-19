@@ -294,6 +294,7 @@ function nqSurface(material, builder) {
   const bodyTint=zp?zRef('uPT','vec3'):null,bodySkin=zp?zRef('uPS','vec3'):null;
   const tint = vec3(1).toVar(), skin = vec3(0.5).toVar(), iemit = vec3(0).toVar(), flash = NQP.flash; flash.assign(0);
   const C = vec4(col.rgb, 1).toVar(), mat = float(0).toVar(), mx = float(0).toVar(); let part = float(0);
+  const roomUV=vec3(-1).toVar();
   if (zp) {
     part = attribute('part', 'float');
     const pi = int(part.add(0.5));
@@ -301,6 +302,11 @@ function nqSurface(material, builder) {
     tint.assign(bodyTint.element(pi)); skin.assign(bodySkin.element(pi)); if(!D.NQ_ZTEX)iemit.assign(zRef('uPE', 'vec3').element(pi)); flash.assign(zRef('uFlash', 'float'));
   } else {
     const nqm = attribute('nqm', 'vec2'); mx.assign(nqm.x); mat.assign(nqm.y);
+    if(kind==='static'&&!material.map&&!D.NQ_TREE&&!D.NQ_CARDS)If(mx.lessThan(-3.99),()=>{
+      const packed=mx.negate().sub(4).toVar();
+      roomUV.assign(vec3(fract(packed),fract(mat).mul(4),floor(packed).add(2)));
+      mat.assign(floor(mat));mx.assign(0);
+    });
     // car paint and tree tone only: the colour three carries per instance (InstancedMesh) or per batched object (BatchedMesh: the wrecks, the trees)
     if (builder.object.instanceColor) If(mat.greaterThan(24.5).and(mat.lessThan(26.5)), () => { C.rgb.mulAssign(varyingProperty('vec3', 'vInstanceColor')); });
     else if (builder.object.isBatchedMesh && builder.object._colorsTexture) If(mat.greaterThan(24.5).and(mat.lessThan(26.5)), () => { C.rgb.mulAssign(varyingProperty('vec4', 'vBatchColor').rgb); });
@@ -1162,6 +1168,21 @@ function nqSurface(material, builder) {
       }
     });
     const mains=circuitNode(W);
+    if(facadeOn)If(roomUV.z.greaterThan(1).and(ROOM_LIGHT.ready.greaterThan(.5)),()=>{
+      // A floor or wall sees a different part of the window at each point.
+      // Keep moving lamps, flashlight, weather and the sun in the live pass.
+      const chart=TEXN.occ.sample(roomUV.xy).depth(int(roomUV.z.add(.5))).level(0).toVar();
+      const contact=clampT(chart.r,.026,1);
+      const sky=chart.g.mul(chart.g);
+      const lamp=chart.b.mul(chart.b);
+      const tint=mix(vec3(.372,.76,1.32),vec3(1.61,.827,.298),clampT(chart.a.sub(.28).div(.72),0,1));
+      const daylight=ROOM_LIGHT.ambient.xyz.mul(sky).mul(1.19);
+      const practical=tint.mul(lamp).mul(ROOM_LIGHT.ambient.w);
+      nqOcc.mulAssign(contact.mul(.827).add(.173));
+      base.mulAssign(contact.mul(.63).add(.369));
+      NQP.gi.mulAssign(sky.mul(1.45).add(.498).mul(contact));
+      emis.addAssign(base.mul(practical.add(daylight)).mul(contact.mul(.58).add(.42)));
+    });
     emis.mulAssign(mix(mains,1,.19).mul(nqIn.mul(-.24).add(1)));
     nqOcc.mulAssign(nqIn.mul(-.19).add(1));
     const gain = smoothstep(0,5,W.y).oneMinus().mul(nqOcc).mul(nqIn.mul(-.6).add(1));
@@ -1667,7 +1688,8 @@ function haloMaterialGPU(VU) {
 function glassMaterialGPU() {
   const m = basicGPU({ transparent: true, depthWrite: false });
   m.outputNode = Fn(() => {
-    const W = positionWorld, V = normalize(cameraPosition.sub(W)), N = normalize(normalWorldGeometry), ndv = abs(dot(N, V)), T = NQN.uTime, R = NQN.uRain;
+    const W = positionWorld, V = normalize(cameraPosition.sub(W)), N = normalize(normalWorldGeometry), ndv = abs(dot(N, V)), T = NQN.uTime;
+    const R=NQN.uRain.mul(attribute('nqm','vec2').x.oneMinus());
     const fr = pow(ndv.oneMinus(), 5).mul(0.96).add(0.04), fc = select(abs(N.x).greaterThan(0.5), W.zy, W.xy);
     const wet=glazingFilm(fc,T,R).toVar();
     const beads=wet.x;

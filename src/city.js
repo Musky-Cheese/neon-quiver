@@ -102,11 +102,20 @@ function buildCity() {
   // ---------- ground ----------
   gFar.quad(null, [-900, -0.04, 900], [228.5, -0.04, 900], [228.5, -0.04, -900], [-900, -0.04, -900], [0, 1, 0], [0.045, 0.045, 0.06], 0, 3);
   g.quad(null, [-PLAZA, 0.02, PLAZA], [PLAZA, 0.02, PLAZA], [PLAZA, 0.02, -PLAZA], [-PLAZA, 0.02, -PLAZA], [0, 1, 0], [0.085, 0.085, 0.115], 0, 2);
-  // curbs / sidewalks around plaza (visual only)
-  const curbC = [0.12, 0.12, 0.15];
-  for (const s of [-1, 1]) {
-    B(s * 24, 0.08, s * (PLAZA + 1), 34, 0.16, 2, curbC); B(-s * 24, 0.08, s * (PLAZA + 1), 34, 0.16, 2, curbC); // (split at street)
-    B(s * (PLAZA + 1), 0.08, 24, 2, 0.16, 34, curbC); B(s * (PLAZA + 1), 0.08, -24, 2, 0.16, 34, curbC);
+  // The pavement follows the original curb and stops at all four avenues.
+  // Damp cast slabs meet a service channel at the shop threshold.
+  const mixStone=mulberry(124651);
+  for(const s of [-1,1])for(const t of [-1,1]){
+    for(let j=0;j<25;j++)for(let k=0;k<2;k++){
+      const length=33/25,a=s*(7+length*(j+.5)),b=t*(40.5+k);
+      const v=.14+mixStone()*.064,c=[v*1.049,v,v*.936];
+      const h=.152+mixStone()*.008;
+      B(a,h*.5,b,length-.014,h,.988,c,0,16.25);
+      B(b,h*.5,a,.988,h,length-.014,c,0,16.25);
+    }
+    B(41*s,.078,41*t,1.983,.156,1.983,[.178,.174,.161],0,16.25);
+    B(23.5*s,.043,42.165*t,32.99,.152,.31,[.092,.089,.078],0,16.25);
+    B(42.165*t,.043,23.5*s,.31,.152,32.99,[.092,.089,.078],0,16.25);
   }
   // neon edge line of plaza
   for (const s of [-1, 1]) {
@@ -191,12 +200,12 @@ function buildCity() {
     const th = Math.atan2(-nx, -nz), ca = Math.cos(th), sa = Math.sin(th);   // a rotation (never a mirror) from room space to world
     const wp = (a, dd) => [fx + a * ca + dd * sa, fz - a * sa + dd * ca];
     const Bl = (a, dd, y, sa, sd, sy, c, e = 0, mat = 16) => { const [x, z] = wp(a, dd); B(x, y, z, tx ? sa : sd, sy, tz ? sa : sd, c, e, mat); };
-    const BlP = (...args) => { const pg = g; g = gProps; Bl(...args); g = pg; };
+    const BlP = (...args) => { const pg = g; g = gProps; Bl(...args); g = pg; return gProps; };
     const Sl = (a0, a1, d0, d1, y0, y1) => { const [xa, za] = wp(a0, d0), [xb, zb] = wp(a1, d1); solid(Math.min(xa, xb), Math.max(xa, xb), y0, y1, Math.min(za, zb), Math.max(za, zb)); };
     const Mm = M4.create();
     const Mr = (a, dd, y, ry = 0, rx = 0, rz = 0) => { const [x, z] = wp(a, dd); return M4.trs(Mm, x, y, z, rx, th + ry, rz, 1, 1, 1); };
     const MS = (a, dd, y, ry, sx, sy, sz, rx = 0, rz = 0) => { const [x, z] = wp(a, dd); return M4.trs(Mm, x, y, z, rx, th + ry, rz, sx, sy, sz); };
-    const glass = (a, dd, y, sa, sd, sy, c) => { const [x, z] = wp(a, dd); WORLD.glass.push({ m: M4.trs(M4.create(), x, y, z, 0, th, 0, sa, sy, sd), c }); };
+    const glass = (a, dd, y, sa, sd, sy, c) => { const [x, z] = wp(a, dd); WORLD.glass.push({ m: M4.trs(M4.create(), x, y, z, 0, th, 0, sa, sy, sd), c,inside:dd>.22 }); };
     const halo = (a, dd, y, s, c) => { const [x, z] = wp(a, dd); WORLD.halos.push({ p: [x, y, z], s, c }); };
     { const [xa, za] = wp(-W / 2, 0.3), [xb, zb] = wp(W / 2, D); WORLD.indoor.push({ x0: Math.min(xa, xb), x1: Math.max(xa, xb), z0: Math.min(za, zb), z1: Math.max(za, zb), y1: RH }); }
     Bl(0, DF / 2, (h + RH) / 2, span, DF, h - RH, col, 0, smat); Sl(-span / 2, span / 2, 0, DF, RH, h);

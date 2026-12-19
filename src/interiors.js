@@ -33,11 +33,11 @@ function makeRoom(g, gCast, fx, fz, th, W, D, RH, type, seed, solidFn) {
   const wp = (a, dd) => [fx + a * ca + dd * sa, fz - a * sa + dd * ca];
   const bx = (G, a, dd, y, sA, sD, sy, c, e = 0, mat = 16) => { const [x, z] = wp(a, dd); G.box(M4.trs(Mm, x, y, z, 0, 0, 0, ax ? sA : sD, sy, ax ? sD : sA), c, e, mat); };
   const L = { g, W, D, RH, R: mulberry(seed), wp,
-    Bl: (...q) => bx(g, ...q), BlP: (...q) => bx(gCast, ...q),
+    Bl: (...q) => bx(g, ...q), BlP: (...q) => {bx(gCast,...q);return gCast;},
     Sl: (a0, a1, d0, d1, y0, y1) => { const [xa, za] = wp(a0, d0), [xb, zb] = wp(a1, d1); solidFn(Math.min(xa, xb), Math.max(xa, xb), y0, y1, Math.min(za, zb), Math.max(za, zb)); },
     M: (a, dd, y, ry = 0, rx = 0, rz = 0) => { const [x, z] = wp(a, dd); return M4.trs(Mm, x, y, z, rx, th + ry, rz, 1, 1, 1); },
     MS: (a, dd, y, ry, sx, sy, sz, rx = 0, rz = 0) => { const [x, z] = wp(a, dd); return M4.trs(Mm, x, y, z, rx, th + ry, rz, sx, sy, sz); },
-    glass: (a, dd, y, sA, sD, sy, c) => { const [x, z] = wp(a, dd); WORLD.glass.push({ m: M4.trs(M4.create(), x, y, z, 0, th, 0, sA, sy, sD), c }); },
+    glass: (a, dd, y, sA, sD, sy, c) => { const [x, z] = wp(a, dd); WORLD.glass.push({ m: M4.trs(M4.create(), x, y, z, 0, th, 0, sA, sy, sD), c,inside:dd>.22 }); },
     halo: (a, dd, y, s, c) => { const [x, z] = wp(a, dd); WORLD.halos.push({ p: [x, y, z], s, c }); },
     light: (a, dd, y, r, c, daylight) => { const [x, z] = wp(a, dd); WORLD.lights.push({ p: [x, y, z], r, c, shop: true, room:type, daylight }); } };
   { const [xa, za] = wp(-W / 2, 0.3), [xb, zb] = wp(W / 2, D); WORLD.indoor.push({ x0: Math.min(xa, xb), x1: Math.max(xa, xb), z0: Math.min(za, zb), z1: Math.max(za, zb), y1: RH }); }
@@ -131,14 +131,47 @@ function interiorKit(L, type) {
     }
   };
   K.cup = (a, dd, y, h = 0.1, c = [0.85, 0.85, 0.82]) => K.lat(a, dd, y, [[0, 0], [h * 0.3, 0], [h * 0.42, h], [h * 0.38, h], [h * 0.26, h * 0.1]], c, 0, 15, 8);
-  K.chair = (a, dd, ry, c, legC = [0.08, 0.08, 0.09]) => {
-    const ca = Math.cos(ry), sa = Math.sin(ry), P = (x, z) => [a + x * ca + z * sa, dd - x * sa + z * ca];
-    for (const [x, z] of [[-0.19, -0.19], [0.19, -0.19], [-0.19, 0.19], [0.19, 0.19]]) { const [pa, pd] = P(x, z); K.box(pa, pd, 0.22, 0.035, 0.035, 0.44, legC, 0, 4); }
-    K.rb(a, dd, 0.46, 0.44, 0.44, 0.05, 0.02, c, 0, 15, ry); const [ba, bd] = P(0, 0.2); K.rb(ba, bd, 0.74, 0.42, 0.04, 0.5, 0.02, c, 0, 15, ry, -0.08);
+  K.chair = (a,dd,ry,c) => {
+    const q=new Site(0,0,0,0,'',g,M(a,dd,0,ry).slice());
+    const seat=[.169,.069,.027],edge=[.211,.139,.087];
+    q.round(0,.453,0,.446,.046,.432,.017,seat,13);
+    q.round(0,.487,.014,.421,.031,.395,.012,c,15);
+    for(const s of [-1,1]){
+      const x=s*.184;
+      q.wire([[x,.08,.192],[x,.409,.156],[x,.433,.129],[x,.433,-.162],
+        [x,.398,-.171],[x,.081,-.209]],.017,iron,4,7);
+      for(const z of [-.208,.192])q.post(x,.083,z,.021,.046,rubber,15,8);
+      q.wire([[x,.351,-.18],[x,.51,-.187],[x,.807,-.211],[x,.882,-.218]],.015,chrome,4,7);
+      q.post(x,.71,-.254,.014,.011,brass,4,7,Math.PI/2);
+      q.post(x,.833,-.261,.014,.011,brass,4,7,Math.PI/2);
+      q.box(0,.237,s*.19,.381,.024,.021,iron,4);
+    }
+    q.round(0,.773,-.221,.448,.193,.046,.014,seat,13,0,-.081);
+    q.round(0,.774,-.189,.369,.157,.036,.017,c,15,0,-.081);
+    q.box(0,.841,-.17,.32,.004,.007,edge,15);
   };
-  K.stool = (a, dd, h, c) => { K.cyl(a, dd, 0.02, 0.18, 0.04, [0.1, 0.1, 0.11], 0, 4, 12); K.cyl(a, dd, h / 2, 0.025, h, [0.5, 0.5, 0.52], 0, 4, 6); K.lat(a, dd, h, [[0, 0], [0.19, 0], [0.2, 0.05], [0.17, 0.08], [0, 0.085]], c, 0, 15, 12); };
-  K.table = (a, dd, r, h, top, legC = [0.1, 0.1, 0.11]) => { K.cyl(a, dd, h - 0.02, r, 0.04, top, 0, 13, 16); K.cyl(a, dd, h / 2, 0.035, h, legC, 0, 4, 6); K.cyl(a, dd, 0.015, r * 0.55, 0.03, legC, 0, 4, 12); };
-  K.plant = (a, dd, s = 1) => { K.lat(a, dd, 0, [[0, 0], [0.16 * s, 0], [0.22 * s, 0.42 * s], [0.24 * s, 0.44 * s], [0.2 * s, 0.44 * s]], [0.16, 0.14, 0.13], 0, 16, 10); K.blob(a, dd, 0.6 * s + 0.25 * s, 0.34 * s, 0.5 * s, 0.34 * s, [0.12, 0.32, 0.1]); Sl(a - 0.25 * s, a + 0.25 * s, dd - 0.25 * s, dd + 0.25 * s, 0, 1.2 * s); };
+  K.stool = (a,dd,h,c) => {
+    K.lat(a,dd,.061,[[.181,0],[.178,.027],[.149,.042],[.082,.048,chrome],
+      [.042,.069],[.033,.092],[.029,h-.16,chrome],[.068,h-.111,iron],[.144,h-.085]],
+    iron,0,4,12);
+    K.lat(a,dd,h,[[.196,-.024,iron],[.201,-.008,chrome],[.211,.007,chrome],
+      [.211,.015],[.208,.039],[.204,.047],[.211,.049],[.204,.057],[.188,.076],[.094,.083]],
+      c,0,15,16);
+  };
+  K.table = (a,dd,r,h,top,legC=iron) => {
+    K.lat(a,dd,h,[ [.846*r,-.055],[.947*r,-.054],[r,-.048],[r,-.022],
+      [r,-.017,brass],[r,-.012],[.971*r,0] ],top,0,13,22);
+    K.lat(a,dd,.06,[[r*.561,0],[r*.55,.018],[r*.456,.028],[.051,.039,chrome],[.036,.063],
+      [.036,h-.159],[.056,h-.134],[r*.451,h-.111]],legC,0,4,14);
+  };
+  K.plant = (a,dd,s=1) => {
+    K.lat(a,dd,.06,[[.151*s,0],[.164*s,.039],[.201*s,.341*s],[.224*s,.354*s],
+      [.225*s,.398*s],[.203*s,.402*s],[.187*s,.362*s]], [.169,.132,.097],0,16,12);
+    K.cyl(a,dd,.059+.364*s,.189*s,.013,[.062,.036,.016],0,17,12);
+    // Keep both random draws from the old placeholder bush in the room seed.
+    indoorLeaves(new Site(0,0,0,0,'',g,M(a,dd,.06,R()*6).slice()),s,mulberry(Math.floor(R()*999)));
+    Sl(a-.25*s,a+.25*s,dd-.25*s,dd+.25*s,0,1.2*s);
+  };
   K.screen = (a, dd, y, w, h, c, ry = 0, e = 1.6) => { K.box(a, dd, y, w + 0.06, 0.05, h + 0.06, [0.03, 0.03, 0.035], 0, 15, ry); K.box(a - 0.031 * Math.sin(ry), dd - 0.031 * Math.cos(ry), y, w, 0.01, h, c, e, 0, ry); };
   K.pendant = (a, dd, y, c) => { K.cyl(a, dd, (RH + y) / 2, 0.006, RH - y, [0.05, 0.05, 0.05], 0, 4, 4); K.lat(a, dd, y - 0.18, [[0.05, 0.19], [0.22, 0], [0.2, 0], [0.04, 0.17]], [0.08, 0.08, 0.09], 0, 4, 12); K.sph(a, dd, y - 0.12, 0.06, c, 4, 0, 6); halo(a, dd, y - 0.14, 0.9, [c[0] * 0.4, c[1] * 0.4, c[2] * 0.4]); };
   K.tube = (a0, d0, y0, a1, d1, y1, r, c, e = 0) => { const p0 = L.wp(a0, d0), p1 = L.wp(a1, d1); g.tube([[p0[0], y0, p0[1]], [p1[0], y1, p1[1]]], [r, r], c, e, 4, 5, false); };
@@ -160,7 +193,19 @@ function interiorKit(L, type) {
     }
     Sl(ca - sa / 2, ca + sa / 2, cd - sd / 2, cd + sd / 2, 0, h);
   };
-  K.scatter = (n, c = null) => { for (let i = 0; i < n; i++) { const a = rr(-W / 2 + 0.6, W / 2 - 0.6), dd = rr(0.8, D - 1); K.box(a, dd, 0.064, rr(0.15, 0.3), rr(0.2, 0.3), 0.004, c || [0.7, 0.68, 0.6], 0, 15, rr(0, 6)); } };
+  K.scatter = (n,c=null) => {
+    for(let i=0;i<n;i++){
+      const a=rr(-W/2+.6,W/2-.6),dd=rr(.8,D-1),w=rr(.15,.3),h=rr(.2,.3),rot=rr(0,6);
+      const q=new Site(0,0,0,0,'',g,M(a,dd,.064,rot).slice());
+      const paper=c||[ivory,[.264,.225,.183],chrome][i%3];
+      q.box(0,0,0,w,.004,h,paper,15);
+      if(i%4===3)continue;
+      q.box(-.043*w,.004,-.305*h,w*.664,.002,h*.119,i%2?iron:oak,15);
+      for(let j=0;j<6;j++)q.box(-.069*w,.0035,h*(-.116+.066*j),
+        w*(.58+.13*Math.sin(j*7.392+i)),.002,h*.023,iron,15);
+    }
+  };
+
   K.fluor = (a, dd, len, axis = 'd', c = [0.9, 0.97, 1]) => { K.box(a, dd, RH - 0.14, axis === 'a' ? len : 0.22, axis === 'a' ? 0.22 : len, 0.05, [0.2, 0.2, 0.22], 0, 4); K.box(a, dd, RH - 0.17, axis === 'a' ? len - 0.1 : 0.12, axis === 'a' ? 0.12 : len - 0.1, 0.02, c, SHOP_LIGHT[type] ? 1.33 : 3.2, 0); };
 
   /* ---- shell detail common to every room: baseboards, ceiling grid, exit sign, posters, vents, door frame, dust ---- */
@@ -298,7 +343,7 @@ const INTERIORS = {
     for (const o of [-0.2, 0.2]) K.cyl(cm + 1 + o, cd - 0.2, 1.15, 0.03, 0.08, [0.2, 0.2, 0.2], 0, 4, 6);
     K.cyl(cm + 1.7, cd, 1.25, 0.08, 0.35, [0.12, 0.12, 0.13], 0, 4, 10); K.lat(cm + 1.7, cd, 1.42, [[0.02, 0], [0.1, 0.18]], [0.3, 0.3, 0.32], 0, 10, 10);
     for (let k = 0; k < 4; k++) K.cup(cm + 0.1 + k * 0.08, cd + 0.1, 1.085 + k * 0.001, 0.09);
-    K.box(cm - 0.9, cd, 1.3, 1.3, 0.6, 0.45, [0.6, 0.7, 0.72], 0.25, 10); K.box(cm - 0.9, cd, 1.1, 1.25, 0.55, 0.03, [1, 0.85, 0.6], 1.2, 0);   // pastry case
+    L.glass(cm-.9,cd,1.3,1.3,.6,.45,[.425,.517,.464]); K.box(cm - 0.9, cd, 1.1, 1.25, 0.55, 0.03, [1, 0.85, 0.6], 1.2, 0);   // pastry case
     for (let k = 0; k < 6; k++) K.sph(cm - 1.4 + k * 0.2, cd + rr(-0.12, 0.12), 1.16, 0.06, pk([[0.7, 0.45, 0.2], [0.5, 0.25, 0.1], [0.9, 0.8, 0.6]]), 0, 15, 6);
     K.box(cm,D-.085,2.6,3.71,.075,.99,[.115,.072,.049],0,13);
     shopBoard(L,cm,D-.139,2.6,3.6,shopPanel('coffee','DATA'),'cafe');
@@ -308,7 +353,7 @@ const INTERIORS = {
     for (const [a, dd] of [[-2.3, 2.3], [2.3, 2.3], [-2.3, 4.3], [0.4, 3.4]]) {
       K.table(a, dd, 0.38, 0.74, [0.4, 0.26, 0.14]); Sl(a - 0.38, a + 0.38, dd - 0.38, dd + 0.38, 0, 0.75);
       K.chair(a - 0.62, dd, Math.PI / 2 * (R() < 0.3 ? 1.4 : 1), [0.1, 0.1, 0.11]); K.chair(a + 0.62, dd, -Math.PI / 2, [0.1, 0.1, 0.11]);
-      if (R() < 0.7) { K.box(a, dd, 0.765, 0.32, 0.22, 0.012, [0.15, 0.15, 0.16], 0, 4); K.box(a, dd + 0.11, 0.87, 0.32, 0.01, 0.22, [0.1, 0.1, 0.12], 0, 4, 0, -0.35); K.box(a, dd + 0.105, 0.87, 0.28, 0.004, 0.18, [0.4, 0.75, 1], 1.4, 0, 0, -0.35); }
+      if (R()<.7) coffeeNotebook(new Site(0,0,0,0,'',L.g,L.M(a,dd,.741,a<0?.256:-.213).slice()));
       K.cup(a + 0.2, dd - 0.1, 0.76, 0.09);
     }
     K.plant(-W / 2 + 0.5, 0.6, 1.2); K.plant(W / 2 - 0.5, 0.6, 1.1); K.plant(-W / 2 + 0.5, D - 2.6, 0.9);

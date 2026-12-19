@@ -14,7 +14,10 @@ function streetCell(x,z,kind){
   // Each cell has a cheap silhouette and a detail group for close range.
   const key=kind+':'+Math.round(x/29)+':'+Math.round(z/29);
   const book=STREET_DETAIL.batches;
-  if(!book.has(key))book.set(key,{kind,g:new Geo()});
+  if(!book.has(key)){
+    const g=new Geo();g.kind=kind;
+    book.set(key,{kind,g});
+  }
   return book.get(key).g;
 }
 class Site {
@@ -65,6 +68,9 @@ class Site {
     this.g.quad(this.root,a,b,c,d,n,col,e,m);
     if(both)this.g.quad(this.root,d,c,b,a,n.map(u=>-u),col,e,m);
   }
+  light(x,y,z,r,c,room,daylight){
+    WORLD.lights.push({p:this.pt(x,y,z),r,c,room,daylight,shop:true});
+  }
   label(x,y,z,w,h,key,draw,brightness=.62,yaw=0,rx=0,rz=0){
     const cache=STREET_DETAIL.prints;
     if(!cache.has(key)){
@@ -73,13 +79,16 @@ class Site {
       draw(ctx);
       cache.set(key,canvasTex(cv));
     }
+    const {kind}=this.g;
+    const range=kind==='counter'?18:kind==='close'?22:41;
     WORLD.signs.push({tex:cache.get(key),print:true,
       m:this.matrix(x,y,z,w,h,1,yaw,rx,rz).slice(),
-      col:[brightness,brightness,brightness],mode:-1,seed:.63,add:false,range:41});
+      col:[brightness,brightness,brightness],mode:-1,seed:.63,add:false,range});
   }
 }
 function buildStreetDetail(){
   civicDetail();
+  dressRetail();
   const d=STREET_DETAIL;
   for(const [key,{g,kind}] of d.batches){
     if(!g.n)continue;
@@ -88,7 +97,7 @@ function buildStreetDetail(){
     const m=new THREE.Mesh(geo,MAT.static);
     m.name='street-detail-'+key;m.matrixAutoUpdate=false;
     m.castShadow=kind==='structure';m.receiveShadow=true;
-    m.userData.streamRadius=kind==='structure'?81:kind==='flora'?43:34;
+    m.userData.streamRadius=kind==='structure'?81:kind==='flora'?43:kind==='counter'?28:34;
     m.userData.density=kind;
     scene.add(m);WORLD_MESHES.push(m);d.meshes.push(m);
     d.triangles+=geo.index.count/3;
