@@ -498,11 +498,13 @@ function poseZombieRig(z, dt, time) {
 /* ---- the living layer: head tracking the player, ragged breathing, twitches, reaching when close, leaning into turns ---- */
 function zLife(z, r, dt, time) {
   const B = r.B, alive = z.state !== 'dying' && z.state !== 'drop';
-  const dx = PLAYER.x - z.x, dz = PLAYER.z - z.z, dist = Math.hypot(dx, dz) || 1;
-  // head tracks the player: yaw relative to the body, pitch toward the player's eyes
+  const focus=z.signal||PLAYER;
+  const dx=focus.x-z.x,dz=focus.z-z.z,dist=Math.hypot(dx,dz)||1;
+  const tracking=alive&&!z.moveName&&(z.signal||(z.los&&dist<14));
+  // Turn the head toward a real alarm first, then let the feet catch up.
   let rel = Math.atan2(dx, dz) - z.yaw; rel = Math.atan2(Math.sin(rel), Math.cos(rel));
-  const want = alive && z.los && !z.moveName && dist < 14 && Math.abs(rel) < 1.9 ? clamp(rel, -0.75, 0.75) : 0;
-  const wantP = alive && z.los && !z.moveName && dist < 14 ? clamp(-Math.atan2((PLAYER.y || 0) + 1.6 - (z.y + 1.7 * z.scale), dist), -0.4, 0.4) : 0;
+  const want = tracking && Math.abs(rel) < 1.9 ? clamp(rel, -0.75, 0.75) : 0;
+  const wantP = tracking ? clamp(-Math.atan2((z.signal?ALARM.y:PLAYER.y+1.6) - (z.y + 1.7 * z.scale), dist), -0.4, 0.4) : 0;
   const k = 1 - Math.exp(-dt * 4);
   z.look += (want - z.look) * k; z.lookP += (wantP - z.lookP) * k;
   // the arm layers below hand over to the attack clip smoothly instead of snapping off when a strike starts (and back on after)

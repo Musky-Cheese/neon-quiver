@@ -2481,6 +2481,8 @@ function nqSurface(material, builder) {
         // edges. Restore sky at shoulder level using the baked vertex shade.
         nqOcc.assign(mix(nqOcc,float(1),smoothstep(.044,.761,W.y).mul(.68)));
         envK.mulAssign(1.673);
+        const truck=mat.lessThan(32.5);
+        const south=truck.and(W.z.greaterThan(60));
         If(paint,()=>{
           const clear=grain.mul(.177).add(.218);
           const enamel=mix(base,C.rgb.mul(.763),.69);
@@ -2488,6 +2490,10 @@ function nqSurface(material, builder) {
           // window seals, trim and bare primer in their original colour.
           const cool=mat.greaterThan(32.5).and(W.x.lessThan(0));
           base.assign(select(cool,enamel.bgr.mul(vec3(1.189,1.426,.483)),enamel));
+          // The southern ambulance has teal tape over the rescue stripe
+          // and cool zinc primer below the body paint.
+          const band=south.and(C.r.greaterThan(C.g.mul(1.44)));
+          base.assign(select(band,vec3(.027,.209,.216),select(south,base.mul(vec3(.77,.876,.884)),base)));
           base.mulAssign(run.mul(.078).add(.952));
           rough.assign(clear.mul(film.mul(-.29).add(1)));
           metal.assign(.184);envK.mulAssign(2.139);
@@ -2496,9 +2502,26 @@ function nqSurface(material, builder) {
           const V=normalize(cameraPosition.sub(W));
           const ray=THREE.TSL.reflect(V.negate(),N0);
           const sky=smoothstep(-.21,.38,ray.y);
-          const fog=vn(uvW.mul(vec2(16,1.48))).mul(.082);
-          base.mulAssign(.657);metal.assign(.061);
-          rough.assign(fog.add(.116));envK.mulAssign(2.161);
+          const L=attribute('position','vec3'); // unbatched vehicle metres
+          const axis=vec2(L.x.add(L.y.mul(.023)).add(L.z.mul(.039)),L.y);
+          const glint=vn(axis.mul(vec2(34,2.68))).toVar();
+          const swept=vec2(L.x,L.y.sub(1.24).mul(1.176)).toVar();
+          // Each blade describes an annular sector, with a different
+          // far stop and an unwiped heel. Their sweeps overlap slightly.
+          const front=truck.and(L.z.greaterThan(1.47)).and(L.y.greaterThan(1.22)).and(abs(L.x).lessThan(.88));
+          const pass=(pivot,limit,r)=>{
+            const x=swept.x.sub(pivot),y=swept.y;
+            const d=length(vec2(x,y)).add(glint.sub(.5).mul(.018)).toVar();
+            const edge=smoothstep(r-.016,r+.028,d).oneMinus();
+            const toe=smoothstep(.139,.193,d).mul(smoothstep(.106,.186,y.sub(x.mul(.059))));
+            return edge.mul(toe).mul(smoothstep(-.023,.021,y.mul(limit).sub(x)));
+          };
+          const sweep=select(front,max(pass(-.232,.266,.795),pass(.545,.129,.741)),0).toVar();
+          const scale=vn(axis.mul(vec2(103,22.9))).toVar();
+          const line=sweep.mul(sweep.oneMinus());
+          const dust=scale.mul(.034).add(glint.mul(.057)).mul(sweep.mul(-.79).add(1)).add(line.mul(.079));
+          base.assign(mix(base.mul(.625),vec3(.317,.319,.287),dust));metal.assign(.061);
+          rough.assign(dust.mul(2.24).add(.096));envK.mulAssign(sweep.mul(.49).add(1.981));
           const fres=pow(abs(dot(N0,V)).oneMinus().max(0),3).mul(.74).add(.103);
           emis.addAssign(vec3(.273,.365,.426).mul(sky).mul(fres).mul(PRU.day.mul(.726).add(.072)));
         });
@@ -4635,7 +4658,7 @@ function isCheckpoint(s) {
 // Exact slots keep both police checkpoints and the rest of the wreck fleet intact.
 function transitVehicle(s) {
   if (s.kind === 'van') {
-    if (s.x === -21 && s.z === 12) return 'rescue';
+    if ((s.x === -21 && s.z === 12)||(s.x === -5.5 && s.z === 84.2)) return 'rescue';
     if (s.x === 57 && s.z === 2.6) return 'courier';
   }
   if (s.kind === 'sedan' && ((s.x === 24 && s.z === 22) || (s.x === -55 && s.z === -3))) return 'sedan';
@@ -14193,6 +14216,27 @@ const AUD = {
     this.burst('bandpass',1100+810*draw,485,5,.036+draw*.236,.105,o,t,.007);
     this.tone('sine',172+draw*137,92,.027+.14*draw,.022+draw*.028,o,t);
   },
+  siren(place,low,remaining){
+    if(!this.ctx)return;
+    const o=this.out(place,8.7),t=this.now(),d=Math.max(.037,Math.min(.515,remaining));
+    const f=low?476:636,end=low?572:452;
+    this.tone('triangle',f,end,d,.22,o,t,.058);
+    this.tone('sine',f*1.996,end*1.996,d,.105,o,t+.026,.038);
+    this.burst('bandpass',865,530,6,.128,.093,o,t,.029);
+  },
+  sirenOff(place){
+    if(!this.ctx)return;
+    const o=this.out(place,8.7);
+    this.tone('sine',477,99,.413,.158,o);
+    this.burst('bandpass',943,369,1.7,.126,.106,o);
+  },
+  spent(place){
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(place,3);
+    this.burst('bandpass',3416,1172,1.8,.09,.178,o,t,.001);
+    this.tone('triangle',1151,620,.134,.088,o,t+.011,.001);
+    this.burst('bandpass',2800,883,1.6,.05,.085,o,t+.224,.001);
+  },
   ratchet(){
     if(!this.ctx)return;
     const t=this.now(),o=this.out(.28);
@@ -16611,8 +16655,8 @@ function drawCityDynamic(time) {
   drawItem(MESH.holoCore, M4.trs(poolM(), 0, 4.8 + Math.sin(time) * 0.2, 0, time, time * 0.7, 0, 0.9, 0.9, 0.9), [0.035, 0.21, 0.3], [0.52 + pulse * 0.26, 2.1 + pulse * 0.62, 2.8 + pulse * 0.78]);
 }
 
-// Fixed scenery is folded into the prop chunks. None of these details
-// registers a solid, objective, spawn or interactive pickup.
+// Scenery stays in the prop chunks. The signal bars have independent
+// arrow tests without changing vehicle navigation or spawn clearances.
 const rescueBars=[];
 function evacuation(g,B,board){
   const rand=mulberry(80627),m=M4.create(),metal=[.08,.093,.103],chalk=[.64,.65,.56],
@@ -16663,7 +16707,8 @@ function evacuation(g,B,board){
       // The light bar housing and livery follow each mesh. Keep the
       // dynamic lenses at the actual bar position, including the tilted van.
       const [a,b]=at(0,mounted?-.293:-.56);
-      rescueBars.push({x:a,z:b,ry,mounted});
+      rescueCab(g,s,mounted,board);
+      rescueBars.push({x:a,z:b,ry,mounted,c:ap,s:bp,active:0,cool:0,surface:'metal'});
       kit(...at(1.49,1.2),true);
     }else if(i%3===0)kit(...at(-1.28,.21),false);
     // Loose wiper, a half-detached sill and rust flakes at the wheel arch.
@@ -16692,21 +16737,391 @@ function evacuation(g,B,board){
 }
 function warningBars(t){
   for(const a of rescueBars){
-    if((a.x-PLAYER.x)**2+(a.z-PLAYER.z)**2>60**2)continue;
-    const p=(t*.582+Math.abs(a.x)*.17)%1;
+    const d=(a.x-PLAYER.x)**2+(a.z-PLAYER.z)**2;
+    if(d>68**2)continue;
+    const running=a.active>0,ready=!a.cool;
+    const phase=running?(a.age/.62)*Math.PI:t*2.73+a.x;
+    const lens=running?[1,.291,.029]:ready?[1,.56,.061]:a.cryo?[.17,.52,.82]:[.249,.122,.038];
+    const pulse=running?1.8:ready?.71+.38*Math.sin(phase):.15;
+    const part=(u,y,v,w,h,l,c,gain)=>{
+      const x=a.x+u*a.c+v*a.s,z=a.z-u*a.s+v*a.c;
+      drawItem(MESH.metal,M4.trs(poolM(),x,y,z,0,a.ry,0,w,h,l),c,gain?c.map(v=>v*gain):null);
+    };
     for(const side of [-1,1]){
-      const distance=Math.abs(p-(side<0?.149:.498));
-      const k=Math.max(0,1-distance/.161)**2*(.73+.27*Math.sin(t*.88+a.z));
-      const c=side<0?[1,.037,.019]:[.025,.224,1];
-      const u=side*(a.mounted?.535:.447),x=a.x+u*Math.cos(a.ry),z=a.z-u*Math.sin(a.ry);
-      if(!a.mounted){
-        drawItem(MESH.box,M4.trs(poolM(),x,2.859,z,0,a.ry,0,.596,.088,.21),c.map(v=>v*.39),c.map(v=>v*(.067+k*2.61)));
-      }else if(k>.003){
-        drawItem(MESH.box,M4.trs(poolM(),x,2.869,z,0,a.ry,0,.557,.052,.206),c,c.map(v=>v*k*2.11));
+      const k=ready?(running?.18+.82*(.5+side*.5*Math.cos(phase))**2:.12+.24*(.5+side*.5*Math.cos(phase))**5):.012;
+      const c=side<0?[.024,.235,1]:[1,.045,.014];
+      const u=side*.534,x=a.x+u*a.c,z=a.z-u*a.s;
+      // Opaque shutters cover the damaged lens while the relay resets.
+      part(u,2.894,0,.551,.112,.214,ready?c:[.036,.051,.051],k*(running?5.6:1.76));
+      if(d<30**2)part(side*.866,2.903,0,.044,.096,.215,ready?c:lens,k*4);
+      part(0,2.907,side*.167,.142,.085,.017,lens,pulse);
+      if(k>.14)dynP(x,3.012,z,running?10.8:4.8,c[0]*k*(running?6.1:2.2),c[1]*k*(running?6.1:2.2),c[2]*k*(running?6.1:2.2));
+    }
+    if(a.shards>0){
+      const age=.94-a.shards;
+      // The protective cover breaks free in several thick pieces.
+      for(let i=0;i<6;i++){
+        const side=i%2?1:-1;
+        const x=.18+.183*i+age*(2.4+.31*i),y=2.911+.22*Math.sin(age*6)-4.84*age*age;
+        if(y<.086)continue;
+        drawItem(MESH.box,M4.trs(poolM(),a.x+a.c*x*side,y,a.z-a.s*x*side,age*(i+4),a.ry,age*11,.073,.018,.124),
+          i%2?[.56,.06,.031]:[.061,.232,.613]);
       }
-      if(k>.022)dynL([x,2.951,z],5,c[0]*k*2.7,c[1]*k*2.7,c[2]*k*2.7);
     }
   }
+}
+
+// Rescue fleet. Bake the cab into the existing street chunks. Coordinates
+// use the van's own +Z nose, +X broken window and 1.351 m seat line.
+function rescueCab(g,s,mounted,board){
+  const field=s.z>60, yaw=s.ry+Math.PI;
+  const origin=M4.trs(M4.create(),s.x,0,s.z,0,yaw,0,1,1,1);
+  const m=M4.create();
+  const pt=(x,y,z)=>M4.pt(origin,x,y,z,[]);
+  const mat=(x,y,z,rx,ry,rz,w=1,h=1,d=1)=>
+    M4.mul(m,origin,M4.trs(m,x,y,z,rx,ry,rz,w,h,d));
+  const box=(x,y,z,w,h,d,c,e=0,rx=0,ry=0,rz=0,r=0)=>{
+    if(r)g.rbox(mat(x,y,z,rx,ry,rz),w,h,d,r,c,e,4,1);
+    else g.box(mat(x,y,z,rx,ry,rz,w,h,d),c,e,4);
+  };
+  const wire=(pts,r,c,e=0,n=6)=>g.tube(pts.map(p=>pt(...p)),pts.map(()=>r),c,e,4,n);
+  const rubber=[.024,.026,.025],trim=[.081,.092,.097],steel=[.302,.34,.351],paper=[.58,.552,.421],
+    amber=[.942,.269,.034],aqua=[.091,.796,.896],stripe=field?aqua:amber;
+  // Rain cap, isolation shoe and speaker grille. The centre badge and
+  // illuminated ends are animated with the actual playable alarm.
+  const bar=mounted?.293:.56;
+  box(0,2.821,bar,1.79,.095,.266,rubber,0,0,0,0,.021);
+  box(0,2.905,bar,.487,.18,.295,trim,0,0,0,0,.035);
+  box(0,2.967,bar,1.767,.041,.241,steel,0,0,0,0,.017);
+  for(const side of [-1,1]){
+    box(0,2.903,bar+side*.149,.451,.137,.017,rubber,.017);
+    for(const l of [-1,1])for(let k=0;k<4;k++)
+      box(l*.159,2.863+.027*k,bar+side*.162,.112,.011,.018,steel,.046,.109);
+    box(side*.827,2.912,bar,.061,.152,.214,rubber);
+    box(side*.68,2.784,bar,.099,.107,.164,rubber);
+    for(let i=0;i<5;i++){
+      box(side*(.296+i*.111),2.895,bar,.012,.105,.219,trim);
+    }
+  }
+  if(!mounted)return;
+  // A dome light with a broken diffuser and one surviving map bulb.
+  box(.159,2.281,1.029,.306,.047,.124,rubber);
+  box(.116,2.253,1.03,.187,.024,.105,field?[1,.602,.215]:[.632,.795,.741],.52);
+  box(.268,2.249,1.03,.052,.018,.06,trim,.046);
+  // The strap is caught on the B pillar. It falls onto the seat cushion
+  // where a folded triage form is wedged under the buckle.
+  const belt=field?[.066,.343,.363]:[.753,.181,.029], pale=[.86,.743,.417];
+  box(.837,2.033,.564,.06,.151,.081,rubber,.029);
+  box(.843,2.018,.604,.054,.023,.041,steel,.071);
+  const web=[[.835,2.023,.616],[.801,1.775,.721],[.79,1.553,.738],[.748,1.361,.79],
+    [.681,1.333,1.006],[.643,1.365,1.094],[.55,1.366,1.232],[.34,1.364,1.354]];
+  for(let j=1;j<web.length;j++){
+    const a=web[j-1],b=web[j],axis=M4.align(m,...a,...b,.009,.056,0,0,1);
+    g.box(M4.mul(m,origin,axis),belt,.09,4);
+  }
+  wire(web.map(([x,y,z])=>[x+.005,y+.006,z]),.0035,pale,.108);
+  box(.636,1.38,1.133,.079,.03,.061,steel,.09,0,.37,.012,.009);
+  box(.634,1.398,1.134,.056,.011,.037,rubber,0,0,.37);
+  // A curled corner and handwritten rows resolve at the open window.
+  const px=field?.494:.423;
+  for(let i=0;i<3;i++)
+    box(px+.011*i,1.359-.003*i,1.31+.011*i,.256,.0023,.328,i===2?stripe:paper,.16,0,-.23+i*.123);
+  box(px,1.361,1.421,.212,.0021,.032,belt,.157,0,-.23);
+  for(let i=0;i<7;i++)box(px+i*.006,1.3612,1.376-.024*i,.149+(i%3)*.021,.002,.0048,trim,.04,0,-.23);
+  box(px+.088,1.372,1.177,.08,.002,.061,paper,.134,.34,-.23);
+  // Clipped handset, push-to-talk key and genuine helical cord.
+  const z=field?.845:.812,y=field?1.664:1.796;
+  box(.732,y,z-.079,.154,.111,.166,rubber,.025,0,0,0,.02);
+  box(.79,y,z,.091,.225,.134,trim,.092,0,0,0,.026);
+  box(.802,y,z,.083,.205,.121,rubber,.103,0,0,0,.02);
+  box(.846,y+.052,z,.006,.053,.094,field?amber:aqua,.621);
+  for(let k=0;k<6;k++)box(.846,y+.003-.011*k,z,.009,.0047,.071,steel,.145);
+  for(let i=0;i<4;i++)box(.852,y+.041,z-.035+.012*i,.003,.009+i*.005,.007,trim,.041);
+  box(.805,y+.011,z+.065,.052,.067,.016,stripe,.13);
+  wire([[.79,y+.083,z-.031],[.777,y+.17,z-.049],[.795,y+.273,z-.059]],.0082,rubber);
+  const cord=[[.797,y-.1,z],[.8,y-.125,z],[.795,y-.141,z+.015]];
+  const bottom=1.444,start=y-.14;
+  for(let i=0;i<=78;i++){
+    const t=i/78,a=t*TAU*11;
+    cord.push([.793+.016*Math.cos(a),lerp(start,bottom,t)-.036*Math.sin(Math.PI*t),
+      z+.042+t*.214+.013*Math.sin(a)]);
+  }
+  cord.push([.786,1.438,z+.314],[.778,1.399,1.314],[.744,1.34,1.544],[.725,1.29,1.658]);
+  wire(cord,.0042,[.237,.253,.228],.073,5);
+  // A dash-mounted radio head and a pair of channel selectors.
+  box(.066,1.345,1.722,.337,.161,.179,trim,.04,-.158,0,0,.021);
+  box(.065,1.352,1.63,.161,.07,.015,stripe,.452,-.158);
+  for(let i=0;i<6;i++)box(.012+i*.021,1.34,1.618,.014,.008+.005*i,.008,rubber,.04);
+  for(const u of [-.06,.188])g.cyl(mat(u,1.35,1.61,Math.PI/2,0,0,.037,.071,.037),steel,.045,4,10);
+  if(field){
+    // A second unit returning from the south road. Cover the old call
+    // sign with a field repair rather than stamping another identical cab.
+    for(const side of [-1,1]){
+      const [x,cy,cz]=pt(side*1.069,1.59,-.129);
+      board(x,cy,cz,yaw+side*Math.PI/2,.706,'12','TRAUMA','NEXUS   /   SOUTH','#6cdbcf',1.2);
+      for(let j=0;j<3;j++)box(side*1.094,1.562,-1.726+j*.146,.016,.312,.086,
+        j===1?paper:belt,.051,-.46);
+    }
+    // Folded foil blanket tucked at the foot of the passenger window.
+    for(let j=0;j<6;j++)box(-.372+.017*j,1.389+.028*j,1.266,.434-j*.039,.044,.362,
+      j%2?[.45,.317,.127]:[.73,.601,.371],.1,-.038,.07*j,.014,.02);
+  }else{
+    // Salvage tape and a capless oxygen bottle secured to the partition.
+    for(const u of [-.68,-.51]){
+      g.cyl(mat(u,1.702,.683,0,0,0,.138,.682,.138),[.148,.376,.325],.059,4,12);
+      g.cyl(mat(u,2.069,.683,0,0,0,.128,.074,.128),steel,.065,4,12,.2,.5);
+      box(u,2.127,.683,.071,.05,.048,amber,.107);
+      for(const h of [1.556,1.925])box(u,h,.694,.163,.045,.159,trim,.039);
+    }
+  }
+}
+
+// Shooting the raised emergency beacon spends a real arrow. All times
+// use simulation seconds. No timers, follow nodes or listeners outlive a run.
+const ALARM={range:24,seconds:7,cooldown:24,y:2.902,next:0};
+function resetAlarms(){
+  for(const a of rescueBars)Object.assign(a,{active:0,cool:0,pulse:0,age:0,seconds:0,shards:0,cryo:false});
+}
+// Compute short routes to a walkable perimeter once, after the ordinary
+// navigation mesh has settled. This never replaces the player flow field.
+// A local multi-source flood gives crowds separate, reachable destinations.
+function prepareAlarms(){
+  resetAlarms();
+  const p=[0,0],c=NAV.cell,w=NAV.w;
+  for(const a of rescueBars){
+    const route=a.route=new Map(),queue=[];
+    const start=navIdx(a.x,a.z);
+    for(let i=-3;i<=3;i++)for(let j=-3;j<=3;j++){
+      const k=start+i*w+j;
+      if(k<0||k>=NAV.block.length||NAV.block[k])continue;
+      navCenter(k,p);
+      if((p[0]-a.x)**2+(p[1]-a.z)**2>4.45**2)continue;
+      const root={k,x:p[0],z:p[1],next:null,steps:0};
+      route.set(k,root);queue.push(root);
+    }
+    const bound=(ALARM.range+5*c)**2;
+    for(let i=0;i<queue.length;i++){
+      const prev=queue[i], k=prev.k;
+      for(let t=0;t<8;t++){
+        const dx=NB_DI[t],dz=NB_DJ[t]*w,idx=k+dx+dz;
+        if(route.has(idx)||NAV.block[idx]!==0||
+           (t>3&&(NAV.block[k+dx]||NAV.block[k+dz])))continue;
+        navCenter(idx,p);
+        if((p[0]-a.x)**2+(p[1]-a.z)**2>bound)continue;
+        const u={k:idx,x:p[0],z:p[1],next:prev,steps:prev.steps+1};
+        route.set(idx,u);queue.push(u);
+      }
+    }
+  }
+}
+function alarmNode(a,z){
+  const k=navIdx(z.x,z.z);
+  return k>=0?a.route.get(NAV.free[k]):null;
+}
+function hearAlarm(z,a){
+  if(z.heardAlarm===a.serial||z.signal||z.dead)return;
+  z.heardAlarm=a.serial;
+  // Special attacks, guards, wounded pursuers and the close ring always
+  // stay on task. An already committed charge cannot be cancelled.
+  if((z.type!=='walker'&&z.type!=='runner')||z.alpha||z.elite||
+    z.moveName||z.tok||z.state!=='walk'||z.down||z.vault||z.flinch>0||z.hp<z.maxHp||
+    z.y>1.38||z.buffT>0||z.hunt?.push>.39||!alarmNode(a,z))return;
+  const near=(z.x-PLAYER.x)**2+(z.z-PLAYER.z)**2;
+  if(near<(z.los||z.mode==='pursue'?11:6.4)**2)return;
+  z.signal=a;z.mode='divert';z.focus=0;z.sleep=0;
+  z.mx=a.x;z.mz=a.z;z.progT=0;z.stuckT=0;
+}
+function dropSignal(z){
+  z.signal=null;z.mode='trail';z.focus=0;z.losT=0;z.bestD=1e9;z.progT=0;
+}
+// Called inside zSense. Normal sensing resumes on the same tick if the
+// player gets too close, an arrow hits, or a route becomes obstructed.
+function followSignal(z,p,dist){
+  const a=z.signal,cell=alarmNode(a,z);
+  const breakAt=p.crouch>.72?3.95:Math.hypot(p.vx,p.vz)>6.15?10:6.3;
+  if(!a.active||!cell||z.hp<z.maxHp||z.moveName||z.buffT>0||
+    dist<breakAt||z.stuckT>1.36||GAME.state!=='playing'){
+    dropSignal(z);return null;
+  }
+  z.mode='divert';z.tok=false;
+  let node=cell.next||cell;
+  // See one cell ahead along a straight, checked section, never across
+  // a corner or a solid. Ease apart on the final approach to the van.
+  if(node.next&&node.k-cell.k===node.next.k-node.k)node=node.next;
+  const k=node.next?.12:.44;
+  _rt[0]=node.x+z.lane*k;_rt[1]=node.z+z.holdR*k;
+  const d=Math.hypot(_rt[0]-z.x,_rt[1]-z.z);
+  _rt[3]=node.next?Infinity:d;
+  if(!node.next && d<.53){
+    _rt[0]=a.x;_rt[1]=a.z;_rt[3]=0;return 0;
+  }
+  return node.next?.97:.72;
+}
+function alarmPulse(a){
+  zNoise(a.x,a.z,ALARM.range,null,a);
+  if(Math.abs(a.x-PLAYER.x)+Math.abs(a.z-PLAYER.z)<87)
+    AUD.siren(PLAYER.at(a.x,a.z,ALARM.y),a.pulse%2,a.active);
+  a.pulse++;
+}
+function tickAlarms(dt){
+  for(const a of rescueBars){
+    if(a.shards>0)a.shards=Math.max(0,a.shards-dt);
+    if(a.active>0){
+      a.active=Math.max(0,a.active-dt);a.age+=dt;
+      if(!a.active){
+        a.cool=ALARM.cooldown;
+        if(Math.hypot(a.x-PLAYER.x,a.z-PLAYER.z)<45)AUD.sirenOff(PLAYER.at(a.x,a.z,ALARM.y));
+      }else if(a.age>=a.pulse*.62)alarmPulse(a);
+    }else if(a.cool>0){
+      a.cool=Math.max(0,a.cool-dt);
+      if(!a.cool)a.cryo=false;
+    }
+  }
+}
+// Local oriented boxes for the two light bars and the taller part of
+// their vehicle bodies. Return entry time on this finite segment only.
+function signalSlab(x,y,z,u,v,w,rx,ry,rz){
+  let lo=0,hi=1;
+  for(let i=0;i<3;i++){
+    const p=i===0?x:i===1?y:z, d=i===0?u:i===1?v:w, r=i===0?rx:i===1?ry:rz;
+    if(Math.abs(d)<1e-8){if(Math.abs(p)>r)return Infinity;continue}
+    const m=(-r-p)/d,n=(r-p)/d;
+    lo=Math.max(lo,Math.min(m,n));hi=Math.min(hi,Math.max(m,n));
+    if(lo>hi)return Infinity;
+  }
+  return lo;
+}
+function rescueHit(a,start,end,out){
+  const dx=start[0]-a.x,dz=start[2]-a.z,ux=end[0]-start[0],uz=end[2]-start[2];
+  if(Math.abs(dx)>3.4+Math.abs(ux)||Math.abs(dz)>3.4+Math.abs(uz))return Infinity;
+  const x=dx*a.c-dz*a.s,y=start[1],z=dx*a.s+dz*a.c;
+  const u=ux*a.c-uz*a.s,v=end[1]-y,w=ux*a.s+uz*a.c;
+  const bar=signalSlab(x,y-ALARM.y,z,u,v,w,.906,.133,.184);
+  const roof=a.mounted?Math.min(
+    signalSlab(x,y-1.95,z-1.35,u,v,w,1.077,.798,1.554),
+    signalSlab(x,y-1.761,z+.69,u,v,w,.844,.536,.544)):Infinity;
+  out.bar=bar<roof;
+  return Math.min(bar,roof);
+}
+function hitAlarm(a,arrow,x,y,z){
+  if(GAME.state!=='playing')return;
+  if(arrow.type===AT.STD&&arrow.tok)dropAlarmArrow(a,arrow,x,y,z);
+  if(a.cool)return;
+  if(arrow.type===AT.FROST){
+    if(a.active>0){
+      a.active=0;a.cool=ALARM.cooldown;a.cryo=true;
+      AUD.sirenOff(PLAYER.at(a.x,a.z,ALARM.y));
+      GAME.toast('SIREN MUTED  ·  24 s RESET','#acddf1');
+    }
+    return;
+  }
+  if(a.active>0)return;
+  a.serial=++ALARM.next;a.age=0;a.pulse=0;
+  a.seconds=a.active=ALARM.seconds+(arrow.type===AT.SHOCK?3:0);
+  a.shards=.94;
+  fxSurfaceHit(x,y,z,arrow.dir,'glass');
+  alarmPulse(a);
+  const n=ZOMBIES.reduce((sum,q)=>sum+Number(!q.dead&&q.signal===a),0);
+  GAME.toast('SIREN  ·  '+a.active+' s  /  '+n+' DIVERTED','#ffbf72');
+}
+// The casing kicks a spent shaft out to the nearest side. Its one
+// existing recovery token follows it. Drop to the road, rebound, settle.
+function dropAlarmArrow(a,p,x,y,z){
+  const offset=(x-a.x)*a.c-(z-a.z)*a.s;
+  const dir=Math.sign(Math.abs(offset)>.23?offset:-p.dir[0]*a.c+p.dir[2]*a.s)||1;
+  const tx=a.x+2.18*a.c*dir,tz=a.z-2.18*a.s*dir;
+  p.drop={a,x,y,z,tx,tz,dir,axis:p.dir.slice(),floor:groundAt(tx,tz,.17,.08)+.045,done:false};
+  p.contact=null;
+}
+function updateAlarmArrow(p){
+  const q=p.drop,t=p.stuckT-.108;
+  if(!q||t<0||q.done)return;
+  const fall=Math.max(0,t-.251),u=clamp(fall/.782,0,1),r=clamp(t/.41,0,1);
+  const slide=1-(1-r)**2,s=clamp(t/.28,0,1);
+  const bounce=clamp((fall-.782)/.284,0,1);
+  const turn=smooth(t/.58),{a,dir}=q;
+  p.x=lerp(q.x,q.tx,slide);p.z=lerp(q.z,q.tz,slide);
+  p.y=lerp(q.y,3.02,s)+.123*Math.sin(s*Math.PI)-(3.02-q.floor)*u*u+.392*bounce*(1-bounce);
+  const lean=-Math.sin(u*Math.PI)*.67+.09*Math.sin(bounce*TAU);
+  const dx=lerp(q.axis[0],a.s*dir,turn),dz=lerp(q.axis[2],a.c*dir,turn),dy=lerp(q.axis[1],lean,turn);
+  const len=Math.hypot(dx,dy,dz)||1;
+  p.dir[0]=dx/len;p.dir[1]=dy/len;p.dir[2]=dz/len;
+  if(fall>=.782&&!q.bounced){
+    q.bounced=true;
+    if((PLAYER.x-p.x)**2+(PLAYER.z-p.z)**2<18**2)AUD.spent(PLAYER.at(p.x,p.z,p.y));
+  }
+  q.done=bounce>=1;
+}
+
+function drawAlarmMap(hx,map,s,R){
+  hx.save();
+  for(const a of rescueBars){
+    const d=Math.hypot(a.x-PLAYER.x,a.z-PLAYER.z);
+    if(d>R/s+(a.active?ALARM.range:3))continue;
+    const [x,y]=map(a.x,a.z);
+    const c=a.active?'#ffad5c':a.cool?'#86949b':'#aeeeff';
+    hx.strokeStyle=hx.fillStyle=c;hx.lineWidth=1.25;
+    if(a.active){
+      hx.globalAlpha=.36;
+      hx.beginPath();hx.arc(x,y,s*ALARM.range,0,TAU);hx.stroke();
+      hx.globalAlpha=.085;hx.fill();
+      hx.globalAlpha=.66;hx.beginPath();hx.arc(x,y,s*ALARM.range*(a.age%1),0,TAU);hx.stroke();
+      hx.globalAlpha=1;
+    }
+    hx.fillStyle='#031220';hx.fillRect(x-6,y-5,12,10);
+    hx.fillStyle=c;hx.fillRect(x-4,y-2,3,4);hx.fillRect(x+1,y-2,3,4);
+    if(a.active||a.cool){
+      const k=a.active?a.active/a.seconds:1-a.cool/ALARM.cooldown;
+      hx.beginPath();hx.arc(x,y,8,-TAU/4,(k-.25)*TAU);hx.stroke();
+    }
+  }
+  hx.restore();
+}
+function drawAlarmHints(hx,W,H){
+  const p=PLAYER,eye=p.y+p.eyeH-(p.sink||0);
+  for(const a of rescueBars){
+    const dx=a.x-p.x,dz=a.z-p.z,dy=ALARM.y-eye;
+    if(dx*dx+dz*dz>36**2)continue;
+    const at=toScreen(a.x,ALARM.y,a.z,W,H);
+    if(!at||Math.hypot(at[0]-W*.5,at[1]-H*.5)>H*(at[2]<13?.172:.104))continue;
+    const end=[a.x,ALARM.y,a.z],check={};
+    rescueHit(a,[p.x,eye,p.z],end,check);
+    if(!check.bar||rayWorld(p.x,eye,p.z,dx,dy,dz,Math.hypot(dx,dy,dz)-.27)!==null)continue;
+    const ice=BOW.type===AT.FROST,arc=BOW.type===AT.SHOCK;
+    const msg=a.active?(ice?'CRYO  /  MUTE SIREN':OBJ.cur?.van===a?'REACH THE SIDE PANEL':'CROUCH TO SLIP PAST')+'   '+a.active.toFixed(1)+' s':
+      a.cool?'SIREN RESET   '+Math.ceil(a.cool)+' s':ice?'CRYO  /  MUTES ACTIVE SIRENS':
+      'SHOOT SIREN   '+ALARM.range+' m   /   '+(ALARM.seconds+(arc?3:0))+' s';
+    hx.save();
+    hx.font='600 11px "IBM Plex Mono", monospace';
+    hx.textAlign='center';hx.textBaseline='middle';
+    const c=a.active?'#ffbd79':a.cool?'#b7c4cf':'#d9faff';
+    const w=hx.measureText(msg).width+20,x=clamp(at[0],w/2+8,W-w/2-8),y=Math.max(62,Math.min(at[1]-33,H*.5-63));
+    hx.fillStyle='#02121dde';hx.fillRect(x-w/2,y-11,w,22);
+    hx.fillStyle=c;hx.fillText(msg,x,y);
+    const k=a.active?a.active/a.seconds:a.cool?1-a.cool/ALARM.cooldown:1;
+    hx.fillRect(x-w/2,y+10,k*w,1.6);
+    hx.restore();
+  }
+  // One spent-arrow marker, only on a visible van drop and never on the
+  // crosshair. Keep the recovery decision legible in the darkest Looks.
+  let drop=null,nearest=13**2;
+  for(const arrow of PROJ){
+    if(!arrow.drop?.done||arrow.tok?.done)continue;
+    const d=(p.x-arrow.x)**2+(p.z-arrow.z)**2;
+    if(d<nearest){drop=arrow;nearest=d}
+  }
+  if(!drop)return;
+  const x=drop.x,y=drop.y,z=drop.z,at=toScreen(x,y+.13,z,W,H);
+  if(!at||at[0]<20||at[0]>W-20||at[1]<50||at[1]>H-24||
+      rayWorld(p.x,eye,p.z,x-p.x,y+.1-eye,z-p.z,Math.hypot(x-p.x,y+.1-eye,z-p.z)-.16)!==null)return;
+  hx.save();
+  hx.translate(at[0],at[1]);hx.strokeStyle='#101d27';hx.lineWidth=4;
+  hx.beginPath();hx.moveTo(-5,-5);hx.lineTo(0,0);hx.lineTo(5,-5);hx.stroke();
+  hx.lineWidth=1.5;hx.strokeStyle='#d5f6ff';hx.stroke();
+  hx.font='600 10px "IBM Plex Mono", monospace';hx.fillStyle='#deefff';
+  hx.textAlign='center';hx.textBaseline='middle';hx.shadowBlur=4;hx.shadowColor='#04050a';
+  hx.fillText('ARROW  '+Math.round(Math.sqrt(nearest))+' m',0,-14);
+  hx.restore();
 }
 
 // Dress the seams between districts in the street batch, after layout and ads.
@@ -24117,6 +24532,7 @@ function drawMinimap(hx, W, H, time, compact=false) {
   const cy_ = Math.cos(PLAYER.yaw), sy_ = Math.sin(PLAYER.yaw);
   const map = (x, z) => { const dx = (x - PLAYER.x) * s, dz = (z - PLAYER.z) * s; return [cx + dx * cy_ - dz * sy_, cy + dx * sy_ + dz * cy_]; };
   hx.beginPath(); hx.arc(cx, cy, R, 0, TAU); hx.clip();
+  drawAlarmMap(hx,map,s,R);
   const cull = R / s + 6;   // past this (in metres) a dot can't reach the ring, so it isn't drawn at all
   for (const sp of WORLD.supplies) {
     if (Math.abs(sp.x - PLAYER.x) > cull || Math.abs(sp.z - PLAYER.z) > cull) continue;
@@ -24132,7 +24548,7 @@ function drawMinimap(hx, W, H, time, compact=false) {
       hx.fillStyle = p.at ? rgbHex(ARROWS[p.at].color) : '#ffd23a'; hx.fillRect(x-1.5,y-1.5,3,3);
     }
   }
-  for (const z of ZOMBIES) { if (z.dead || Math.abs(z.x - PLAYER.x) > cull || Math.abs(z.z - PLAYER.z) > cull) continue; const [x, y] = map(z.x, z.z); hx.fillStyle = z.type === 'boss' ? '#ff3df0' : z.type === 'brute' ? '#ff6b3d' : '#ff3040'; const r = z.type === 'boss' ? 4.5 : z.type === 'brute' ? 3 : 2.2; hx.beginPath(); hx.arc(x, y, r, 0, TAU); hx.fill(); }
+  for (const z of ZOMBIES) { if (z.dead || Math.abs(z.x - PLAYER.x) > cull || Math.abs(z.z - PLAYER.z) > cull) continue; const [x, y] = map(z.x, z.z); hx.fillStyle = z.signal?'#ffd086':z.type === 'boss' ? '#ff3df0' : z.type === 'brute' ? '#ff6b3d' : '#ff3040'; const r = z.type === 'boss' ? 4.5 : z.type === 'brute' ? 3 : 2.2; hx.beginPath(); hx.arc(x, y, r, 0, TAU); hx.fill(); }
   drawObjectiveMinimap(hx, map, cx, cy, R, time);
   hx.restore();
   // player + ring
@@ -26040,7 +26456,7 @@ function updateZombies(dt, time) {
       _rt[0] = z.wt[0]; _rt[1] = z.wt[1]; dist = Math.hypot(_rt[0] - z.x, _rt[1] - z.z) || 1e-3;
     } else {
       dist = Math.hypot(P.x - z.x, P.z - z.z) || 1e-3;
-      if (zMantle(z, P, dt, dist)) {
+      if (!z.signal && zMantle(z, P, dt, dist)) {
         z.hunt.time = z.hunt.load = z.hunt.push = z.hunt.bank = 0;
         continue;
       }
@@ -26048,11 +26464,12 @@ function updateZombies(dt, time) {
       spd *= huntApproach(z, P, dist, reach, dt);
       if(z.down)spd=0;
       else if(!z.crawl)spd*=(1-.68*z.legDmg/z.maxHp)*(z.fury>0?1.16:1);
-      if (dist < reach + 1.8 || _rt[2]) face = P;   // close in (or holding at the ring): keep the eyes on the player
+      if(z.signal&&_rt[3]===0)face=z.signal;
+      else if (dist < reach + 1.8 || _rt[2]) face = P;   // close in (or holding at the ring): keep the eyes on the player
     }
     zLocomote(z, dt, _rt[0], _rt[1], spd, face, 0.9, GAME.state === 'title' ? Infinity : _rt[3]);
     z.phase += dt * (z.crawl ? 3.2 : z.type === 'runner' ? 11 : z.type === 'brute' ? 4.2 : z.type === 'boss' ? 3.2 : 5.2) * (z.mv > 0.1 || z.crawl ? 1 : 0.15);
-    if (z.type !== 'boss') zStallCheck(z, dt, dist, z.los && dist < 10);   // waiting its turn in sight of the player is progress
+    if (z.type !== 'boss') zStallCheck(z, dt, dist, z.signal || (z.los && dist < 10));   // waiting its turn in sight of the player is progress
     z.atkCd -= dt;
     if (z.type === 'boss') { updateBoss(z, dt, dist); continue; }
     zStrike(z, dt, P, reach);
@@ -26087,7 +26504,7 @@ function meleeAssign(dt, P) {
     if (z.dead || z.state === 'drop' || !MELEE_TYPES[z.type] || z.crawl) { z.tok = false; continue; }
     const d = Math.hypot(P.x - z.x, P.z - z.z);
     // frozen or stunned bodies give their place up; so does one cut off from the player (no line, not touching)
-    const ok = d < 7.5 && !(z.sleep>0) && !z.down && !z.vault && zSlowK(z) > 0 && (z.los || d < 2.6) && Math.abs((P.y || 0) - z.y) < 1.4;
+    const ok = d < 7.5 && !z.signal && !(z.sleep>0) && !z.down && !z.vault && zSlowK(z) > 0 && (z.los || d < 2.6) && Math.abs((P.y || 0) - z.y) < 1.4;
     if (!ok) { z.tok = false; continue; }
     if (z.tok) held.push(z); else { z._md = d; if (!z.tokCd) list.push(z); waiting++; }
   }
@@ -27145,13 +27562,20 @@ function zOrigin(z) {
   }
   if (district === 'warrens' || z.type === 'runner') z.flank = z.side;
 }
-function zNoise(x, y, r, source = null) {
+function zNoise(x, y, r, source = null, signal=null) {
   const cx = source ? source.x : x,
     cz = source ? source.z : y;
   const extent = r * 1.28;
   for (const z of zombieCandidates(cx - extent, cx + extent, cz - extent, cz + extent)) {
-    if (z === source || z.dead || z.type === 'boss' || (cx - z.x) ** 2 + (cz - z.z) ** 2 > (r * z.nerve) ** 2)
+    if (z === source || z.dead || z.type === 'boss' || (cx - z.x) ** 2 + (cz - z.z) ** 2 > (signal?r:r*z.nerve)**2)
       continue;
+    if(signal){hearAlarm(z,signal);continue}
+    if(z.signal){
+      // Firing close to a diverted group gives the archer away. Ordinary
+      // impact sounds and secondary calls cannot overwrite the siren.
+      if(!source&&x===PLAYER.x&&y===PLAYER.z)dropSignal(z);
+      else continue;
+    }
     z.sleep = 0;
     if (z.los || (z.mode === 'pursue' && z.focus > 1)) continue;
     z.mx = x;
@@ -27163,6 +27587,10 @@ function zNoise(x, y, r, source = null) {
 function zSense(z, p, dt, dist) {
   z.alertCd -= dt;
   z.focus = Math.max(0, z.focus - dt);
+  if(z.signal){
+    const rate=followSignal(z,p,dist);
+    if(rate!==null)return rate;
+  }
   if (z.sleep > 0) {
     z.sleep -= dt;
     if (dist < 6 * z.nerve || z.hp < z.maxHp) z.sleep = 0;
@@ -27398,6 +27826,7 @@ function huntPose(z, B, m) {
 
 /* ============================================================
    Field objectives: optional goals that turn up mid-wave (from wave 3)
+   - LAST CALL: trip a van siren, reach its side recorder and extract the log before the signal fails
    - UPLINK: stand in the beacon's ring for 20 s while runners converge (60 s limit)
    - NEST:   a pulsing hive keeps birthing the infected; the wave can't end until it dies
    - BOUNTY: a named Alpha (a souped-up elite) leads runner packs; bring it down inside 90 s
@@ -27405,8 +27834,8 @@ function huntPose(z, B, m) {
    All pay out scrap, score and supplies. One per wave at most, never on Warden waves.
    ============================================================ */
 const OBJ = { cur: null, t: 0, armed: false, delay: 0, last: null };
-const OBJ_COL = { uplink: '#a6ff3a', nest: '#ff3df0', bounty: '#ffd23a', drop: '#ff8a2e' };
-const OBJ_NAME = { uplink: 'UPLINK', nest: 'NEST', bounty: 'ALPHA', drop: 'SUPPLY DROP' };
+const OBJ_COL = { rescue:'#71f1da', uplink: '#a6ff3a', nest: '#ff3df0', bounty: '#ffd23a', drop: '#ff8a2e' };
+const OBJ_NAME = { rescue:'LAST CALL', uplink: 'UPLINK', nest: 'NEST', bounty: 'ALPHA', drop: 'SUPPLY DROP' };
 const ALPHA_NAMES = ['THE BUTCHER', 'OLD TOM', 'KNUCKLES', 'THE GRIN', 'MOTHER', 'BIG SAL', 'LOCKJAW', 'THE DEACON', 'PATIENT ZERO', 'HOLLOW JACK'];
 
 function objReset() { OBJ.cur = null; OBJ.armed = false; OBJ.delay = 0; OBJ.last = null; mutReset(); }
@@ -27422,9 +27851,58 @@ function objOpenSpot() {
   }
   return navSpawnPoint(25, 55);
 }
+function rescueTarget(){
+  // A new opportunity only if the actual walking route is near, a
+  // beacon is ready and at least one equipped arrow can trip it.
+  if(!availTypes().some(t=>t!==AT.FROST&&PLAYER.ammo[t]>0))return null;
+  let best=54,van=null;
+  for(const a of rescueBars){
+    if(a.cool||a.active||!a.route?.size)continue;
+    for(const node of a.route.values()){
+      if(node.steps)break;
+      const d=navDistAt(node.x,node.z);
+      if(d<best){best=d;van=a}
+    }
+  }
+  return van;
+}
+function nearRecorder(a){
+  const dx=PLAYER.x-a.x,dz=PLAYER.z-a.z;
+  const side=Math.abs(dx*a.c-dz*a.s),along=dx*a.s+dz*a.c;
+  return PLAYER.y<1.42&&side>=1.01&&side<3.08&&Math.abs(along-1.15)<1.47;
+}
+function drawRecorder(o){
+  const a=o.van;
+  if((a.x-PLAYER.x)**2+(a.z-PLAYER.z)**2>50**2)return;
+  const light=a.active?.77+.23*Math.sin(a.age*5.12):.1;
+  for(const side of [-1,1]){
+    const part=(u,y,v,w,h,d,color,emit)=>drawItem(MESH.metal,
+      M4.trs(poolM(),a.x+u*side*a.c+v*a.s,y,a.z-u*side*a.s+v*a.c,0,a.ry,0,w,h,d),color,emit);
+    part(1.129,1.45,1.15,.162,.272,.45,KIT.coal);
+    part(1.199,1.45,1.15,.047,.222,.378,KIT.slate);
+    part(1.226,1.427,1.15,.013,.092,.252,KIT.coal);
+    part(1.233,1.524,1.15,.035,.02,.323,KIT.ivory,[.41*light,2.72*light,1.9*light]);
+    for(let j=0;j<4;j++){
+      const k=clamp(o.prog/o.need*4-j,.03,1);
+      part(1.238,1.427,1.231-.055*j,.013,.058,.037,KIT.slate,[.48*k,2.2*k,1.78*k]);
+    }
+  }
+}
 // a different objective from last time
-function objPick() { const k = Object.keys(OBJ_COL).filter(t => t !== OBJ.last); return OBJ.last = pick(k); }
+function objPick() {
+  const k=Object.keys(OBJ_COL).filter(t=>t!==OBJ.last&&(t!=='rescue'||rescueTarget()));
+  return OBJ.last=pick(k);
+}
 function objStart(type) {
+  if(type==='rescue'){
+    const van=rescueTarget();
+    if(van){
+      OBJ.cur={type,van,x:van.x,z:van.z,limit:55,need:1.12,prog:0,t:0,tick:0};
+      GAME.showBanner('LAST CALL','SHOOT THE ROOF SIREN  ·  HOLD E AT EITHER SIDE OF THE VAN',OBJ_COL.rescue);
+      AUD.waveHorn(false);return;
+    }
+    type='drop';
+  }
   const [x, z] = objOpenSpot(), w = GAME.wave;
   if (type === 'uplink') {
     OBJ.cur = { type, x, z, r: 5, need: 20, prog: 0, limit: 60, t: 0, spawnT: 3 };
@@ -27454,8 +27932,12 @@ function objFinish(ok) {
   if (ok) {
     const scrap = (o.type === 'bounty' ? 60 : o.type === 'nest' ? 50 : o.type === 'drop' ? 35 : 40) + w * (o.type === 'bounty' ? 8 : 6);
     GAME.scrap += scrap; GAME.score += scrap * 14; hudScore();
-    const title = { nest: 'NEST DESTROYED', uplink: 'UPLINK SECURED', bounty: 'BOUNTY CLAIMED', drop: 'DROP SECURED' }[o.type];
-    if (o.type === 'drop') {
+    const title = { rescue:'LOG RECOVERED', nest: 'NEST DESTROYED', uplink: 'UPLINK SECURED', bounty: 'BOUNTY CLAIMED', drop: 'DROP SECURED' }[o.type];
+    if(o.type==='rescue'){
+      const hp=Math.min(PLAYER.maxHp-PLAYER.hp,20);
+      PLAYER.hp+=hp;AUD.heal();gearReceipt([.52,2.76,2.13]);
+      GAME.showBanner(title,'+'+scrap+' SCRAP'+(hp>0?'  ·  +'+Math.ceil(hp)+' HP':''),OBJ_COL.rescue);
+    }else if (o.type === 'drop') {
       // a full quiver, a top-up of every special you carry and a patch-up
       const P = PLAYER; P.ammo[0] = Math.max(P.ammo[0], P.quiverMax);
       for (const t of availTypes()) if (t) P.ammo[t] += ALLOT[t];
@@ -27467,7 +27949,7 @@ function objFinish(ok) {
       for (let k = 0; k < 3; k++) dropPickup(o.x + rand(-2, 2), o.z + rand(-2, 2), k === 0 ? 'health' : 'ammo');
     }
     AUD.cleared();
-  } else GAME.showBanner('OBJECTIVE FAILED', { uplink: 'THE UPLINK WENT DARK', bounty: 'THE BOUNTY EXPIRED', drop: 'THE INFECTED LOOTED THE DROP', nest: '' }[o.type], '#ff3040');
+  } else GAME.showBanner('OBJECTIVE FAILED', { rescue:'THE SIGNAL WAS LOST', uplink: 'THE UPLINK WENT DARK', bounty: 'THE BOUNTY EXPIRED', drop: 'THE INFECTED LOOTED THE DROP', nest: '' }[o.type], '#ff3040');
   OBJ.cur = null;
 }
 function objNestAlive() { return !!(OBJ.cur && OBJ.cur.type === 'nest'); }
@@ -27484,7 +27966,16 @@ function updateObjectives(dt) {
   const o = OBJ.cur; if (!o) return;
   o.t += dt;
   const d = Math.hypot(PLAYER.x - o.x, PLAYER.z - o.z), maxAlive = GAME.maxAlive();
-  if (o.type === 'uplink') {
+  if(o.type==='rescue'){
+    if(GAME.intermission){OBJ.cur=null;return}
+    const ok=o.van.active>0&&nearRecorder(o.van);
+    if(ok&&INPUT.keys.KeyE){
+      o.prog+=dt;o.tick-=dt;
+      if(o.tick<=0){o.tick=.27;AUD.tick()}
+    }else o.prog=o.van.active?Math.max(0,o.prog-dt*2):0;
+    if(o.prog>=o.need)objFinish(true);
+    else if(o.t>o.limit||o.van.cool>0&&o.van.cool+o.t+o.need>o.limit)objFinish(false);
+  }else if (o.type === 'uplink') {
     const inside = d < o.r && PLAYER.y < 2.2;
     if (inside) o.prog += dt;
     // while you hold it, runners home in on the signal
@@ -27553,7 +28044,9 @@ function objBlast(x, y, z, R, dmg) {
 function drawObjectives(time) {
   drawMutators(time);
   const o = OBJ.cur; if (!o) return;
-  if (o.type === 'uplink') {
+  if(o.type==='rescue'){
+    drawRecorder(o);
+  }else if (o.type === 'uplink') {
     const k = 0.6 + 0.4 * Math.sin(time * 5), f = o.prog / o.need;
     drawItem(MESH.cyl, M4.trs(poolM(), o.x, 1.1, o.z, 0, 0, 0, 0.35, 2.2, 0.35), [0.12, 0.13, 0.14]);
     drawItem(MESH.box, M4.trs(poolM(), o.x, 2.35, o.z, 0, time, 0, 0.5, 0.3, 0.5), [0.6, 1, 0.3], [1.4 * k, 3.2 * k, 0.5 * k]);
@@ -27631,7 +28124,7 @@ function drawFieldObjectiveHUD(hx, W, H) {
   const o = OBJ.cur; if (!o || GAME.state !== 'playing') return;
   const col = OBJ_COL[o.type], cx = W / 2, cy = H / 2;
   const d = Math.hypot(o.x - PLAYER.x, o.z - PLAYER.z);
-  const close = (o.type === 'uplink' && d < o.r) || (o.type === 'drop' && d < 2.4);
+  const close = (o.type==='rescue'&&nearRecorder(o.van)) || (o.type === 'uplink' && d < o.r) || (o.type === 'drop' && d < 2.4);
   if (!close && o.type !== 'bounty') {   // pointer toward it (the Alpha has its own through-wall mark)
     const ang = Math.atan2(o.x - PLAYER.x, o.z - PLAYER.z), fwd = Math.atan2(-Math.sin(PLAYER.yaw), -Math.cos(PLAYER.yaw));
     let rel = ang - fwd; rel = ((rel + Math.PI) % TAU + TAU) % TAU - Math.PI;
@@ -27646,7 +28139,14 @@ function drawFieldObjectiveHUD(hx, W, H) {
   // status line + bar under the wave counter
   const bw = 220, by = 96;
   let f, label;
-  if (o.type === 'uplink') { f = o.prog / o.need; label = d < o.r ? `UPLINK ${Math.ceil(o.need - o.prog)}s · HOLD THE RING` : `REACH THE UPLINK · ${Math.max(0, Math.ceil(o.limit - o.t))}s LEFT`; }
+  if(o.type==='rescue'){
+    const a=o.van,seconds=Math.ceil(o.limit-o.t);
+    f=close&&a.active?o.prog/o.need:1-o.t/o.limit;
+    label=a.cool?'SIREN RESET '+Math.ceil(a.cool)+'s  ·  '+seconds+'s LEFT':
+      a.active?(close?'HOLD E TO COPY LOG':'REACH THE SIDE OF THE VAN')+'  ·  '+a.active.toFixed(1)+'s':
+      'SHOOT THE ROOF SIREN  ·  '+seconds+'s LEFT';
+  }
+  else if (o.type === 'uplink') { f = o.prog / o.need; label = d < o.r ? `UPLINK ${Math.ceil(o.need - o.prog)}s · HOLD THE RING` : `REACH THE UPLINK · ${Math.max(0, Math.ceil(o.limit - o.t))}s LEFT`; }
   else if (o.type === 'nest') { f = o.hp / o.maxHp; label = 'DESTROY THE HIVE NEST'; }
   else if (o.type === 'bounty') { f = o.a ? o.a.hp / o.a.maxHp : 0; label = `BOUNTY · ${o.a ? o.a.alpha : ''} · ${Math.max(0, Math.ceil(o.limit - o.t))}s`; }
   else { f = o.prog / o.need; label = !o.landed ? 'SUPPLY DROP INBOUND' : d < 2.4 ? (o.prog > 0 ? 'CRACKING THE CRATE · KEEP HOLDING E' : 'HOLD E TO CRACK THE CRATE') : `REACH THE DROP · ${Math.max(0, Math.ceil(o.limit - o.t))}s LEFT`; }
@@ -29977,9 +30477,10 @@ function animateFace(z,r,time,dt) {
 // basis and remains in mesh space for colour and shadow passes.
 function focusEyes(z,r,eyes,dying,time){
   const M=r.B.neck.matrixWorld.elements,p=r.u.uPE.value;
-  const vx=PLAYER.x-M[12], vy=PLAYER.y+PLAYER.eyeH-M[13], vz=PLAYER.z-M[14];
+  const target=z.signal||PLAYER;
+  const vx=target.x-M[12],vy=(z.signal?ALARM.y:PLAYER.y+PLAYER.eyeH)-M[13],vz=target.z-M[14];
   const dist=Math.max(.1,Math.hypot(vx,vy,vz)*z.scale);
-  const track=dying||!z.los||z.headless?0:1;
+  const track=dying||(!z.los&&!z.signal)||z.headless?0:1;
   const local=k=>(M[k]*vx+M[k+1]*vy+M[k+2]*vz)/dist;
   const boss=z.type==='boss',alpha=r.mz.name==='alpha';
   const active=dying?0:boss?.22:z.elite||alpha?.12:.034;
@@ -30598,11 +31099,13 @@ function poseZombieRig(z, dt, time) {
 /* ---- the living layer: head tracking the player, ragged breathing, twitches, reaching when close, leaning into turns ---- */
 function zLife(z, r, dt, time) {
   const B = r.B, alive = z.state !== 'dying' && z.state !== 'drop';
-  const dx = PLAYER.x - z.x, dz = PLAYER.z - z.z, dist = Math.hypot(dx, dz) || 1;
-  // head tracks the player: yaw relative to the body, pitch toward the player's eyes
+  const focus=z.signal||PLAYER;
+  const dx=focus.x-z.x,dz=focus.z-z.z,dist=Math.hypot(dx,dz)||1;
+  const tracking=alive&&!z.moveName&&(z.signal||(z.los&&dist<14));
+  // Turn the head toward a real alarm first, then let the feet catch up.
   let rel = Math.atan2(dx, dz) - z.yaw; rel = Math.atan2(Math.sin(rel), Math.cos(rel));
-  const want = alive && z.los && !z.moveName && dist < 14 && Math.abs(rel) < 1.9 ? clamp(rel, -0.75, 0.75) : 0;
-  const wantP = alive && z.los && !z.moveName && dist < 14 ? clamp(-Math.atan2((PLAYER.y || 0) + 1.6 - (z.y + 1.7 * z.scale), dist), -0.4, 0.4) : 0;
+  const want = tracking && Math.abs(rel) < 1.9 ? clamp(rel, -0.75, 0.75) : 0;
+  const wantP = tracking ? clamp(-Math.atan2((z.signal?ALARM.y:PLAYER.y+1.6) - (z.y + 1.7 * z.scale), dist), -0.4, 0.4) : 0;
   const k = 1 - Math.exp(-dt * 4);
   z.look += (want - z.look) * k; z.lookP += (wantP - z.lookP) * k;
   // the arm layers below hand over to the attack clip smoothly instead of snapping off when a strike starts (and back on after)
@@ -33768,7 +34271,7 @@ function updateRecovery() {
   if (P.ammo[0] < P.quiverMax) {
     const r = P.recoverR, r2 = r * r, top = r > 1.5 ? 4 : 2.6;
     for (let i = PROJ.length - 1; i >= 0 && P.ammo[0] + got < P.quiverMax; i--) {
-      const a = PROJ[i]; if (!a.stuck || !a.tok || a.tok.done) continue;
+      const a = PROJ[i]; if (!a.stuck || !a.tok || a.tok.done || (a.drop&&!a.drop.done)) continue;
       const dx = a.x - P.x, dz = a.z - P.z, dy = a.y - P.y; if (dx * dx + dz * dz > r2 || dy < -1 || dy > top) continue;
       a.tok.done = true; PROJ.splice(i, 1); got++;
     }
@@ -33799,7 +34302,7 @@ const LEG_SEGS = ['hipL', 'knL', 'knL', 'ftL', 'hipR', 'knR', 'knR', 'ftR'];
 function updateProjectiles(dt) {
   for (let i = PROJ.length - 1; i >= 0; i--) {
     const a = PROJ[i];
-    if (a.stuck) { a.stuckT += dt; if (a.stuckT > (a.tok ? 40 : 14) || (a.stuckZ && a.stuckZ.dead && a.stuckZ.dieT > 4)) PROJ.splice(i, 1); continue; }
+    if (a.stuck) { a.stuckT += dt; if(a.drop)updateAlarmArrow(a); if (a.stuckT > (a.tok ? 40 : 14) || (a.stuckZ && a.stuckZ.dead && a.stuckZ.dieT > 4)) PROJ.splice(i, 1); continue; }
     a.age += dt; if (a.age > (a.life || 6)) { PROJ.splice(i, 1); continue; }
     if (a.split && a.age > 0.04) { splitArrow(a); PROJ.splice(i, 1); continue; }
     _seg0[0] = a.x; _seg0[1] = a.y; _seg0[2] = a.z;
@@ -33844,6 +34347,12 @@ function updateProjectiles(dt) {
       const Bq = 2 * (ox * dx + oz * dz), C = ox * ox + oz * oz - c.r * c.r; const disc = Bq * Bq - 4 * A2 * C; if (disc < 0) continue;
       const t = (-Bq - Math.sqrt(disc)) / (2 * A2); if (t < 0 || t > best) continue; const y = a.y + (ny - a.y) * t; if (y > c.h) continue; best = t; hitKind = 'w'; hitSurface = c;
     }
+    let signal=null;
+    if(Math.max(a.y,ny)>1.2)for(const van of rescueBars){
+      const t=rescueHit(van,_seg0,_seg1,_so);
+      if(t>=best)continue;
+      best=t;hitKind='w';hitSurface=van;signal=_so.bar?van:null;
+    }
     if (!hitKind) { fxTrail(a,nx,ny,nz); a.x = nx; a.y = ny; a.z = nz; continue; }
     const hx = a.x + (nx - a.x) * best, hy = a.y + (ny - a.y) * best, hz = a.z + (nz - a.z) * best;
     fxTrail(a,hx,hy,hz);
@@ -33885,7 +34394,8 @@ function updateProjectiles(dt) {
       a.x = hx - a.dir[0] * 0.05; a.y = hy - a.dir[1] * 0.05; a.z = hz - a.dir[2] * 0.05;
       a.stuck = true; a.stuckT = 0;
       const material = fxSurface(hitSurface,hx,hy,hz);
-      const spot=a.contact=impactSite(hx,hy,hz,a.dir,material);
+      const spot=a.contact=signal?{x:hx,y:hy,z:hz}:impactSite(hx,hy,hz,a.dir,material);
+      if(signal)hitAlarm(signal,a,hx,hy,hz);
       a.embed=material==='wood'?.115:material==='metal'?.031:.058;
       fxSurfaceHit(spot?.x??hx,spot?.y??hy,spot?.z??hz,a.dir,spot?.kind==='glass'?'glass':material);
       if (a.type===AT.PIERCE) fxPierce(hx,hy,hz,a.dir,false);
@@ -34110,7 +34620,7 @@ function drawShaft(x,y,z,d,type,age,depth=0){
 function drawProjectiles() {
   for(const a of PROJ){
     const d=a.dir;
-    if(!a.stuck){drawShaft(a.x,a.y,a.z,d,a.type,0);continue}
+    if(!a.stuck||a.drop){drawShaft(a.x,a.y,a.z,d,a.type,0);continue}
     const h=a.contact;
     drawShaft(h?.x??a.x+d[0]*.05,h?.y??a.y+d[1]*.05,h?.z??a.z+d[2]*.05,d,a.type,a.stuckT,a.embed||.048);
   }
@@ -34122,7 +34632,7 @@ const GAME = {
   best: loadLS('nq_best', 0), bestWave: loadLS('nq_bestwave', 0), time: 0, playT: 0, bossCount: 0, clearT: 0, bannerT: 0, banner: null, lastType: 0, frozen: false,
   boss: null, bossPending: 0, hm: { t: 0, head: false, kill: false }, startT: 0, toasts: [],
   newGame() {
-    infectedReset(); resetCameraRig();
+    infectedReset(); resetCameraRig(); resetAlarms();
     AUD.setMusicScreen(false);
     for (const k of ['wave', 'score', 'scrap', 'kills', 'headshots', 'shots', 'hits', 'combo', 'comboT', 'bossCount']) this[k] = 0;
     loadoutReset(); RECQ.length = 0; ARCS.length = 0; this.lastType = 0;
@@ -34359,6 +34869,7 @@ function drawHUD2D(time) {
     hx.fillStyle = 'rgba(8,6,16,0.7)'; hx.fillRect(p[0] - w / 2 - 1, p[1] - 1, w + 2, 5); hx.fillStyle = k > 0.5 ? '#a6ff3a' : k > 0.25 ? '#ffb52e' : '#ff3040'; hx.fillRect(p[0] - w / 2, p[1], w * k, 3);
   }
   hx.globalAlpha = 1;
+  if(!minimal && GAME.state==='playing')drawAlarmHints(hx,W,H);
   drawMarks(W, H);
   // floating numbers
   hx.textAlign = 'center'; hx.textBaseline = 'middle';
@@ -34640,6 +35151,7 @@ function step(dt) {
           !(t-z.snapAt<.45)&&((zd2>58**2&&phase%4)||(zd2>(SETTINGS.quality===1?21:31)**2&&phase%2)))continue;
       poseZombieRig(z, z.chill > 0 && z.chillK <= 0 && !z.dead ? 0 : z._pdt, t); z._pdt = 0; } }
     for (const z of ZOMBIES) if (z.moveName) zContact(z,PLAYER);
+    if(GAME.state==='playing')tickAlarms(dt);
     updateProjectiles(dt); updateArcs(dt); updateZProj(dt); updateFires(dt); updatePickups(dt); updateDebris(dt);
   }
   if (GAME.state !== 'paused') { updateParticles(dt); updateLights(dt); updateFloats(dt); updateDecals(dt); }
@@ -34845,7 +35357,7 @@ function wireUI() {
 }
 function toTitle() {
   GAME.saveBest(); objReset(); GAME.intermission = false; GAME.interT = 0; GAME.toSpawn = 0; GAME.bossPending = 0; HOOK.state = 'idle'; HOOK.aiming = false;
-  GAME.state = 'title'; ZOMBIES.length = 0; DECALS.length = 0; resetImprints(); DEBRIS.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; GAME.boss = null; $('bossbar').hidden = true; hazReset();
+  GAME.state = 'title'; resetAlarms(); ZOMBIES.length = 0; DECALS.length = 0; resetImprints(); DEBRIS.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; GAME.boss = null; $('bossbar').hidden = true; hazReset();
   stagePlaza();
   setScreen('title'); updateTitleStats(); AUD.intensity = 0.35; AUD.setMusicScreen(true);
 }
@@ -34903,7 +35415,7 @@ async function boot() {
   preparePublicLight(COURT_LIGHT);
   // Sheltered lights and steam must be present when the tile lists are built.
   if (!WORLD.labGround) buildStreetDetail();
-  lightCheckpoints(); buildWorldSpatialIndex(); buildNav();
+  lightCheckpoints(); buildWorldSpatialIndex(); buildNav(); prepareAlarms();
   const walkers=loadMeshyZombies(t => t.startsWith('walker'));
   await bootStep('Wiring the neon', 0.34, .85);
   await buildWorld3(skyline);
@@ -34953,7 +35465,7 @@ async function boot() {
 /* ---------------- capture / debug API (used to render ad assets) ---------------- */
 window.NQ = {
   sakura: {shore:SAKURA_SHORE, deep:SAKURA_DEEP, trail:SAKURA_TRAIL, links:SAKURA_LINKS, crosses:sakuraCrosses, inside:sakuraInside, limit:sakuraLimit, water:SAKURA_WATER, map:MINI},
-  FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT,
+  FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT, rescueBars, ALARM, rescueHit,
   ARCHER, CONTACTS, contactSurface, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },
   fire(t, power = 1) { BOW.type = t; fireArrow(power); },

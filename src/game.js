@@ -210,7 +210,7 @@ function updateRecovery() {
   if (P.ammo[0] < P.quiverMax) {
     const r = P.recoverR, r2 = r * r, top = r > 1.5 ? 4 : 2.6;
     for (let i = PROJ.length - 1; i >= 0 && P.ammo[0] + got < P.quiverMax; i--) {
-      const a = PROJ[i]; if (!a.stuck || !a.tok || a.tok.done) continue;
+      const a = PROJ[i]; if (!a.stuck || !a.tok || a.tok.done || (a.drop&&!a.drop.done)) continue;
       const dx = a.x - P.x, dz = a.z - P.z, dy = a.y - P.y; if (dx * dx + dz * dz > r2 || dy < -1 || dy > top) continue;
       a.tok.done = true; PROJ.splice(i, 1); got++;
     }
@@ -241,7 +241,7 @@ const LEG_SEGS = ['hipL', 'knL', 'knL', 'ftL', 'hipR', 'knR', 'knR', 'ftR'];
 function updateProjectiles(dt) {
   for (let i = PROJ.length - 1; i >= 0; i--) {
     const a = PROJ[i];
-    if (a.stuck) { a.stuckT += dt; if (a.stuckT > (a.tok ? 40 : 14) || (a.stuckZ && a.stuckZ.dead && a.stuckZ.dieT > 4)) PROJ.splice(i, 1); continue; }
+    if (a.stuck) { a.stuckT += dt; if(a.drop)updateAlarmArrow(a); if (a.stuckT > (a.tok ? 40 : 14) || (a.stuckZ && a.stuckZ.dead && a.stuckZ.dieT > 4)) PROJ.splice(i, 1); continue; }
     a.age += dt; if (a.age > (a.life || 6)) { PROJ.splice(i, 1); continue; }
     if (a.split && a.age > 0.04) { splitArrow(a); PROJ.splice(i, 1); continue; }
     _seg0[0] = a.x; _seg0[1] = a.y; _seg0[2] = a.z;
@@ -286,6 +286,12 @@ function updateProjectiles(dt) {
       const Bq = 2 * (ox * dx + oz * dz), C = ox * ox + oz * oz - c.r * c.r; const disc = Bq * Bq - 4 * A2 * C; if (disc < 0) continue;
       const t = (-Bq - Math.sqrt(disc)) / (2 * A2); if (t < 0 || t > best) continue; const y = a.y + (ny - a.y) * t; if (y > c.h) continue; best = t; hitKind = 'w'; hitSurface = c;
     }
+    let signal=null;
+    if(Math.max(a.y,ny)>1.2)for(const van of rescueBars){
+      const t=rescueHit(van,_seg0,_seg1,_so);
+      if(t>=best)continue;
+      best=t;hitKind='w';hitSurface=van;signal=_so.bar?van:null;
+    }
     if (!hitKind) { fxTrail(a,nx,ny,nz); a.x = nx; a.y = ny; a.z = nz; continue; }
     const hx = a.x + (nx - a.x) * best, hy = a.y + (ny - a.y) * best, hz = a.z + (nz - a.z) * best;
     fxTrail(a,hx,hy,hz);
@@ -327,7 +333,8 @@ function updateProjectiles(dt) {
       a.x = hx - a.dir[0] * 0.05; a.y = hy - a.dir[1] * 0.05; a.z = hz - a.dir[2] * 0.05;
       a.stuck = true; a.stuckT = 0;
       const material = fxSurface(hitSurface,hx,hy,hz);
-      const spot=a.contact=impactSite(hx,hy,hz,a.dir,material);
+      const spot=a.contact=signal?{x:hx,y:hy,z:hz}:impactSite(hx,hy,hz,a.dir,material);
+      if(signal)hitAlarm(signal,a,hx,hy,hz);
       a.embed=material==='wood'?.115:material==='metal'?.031:.058;
       fxSurfaceHit(spot?.x??hx,spot?.y??hy,spot?.z??hz,a.dir,spot?.kind==='glass'?'glass':material);
       if (a.type===AT.PIERCE) fxPierce(hx,hy,hz,a.dir,false);
@@ -552,7 +559,7 @@ function drawShaft(x,y,z,d,type,age,depth=0){
 function drawProjectiles() {
   for(const a of PROJ){
     const d=a.dir;
-    if(!a.stuck){drawShaft(a.x,a.y,a.z,d,a.type,0);continue}
+    if(!a.stuck||a.drop){drawShaft(a.x,a.y,a.z,d,a.type,0);continue}
     const h=a.contact;
     drawShaft(h?.x??a.x+d[0]*.05,h?.y??a.y+d[1]*.05,h?.z??a.z+d[2]*.05,d,a.type,a.stuckT,a.embed||.048);
   }
@@ -564,7 +571,7 @@ const GAME = {
   best: loadLS('nq_best', 0), bestWave: loadLS('nq_bestwave', 0), time: 0, playT: 0, bossCount: 0, clearT: 0, bannerT: 0, banner: null, lastType: 0, frozen: false,
   boss: null, bossPending: 0, hm: { t: 0, head: false, kill: false }, startT: 0, toasts: [],
   newGame() {
-    infectedReset(); resetCameraRig();
+    infectedReset(); resetCameraRig(); resetAlarms();
     AUD.setMusicScreen(false);
     for (const k of ['wave', 'score', 'scrap', 'kills', 'headshots', 'shots', 'hits', 'combo', 'comboT', 'bossCount']) this[k] = 0;
     loadoutReset(); RECQ.length = 0; ARCS.length = 0; this.lastType = 0;
@@ -801,6 +808,7 @@ function drawHUD2D(time) {
     hx.fillStyle = 'rgba(8,6,16,0.7)'; hx.fillRect(p[0] - w / 2 - 1, p[1] - 1, w + 2, 5); hx.fillStyle = k > 0.5 ? '#a6ff3a' : k > 0.25 ? '#ffb52e' : '#ff3040'; hx.fillRect(p[0] - w / 2, p[1], w * k, 3);
   }
   hx.globalAlpha = 1;
+  if(!minimal && GAME.state==='playing')drawAlarmHints(hx,W,H);
   drawMarks(W, H);
   // floating numbers
   hx.textAlign = 'center'; hx.textBaseline = 'middle';
@@ -1082,6 +1090,7 @@ function step(dt) {
           !(t-z.snapAt<.45)&&((zd2>58**2&&phase%4)||(zd2>(SETTINGS.quality===1?21:31)**2&&phase%2)))continue;
       poseZombieRig(z, z.chill > 0 && z.chillK <= 0 && !z.dead ? 0 : z._pdt, t); z._pdt = 0; } }
     for (const z of ZOMBIES) if (z.moveName) zContact(z,PLAYER);
+    if(GAME.state==='playing')tickAlarms(dt);
     updateProjectiles(dt); updateArcs(dt); updateZProj(dt); updateFires(dt); updatePickups(dt); updateDebris(dt);
   }
   if (GAME.state !== 'paused') { updateParticles(dt); updateLights(dt); updateFloats(dt); updateDecals(dt); }
@@ -1287,7 +1296,7 @@ function wireUI() {
 }
 function toTitle() {
   GAME.saveBest(); objReset(); GAME.intermission = false; GAME.interT = 0; GAME.toSpawn = 0; GAME.bossPending = 0; HOOK.state = 'idle'; HOOK.aiming = false;
-  GAME.state = 'title'; ZOMBIES.length = 0; DECALS.length = 0; resetImprints(); DEBRIS.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; GAME.boss = null; $('bossbar').hidden = true; hazReset();
+  GAME.state = 'title'; resetAlarms(); ZOMBIES.length = 0; DECALS.length = 0; resetImprints(); DEBRIS.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; GAME.boss = null; $('bossbar').hidden = true; hazReset();
   stagePlaza();
   setScreen('title'); updateTitleStats(); AUD.intensity = 0.35; AUD.setMusicScreen(true);
 }
@@ -1345,7 +1354,7 @@ async function boot() {
   preparePublicLight(COURT_LIGHT);
   // Sheltered lights and steam must be present when the tile lists are built.
   if (!WORLD.labGround) buildStreetDetail();
-  lightCheckpoints(); buildWorldSpatialIndex(); buildNav();
+  lightCheckpoints(); buildWorldSpatialIndex(); buildNav(); prepareAlarms();
   const walkers=loadMeshyZombies(t => t.startsWith('walker'));
   await bootStep('Wiring the neon', 0.34, .85);
   await buildWorld3(skyline);
@@ -1395,7 +1404,7 @@ async function boot() {
 /* ---------------- capture / debug API (used to render ad assets) ---------------- */
 window.NQ = {
   sakura: {shore:SAKURA_SHORE, deep:SAKURA_DEEP, trail:SAKURA_TRAIL, links:SAKURA_LINKS, crosses:sakuraCrosses, inside:sakuraInside, limit:sakuraLimit, water:SAKURA_WATER, map:MINI},
-  FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT,
+  FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT, rescueBars, ALARM, rescueHit,
   ARCHER, CONTACTS, contactSurface, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },
   fire(t, power = 1) { BOW.type = t; fireArrow(power); },

@@ -318,7 +318,7 @@ function updateZombies(dt, time) {
       _rt[0] = z.wt[0]; _rt[1] = z.wt[1]; dist = Math.hypot(_rt[0] - z.x, _rt[1] - z.z) || 1e-3;
     } else {
       dist = Math.hypot(P.x - z.x, P.z - z.z) || 1e-3;
-      if (zMantle(z, P, dt, dist)) {
+      if (!z.signal && zMantle(z, P, dt, dist)) {
         z.hunt.time = z.hunt.load = z.hunt.push = z.hunt.bank = 0;
         continue;
       }
@@ -326,11 +326,12 @@ function updateZombies(dt, time) {
       spd *= huntApproach(z, P, dist, reach, dt);
       if(z.down)spd=0;
       else if(!z.crawl)spd*=(1-.68*z.legDmg/z.maxHp)*(z.fury>0?1.16:1);
-      if (dist < reach + 1.8 || _rt[2]) face = P;   // close in (or holding at the ring): keep the eyes on the player
+      if(z.signal&&_rt[3]===0)face=z.signal;
+      else if (dist < reach + 1.8 || _rt[2]) face = P;   // close in (or holding at the ring): keep the eyes on the player
     }
     zLocomote(z, dt, _rt[0], _rt[1], spd, face, 0.9, GAME.state === 'title' ? Infinity : _rt[3]);
     z.phase += dt * (z.crawl ? 3.2 : z.type === 'runner' ? 11 : z.type === 'brute' ? 4.2 : z.type === 'boss' ? 3.2 : 5.2) * (z.mv > 0.1 || z.crawl ? 1 : 0.15);
-    if (z.type !== 'boss') zStallCheck(z, dt, dist, z.los && dist < 10);   // waiting its turn in sight of the player is progress
+    if (z.type !== 'boss') zStallCheck(z, dt, dist, z.signal || (z.los && dist < 10));   // waiting its turn in sight of the player is progress
     z.atkCd -= dt;
     if (z.type === 'boss') { updateBoss(z, dt, dist); continue; }
     zStrike(z, dt, P, reach);
@@ -365,7 +366,7 @@ function meleeAssign(dt, P) {
     if (z.dead || z.state === 'drop' || !MELEE_TYPES[z.type] || z.crawl) { z.tok = false; continue; }
     const d = Math.hypot(P.x - z.x, P.z - z.z);
     // frozen or stunned bodies give their place up; so does one cut off from the player (no line, not touching)
-    const ok = d < 7.5 && !(z.sleep>0) && !z.down && !z.vault && zSlowK(z) > 0 && (z.los || d < 2.6) && Math.abs((P.y || 0) - z.y) < 1.4;
+    const ok = d < 7.5 && !z.signal && !(z.sleep>0) && !z.down && !z.vault && zSlowK(z) > 0 && (z.los || d < 2.6) && Math.abs((P.y || 0) - z.y) < 1.4;
     if (!ok) { z.tok = false; continue; }
     if (z.tok) held.push(z); else { z._md = d; if (!z.tokCd) list.push(z); waiting++; }
   }

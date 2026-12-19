@@ -1229,6 +1229,8 @@ function nqSurface(material, builder) {
         // edges. Restore sky at shoulder level using the baked vertex shade.
         nqOcc.assign(mix(nqOcc,float(1),smoothstep(.044,.761,W.y).mul(.68)));
         envK.mulAssign(1.673);
+        const truck=mat.lessThan(32.5);
+        const south=truck.and(W.z.greaterThan(60));
         If(paint,()=>{
           const clear=grain.mul(.177).add(.218);
           const enamel=mix(base,C.rgb.mul(.763),.69);
@@ -1236,6 +1238,10 @@ function nqSurface(material, builder) {
           // window seals, trim and bare primer in their original colour.
           const cool=mat.greaterThan(32.5).and(W.x.lessThan(0));
           base.assign(select(cool,enamel.bgr.mul(vec3(1.189,1.426,.483)),enamel));
+          // The southern ambulance has teal tape over the rescue stripe
+          // and cool zinc primer below the body paint.
+          const band=south.and(C.r.greaterThan(C.g.mul(1.44)));
+          base.assign(select(band,vec3(.027,.209,.216),select(south,base.mul(vec3(.77,.876,.884)),base)));
           base.mulAssign(run.mul(.078).add(.952));
           rough.assign(clear.mul(film.mul(-.29).add(1)));
           metal.assign(.184);envK.mulAssign(2.139);
@@ -1244,9 +1250,26 @@ function nqSurface(material, builder) {
           const V=normalize(cameraPosition.sub(W));
           const ray=THREE.TSL.reflect(V.negate(),N0);
           const sky=smoothstep(-.21,.38,ray.y);
-          const fog=vn(uvW.mul(vec2(16,1.48))).mul(.082);
-          base.mulAssign(.657);metal.assign(.061);
-          rough.assign(fog.add(.116));envK.mulAssign(2.161);
+          const L=attribute('position','vec3'); // unbatched vehicle metres
+          const axis=vec2(L.x.add(L.y.mul(.023)).add(L.z.mul(.039)),L.y);
+          const glint=vn(axis.mul(vec2(34,2.68))).toVar();
+          const swept=vec2(L.x,L.y.sub(1.24).mul(1.176)).toVar();
+          // Each blade describes an annular sector, with a different
+          // far stop and an unwiped heel. Their sweeps overlap slightly.
+          const front=truck.and(L.z.greaterThan(1.47)).and(L.y.greaterThan(1.22)).and(abs(L.x).lessThan(.88));
+          const pass=(pivot,limit,r)=>{
+            const x=swept.x.sub(pivot),y=swept.y;
+            const d=length(vec2(x,y)).add(glint.sub(.5).mul(.018)).toVar();
+            const edge=smoothstep(r-.016,r+.028,d).oneMinus();
+            const toe=smoothstep(.139,.193,d).mul(smoothstep(.106,.186,y.sub(x.mul(.059))));
+            return edge.mul(toe).mul(smoothstep(-.023,.021,y.mul(limit).sub(x)));
+          };
+          const sweep=select(front,max(pass(-.232,.266,.795),pass(.545,.129,.741)),0).toVar();
+          const scale=vn(axis.mul(vec2(103,22.9))).toVar();
+          const line=sweep.mul(sweep.oneMinus());
+          const dust=scale.mul(.034).add(glint.mul(.057)).mul(sweep.mul(-.79).add(1)).add(line.mul(.079));
+          base.assign(mix(base.mul(.625),vec3(.317,.319,.287),dust));metal.assign(.061);
+          rough.assign(dust.mul(2.24).add(.096));envK.mulAssign(sweep.mul(.49).add(1.981));
           const fres=pow(abs(dot(N0,V)).oneMinus().max(0),3).mul(.74).add(.103);
           emis.addAssign(vec3(.273,.365,.426).mul(sky).mul(fres).mul(PRU.day.mul(.726).add(.072)));
         });

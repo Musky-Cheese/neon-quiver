@@ -114,7 +114,7 @@ function isCheckpoint(s) {
 // Exact slots keep both police checkpoints and the rest of the wreck fleet intact.
 function transitVehicle(s) {
   if (s.kind === 'van') {
-    if (s.x === -21 && s.z === 12) return 'rescue';
+    if ((s.x === -21 && s.z === 12)||(s.x === -5.5 && s.z === 84.2)) return 'rescue';
     if (s.x === 57 && s.z === 2.6) return 'courier';
   }
   if (s.kind === 'sedan' && ((s.x === 24 && s.z === 22) || (s.x === -55 && s.z === -3))) return 'sedan';

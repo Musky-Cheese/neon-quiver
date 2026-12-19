@@ -213,6 +213,27 @@ const AUD = {
     this.burst('bandpass',1100+810*draw,485,5,.036+draw*.236,.105,o,t,.007);
     this.tone('sine',172+draw*137,92,.027+.14*draw,.022+draw*.028,o,t);
   },
+  siren(place,low,remaining){
+    if(!this.ctx)return;
+    const o=this.out(place,8.7),t=this.now(),d=Math.max(.037,Math.min(.515,remaining));
+    const f=low?476:636,end=low?572:452;
+    this.tone('triangle',f,end,d,.22,o,t,.058);
+    this.tone('sine',f*1.996,end*1.996,d,.105,o,t+.026,.038);
+    this.burst('bandpass',865,530,6,.128,.093,o,t,.029);
+  },
+  sirenOff(place){
+    if(!this.ctx)return;
+    const o=this.out(place,8.7);
+    this.tone('sine',477,99,.413,.158,o);
+    this.burst('bandpass',943,369,1.7,.126,.106,o);
+  },
+  spent(place){
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(place,3);
+    this.burst('bandpass',3416,1172,1.8,.09,.178,o,t,.001);
+    this.tone('triangle',1151,620,.134,.088,o,t+.011,.001);
+    this.burst('bandpass',2800,883,1.6,.05,.085,o,t+.224,.001);
+  },
   ratchet(){
     if(!this.ctx)return;
     const t=this.now(),o=this.out(.28);

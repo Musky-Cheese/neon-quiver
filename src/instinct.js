@@ -23,13 +23,20 @@ function zOrigin(z) {
   }
   if (district === 'warrens' || z.type === 'runner') z.flank = z.side;
 }
-function zNoise(x, y, r, source = null) {
+function zNoise(x, y, r, source = null, signal=null) {
   const cx = source ? source.x : x,
     cz = source ? source.z : y;
   const extent = r * 1.28;
   for (const z of zombieCandidates(cx - extent, cx + extent, cz - extent, cz + extent)) {
-    if (z === source || z.dead || z.type === 'boss' || (cx - z.x) ** 2 + (cz - z.z) ** 2 > (r * z.nerve) ** 2)
+    if (z === source || z.dead || z.type === 'boss' || (cx - z.x) ** 2 + (cz - z.z) ** 2 > (signal?r:r*z.nerve)**2)
       continue;
+    if(signal){hearAlarm(z,signal);continue}
+    if(z.signal){
+      // Firing close to a diverted group gives the archer away. Ordinary
+      // impact sounds and secondary calls cannot overwrite the siren.
+      if(!source&&x===PLAYER.x&&y===PLAYER.z)dropSignal(z);
+      else continue;
+    }
     z.sleep = 0;
     if (z.los || (z.mode === 'pursue' && z.focus > 1)) continue;
     z.mx = x;
@@ -41,6 +48,10 @@ function zNoise(x, y, r, source = null) {
 function zSense(z, p, dt, dist) {
   z.alertCd -= dt;
   z.focus = Math.max(0, z.focus - dt);
+  if(z.signal){
+    const rate=followSignal(z,p,dist);
+    if(rate!==null)return rate;
+  }
   if (z.sleep > 0) {
     z.sleep -= dt;
     if (dist < 6 * z.nerve || z.hp < z.maxHp) z.sleep = 0;

@@ -218,9 +218,10 @@ function animateFace(z,r,time,dt) {
 // basis and remains in mesh space for colour and shadow passes.
 function focusEyes(z,r,eyes,dying,time){
   const M=r.B.neck.matrixWorld.elements,p=r.u.uPE.value;
-  const vx=PLAYER.x-M[12], vy=PLAYER.y+PLAYER.eyeH-M[13], vz=PLAYER.z-M[14];
+  const target=z.signal||PLAYER;
+  const vx=target.x-M[12],vy=(z.signal?ALARM.y:PLAYER.y+PLAYER.eyeH)-M[13],vz=target.z-M[14];
   const dist=Math.max(.1,Math.hypot(vx,vy,vz)*z.scale);
-  const track=dying||!z.los||z.headless?0:1;
+  const track=dying||(!z.los&&!z.signal)||z.headless?0:1;
   const local=k=>(M[k]*vx+M[k+1]*vy+M[k+2]*vz)/dist;
   const boss=z.type==='boss',alpha=r.mz.name==='alpha';
   const active=dying?0:boss?.22:z.elite||alpha?.12:.034;
