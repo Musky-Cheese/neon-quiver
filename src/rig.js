@@ -82,6 +82,10 @@ async function loadMeshyZombies(pick) {   // pick(name) -> bool: load a subset (
   const list = MZ_TYPES.filter(t => !MZ[t] && (!pick || pick(t)));
   await Promise.all(list.map(async (t) => {
     try {
+      // Request the optional maps with the mesh. Waiting until after
+      // head fitting would hold up the tail of each wave of requests.
+      const indices=fetchBodyLOD(t).catch(e=>{console.warn(e);return null});
+      const skin=new THREE.TextureLoader().loadAsync('textures/mz_'+t+'.webp?v='+DERMIS_VER[t]).catch(()=>null);
       const g = await new GLBLoader().loadAsync('models/mz_' + t + '.glb?v=' + (MODEL_VER['mz_' + t] || '0'));
       let sm = null; g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (o.isSkinnedMesh && !sm) sm = o; });
       if (!sm) return;
@@ -110,8 +114,8 @@ async function loadMeshyZombies(pick) {   // pick(name) -> bool: load a subset (
       for (const tx of [m.map, m.normalMap]) if (tx) { tx.anisotropy = 4; tx.needsUpdate = true; }
       const close=refineHead(t,geo,skel),face=sculptFace(t,geo,skel);
       const {mid,hands}=close&&face?buildAnatomy(t,geo,close,skel,logical):{mid:null,hands:[]};
-      const far=streamBodyLOD(t,geo).catch(e=>{console.warn(e);return null});
-      const dermis=await new THREE.TextureLoader().loadAsync('textures/mz_'+t+'.webp?v='+DERMIS_VER[t]).catch(()=>null);
+      const far=streamBodyLOD(t,geo,indices).catch(e=>{console.warn(e);return null});
+      const dermis=await skin;
       if(dermis){dermis.flipY=false;dermis.anisotropy=2;dermis.needsUpdate=true}
       const distant=await far;
       MZ[t] = { far:distant, remote:distant&&clusterSilhouette(distant), hands, mid, close, face, jaw:newRest.jaw, dermis, geo, rootTemplate: root, boneNames: skel.bones.map(b => b.name), inverses: skel.boneInverses.map(x => x.clone()), bindMatrix: sm.bindMatrix.clone(),

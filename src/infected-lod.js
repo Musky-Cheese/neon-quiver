@@ -25,10 +25,15 @@ function clusterSilhouette(far) {
   return g;
 }
 // Index-only LOD shares skinning, normals, UVs and animation history.
-async function streamBodyLOD(t,geo){
+async function fetchBodyLOD(t){
   const res=await fetch('models/mz_'+t+'.lod?v='+BODY_VER[t]);
   if(!res.ok)throw Error('missing LOD '+t);
-  const buf=await res.arrayBuffer(),n=new DataView(buf).getUint32(0,true);
+  return res.arrayBuffer();
+}
+async function streamBodyLOD(t,geo,indices){
+  const buf=await indices;
+  if(!buf)return null;
+  const n=new DataView(buf).getUint32(0,true);
   if(n%3||n>geo.index.count||!n)throw Error('invalid LOD '+t);
   const dst=new Uint16Array(n);
   await MeshoptDecoder.ready;

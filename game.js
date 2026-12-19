@@ -15890,10 +15890,10 @@ function segText(ctx, text, x, y, h, opts = {}) {
 // an ambient level is re-aimed every frame; an exponential approach restarted at its own current value toward the same
 // target is the same curve, so a target the param already has is not re-sent (each event is an insertion on the audio thread)
 function paramTarget(p, v, t, tc) { if (p._nqv === v) return; p._nqv = v; p.setTargetAtTime(v, t, tc); }
-function fillPink(d) {   // Paul Kellet's pink noise filter
+function fillPink(d,rng=Math.random) {   // Paul Kellet's pink noise filter
   let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
   for (let i = 0; i < d.length; i++) {
-    const w = Math.random() * 2 - 1;
+    const w = rng() * 2 - 1;
     b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.969 * b2 + w * 0.153852;
     b3 = 0.8665 * b3 + w * 0.3104856; b4 = 0.55 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.016898;
     d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11; b6 = w * 0.115926;
@@ -15904,10 +15904,47 @@ const AUD = {
   vol: { master: 1, sfx: 1, music: 1, amb: 1 },   // player volume sliders, 0..1
   lis: { x: 0, y: 1.6, z: 0 },                       // last listener position, for the distance filter
   _pv: 1, _vv: 1,                                    // per-sound pitch / volume variation (see the wrapper at the bottom)
+  // Device open, convolver impulse, rain and noise are expensive on
+  // the first Play click. Stay suspended and entirely disconnected
+  // until a gesture. A blocked or closed device can be retried on Play.
+  standby(){
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC||this.ctx||this.pending)return;
+    let c;
+    try{
+      c=new AC();
+      if(c.state!=='suspended')c.suspend().catch(()=>{});
+      // Preparing sounds must not advance a seeded run.
+      const rng=mulberry(Math.floor(performance.now()*65536));
+      const ir=this.makeIR(1.8,3,c,rng);
+      this.pending={AC,c,ir,...this.makeNoise(c,rng),rain:this.makeRain(c,rng)};
+    }catch{c?.close?.().catch(()=>{})}
+  },
+  makeNoise(c,rng){
+    const len=c.sampleRate*2;
+    const noise=c.createBuffer(1,len,c.sampleRate),d=noise.getChannelData(0);
+    for(let i=0;i<len;i++)d[i]=rng()*2-1;
+    const pink=c.createBuffer(1,len,c.sampleRate);
+    fillPink(pink.getChannelData(0),rng);
+    return {noise,pink};
+  },
   init() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
-    let AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-    const c = this.ctx = new AC();
+    if(this.ctx){
+      if(this.ctx.state==='suspended')this.ctx.resume().catch(()=>{});
+      return;
+    }
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC)return;
+    const first=this.pending;
+    this.pending=null;
+    const ready=first&&first.AC===AC&&first.c.state!=='closed'?first:null;
+    if(first&&!ready&&first.c.state!=='closed')first.c.close?.().catch(()=>{});
+    let c;
+    try{
+      c=ready?ready.c:new AC();
+      if(ready)c.resume().catch(()=>{});
+    }catch{return}
+    this.ctx=c;
     // bus compressor glues the mix; a soft clipper after it rounds off the peaks when a wave piles sounds on top of each
     // other (linear below 0.8, so normal levels pass untouched, then a tanh knee that never exceeds 1). A second
     // compressor on the SFX bus alone was tried and dropped: rendered offline it took 3-7 dB off a single arrow hit at
@@ -15927,7 +15964,7 @@ const AUD = {
     this.music = c.createGain(); this.music.gain.value = 0.0; this.music.connect(this.duckM);
     this.amb = c.createGain(); this.amb.connect(this.duckA);
     // reverb: one convolver fed by sends from the world SFX and ambience buses (post-volume, so the sliders scale it too)
-    this.verb = c.createConvolver(); this.verb.buffer = this.makeIR(1.8, 3); this.verb.connect(this.world);
+    this.verb = c.createConvolver(); this.verb.buffer = ready?.ir || this.makeIR(1.8, 3); this.verb.connect(this.world);
     const ss = c.createGain(); ss.gain.value = 0.22; this.sfx.connect(ss); ss.connect(this.verb);
     this.returns=buildReturns(c,this.sfx,this.world,ss);
     const as = c.createGain(); as.gain.value = 0.3; this.amb.connect(as); as.connect(this.verb);
@@ -15936,21 +15973,20 @@ const AUD = {
     this.delay = c.createDelay(1); this.delay.delayTime.value = 0.375; const fb = c.createGain(); fb.gain.value = 0.35;
     const dl = c.createBiquadFilter(); dl.type = 'lowpass'; dl.frequency.value = 2200;
     this.delay.connect(dl); dl.connect(fb); fb.connect(this.delay); dl.connect(this.music);
-    const len = c.sampleRate * 2; const buf = c.createBuffer(1, len, c.sampleRate); const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    this.noise = buf;
-    const pb = c.createBuffer(1, len, c.sampleRate); fillPink(pb.getChannelData(0)); this.pink = pb;
-    this.startAmbient(); this.startMusic(); this.loadSamples();
+    const beds=ready||this.makeNoise(c,Math.random);
+    this.noise=beds.noise;
+    this.pink=beds.pink;
+    this.startAmbient(ready?.rain); this.startMusic(); this.loadSamples();
   },
   now() { return this.ctx ? this.ctx.currentTime : 0; },
   noiseSrc(pink) { const s = this.ctx.createBufferSource(); s.buffer = pink ? this.pink : this.noise; s.loop = true; s.loopStart = Math.random(); return s; },
   // a room-ish impulse response: a few early reflections, then a decaying noise tail that loses its top end as it dies
-  makeIR(dur, decay) {
-    const c = this.ctx, sr = c.sampleRate, n = Math.floor(sr * dur), b = c.createBuffer(2, n, sr);
+  makeIR(dur, decay, c=this.ctx, rng=Math.random) {
+    const sr = c.sampleRate, n = Math.floor(sr * dur), b = c.createBuffer(2, n, sr);
     for (let ch = 0; ch < 2; ch++) {
       const d = b.getChannelData(ch); let lp = 0;
-      for (let i = 0; i < n; i++) { const k = i / n, a = 0.9 - 0.75 * k; lp += (Math.random() * 2 - 1 - lp) * a; d[i] = i < sr * 0.012 ? 0 : lp * Math.pow(1 - k, decay); }
-      for (const [ms, g] of [[11, 0.5], [19, 0.35], [27, 0.3], [41, 0.22], [53, 0.16]]) d[Math.floor(sr * (ms + ch * 3.5) / 1000)] += g * (Math.random() < 0.5 ? -1 : 1);
+      for (let i = 0; i < n; i++) { const k = i / n, a = 0.9 - 0.75 * k; lp += (rng() * 2 - 1 - lp) * a; d[i] = i < sr * 0.012 ? 0 : lp * Math.pow(1 - k, decay); }
+      for (const [ms, g] of [[11, 0.5], [19, 0.35], [27, 0.3], [41, 0.22], [53, 0.16]]) d[Math.floor(sr * (ms + ch * 3.5) / 1000)] += g * (rng() < 0.5 ? -1 : 1);
     }
     return b;
   },
@@ -16466,13 +16502,17 @@ const AUD = {
   hookReel(dt, k) { if (!this.ctx) return; this._reelT -= dt; if (this._reelT > 0) return; this._reelT = 0.05; this.burst('bandpass', 700 + 1400 * k, 900 + 1600 * k, 6, 0.06, 0.05); },
   // rain is built from layers so it never sits on one steady hiss: a slowly drifting mid "wash", a bright
   // hiss, a soft low body, plus randomly timed droplets and the odd bigger plink. Everything breathes with gusts.
-  startRain() {
-    const c = this.ctx, sr = c.sampleRate, len = sr * 12;
+  makeRain(c,rng) {
+    const sr = c.sampleRate, len = sr * 12;
     const buf = c.createBuffer(1, len, sr), d = buf.getChannelData(0);
-    fillPink(d);   // pink-ish noise: softer and more natural than white
+    fillPink(d,rng);   // pink-ish noise: softer and more natural than white
     const xf = Math.floor(sr * 0.6);   // crossfade the loop seam so the repeat can't be heard
     for (let i = 0; i < xf; i++) { const k = i / xf; d[i] = d[i] * k + d[len - xf + i] * (1 - k); }
-    this.rainBuf = buf; this.rainLen = len - xf;
+    return {buf,frames:len-xf};
+  },
+  startRain(bed=this.makeRain(this.ctx,Math.random)) {
+    const {buf,frames}=bed,c=this.ctx,sr=c.sampleRate;
+    this.rainBuf=buf; this.rainLen=frames;
     const master = c.createGain(); master.gain.value = 0; master.connect(this.amb); this.rainG = master;
     const layer = (type, freq, q, gain, lfoRate, gainDepth, freqDepth) => {
       const s = c.createBufferSource(); s.buffer = buf; s.loop = true; s.loopStart = 0; s.loopEnd = this.rainLen / sr;  // buffer loop points are seconds
@@ -16622,9 +16662,9 @@ const AUD = {
   },
 
   // ---------------- ambient ----------------
-  startAmbient() {
+  startAmbient(rain) {
     const c = this.ctx;
-    this.startRain();
+    this.startRain(rain);
     // wind: a low hollow howl that rises in gusts, storms and snow
     const wn = this.noiseSrc(true), wf = c.createBiquadFilter(); wf.type = 'bandpass'; wf.frequency.value = 420; wf.Q.value = 1.4; const wg = c.createGain(); wg.gain.value = 0; const wc = c.createGain(); wc.gain.value = Math.pow(420 / 210, 0.47); wn.connect(wf); wf.connect(wc); wc.connect(wg); wg.connect(this.amb); wn.start(); this.windG = wg; this.windF = wf;
     const r2 = this.noiseSrc(); const rf2 = c.createBiquadFilter(); rf2.type = 'lowpass'; rf2.frequency.value = 260; const rg2 = c.createGain(); rg2.gain.value = 0.25; r2.connect(rf2); rf2.connect(rg2); rg2.connect(this.amb); r2.start();
@@ -34512,10 +34552,15 @@ function clusterSilhouette(far) {
   return g;
 }
 // Index-only LOD shares skinning, normals, UVs and animation history.
-async function streamBodyLOD(t,geo){
+async function fetchBodyLOD(t){
   const res=await fetch('models/mz_'+t+'.lod?v='+BODY_VER[t]);
   if(!res.ok)throw Error('missing LOD '+t);
-  const buf=await res.arrayBuffer(),n=new DataView(buf).getUint32(0,true);
+  return res.arrayBuffer();
+}
+async function streamBodyLOD(t,geo,indices){
+  const buf=await indices;
+  if(!buf)return null;
+  const n=new DataView(buf).getUint32(0,true);
   if(n%3||n>geo.index.count||!n)throw Error('invalid LOD '+t);
   const dst=new Uint16Array(n);
   await MeshoptDecoder.ready;
@@ -34677,6 +34722,10 @@ async function loadMeshyZombies(pick) {   // pick(name) -> bool: load a subset (
   const list = MZ_TYPES.filter(t => !MZ[t] && (!pick || pick(t)));
   await Promise.all(list.map(async (t) => {
     try {
+      // Request the optional maps with the mesh. Waiting until after
+      // head fitting would hold up the tail of each wave of requests.
+      const indices=fetchBodyLOD(t).catch(e=>{console.warn(e);return null});
+      const skin=new THREE.TextureLoader().loadAsync('textures/mz_'+t+'.webp?v='+DERMIS_VER[t]).catch(()=>null);
       const g = await new GLBLoader().loadAsync('models/mz_' + t + '.glb?v=' + (MODEL_VER['mz_' + t] || '0'));
       let sm = null; g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (o.isSkinnedMesh && !sm) sm = o; });
       if (!sm) return;
@@ -34705,8 +34754,8 @@ async function loadMeshyZombies(pick) {   // pick(name) -> bool: load a subset (
       for (const tx of [m.map, m.normalMap]) if (tx) { tx.anisotropy = 4; tx.needsUpdate = true; }
       const close=refineHead(t,geo,skel),face=sculptFace(t,geo,skel);
       const {mid,hands}=close&&face?buildAnatomy(t,geo,close,skel,logical):{mid:null,hands:[]};
-      const far=streamBodyLOD(t,geo).catch(e=>{console.warn(e);return null});
-      const dermis=await new THREE.TextureLoader().loadAsync('textures/mz_'+t+'.webp?v='+DERMIS_VER[t]).catch(()=>null);
+      const far=streamBodyLOD(t,geo,indices).catch(e=>{console.warn(e);return null});
+      const dermis=await skin;
       if(dermis){dermis.flipY=false;dermis.anisotropy=2;dermis.needsUpdate=true}
       const distant=await far;
       MZ[t] = { far:distant, remote:distant&&clusterSilhouette(distant), hands, mid, close, face, jaw:newRest.jaw, dermis, geo, rootTemplate: root, boneNames: skel.bones.map(b => b.name), inverses: skel.boneInverses.map(x => x.clone()), bindMatrix: sm.bindMatrix.clone(),
@@ -36839,123 +36888,6 @@ function releaseStaticPixels(t){
   t.image.data=null;
   t.onUpdate=null;
 }
-/* ---- surface textures: CC0 colour and normal arrays, streamed as one pair ---- */
-const ULTRA = { state: 'none', job:null, size:0 };
-async function changeSurfaceDetail(q){
-  if(ULTRA.job)await ULTRA.job;
-  const size=q===1?512:1024;
-  if(ULTRA.size!==size)await loadUltraTextures(size);
-}
-function loadUltraTextures(size=0) {
-  if(ULTRA.job||(!size&&ULTRA.state!=='none'))return ULTRA.job;
-  if(!size)size=SETTINGS.quality===1?512:1024;
-  ULTRA.state='loading';
-  const load = file => new Promise((ok, rej) => {
-    const im = new Image(); im.onload = () => ok(im); im.onerror = rej;
-    im.src = 'textures/' + file + '?v=' + TEX_VER;
-  });
-  const names = ['albedo', 'normal', 'orm'];
-  const garden = Promise.all(names.map(n => load('garden-' + n + '.webp'))).catch(() => null);
-  const ground=Promise.all(names.map(n=>load('ground-'+n+'.webp'))).catch(()=>null);
-  const weathering=load('weathering.webp').catch(()=>null);
-  const interiors=load('window-bays.webp').catch(()=>null);
-  const deposits=load('plaza.webp').catch(()=>null);
-  ULTRA.job=Promise.all([Promise.all(names.map(n => load(n + '.jpg'))), garden, weathering, ground, interiors, deposits]).then(([ims,extra,wear,turf,bays,traces]) => {
-    const tracks=traces?.width===1024&&traces.height===8192;
-    const depth = extra ? (turf?TEX_LAYERS.length:16) : 8;
-    const arr = ims.slice(0,2).map((im, index) => {
-      // The graphics menu can change this budget within a session.
-      const scale = size/im.width;
-      const w = im.width * scale, h = im.height / 8 * scale, row = w * 4;
-      const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-      const cx = cv.getContext('2d', { willReadFrequently: true });
-      const d = new Uint8Array(depth * h * row);
-      let interior=null;
-      if(index===0&&bays&&bays.width===1024&&bays.height===1024){
-        cx.drawImage(bays,0,0,w,h);
-        interior=cx.getImageData(0,0,w,h).data;
-      }
-      // Decode one layer at a time to avoid a 16k canvas or a second full CPU copy.
-      for (let L = 0; L < depth; L++) {
-        const set=L<8?ims:L<16?extra:turf;
-        const colour=set[index],cw=colour.width;
-        cx.drawImage(colour,0,(L%8)*cw,cw,cw,0,0,w,h);
-        const src = cx.getImageData(0, 0, w, h).data;
-        // Scalar masks only. All RGB layers keep their original
-        // order, normals, occlusion and calibrated means.
-        if(index===0&&L<4){
-          if(wear){
-            cx.drawImage(wear,0,L*wear.height/4,wear.width,wear.height/4,0,0,w,h);
-            const field=cx.getImageData(0,0,w,h).data;
-            for(let i=0;i<src.length;i+=4)src[i+3]=field[i];
-          }else for(let i=3;i<src.length;i+=4)src[i]=L===1?0:127;
-        }
-        // Free alpha in layers 4-6. The window bays keep the same mip
-        // chain as the masonry and require no additional texture sampler.
-        if(interior&&L>=4&&L<=6)for(let i=0;i<src.length;i+=4)src[i+3]=interior[i+L-4];
-        // The plaza is two scalar fields in 2 x 2 tiles. Skip slot 12
-        // (slate height). Zeros leave the original paving intact offline.
-        if(index===0&&L>=7&&L<=15&&L!==12){
-          if(tracks){
-            cx.drawImage(traces,0,(L<12?L-7:L-8)*1024,1024,1024,0,0,w,h);
-            const tile=cx.getImageData(0,0,w,h).data;
-            for(let i=0;i<src.length;i+=4)src[i+3]=tile[i];
-          }else for(let i=3;i<src.length;i+=4)src[i]=0;
-        }
-        // Tangent normals live on a hemisphere. Reconstruct Z at sample
-        // time and use BA for occlusion and roughness. Only the slate layer
-        // needs height, stored in its own unused albedo alpha channel.
-        if(index===1||L===12){
-          const orm=set[2],oh=orm.width;
-          cx.drawImage(orm,0,(L%8)*oh,orm.width,oh,0,0,w,h);
-          const pixels=cx.getImageData(0,0,w,h).data;
-          if(index===1)for(let i=0;i<src.length;i+=4){
-            src[i+2]=pixels[i];src[i+3]=pixels[i+1];
-          }else for(let i=0;i<src.length;i+=4)src[i+3]=pixels[i+2];
-        }
-        for (let y = 0; y < h; y++) d.set(src.subarray(y * row, (y + 1) * row), (L * h + h - 1 - y) * row);
-      }
-      const t = new THREE.DataArrayTexture(d, w, h, depth);
-      t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
-      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(8, renderer.getMaxAnisotropy()); t.needsUpdate = true;
-      return { t, d, w, h };
-    });
-    const [A,N]=arr;
-    for (let L = 0; L < depth; L++) {   // per-layer means: the photo adds detail around the city's own colours
-      let r = 0, g = 0, b = 0, ro = 0, c = 0, co = 0;
-      for (let y = 0; y < A.h; y += 8) for (let x = 0; x < A.w; x += 8) { const i = ((L * A.h + y) * A.w + x) * 4; r += (A.d[i] / 255) ** 2.2; g += (A.d[i + 1] / 255) ** 2.2; b += (A.d[i + 2] / 255) ** 2.2; c++; }
-      for(let y=0;y<N.h;y+=8)for(let x=0;x<N.w;x+=8){ro+=N.d[((L*N.h+y)*N.w+x)*4+3]/255;co++;}
-      NQU.uTexM.value[L].set(r / c, g / c, b / c, ro / co);
-    }
-    // Pipeline variants that are currently inactive can still refer to the
-    // first Texture object. Reallocate its GPU storage in place on resize.
-    // The generation increases so every pass gets a fresh binding.
-    for(const [map,slot] of [[A,NQU.uTexA],[N,NQU.uTexN]]){
-      if(ULTRA.size){
-        const resident=slot.value;
-        resident.dispose();
-        resident.image=map.t.image;
-        resident.needsUpdate=true;
-        map.t=resident;
-      }
-      map.t.onUpdate=releaseStaticPixels;
-      renderer.initTexture(map.t);
-      slot.value=map.t;
-    }
-    gpuSyncTextures();
-    ULTRA.size=A.w;
-    ULTRA.wear=!!wear;
-    ULTRA.tracks=tracks&&depth>=16;
-    NQU.uWindowTile.value=bays?.width===1024&&bays.height===1024?A.w/4:0;
-    ULTRA.windows=NQU.uWindowTile.value>0;
-    ULTRA.state = 'ready'; NQU.uTexOn.value = depth / 8;
-  }).catch((e) => {
-    // Keep the last complete pair in use on an interrupted transfer.
-    ULTRA.state = ULTRA.size?'ready':'failed';
-    console.warn('surface textures failed to load', e);
-  }).finally(()=>{ULTRA.job=null});
-  return ULTRA.job;
-}
 function applyQuality3(q) {
   GRASS_RANGE.value=q>=3?52:q===1?19:33;
   if (!R3.prime) { loadUltraTextures(); loadClouds(); }
@@ -37207,6 +37139,235 @@ function renderGPU(T, W, H, time) {
     if (R3.prime !== 'mirror') { GPOST.pipe.render(); GPOST.meter.update(T,ADAPT.last); }
   } finally { restoreShopView(); scene.matrixWorldAutoUpdate = true; }
   if (PROF.ts) gpuProfPoll();
+}
+
+/* Surface maps. Fetch on the page so the normal cache, connection pool
+   and asset paths are shared with the city. Keep compressed strips for
+   quality changes. There is only one resident pair of GPU array textures. */
+const ULTRA={state:'none',size:0,job:null,queue:null,sources:null,worker:false};
+function fetchSurfaceStrips(){
+  if(ULTRA.sources)return ULTRA.sources;
+  const names=['albedo','normal','orm'];
+  const files=[...names.map(n=>n+'.jpg'),...names.map(n=>'garden-'+n+'.webp'),
+    ...names.map(n=>'ground-'+n+'.webp'),'weathering.webp','window-bays.webp','plaza.webp'];
+  const job=Promise.all(files.map(async file=>{
+    try{
+      const r=await fetch('textures/'+file+'?v='+TEX_VER,{priority:'low'});
+      if(r.ok)return await r.blob();
+    }catch{}
+    return null;
+  }));
+  ULTRA.sources=job;
+  job.then(strips=>{
+    // Never cache a missing file across quality switches.
+    if(strips.includes(null)&&ULTRA.sources===job)ULTRA.sources=null;
+  });
+  return job;
+}
+
+// This function is shared verbatim by the worker and the fallback path.
+// Decode one strip at a time. Read a single square from it into scratch
+// storage, pack the spare channels, then close the bitmap before the next
+// strip. The original colour, normal and calibrated mean conventions stay
+// identical across both renderers.
+async function packSurfaces(strips,w,layers){
+  const host=typeof document!=='undefined';
+  const cv=host?document.createElement('canvas'):new OffscreenCanvas(w,w);
+  cv.width=cv.height=w;
+  const cx=cv.getContext('2d',{willReadFrequently:true});
+  const decode=async(index,count)=>{
+    const blob=strips[index];
+    if(!blob)return null;
+    let im;
+    try{
+      if(!host)im=await createImageBitmap(blob);
+      else{
+        const url=URL.createObjectURL(blob);
+        try{
+          im=new Image();
+          await new Promise((ok,no)=>{im.onload=ok;im.onerror=no;im.src=url});
+        }finally{URL.revokeObjectURL(url)}
+      }
+      if(im.width>0&&im.height===count*im.width)return im;
+      im.close?.();
+    }catch(e){if(!host)throw e}
+    return null;
+  };
+  const read=(im,i)=>{
+    const s=im.width;
+    cx.drawImage(im,0,i*s,s,s,0,0,w,w);
+    return cx.getImageData(0,0,w,w).data;
+  };
+  const row=4*w,tile=row*w;
+  const depth0=strips.slice(3,6).includes(null)?8:strips.slice(6,9).includes(null)?16:layers;
+  const A=new Uint8Array(depth0*tile),N=new Uint8Array(depth0*tile);
+  let depth=depth0;
+  const targets=[A,N];
+  const pause=()=>new Promise(r=>setTimeout(r,0));
+  // The top of each source tile is the bottom row of its texture layer.
+  for(let first=0;first<depth;first+=8){
+    const n=Math.min(depth-first,8);
+    for(let i=0;i<3;i++){
+      const im=await decode((first/8)*3+i,n);
+      if(!im){
+        if(!first)throw Error('Missing base surface strip');
+        depth=first;
+        break;
+      }
+      for(let j=0;j<n;j++){
+        const L=first+j,src=read(im,j);
+        if(i<2){
+          const dst=targets[i];
+          for(let y=0;y<w;y++)dst.set(src.subarray(y*row,(y+1)*row),L*tile+(w-1-y)*row);
+        }else{
+          // Derive Z from tangent XY in the shader. The freed BA holds
+          // occlusion and roughness. Slate alone uses the height channel.
+          for(let y=0;y<w;y++){
+            let p=L*tile+(w-1-y)*row;
+            const end=(y+1)*row;
+            for(let t=y*row;t<end;t+=4,p+=4){
+              N[p+2]=src[t];N[p+3]=src[t+1];
+              if(L===12)A[p+3]=src[t+2];
+            }
+          }
+        }
+        if(host&&j%2)await pause();
+      }
+      im.close?.();
+    }
+  }
+  const stamp=(L,src,channel,empty)=>{
+    for(let y=0;y<w;y++){
+      let p=L*tile+(w-1-y)*row+3;
+      if(src)for(let x=0;x<row;x+=4)A[p+x]=src[y*row+x+channel];
+      else for(let x=0;x<row;x+=4)A[p+x]=empty;
+    }
+  };
+  const wear=await decode(9,4);
+  for(let L=0;L<4;L++)stamp(L,wear&&read(wear,L),0,L===1?0:127);
+  wear?.close?.();
+  if(host)await pause();
+  const bays=await decode(10,1),windows=bays?.width===1024;
+  if(windows){
+    const src=read(bays,0);
+    for(let L=4;L<=6;L++)stamp(L,src,L-4);
+  }
+  bays?.close?.();
+  const traces=await decode(11,8),tracks=traces?.width===1024;
+  for(let L=7;L<=15&&L<depth;L++){
+    if(L===12)continue;
+    stamp(L,tracks&&read(traces,L<12?L-7:L-8),0,0);
+    if(host&&L%2)await pause();
+  }
+  traces?.close?.();
+  cv.width=cv.height=1;
+  const means=[],linear=Float64Array.from({length:256},(_,i)=>(i/255)**2.2);
+  for(let L=0;L<depth;L++){
+    let r=0,g=0,b=0,ro=0,c=0;
+    for(let y=0;y<w;y+=8)for(let x=0;x<w;x+=8){
+      const p=L*tile+y*row+x*4;
+      r+=linear[A[p]];g+=linear[A[p+1]];b+=linear[A[p+2]];ro+=N[p+3]/255;c++;
+    }
+    means.push([r/c,g/c,b/c,ro/c]);
+  }
+  return {a:A.subarray(0,depth*tile),n:N.subarray(0,depth*tile),w,depth,means,
+    wear:!!wear,windows,tracks:tracks&&depth>=16};
+}
+
+// Transfer the completed pixel buffers once. No second upload copy is
+// retained on either side. A blocked, interrupted or hung worker falls
+// back to the same packer on the page with small yields between layers.
+async function prepareSurfaces(size){
+  const strips=await fetchSurfaceStrips();
+  const args=[strips,size,TEX_LAYERS.length];
+  if(typeof Worker==='function'&&typeof OffscreenCanvas==='function'&&typeof createImageBitmap==='function'){
+    let worker,url,timer;
+    try{
+      const code=packSurfaces.toString()+'\nself.onmessage=async({data})=>{try{const p=await packSurfaces(...data);self.postMessage(p,[p.a.buffer,p.n.buffer])}catch{self.postMessage(null)}}';
+      url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+      worker=new Worker(url,{name:'NQ materials'});
+      const packed=await new Promise(resolve=>{
+        worker.onmessage=e=>resolve(e.data);
+        worker.onerror=e=>{e.preventDefault();resolve(null)};
+        worker.onmessageerror=()=>resolve(null);
+        timer=setTimeout(()=>resolve(null),15000);
+        worker.postMessage(args);
+      });
+      if(packed){
+        ULTRA.worker=true;
+        if(packed.depth!==TEX_LAYERS.length||!packed.wear||!packed.windows||!packed.tracks)ULTRA.sources=null;
+        return packed;
+      }
+    }catch{}
+    finally{
+      clearTimeout(timer);
+      worker?.terminate();
+      if(url)URL.revokeObjectURL(url);
+    }
+  }
+  ULTRA.worker=false;
+  const packed=await packSurfaces(...args);
+  if(packed.depth!==TEX_LAYERS.length||!packed.wear||!packed.windows||!packed.tracks)ULTRA.sources=null;
+  return packed;
+}
+function surfaceSize(q){return q===1?512:1024}
+function queueSurfaces(){
+  const size=surfaceSize(SETTINGS.quality);
+  // Download and pack alongside pipeline creation. Do not bind textures
+  // until the last dry pass, or the graph can group their UUIDs differently.
+  const job=prepareSurfaces(size).catch(error=>({error}));
+  ULTRA.queue={size,job};
+}
+async function changeSurfaceDetail(q){
+  if(ULTRA.job)await ULTRA.job;
+  const size=surfaceSize(q);
+  if(ULTRA.size!==size)await loadUltraTextures(size);
+}
+function loadUltraTextures(size=0){
+  if(ULTRA.job||(!size&&ULTRA.state!=='none'))return ULTRA.job;
+  if(!size)size=surfaceSize(SETTINGS.quality);
+  ULTRA.state='loading';
+  const queue=ULTRA.queue;
+  ULTRA.queue=null;
+  const job=queue?.size===size?queue.job:prepareSurfaces(size);
+  ULTRA.job=job.then(data=>{
+    if(data.error)throw data.error;
+    const {a,n,w,depth,means,wear,tracks,windows}=data;
+    for(let L=0;L<depth;L++)NQU.uTexM.value[L].fromArray(means[L]);
+    for(const [pixels,slot] of [[a,NQU.uTexA],[n,NQU.uTexN]]){
+      // Inactive variants can still hold references to the original
+      // texture. Preserve the object, replace only its GPU allocation.
+      let resident=slot.value;
+      if(ULTRA.size){
+        resident.dispose();
+        resident.image={data:pixels,width:w,height:w,depth};
+      }else{
+        resident=new THREE.DataArrayTexture(pixels,w,w,depth);
+        resident.format=THREE.RGBAFormat;
+        resident.type=THREE.UnsignedByteType;
+        resident.generateMipmaps=true;
+        resident.minFilter=THREE.LinearMipmapLinearFilter;
+        resident.magFilter=THREE.LinearFilter;
+        resident.wrapS=resident.wrapT=THREE.RepeatWrapping;
+        resident.anisotropy=Math.min(8,renderer.getMaxAnisotropy());
+      }
+      resident.needsUpdate=true;
+      resident.onUpdate=releaseStaticPixels;
+      renderer.initTexture(resident);
+      slot.value=resident;
+    }
+    gpuSyncTextures();
+    ULTRA.size=w;
+    ULTRA.wear=wear;ULTRA.tracks=tracks;ULTRA.windows=windows;
+    NQU.uWindowTile.value=windows?w/4:0;
+    ULTRA.state = 'ready'; NQU.uTexOn.value=depth/8;
+  }).catch(e=>{
+    // Leave a complete resident pair bound if a later decode fails.
+    ULTRA.state=ULTRA.size?'ready':'failed';
+    ULTRA.sources=null;
+    console.warn('surface textures failed to load',e);
+  }).finally(()=>{ULTRA.job=null});
+  return ULTRA.job;
 }
 
 /* ============================================================
@@ -39963,7 +40124,8 @@ async function boot() {
   const rigReady=loadZombieRig(window.__NQ_RIG_URL || 'models/zombie.glb?v=' + (typeof RIG_VER === 'string' ? RIG_VER : '0'));
   const firstAssets=Promise.all([loadModels(), loadAdArt(), loadStreetAssets(), rigReady]);
   try { await Promise.race([Promise.all([document.fonts.load('700 40px "Quiver Cn"'), document.fonts.load('400 40px "Quiver Cn"')]), new Promise(r => setTimeout(r, 1500))]); } catch (e) { }
-  await firstAssets; makeDecalTextures();
+  await firstAssets; queueSurfaces(); makeDecalTextures();
+  AUD.standby();
   await bootStep('Building the city', 0.16, 1.5);
   buildCity();
   const skyline=prepareSkyline();
@@ -39998,6 +40160,16 @@ async function boot() {
   if (new URLSearchParams(location.search).has('tree')) { GAME.newGame(); PLAYER.x = -18; PLAYER.z = 166; PLAYER.yaw = -2.2; PLAYER.pitch = 0.02; }
   const compat=NQ_BACKEND==='webgl2', playLabel=$('playBtn').textContent;
   setMenuBusy(true);
+  // First raster of the SVG glyphs, outlined type and translucent bars
+  // can stall the compositor. Paint the real HUD under the opaque splash.
+  const panel=$('hud'), preview=GAME.state==='title';
+  if(preview){
+    panel.inert=true;
+    // Isolate this layer even when the browser flattens the splash.
+    panel.style.opacity='.006';
+    panel.hidden=false;
+    updateQuiverHUD(); hudWave(); hudScore(); hudFrame();
+  }
   await bootStep('Preparing city lighting',.50,.1);
   const warmStart=performance.now(), initialPrograms=renderer.info.memory.programs;
   await prepareTitle();
@@ -40007,12 +40179,38 @@ async function boot() {
   warmShaders();
   await bootStep('Finishing character uploads',.97,.18);
   await breeds;
+  // Allow a slow decode to finish before input opens. A stalled optional
+  // map must still leave a playable city and may complete in the background.
+  if(ULTRA.job)await Promise.race([ULTRA.job,new Promise(r=>setTimeout(r,1800))]);
   warmMeshyZombies();
-  if (compat) await waitForPlazaGL();
+  if(compat){
+    // ANGLE defers some first-person work until the actual eye,
+    // near rig and shadow casters have all been drawn together.
+    // No step, input, wave or camera animation runs during these draws.
+    if(preview){
+      const saved={...PLAYER};
+      try{
+        GAME.state='playing';
+        Object.assign(PLAYER,{x:0,y:0,z:14,yaw:0,pitch:.02,vmIn:1,fov:78,eyeH:EYE,roll:0});
+        render(GAME.time);
+      }finally{
+        GAME.state='title';
+        Object.assign(PLAYER,saved);
+        resetArcher(); REFL_CACHE.valid=false; warmShadows();
+        render(GAME.time);
+      }
+    }
+    await waitForPlazaGL();
+  }
   R3.warm={ms:Math.round(performance.now()-warmStart),programs:renderer.info.memory.programs-initialPrograms,
     prepareMs:Math.round(prepared-warmStart),replayMs:Math.round(performance.now()-replay),
     latePrograms:renderer.info.memory.programs-preparedPrograms};
   REFL_CACHE.valid=false; warmShadows();
+  if(preview){
+    panel.hidden=true;
+    panel.style.opacity='';
+    panel.inert=false;
+  }
   window.NQ_MZ_READY=true;
   $('playBtn').textContent=playLabel;
   setMenuBusy(false);

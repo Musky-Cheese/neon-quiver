@@ -4,10 +4,10 @@
 // an ambient level is re-aimed every frame; an exponential approach restarted at its own current value toward the same
 // target is the same curve, so a target the param already has is not re-sent (each event is an insertion on the audio thread)
 function paramTarget(p, v, t, tc) { if (p._nqv === v) return; p._nqv = v; p.setTargetAtTime(v, t, tc); }
-function fillPink(d) {   // Paul Kellet's pink noise filter
+function fillPink(d,rng=Math.random) {   // Paul Kellet's pink noise filter
   let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
   for (let i = 0; i < d.length; i++) {
-    const w = Math.random() * 2 - 1;
+    const w = rng() * 2 - 1;
     b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.969 * b2 + w * 0.153852;
     b3 = 0.8665 * b3 + w * 0.3104856; b4 = 0.55 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.016898;
     d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11; b6 = w * 0.115926;
@@ -18,10 +18,47 @@ const AUD = {
   vol: { master: 1, sfx: 1, music: 1, amb: 1 },   // player volume sliders, 0..1
   lis: { x: 0, y: 1.6, z: 0 },                       // last listener position, for the distance filter
   _pv: 1, _vv: 1,                                    // per-sound pitch / volume variation (see the wrapper at the bottom)
+  // Device open, convolver impulse, rain and noise are expensive on
+  // the first Play click. Stay suspended and entirely disconnected
+  // until a gesture. A blocked or closed device can be retried on Play.
+  standby(){
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC||this.ctx||this.pending)return;
+    let c;
+    try{
+      c=new AC();
+      if(c.state!=='suspended')c.suspend().catch(()=>{});
+      // Preparing sounds must not advance a seeded run.
+      const rng=mulberry(Math.floor(performance.now()*65536));
+      const ir=this.makeIR(1.8,3,c,rng);
+      this.pending={AC,c,ir,...this.makeNoise(c,rng),rain:this.makeRain(c,rng)};
+    }catch{c?.close?.().catch(()=>{})}
+  },
+  makeNoise(c,rng){
+    const len=c.sampleRate*2;
+    const noise=c.createBuffer(1,len,c.sampleRate),d=noise.getChannelData(0);
+    for(let i=0;i<len;i++)d[i]=rng()*2-1;
+    const pink=c.createBuffer(1,len,c.sampleRate);
+    fillPink(pink.getChannelData(0),rng);
+    return {noise,pink};
+  },
   init() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
-    let AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-    const c = this.ctx = new AC();
+    if(this.ctx){
+      if(this.ctx.state==='suspended')this.ctx.resume().catch(()=>{});
+      return;
+    }
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC)return;
+    const first=this.pending;
+    this.pending=null;
+    const ready=first&&first.AC===AC&&first.c.state!=='closed'?first:null;
+    if(first&&!ready&&first.c.state!=='closed')first.c.close?.().catch(()=>{});
+    let c;
+    try{
+      c=ready?ready.c:new AC();
+      if(ready)c.resume().catch(()=>{});
+    }catch{return}
+    this.ctx=c;
     // bus compressor glues the mix; a soft clipper after it rounds off the peaks when a wave piles sounds on top of each
     // other (linear below 0.8, so normal levels pass untouched, then a tanh knee that never exceeds 1). A second
     // compressor on the SFX bus alone was tried and dropped: rendered offline it took 3-7 dB off a single arrow hit at
@@ -41,7 +78,7 @@ const AUD = {
     this.music = c.createGain(); this.music.gain.value = 0.0; this.music.connect(this.duckM);
     this.amb = c.createGain(); this.amb.connect(this.duckA);
     // reverb: one convolver fed by sends from the world SFX and ambience buses (post-volume, so the sliders scale it too)
-    this.verb = c.createConvolver(); this.verb.buffer = this.makeIR(1.8, 3); this.verb.connect(this.world);
+    this.verb = c.createConvolver(); this.verb.buffer = ready?.ir || this.makeIR(1.8, 3); this.verb.connect(this.world);
     const ss = c.createGain(); ss.gain.value = 0.22; this.sfx.connect(ss); ss.connect(this.verb);
     this.returns=buildReturns(c,this.sfx,this.world,ss);
     const as = c.createGain(); as.gain.value = 0.3; this.amb.connect(as); as.connect(this.verb);
@@ -50,21 +87,20 @@ const AUD = {
     this.delay = c.createDelay(1); this.delay.delayTime.value = 0.375; const fb = c.createGain(); fb.gain.value = 0.35;
     const dl = c.createBiquadFilter(); dl.type = 'lowpass'; dl.frequency.value = 2200;
     this.delay.connect(dl); dl.connect(fb); fb.connect(this.delay); dl.connect(this.music);
-    const len = c.sampleRate * 2; const buf = c.createBuffer(1, len, c.sampleRate); const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    this.noise = buf;
-    const pb = c.createBuffer(1, len, c.sampleRate); fillPink(pb.getChannelData(0)); this.pink = pb;
-    this.startAmbient(); this.startMusic(); this.loadSamples();
+    const beds=ready||this.makeNoise(c,Math.random);
+    this.noise=beds.noise;
+    this.pink=beds.pink;
+    this.startAmbient(ready?.rain); this.startMusic(); this.loadSamples();
   },
   now() { return this.ctx ? this.ctx.currentTime : 0; },
   noiseSrc(pink) { const s = this.ctx.createBufferSource(); s.buffer = pink ? this.pink : this.noise; s.loop = true; s.loopStart = Math.random(); return s; },
   // a room-ish impulse response: a few early reflections, then a decaying noise tail that loses its top end as it dies
-  makeIR(dur, decay) {
-    const c = this.ctx, sr = c.sampleRate, n = Math.floor(sr * dur), b = c.createBuffer(2, n, sr);
+  makeIR(dur, decay, c=this.ctx, rng=Math.random) {
+    const sr = c.sampleRate, n = Math.floor(sr * dur), b = c.createBuffer(2, n, sr);
     for (let ch = 0; ch < 2; ch++) {
       const d = b.getChannelData(ch); let lp = 0;
-      for (let i = 0; i < n; i++) { const k = i / n, a = 0.9 - 0.75 * k; lp += (Math.random() * 2 - 1 - lp) * a; d[i] = i < sr * 0.012 ? 0 : lp * Math.pow(1 - k, decay); }
-      for (const [ms, g] of [[11, 0.5], [19, 0.35], [27, 0.3], [41, 0.22], [53, 0.16]]) d[Math.floor(sr * (ms + ch * 3.5) / 1000)] += g * (Math.random() < 0.5 ? -1 : 1);
+      for (let i = 0; i < n; i++) { const k = i / n, a = 0.9 - 0.75 * k; lp += (rng() * 2 - 1 - lp) * a; d[i] = i < sr * 0.012 ? 0 : lp * Math.pow(1 - k, decay); }
+      for (const [ms, g] of [[11, 0.5], [19, 0.35], [27, 0.3], [41, 0.22], [53, 0.16]]) d[Math.floor(sr * (ms + ch * 3.5) / 1000)] += g * (rng() < 0.5 ? -1 : 1);
     }
     return b;
   },
@@ -580,13 +616,17 @@ const AUD = {
   hookReel(dt, k) { if (!this.ctx) return; this._reelT -= dt; if (this._reelT > 0) return; this._reelT = 0.05; this.burst('bandpass', 700 + 1400 * k, 900 + 1600 * k, 6, 0.06, 0.05); },
   // rain is built from layers so it never sits on one steady hiss: a slowly drifting mid "wash", a bright
   // hiss, a soft low body, plus randomly timed droplets and the odd bigger plink. Everything breathes with gusts.
-  startRain() {
-    const c = this.ctx, sr = c.sampleRate, len = sr * 12;
+  makeRain(c,rng) {
+    const sr = c.sampleRate, len = sr * 12;
     const buf = c.createBuffer(1, len, sr), d = buf.getChannelData(0);
-    fillPink(d);   // pink-ish noise: softer and more natural than white
+    fillPink(d,rng);   // pink-ish noise: softer and more natural than white
     const xf = Math.floor(sr * 0.6);   // crossfade the loop seam so the repeat can't be heard
     for (let i = 0; i < xf; i++) { const k = i / xf; d[i] = d[i] * k + d[len - xf + i] * (1 - k); }
-    this.rainBuf = buf; this.rainLen = len - xf;
+    return {buf,frames:len-xf};
+  },
+  startRain(bed=this.makeRain(this.ctx,Math.random)) {
+    const {buf,frames}=bed,c=this.ctx,sr=c.sampleRate;
+    this.rainBuf=buf; this.rainLen=frames;
     const master = c.createGain(); master.gain.value = 0; master.connect(this.amb); this.rainG = master;
     const layer = (type, freq, q, gain, lfoRate, gainDepth, freqDepth) => {
       const s = c.createBufferSource(); s.buffer = buf; s.loop = true; s.loopStart = 0; s.loopEnd = this.rainLen / sr;  // buffer loop points are seconds
@@ -736,9 +776,9 @@ const AUD = {
   },
 
   // ---------------- ambient ----------------
-  startAmbient() {
+  startAmbient(rain) {
     const c = this.ctx;
-    this.startRain();
+    this.startRain(rain);
     // wind: a low hollow howl that rises in gusts, storms and snow
     const wn = this.noiseSrc(true), wf = c.createBiquadFilter(); wf.type = 'bandpass'; wf.frequency.value = 420; wf.Q.value = 1.4; const wg = c.createGain(); wg.gain.value = 0; const wc = c.createGain(); wc.gain.value = Math.pow(420 / 210, 0.47); wn.connect(wf); wf.connect(wc); wc.connect(wg); wg.connect(this.amb); wn.start(); this.windG = wg; this.windF = wf;
     const r2 = this.noiseSrc(); const rf2 = c.createBiquadFilter(); rf2.type = 'lowpass'; rf2.frequency.value = 260; const rg2 = c.createGain(); rg2.gain.value = 0.25; r2.connect(rf2); rf2.connect(rg2); rg2.connect(this.amb); r2.start();

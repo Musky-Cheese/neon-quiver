@@ -1548,7 +1548,8 @@ async function boot() {
   const rigReady=loadZombieRig(window.__NQ_RIG_URL || 'models/zombie.glb?v=' + (typeof RIG_VER === 'string' ? RIG_VER : '0'));
   const firstAssets=Promise.all([loadModels(), loadAdArt(), loadStreetAssets(), rigReady]);
   try { await Promise.race([Promise.all([document.fonts.load('700 40px "Quiver Cn"'), document.fonts.load('400 40px "Quiver Cn"')]), new Promise(r => setTimeout(r, 1500))]); } catch (e) { }
-  await firstAssets; makeDecalTextures();
+  await firstAssets; queueSurfaces(); makeDecalTextures();
+  AUD.standby();
   await bootStep('Building the city', 0.16, 1.5);
   buildCity();
   const skyline=prepareSkyline();
@@ -1583,6 +1584,16 @@ async function boot() {
   if (new URLSearchParams(location.search).has('tree')) { GAME.newGame(); PLAYER.x = -18; PLAYER.z = 166; PLAYER.yaw = -2.2; PLAYER.pitch = 0.02; }
   const compat=NQ_BACKEND==='webgl2', playLabel=$('playBtn').textContent;
   setMenuBusy(true);
+  // First raster of the SVG glyphs, outlined type and translucent bars
+  // can stall the compositor. Paint the real HUD under the opaque splash.
+  const panel=$('hud'), preview=GAME.state==='title';
+  if(preview){
+    panel.inert=true;
+    // Isolate this layer even when the browser flattens the splash.
+    panel.style.opacity='.006';
+    panel.hidden=false;
+    updateQuiverHUD(); hudWave(); hudScore(); hudFrame();
+  }
   await bootStep('Preparing city lighting',.50,.1);
   const warmStart=performance.now(), initialPrograms=renderer.info.memory.programs;
   await prepareTitle();
@@ -1592,12 +1603,38 @@ async function boot() {
   warmShaders();
   await bootStep('Finishing character uploads',.97,.18);
   await breeds;
+  // Allow a slow decode to finish before input opens. A stalled optional
+  // map must still leave a playable city and may complete in the background.
+  if(ULTRA.job)await Promise.race([ULTRA.job,new Promise(r=>setTimeout(r,1800))]);
   warmMeshyZombies();
-  if (compat) await waitForPlazaGL();
+  if(compat){
+    // ANGLE defers some first-person work until the actual eye,
+    // near rig and shadow casters have all been drawn together.
+    // No step, input, wave or camera animation runs during these draws.
+    if(preview){
+      const saved={...PLAYER};
+      try{
+        GAME.state='playing';
+        Object.assign(PLAYER,{x:0,y:0,z:14,yaw:0,pitch:.02,vmIn:1,fov:78,eyeH:EYE,roll:0});
+        render(GAME.time);
+      }finally{
+        GAME.state='title';
+        Object.assign(PLAYER,saved);
+        resetArcher(); REFL_CACHE.valid=false; warmShadows();
+        render(GAME.time);
+      }
+    }
+    await waitForPlazaGL();
+  }
   R3.warm={ms:Math.round(performance.now()-warmStart),programs:renderer.info.memory.programs-initialPrograms,
     prepareMs:Math.round(prepared-warmStart),replayMs:Math.round(performance.now()-replay),
     latePrograms:renderer.info.memory.programs-preparedPrograms};
   REFL_CACHE.valid=false; warmShadows();
+  if(preview){
+    panel.hidden=true;
+    panel.style.opacity='';
+    panel.inert=false;
+  }
   window.NQ_MZ_READY=true;
   $('playBtn').textContent=playLabel;
   setMenuBusy(false);
