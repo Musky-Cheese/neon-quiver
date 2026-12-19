@@ -111,7 +111,14 @@ function stepTarget(z, m, r, k, dt, detail) {
     foot.anchor.set(foot.stopping ? foot.restX : centerX + forward * offset, 0,
       foot.stopping ? foot.restZ : centerZ + along * offset);
     foot.anchor.y = detail ? surfaceAt(z, foot.anchor.x, foot.anchor.z) : z.y;
-    if (dt > 0 && moving) infectedStep(z, side, foot.anchor);
+    if (dt > 0 && moving) {
+      infectedStep(z, side, foot.anchor);
+      // The same plant that causes the footfall compresses the loaded
+      // leg. A shorter push from a wounded leg weakens the transfer.
+      const strength=(z.type==='brute'?.58:.39)+.26*m.run;
+      const limp=z.lame===side?.41*m.injury:0;
+      m.strikeVelocity=side*strength*(1-limp)*m.energy;
+    }
     foot.early = 0;
     foot.yaw = z.yaw + m.offset * 0.5;
     foot.locked = true;
@@ -256,10 +263,26 @@ function solveSupport(z, r, m, dt) {
     s = z.scale;
   const distance = (PLAYER.x - z.x) ** 2 + (PLAYER.z - z.z) ** 2;
   const detail = distance < 18 ** 2 || GAME.state === 'lab';
+  for (const k of LEG_SIDES) stepTarget(z,m,r,k,dt,detail);
+  // Drive weight transfer from actual supporting feet, even when a
+  // step ends early at a wall. Evaluate before measuring both reaches
+  // so the hips and the foot anchors see the same centre of mass.
+  const load=((m.R.locked?1:0)-(m.L.locked?1:0))*m.energy;
+  const rate=z.type==='brute'?13:18;
+  const spring=m.strikeVelocity+rate*m.strike,k=Math.exp(-dt*rate);
+  m.strike=(m.strike+dt*spring)*k;
+  m.strikeVelocity=(m.strikeVelocity-rate*dt*spring)*k;
+  m.support+=(load-m.support)*(1-k);
+  const weight=m.support*(.016-.007*m.run)+m.strike*.63;
+  p.position.x+=weight;
+  p.position.y-=Math.abs(m.strike)*.81;
+  addRot(B.spine,.88*Math.abs(m.strike),-.49*weight,weight*.74);
+  addRot(B.neck,-.62*Math.abs(m.strike),0,-weight*.88);
+  const arm=m.strike<0?B.shoulderL:B.shoulderR;
+  if(!z.moveName)addRot(arm,-1.42*Math.abs(m.strike),0,m.strike*1.8);
   let limit = 0.21,
     standing = -Infinity;
   for (const k of LEG_SIDES) {
-    stepTarget(z, m, r, k, dt, detail);
     const f = m[k],
       t = f.target;
     const hip = f.hip

@@ -193,15 +193,21 @@ function animateFace(z,r,time,dt) {
   const near=1-zEase(Math.hypot(z.x-PLAYER.x,z.z-PLAYER.z),.75,4);
   const tension=clamp(Math.max(voice,(z.jaw||0)*.86,bite,z.state==='roar'?1:0,flinch*.63),0,1);
   const want=z.dead?.115:.013+(.033*breath+.007*Math.sin(cycle*2.1)+near*.023)*profile[6]+profile[7]*tension;
-  const dtEye=1-Math.exp(-dt*(z.type==='runner'?12:7));
+  const dtEye=1-Math.exp(-dt*(z.type==='runner'?14.7:9));
   r.gazeStep=dtEye;
   const period=3.5+2.9*(.5+.5*Math.sin(z.seed*3.9)), t=(time+z.seed)%period;
-  const close=k=>Math.max(flinch*.68,1-zEase(Math.abs(t-.21-k),.034,.123));
+  // Faster downward stroke, a short hold, then a slow reopening.
+  // Rain and exertion narrow the lid independently of the eyeball.
+  const rain=z.covered?0:WX.precip*(1-WX.snow);
+  const squint=.057*tension+.083*rain+.041*(.5+.5*Math.sin(cycle*1.37));
+  const close=k=>Math.max(squint,flinch*.76,
+    zEase(t-k,.098,.174)*(1-zEase(t-k,.213,.365)));
   r.leftLid=z.dead?.66:close(0);
-  r.rightLid=z.dead?.91:close(.052);
+  r.rightLid=z.dead?.91:close(.023+.019*Math.sin(z.seed));
   r.urge=tension;
   r.open=lerp(r.open??want,want,1-Math.exp(-dt*27));
   const a=r.open;
+  driveFabric(z,r,time,dt);
   // The imported jaw pivot sits below the chin. Rotate about the ear instead.
   const h=f[5]+.046-r.mz.jaw.y,d=f[6]-.081-r.mz.jaw.z;
   B.jaw.position.set(r.mz.jaw.x,r.mz.jaw.y+h*(1-Math.cos(a))+d*Math.sin(a),r.mz.jaw.z+d*(1-Math.cos(a))-h*Math.sin(a));
@@ -225,21 +231,50 @@ function focusEyes(z,r,eyes,dying,time){
   const local=k=>(M[k]*vx+M[k+1]*vy+M[k+2]*vz)/dist;
   const boss=z.type==='boss',alpha=r.mz.name==='alpha';
   const active=dying?0:boss?.22:z.elite||alpha?.12:.034;
-  const lag=r.gazeStep??1,twitch=Math.pow(Math.max(0,Math.sin(time*4.7+z.seed)),55);
-  r.gx=lerp(r.gx??0,track*clamp(local(0)*.88,-.32,.32),lag);
-  r.gy=lerp(r.gy??0,track*clamp(local(4)*.65,-.14,.16),lag);
-  r.u.uPS.value[9].set(dying?0:.066*twitch,.029*Math.sin(time*1.8+z.seed),r.urge||0);
+  // Simulation owns the gaze clock. Extra shadow passes, paused
+  // replays and a second draw at the same tick must not advance it.
+  const lag=r.gazeStamp===r.poseN?0:r.gazeStep??1;
+  r.gazeStamp=r.poseN;
+  const twitch=Math.pow(Math.max(0,Math.sin(time*4.7+z.seed)),55);
+  const centre=track*clamp(.052*z.scale/dist,0,.093);
+  const seek=.121*Math.sin(time*2.2+z.seed)*Math.cos(time*3.95);
+  r.gx=lerp(r.gx??0,track?clamp(local(0)*.94,-.34,.34):dying?0:seek,lag);
+  r.gy=lerp(r.gy??0,track?clamp(local(4)*.72,-.147,.16):dying?.072:-.044,lag);
+  r.u.uPS.value[9].set(dying?0:.037*twitch-centre,.018*Math.sin(time*1.8+z.seed),r.urge||0);
+  const root=r.mesh.matrixWorld.elements,inv=1/(z.scale*z.scale);
+  const up=k=>(root[k]*M[4]+root[k+1]*M[5]+root[k+2]*M[6])*inv;
   for(let i=0;i<2;i++){
     const blink=i?r.rightLid:r.leftLid;
-    p[8+i].set(M[4],M[5],M[6]).multiplyScalar(blink||0);
+    p[8+i].set(up(0),up(4),up(8)).multiplyScalar(blink||0);
   }
   p[3].set(r.gx,r.gy,active);
   p[4].set(boss?1.08:alpha?1.12:z.type==='climber'?1.04:.97,
     Math.sin(z.seed*6.17)>.28?.84:.21,dying?0:1);
   p[5].set(...eyes);
-  const gust=(.47+WX.wind*.48)*Math.sin(time*3.1+z.seed);
-  const step=Math.sin(time*6.3+z.seed)*Math.min(1,(z.mv||0)*.34);
-  const recoil=Math.min(.01,Math.abs(z.R.h)*.016);
-  const scale=z.scale*(dying?.25:1);
-  p[6].set(.008*gust+.003*step,.0019*step,.004*gust-.006*step-recoil).multiplyScalar(scale);
+  p[6].set(r.clothX,r.clothY,r.clothZ);
+}
+
+// Critically damped attachment response in actor space. Using the
+// closed-form step avoids oscillation when distant poses are sampled
+// more sparsely. Rain adds drag, turning pulls a loose hem sideways.
+function driveFabric(z,r,time,dt){
+  if(!dt)return;
+  const wet=z.damp??WX.wet,m=z.motion;
+  const scale=z.dead?.12:z.covered?.094:1;
+  const s=Math.sin(z.yaw),c=Math.cos(z.yaw),rate=17.8-wet*4.6;
+  const flutter=1+.246*Math.sin(time*5.7+z.x*.39+z.z*.28);
+  const x=WX.flowX*scale*.0139*flutter-clamp(z.mvx||0,-7,7)*.003;
+  const z0=WX.flowZ*scale*.0139*flutter-clamp(z.mvz||0,-7,7)*.003;
+  const heel=z.dead?0:(m?.strike||0);
+  const turn=clamp((m?.turn||0)*-.0038,-.017,.017);
+  const hit=Math.min(.017,Math.abs(z.R.h)*.028);
+  const a=clamp(x*c-z0*s+turn+heel*.21,-.031,.031);
+  const b=clamp(Math.abs(heel)*.33+Math.sin(time*8.2+z.seed)*scale*.0033,-.009,.013);
+  const d=clamp(x*s+z0*c-hit,-.036,.027);
+  const dx=r.clothX-a,dy=r.clothY-b,dz=r.clothZ-d;
+  const vx=r.clothVX+rate*dx,vy=r.clothVY+rate*dy,vz=r.clothVZ+rate*dz;
+  const k=Math.exp(-dt*rate);
+  r.clothX=a+(dx+dt*vx)*k;r.clothVX=(r.clothVX-rate*dt*vx)*k;
+  r.clothY=b+(dy+dt*vy)*k;r.clothVY=(r.clothVY-rate*dt*vy)*k;
+  r.clothZ=d+(dz+dt*vz)*k;r.clothVZ=(r.clothVZ-rate*dt*vz)*k;
 }

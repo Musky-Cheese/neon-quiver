@@ -899,13 +899,27 @@ function nqSurface(material, builder) {
         // eyelid. Iris, cloudy cornea and catchlight have different angular sizes.
         const x=abs(C.x).sub(3.1),y=C.y.sub(x.mul(.095));
         const lid=length(vec2(x.div(1.1),y.div(.54))).div(eye.x);
-        const socket=bodyTint.element(int(9)).x.mul(smoothstep(.67,1.13,lid).oneMinus().mul(smoothstep(1.6,2.5,abs(C.z)).oneMinus()));
+        const shape=bodyTint.element(int(9));
+        const socket=stepT(.05,shape.x).mul(smoothstep(.67,1.13,lid).oneMinus().mul(smoothstep(1.6,2.5,abs(C.z)).oneMinus()));
         const lateral=sign(C.x),drive=bodySkin.element(int(9));
+        // Match the open cavity after the high-detail index drops out.
+        // Use a filtered aggregate enamel band as the crowns become
+        // subpixel, with the jaw already deforming the underlying scan.
+        If(shape.x.greaterThan(.35).and(C.w.greaterThan(.08)).and(C.w.lessThan(1.1)).and(C.y.lessThan(-2.4)),()=>{
+          const mx=C.x.mul(.342),my=C.y.add(shape.z).add(mx.mul(mx).mul(.29)).div(shape.x);
+          const d=length(vec2(mx,my.mul(1.12)));
+          const cavity=smoothstep(.68,1.07,d).oneMinus().mul(face);
+          const teeth=smoothstep(.066,.29,abs(my)).mul(smoothstep(.47,.83,abs(my)).oneMinus())
+            .mul(smoothstep(.48,.82,abs(mx)).oneMinus()).mul(pigment.add(.54));
+          const band=vec3(.013,.002,.001).add(vec3(.205,.16,.117).mul(teeth));
+          base.assign(mix(base,band,cavity));nqOcc.mulAssign(cavity.mul(-.41).add(1));
+          rough.assign(mix(rough,.68,cavity));
+        });
         const dx=x.sub(focus.x.mul(lateral)).sub(drive.x),dy=y.sub(focus.y).add(lateral.mul(drive.y));
         const rr=length(vec2(dx,dy));
         const iris=smoothstep(.451,.584,rr).oneMinus();
         const radius=rr.add(drive.z.mul(.034)).add(DREAD.beam.w.mul(.049));
-        const pupil=smoothstep(.206,.27,radius).oneMinus();
+        const pupil=smoothstep(.219,.285,radius.add(PRU.day.mul(.061))).oneMinus();
         const haze=mix(.12,eye.y,smoothstep(-.5,.5,C.x));
         const shade=smoothstep(-.38,.44,y).mul(-.55).add(.96);
         const eyeTint=clampT(signals.element(int(5)),vec3(0),vec3(1));
@@ -943,6 +957,34 @@ function nqSurface(material, builder) {
           .mul(smoothstep(1.1,2.85,abs(C.y)).oneMinus()).mul(bare).mul(drive.z.mul(.66).add(.34));
         base.mulAssign(mix(vec3(1),vec3(.68,.36,.45),vein.mul(.67).add(crease.mul(.36))));
         bumpH.subAssign(crease.mul(.00047));
+        // Skin landmarks are continuous across albedo charts. Fill in the
+        // bridge, nose wings, under-eye bags and tense brow at inspection
+        // range. Derivative thresholds keep pores stable when moving away.
+        const poresUV=vec2(C.x.add(C.z.mul(.35)),C.y.add(C.z.mul(.29))).mul(7.86);
+        const footprint=fwidth(poresUV);
+        const resolve=smoothstep(.43,1.34,max(footprint.x,footprint.y)).oneMinus();
+        If(C.w.greaterThan(.03).and(C.w.lessThan(1.3)).and(close.greaterThan(0)),()=>{
+          const nasal=length(vec2(abs(C.x).sub(.824),C.y.add(3.631).sub(abs(C.x).mul(.166))).mul(vec2(1.08,2.162)));
+          const nostril=smoothstep(.13,.55,nasal.add(pigment.mul(.08))).oneMinus()
+            .mul(smoothstep(.74,1.63,C.z)).mul(smoothstep(1.55,2.67,abs(C.x)).oneMinus());
+          const fold=abs(abs(C.x).sub(1.46).add(C.y.add(3.32).mul(.518)).add(pigment.mul(.12)));
+          const crease=smoothstep(.014,.137,fold).oneMinus().mul(smoothstep(-6.51,-5.76,C.y))
+            .mul(smoothstep(-4.39,-3.27,C.y).oneMinus());
+          const trough=length(vec2(x.mul(.59),C.y.add(.018)));
+          const bag=smoothstep(.085,.33,abs(trough.add(pigment.mul(.15)).sub(.892))).oneMinus()
+            .mul(smoothstep(-.43,.01,C.y).oneMinus());
+          const inflamed=bag.mul(.44).add(crease.mul(.63)).add(nostril.mul(.952));
+          const pore=vn(poresUV.add(zRef('uSeed','float'))).sub(.5).mul(resolve);
+          const dotPore=smoothstep(.17,.37,pore).mul(.69).add(pore.mul(.311));
+          const zone=bare.mul(socket.oneMinus());
+          const freckles=smoothstep(.24,.39,pigment.add(micro.mul(.31))).mul(zone);
+          base.mulAssign(mix(vec3(1),vec3(.66,.484,.357),freckles.mul(.402)));
+          base.mulAssign(mix(vec3(1),vec3(.59,.28,.32),zone.mul(inflamed).mul(.79)));
+          base.mulAssign(zone.mul(nostril).mul(-.82).add(1));
+          base.mulAssign(dotPore.mul(zone).mul(-.088).add(1));
+          bumpH.subAssign(zone.mul(bag.mul(.00036).add(nostril.mul(.0011)).add(crease.mul(.000245)).add(dotPore.mul(.000032))));
+          rough.assign(clampT(rough.add(zone.mul(dotPore.mul(.049).add(nostril.mul(.21)).sub(bag.mul(.075)))),.224,.93));
+        });
         If(C.w.greaterThan(1.5),()=>{
           const tag=C.w,enamel=abs(tag.sub(3)).lessThan(.25),organic=tag.lessThan(3.5);
           const hard=abs(tag.sub(8)).lessThan(.25),matte=tag.greaterThan(5.5);
@@ -953,6 +995,32 @@ function nqSurface(material, builder) {
           nqOcc.assign(select(organic,float(.63),float(.87)));
           bumpH.assign(fleck.mul(.00014));
           emis.assign(vec3(0));rimK.assign(.022);
+          const st=attribute('uv','vec2');
+          If(tag.lessThan(2.5),()=>{
+            // Recessed palate and inner cheeks are in shadow. Dampen
+            // reflected light deep in the mouth, retain the wet lip rim.
+            const depth=smoothstep(.24,.73,st.y.negate());
+            const film=smoothstep(.09,.25,st.y.negate()).mul(depth.oneMinus());
+            const groove=sin(st.x.mul(131).add(mottled.mul(6))).mul(.5).add(.5);
+            base.mulAssign(1.1).mulAssign(depth.mul(-.65).add(1)).mulAssign(film.mul(groove).mul(.169).add(.942));
+            rough.assign(depth.mul(.50).add(.367).sub(film.mul(.113)));
+            metal.assign(depth.mul(.66));nqOcc.assign(depth.mul(-.512).add(.65));
+          });
+          If(enamel,()=>{
+            const neck=smoothstep(.09,.67,st.y.add(fleck.mul(.152))).oneMinus();
+            const thin=smoothstep(.65,.89,st.y.add(pigment.mul(.081)));
+            base.mulAssign(mix(vec3(1),vec3(.826,.675,.583),neck));
+            base.mulAssign(mix(vec3(1),vec3(1.05,1.066,1.136),thin));
+            rough.assign(clampT(neck.mul(.18).add(.299).add(fleck.mul(.109)),.23,.545));
+            nqOcc.assign(neck.mul(-.41).add(.875));
+          });
+          If(abs(tag.sub(5)).lessThan(.25),()=>{
+            const meniscus=smoothstep(1.06,1.31,abs(st.y)).oneMinus();
+            const dark=smoothstep(1.24,1.58,abs(st.y));
+            base.mulAssign(mix(vec3(1.157,.932,.838),vec3(.67,.612,.585),dark));
+            rough.assign(mix(.612,.199,meniscus));nqOcc.assign(.594);
+            emis.assign(sheen.mul(meniscus).mul(eye.z).mul(NQN.uZRim).mul(1.27));
+          });
           If(tag.greaterThan(7.5),()=>{
             const tape=abs(tag.sub(9)).lessThan(.25);
             const glint=tag.greaterThan(9.5);
@@ -969,20 +1037,32 @@ function nqSurface(material, builder) {
               .mul(PRU.day.mul(.654).add(.384))));
           });
           If(abs(tag.sub(4)).lessThan(.25),()=>{
-            const vascular=smoothstep(.012,.08,abs(sin(C.y.mul(37).add(vn(C.xy.mul(6)).mul(7.1))))).oneMinus();
+            // Radial fibres converge at the pupil. Capillaries enter
+            // from the canthi rather than running across the iris.
+            const canthus=smoothstep(.39,1.21,abs(x));
+            const filaments=abs(sin(C.y.mul(24).add(vn(C.xy.mul(5.3)).mul(5.4)).add(x.mul(2.31))));
+            const vascular=smoothstep(.032,.268,filaments).oneMinus().mul(canthus);
+            const rim=smoothstep(.26,.58,abs(C.y)).mul(.68).add(canthus.mul(.44));
             const limbus=smoothstep(.39,.53,rr).mul(smoothstep(.5,.64,rr).oneMinus());
             const clouds=max(haze.mul(.66),C.z.mul(.94));
             const fibres=vn(normalize(vec2(dx.add(.001),dy)).mul(25)).mul(.55).add(.63);
             const core=irisCol.mul(fibres).mul(pupil.mul(-.954).add(1));
-            const white=mix(vec3(.313,.287,.247),vec3(.22,.058,.046),vascular.mul(.43));
+            const white=mix(vec3(.311,.288,.264),vec3(.227,.062,.037),min(1,vascular.mul(.71).add(rim.mul(.36))));
             const globe=mix(white,core,iris).mul(limbus.mul(-.50).add(1));
             const occult=smoothstep(.18,.54,abs(C.y)).mul(-.57).add(.96)
               .mul(smoothstep(.68,1.31,abs(x)).mul(-.64).add(1));
             base.assign(mix(globe,vec3(.226,.252,.253),clouds.mul(iris)).mul(shade).mul(occult));
-            rough.assign(.176);nqOcc.assign(.92);bumpH.assign(0);
-            const window=vec3(.189,.205,.229).mul(smoothstep(.14,.49,R.y))
-              .mul(occult).mul(PRU.day.mul(.24).add(.091));
-            emis.assign(eyeTint.mul(focus.z).mul(iris).mul(.73).add(reflect.mul(1.132)).add(window));
+            rough.assign(.147);nqOcc.assign(.86);bumpH.assign(0);
+            // Highlights are reflected by the bulge of the globe, not
+            // painted on the pupil. Small secondary glints fade in shade.
+            const sky=smoothstep(.14,.51,R.y).mul(PRU.day.mul(.37).add(.116));
+            const strip=smoothstep(.012,.138,abs(R.y.sub(.32))).oneMinus().mul(smoothstep(.17,.32,abs(R.x)));
+            const catchLight=pow(max(0,dot(R,vec3(-.367,.639,-.676))),117)
+              .add(pow(max(0,dot(R,vec3(.488,.744,.456))),98));
+            const cast=vec3(.218,.264,.304).mul(sky.add(strip.mul(.196)))
+              .add(vec3(1,.972,.904).mul(catchLight).mul(.68)).add(reflect.mul(.57));
+            emis.assign(eyeTint.mul(focus.z).mul(iris).mul(.54)
+              .add(cast.mul(occult).mul(eye.z).mul(detail)));
           });
         });
       });

@@ -17,7 +17,7 @@ const WX = {
   state: 'rain', t: 0, dur: 90,
   precip: 0.68, snow: 0, wind: 0.4, storm: 0,   // current (smoothed) values
   wet: 0.8, cover: 0,                            // surface state: how soaked, how snowed-over
-  flash: 0, flashT: 8, gust: 0, thunder: [],
+  flash: 0, flashT: 8, gust: 0, flowX:.4, flowZ:.04, thunder: [],
   forced: null,                                   // testing / debugging: set to a weather name to pin it
 };
 function wxPick() {
@@ -30,13 +30,21 @@ function wxSet(k) {
   const S = WX_STATES[k]; const prev = WX.state; WX.state = k; WX.t = 0; WX.dur = rand(S.d[0], S.d[1]);
   if (GAME.state === 'playing' && prev !== k) { const msg = { downpour: 'STORM ROLLING IN', snow: 'THE RAIN IS TURNING TO SNOW', dry: 'THE RAIN EASES OFF' }[k]; if (msg) GAME.toast(msg, '#bfe4ff'); }
 }
-function wxReset() { wxSet('rain'); WX.precip = 0.68; WX.snow = 0; WX.wind = 0.4; WX.storm = 0; WX.wet = 0.8; WX.cover = 0; WX.flash = WX.echo = 0; WX.thunder.length = 0; }
+// A common horizontal air vector. A gust changes direction slowly so
+// light rain, smoke and clothing agree about the prevailing wind.
+function wxAir(time){
+  const angle=.19+.315*Math.sin(time*.182)+.164*Math.sin(time*.371+2);
+  const speed=WX.wind+WX.gust;
+  WX.flowX=Math.cos(angle)*speed;
+  WX.flowZ=Math.sin(angle)*speed;
+}
+function wxReset() { wxSet('rain'); WX.precip = 0.68; WX.snow = 0; WX.wind = 0.4; WX.storm = 0; WX.wet = 0.8; WX.cover = 0; WX.flash = WX.echo = 0; WX.thunder.length = 0; wxAir(GAME.time); }
 
 function updateWeather(dt) {
   WX.t += dt;
   if (THEME.pr) {   // Photorealism has one locked lighting setup: clear air, damp ground, a light breeze. Other Looks never get here.
     WX.precip = WX.snow = WX.storm = WX.cover = WX.flash = WX.gust = 0; WX.wind = 0.15; WX.wet = 0.45; WX.thunder.length = 0;
-    NQU.uWind.value = WX.wind * 0.7; AUD.weather(0, 0, WX.wind); return;
+    wxAir(GAME.time); NQU.uWind.value = WX.wind * 0.7; AUD.weather(0, 0, WX.wind); return;
   }
   if (!WX.forced && WX.t > WX.dur) wxSet(wxPick());
   const S = WX_STATES[WX.forced || WX.state], ease = (cur, want, tau) => cur + (want - cur) * (1 - Math.exp(-dt / tau));
@@ -47,6 +55,7 @@ function updateWeather(dt) {
   WX.cover = snowNow > 0.1 ? ease(WX.cover, Math.min(1, snowNow * 1.5), 55) : ease(WX.cover, 0, rainNow > 0.1 ? 25 : 140);
   // gusts: the slant swings; heavier in storms
   WX.gust = Math.max(0, Math.sin(GAME.time * 0.37) * Math.sin(GAME.time * 0.113 + 2)) * WX.wind;
+  wxAir(GAME.time);
   NQU.uWind.value = WX.wind * 0.7 + WX.gust * 1.2;   // foliage sway (engine.js)
   // lightning in storms: a double flicker, thunder a few seconds later (sound travels)
   WX.flash *= Math.exp(-dt*11);

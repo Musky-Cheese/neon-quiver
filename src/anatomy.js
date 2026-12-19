@@ -68,14 +68,17 @@ function buildAnatomy(name,geo,close,skel,logical){
   // to a common throat. The cut and the lining share positions and weights.
   if(width){
     const dist=new Float32Array(p.count).fill(8),corners=new Map();
-    const mid=x=>my+skew*x/width+1.8*(x/width)**2+.86*Math.sin(x*.25+skew)
-      +2.1*Math.exp(-(((x/width-.66* Math.sign(skew))/.24)**2));
+    // Mouth corners fall with a slack mandible. Follow the asymmetric
+    // damaged cheek instead of cutting the same smiling arc in every head.
+    const downturn=name==='screamer'?2:name==='runner'?2.9:name==='alpha'?1.2:4.6;
+    const mid=x=>my+skew*x/width-downturn*(x/width)**2+.57*Math.sin(x*.21+skew)
+      +2.6*Math.exp(-(((x/width-.58*Math.sign(skew))/.31)**2));
     for(let i=0;i<p.count;i++){
       const x=X(i),y=Y(i)-mid(x),z=Z(i)-mz;
-      if(Math.abs(x)>width+29||Math.abs(y)>height+25||z< -51||z>28)continue;
+      if(Math.abs(x)>width+29||Math.abs(y)>height+25||z< -72||z>28)continue;
       const r=(Math.abs(x/width)**2.5+Math.abs(y/height)**2.5)**.4;
       dist[i]=r-1;
-      const blend=(1-zEase(r,1,1.84))*zEase(z,-51,-33);
+      const blend=(1-zEase(r,1,1.84))*zEase(z+recess*(x/width)**2,-27,-12);
       const target=mz-recess*(x/width)**2+1.25-1.3*Math.cos(x*.28);
       p.setZ(i,lerp(p.getZ(i),oz+target*.001,blend*.83));
       const a=lerp(wt.getY(i)*(id.getY(i)===jaw?1:0),clamp(.5-y/(2*height),0,1),blend);
@@ -90,14 +93,30 @@ function buildAnatomy(name,geo,close,skel,logical){
       const x=lerp(X(a),X(b),t),y=lerp(Y(a),Y(b),t),z=lerp(Z(a),Z(b),t);
       const s=x/width,q=(y-mid(x))/height,w=clamp(.5-.59*q,0,1);
       const tissue=vertex(x,y,z,read(n,0),read(n,1),read(n,2),[read(col,0),read(col,1),read(col,2)],1,w,5,read(uv,0),read(uv,1));
-      const lip=[tissue],dark=.79+.19*Math.sin(x*1.37+y*.75),u=mid(x);
+      // Some scans include a second surface deep inside the mouth.
+      // A cut through that layer is not another lip. Keep the skin cut
+      // but never loft an internal fragment across the visible aperture.
+      const behind=z<mz-recess*s*s-17.5||Math.abs(s)**2.5+Math.abs(q)**2.5<.56;
+      if(behind){const rim=[tissue];corners.set(key,rim);return rim}
+      const lip=[tissue],dark=.78+.15*Math.sin(x*1.37+y*.75),u=mid(x);
+      // Smooth the inside of the lip onto the analytic cut. Preserve the
+      // outside seam verbatim even if the scan has very uneven triangles.
+      const radial=clamp((Math.abs(s)**2.5+Math.abs(q)**2.5)**.4,.74,1.26);
+      const widthAt=x/radial,dy=(y-u)/radial;
+      const depth=mz-recess*s*s+.94-.76*Math.cos(x*.28);
       // Two receding lip rolls, buccal wall, then soft palate.
-      const rows=[[1,1,z,.15,1,.85],[.949,.88,z+1.1,.45,1,1.18],
-        [.88,.715,mz-recess*s*s-1.8,.93,.23,.86],[.92,.84,mz-recess*s*s-9,1,-.06,.44],
-        [.85,.95,mz-33,.76,.46,.18],[.52,.74,mz-48,.42,.91,.065],[0,0,mz-56,0,1,.018]];
+      const vermilion=1.32+.84*Math.cos(s*8.8)*Math.max(0,q)-.49*q;
+      const rows=[[1,1,z,.15,1,.55],[.983,.922,z+vermilion*.86,.22,1,1.12],
+        [.94,.817,z+vermilion,.67,.79,1.28],[.895,.72,mz-recess*s*s-1.8,.93,.23,.86],
+        [.92,.84,mz-recess*s*s-9,1,-.06,.44],[.85,.95,mz-33,.76,.46,.18],
+        [.52,.74,mz-48,.42,.91,.065],[0,0,mz-56,0,1,.018]];
       for(const [sx,sy,d,k,nz,value] of rows){
-        lip.push(vertex(sx*x,lerp(my,u+(y-u)*sy,sx?1:0),d,-s*k,-q*k,nz,
-          tone([.084,.016,.013],dark*value),2,sx?w:.45,w>.84?6:5));
+        const smooth=lip.length===1?0:lip.length===2?.55:.93;
+        const pX=lerp(x,widthAt,smooth);
+        const pY=mid(pX)+lerp(y-u,dy,smooth)*sy;
+        const pZ=d+(lip.length<4?(depth-z)*smooth:0);
+        lip.push(vertex(sx*pX,sx?pY:my,pZ,-s*k,-q*k,nz,
+          tone([.102,.021,.018],dark*value),2,sx?w:.45,w>.84?6:5,s,-lip.length/8));
       }
       corners.set(key,lip);return lip;
     }
@@ -113,38 +132,78 @@ function buildAnatomy(name,geo,close,skel,logical){
         }
       }
       for(let i=2;i<poly.length;i++)index.push(poly[0],poly[i-1],poly[i]);
-      for(let i=1;i<start.length-1;i++)quad(end[i],start[i],start[i+1],end[i+1]);
+      for(let i=1;i<Math.min(start.length,end.length)-1;i++)quad(end[i],start[i],start[i+1],end[i+1]);
     }
     const size=width/32;
-    // Crowns widen at the cutting edge. Unequal mesial corners and exposed
-    // roots make individual teeth legible under grazing light.
+    // A separate arc for each jaw. The incisors are broad, spatulate
+    // and slightly translucent. The canines narrow to one exposed point.
+    // Keep each chipped tooth embedded in its own scalloped gum line.
+    const roots=mulberry(my*817+cx*79);
     for(let arch=0;arch<2;arch++){
-      const dir=arch?-1:1,rootY=my+dir*(height*.74+1.8);
-      grid(22,4,(u,v)=>{
-        const s=u*2-1,x=s*width*.86,k=(v-.5)*Math.PI;
-        return vertex(x,rootY+Math.sin(k)*4.5+skew*s,mz-12-17*s*s+4*Math.cos(k)-arch*3,
-          s,Math.sin(k),Math.cos(k),tone([.112,.013,.014],.74+.19*Math.sin(24*s)),2,arch,arch?6:5);
+      const dir=arch?-1:1,rootY=my+dir*(height*.75+1.16),arc=arch?4.3:0;
+      const attachment=s=>rootY+skew*s-downturn*s*s;
+      grid(48,6,(u,v)=>{
+        const s=u*2-1,x=s*width*.87,k=(v-.5)*Math.PI;
+        const fold=Math.sin(x*.973+.5*arch);
+        return vertex(x,attachment(s*.87)+Math.sin(k)*4.5+dir*fold*.88,
+          mz-12-16.4*s*s+4.7*Math.cos(k)-arc+.37*fold,
+          s,Math.sin(k),Math.cos(k),tone([.163,.029,.024],.67+.19*fold+.13*Math.cos(k)),2,arch,arch?6:5,u,-.52);
       });
       for(let i=0;i<10;i++){
-        const j=i-4.5,at=Math.abs(j),tooth=i+arch*3;
-        if(lost&(1<<(tooth%12)))continue;
-        const x=j*(7.2-.34*at)*size+random()*.74-.37,s=x/width;
-        const z=mz-9-20*s*s-arch*4+1.3*random();
-        const y=rootY+skew*s-dir*1.55;
-        const len=Math.min(height*.66+1.7,(at===2.5?12.2:10.8)*size)*(.78+.26*random())*(arch?.88:1);
-        const wide=(3.67-.31*at)*size*(.88+.13*random());
-        const chip=random()>.63?random()*.52:.074,lean=(random()-.5)*2.4;
-        const stain=random(),enamel=tone([.46,.383-.067*stain,.298-.077*stain],.67+.29*random());
-        grid(7,4,(u,v,k,l)=>{
-          const a=u*TAU,dx=Math.sin(a),dz=Math.cos(a),rad=[.71,.98,1,.95,.05][l];
-          const edge=len*([-.24,.21,.6,.95,1][l])*(1-chip*Math.max(0,dx));
-          const shade=(.29+.71*zEase(v,0,.6))*(.74+.26*dz);
-          return vertex(x+dx*wide*rad+lean*v,y-dir*edge,z+dz*rad*(3.1-v)+dx*wide*s*-.94,
-            dx+.7*s,dir*(.6-v)*1.1,dz,tone(enamel,shade),3,arch,arch?6:5,u,v);
+        const j=i-4.5,at=Math.abs(j),tooth=i+arch*3,canine=at===2.5;
+        const absent=lost&(1<<(tooth%12));
+        const x=j*(7.58-.352*at)*size*(arch?.915:1)+roots()*.69-.345,s=x/width;
+        const z=mz-8.36-20.4*s*s-arc+1.14*roots();
+        const y=attachment(s)-dir*.77;
+        const len=Math.min(height*.672+1.75,(canine?12.3:11.38)*size)*(.82+.23*roots())*(arch?.86:1);
+        const wide=(at===.5?4.2:at===1.5?3.45:canine?3.31:2.87)*size*(.92+.13*roots())*(arch?.87:1);
+        const chip=roots()>.55?.12+.42*roots():.027,lean=(roots()-.5)*2.15;
+        const stain=roots(),enamel=tone([.421,.372-.056*stain,.309-.076*stain],.67+.33*roots());
+        // In an empty socket the gum recess remains shaded. Occasionally
+        // a fractured root is still visible at the crown margin.
+        if(absent&&roots()<.64)continue;
+        const broken=absent?.29:1;
+        const side=roots()>.5?1:-1,twist=roots()-.5;
+        grid(10,6,(u,v,k,l)=>{
+          const a=u*TAU,b=Math.sin(a),c=Math.cos(a);
+          const dx=Math.sign(b)*Math.pow(Math.abs(b),.724);
+          const dz=Math.sign(c)*Math.pow(Math.abs(c),.69);
+          const taper=canine?1-.51*zEase(v,.5,1):1;
+          const rad=[.58,.89,.96,1,.977,.855,.035][l];
+          const corner=zEase(side*dx,-.12,.81);
+          const edge=len*([-.32,.04,.34,.65,.916,.986,1][l])*broken*
+            (1-(chip*corner+.117*dx*dx+(canine?.15*Math.abs(dx):0))*zEase(v,.36,.82));
+          const shade=(.286+.714*zEase(v,.04,.68))*(.72+.28*dz)*(1-.21*dx*dx)*(.6+.4*broken);
+          const scale=wide*taper*rad;
+          return vertex(x+dx*scale+lean*v+twist*dz,y-dir*edge,
+            z+dz*rad*(3.11-1.59*v)+dx*wide*(-1.34*s+.25*twist)-.48*v*v,
+            b+.82*s,dir*(.52-v)*1.7,c,tone(enamel,shade),3,arch,arch?6:5,u,v);
         },!arch);
       }
     }
-    oval(-1,my-height*.61,mz-25,width*.55,5.8,13,[.124,.021,.027],2,1,14,7,.075);
+    // Tongue shares the mandible's travel. Recess the centre groove,
+    // support the tip and keep it behind the lower incisors.
+    grid(19,11,(u,v)=>{
+      const s=u*2-1,q=v*2-1;
+      const x=s*width*(.43+.19*v)*Math.sqrt(Math.max(.01,1-.83*q*q));
+      const z=mz-30+q*13;
+      const r=1-s*s*.87-q*q*.51;
+      return vertex(x,my-height*.559+5.5*r-1.3*Math.exp(-s*s*36)+.28*Math.sin(66*s+q*12),
+        z,s,1,q,tone([.146,.025,.035],.29+.56*r),2,1,6,s,-.41);
+    },true);
+    if(height>=13&&name!=='boss'){
+      // Fine wet strands span only one corner, weighted continuously to
+      // both jaws. Their anchors follow the gum when the mouth opens.
+      for(const [s,radius] of [[.562,.37],[.62,.20]]){
+        const x=width*s*Math.sign(skew),z=mz-12.4-19*s*s;
+        grid(4,6,(u,v)=>{
+          const a=u*TAU,rx=Math.sin(a),rz=Math.cos(a),t=Math.sin(v*Math.PI);
+          const r=radius*(1.85-1.24*t);
+          return vertex(x+rx*r-1.74*t,mid(x)+height*(1-2*v)*.84,z+rz*r-3.9*v,
+            rx,.11,rz,[.235,.155,.124],2,v,6,u,-.16);
+        },true);
+      }
+    }
     oval(0,my+height*.34,mz-37,3.2,5.1,2.4,[.053,.005,.006],2);
   }else{
     // The Brute's intact respirator seals the mouth. A flexible valve sits
@@ -160,7 +219,7 @@ function buildAnatomy(name,geo,close,skel,logical){
     const injured=(name==='alpha'&&side>0)||(name==='walker_vendor'&&side<0);
     const gap=aperture*.855*(injured?.41:1+.055*side*Math.sign(skew));
     const half=name==='alpha'?14.9:name==='climber'?11.9:13.1;
-    const slant=side*(name==='runner'||name==='boss'?3.35:1.6);
+    const slant=side*(name==='runner'||name==='boss'?2.29:1.21);
     const shape=u=>Math.max(0,1-u*u)**.68;
     const depth=(a,b)=>ez+1.35-5.9*a*a-1.02*b*b-side*2.6*a;
     for(let j=0;j<p.count;j++){
@@ -170,21 +229,23 @@ function buildAnatomy(name,geo,close,skel,logical){
       const back=depth(dx,dy)-2.4;
       p.setZ(j,lerp(p.getZ(j),oz+back*.001,blend));
     }
-    grid(14,5,(u,v)=>{
+    grid(18,7,(u,v)=>{
       const a=2*u-1,b=(v*2-1)*shape(a);
       return vertex(ex+a*half,ey+slant*a+gap*b,depth(a,b),a*.94+side*.19,b*.54,1,
         [side*3.1+a*half*.10,b*gap*.10,injured?1:0],4);
     });
     for(const upper of [-1,1]){
-      grid(14,4,(u,v,i,j)=>{
+      grid(18,6,(u,v,i,j)=>{
         const a=2*u-1,b=shape(a),y=b*gap;
         const y0=ey+slant*a+upper*y;
-        const out=[-.24,.18,.84,2.65,6.1][j],front=[.60,.89,.61,-1.57,-6.4][j];
-        const scale=(.63+.37*b)*(upper>0?.89:1.04)*[.51,1.04,.78,.64,.42][j];
+        const out=[-.23,.03,.41,1.31,2.95,4.81,7.15][j],front=[.58,.87,.97,.61,-.76,-2.19,-7.6][j];
+        const scale=(.61+.39*b)*(upper>0?.72:1.09)*[.66,1.21,1.04,.78,.62,.83,.38][j];
         const c=tone(name==='screamer'?[.27,.173,.157]:name==='climber'?[.085,.042,.032]:[.128,.074,.061],scale);
-        const pull=(upper===1?-1.49:.58)*y*(1-v);
+        // Close the upper lid much further than the lower one. Move the
+        // crease with the margin, with no gap opening at full closure.
+        const pull=(upper===1?-1.49:.60)*y*(1-v*v);
         return vertex(ex+a*(half+v*1.74),y0+upper*out,depth(a,b)+front,
-          a*.52+side*.16,upper*(v*1.6-.75),1,c,5,0,5,pull*.001,side);
+          a*.52+side*.16,upper*[.24,-.08,-.61,-.44,.11,.57,.81][j],1,c,5,0,5,pull*.001,side*(1+v));
       },upper===-1);
     }
     oval(ex-side*(half-.86),ey-1.4,ez-.4,1.75,1.21,1.3,[.149,.028,.021],2);
@@ -206,15 +267,15 @@ function buildAnatomy(name,geo,close,skel,logical){
   for(let j=0;j<p.count;j++){
     const x=X(j),y=Y(j),z=Z(j),ax=Math.abs(x),side=Math.sign(x);
     if(y>ey+16&&y<ey+119&&hair&&n.getZ(j)>-.15){
-      const cap=y>ey+(long?66:74)&&z>(dl+dr)*.5-105;
-      const temple=ax>65&&ax<110&&z>dl-110;
+      const cap=y>ey+(long?67:74)&&z>(dl+dr)*.5-105&&name!=='spitter';
+      const temple=ax>(name==='runner'?82:69)&&ax<110&&z>dl-110;
       if((cap||temple)&&random()<.26){
-        const len=long&&temple?32+143*random():7+14*random();
-        ribbon(x,y,z,side*(random()*10-3),-len,random()*6+.9,side*(1+random()*2.5),.44+random()*1.24,tone(locks,.52+random()*1.75));
+        const len=long&&temple?31+117*random():6+12*random();
+        ribbon(x,y,z,side*(random()*10-3),-len,random()*6+.9,side*(1+random()*2.5),.37+random()*.93,tone(locks,1.21+random()*2.16));
       }
     }
     if(beard&&y>my-39&&y<my+3&&z>mz-32&&ax<49&&(ax>33||y<my-14)&&random()<.42)
-      ribbon(x,y,z,random()*2-1,-2-random()*5,2.4,.6,.46,tone(locks,.55+random()),6,id.getX(j));
+      ribbon(x,y,z,random()*2-1,-1.2-random()*2.6,1.92,.47,.39,tone(locks,1.39+random()*1.2),6,id.getX(j));
     if(y>ey+7&&y<ey+16&&Math.abs(ax-sep)<16&&z>dl-8&&n.getZ(j)>.4&&name!=='boss'&&name!=='climber'&&random()<.47)
       ribbon(x,y,z,side*4,-1.85,1.3,side*1.55,.65,tone(locks,1.2+random()));
   }

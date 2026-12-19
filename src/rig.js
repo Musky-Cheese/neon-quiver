@@ -162,6 +162,8 @@ function makeRig(z) {
     const rr = r; mesh.skeleton.update = function () { if (rr.skelN === rr.poseN) return; rr.skelN = rr.poseN; THREE.Skeleton.prototype.update.call(this); };
   }
   r.mesh.castShadow=true;if(r.mz)r.mesh.geometry=r.mz.geo;
+  r.clothX=r.clothY=r.clothZ=r.clothVX=r.clothVY=r.clothVZ=0;
+  r.gazeStamp=-1;
   r.gx=r.gy=r.leftLid=r.rightLid=r.urge=r.gazeStep=r.open=undefined; r.mixer.stopAllAction(); r.sampleValid=false;r.mode=null;if(r.fade)r.fade.t=r.fade.duration;r.driven=false; r.cur = null; r.procW = 0;
   scene.add(r.mesh);
   z.rig = r; ZRIG.live.add(z);
@@ -609,7 +611,12 @@ function drawZombieRig(z, time) {
     const dyes=GARMENT_DYES[r.mz.name];
     if(dyes)u.uDye.value.fromArray(dyes[Math.floor(Math.abs(z.seed*1549.7)%dyes.length)]);
     else u.uDye.value.set(1,1,1);
-    u.uPT.value[9].set(g===r.mz.close||g===r.mz.mid?0:1,g===r.mz.far||g===r.mz.remote?1:0,0);
+    // Part 9 is unused by the scans. Carry the measured mouth height
+    // and its offset below the eyes for the intermediate surface.
+    const profile=INJURY[r.mz.name],landmarks=LANDMARKS[r.mz.name];
+    const detailed=g===r.mz.close||g===r.mz.mid;
+    u.uPT.value[9].set(detailed?0:Math.max(.1,profile[1]*.1),
+      g===r.mz.far||g===r.mz.remote?1:0,(landmarks[2]-landmarks[5])*.1);
   }
   u.uHide.value[5] = z.headless ? 1 : 0; u.uHide.value[6] = z.headless || z.jawGone ? 1 : 0; u.uHide.value[8] = z.headless || z.helmetGone ? 1 : 0;
   u.uFlash.value = fl*Math.min(1,z.flash*12); u.uSeed.value = z.seed;
