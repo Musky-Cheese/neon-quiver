@@ -444,7 +444,7 @@ function houseJoinery(box,x,z,w,d,h,trim,burnt,boarded,garage) {
   for(const side of [-1,1]){
     // Fascia, porch shoes and properly supported handrails.
     front(side*1.4,.86,1.6,.215,.34,.212,c);
-    front(side*1.4,2.605,1.6,.234,.177,.294,c);
+    front(side*1.4,2.905,1.6,.234,.177,.294,c);
     front(side*1.508,1.32,.872,.211,.098,1.748,c);
     front(side*1.509,1.008,.429,.076,.611,.077,c);
     front(side*.315,1.634,.066,.059,1.642,.052,c);
@@ -477,7 +477,7 @@ function houseJoinery(box,x,z,w,d,h,trim,burnt,boarded,garage) {
   }
   if(!burnt){
     front(0,h-.083,.24,w+.591,.161,.521,c);
-    front(0,2.829,2.16,3.565,.167,.147,c);
+    front(0,3.129,2.16,3.565,.167,.147,c);
     front(0,2.032,.061,.56,.708,.046,glass,10);
     front(0,2.05,.094,.059,.71,.048,c);
     front(0,2.054,.095,.586,.054,.048,c);
@@ -503,7 +503,11 @@ function houseJoinery(box,x,z,w,d,h,trim,burnt,boarded,garage) {
   }
   // Bridge the two old step heights, and run a jointed path to the gate.
   front(0,.34,1.733,1.673,.243,.463,[.26,.249,.228],16);
-  for(let i=0;i<3;i++)front(0,.044,2.716+i*.679,1.345,.04,.638,[.212,.206,.18],16);
+  const reach=Math.abs(z-(z<129?116:142))-face-1.83;
+  for(let i=0;i<4;i++){
+    const length=(reach-2.379)*.25;
+    front(0,.033,2.379+(i+.5)*length,1.345,.061,length-.017,[.212,.206,.18],16);
+  }
   for(const s of [-1,1]){
     front(s*.969,.536,4.4,.153,1.072,.137,c);
     front(s*.969,1.083,4.4,.187,.081,.168,trim);
@@ -511,8 +515,14 @@ function houseJoinery(box,x,z,w,d,h,trim,burnt,boarded,garage) {
 }
 
 function propHouse(g, R, x, z, face, solid) {
-  const ry = face === '+z' ? 0 : Math.PI, fz = face === '+z' ? 1 : -1, P = pT(M4.create(), x, 0, z, ry);
-  const burnt = R() < 0.15, two = R() < 0.55, w = 7.5 + R() * 1.5, d = 7 + R() * 1.2, h = two ? 5.8 : 3.2;
+  const ry = face === '+z' ? 0 : Math.PI, fz = face === '+z' ? 1 : -1;
+  const burnt = R() < 0.15, two = R() < 0.55, w = 7.5 + R() * 1.5, lotDepth = 7 + R() * 1.2, h = two ? 5.8 : 3.2;
+  // Keep the street facade, gate and frontage in their seeded positions.
+  // Shorten the rear of the two inner rows to make a continuous fire lane.
+  const row=z,inner=z===125.5||z===132.5;
+  const d=inner?4.52+(lotDepth-7)*.29:lotDepth;
+  z+=fz*(lotDepth-d)*.5;
+  const P=pT(M4.create(),x,0,z,ry);
   const wall = burnt ? [0.05, 0.045, 0.04] : SIDING[Math.floor(R() * SIDING.length)], trim = burnt ? [0.03, 0.03, 0.03] : [0.36, 0.35, 0.33];
   const box = (lx, ly, lz, sx, sy, sz, c, e, mat, lry = 0, lrx = 0) => g.box(M4.mul(PM.c, P, M4.trs(PM.b, lx, ly, lz, lrx, lry, 0, sx, sy, sz)), c, e, mat);
   // Scuffed plaster under the fitted sash windows.
@@ -529,8 +539,8 @@ function propHouse(g, R, x, z, face, solid) {
   } else for (let i = 0; i < 5; i++) box(-w / 2 + 0.6 + i * (w - 1.2) / 4, h + 0.8, -1, 0.14, 0.14, d + 0.8, [0.02, 0.02, 0.02], 0, 16, 0, 0.5 * (i % 2 ? 1 : -1));
   // porch, door, steps
   box(0, 0.35, d / 2 - 0.1, 3.2, 0.7, 1.8, [0.2, 0.15, 0.1], 0, 13);
-  for (const sx of [-1.4, 1.4]) box(sx, 1.7, d / 2 + 0.6, 0.14, 2.0, 0.14, trim, 0, 13);
-  box(0, 2.75, d / 2 + 0.1, 3.5, 0.12, 2.2, trim, 0, 13);
+  for (const sx of [-1.4, 1.4]) box(sx, 1.85, d / 2 + 0.6, 0.14, 2.3, 0.14, trim, 0, 13);
+  box(0, 3.05, d / 2 + 0.1, 3.5, 0.12, 2.2, trim, 0, 13);
   box(0, 1.55, d / 2 - 1.0 + 0.01, 1.0, 2.1, 0.08, burnt ? [0.01, 0.01, 0.01] : [0.12, 0.06, 0.04], 0, 13);
   box(0, 0.12, d / 2 + 1.1, 1.6, 0.24, 0.6, [0.2, 0.2, 0.2], 0, 16);
   // Deep door jambs, doorstep, rainwater downspouts and wall light.
@@ -547,13 +557,16 @@ function propHouse(g, R, x, z, face, solid) {
   // boarded windows on abandoned houses
   const boarded = !burnt && R() < 0.45;
   // garage with a ribbed door on some
-  const gar = R() < 0.4, gs = R() < 0.5 ? 1 : -1;
+  const parking=R()<.4, gs=R()<.5?1:-1;
+  // A full garage needs 3.8 m clear. Between houses the narrow side
+  // yards belong to the through route. Keep garages on the end lots.
+  const gar=parking&&(Math.abs(x)<20?x*gs*fz<0:Math.abs(x)>50&&x*gs*fz>0);
   if (gar) { box(gs * (w / 2 + 1.9), 1.5, -0.5, 3.6, 3.0, 6, wall, 0, 16); box(gs * (w / 2 + 1.9), 1.2, 2.51, 3.0, 2.4, 0.06, [0.22, 0.22, 0.22], 0, 8); }
   houseJoinery(box,x,z,w,d,h,trim,burnt,boarded,gar?gs:0);
   // Ghost lots only consume the original generator's draws. The two open
   // cottages occupying those sites register their own coordinates.
   if(GEO_EMIT&&typeof STREET_DETAIL!=='undefined')
-    STREET_DETAIL.homes.push({x,z:z-fz,yaw:ry,w,d,h,rise,chimney,burnt,boarded,garage:gar?gs:0,gs,trim,lap});
+    STREET_DETAIL.homes.push({x,z:z-fz,yaw:ry,row,w,d,h,rise,chimney,burnt,boarded,garage:gar?gs:0,parking,gs,trim,lap});
   // front yard: picket fence with a gate gap, a hedge, bins, a wrecked car in the drive
   const fzl = d / 2 + 3.4;
   for (let fx = -5.2; fx <= 5.2; fx += 0.32) if (Math.abs(fx) > 0.9) box(fx, 0.45, fzl, 0.08, 0.9, 0.04, burnt ? [0.05, 0.05, 0.05] : [0.5, 0.49, 0.46], 0, 13);
@@ -581,6 +594,17 @@ function propHouse(g, R, x, z, face, solid) {
   const hx = w / 2 + 0.2, z0 = z - fz * (d / 2 + 1) , z1 = z + fz * (d / 2 - 1);
   solid(x - hx, x + hx, 0, h, Math.min(z0, z1), Math.max(z0, z1));
   if (gar) { const gx = x + gs * (w / 2 + 1.9) * (fz > 0 ? 1 : -1); const ga = z - fz * 3.5, gb = z + fz * 2.5; solid(gx - 1.8, gx + 1.8, 0, 3, Math.min(ga, gb), Math.max(ga, gb)); }
+  // Three shallow rises. A complete central approach fits between the
+  // balustrades even at sprint speed. Top clearance includes a standing body.
+  const porch=(x0,x1,y0,y1,v0,v1,material)=>{
+    const a=z1+fz*v0,b=z1+fz*v1;
+    solid(x+x0,x+x1,y0,y1,Math.min(a,b),Math.max(a,b),material);
+  };
+  porch(-.8,.8,0,.24,1.97,2.4,'concrete');
+  porch(-.835,.835,0,.462,1.8,1.97,'concrete');
+  porch(-1.6,1.6,0,.7,0,1.8,'wood');
+  for(const side of [-1.44,1.44])porch(side-.102,side+.102,.7,3,.05,1.704,'wood');
+  porch(-1.75,1.75,2.99,3.117,0,2.2,'wood');
   const zf = z + fz * fzl;
   for (const s of [-1, 1]) { const a = x + s * 0.9, b = x + s * 5.3; solid(Math.min(a, b), Math.max(a, b), 0, 0.9, zf - 0.08, zf + 0.08); }
 }

@@ -8,7 +8,7 @@ function streetMaterial(paving,W,N,foot,wet,time,layer,strength,snowWear) {
   const {base,emis,occ,rough,bump,envK,wetRefl}=NQP;
   const p=W.xz,up=smoothstep(.45,.91,N.y),close=foot.x.mul(up).toVar(),wall=foot.y.mul(up).toVar();
   const q=vec2(p.x.mul(.8).sub(p.y.mul(.6)),p.y.mul(.8).add(p.x.mul(.6))).toVar();
-  const width=max(fwidth(p).x,fwidth(p).y).toVar();
+  const pixel=fwidth(p).toVar(),width=max(pixel.x,pixel.y).toVar();
   const grain=vn(p.mul(29)).toVar(),erosion=vn(p.mul(2.44)).toVar();
   const dirt=float(.5).toVar(),breaks=float(0).toVar(),pool=vn(p.mul(.321)).toVar();
   const slow=vn(p.mul(.093)).toVar();
@@ -66,17 +66,50 @@ function streetMaterial(paving,W,N,foot,wet,time,layer,strength,snowWear) {
   }).Else(()=>{
     // Worn lane dashes, narrow edge lines and wheel polish. Each major
     // street runs along a different axis. Leave intersections clear.
-    const along=max(abs(p.x),abs(p.y)),active=smoothstep(41,43,along).mul(smoothstep(141,158,p.y).oneMinus());
-    const mid=smoothstep(.071,.091,axis).oneMinus().mul(stepT(.475,fract(along.div(6))));
-    const edge=smoothstep(.055,.07,abs(axis.sub(5.53))).oneMinus();
-    const lane=max(mid,edge.mul(.71)).mul(active).mul(chips);
-    const crossing=abs(min(abs(p.y.sub(116)),abs(p.y.sub(142))).sub(4.22));
-    const patch=smoothstep(.51,.56,crossing).oneMinus().mul(smoothstep(4.9,5,abs(p.x)).oneMinus())
-      .mul(smoothstep(.24,.3,abs(fract(p.x.div(1.13).add(.5)).sub(.5))).oneMinus());
-    mark.assign(max(patch.mul(chips),lane).mul(.86));
+    const x=abs(p.x),z=p.y,along=max(x,abs(z)),cross=min(abs(z.sub(116)),abs(z.sub(142))).toVar();
+    const approach=abs(z.sub(80)).toVar();
+    // Analytic paint coverage in metres. Project the pixel footprint onto
+    // each stripe's narrow axis so foreshortening softens the distant edges
+    // without widening the stripe or smearing asphalt under it.
+    const aa=max(pixel.mul(.54),vec2(.0038)).toVar();
+    const band=(distance,half,spread)=>smoothstep(float(half).sub(spread),float(half).add(spread),abs(distance)).oneMinus()
+      .mul(min(1,float(half).div(spread)));
+    const dash=(v,period)=>abs(fract(v.div(period).add(.5)).sub(.5)).mul(period);
+    const clear=smoothstep(5.08,5.55,cross).mul(smoothstep(7.18,7.3,approach));
+    const active=smoothstep(41,43,along).mul(smoothstep(141,158,z).oneMinus()).mul(clear);
+    const lateral=select(x.lessThan(abs(z)),aa.x,aa.y);
+    const mid=band(axis,.083,lateral).mul(stepT(.475,fract(along.div(6))));
+    const edge=band(axis.sub(5.53),.062,lateral);
+    const yellow=mid.mul(active).toVar(),pale=edge.mul(.71).mul(active).toVar();
+    If(cross.lessThan(5).and(x.lessThan(59)),()=>{
+      // Two-way cross streets and both sets of pedestrian crossings.
+      const across=band(cross.sub(4.22),.537,aa.y).mul(band(x,4.95,aa.x)).mul(band(dash(p.x,1.13),.307,aa.x));
+      const zebra=band(x.sub(7.26),1.15,aa.x).mul(band(cross,2.305,aa.y)).mul(band(dash(cross,.663),.163,aa.y));
+      const rural=band(x.sub(32.6),23.56,aa.x).toVar();
+      const split=band(cross,.055,aa.y).mul(band(dash(x.sub(10),3.6),.836,aa.x)).mul(rural);
+      const tyre=band(cross.sub(.781),.141,aa.y).mul(rural).mul(slow.mul(.63).add(.21));
+      base.mulAssign(tyre.mul(-.29).add(1));
+      snowWear.addAssign(tyre.mul(.67));
+      pale.assign(max(across,max(zebra,split)));
+    });
+    If(approach.lessThan(7.14).and(x.lessThan(68)),()=>{
+      If(W.y.greaterThan(7.5),()=>{
+        yellow.assign(band(approach.sub(.1),.054,aa.y));
+        pale.assign(max(band(approach.sub(6.08),.057,aa.y),
+          band(approach.sub(3.09),.057,aa.y).mul(band(dash(x,8),1.7,aa.x))));
+      }).ElseIf(x.lessThan(6),()=>{
+        // Stop bar and diagonal hatching under the elevated highway.
+        const u=x.sub(4.26),v=approach.sub(1.53).add(u.mul(.298));
+        const hatch=band(v.sub(1.545),1.95,aa.y).mul(band(u,1.11,aa.x))
+          .mul(band(dash(v,1.03),.088,aa.y.add(aa.x.mul(.298))));
+        yellow.assign(band(x.sub(2.645),.062,aa.x).mul(band(approach.sub(3),2.33,aa.y)));
+        pale.assign(max(hatch,band(approach.sub(6.53),.121,aa.y).mul(band(x,2.745,aa.x))));
+      });
+    });
+    mark.assign(max(pale,yellow).mul(chips).mul(.902).mul(up));
     base.mulAssign(vec3(1.22,1.19,1.117));
-    base.assign(mix(base,mix(vec3(.49,.467,.394),vec3(.66,.411,.093),mid),mark));
-    emis.addAssign(vec3(.86,.53,.14).mul(lane).mul(NQN.uGrid).mul(.155));
+    base.assign(mix(base,mix(vec3(.527,.505,.422),vec3(.66,.411,.093),yellow),mark));
+    emis.addAssign(vec3(.86,.53,.14).mul(mark).mul(NQN.uGrid).mul(.155));
     const wild=smoothstep(128,162,p.y).mul(stepT(abs(p.x),40));
     const gravel=wild.mul(smoothstep(.35,.67,vn(p.mul(.35)).add(wild.mul(.36))));
     base.assign(mix(base,vec3(.12,.105,.085).mul(sand.mul(.87).add(.56)),gravel));

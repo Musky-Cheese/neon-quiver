@@ -132,6 +132,14 @@ function growTerrain(){
   // Pre-index low obstacles once. The world's collision and route maps are
   // inputs only. Large empty lawn quads are never treated as obstructions.
   const mask=new Uint8Array(512*1024);
+  // Walkable interiors have no solid collider across the doors. Mask
+  // the floor and the full reach of grass blades along the threshold.
+  for(const b of WORLD.indoor){
+    if(b.z1<74||b.z0>318||b.x1< -63||b.x0>63)continue;
+    const start=Math.max(0,Math.floor((b.x0+64-.49)*4)),end=Math.min(512,Math.ceil((b.x1+64+.49)*4));
+    for(let j=Math.max(0,Math.floor((b.z0-72-.49)*4));j<Math.min(1024,Math.ceil((b.z1-72+.49)*4));j++)
+      mask.fill(1,j*512+start,j*512+end);
+  }
   for(const b of WORLD.boxes){
     if(b.z1<74||b.z0>318||b.x1< -63||b.x0>63||b.y1<.11||b.y0>.223)continue;
     const start=Math.max(0,Math.floor((b.x0+64-.083)*4)),end=Math.min(511,Math.ceil((b.x1+64+.083)*4));

@@ -59,7 +59,7 @@ function worldCandidates(x0, x1, z0, z1) {
 }
 
 function navIdx(x, z) { const i = Math.floor((x - NAV.x0) / NAV.cell), j = Math.floor((z - NAV.z0) / NAV.cell); return (i < 0 || j < 0 || i >= NAV.w || j >= NAV.h) ? -1 : j * NAV.w + i; }
-function navCenter(k, out) { out[0] = NAV.x0 + (k % NAV.w + 0.5) * NAV.cell; out[1] = NAV.z0 + (Math.floor(k / NAV.w) + 0.5) * NAV.cell; return out; }
+function navCenter(k, out) { out[0] = NAV.halls?.get(k) ?? NAV.x0 + (k % NAV.w + 0.5) * NAV.cell; out[1] = NAV.z0 + (Math.floor(k / NAV.w) + 0.5) * NAV.cell; return out; }
 
 function buildNav() {
   NAV.x0 = WORLD_BOUNDS.x0 - 2; NAV.z0 = WORLD_BOUNDS.z0 - 2;
@@ -75,6 +75,20 @@ function buildNav() {
   for (const q of WORLD.circles) if (q.h > 0.5) mark(q.x - q.r - pad, q.x + q.r + pad, q.z - q.r - pad, q.z + q.r + pad);
   for (const q of WORLD.navBlocks) mark(q.x0, q.x1, q.z0, q.z1);   // off-limits ground (the forest round the grove)
   blockSakuraDeep(B);
+  // A 1.5 m grid padded for a whole actor can fill a real doorway.
+  // Route the column through the centre of each verified clear hallway.
+  // Include the door approaches so a flanking runner can turn in time.
+  NAV.halls=new Map();
+  for(const {x,z} of WORLD.cottageHalls||[]){
+    const start=navIdx(x,z-5.49),end=navIdx(x,z+5.49);
+    for(let k=start;k<=end;k+=NAV.w){
+      const cz=navCenter(k,[])[1],r=.476;
+      const [boxes,circles]=worldCandidates(x-r,x+r,cz-r,cz+r);
+      if(boxes.some(q=>q.y0<2.24&&q.y1>.38&&x>q.x0-r&&x<q.x1+r&&cz>q.z0-r&&cz<q.z1+r))continue;
+      if(circles.some(q=>q.h>.38&&(q.x-x)**2+(q.z-cz)**2<(q.r+r)**2))continue;
+      B[k]=0;NAV.halls.set(k,x);
+    }
+  }
   // keep only cells reachable from the plaza
   const reach = new Uint8Array(N), Q = new Int32Array(N); let qh = 0, qt = 0;
   const s0 = navIdx(0, 14); reach[s0] = 1; Q[qt++] = s0;
@@ -148,7 +162,7 @@ function navNearestFreeScan(k) {
 function navDistAt(x, z) { const k = navIdx(x, z); if (k < 0) return 1e9; const d = NAV.dist[Math.max(0, NAV.free[k])]; return d === NAV_INF ? 1e9 : d / 10 * NAV.cell; }
 // steering target for a zombie: a point two cells down the distance field. It depends only on the zombie's cell and
 // the current field, so each cell's answer is kept until the next flood (zombies share cells and stay in one for a while)
-const _nc = [0, 0];
+const _nc = [0, 0, 0];
 function navTarget(x, z, out) {
   const k0 = navIdx(x, z); if (k0 < 0) return false;
   const D = NAV.dist; let k;
@@ -160,13 +174,17 @@ function navTarget(x, z, out) {
       for (let step = 0; step < 2; step++) {
         const i = k % W, j = (k / W) | 0; let best = k, bd = D[k];
         for (let n = 0; n < 8; n++) { const a = i + NB_DI[n], b = j + NB_DJ[n]; if (a < 0 || b < 0 || a >= W || b >= NAV.h) continue; const m = b * W + a; if (B[m]) continue; if (n >= 4 && (B[j * W + a] || B[b * W + i])) continue; if (D[m] < bd) { bd = D[m]; best = m; } }
-        if (best === k) break; k = best;
+        if (best === k) break;
+        // Align on a threshold before targeting the next row inside.
+        const entering=NAV.halls.has(best)&&!NAV.halls.has(k);
+        k=best;
+        if(entering)break;
       }
     }
     NAV.tgt[k0] = k; NAV.tgtGen[k0] = NAV.gen;
   }
   if (k < 0) return false;
-  navCenter(k, out); return D[k] !== NAV_INF;
+  navCenter(k, out); out[2]=NAV.halls.has(k)?1:0; return D[k] !== NAV_INF;
 }
 function navNearestPoint(x,z){
   const k=navSource(x,z);

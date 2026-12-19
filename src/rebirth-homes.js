@@ -15,6 +15,7 @@ function openCottage(g,x,z,solid,east){
     for(const a of [-1,1])for(const b of [-1,1])box(u+a*.13,.245,v+b*.13,.063,.49,.063,iron,4);
   };
   WORLD.indoor.push({x0:x-4,x1:x+4,z0:z-4,z1:z+4,y1:3.26});
+  (WORLD.cottageHalls??=[]).push({x,z});
   box(0,-.034,0,8,.11,8,wood,13);wall(0,3.29,0,8.4,.19,8.46,trim,13);
   g.extrude(pT(M,x,3.38,z,Math.PI/2),[[-4.62,0],[4.62,0],[0,2.17]],8.8,iron,0,8);
   for(const s of [-1,1]){

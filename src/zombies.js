@@ -440,7 +440,7 @@ function zRoute(z, dt, P, dist, reach, melee) {
     if (FLOOR_NAV.active?.steer(z,_rt)) return 1;
     if (NAV.ready && navTarget(z.x, z.z, _nc)) {
       // a sideways offset (0.6 m at most) off the shared route, so a pack spreads across the street instead of queueing
-      const fx = _nc[0] - z.x, fz = _nc[1] - z.z, fl = Math.hypot(fx, fz) || 1, o = z.lane * 0.6;
+      const fx = _nc[0] - z.x, fz = _nc[1] - z.z, fl = Math.hypot(fx, fz) || 1, o = z.lane * (_nc[2] ? .096 : .6);
       const lx = _nc[0] + fz / fl * o, lz = _nc[1] - fx / fl * o;
       if (navOpen(lx, lz)) { _rt[0] = lx; _rt[1] = lz; } else { _rt[0] = _nc[0]; _rt[1] = _nc[1]; }
     }

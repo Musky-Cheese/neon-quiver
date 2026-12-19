@@ -314,18 +314,24 @@ function buildDistricts(C) {
   quad(-64, 64, 100, 163, 0.012, [0.06, 0.08, 0.045], 19);                          // overgrown lawns
   quad(-64, 64, 74, 100, 0.012, [0.07, 0.07, 0.07], 3); quad(-64, -24, 74, 100, 0.013, [0.06, 0.08, 0.045], 19); quad(24, 64, 74, 100, 0.013, [0.06, 0.08, 0.045], 19);
   quad(-6, 6, 100, 155.8, 0.016, [0.05, 0.05, 0.055], 3);                             // the avenue runs on to the gardens
-  for (const sz of [116, 142]) {                                                     // cross streets + sidewalks
-    quad(-62, 62, sz - 5, sz + 5, 0.017, [0.05, 0.05, 0.055], 3);
-    for (const o of [-6.2, 6.2]) quad(-62, 62, sz + o - 1.2, sz + o + 1.2, 0.03, [0.2, 0.2, 0.2], 16);
+  // The old 10 m quads paved right through the front yards. These are
+  // single-lane service streets between the gates, wider at the junction.
+  for(const sz of [116,142]){
+    for(const s of [-1,1]){
+      const a=s*10.95,b=s*62;
+      quad(Math.min(a,b),Math.max(a,b),sz-1.992,sz+1.992,.017,[.05,.05,.055],3);
+    }
+    quad(-10.95,10.95,sz-2.53,sz+2.53,.017,[.05,.05,.055],3);
   }
-  for (const o of [-7.2, 7.2]) quad(o - 1.2, o + 1.2, 100, 155.8, 0.03, [0.2, 0.2, 0.2], 16);
+  for(const o of [-7.2,7.2])for(const [a,b] of [[100,113.47],[118.53,139.47],[144.53,155.8]])
+    quad(o-1.2,o+1.2,a,b,.03,[.20,.20,.20],16);
   // houses: [row z, facing]; lots every 11 m either side of the avenue
   for (const [hz, face] of [[106.5, '+z'], [125.5, '-z'], [132.5, '+z'], [151.5, '-z']])
     for (const hx of [-51, -40, -29, -18, 18, 29, 40, 51]) {
       const x=hx+(R()-.5)*1.2;
       if ((hx===-40&&hz===106.5)||(hx===29&&hz===132.5)) {
         C.ghost(g=>propHouse(g,R,x,hz,face,solid));
-        openCottage(SG,x,hz-1,solid,hx>0);
+        openCottage(SG,x,hx>0?133.89:hz-1,solid,hx>0);
       } else propHouse(SG,R,x,hz,face,solid);
     }
   for (const [x, z] of [[-10, 104], [10, 128], [-10, 148], [10, 104]]) lamp(x, z);
@@ -389,7 +395,7 @@ function buildDistricts(C) {
   }
   propFootBridge(SG, 0, 158.5, solid);
   WORLD.navBlocks.push({ x0: -150, x1: -61, z0: 151, z1: 166 }, { x0: 61, x1: 108, z0: 76, z1: 110.4 }, { x0: 61, x1: 108, z0: 121.6, z1: 166 });
-  WORLD.supplies.push({ kind: 'terminal', x: 8.5, z: 108, ry: -1.2, d: 'suburbs' }, { kind: 'cache', x: -40, z: 118, d: 'suburbs' }, { kind: 'cache', x: 44, z: 145, d: 'suburbs' });
+  WORLD.supplies.push({ kind: 'terminal', x: 8.5, z: 108, ry: -1.2, d: 'suburbs' }, { kind: 'cache', x: -42.49, z: 113.26, d: 'suburbs' }, { kind: 'cache', x: 44, z: 145, d: 'suburbs' });
 
   /* ---------------- SAKURA GARDENS (far south) ---------------- */
   // no buildings: the grove is walled in by cherry forest that fades into the mist

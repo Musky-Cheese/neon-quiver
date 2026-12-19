@@ -714,7 +714,7 @@ function streetMaterial(paving,W,N,foot,wet,time,layer,strength,snowWear) {
   const {base,emis,occ,rough,bump,envK,wetRefl}=NQP;
   const p=W.xz,up=smoothstep(.45,.91,N.y),close=foot.x.mul(up).toVar(),wall=foot.y.mul(up).toVar();
   const q=vec2(p.x.mul(.8).sub(p.y.mul(.6)),p.y.mul(.8).add(p.x.mul(.6))).toVar();
-  const width=max(fwidth(p).x,fwidth(p).y).toVar();
+  const pixel=fwidth(p).toVar(),width=max(pixel.x,pixel.y).toVar();
   const grain=vn(p.mul(29)).toVar(),erosion=vn(p.mul(2.44)).toVar();
   const dirt=float(.5).toVar(),breaks=float(0).toVar(),pool=vn(p.mul(.321)).toVar();
   const slow=vn(p.mul(.093)).toVar();
@@ -772,17 +772,50 @@ function streetMaterial(paving,W,N,foot,wet,time,layer,strength,snowWear) {
   }).Else(()=>{
     // Worn lane dashes, narrow edge lines and wheel polish. Each major
     // street runs along a different axis. Leave intersections clear.
-    const along=max(abs(p.x),abs(p.y)),active=smoothstep(41,43,along).mul(smoothstep(141,158,p.y).oneMinus());
-    const mid=smoothstep(.071,.091,axis).oneMinus().mul(stepT(.475,fract(along.div(6))));
-    const edge=smoothstep(.055,.07,abs(axis.sub(5.53))).oneMinus();
-    const lane=max(mid,edge.mul(.71)).mul(active).mul(chips);
-    const crossing=abs(min(abs(p.y.sub(116)),abs(p.y.sub(142))).sub(4.22));
-    const patch=smoothstep(.51,.56,crossing).oneMinus().mul(smoothstep(4.9,5,abs(p.x)).oneMinus())
-      .mul(smoothstep(.24,.3,abs(fract(p.x.div(1.13).add(.5)).sub(.5))).oneMinus());
-    mark.assign(max(patch.mul(chips),lane).mul(.86));
+    const x=abs(p.x),z=p.y,along=max(x,abs(z)),cross=min(abs(z.sub(116)),abs(z.sub(142))).toVar();
+    const approach=abs(z.sub(80)).toVar();
+    // Analytic paint coverage in metres. Project the pixel footprint onto
+    // each stripe's narrow axis so foreshortening softens the distant edges
+    // without widening the stripe or smearing asphalt under it.
+    const aa=max(pixel.mul(.54),vec2(.0038)).toVar();
+    const band=(distance,half,spread)=>smoothstep(float(half).sub(spread),float(half).add(spread),abs(distance)).oneMinus()
+      .mul(min(1,float(half).div(spread)));
+    const dash=(v,period)=>abs(fract(v.div(period).add(.5)).sub(.5)).mul(period);
+    const clear=smoothstep(5.08,5.55,cross).mul(smoothstep(7.18,7.3,approach));
+    const active=smoothstep(41,43,along).mul(smoothstep(141,158,z).oneMinus()).mul(clear);
+    const lateral=select(x.lessThan(abs(z)),aa.x,aa.y);
+    const mid=band(axis,.083,lateral).mul(stepT(.475,fract(along.div(6))));
+    const edge=band(axis.sub(5.53),.062,lateral);
+    const yellow=mid.mul(active).toVar(),pale=edge.mul(.71).mul(active).toVar();
+    If(cross.lessThan(5).and(x.lessThan(59)),()=>{
+      // Two-way cross streets and both sets of pedestrian crossings.
+      const across=band(cross.sub(4.22),.537,aa.y).mul(band(x,4.95,aa.x)).mul(band(dash(p.x,1.13),.307,aa.x));
+      const zebra=band(x.sub(7.26),1.15,aa.x).mul(band(cross,2.305,aa.y)).mul(band(dash(cross,.663),.163,aa.y));
+      const rural=band(x.sub(32.6),23.56,aa.x).toVar();
+      const split=band(cross,.055,aa.y).mul(band(dash(x.sub(10),3.6),.836,aa.x)).mul(rural);
+      const tyre=band(cross.sub(.781),.141,aa.y).mul(rural).mul(slow.mul(.63).add(.21));
+      base.mulAssign(tyre.mul(-.29).add(1));
+      snowWear.addAssign(tyre.mul(.67));
+      pale.assign(max(across,max(zebra,split)));
+    });
+    If(approach.lessThan(7.14).and(x.lessThan(68)),()=>{
+      If(W.y.greaterThan(7.5),()=>{
+        yellow.assign(band(approach.sub(.1),.054,aa.y));
+        pale.assign(max(band(approach.sub(6.08),.057,aa.y),
+          band(approach.sub(3.09),.057,aa.y).mul(band(dash(x,8),1.7,aa.x))));
+      }).ElseIf(x.lessThan(6),()=>{
+        // Stop bar and diagonal hatching under the elevated highway.
+        const u=x.sub(4.26),v=approach.sub(1.53).add(u.mul(.298));
+        const hatch=band(v.sub(1.545),1.95,aa.y).mul(band(u,1.11,aa.x))
+          .mul(band(dash(v,1.03),.088,aa.y.add(aa.x.mul(.298))));
+        yellow.assign(band(x.sub(2.645),.062,aa.x).mul(band(approach.sub(3),2.33,aa.y)));
+        pale.assign(max(hatch,band(approach.sub(6.53),.121,aa.y).mul(band(x,2.745,aa.x))));
+      });
+    });
+    mark.assign(max(pale,yellow).mul(chips).mul(.902).mul(up));
     base.mulAssign(vec3(1.22,1.19,1.117));
-    base.assign(mix(base,mix(vec3(.49,.467,.394),vec3(.66,.411,.093),mid),mark));
-    emis.addAssign(vec3(.86,.53,.14).mul(lane).mul(NQN.uGrid).mul(.155));
+    base.assign(mix(base,mix(vec3(.527,.505,.422),vec3(.66,.411,.093),yellow),mark));
+    emis.addAssign(vec3(.86,.53,.14).mul(mark).mul(NQN.uGrid).mul(.155));
     const wild=smoothstep(128,162,p.y).mul(stepT(abs(p.x),40));
     const gravel=wild.mul(smoothstep(.35,.67,vn(p.mul(.35)).add(wild.mul(.36))));
     base.assign(mix(base,vec3(.12,.105,.085).mul(sand.mul(.87).add(.56)),gravel));
@@ -5908,7 +5941,7 @@ function houseJoinery(box,x,z,w,d,h,trim,burnt,boarded,garage) {
   for(const side of [-1,1]){
     // Fascia, porch shoes and properly supported handrails.
     front(side*1.4,.86,1.6,.215,.34,.212,c);
-    front(side*1.4,2.605,1.6,.234,.177,.294,c);
+    front(side*1.4,2.905,1.6,.234,.177,.294,c);
     front(side*1.508,1.32,.872,.211,.098,1.748,c);
     front(side*1.509,1.008,.429,.076,.611,.077,c);
     front(side*.315,1.634,.066,.059,1.642,.052,c);
@@ -5941,7 +5974,7 @@ function houseJoinery(box,x,z,w,d,h,trim,burnt,boarded,garage) {
   }
   if(!burnt){
     front(0,h-.083,.24,w+.591,.161,.521,c);
-    front(0,2.829,2.16,3.565,.167,.147,c);
+    front(0,3.129,2.16,3.565,.167,.147,c);
     front(0,2.032,.061,.56,.708,.046,glass,10);
     front(0,2.05,.094,.059,.71,.048,c);
     front(0,2.054,.095,.586,.054,.048,c);
@@ -5967,7 +6000,11 @@ function houseJoinery(box,x,z,w,d,h,trim,burnt,boarded,garage) {
   }
   // Bridge the two old step heights, and run a jointed path to the gate.
   front(0,.34,1.733,1.673,.243,.463,[.26,.249,.228],16);
-  for(let i=0;i<3;i++)front(0,.044,2.716+i*.679,1.345,.04,.638,[.212,.206,.18],16);
+  const reach=Math.abs(z-(z<129?116:142))-face-1.83;
+  for(let i=0;i<4;i++){
+    const length=(reach-2.379)*.25;
+    front(0,.033,2.379+(i+.5)*length,1.345,.061,length-.017,[.212,.206,.18],16);
+  }
   for(const s of [-1,1]){
     front(s*.969,.536,4.4,.153,1.072,.137,c);
     front(s*.969,1.083,4.4,.187,.081,.168,trim);
@@ -5975,8 +6012,14 @@ function houseJoinery(box,x,z,w,d,h,trim,burnt,boarded,garage) {
 }
 
 function propHouse(g, R, x, z, face, solid) {
-  const ry = face === '+z' ? 0 : Math.PI, fz = face === '+z' ? 1 : -1, P = pT(M4.create(), x, 0, z, ry);
-  const burnt = R() < 0.15, two = R() < 0.55, w = 7.5 + R() * 1.5, d = 7 + R() * 1.2, h = two ? 5.8 : 3.2;
+  const ry = face === '+z' ? 0 : Math.PI, fz = face === '+z' ? 1 : -1;
+  const burnt = R() < 0.15, two = R() < 0.55, w = 7.5 + R() * 1.5, lotDepth = 7 + R() * 1.2, h = two ? 5.8 : 3.2;
+  // Keep the street facade, gate and frontage in their seeded positions.
+  // Shorten the rear of the two inner rows to make a continuous fire lane.
+  const row=z,inner=z===125.5||z===132.5;
+  const d=inner?4.52+(lotDepth-7)*.29:lotDepth;
+  z+=fz*(lotDepth-d)*.5;
+  const P=pT(M4.create(),x,0,z,ry);
   const wall = burnt ? [0.05, 0.045, 0.04] : SIDING[Math.floor(R() * SIDING.length)], trim = burnt ? [0.03, 0.03, 0.03] : [0.36, 0.35, 0.33];
   const box = (lx, ly, lz, sx, sy, sz, c, e, mat, lry = 0, lrx = 0) => g.box(M4.mul(PM.c, P, M4.trs(PM.b, lx, ly, lz, lrx, lry, 0, sx, sy, sz)), c, e, mat);
   // Scuffed plaster under the fitted sash windows.
@@ -5993,8 +6036,8 @@ function propHouse(g, R, x, z, face, solid) {
   } else for (let i = 0; i < 5; i++) box(-w / 2 + 0.6 + i * (w - 1.2) / 4, h + 0.8, -1, 0.14, 0.14, d + 0.8, [0.02, 0.02, 0.02], 0, 16, 0, 0.5 * (i % 2 ? 1 : -1));
   // porch, door, steps
   box(0, 0.35, d / 2 - 0.1, 3.2, 0.7, 1.8, [0.2, 0.15, 0.1], 0, 13);
-  for (const sx of [-1.4, 1.4]) box(sx, 1.7, d / 2 + 0.6, 0.14, 2.0, 0.14, trim, 0, 13);
-  box(0, 2.75, d / 2 + 0.1, 3.5, 0.12, 2.2, trim, 0, 13);
+  for (const sx of [-1.4, 1.4]) box(sx, 1.85, d / 2 + 0.6, 0.14, 2.3, 0.14, trim, 0, 13);
+  box(0, 3.05, d / 2 + 0.1, 3.5, 0.12, 2.2, trim, 0, 13);
   box(0, 1.55, d / 2 - 1.0 + 0.01, 1.0, 2.1, 0.08, burnt ? [0.01, 0.01, 0.01] : [0.12, 0.06, 0.04], 0, 13);
   box(0, 0.12, d / 2 + 1.1, 1.6, 0.24, 0.6, [0.2, 0.2, 0.2], 0, 16);
   // Deep door jambs, doorstep, rainwater downspouts and wall light.
@@ -6011,13 +6054,16 @@ function propHouse(g, R, x, z, face, solid) {
   // boarded windows on abandoned houses
   const boarded = !burnt && R() < 0.45;
   // garage with a ribbed door on some
-  const gar = R() < 0.4, gs = R() < 0.5 ? 1 : -1;
+  const parking=R()<.4, gs=R()<.5?1:-1;
+  // A full garage needs 3.8 m clear. Between houses the narrow side
+  // yards belong to the through route. Keep garages on the end lots.
+  const gar=parking&&(Math.abs(x)<20?x*gs*fz<0:Math.abs(x)>50&&x*gs*fz>0);
   if (gar) { box(gs * (w / 2 + 1.9), 1.5, -0.5, 3.6, 3.0, 6, wall, 0, 16); box(gs * (w / 2 + 1.9), 1.2, 2.51, 3.0, 2.4, 0.06, [0.22, 0.22, 0.22], 0, 8); }
   houseJoinery(box,x,z,w,d,h,trim,burnt,boarded,gar?gs:0);
   // Ghost lots only consume the original generator's draws. The two open
   // cottages occupying those sites register their own coordinates.
   if(GEO_EMIT&&typeof STREET_DETAIL!=='undefined')
-    STREET_DETAIL.homes.push({x,z:z-fz,yaw:ry,w,d,h,rise,chimney,burnt,boarded,garage:gar?gs:0,gs,trim,lap});
+    STREET_DETAIL.homes.push({x,z:z-fz,yaw:ry,row,w,d,h,rise,chimney,burnt,boarded,garage:gar?gs:0,parking,gs,trim,lap});
   // front yard: picket fence with a gate gap, a hedge, bins, a wrecked car in the drive
   const fzl = d / 2 + 3.4;
   for (let fx = -5.2; fx <= 5.2; fx += 0.32) if (Math.abs(fx) > 0.9) box(fx, 0.45, fzl, 0.08, 0.9, 0.04, burnt ? [0.05, 0.05, 0.05] : [0.5, 0.49, 0.46], 0, 13);
@@ -6045,6 +6091,17 @@ function propHouse(g, R, x, z, face, solid) {
   const hx = w / 2 + 0.2, z0 = z - fz * (d / 2 + 1) , z1 = z + fz * (d / 2 - 1);
   solid(x - hx, x + hx, 0, h, Math.min(z0, z1), Math.max(z0, z1));
   if (gar) { const gx = x + gs * (w / 2 + 1.9) * (fz > 0 ? 1 : -1); const ga = z - fz * 3.5, gb = z + fz * 2.5; solid(gx - 1.8, gx + 1.8, 0, 3, Math.min(ga, gb), Math.max(ga, gb)); }
+  // Three shallow rises. A complete central approach fits between the
+  // balustrades even at sprint speed. Top clearance includes a standing body.
+  const porch=(x0,x1,y0,y1,v0,v1,material)=>{
+    const a=z1+fz*v0,b=z1+fz*v1;
+    solid(x+x0,x+x1,y0,y1,Math.min(a,b),Math.max(a,b),material);
+  };
+  porch(-.8,.8,0,.24,1.97,2.4,'concrete');
+  porch(-.835,.835,0,.462,1.8,1.97,'concrete');
+  porch(-1.6,1.6,0,.7,0,1.8,'wood');
+  for(const side of [-1.44,1.44])porch(side-.102,side+.102,.7,3,.05,1.704,'wood');
+  porch(-1.75,1.75,2.99,3.117,0,2.2,'wood');
   const zf = z + fz * fzl;
   for (const s of [-1, 1]) { const a = x + s * 0.9, b = x + s * 5.3; solid(Math.min(a, b), Math.max(a, b), 0, 0.9, zf - 0.08, zf + 0.08); }
 }
@@ -8801,18 +8858,18 @@ function residentialWalls(s,p,row,R){
   }
   if(!burnt){
     const face=p.at(0,0,inset);
-    face.cover(0,2.84,1.11,3.48,2.11);
+    face.cover(0,3.14,1.11,3.48,2.11);
     const c=pHash(x,z+Math.cos(yaw),13)<.5?C.green:C.copper;
     for(const u of [-1,1]){
-      face.beam([u*1.399,2.097,1.569],[u*.879,2.653,1.569],.072,.096,trim,13);
-      face.beam([u*1.399,2.289,1.571],[u*1.399,2.648,1.021],.074,.084,trim,13);
-      face.box(u*1.411,2.463,.823,.109,.063,1.748,c,13);
-      face.box(u*1.399,2.391,1.581,.184,.091,.174,trim,13);
+      face.beam([u*1.399,2.397,1.569],[u*.879,2.953,1.569],.072,.096,trim,13);
+      face.beam([u*1.399,2.589,1.571],[u*1.399,2.948,1.021],.074,.084,trim,13);
+      face.box(u*1.411,2.763,.823,.109,.063,1.748,c,13);
+      face.box(u*1.399,2.691,1.581,.184,.091,.174,trim,13);
       for(let i=0;i<6;i++)face.box(1.514*u,1.021,.206+i*.238,.049,.542,.042,trim,13);
       for(let j=0;j<5;j++)face.box(u*.315,.939+j*.326,.092,.036,.279,.057,C.copper,13);
     }
-    face.box(0,2.851,1.11,3.484,.058,2.114,C.grey,4,0,.034);
-    for(let i=-5;i<=5;i++)face.box(i*.32,2.889,1.111,.021,.037,2.099,C.hull,4,0,.034);
+    face.box(0,3.151,1.11,3.484,.058,2.114,C.grey,4,0,.034);
+    for(let i=-5;i<=5;i++)face.box(i*.32,3.189,1.111,.021,.037,2.099,C.hull,4,0,.034);
     face.box(0,.716,1.156,1.103,.021,.626,C.dark,15);
     for(let j=0;j<7;j++)face.box(0,.729,.967+j*.063,.957,.006,.032,C.copper,15);
     face.box(-.188,1.482,.101,.278,.067,.041,C.tin,4);
@@ -8960,8 +9017,8 @@ function householdUtilities(s,p,row,R){
   // Porch fittings and a rain chain on a few lots.
   if(R()>.651){
     const x=-1.655;
-    p.post(x,1.628,front+1.906,.006,2.193,C.black,4,5);
-    for(let j=0;j<14;j++){
+    p.post(x,1.778,front+1.906,.006,2.493,C.black,4,5);
+    for(let j=0;j<16;j++){
       p.lathe(x,.544+j*.15,front+1.906,[[.012,0],[.046,.041],[.053,.053]],C.copper,4,7,0,0,false);
     }
   }
@@ -8972,7 +9029,7 @@ function overheadService(){
   for(const row of [106.5,125.5,132.5,151.5]){
     for(const side of [-1,1]){
       const group=STREET_DETAIL.homes.filter(h=>h.tap&&Math.sign(h.x)===side&&
-        Math.abs(h.z+Math.cos(h.yaw)-row)<.1).sort((a,b)=>Math.abs(a.x)-Math.abs(b.x));
+        h.row===row).sort((a,b)=>Math.abs(a.x)-Math.abs(b.x));
       let from=[side*11,6.69,side<0?(row>130?148:104):(row>110?128:104)];
       for(const lot of group){
         const to=lot.tap;
@@ -9624,6 +9681,14 @@ function growTerrain(){
   // Pre-index low obstacles once. The world's collision and route maps are
   // inputs only. Large empty lawn quads are never treated as obstructions.
   const mask=new Uint8Array(512*1024);
+  // Walkable interiors have no solid collider across the doors. Mask
+  // the floor and the full reach of grass blades along the threshold.
+  for(const b of WORLD.indoor){
+    if(b.z1<74||b.z0>318||b.x1< -63||b.x0>63)continue;
+    const start=Math.max(0,Math.floor((b.x0+64-.49)*4)),end=Math.min(512,Math.ceil((b.x1+64+.49)*4));
+    for(let j=Math.max(0,Math.floor((b.z0-72-.49)*4));j<Math.min(1024,Math.ceil((b.z1-72+.49)*4));j++)
+      mask.fill(1,j*512+start,j*512+end);
+  }
   for(const b of WORLD.boxes){
     if(b.z1<74||b.z0>318||b.x1< -63||b.x0>63||b.y1<.11||b.y0>.223)continue;
     const start=Math.max(0,Math.floor((b.x0+64-.083)*4)),end=Math.min(511,Math.ceil((b.x1+64+.083)*4));
@@ -18284,7 +18349,7 @@ function dressCrossings({B, bar, wire, board, pool}) {
     blue=[.037,.22,.245], ice=[.49,.91,1], sodium=[1,.61,.29], red=[1,.083,.027],
     both=[-1,1], half=Math.PI/2;
   const metal=(x,y,z,w,h,d,c=iron,e=0,ry=0)=>B(x,y,z,w,h,d,c,e,4,ry);
-  const line=(x,z,w,d,c,ry=0,y=.027)=>B(x,y,z,w,.009,d,c,0,15,ry);
+  // Road paint shares the asphalt in streetMaterial, including the elevated deck.
 
   // Route 7. Continuous edge channels, crash rails and expansion joints.
   // The deck itself is in the longer-range suburban mesh.
@@ -18301,8 +18366,6 @@ function dressCrossings({B, bar, wire, board, pool}) {
         metal(x,7.563,80+s*3.22,.18,.013,6.37,seal);
       }
     }
-    for(const lane of [6.08,.1])line(0,80+s*lane,135.89,.113,lane>1?pale:yellow,0,7.548);
-    for(let x=-64;x<=64;x+=8)line(x,80+s*3.09,3.4,.114,pale,0,7.548);
     // Suspended service conduits run across the avenue, clear of the beams.
     for(const [h,d,c] of [[.16,2.22,orange],[.11,2.47,steel],[.09,2.65,steel]])
       metal(0,6.14,80+s*d,121,h,h,c);
@@ -18354,10 +18417,7 @@ function dressCrossings({B, bar, wire, board, pool}) {
       metal(x,5.74,80+s*5.97,1.65,.147,.57);
       metal(x,5.66,80+s*5.97,1.42,.052,.308,ice,1.02);
       pool(x,5.14,80+s*5.97,[.52,.95,1.14],9.1);
-      line(d*2.645,80+s*3,.123,4.65,yellow);
-      for(let j=0;j<4;j++)line(d*4.26,80+s*(1.53+j*1.03),2.33,.168,pale,d*s*.29);
     }
-    line(0,80+s*6.53,5.49,.24,pale);
     for(const dx of [-1.38,1.38]){
       metal(dx,6.18,80+s*3.5,.079,.654,.074);
     }
@@ -18399,15 +18459,6 @@ function dressCrossings({B, bar, wire, board, pool}) {
   metal(-63,7.31,115.5,.6,1.59,11.5,iron);
   board(-62.54,7.28,115.5,half,5.83,'N7','EMERGENCY','BIOMEDICAL COMPLEX','#72f4ce',1.79);
   metal(-63,6.45,115.5,.28,.097,10.9,ice,.77);
-  for(const s of both){
-    for(const z of [116,142]){
-      for(let x=10;x<56;x+=3.6){
-        line(s*x,z,1.67,.102,pale,0,.047);
-        for(const d of both)line(s*x,z+d*2.18,3.42,.059,steel,0,.042);
-      }
-      for(let i=-3;i<=3;i++)line(s*7.26,z+i*.663,2.3,.327,pale,0,.055);
-    }
-  }
 
   // Two passages with different section profiles. Coordinate u follows the
   // corridor. v runs from the centre to the wall. No geometry in the lanes.
@@ -18735,6 +18786,7 @@ function openCottage(g,x,z,solid,east){
     for(const a of [-1,1])for(const b of [-1,1])box(u+a*.13,.245,v+b*.13,.063,.49,.063,iron,4);
   };
   WORLD.indoor.push({x0:x-4,x1:x+4,z0:z-4,z1:z+4,y1:3.26});
+  (WORLD.cottageHalls??=[]).push({x,z});
   box(0,-.034,0,8,.11,8,wood,13);wall(0,3.29,0,8.4,.19,8.46,trim,13);
   g.extrude(pT(M,x,3.38,z,Math.PI/2),[[-4.62,0],[4.62,0],[0,2.17]],8.8,iron,0,8);
   for(const s of [-1,1]){
@@ -24891,18 +24943,24 @@ function buildDistricts(C) {
   quad(-64, 64, 100, 163, 0.012, [0.06, 0.08, 0.045], 19);                          // overgrown lawns
   quad(-64, 64, 74, 100, 0.012, [0.07, 0.07, 0.07], 3); quad(-64, -24, 74, 100, 0.013, [0.06, 0.08, 0.045], 19); quad(24, 64, 74, 100, 0.013, [0.06, 0.08, 0.045], 19);
   quad(-6, 6, 100, 155.8, 0.016, [0.05, 0.05, 0.055], 3);                             // the avenue runs on to the gardens
-  for (const sz of [116, 142]) {                                                     // cross streets + sidewalks
-    quad(-62, 62, sz - 5, sz + 5, 0.017, [0.05, 0.05, 0.055], 3);
-    for (const o of [-6.2, 6.2]) quad(-62, 62, sz + o - 1.2, sz + o + 1.2, 0.03, [0.2, 0.2, 0.2], 16);
+  // The old 10 m quads paved right through the front yards. These are
+  // single-lane service streets between the gates, wider at the junction.
+  for(const sz of [116,142]){
+    for(const s of [-1,1]){
+      const a=s*10.95,b=s*62;
+      quad(Math.min(a,b),Math.max(a,b),sz-1.992,sz+1.992,.017,[.05,.05,.055],3);
+    }
+    quad(-10.95,10.95,sz-2.53,sz+2.53,.017,[.05,.05,.055],3);
   }
-  for (const o of [-7.2, 7.2]) quad(o - 1.2, o + 1.2, 100, 155.8, 0.03, [0.2, 0.2, 0.2], 16);
+  for(const o of [-7.2,7.2])for(const [a,b] of [[100,113.47],[118.53,139.47],[144.53,155.8]])
+    quad(o-1.2,o+1.2,a,b,.03,[.20,.20,.20],16);
   // houses: [row z, facing]; lots every 11 m either side of the avenue
   for (const [hz, face] of [[106.5, '+z'], [125.5, '-z'], [132.5, '+z'], [151.5, '-z']])
     for (const hx of [-51, -40, -29, -18, 18, 29, 40, 51]) {
       const x=hx+(R()-.5)*1.2;
       if ((hx===-40&&hz===106.5)||(hx===29&&hz===132.5)) {
         C.ghost(g=>propHouse(g,R,x,hz,face,solid));
-        openCottage(SG,x,hz-1,solid,hx>0);
+        openCottage(SG,x,hx>0?133.89:hz-1,solid,hx>0);
       } else propHouse(SG,R,x,hz,face,solid);
     }
   for (const [x, z] of [[-10, 104], [10, 128], [-10, 148], [10, 104]]) lamp(x, z);
@@ -24966,7 +25024,7 @@ function buildDistricts(C) {
   }
   propFootBridge(SG, 0, 158.5, solid);
   WORLD.navBlocks.push({ x0: -150, x1: -61, z0: 151, z1: 166 }, { x0: 61, x1: 108, z0: 76, z1: 110.4 }, { x0: 61, x1: 108, z0: 121.6, z1: 166 });
-  WORLD.supplies.push({ kind: 'terminal', x: 8.5, z: 108, ry: -1.2, d: 'suburbs' }, { kind: 'cache', x: -40, z: 118, d: 'suburbs' }, { kind: 'cache', x: 44, z: 145, d: 'suburbs' });
+  WORLD.supplies.push({ kind: 'terminal', x: 8.5, z: 108, ry: -1.2, d: 'suburbs' }, { kind: 'cache', x: -42.49, z: 113.26, d: 'suburbs' }, { kind: 'cache', x: 44, z: 145, d: 'suburbs' });
 
   /* ---------------- SAKURA GARDENS (far south) ---------------- */
   // no buildings: the grove is walled in by cherry forest that fades into the mist
@@ -25419,7 +25477,7 @@ function worldCandidates(x0, x1, z0, z1) {
 }
 
 function navIdx(x, z) { const i = Math.floor((x - NAV.x0) / NAV.cell), j = Math.floor((z - NAV.z0) / NAV.cell); return (i < 0 || j < 0 || i >= NAV.w || j >= NAV.h) ? -1 : j * NAV.w + i; }
-function navCenter(k, out) { out[0] = NAV.x0 + (k % NAV.w + 0.5) * NAV.cell; out[1] = NAV.z0 + (Math.floor(k / NAV.w) + 0.5) * NAV.cell; return out; }
+function navCenter(k, out) { out[0] = NAV.halls?.get(k) ?? NAV.x0 + (k % NAV.w + 0.5) * NAV.cell; out[1] = NAV.z0 + (Math.floor(k / NAV.w) + 0.5) * NAV.cell; return out; }
 
 function buildNav() {
   NAV.x0 = WORLD_BOUNDS.x0 - 2; NAV.z0 = WORLD_BOUNDS.z0 - 2;
@@ -25435,6 +25493,20 @@ function buildNav() {
   for (const q of WORLD.circles) if (q.h > 0.5) mark(q.x - q.r - pad, q.x + q.r + pad, q.z - q.r - pad, q.z + q.r + pad);
   for (const q of WORLD.navBlocks) mark(q.x0, q.x1, q.z0, q.z1);   // off-limits ground (the forest round the grove)
   blockSakuraDeep(B);
+  // A 1.5 m grid padded for a whole actor can fill a real doorway.
+  // Route the column through the centre of each verified clear hallway.
+  // Include the door approaches so a flanking runner can turn in time.
+  NAV.halls=new Map();
+  for(const {x,z} of WORLD.cottageHalls||[]){
+    const start=navIdx(x,z-5.49),end=navIdx(x,z+5.49);
+    for(let k=start;k<=end;k+=NAV.w){
+      const cz=navCenter(k,[])[1],r=.476;
+      const [boxes,circles]=worldCandidates(x-r,x+r,cz-r,cz+r);
+      if(boxes.some(q=>q.y0<2.24&&q.y1>.38&&x>q.x0-r&&x<q.x1+r&&cz>q.z0-r&&cz<q.z1+r))continue;
+      if(circles.some(q=>q.h>.38&&(q.x-x)**2+(q.z-cz)**2<(q.r+r)**2))continue;
+      B[k]=0;NAV.halls.set(k,x);
+    }
+  }
   // keep only cells reachable from the plaza
   const reach = new Uint8Array(N), Q = new Int32Array(N); let qh = 0, qt = 0;
   const s0 = navIdx(0, 14); reach[s0] = 1; Q[qt++] = s0;
@@ -25508,7 +25580,7 @@ function navNearestFreeScan(k) {
 function navDistAt(x, z) { const k = navIdx(x, z); if (k < 0) return 1e9; const d = NAV.dist[Math.max(0, NAV.free[k])]; return d === NAV_INF ? 1e9 : d / 10 * NAV.cell; }
 // steering target for a zombie: a point two cells down the distance field. It depends only on the zombie's cell and
 // the current field, so each cell's answer is kept until the next flood (zombies share cells and stay in one for a while)
-const _nc = [0, 0];
+const _nc = [0, 0, 0];
 function navTarget(x, z, out) {
   const k0 = navIdx(x, z); if (k0 < 0) return false;
   const D = NAV.dist; let k;
@@ -25520,13 +25592,17 @@ function navTarget(x, z, out) {
       for (let step = 0; step < 2; step++) {
         const i = k % W, j = (k / W) | 0; let best = k, bd = D[k];
         for (let n = 0; n < 8; n++) { const a = i + NB_DI[n], b = j + NB_DJ[n]; if (a < 0 || b < 0 || a >= W || b >= NAV.h) continue; const m = b * W + a; if (B[m]) continue; if (n >= 4 && (B[j * W + a] || B[b * W + i])) continue; if (D[m] < bd) { bd = D[m]; best = m; } }
-        if (best === k) break; k = best;
+        if (best === k) break;
+        // Align on a threshold before targeting the next row inside.
+        const entering=NAV.halls.has(best)&&!NAV.halls.has(k);
+        k=best;
+        if(entering)break;
       }
     }
     NAV.tgt[k0] = k; NAV.tgtGen[k0] = NAV.gen;
   }
   if (k < 0) return false;
-  navCenter(k, out); return D[k] !== NAV_INF;
+  navCenter(k, out); out[2]=NAV.halls.has(k)?1:0; return D[k] !== NAV_INF;
 }
 function navNearestPoint(x,z){
   const k=navSource(x,z);
@@ -28355,7 +28431,7 @@ function zRoute(z, dt, P, dist, reach, melee) {
     if (FLOOR_NAV.active?.steer(z,_rt)) return 1;
     if (NAV.ready && navTarget(z.x, z.z, _nc)) {
       // a sideways offset (0.6 m at most) off the shared route, so a pack spreads across the street instead of queueing
-      const fx = _nc[0] - z.x, fz = _nc[1] - z.z, fl = Math.hypot(fx, fz) || 1, o = z.lane * 0.6;
+      const fx = _nc[0] - z.x, fz = _nc[1] - z.z, fl = Math.hypot(fx, fz) || 1, o = z.lane * (_nc[2] ? .096 : .6);
       const lx = _nc[0] + fz / fl * o, lz = _nc[1] - fx / fl * o;
       if (navOpen(lx, lz)) { _rt[0] = lx; _rt[1] = lz; } else { _rt[0] = _nc[0]; _rt[1] = _nc[1]; }
     }

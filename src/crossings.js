@@ -6,7 +6,7 @@ function dressCrossings({B, bar, wire, board, pool}) {
     blue=[.037,.22,.245], ice=[.49,.91,1], sodium=[1,.61,.29], red=[1,.083,.027],
     both=[-1,1], half=Math.PI/2;
   const metal=(x,y,z,w,h,d,c=iron,e=0,ry=0)=>B(x,y,z,w,h,d,c,e,4,ry);
-  const line=(x,z,w,d,c,ry=0,y=.027)=>B(x,y,z,w,.009,d,c,0,15,ry);
+  // Road paint shares the asphalt in streetMaterial, including the elevated deck.
 
   // Route 7. Continuous edge channels, crash rails and expansion joints.
   // The deck itself is in the longer-range suburban mesh.
@@ -23,8 +23,6 @@ function dressCrossings({B, bar, wire, board, pool}) {
         metal(x,7.563,80+s*3.22,.18,.013,6.37,seal);
       }
     }
-    for(const lane of [6.08,.1])line(0,80+s*lane,135.89,.113,lane>1?pale:yellow,0,7.548);
-    for(let x=-64;x<=64;x+=8)line(x,80+s*3.09,3.4,.114,pale,0,7.548);
     // Suspended service conduits run across the avenue, clear of the beams.
     for(const [h,d,c] of [[.16,2.22,orange],[.11,2.47,steel],[.09,2.65,steel]])
       metal(0,6.14,80+s*d,121,h,h,c);
@@ -76,10 +74,7 @@ function dressCrossings({B, bar, wire, board, pool}) {
       metal(x,5.74,80+s*5.97,1.65,.147,.57);
       metal(x,5.66,80+s*5.97,1.42,.052,.308,ice,1.02);
       pool(x,5.14,80+s*5.97,[.52,.95,1.14],9.1);
-      line(d*2.645,80+s*3,.123,4.65,yellow);
-      for(let j=0;j<4;j++)line(d*4.26,80+s*(1.53+j*1.03),2.33,.168,pale,d*s*.29);
     }
-    line(0,80+s*6.53,5.49,.24,pale);
     for(const dx of [-1.38,1.38]){
       metal(dx,6.18,80+s*3.5,.079,.654,.074);
     }
@@ -121,15 +116,6 @@ function dressCrossings({B, bar, wire, board, pool}) {
   metal(-63,7.31,115.5,.6,1.59,11.5,iron);
   board(-62.54,7.28,115.5,half,5.83,'N7','EMERGENCY','BIOMEDICAL COMPLEX','#72f4ce',1.79);
   metal(-63,6.45,115.5,.28,.097,10.9,ice,.77);
-  for(const s of both){
-    for(const z of [116,142]){
-      for(let x=10;x<56;x+=3.6){
-        line(s*x,z,1.67,.102,pale,0,.047);
-        for(const d of both)line(s*x,z+d*2.18,3.42,.059,steel,0,.042);
-      }
-      for(let i=-3;i<=3;i++)line(s*7.26,z+i*.663,2.3,.327,pale,0,.055);
-    }
-  }
 
   // Two passages with different section profiles. Coordinate u follows the
   // corridor. v runs from the centre to the wall. No geometry in the lanes.

@@ -183,18 +183,18 @@ function residentialWalls(s,p,row,R){
   }
   if(!burnt){
     const face=p.at(0,0,inset);
-    face.cover(0,2.84,1.11,3.48,2.11);
+    face.cover(0,3.14,1.11,3.48,2.11);
     const c=pHash(x,z+Math.cos(yaw),13)<.5?C.green:C.copper;
     for(const u of [-1,1]){
-      face.beam([u*1.399,2.097,1.569],[u*.879,2.653,1.569],.072,.096,trim,13);
-      face.beam([u*1.399,2.289,1.571],[u*1.399,2.648,1.021],.074,.084,trim,13);
-      face.box(u*1.411,2.463,.823,.109,.063,1.748,c,13);
-      face.box(u*1.399,2.391,1.581,.184,.091,.174,trim,13);
+      face.beam([u*1.399,2.397,1.569],[u*.879,2.953,1.569],.072,.096,trim,13);
+      face.beam([u*1.399,2.589,1.571],[u*1.399,2.948,1.021],.074,.084,trim,13);
+      face.box(u*1.411,2.763,.823,.109,.063,1.748,c,13);
+      face.box(u*1.399,2.691,1.581,.184,.091,.174,trim,13);
       for(let i=0;i<6;i++)face.box(1.514*u,1.021,.206+i*.238,.049,.542,.042,trim,13);
       for(let j=0;j<5;j++)face.box(u*.315,.939+j*.326,.092,.036,.279,.057,C.copper,13);
     }
-    face.box(0,2.851,1.11,3.484,.058,2.114,C.grey,4,0,.034);
-    for(let i=-5;i<=5;i++)face.box(i*.32,2.889,1.111,.021,.037,2.099,C.hull,4,0,.034);
+    face.box(0,3.151,1.11,3.484,.058,2.114,C.grey,4,0,.034);
+    for(let i=-5;i<=5;i++)face.box(i*.32,3.189,1.111,.021,.037,2.099,C.hull,4,0,.034);
     face.box(0,.716,1.156,1.103,.021,.626,C.dark,15);
     for(let j=0;j<7;j++)face.box(0,.729,.967+j*.063,.957,.006,.032,C.copper,15);
     face.box(-.188,1.482,.101,.278,.067,.041,C.tin,4);
@@ -342,8 +342,8 @@ function householdUtilities(s,p,row,R){
   // Porch fittings and a rain chain on a few lots.
   if(R()>.651){
     const x=-1.655;
-    p.post(x,1.628,front+1.906,.006,2.193,C.black,4,5);
-    for(let j=0;j<14;j++){
+    p.post(x,1.778,front+1.906,.006,2.493,C.black,4,5);
+    for(let j=0;j<16;j++){
       p.lathe(x,.544+j*.15,front+1.906,[[.012,0],[.046,.041],[.053,.053]],C.copper,4,7,0,0,false);
     }
   }
@@ -354,7 +354,7 @@ function overheadService(){
   for(const row of [106.5,125.5,132.5,151.5]){
     for(const side of [-1,1]){
       const group=STREET_DETAIL.homes.filter(h=>h.tap&&Math.sign(h.x)===side&&
-        Math.abs(h.z+Math.cos(h.yaw)-row)<.1).sort((a,b)=>Math.abs(a.x)-Math.abs(b.x));
+        h.row===row).sort((a,b)=>Math.abs(a.x)-Math.abs(b.x));
       let from=[side*11,6.69,side<0?(row>130?148:104):(row>110?128:104)];
       for(const lot of group){
         const to=lot.tap;
