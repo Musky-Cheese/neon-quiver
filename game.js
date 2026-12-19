@@ -2230,6 +2230,20 @@ function nqSurface(material, builder) {
     const light = mx.mul(NQN.uNeon.mul(0.85).add(0.22));
     emis.assign(base.mul(light));
   }
+  if(kind==='inst')If(mat.greaterThan(46.5),()=>{
+    // Archer's fatigues. A small local fabric weave is filtered out before
+    // it can alias. Moisture collects first on the toe and shin hardware.
+    const loc=attribute('position','vec3'),point=vec2(loc.x.add(loc.z.mul(.617)),loc.y.add(loc.z.mul(.54))).toVar();
+    const cloth=mat.lessThan(47.5),metallic=mat.greaterThan(48.5);
+    const k=smoothstep(.0008,.0024,max(fwidth(point).x,fwidth(point).y)).oneMinus();
+    const twill=sin(point.x.add(point.y).mul(1375)).mul(cos(point.y.sub(point.x).mul(1180))).mul(k);
+    const scuff=vn(point.mul(181)).sub(.5).toVar(), grain=vn(point.mul(53)).sub(.5).toVar();
+    const damp=clampT(NQN.uWet,0,1).mul(select(cloth,.27,.91));
+    base.mulAssign(grain.mul(.24).add(scuff.mul(.33)).add(twill.mul(.25)).add(1).sub(damp.mul(.13)));
+    rough.assign(select(metallic,.34,select(cloth,.83,.61)).add(scuff.mul(.14)).sub(damp.mul(.226)));
+    metal.assign(select(metallic,.57,.01));rimK.assign(.31);
+    bumpH.assign(grain.mul(.00052).add(scuff.mul(.00039)).add(twill.mul(.00013)));
+  });
   if (vm) {
     // Satin grain on the first-person composites. Local coordinates keep the finish fixed during movement.
     const p = attribute('position', 'vec3');
@@ -3494,6 +3508,17 @@ function updateFootShade() {
     }
     shadePose.makeScale(r*1.33,1,r*(z.crawl?1.62:.98)).setPosition(z.x,floor+lift,z.z);
     m.setMatrixAt(n++,shadePose);
+  }
+  if(ARCHER.active && PLAYER.grounded && !PLAYER.wading){
+    for(const f of ARCHER.feet){
+      if(n>=128)break;
+      const strength=1-zEase(f.sole[1]-f.surface,.017,.194);
+      if(strength<=.055)continue;
+      const r=.077;
+      shadePose.makeRotationY(f.yaw).scale(shadeSize.set(.272*strength,1,.55*strength))
+        .setPosition(f.sole[0]-r*Math.sin(f.yaw),f.surface+(f.surface<.01?.042:.015),f.sole[2]-r*Math.cos(f.yaw));
+      m.setMatrixAt(n++,shadePose);
+    }
   }
   if(R3.warming&&!n)m.setMatrixAt(n++,shadePose.makeScale(0,0,0));
   m.visible=n>0;m.count=n;
@@ -22126,7 +22151,18 @@ function drawArrowModel(nock, dir, type, up, alpha = 1, emitBoost = 1) {
 // shell. A collection briefly sweeps its colour through the same strips.
 const KIT_PULSE = { t:-10, colour:KIT.foil };
 function gearReceipt(colour) { KIT_PULSE.t = BOW.swayT; KIT_PULSE.colour = colour; }
-function drawSleeve(a,b,w,h,led) {
+function drawSleeve(a,b,w,h,led,side) {
+  // The wrist follows the bow. As it turns, guide the elbow back towards
+  // the shoulder in camera space so a sleeve never swings up past the lens.
+  const end=M4.pt(_bc,...b,[]);
+  const bend=clamp((end[1]-.72*Math.min(end[2],0)+.24)/.14,0,1);
+  if(bend>0){
+    const k=bend*bend*(3-2*bend);
+    end[0]=lerp(end[0],side*(side<0?.276:.325),k);
+    end[1]=lerp(end[1],-.408,k);
+    end[2]=lerp(end[2],-.116,k);
+    b=M4.pt(M4.invert(poolM(),_bc),...end,[]);
+  }
   const arm = M4.align(poolM(),...a,...b,w,h,0,0,1);
   const frame = vm(MODEL.g_forearm,arm,GAUNT_PLATE,led,GAUNT_DARK);
   drawItem(MESH.nqCuff,frame,UNPAINTED,null,0,VM_ITEMS);
@@ -22147,7 +22183,7 @@ function drawHand(pos, carrying, led) {
   const wrist = M4.pt(_lm,.05,-.03,.075,[]);
   vm(MODEL.g_right,_lm,GAUNT_PLATE,led,GAUNT_DARK);
   vm(MESH.nqFingers,_lm,UNPAINTED,null);
-  drawSleeve(wrist,[pos[0]+.24,pos[1]-.22,pos[2]+.50],.084,.078,led);
+  drawSleeve(wrist,[pos[0]+.24,pos[1]-.22,pos[2]+.50],.084,.078,led,1);
 }
 
 function drawBowViewmodel(camM, time, player) {
@@ -22169,6 +22205,17 @@ function drawBowViewmodel(camM, time, player) {
     gy+=(c.angular.y*.009+c.compression*.47-c.drive*.0022)*k;
     ry+=c.angular.x*.018*k; rx-=c.angular.y*.014*k;
     rz-=c.roll*.63+c.bank*.82*k;
+  }
+  if(SETTINGS.camera!=='classic'){
+    // Carry the riser diagonally across the chest while sprinting.
+    rx+=.632*spr; ry-=.295*spr; rz-=.28*spr;
+    gy+=.064*spr; gz-=.041*spr;
+  }
+  if(SETTINGS.camera!=='classic'&&player.pitch<-.61){
+    // Give the leading knee clearance. The bow returns to its point of
+    // aim during the draw, irrespective of the angle of the camera.
+    const lower=clamp((-player.pitch-.61)/.69,0,1), k=lower*lower*(3-2*lower)*(1-dE);
+    gx-=.184*k*(1-.45*spr); gy-=.019*k; rz+=.27*k*(1-.45*spr); ry-=.117*k;
   }
   // Small phase delay between breathing and the resting wrist, eased out while aiming.
   rz += Math.sin(time * 1.3 - 0.48) * 0.012 * (1 - dE) * (1 - spr);
@@ -22214,7 +22261,7 @@ function drawBowViewmodel(camM, time, player) {
   // ---- left cyber gauntlet wrapped round the grip
   M4.trs(_lm,0,-.035,.012,0,0,0,1,1,1); vm(MODEL.g_left,_lm,GAUNT_PLATE,led,GAUNT_DARK);
   vm(MESH.nqKnuckles,_lm,UNPAINTED,null);
-  drawSleeve([-.006,-.101,.045],[-.16,-.34,.5],.086,.08,led);
+  drawSleeve([-.006,-.101,.045],[-.16,-.34,.5],.086,.08,led,-1);
 
   // ---- arrow + right hand
   const nock = [0.014, 0.02, nockZ];
@@ -22573,6 +22620,365 @@ function buildBowHardware(){
   finish('nqShaft',1000,780,1000);
 }
 buildBowHardware();
+
+// Walking kit at 1:1 scale. Each piece is rigid between two joints. The
+// boot is measured up from its tread, the gaiter and pants up from a joint.
+// Shape profiles and the fittings below are in millimetres.
+function buildWalkingKit(){
+  const cloth=47, hide=48, buckle=49;
+  const night=[.009,.011,.012],sole=[.022,.021,.018],dust=[.128,.099,.063],
+    leather=[.043,.034,.025],rub=[.084,.066,.043],cord=[.12,.102,.074],flax=[.241,.189,.113],
+    fatigues=[.092,.094,.072],canvas=[.073,.077,.063],warp=[.147,.142,.104],
+    strap=[.037,.04,.032],pad=[.053,.059,.062],lip=[.116,.123,.128],rivet=[.29,.28,.253],
+    safety=[.423,.167,.042];
+  const colour=(rgb,f)=>[rgb[0]*f,rgb[1]*f,rgb[2]*f];
+  let g=new Geo();
+  const M=(x,y,z,a,b,c)=>M4.trs(M4.create(),x,y,z,a,b,c,1,1,1);
+  function slab(x,y,z,w,h,d,r,c,m=hide,pitch=0,yaw=0,roll=0){
+    g.rbox(M(x,y,z,pitch,yaw,roll),w,h,d,r,c,0,m,1);
+  }
+  function tube(points,r,c,m=cloth,n=6){g.tube(points,points.map(()=>r),c,0,m,n);}
+  // Height, transverse radius, longitudinal radius, centre along the foot,
+  // colour and optional fold amplitude. Superellipses round out the toe box.
+  function loft(rows,mat=cloth,power=1,seg=24){
+    const start=g.n;
+    const contours=rows.map(([y,w,d,cz,c,k=0])=>Array.from({length:seg},(_,j)=>{
+      const a=j*TAU/seg, round=t=>Math.sign(t)*Math.abs(t)**power;
+      const crease=Math.cos(a*5+.032*y)+.54*Math.sin(a*9-.015*y+.3);
+      const radius=1+k*.018*crease;
+      return [round(Math.cos(a))*w*radius,y+k*(1.2*crease+2.8*Math.sin(a*2+.052*y)),
+        cz+round(Math.sin(a))*d*radius];
+    }));
+    for(let i=0;i<rows.length;i++)for(let j=0;j<seg;j++){
+      const p=contours[i][j],n=contours[i][(j+1)%seg],u=contours[i][(seg+j-1)%seg];
+      const t=contours[Math.min(i+1,rows.length-1)][j],v=contours[Math.max(i-1,0)][j];
+      const x=t[0]-v[0],y=t[1]-v[1],z=t[2]-v[2],dx=n[0]-u[0],dy=n[1]-u[1],dz=n[2]-u[2];
+      const normal=norm3([y*dz-z*dy,z*dx-x*dz,x*dy-y*dx]);
+      const c=colour(rows[i][4],1+.055*Math.sin(i*17+j*77)+.037*Math.cos(p[2]*.075+p[0]*.093));
+      g._vert(null,...p,...normal,c,0,mat);
+      if(i>0){
+        const a=start+(i-1)*seg+j,b=start+(i-1)*seg+(j+1)%seg;
+        g.i.push(a,a+seg,b+seg,a,b+seg,b);
+      }
+    }
+    for(const end of [0,rows.length-1]){
+      const off=start+end*seg;
+      for(let j=1;j<seg-1;j++)g.i.push(off,off+(end?j+1:j),off+(end?j:j+1));
+    }
+  }
+  function finish(name,h){
+    const m=g.build();
+    m.scale(.001,h?1/h:.001,.001);
+    if(h)m.translate(0,-.5,0);
+    MESH[name]=m;
+    g=new Geo();
+  }
+  function band(y,w,d,h,c){
+    loft([[y-h,w-3,d-3,0,night],[y-h+2,w,d,0,c],[y+h-2,w,d,0,c],[y+h,w-3,d-3,0,strap]],cloth,.94);
+  }
+  // Vulcanised outsole, stepped midsole and a welt all the way around it.
+  loft([[5,54,145,-66,sole],[9,60,150,-66,sole],[19,60,150,-66,night],
+    [21,59,149,-66,dust],[25,59,149,-66,rub],[27,58,148,-66,sole],
+    [32,58,148,-66,leather],[34,56,146,-66,rub]],hide,.68,30);
+  loft([[28,55,146,-66,leather],[34,57,147,-66,rub],[43,57,145,-65,sole],
+    [56,55,141,-64,leather],[66,53,133,-60,rub],[74,52,116,-46,rub],
+    [79,51,94,-26,leather],[87,50,79,-13,leather],[101,49,66,-5,rub],
+    [123,50,61,-3,leather],[153,52,60,-3,leather],[165,54,60,-3,rub],
+    [173,54,59,-2,leather],[178,47,55,-2,night]],hide,.79,30);
+  for(let i=0;i<12;i++){
+    const z=-190+i*22.5;
+    for(const s of [-1,1])slab(s*27,4,z,39,8,15,2,sole,hide,0,.27*s);
+  }
+  // Wrap the upper around a separate tongue and pad the ankle.
+  band(154,55,64,11,strap);
+  slab(0,102,-74,64,111,14,5,sole,hide,.48);
+  slab(0,108,-83,47,100,8,3,strap,cloth,.48);
+  const lace=(i,s)=>[s*(39-i*1.18),74+12*i,-112+13*i-.71*i*i];
+  const eye=(i,s)=>[s*(31-.84*i),82+12*i,-118+13*i-.71*i*i];
+  for(const s of [-1,1]){
+    tube(Array.from({length:7},(_,i)=>lace(i,s)),6,rub,hide);
+    tube([[s*45,72,-138],[s*36,76,-159],[s*16,77,-165],[0,77,-167]],1.1,cord);
+    for(let i=0;i<6;i++){
+      const a=eye(i,s),b=eye(i+1,-s);
+      slab(...a,12,7,11,2.4,lip,buckle,.61);
+      tube([a,[0,(a[1]+b[1])*.5+7+s*1.3,(a[2]+b[2])*.5-7],b],2.25,cord);
+    }
+    for(let i=0;i<7;i++){
+      const y=71+i*12;
+      tube([[s*48,y,-23],[s*50,y+6,-19]],.9,flax);
+    }
+    slab(s*51,87,12,7,47,43,3,leather,hide,-.52);
+  }
+  // Scuffed toe cap, rear pull loop and a high-visibility fabric label.
+  for(let i=0;i<3;i++)tube([[-35,67-i*1.8,-172-i*4],[-4,72-i*1.7,-179-i*4],[32,67-i*1.8,-174-i*4]],1.1,rub,hide);
+  tube([[-10,146,61],[-10,187,59],[10,187,59],[10,146,61]],4.1,strap);
+  slab(0,160,-61,31,10,6,1.1,safety,cloth,.27);
+  finish('nqBoot');
+
+  // Wrinkles bunch up against the ankle above the boot, and along each
+  // edge of the two tensioned knee straps. Their ridges catch the low sun.
+  loft([[39,46,50,1,strap],[59,53,54,0,canvas],[76,63,62,1,fatigues,1.1],
+    [88,67,65,2,warp,1.5],[95,65,62,2,canvas,1],[107,62,62,1,canvas,.8],
+    [120,66,67,3,fatigues,1.3],[145,64,61,5,canvas,1.4],[167,67,65,7,fatigues,1.75],
+    [198,66,69,9,fatigues,1.1],[230,66,75,8,canvas,1.5],[259,72,79,4,fatigues,1.45],
+    [294,71,76,3,canvas,.9],[311,69,73,0,canvas,1],[327,73,74,1,warp,1],
+    [346,68,71,0,strap],[371,66,72,0,strap],[395,74,75,1,canvas,1.25],
+    [424,73,78,-1,fatigues],[461,64,59,0,strap],[470,47,43,0,canvas]]);
+  band(351,75,80,16,strap);
+  band(104,65,68,8,strap);
+  for(const s of [-1,1]){
+    tube([[s*62,116,-17],[s*65,193,-17],[s*69,267,-23],[s*69,338,-21]],2,warp);
+    slab(s*72,350,2,9,27,41,3,night);
+    slab(s*77,350,2,4,17,32,1.8,lip,buckle);
+  }
+  // The shell overlaps both the shin and thigh during knee flexion.
+  slab(0,415,-64,140,158,49,22,strap,hide,-.03);
+  slab(0,416,-83,126,137,51,23,pad,hide,-.05);
+  slab(0,419,-101,94,108,28,13,pad,hide,-.04);
+  for(const s of [-1,1]) {
+    for(let i=0;i<4;i++)slab(s*24,382+24*i,-115,43,5,4,1.8,sole,hide,0,.06*s,s*.165);
+    for(const y of [371,462])slab(s*55,y,-96,9,9,6,2.8,rivet,buckle);
+    tube([[s*49,469,-83],[s*61,455,-87],[s*61,393,-88],[s*48,366,-84]],2.1,lip,hide);
+  }
+  finish('nqShin',432);
+
+  loft([[-42,52,53,0,strap],[-16,72,71,0,canvas],[15,77,74,0,fatigues,1],
+    [44,80,82,0,canvas,1.4],[57,83,84,0,warp,1.4],[68,75,79,0,strap,1],
+    [88,78,82,0,strap],[112,86,88,1,canvas,1.2],[124,86,87,0,fatigues,1.5],
+    [146,84,86,0,canvas,1.7],[181,88,89,1,fatigues,1.6],[209,87,94,2,canvas,1.2],
+    [246,92,95,4,fatigues,1.3],[282,96,98,5,fatigues,1],[339,100,103,6,canvas,.8],
+    [387,103,110,5,canvas],[434,107,110,4,strap],[466,91,96,5,strap]]);
+  band(82,83,88,17,strap);band(285,101,104,19,strap);
+  for(const s of [-1,1]){
+    tube([[s*61,47,-52],[s*65,120,-59],[s*66,164,-60],[s*70,220,-63],[s*80,317,-61],[s*86,377,-60]],1.7,warp);
+    for(let i=0;i<12;i++){
+      const y=117+i*12,x=s*(64+i*.78);
+      tube([[x,y,-61],[x+s*.34,y+5,-61]],.65,cord);
+    }
+  }
+  // A folded double-gusset utility pocket with a flap, stitched webbing
+  // and a dull snap. Mount the pouch just above the straps.
+  slab(0,352,-90,131,110,38,11,strap,cloth,-.03);
+  slab(0,350,-107,123,108,29,8,canvas,cloth,-.03);
+  slab(0,384,-119,128,44,18,6,fatigues,cloth,-.09);
+  for(const s of [-1,1]){
+    slab(36*s,357,-124,19,58,9,3,strap,cloth,.12);
+    slab(36*s,343,-130,20,19,8,3,pad,buckle);
+    slab(36*s,346,-134,14,7,3,1,rivet,buckle);
+  }
+  slab(0,312,-124,48,9,4,1.1,cord,cloth);
+  finish('nqThigh',438);
+
+  // Padded waist and load-bearing vest. The webbing runs over the belt so
+  // neither thigh terminates in an exposed end when the camera pitches down.
+  loft([[-112,135,94,4,canvas],[-86,172,117,5,fatigues,.74],[-31,193,125,6,fatigues,.83],
+    [11,198,129,3,canvas,1],[39,194,124,0,strap],[81,181,117,0,canvas],[96,179,116,0,strap],
+    [122,171,101,0,night],[160,167,101,-3,canvas,1.2],[214,161,105,-5,fatigues,1.2],
+    [263,168,111,-7,strap,.85],[326,176,119,-8,strap],[431,196,122,-9,strap],
+    [503,201,117,-6,strap],[538,162,98,-2,night]],cloth,.88,36);
+  band(74,198,132,28,strap);
+  slab(0,77,-131,102,54,22,6,night);
+  slab(0,77,-142,85,44,14,5,lip,buckle);
+  slab(0,77,-149,73,32,5,2,pad,buckle);
+  slab(0,77,-152,9,23,4,1,night);
+  for(const side of [-1,1]){
+    slab(side*77,72,-128,28,72,17,4,canvas,cloth,0,-side*.25);
+    slab(side*154,85,-111,77,128,84,13,strap,cloth,0,-side*.49);
+    slab(side*169,114,-132,78,43,62,9,canvas,cloth,0,-side*.5);
+    slab(side*175,99,-153,22,64,14,4,strap,cloth,0,-side*.5);
+    slab(side*181,89,-157,16,17,12,3,rivet,buckle,0,-side*.5);
+    tube([[side*112,132,-91],[side*128,197,-86],[side*148,263,-78],[side*121,337,-104]],10,strap);
+    // Doubled shoulder webbing and the upper buckles.
+    slab(side*135,415,-114,65,206,51,14,canvas,cloth,.018,-side*.265,side*.12);
+    slab(side*131,435,-143,47,171,16,5,strap,cloth,.043,-side*.265,side*.12);
+    slab(side*132,459,-148,54,58,26,6,night,hide,.06,-side*.265,side*.12);
+    for(const y of [443,474])slab(side*134,y,-163,48,10,12,3,lip,buckle,.03,-side*.265,side*.12);
+  }
+  slab(0,379,-116,263,242,64,29,night,hide);
+  slab(0,382,-137,248,215,47,18,canvas,cloth);
+  for(let j=0;j<5;j++){
+    const y=312+j*36;
+    slab(0,y,-161,229,21,10,3,strap,cloth);
+    for(let i=-3;i<=3;i++)slab(i*32,y,-166,4,22,3,.95,canvas,cloth);
+  }
+  // Dull ceramic plate with fasteners and a recessed rubber pull tab.
+  slab(0,421,-168,149,71,16,6,pad,hide);
+  slab(0,421,-176,118,44,6,2,night,hide);
+  for(const s of [-1,1])for(const y of [397,445])slab(64*s,y,-178,7,7,4,2,rivet,buckle);
+  slab(0,420,-181,74,23,7,3,strap,cloth);
+  for(let i=-1;i<=1;i++)slab(i*14,420,-185,6,16,3,1,safety,hide,0,0,-.27);
+  finish('nqHarness');
+}
+buildWalkingKit();
+
+// First person leg rig. This reads the existing movement and step clock.
+// Positions are render data only: none feed back into aiming or collisions.
+const ARCHER={
+  active:false,valid:false,shadow:null,tuck:0,loss:0,
+  feet:[-1,1].map(side=>({side,plant:false,hip:[0,0,0],knee:[0,0,0],ankle:[0,0,0],sole:[0,0,0]}))
+};
+function resetArcher(){
+  ARCHER.valid=false;
+  ARCHER.tuck=ARCHER.loss=0;
+  for(const f of ARCHER.feet)f.plant=false;
+}
+// Fold the joint in its local forward plane. Guard the pole projection when
+// the limb lines up with it, and never ask the foot to stretch a long bone.
+function kneeBetween(a,b,k,x,z){
+  const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2];
+  const dist=Math.max(.001,Math.hypot(dx,dy,dz));
+  const ax=dx/dist,ay=dy/dist,az=dz/dist,cos=ax*x+az*z;
+  const h=(dist*dist+.438**2-.432**2)/(2*dist);
+  const bend=Math.sqrt(Math.max(0,.438**2-h*h));
+  const t=bend/(Math.hypot(x-cos*ax,cos*ay,z-cos*az)||1);
+  k[0]=a[0]+h*ax+t*(x-cos*ax);
+  k[1]=a[1]+h*ay-t*cos*ay;
+  k[2]=a[2]+h*az+t*(z-cos*az);
+}
+function archerStride(dt){
+  const A=ARCHER,P=PLAYER,c=Math.cos(P.yaw),s=Math.sin(P.yaw);
+  const fresh=!A.valid||Math.hypot(A.x-P.x,A.y-P.y,A.z-P.z)>.84;
+  A.x=P.x;A.y=P.y;A.z=P.z;A.valid=true;
+  const walk=Math.min(1,BOW.walkAmt),speed=Math.hypot(P.vx,P.vz);
+  const right=(c*P.vx-s*P.vz)/Math.max(.3,speed),forward=(-s*P.vx-c*P.vz)/Math.max(.3,speed);
+  const turn=1-Math.exp(-dt*15);
+  A.side=fresh?right:lerp(A.side,right,turn);
+  A.fwd=fresh?forward:lerp(A.fwd,forward,turn);
+  const run=BOW.sprintAmt,crouch=P.crouch,cam=SETTINGS.camera==='body'?FIELD_CAM.compression:0;
+  const airborne=P.grounded?0:clamp(.49+P.vy*.105,0,1);
+  A.tuck=P.grounded||fresh?airborne:lerp(A.tuck,airborne,1-Math.exp(-dt*21));
+  // The harness lens sits forward of the hips. Keep the body behind the
+  // aiming origin when the archer leans over the bow.
+  const hipBack=.249+crouch*.084-.031*walk;
+  const height=.958-.428*crouch-.044*walk-.014*Math.cos(BOW.walkPhase*2)*walk-.61*cam;
+  A.hipX=P.x+s*hipBack; A.hipZ=P.z+c*hipBack;
+  const stride=TAU/(1.6*(1+.35*run));
+  const step=.312*walk*(1-.24*crouch+.06*run)*(1-.64*Math.abs(A.side));
+  const stance=step*2/stride;
+  const ground=P.y-(P.sink||0);
+  let drop=0;
+  for(const f of A.feet){
+    const sign=f.side,phase=(BOW.walkPhase/TAU+(sign>0?.5:0))%1;
+    const lift=clamp((phase-stance)/(1-stance),0,1),t=lift*lift*(3-2*lift);
+    // Heel strike is at phase zero, exactly when updatePlayer plays a step.
+    const travel=phase<=stance?step-phase*stride:step*(2*t-1-2.45*lift*(1-lift)*(1-2*lift));
+    const swing=Math.sin(Math.PI*lift),rise=swing*swing*(.206+.061*run)*walk;
+    const out=sign*(.161+.037*crouch+.019*swing*walk)+A.side*travel;
+    const back=.116-A.fwd*travel+sign*.074*(1-walk)+sign*.142*A.tuck;
+    const x=P.x+c*out+s*back,z=P.z-s*out+c*back;
+    const angle=P.yaw-sign*(.205+.157*crouch-.072*walk);
+    const plant=P.grounded&&phase<=stance&&speed>1.15;
+    const slip=Math.hypot(x-f.sole[0],z-f.sole[2]);
+    if(fresh||!plant||!f.plant||slip>.142){
+      f.sole[0]=x; f.sole[2]=z; f.yaw=angle;
+    }
+    f.plant=plant;
+    const floor=P.grounded&&!P.wading?groundAt(f.sole[0],f.sole[2],P.y+.01,.074):P.y;
+    // On a ledge let the unsupported boot hang over it, not reach the floor below.
+    f.surface=floor;
+    const level=clamp(floor-P.y,-.085,.29);
+    f.grade=fresh?level:level>f.grade?level:lerp(f.grade,level,turn);
+    f.roll=walk*(.11*Math.cos(lift*Math.PI*2)-.46*swing)*Math.min(1,lift*9,(1-lift)*11)-.32*A.tuck;
+    f.sole[1]=ground+f.grade+.009+rise+A.tuck*(sign<0?.211:.086)+Math.max(0,-f.roll)*.19;
+    f.ankle[0]=f.sole[0]+.087*Math.sin(f.yaw)*Math.sin(f.roll);
+    f.ankle[1]=f.sole[1]+.087*Math.cos(f.roll);
+    f.ankle[2]=f.sole[2]+.087*Math.cos(f.yaw)*Math.sin(f.roll);
+    f.hip[0]=A.hipX+sign*.103*c; f.hip[2]=A.hipZ-sign*.103*s;
+    const reach2=.868**2-(f.hip[0]-f.ankle[0])**2-(f.hip[2]-f.ankle[2])**2;
+    drop=Math.max(drop,height+ground-f.ankle[1]-Math.sqrt(Math.max(0,reach2)));
+  }
+  A.loss=fresh?drop:Math.max(drop,lerp(A.loss,drop,turn));
+  A.hipY=ground+height-A.loss;
+  for(const f of A.feet){
+    f.hip[1]=A.hipY;
+    const a=f.yaw-f.side*(.085+crouch*.19);
+    kneeBetween(f.hip,f.ankle,f.knee,-Math.sin(a),-Math.cos(a));
+  }
+}
+
+function drawArcher(){
+  const A=ARCHER,P=PLAYER;
+  A.active=(GAME.state==='playing'||GAME.state==='paused')&&!DBG.noVM&&SETTINGS.camera!=='classic';
+  if(!A.active&&!R3.warming&&!R3.primeBatches){
+    if(A.shadow)A.shadow.visible=false;
+    return;
+  }
+  if(!A.valid||Math.abs(P.x-A.x)+Math.abs(P.z-A.z)>.9)archerStride(0);
+  // Legs use the world camera, light field, reflections, shadows and depth.
+  // Suppress their high-frequency geometry outside the camera's lower cone.
+  const visible=A.active&&P.pitch<-.285+P.crouch*.137;
+  if(visible||R3.warming||R3.primeBatches)for(const f of A.feet){
+    const ref=[Math.sin(f.yaw),0,Math.cos(f.yaw)];
+    drawItem(MESH.nqBoot,M4.trs(poolM(),...f.sole,f.roll,f.yaw,0,1,1,1),UNPAINTED,null);
+    drawItem(MESH.nqShin,M4.align(poolM(),...f.ankle,...f.knee,1,1,...ref),UNPAINTED,null);
+    drawItem(MESH.nqThigh,M4.align(poolM(),...f.knee,...f.hip,1,1,...ref),UNPAINTED,null);
+  }
+  if(visible||R3.warming||R3.primeBatches){
+    const height=clamp((P.eyeH+P.y-(P.sink||0)-A.hipY-.112)/.55,.54,1.12);
+    drawItem(MESH.nqHarness,M4.trs(poolM(),A.hipX,A.hipY,A.hipZ,0,P.yaw,0,1,height,1),UNPAINTED,null);
+  }
+  castArcher(A,!visible);
+}
+
+// An articulated shadow caster is only visible to the light cameras. This
+// keeps the head out of the lens and avoids duplicating the high-detail bow
+// in up to seven depth passes. Its targets come from the active viewmodel.
+function castArcher(A,simpleLegs){
+  if(!A.shadow){
+    const proxy=A.shadow=new THREE.InstancedMesh(new THREE.SphereGeometry(.5,10,7),
+      new THREE.MeshBasicNodeMaterial({side:THREE.DoubleSide}),40);
+    proxy.name='archer-shadow';
+    proxy.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    proxy.matrixAutoUpdate=false; proxy.frustumCulled=false;
+    proxy.layers.set(STREET_CAST.layer); proxy.castShadow=true;
+    scene.add(proxy);
+  }
+  const mesh=A.shadow,P=PLAYER;
+  const c=Math.cos(P.yaw),s=Math.sin(P.yaw),y=P.y+P.eyeH-(P.sink||0);
+  let n=0;
+  function segment(a,b,w,d=w,over=.04){
+    const m=M4.align(poolM(),...a,...b,w,d,s,0,c);
+    const k=1+over/Math.max(.004,Math.hypot(m[4],m[5],m[6]));
+    m[4]*=k; m[5]*=k; m[6]*=k;
+    mesh.instanceMatrix.array.set(m,16*n++);
+  }
+  const pt=(u,h,r)=>[P.x+c*u+s*r,y+h,P.z-s*u+c*r];
+  if(simpleLegs)for(const f of A.feet){
+    segment(f.hip,f.knee,.181,.195,.099);
+    segment(f.knee,f.ankle,.139,.157,.099);
+    segment(f.ankle,[f.sole[0]-.176*Math.sin(f.yaw),f.sole[1]+.049,f.sole[2]-.176*Math.cos(f.yaw)],.138,.122,.174);
+  }
+  const hip=[A.hipX,A.hipY,A.hipZ],neck=pt(0,-.148,.075);
+  segment(hip,neck,.423,.339,.196);
+  segment(pt(-.182,-.195,.094),pt(.182,-.195,.094),.25,.236,.147);
+  segment(pt(0,-.213,.063),pt(0,.112,.048),.206,.241,.069);
+  segment(pt(.016,-.47,.243),pt(.016,-.215,.22),.373,.233,.211);
+  segment(pt(0,-.421,.116),hip,.346,.277,.197);
+  // Quiver tube and a fan of shafts above the shoulder.
+  segment(pt(-.115,-.495,.265),pt(.165,-.134,.286),.136,.134,.128);
+  if(P.ammo?.[0])for(const j of [-1,0,1])segment(pt(.118,-.23,.286),pt(.28+j*.076,.084-j*.03,.31),.021,.021);
+  const hand=M4.pt(_bm,0,-.035,.014,[]);
+  for(const sign of [-1,1]){
+    const palm=sign===-1?hand:BOW.handWorld;
+    const shoulder=pt(.187*sign,-.191,.069);
+    const elbow=pt(sign*(sign>0?.32:.21),-.39+.141*BOW.draw,-.193+.34*(sign===1?BOW.draw:0));
+    const rest=pt(.11*sign,-.137,sign===1?-.457:-.62);
+    for(let j=0;j<3;j++)elbow[j]+=.52*(palm[j]-rest[j]);
+    segment(shoulder,elbow,.13,.14,.098);
+    segment(elbow,palm,.107,.116,.074);
+    segment(palm,[palm[0],palm[1]+.08,palm[2]],.113,.109,.057);
+    let prev=hand;
+    for(const [h,d] of [[.241,.023],[.449,.064],[.597,.21]]){
+      const p=M4.pt(_bm,0,h*sign,d+.039*BOW.draw,[]);
+      segment(prev,p,.042,.057,.063);
+      prev=p;
+    }
+    segment(prev,BOW.handWorld,.009,.01,.019);
+  }
+  if(BOW.hasVisibleArrow)segment(BOW.handWorld,BOW.tipWorld,.017,.015);
+  mesh.count=n;mesh.visible=true;
+  upRange(mesh.instanceMatrix,16*n);
+}
 
 /* ============================================================
    Grappling hook (Q): fire at any wall, pole, crane or container within 36 m,
@@ -29167,8 +29573,10 @@ function applyQuality3(q) {
   GRASS_RANGE.value=q>=3?52:q===1?19:33;
   if (!R3.prime) { loadUltraTextures(); loadClouds(); }
   NQU.uTexOn.value = NQU.uTexA.value ? NQU.uTexA.value.image.depth / 8 : 0;
-  // Ultra shadows: the moon/sun map at 4x the texels over a wider box; lamp shadows at 2x, all six lamps casting
-  const U = q >= 3, sm = U ? 4096 : q === 1 ? 1024 : 2048, box = U ? 80 : q === 1 ? 36 : 52;
+  // Preserve the archer and the thin silhouettes of poles over the local street.
+  const U=q>=3,sm=U?4096:q===1?1024:NQ_BACKEND==='webgpu'?3072:2048,box=U?68:q===1?36:49;
+  sun.shadow.radius=U?1.48:q===1?1.7:1.35;
+  sun.shadow.normalBias=q===1?.037:sm>2048?.018:.024;
   // The renderer resizes its targets from mapSize on the next shadow update.
   sun.shadow.mapSize.set(sm, sm); sun.shadow.needsUpdate = true;
   Object.assign(sun.shadow.camera, { left: -box, right: box, top: box, bottom: -box }); sun.shadow.camera.updateProjectionMatrix();
@@ -30799,7 +31207,7 @@ const GAME = {
     applyUpgrades(); PLAYER.hp = PLAYER.maxHp; PLAYER.lastHurt = -99; PLAYER.captor=null; PLAYER.fling = false; PLAYER.peakY = 0; HOOK.state = 'idle'; HOOK.cd = 0;
     PLAYER.ammo = newAmmo(); PLAYER.ammo[0] = PLAYER.quiverMax; Object.assign(PLAYER, { stam: PLAYER.stamMax, stamT: 0, winded: false, crouch: 0, eyeH: EYE, swayX: 0, swayY: 0 });
     Object.assign(BOW, { draw: 0, state: 'ready', t: 0, type: 0, nextType: -1, hold: 0, walkPhase:0, walkAmt:0, sprintAmt:0, lagX:0,lagY:0,kick:0 });
-    PLAYER.fov=78; PLAYER.roll=0;
+    PLAYER.fov=78; PLAYER.roll=0; resetArcher();
     this.state = 'playing'; this.startT = this.time; setScreen(null); updateQuiverHUD(); hudScore(); hudWave();
     objReset(); wxReset(); resetBlackout(); hazReset(); PLAYER.sink = 0;
     this.intermission = true; this.interT = 8; this.showBanner('GET READY', 'FIRST WAVE INBOUND', '#29e7ff');
@@ -31263,7 +31671,7 @@ function step(dt) {
   if (GAME.state === 'playing' || GAME.state === 'shop') GAME.playT += dt;   // the run's own clock: stops while paused
   const t = GAME.time;
   AUD.listen(PLAYER.x, PLAYER.y + PLAYER.eyeH, PLAYER.z, PLAYER.yaw); audioFrame();
-  if (GAME.state === 'playing') { updatePlayer(dt); updateBow(dt, INPUT); }
+  if (GAME.state === 'playing') { updatePlayer(dt); updateBow(dt, INPUT); archerStride(dt); }
   else if (GAME.state === 'over') { PLAYER.deathT += dt; }
   else if (GAME.state === 'title') { updateBow(dt, INPUT); }
   if (GAME.state !== 'paused' && GAME.state !== 'shop') {
@@ -31385,6 +31793,7 @@ function render(time) {
   drawDebris();
   drawProjectiles(); drawArcs(); drawZProj(); drawPickups(time); drawSupplies(time); drawObjectives(time); drawHazards(time); drawHook();
   if (GAME.state === 'playing' || GAME.state === 'paused' || GAME.state === 'shop' || (GAME.state === 'over' && PLAYER.deathT < 0.6) || GAME.showBowInTitle) drawBowViewmodel(camM, time, PLAYER);
+  drawArcher();
   render3(time, W, H, cameraFov(fov), cam);
 }
 /* ---------------- UI wiring ---------------- */
@@ -31530,7 +31939,7 @@ async function boot() {
 window.NQ = {
   sakura: {shore:SAKURA_SHORE, deep:SAKURA_DEEP, trail:SAKURA_TRAIL, links:SAKURA_LINKS, crosses:sakuraCrosses, inside:sakuraInside, limit:sakuraLimit, water:SAKURA_WATER, map:MINI},
   FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT,
-  COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, STREET_CAST, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
+  ARCHER, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, STREET_CAST, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },
   fire(t, power = 1) { BOW.type = t; fireArrow(power); },
   OBJ, objStart, MUT, MUTS, mutRoll, AUD, ADS, HOOK, hookFire, hookAim, ULTRA, NQU, WX, LENS, HAZ, waterAt, districtAt, DISTRICTS, WORLD_BOUNDS,

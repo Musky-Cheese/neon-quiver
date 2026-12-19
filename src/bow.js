@@ -175,7 +175,18 @@ function drawArrowModel(nock, dir, type, up, alpha = 1, emitBoost = 1) {
 // shell. A collection briefly sweeps its colour through the same strips.
 const KIT_PULSE = { t:-10, colour:KIT.foil };
 function gearReceipt(colour) { KIT_PULSE.t = BOW.swayT; KIT_PULSE.colour = colour; }
-function drawSleeve(a,b,w,h,led) {
+function drawSleeve(a,b,w,h,led,side) {
+  // The wrist follows the bow. As it turns, guide the elbow back towards
+  // the shoulder in camera space so a sleeve never swings up past the lens.
+  const end=M4.pt(_bc,...b,[]);
+  const bend=clamp((end[1]-.72*Math.min(end[2],0)+.24)/.14,0,1);
+  if(bend>0){
+    const k=bend*bend*(3-2*bend);
+    end[0]=lerp(end[0],side*(side<0?.276:.325),k);
+    end[1]=lerp(end[1],-.408,k);
+    end[2]=lerp(end[2],-.116,k);
+    b=M4.pt(M4.invert(poolM(),_bc),...end,[]);
+  }
   const arm = M4.align(poolM(),...a,...b,w,h,0,0,1);
   const frame = vm(MODEL.g_forearm,arm,GAUNT_PLATE,led,GAUNT_DARK);
   drawItem(MESH.nqCuff,frame,UNPAINTED,null,0,VM_ITEMS);
@@ -196,7 +207,7 @@ function drawHand(pos, carrying, led) {
   const wrist = M4.pt(_lm,.05,-.03,.075,[]);
   vm(MODEL.g_right,_lm,GAUNT_PLATE,led,GAUNT_DARK);
   vm(MESH.nqFingers,_lm,UNPAINTED,null);
-  drawSleeve(wrist,[pos[0]+.24,pos[1]-.22,pos[2]+.50],.084,.078,led);
+  drawSleeve(wrist,[pos[0]+.24,pos[1]-.22,pos[2]+.50],.084,.078,led,1);
 }
 
 function drawBowViewmodel(camM, time, player) {
@@ -218,6 +229,17 @@ function drawBowViewmodel(camM, time, player) {
     gy+=(c.angular.y*.009+c.compression*.47-c.drive*.0022)*k;
     ry+=c.angular.x*.018*k; rx-=c.angular.y*.014*k;
     rz-=c.roll*.63+c.bank*.82*k;
+  }
+  if(SETTINGS.camera!=='classic'){
+    // Carry the riser diagonally across the chest while sprinting.
+    rx+=.632*spr; ry-=.295*spr; rz-=.28*spr;
+    gy+=.064*spr; gz-=.041*spr;
+  }
+  if(SETTINGS.camera!=='classic'&&player.pitch<-.61){
+    // Give the leading knee clearance. The bow returns to its point of
+    // aim during the draw, irrespective of the angle of the camera.
+    const lower=clamp((-player.pitch-.61)/.69,0,1), k=lower*lower*(3-2*lower)*(1-dE);
+    gx-=.184*k*(1-.45*spr); gy-=.019*k; rz+=.27*k*(1-.45*spr); ry-=.117*k;
   }
   // Small phase delay between breathing and the resting wrist, eased out while aiming.
   rz += Math.sin(time * 1.3 - 0.48) * 0.012 * (1 - dE) * (1 - spr);
@@ -263,7 +285,7 @@ function drawBowViewmodel(camM, time, player) {
   // ---- left cyber gauntlet wrapped round the grip
   M4.trs(_lm,0,-.035,.012,0,0,0,1,1,1); vm(MODEL.g_left,_lm,GAUNT_PLATE,led,GAUNT_DARK);
   vm(MESH.nqKnuckles,_lm,UNPAINTED,null);
-  drawSleeve([-.006,-.101,.045],[-.16,-.34,.5],.086,.08,led);
+  drawSleeve([-.006,-.101,.045],[-.16,-.34,.5],.086,.08,led,-1);
 
   // ---- arrow + right hand
   const nock = [0.014, 0.02, nockZ];

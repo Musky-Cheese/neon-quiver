@@ -153,6 +153,17 @@ function updateFootShade() {
     shadePose.makeScale(r*1.33,1,r*(z.crawl?1.62:.98)).setPosition(z.x,floor+lift,z.z);
     m.setMatrixAt(n++,shadePose);
   }
+  if(ARCHER.active && PLAYER.grounded && !PLAYER.wading){
+    for(const f of ARCHER.feet){
+      if(n>=128)break;
+      const strength=1-zEase(f.sole[1]-f.surface,.017,.194);
+      if(strength<=.055)continue;
+      const r=.077;
+      shadePose.makeRotationY(f.yaw).scale(shadeSize.set(.272*strength,1,.55*strength))
+        .setPosition(f.sole[0]-r*Math.sin(f.yaw),f.surface+(f.surface<.01?.042:.015),f.sole[2]-r*Math.cos(f.yaw));
+      m.setMatrixAt(n++,shadePose);
+    }
+  }
   if(R3.warming&&!n)m.setMatrixAt(n++,shadePose.makeScale(0,0,0));
   m.visible=n>0;m.count=n;
   if(n)upRange(m.instanceMatrix,n*16);

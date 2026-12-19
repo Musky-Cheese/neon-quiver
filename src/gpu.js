@@ -1062,6 +1062,20 @@ function nqSurface(material, builder) {
     const light = mx.mul(NQN.uNeon.mul(0.85).add(0.22));
     emis.assign(base.mul(light));
   }
+  if(kind==='inst')If(mat.greaterThan(46.5),()=>{
+    // Archer's fatigues. A small local fabric weave is filtered out before
+    // it can alias. Moisture collects first on the toe and shin hardware.
+    const loc=attribute('position','vec3'),point=vec2(loc.x.add(loc.z.mul(.617)),loc.y.add(loc.z.mul(.54))).toVar();
+    const cloth=mat.lessThan(47.5),metallic=mat.greaterThan(48.5);
+    const k=smoothstep(.0008,.0024,max(fwidth(point).x,fwidth(point).y)).oneMinus();
+    const twill=sin(point.x.add(point.y).mul(1375)).mul(cos(point.y.sub(point.x).mul(1180))).mul(k);
+    const scuff=vn(point.mul(181)).sub(.5).toVar(), grain=vn(point.mul(53)).sub(.5).toVar();
+    const damp=clampT(NQN.uWet,0,1).mul(select(cloth,.27,.91));
+    base.mulAssign(grain.mul(.24).add(scuff.mul(.33)).add(twill.mul(.25)).add(1).sub(damp.mul(.13)));
+    rough.assign(select(metallic,.34,select(cloth,.83,.61)).add(scuff.mul(.14)).sub(damp.mul(.226)));
+    metal.assign(select(metallic,.57,.01));rimK.assign(.31);
+    bumpH.assign(grain.mul(.00052).add(scuff.mul(.00039)).add(twill.mul(.00013)));
+  });
   if (vm) {
     // Satin grain on the first-person composites. Local coordinates keep the finish fixed during movement.
     const p = attribute('position', 'vec3');
