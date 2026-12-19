@@ -203,6 +203,45 @@ function updatePaneArrow(a){
   q.done=rebound===1;
 }
 
+// A penetrating shaft opens a pane before its carried effect resolves.
+// A nearby air burst instead spends its pressure on that pane, leaving
+// cover for this hit and an open route for the next. Determine all
+// exposed panes before changing collision or navigation.
+function pressureGlass(x,y,z,R){
+  const reach=R*.88;
+  let visible;
+  for(const b of GLASS_BAYS){
+    if(b.broken||Math.abs(x-b.x)>R+2||Math.abs(z-b.z)>R+2)continue;
+    const d=(x-b.x)*b.s+(z-b.z)*b.c;
+    const u=clamp((x-b.x)*b.c-(z-b.z)*b.s,-b.width*.39,b.width*.39);
+    const px=b.x+b.c*u,py=clamp(y,b.base+.22,b.h-.16),pz=b.z-b.s*u;
+    if((x-px)**2+(y-py)**2+(z-pz)**2>reach**2)continue;
+    const side=Math.sign(d)||1;
+    if(!pressureLine(x,y,z,px+side*b.s*.08,py,pz+side*b.c*.08))continue;
+    (visible??=[]).push([b,px,py,pz,-side]);
+  }
+  if(visible)for(const args of visible)shatterBay(...args);
+}
+function shatterBay(b,x,y,z,v){
+  setBayOpen(b,true);
+  const n=Math.floor(fxBudget()*((PLAYER.x-x)**2+(PLAYER.z-z)**2<24**2?82:39));
+  for(let i=0;i<n;i++){
+    const k=fxRange(-.472,.472)*b.width,py=fxRange(.28,2.643);
+    const px=b.x+k*b.c,pz=b.z-k*b.s;
+    const w=fxRange(-1.617,2.756)*v,side=fxRange(-1.17,1.17);
+    const tint=fxRange(.18,.877);
+    const chip=emit(px,py,pz,w*b.s+side*b.c,fxRange(-2.39,.71),w*b.c-side*b.s,
+      fxRange(.514,1.054),[.479*tint,.732*tint,.862*tint],fxRange(.028,.167),9.81,.614,0,.71);
+    chip.mode=FX_GLASS;chip.seed=fxRand()*TAU;
+    chip.floor=w>=0?.077:.043;
+    if(i%9===0)fxBeam(px,py,pz,k*.016,-.048,w*.036,.014,.14,[.73,1.34,1.67],.53);
+  }
+  AUD.breakPane(PLAYER.at(x,z,y));
+  if(GAME.playT>=glassCue&&Math.hypot(x-PLAYER.x,z-PLAYER.z)<16){
+    GAME.toast('GLASS DOWN  ·  INFECTED CAN FOLLOW','#ffd597');glassCue=GAME.playT+5.5;
+  }
+}
+
 // A glancing hit leaves a visible star. A charged shot or a second hit
 // takes the whole panel out. The crash carries farther than the release.
 // Piercers keep flying. A standard shaft pays for the new route and rests
@@ -227,23 +266,7 @@ function strikeBay(b,a,x,y,z){
       GAME.toast('GLASS CRACKED  ·  ONE MORE HIT','#ffd597');glassCue=GAME.playT+1.6;
     }
   }else{
-    setBayOpen(b,true);
-    const n=Math.floor(fxBudget()*((PLAYER.x-x)**2+(PLAYER.z-z)**2<24**2?82:39));
-    for(let i=0;i<n;i++){
-      const k=fxRange(-.472,.472)*b.width,py=fxRange(.28,2.643);
-      const px=b.x+k*b.c,pz=b.z-k*b.s;
-      const w=fxRange(-1.617,2.756)*v,side=fxRange(-1.17,1.17);
-      const tint=fxRange(.18,.877);
-      const chip=emit(px,py,pz,w*b.s+side*b.c,fxRange(-2.39,.71),w*b.c-side*b.s,
-        fxRange(.514,1.054),[.479*tint,.732*tint,.862*tint],fxRange(.028,.167),9.81,.614,0,.71);
-      chip.mode=FX_GLASS;chip.seed=fxRand()*TAU;
-      chip.floor=w>=0?.077:.043;
-      if(i%9===0)fxBeam(px,py,pz,k*.016,-.048,w*.036,.014,.14,[.73,1.34,1.67],.53);
-    }
-    AUD.breakPane(PLAYER.at(x,z,y));
-    if(GAME.playT>=glassCue&&Math.hypot(x-PLAYER.x,z-PLAYER.z)<16){
-      GAME.toast('GLASS DOWN  ·  INFECTED CAN FOLLOW','#ffd597');glassCue=GAME.playT+5.5;
-    }
+    shatterBay(b,x,y,z,v);
   }
   fxSurfaceHit(x,y,z,a.dir,'glass');
   if(!broken)AUD.thunk(PLAYER.at(x,z,y),'glass');

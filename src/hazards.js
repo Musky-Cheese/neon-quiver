@@ -40,7 +40,8 @@ function tankIgnite(t, fuse, cookAt) {
 function hazBlast(x, z, R, y = 0) {
   for (const t of WORLD.tanks) {
     if (!t.alive || y > t.h + 3) continue; const d = Math.hypot(t.x - x, t.z - z);
-    if (d < R + t.r) tankIgnite(t, 0.18 + d * 0.035 + Math.random() * 0.12, null);
+    const u=Math.max(0,1-(t.r+.046)/Math.max(d,.01));
+    if (d < R + t.r && pressureLine(x,y,z,x+(t.x-x)*u,clamp(y,.5,t.h-.2),z+(t.z-z)*u)) tankIgnite(t, 0.18 + d * 0.035 + Math.random() * 0.12, null);
   }
 }
 // a Cryo Burst freezes the flood water over and cools a tank that's cooking
@@ -56,23 +57,24 @@ function hazFrost(x, z) {
 function tankBlast(t) {
   const x = t.x, z = t.z, R = TANK_BLAST_R, pd = Math.hypot(PLAYER.x - x, PLAYER.z - z);
   t.alive = false; t.fuse = 0; t.cook = null; t.burnT = TANK_BURN; t.deadWave = GAME.wave; t.circle.h = 1.6;
-  explode(x, 1.8, z,6,true,'Fuel tank');   // the blast core: flash, sound, the inner ring of damage, the hive nest
+  explode(x, 1.8, z,6,true,'Fuel tank',true);   // the blast core: flash, sound, the inner ring of damage, the hive nest
   AUD.tankBoom(PLAYER.at(x, z, 1.8)); shake(clamp(1.5 - pd / 26, 0.15, 1.1));
   // The gameplay core already emitted pressure, light and the first fireball.
   // This second, taller lobe is the fuel column above the tank.
   fxDetonate(x,4.1,z,R*.69,true);
   for (const zz of zombieCandidates(x - R, x + R, z - R, z + R)) {
-    if (zz.dead) continue; const d = Math.hypot(zz.x - x, zz.z - z); if (d > R) continue;
+    if (zz.dead) continue; const d = Math.hypot(zz.x - x, zz.z - z); if (d > R || !pressureHit(x,1.8,z,zz)) continue;
     const k = 1 - d / R, dir = [(zz.x - x) / (d || 1), 0, (zz.z - z) / (d || 1)];
     const killed = damageZombie(zz, (90 + 300 * k) * PLAYER.dmgMult, 'body', [zz.x, 1.1 * zz.scale, zz.z], dir, 2, 1, true);
     if (!killed) { zz.burn = Math.max(zz.burn, 5); zz.vx += dir[0] * 12 * k; zz.vz += dir[2] * 12 * k; }
     GAME.hitMarker(false, killed);
   }
   const hurt = pd < R ? Math.round(46 * (1 - pd / R) ** 1.2) : 0;
-  if (hurt > 0 && GAME.state === 'playing' && !PLAYER.dead) PLAYER.hurt(hurt, x, z,'Fuel tank');
+  if (hurt > 0 && GAME.state === 'playing' && !PLAYER.dead && pressureHit(x,1.8,z,PLAYER)) PLAYER.hurt(hurt, x, z,'Fuel tank');
   for (let i = PROJ.length - 1; i >= 0; i--) { const a = PROJ[i]; if (a.stuck && a.y > 1.5 && Math.hypot(a.x - x, a.z - z) < t.r + 0.6) PROJ.splice(i, 1); }   // arrows in its wall go with it
   for (let i = 0; i < 7; i++) { const a = Math.random() * TAU, rr = rand(1.9, 5.5); FIRES.push({ x: x + Math.cos(a) * rr, z: z + Math.sin(a) * rr, t: rand(6, 11) }); }
-  hazBlast(x, z, R - 1.5);
+  hazBlast(x,z,R-1.5,1.8);
+  pressureGlass(x,1.8,z,R);
 }
 
 /* ---------------- per frame ---------------- */

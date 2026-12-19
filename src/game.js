@@ -359,7 +359,7 @@ function updateProjectiles(dt) {
       fxSurfaceHit(spot?.x??hx,spot?.y??hy,spot?.z??hz,a.dir,spot?.kind==='glass'?'glass':material);
       if (a.type===AT.PIERCE) fxPierce(hx,hy,hz,a.dir,false);
       if (a.type===AT.SCATTER) fxChip(hx,hy,hz,-a.dir[0]*2,1,-a.dir[2]*2,A.glow,.098,.29);
-      if (a.type === AT.BLAST) { blastAt(hx, hy + 0.2, hz); PROJ.splice(i, 1); continue; }
+      if (a.type === AT.BLAST) { blastAt(a.x,Math.max(.12,a.y),a.z); PROJ.splice(i, 1); continue; }
       if (a.type === AT.FROST) { cryoAt(hx, hy + 0.2, hz, null); PROJ.splice(i, 1); continue; }
       if (a.type === AT.SHOCK) shockAt(hx, hy + 0.2, hz, null, arrowDamage(a, A));
       if (a.type === AT.TRACER) tracerAt(hx, hz, null);
@@ -415,8 +415,19 @@ function updateFires(dt) {
     for (const z of zombieCandidates(f.x - 1.8, f.x + 1.8, f.z - 1.8, f.z + 1.8)) if (!z.dead && Math.hypot(z.x - f.x, z.z - f.z) < 1.8) z.burn = Math.max(z.burn, 2);
   }
 }
+// A blast is evaluated against the intact scene first. Use the round's
+// contact point for visibility, with a small skin for flush surface hits.
+function pressureLine(x,y,z,x1,y1,z1,pad=.035){
+  const dx=x1-x,dy=y1-y,dz=z1-z,d=Math.hypot(dx,dy,dz);
+  if(d<=pad+.026)return true;
+  const k=.023/d;
+  return rayWorld(x+dx*k,y+dy*k,z+dz*k,dx,dy,dz,d-pad-.023)===null;
+}
+function pressureHit(x,y,z,p){
+  return pressureLine(x,y,z,p.x,p.y+(p.crawl?.42:.96),p.z);
+}
 // R: damage radius (Blast Arrow 2–4 m by level; tanks, the nest and the Warden's death use the full 6 m). knock: hard shove for survivors
-function explode(x, y, z, R = 6, knock = true, source='Blast arrow', core=null) {
+function explode(x, y, z, R = 6, knock = true, source='Blast arrow', tank=false) {
   const q = clamp(R / 6, 0.35, 1);   // smaller blasts spend fewer particles
   zNoise(x,z,28);
   objBlast(x, y, z, R, 160 * PLAYER.dmgMult);
@@ -424,16 +435,16 @@ function explode(x, y, z, R = 6, knock = true, source='Blast arrow', core=null) 
   fxDetonate(x,y,z,R);
   for (const zz of zombieCandidates(x - R * 1.4, x + R * 1.4, z - R * 1.4, z + R * 1.4)) {
     if (zz.dead) continue; const d = Math.hypot(zz.x - x, (zz.y + 1) - y, zz.z - z);
-    if(core&&!coreExposed(core,zz))continue;
-    if (d < R * (zz.type === 'boss' ? 1.4 : 1)) { const k = 1 - d / (R * 1.4); const dir = [(zz.x - x) / (d || 1), 0, (zz.z - z) / (d || 1)];
+    if (d < R * (zz.type === 'boss' ? 1.4 : 1) && pressureHit(x,y,z,zz)) { const k = 1 - d / (R * 1.4); const dir = [(zz.x - x) / (d || 1), 0, (zz.z - z) / (d || 1)];
       const killed = damageZombie(zz, (70 + 110 * k) * PLAYER.dmgMult, 'body', [zz.x, 1.1 * zz.scale, zz.z], dir, 2, 1, true);
       if (!killed) { const kb = knock ? 12 : 3; zz.vx += dir[0] * kb * k; zz.vz += dir[2] * kb * k; if (knock && zz.type !== 'boss') zz.stumble = Math.max(zz.stumble, 0.8); }
       GAME.hitMarker(false, killed); }
   }
   const pd = Math.hypot(PLAYER.x - x, PLAYER.z - z);
-  if (pd < Math.min(BREACH_EDGE, R * .6) && GAME.state === 'playing' && (!core||coreExposed(core,PLAYER)))
+  if (pd < Math.min(BREACH_EDGE, R * .6) && GAME.state === 'playing' && pressureHit(x,y,z,PLAYER))
     PLAYER.hurt(8, x, z, source);
-  hazBlast(x, z, R, y);   // fuel tanks in reach go up too
+  hazBlast(x, z, R, y);
+  if(!tank)pressureGlass(x,y,z,R);   // the tank's larger outer front goes last
 }
 
 /* ---------------- pickups ---------------- */
@@ -682,7 +693,7 @@ const GAME = {
       if (this.toSpawn > 0) { this.spawnT -= dt; if (this.spawnT <= 0 && this.aliveCount() < maxAlive) { this.spawnOne(); this.toSpawn--; this.spawnT = frontPace(this,PLAYER)*Math.max(0.3, 1.4 - this.wave * 0.09) * rand(0.6, 1.3) * ((mutDef() || {}).spawnK || 1); } }
       if (this.bossPending > 0) { this.bossPending -= dt; if (this.bossPending <= 0) this.spawnBoss(); }
       if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0) { this.combo = 0; hudScore(); } }
-      if (!this.breach && this.wave > 0 && this.toSpawn === 0 && this.bossPending <= 0 && this.aliveCount() === 0 && !objNestAlive()) {
+      if (!this.breach && !MUT.pops.length && this.wave > 0 && this.toSpawn === 0 && this.bossPending <= 0 && this.aliveCount() === 0 && !objNestAlive()) {
         this.clearT += dt;
         if (this.clearT > 0.4 && !this.clearedShown) {
           const M = mutDef(); this.clearedShown = true; const bonus = Math.round((20 + this.wave * 6) * (M ? M.bonus : 1)); this.scrap += bonus; this.score += bonus * 12;

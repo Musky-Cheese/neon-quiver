@@ -201,7 +201,7 @@ function objNestDamage(dmg, hx, hy, hz) {
 }
 function objBlast(x, y, z, R, dmg) {
   const o = OBJ.cur; if (!o || o.type !== 'nest') return;
-  const d = Math.hypot(o.x - x, o.z - z); if (d < R) objNestDamage(dmg * (1 - d / R * 0.6), o.x, o.y, o.z);
+  const d = Math.hypot(o.x - x, o.z - z); if (d < R && pressureLine(x,y,z,o.x,o.y,o.z)) objNestDamage(dmg * (1 - d / R * 0.6), o.x, o.y, o.z);
 }
 
 function drawObjectives(time) {
@@ -393,12 +393,12 @@ function updateMutators(dt) {
     flashLight(x, y + 0.5, zz, [2.2, 4, 0.6], 10, 0.3);
     AUD.pop(PLAYER.at(x, zz, y));
     for (const o of zombieCandidates(x - VOL_R, x + VOL_R, zz - VOL_R, zz + VOL_R)) {
-      if (o.dead || o === z) continue; const d = Math.hypot(o.x - x, o.z - zz); if (d > VOL_R) continue;
+      if (o.dead || o === z) continue; const d = Math.hypot(o.x - x, o.z - zz); if (d > VOL_R||!pressureHit(x,y,zz,o)) continue;
       const k = 1 - d / VOL_R, dir = [(o.x - x) / (d || 1), 0, (o.z - zz) / (d || 1)];
       if (!damageZombie(o, (22 + 26 * k) * PLAYER.dmgMult, 'body', [o.x, 1.1 * o.scale, o.z], dir, 2, 1, true)) { o.vx += dir[0] * 6 * k; o.vz += dir[2] * 6 * k; }
     }
     const pd = Math.hypot(PLAYER.x - x, PLAYER.z - zz);
-    if (pd < VOL_R && GAME.state === 'playing') { PLAYER.hurt((9 + GAME.wave * 0.6) * (1 - pd / VOL_R * 0.5), x, zz,'Volatile infected'); shake(0.25); }
+    if (pd < VOL_R && GAME.state === 'playing' && pressureHit(x,y,zz,PLAYER)) { PLAYER.hurt((9 + GAME.wave * 0.6) * (1 - pd / VOL_R * 0.5), x, zz,'Volatile infected'); shake(0.25); }
   }
 }
 function drawMutators(time) {

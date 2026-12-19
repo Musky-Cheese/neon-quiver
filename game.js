@@ -5348,6 +5348,45 @@ function updatePaneArrow(a){
   q.done=rebound===1;
 }
 
+// A penetrating shaft opens a pane before its carried effect resolves.
+// A nearby air burst instead spends its pressure on that pane, leaving
+// cover for this hit and an open route for the next. Determine all
+// exposed panes before changing collision or navigation.
+function pressureGlass(x,y,z,R){
+  const reach=R*.88;
+  let visible;
+  for(const b of GLASS_BAYS){
+    if(b.broken||Math.abs(x-b.x)>R+2||Math.abs(z-b.z)>R+2)continue;
+    const d=(x-b.x)*b.s+(z-b.z)*b.c;
+    const u=clamp((x-b.x)*b.c-(z-b.z)*b.s,-b.width*.39,b.width*.39);
+    const px=b.x+b.c*u,py=clamp(y,b.base+.22,b.h-.16),pz=b.z-b.s*u;
+    if((x-px)**2+(y-py)**2+(z-pz)**2>reach**2)continue;
+    const side=Math.sign(d)||1;
+    if(!pressureLine(x,y,z,px+side*b.s*.08,py,pz+side*b.c*.08))continue;
+    (visible??=[]).push([b,px,py,pz,-side]);
+  }
+  if(visible)for(const args of visible)shatterBay(...args);
+}
+function shatterBay(b,x,y,z,v){
+  setBayOpen(b,true);
+  const n=Math.floor(fxBudget()*((PLAYER.x-x)**2+(PLAYER.z-z)**2<24**2?82:39));
+  for(let i=0;i<n;i++){
+    const k=fxRange(-.472,.472)*b.width,py=fxRange(.28,2.643);
+    const px=b.x+k*b.c,pz=b.z-k*b.s;
+    const w=fxRange(-1.617,2.756)*v,side=fxRange(-1.17,1.17);
+    const tint=fxRange(.18,.877);
+    const chip=emit(px,py,pz,w*b.s+side*b.c,fxRange(-2.39,.71),w*b.c-side*b.s,
+      fxRange(.514,1.054),[.479*tint,.732*tint,.862*tint],fxRange(.028,.167),9.81,.614,0,.71);
+    chip.mode=FX_GLASS;chip.seed=fxRand()*TAU;
+    chip.floor=w>=0?.077:.043;
+    if(i%9===0)fxBeam(px,py,pz,k*.016,-.048,w*.036,.014,.14,[.73,1.34,1.67],.53);
+  }
+  AUD.breakPane(PLAYER.at(x,z,y));
+  if(GAME.playT>=glassCue&&Math.hypot(x-PLAYER.x,z-PLAYER.z)<16){
+    GAME.toast('GLASS DOWN  ·  INFECTED CAN FOLLOW','#ffd597');glassCue=GAME.playT+5.5;
+  }
+}
+
 // A glancing hit leaves a visible star. A charged shot or a second hit
 // takes the whole panel out. The crash carries farther than the release.
 // Piercers keep flying. A standard shaft pays for the new route and rests
@@ -5372,23 +5411,7 @@ function strikeBay(b,a,x,y,z){
       GAME.toast('GLASS CRACKED  ·  ONE MORE HIT','#ffd597');glassCue=GAME.playT+1.6;
     }
   }else{
-    setBayOpen(b,true);
-    const n=Math.floor(fxBudget()*((PLAYER.x-x)**2+(PLAYER.z-z)**2<24**2?82:39));
-    for(let i=0;i<n;i++){
-      const k=fxRange(-.472,.472)*b.width,py=fxRange(.28,2.643);
-      const px=b.x+k*b.c,pz=b.z-k*b.s;
-      const w=fxRange(-1.617,2.756)*v,side=fxRange(-1.17,1.17);
-      const tint=fxRange(.18,.877);
-      const chip=emit(px,py,pz,w*b.s+side*b.c,fxRange(-2.39,.71),w*b.c-side*b.s,
-        fxRange(.514,1.054),[.479*tint,.732*tint,.862*tint],fxRange(.028,.167),9.81,.614,0,.71);
-      chip.mode=FX_GLASS;chip.seed=fxRand()*TAU;
-      chip.floor=w>=0?.077:.043;
-      if(i%9===0)fxBeam(px,py,pz,k*.016,-.048,w*.036,.014,.14,[.73,1.34,1.67],.53);
-    }
-    AUD.breakPane(PLAYER.at(x,z,y));
-    if(GAME.playT>=glassCue&&Math.hypot(x-PLAYER.x,z-PLAYER.z)<16){
-      GAME.toast('GLASS DOWN  ·  INFECTED CAN FOLLOW','#ffd597');glassCue=GAME.playT+5.5;
-    }
+    shatterBay(b,x,y,z,v);
   }
   fxSurfaceHit(x,y,z,a.dir,'glass');
   if(!broken)AUD.thunk(PLAYER.at(x,z,y),'glass');
@@ -29310,14 +29333,9 @@ function drawSlamWarning(){
 // marks the player's 3.2 m damage radius. Infected still take the wider
 // six-metre blast. Keep the loot out of danger until the fuse burns out.
 const BREACH_TIME=1.55, BREACH_EDGE=3.2, BREACH_BEATS=[0,.56,1,1.22,1.41];
-function coreExposed(b,p){
-  const dx=p.x-b.x,dz=p.z-b.z,dy=p.y-b.y;
-  const d=Math.hypot(dx,dy,dz);
-  return d<.15||rayWorld(b.x,b.y+.96,b.z,dx,dy,dz,d-.06)===null;
-}
 function exposeCore(b){
   const distance=Math.hypot(PLAYER.x-b.x,PLAYER.z-b.z);
-  b.unsafe=distance<BREACH_EDGE&&coreExposed(b,PLAYER);
+  b.unsafe=distance<BREACH_EDGE&&pressureHit(b.x,b.y+.96,b.z,PLAYER);
   b.title=b.unsafe?'MOVE OUT':'WARDEN DOWN';
   b.color=b.unsafe?'#ff9860':'#ffd23a';
   const left=(Math.ceil(Math.max(.01,BREACH_TIME-b.t)*10)/10).toFixed(1);
@@ -29343,7 +29361,7 @@ function stepCore(dt){
   b.t+=dt;
   if(b.t>=BREACH_TIME){
     GAME.breach=null;
-    explode(b.x,b.y+.96,b.z,6,true,'Warden blast',b);
+    explode(b.x,b.y+.96,b.z,6,true,'Warden blast');
     if(GAME.state!=='playing')return;
     // Use the same traced spokes to keep the reward on this side of a wall.
     const spokes=b.parts.filter(q=>q.r>1.04);
@@ -30135,7 +30153,7 @@ function objNestDamage(dmg, hx, hy, hz) {
 }
 function objBlast(x, y, z, R, dmg) {
   const o = OBJ.cur; if (!o || o.type !== 'nest') return;
-  const d = Math.hypot(o.x - x, o.z - z); if (d < R) objNestDamage(dmg * (1 - d / R * 0.6), o.x, o.y, o.z);
+  const d = Math.hypot(o.x - x, o.z - z); if (d < R && pressureLine(x,y,z,o.x,o.y,o.z)) objNestDamage(dmg * (1 - d / R * 0.6), o.x, o.y, o.z);
 }
 
 function drawObjectives(time) {
@@ -30327,12 +30345,12 @@ function updateMutators(dt) {
     flashLight(x, y + 0.5, zz, [2.2, 4, 0.6], 10, 0.3);
     AUD.pop(PLAYER.at(x, zz, y));
     for (const o of zombieCandidates(x - VOL_R, x + VOL_R, zz - VOL_R, zz + VOL_R)) {
-      if (o.dead || o === z) continue; const d = Math.hypot(o.x - x, o.z - zz); if (d > VOL_R) continue;
+      if (o.dead || o === z) continue; const d = Math.hypot(o.x - x, o.z - zz); if (d > VOL_R||!pressureHit(x,y,zz,o)) continue;
       const k = 1 - d / VOL_R, dir = [(o.x - x) / (d || 1), 0, (o.z - zz) / (d || 1)];
       if (!damageZombie(o, (22 + 26 * k) * PLAYER.dmgMult, 'body', [o.x, 1.1 * o.scale, o.z], dir, 2, 1, true)) { o.vx += dir[0] * 6 * k; o.vz += dir[2] * 6 * k; }
     }
     const pd = Math.hypot(PLAYER.x - x, PLAYER.z - zz);
-    if (pd < VOL_R && GAME.state === 'playing') { PLAYER.hurt((9 + GAME.wave * 0.6) * (1 - pd / VOL_R * 0.5), x, zz,'Volatile infected'); shake(0.25); }
+    if (pd < VOL_R && GAME.state === 'playing' && pressureHit(x,y,zz,PLAYER)) { PLAYER.hurt((9 + GAME.wave * 0.6) * (1 - pd / VOL_R * 0.5), x, zz,'Volatile infected'); shake(0.25); }
   }
 }
 function drawMutators(time) {
@@ -30391,7 +30409,8 @@ function tankIgnite(t, fuse, cookAt) {
 function hazBlast(x, z, R, y = 0) {
   for (const t of WORLD.tanks) {
     if (!t.alive || y > t.h + 3) continue; const d = Math.hypot(t.x - x, t.z - z);
-    if (d < R + t.r) tankIgnite(t, 0.18 + d * 0.035 + Math.random() * 0.12, null);
+    const u=Math.max(0,1-(t.r+.046)/Math.max(d,.01));
+    if (d < R + t.r && pressureLine(x,y,z,x+(t.x-x)*u,clamp(y,.5,t.h-.2),z+(t.z-z)*u)) tankIgnite(t, 0.18 + d * 0.035 + Math.random() * 0.12, null);
   }
 }
 // a Cryo Burst freezes the flood water over and cools a tank that's cooking
@@ -30407,23 +30426,24 @@ function hazFrost(x, z) {
 function tankBlast(t) {
   const x = t.x, z = t.z, R = TANK_BLAST_R, pd = Math.hypot(PLAYER.x - x, PLAYER.z - z);
   t.alive = false; t.fuse = 0; t.cook = null; t.burnT = TANK_BURN; t.deadWave = GAME.wave; t.circle.h = 1.6;
-  explode(x, 1.8, z,6,true,'Fuel tank');   // the blast core: flash, sound, the inner ring of damage, the hive nest
+  explode(x, 1.8, z,6,true,'Fuel tank',true);   // the blast core: flash, sound, the inner ring of damage, the hive nest
   AUD.tankBoom(PLAYER.at(x, z, 1.8)); shake(clamp(1.5 - pd / 26, 0.15, 1.1));
   // The gameplay core already emitted pressure, light and the first fireball.
   // This second, taller lobe is the fuel column above the tank.
   fxDetonate(x,4.1,z,R*.69,true);
   for (const zz of zombieCandidates(x - R, x + R, z - R, z + R)) {
-    if (zz.dead) continue; const d = Math.hypot(zz.x - x, zz.z - z); if (d > R) continue;
+    if (zz.dead) continue; const d = Math.hypot(zz.x - x, zz.z - z); if (d > R || !pressureHit(x,1.8,z,zz)) continue;
     const k = 1 - d / R, dir = [(zz.x - x) / (d || 1), 0, (zz.z - z) / (d || 1)];
     const killed = damageZombie(zz, (90 + 300 * k) * PLAYER.dmgMult, 'body', [zz.x, 1.1 * zz.scale, zz.z], dir, 2, 1, true);
     if (!killed) { zz.burn = Math.max(zz.burn, 5); zz.vx += dir[0] * 12 * k; zz.vz += dir[2] * 12 * k; }
     GAME.hitMarker(false, killed);
   }
   const hurt = pd < R ? Math.round(46 * (1 - pd / R) ** 1.2) : 0;
-  if (hurt > 0 && GAME.state === 'playing' && !PLAYER.dead) PLAYER.hurt(hurt, x, z,'Fuel tank');
+  if (hurt > 0 && GAME.state === 'playing' && !PLAYER.dead && pressureHit(x,1.8,z,PLAYER)) PLAYER.hurt(hurt, x, z,'Fuel tank');
   for (let i = PROJ.length - 1; i >= 0; i--) { const a = PROJ[i]; if (a.stuck && a.y > 1.5 && Math.hypot(a.x - x, a.z - z) < t.r + 0.6) PROJ.splice(i, 1); }   // arrows in its wall go with it
   for (let i = 0; i < 7; i++) { const a = Math.random() * TAU, rr = rand(1.9, 5.5); FIRES.push({ x: x + Math.cos(a) * rr, z: z + Math.sin(a) * rr, t: rand(6, 11) }); }
-  hazBlast(x, z, R - 1.5);
+  hazBlast(x,z,R-1.5,1.8);
+  pressureGlass(x,1.8,z,R);
 }
 
 /* ---------------- per frame ---------------- */
@@ -36864,7 +36884,7 @@ function updateProjectiles(dt) {
       fxSurfaceHit(spot?.x??hx,spot?.y??hy,spot?.z??hz,a.dir,spot?.kind==='glass'?'glass':material);
       if (a.type===AT.PIERCE) fxPierce(hx,hy,hz,a.dir,false);
       if (a.type===AT.SCATTER) fxChip(hx,hy,hz,-a.dir[0]*2,1,-a.dir[2]*2,A.glow,.098,.29);
-      if (a.type === AT.BLAST) { blastAt(hx, hy + 0.2, hz); PROJ.splice(i, 1); continue; }
+      if (a.type === AT.BLAST) { blastAt(a.x,Math.max(.12,a.y),a.z); PROJ.splice(i, 1); continue; }
       if (a.type === AT.FROST) { cryoAt(hx, hy + 0.2, hz, null); PROJ.splice(i, 1); continue; }
       if (a.type === AT.SHOCK) shockAt(hx, hy + 0.2, hz, null, arrowDamage(a, A));
       if (a.type === AT.TRACER) tracerAt(hx, hz, null);
@@ -36920,8 +36940,19 @@ function updateFires(dt) {
     for (const z of zombieCandidates(f.x - 1.8, f.x + 1.8, f.z - 1.8, f.z + 1.8)) if (!z.dead && Math.hypot(z.x - f.x, z.z - f.z) < 1.8) z.burn = Math.max(z.burn, 2);
   }
 }
+// A blast is evaluated against the intact scene first. Use the round's
+// contact point for visibility, with a small skin for flush surface hits.
+function pressureLine(x,y,z,x1,y1,z1,pad=.035){
+  const dx=x1-x,dy=y1-y,dz=z1-z,d=Math.hypot(dx,dy,dz);
+  if(d<=pad+.026)return true;
+  const k=.023/d;
+  return rayWorld(x+dx*k,y+dy*k,z+dz*k,dx,dy,dz,d-pad-.023)===null;
+}
+function pressureHit(x,y,z,p){
+  return pressureLine(x,y,z,p.x,p.y+(p.crawl?.42:.96),p.z);
+}
 // R: damage radius (Blast Arrow 2–4 m by level; tanks, the nest and the Warden's death use the full 6 m). knock: hard shove for survivors
-function explode(x, y, z, R = 6, knock = true, source='Blast arrow', core=null) {
+function explode(x, y, z, R = 6, knock = true, source='Blast arrow', tank=false) {
   const q = clamp(R / 6, 0.35, 1);   // smaller blasts spend fewer particles
   zNoise(x,z,28);
   objBlast(x, y, z, R, 160 * PLAYER.dmgMult);
@@ -36929,16 +36960,16 @@ function explode(x, y, z, R = 6, knock = true, source='Blast arrow', core=null) 
   fxDetonate(x,y,z,R);
   for (const zz of zombieCandidates(x - R * 1.4, x + R * 1.4, z - R * 1.4, z + R * 1.4)) {
     if (zz.dead) continue; const d = Math.hypot(zz.x - x, (zz.y + 1) - y, zz.z - z);
-    if(core&&!coreExposed(core,zz))continue;
-    if (d < R * (zz.type === 'boss' ? 1.4 : 1)) { const k = 1 - d / (R * 1.4); const dir = [(zz.x - x) / (d || 1), 0, (zz.z - z) / (d || 1)];
+    if (d < R * (zz.type === 'boss' ? 1.4 : 1) && pressureHit(x,y,z,zz)) { const k = 1 - d / (R * 1.4); const dir = [(zz.x - x) / (d || 1), 0, (zz.z - z) / (d || 1)];
       const killed = damageZombie(zz, (70 + 110 * k) * PLAYER.dmgMult, 'body', [zz.x, 1.1 * zz.scale, zz.z], dir, 2, 1, true);
       if (!killed) { const kb = knock ? 12 : 3; zz.vx += dir[0] * kb * k; zz.vz += dir[2] * kb * k; if (knock && zz.type !== 'boss') zz.stumble = Math.max(zz.stumble, 0.8); }
       GAME.hitMarker(false, killed); }
   }
   const pd = Math.hypot(PLAYER.x - x, PLAYER.z - z);
-  if (pd < Math.min(BREACH_EDGE, R * .6) && GAME.state === 'playing' && (!core||coreExposed(core,PLAYER)))
+  if (pd < Math.min(BREACH_EDGE, R * .6) && GAME.state === 'playing' && pressureHit(x,y,z,PLAYER))
     PLAYER.hurt(8, x, z, source);
-  hazBlast(x, z, R, y);   // fuel tanks in reach go up too
+  hazBlast(x, z, R, y);
+  if(!tank)pressureGlass(x,y,z,R);   // the tank's larger outer front goes last
 }
 
 /* ---------------- pickups ---------------- */
@@ -37187,7 +37218,7 @@ const GAME = {
       if (this.toSpawn > 0) { this.spawnT -= dt; if (this.spawnT <= 0 && this.aliveCount() < maxAlive) { this.spawnOne(); this.toSpawn--; this.spawnT = frontPace(this,PLAYER)*Math.max(0.3, 1.4 - this.wave * 0.09) * rand(0.6, 1.3) * ((mutDef() || {}).spawnK || 1); } }
       if (this.bossPending > 0) { this.bossPending -= dt; if (this.bossPending <= 0) this.spawnBoss(); }
       if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0) { this.combo = 0; hudScore(); } }
-      if (!this.breach && this.wave > 0 && this.toSpawn === 0 && this.bossPending <= 0 && this.aliveCount() === 0 && !objNestAlive()) {
+      if (!this.breach && !MUT.pops.length && this.wave > 0 && this.toSpawn === 0 && this.bossPending <= 0 && this.aliveCount() === 0 && !objNestAlive()) {
         this.clearT += dt;
         if (this.clearT > 0.4 && !this.clearedShown) {
           const M = mutDef(); this.clearedShown = true; const bonus = Math.round((20 + this.wave * 6) * (M ? M.bonus : 1)); this.scrap += bonus; this.score += bonus * 12;

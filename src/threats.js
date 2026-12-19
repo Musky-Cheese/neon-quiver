@@ -93,14 +93,9 @@ function drawSlamWarning(){
 // marks the player's 3.2 m damage radius. Infected still take the wider
 // six-metre blast. Keep the loot out of danger until the fuse burns out.
 const BREACH_TIME=1.55, BREACH_EDGE=3.2, BREACH_BEATS=[0,.56,1,1.22,1.41];
-function coreExposed(b,p){
-  const dx=p.x-b.x,dz=p.z-b.z,dy=p.y-b.y;
-  const d=Math.hypot(dx,dy,dz);
-  return d<.15||rayWorld(b.x,b.y+.96,b.z,dx,dy,dz,d-.06)===null;
-}
 function exposeCore(b){
   const distance=Math.hypot(PLAYER.x-b.x,PLAYER.z-b.z);
-  b.unsafe=distance<BREACH_EDGE&&coreExposed(b,PLAYER);
+  b.unsafe=distance<BREACH_EDGE&&pressureHit(b.x,b.y+.96,b.z,PLAYER);
   b.title=b.unsafe?'MOVE OUT':'WARDEN DOWN';
   b.color=b.unsafe?'#ff9860':'#ffd23a';
   const left=(Math.ceil(Math.max(.01,BREACH_TIME-b.t)*10)/10).toFixed(1);
@@ -126,7 +121,7 @@ function stepCore(dt){
   b.t+=dt;
   if(b.t>=BREACH_TIME){
     GAME.breach=null;
-    explode(b.x,b.y+.96,b.z,6,true,'Warden blast',b);
+    explode(b.x,b.y+.96,b.z,6,true,'Warden blast');
     if(GAME.state!=='playing')return;
     // Use the same traced spokes to keep the reward on this side of a wall.
     const spokes=b.parts.filter(q=>q.r>1.04);
