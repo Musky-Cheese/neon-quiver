@@ -20,6 +20,12 @@ import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 '''
+# The two local display addons track scene resolution independently of
+# the output canvas. Match their cache keys to the active game module.
+for name in ('TRAANode', 'GTAONode'):
+    module = f'three/addons/tsl/display/{name}.js'
+    with open(os.path.join(root,'vendor',module[6:]),'rb') as f:
+        IMPORTS = IMPORTS.replace(module,module+'?v='+hashlib.sha1(f.read()).hexdigest()[:10])
 RIG_VER = hashlib.sha1(open(os.path.join(root, 'models', 'zombie.glb'), 'rb').read()).hexdigest()[:10]
 TREE_VER = hashlib.sha1(open(os.path.join(root, 'models', 'tree.glb'), 'rb').read()).hexdigest()[:10] if os.path.exists(os.path.join(root, 'models', 'tree.glb')) else '0'
 PROP_FILES = sorted(f for f in os.listdir(os.path.join(root, 'models')) if f.startswith('prop_') and f.endswith('.glb'))

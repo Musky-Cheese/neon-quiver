@@ -1348,13 +1348,25 @@ function render(time) {
   // laptop's 1-2 MP window never got a pixel fewer however far PERF.scale fell
   const q = SETTINGS.quality, auto = SETTINGS.res === 'auto';
   const cw = canvas.clientWidth || 1, ch = canvas.clientHeight || 1;
-  let dpr = Math.min(2, devicePixelRatio || 1); if (q >= 3 && !auto) dpr = Math.min(2.25, dpr * 1.5);
-  if (cw * ch * dpr * dpr > 8.3e6) dpr = Math.sqrt(8.3e6 / (cw * ch));
-  if (auto && q === 1) dpr = Math.min(dpr, Math.sqrt(921600 / (cw * ch)));
-  PERF.basePixels=cw*ch*dpr*dpr;
-  dpr *= auto ? Math.sqrt(PERF.scale) : SETTINGS.res / 100;
-  if (window.__NQ_CAPTURE) dpr = window.__NQ_CAPTURE_DPR || 1;
-  const W = Math.max(1, Math.round(cw * dpr)), H = Math.max(1, Math.round(ch * dpr));
+  const density=Math.min(2,devicePixelRatio||1);
+  const cap=Math.sqrt(8.3e6/(cw*ch));
+  const native=Math.min(cap,density);
+  const base=q===1&&auto?Math.min(native,Math.sqrt(921600/(cw*ch))):
+    q>=3&&!auto?Math.min(cap,2.25,density*1.5):native;
+  PERF.basePixels=cw*ch*base*base;
+  const scene=base*(auto?Math.sqrt(PERF.scale):SETTINGS.res/100);
+  // Evaluate the lens transform and reconstruct from linear HDR in one
+  // sampling step. A browser resize after gamma and grain loses fine detail.
+  // Leave supersampling intact. On Performance, the full-size lens is
+  // the first thing to give up when over budget on a 1080p screen.
+  const capture=window.__NQ_CAPTURE;
+  const cheap=auto&&q===1&&(PERF.level>0||native*native*cw*ch>2.36e6);
+  const out=capture?window.__NQ_CAPTURE_DPR||1:cheap?scene:native;
+  const k=capture?1:scene/out;
+  R3.outW=Math.max(1,Math.round(cw*out));
+  R3.outH=Math.max(1,Math.round(ch*out));
+  R3.inputScale=k;
+  const W=Math.max(1,Math.floor(R3.outW*k)),H=Math.max(1,Math.floor(R3.outH*k));
   mpi = 0; WORLD_ITEMS.n = 0; VM_ITEMS.n = 0;
   setOptics(W,H);
   const cam = setCamera(time);

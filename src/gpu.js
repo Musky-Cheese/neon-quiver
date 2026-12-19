@@ -2371,7 +2371,7 @@ function glassMaterialGPU() {
 /* ---------------- post: world (MSAA) -> GTAO (Ultra) -> bow -> bloom -> grade, one RenderPipeline ----------------
    The bow is its own pass over a transparent clear; its alpha lays it over the world (the sky writes alpha 1 there). */
 const GRADE_U = { uVig:uniform(.835),uTime: uniform(0), uDmg: uniform(0), uLow: uniform(0), uExpo: uniform(1), uAberr: uniform(0), uSharp: uniform(0.3), uSat: uniform(1), uGrade: uniform(new THREE.Vector3(1, 1, 1)),
-  uLift: uniform(new THREE.Vector3()), uRes: uniform(new THREE.Vector2(1, 1)), uFocus: uniform(0),
+  uLift: uniform(new THREE.Vector3()), uDisplay:uniform(new THREE.Vector2(1,1)), uRes: uniform(new THREE.Vector2(1, 1)), uFocus: uniform(0),
   uStreak: uniform(0), uStreakThr: uniform(1.8), uHal: uniform(0), uWhite: uniform(0) };   // the lens and film: anamorphic streaks, halation, highlights burning to white
 // weather on the lens (r3.js updateLens): beads of water, drops running down, a damp film, frost creeping in from the edges
 Object.assign(GRADE_U, { uLensDrop: uniform(0), uLensRun: uniform(0), uLensFog: uniform(0), uLensFrost: uniform(0), uLensWind:uniform(0) });
@@ -2471,6 +2471,7 @@ function buildPostGPU(q) {
     const nm = new THREE.NodeMaterial(); nm.fragmentNode = vec4(normalView, 1); nm.side = THREE.DoubleSide; pre.overrideMaterial = nm;
     const pd = pre.getTextureNode('depth'), pn = pre.getTextureNode('output');
     aoN = ao(pd, pn, camera);
+    aoN.sceneSize=GRADE_U.uRes.value;
     aoN.radius.value = 1.1; aoN.distanceExponent.value = 1.4; aoN.thickness.value = 1.2; aoN.scale.value = 1.1; aoN.samples.value = 16; aoN.distanceFallOff.value = 1;
     const aoT = aoFilter = denoise(aoN.getTextureNode(), pd, pn, camera);
     aoT.lumaPhi.value = 10; aoT.depthPhi.value = 2; aoT.normalPhi.value = 3; aoT.radius.value = 6;
@@ -2494,6 +2495,7 @@ function buildPostGPU(q) {
     san.name = 'taaInput';
     taaN = traa(san, world.getTextureNode('depth'), world.getTextureNode('velocity'), camera);
     taaN.reactiveNode = world.getTextureNode('reactive');
+    taaN.sceneSize=GRADE_U.uRes.value;
     col = taaN.getTextureNode().sample(fxHeatUV()).rgb;
   }
   const shaft=q>=2 && NQ_BACKEND==='webgpu' ? buildShafts(world,q) : null;
@@ -2703,7 +2705,7 @@ function buildPostGPU(q) {
     c.assign(mix(c, vec3(0.75, 0.02, 0.08), edge.mul(clampT(U.uDmg, 0, 1)).mul(0.75)));
     c.assign(mix(c, vec3(0.5, 0, 0.05), edge.mul(U.uLow).mul(sin(U.uTime.mul(6)).mul(0.2).add(0.25))));
     {   // Sensor noise stays with the image plane through pan, tilt and refraction.
-      const gp=floor(u0.mul(U.uRes)).add(fract(U.uTime).mul(137)), gl=dot(c,vec3(.2126,.7152,.0722));
+      const gp=floor(u0.mul(U.uDisplay)).add(fract(U.uTime).mul(137)), gl=dot(c,vec3(.2126,.7152,.0722));
       const readNoise=h21(gp).add(h21(gp.add(vec2(17.31,5.73)))).sub(1);
       c.addAssign(readNoise.mul(gl.mul(gl.oneMinus()).mul(1.62).add(.54)).mul(sensor.w));
     }

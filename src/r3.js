@@ -1826,13 +1826,13 @@ function colourStreetAir(x, z, T) {
 function render3(time, W, H, fov, cam) {
   if (R3.quality !== SETTINGS.quality) { R3.primeBatches=true; applyQuality3(SETTINGS.quality); R3.quality = SETTINGS.quality; }
   if (R3.W !== W || R3.H !== H) {
-    renderer.setSize(W, H, false); R3.W = W; R3.H = H;
+    R3.W = W; R3.H = H;
     for(const id of ['pixels','pixels2']) {
       const label=$(id);
       if(label) label.textContent='Rendering at '+W+' × '+H;
     }
   }
-  if (canvas.width !== W || canvas.height !== H) renderer.setSize(W, H, false);
+  if(canvas.width!==R3.outW||canvas.height!==R3.outH)renderer.setSize(R3.outW,R3.outH,false);
   // cameras
   camera.matrixWorld.fromArray(camM); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
   camera.fov = fov; camera.aspect = W / H; camera.updateProjectionMatrix();
@@ -1923,6 +1923,7 @@ function renderGPU(T, W, H, time) {
   const U = GRADE_U;
   U.uTime.value = time; U.uDmg.value = PLAYER.dmgFlash; U.uLow.value = GAME.state === 'playing' || GAME.state === 'over' ? clamp(1 - PLAYER.hp / PLAYER.maxHp / 0.35, 0, 1) : 0;
   U.uVig.value=T.pr?.875:.824;
+  U.uDisplay.value.set(R3.outW,R3.outH);
   OPTICS.sensor.value.set(...T.sensor);
   U.uExpo.value = T.expo * updateEye(T) * (1 + WX.flash * .64);
   adaptPasses();

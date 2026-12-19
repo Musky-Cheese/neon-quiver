@@ -421,12 +421,9 @@ class TRAANode extends TempNode {
 
 		// Copy current depth to previous depth buffer
 
-		const size = renderer.getDrawingBufferSize( _size );
-
-		// only allow the depth copy if the dimensions of the history render target match with the drawing
-		// render buffer and thus the depth texture of the scene. For some reasons, there are timing issues
-		// with WebGPU resulting in different size of the drawing buffer and the beauty render target when
-		// resizing the browser window. This does not happen with the WebGL backend
+		// Neon Quiver: validate against the depth source even when the
+		// display and the jittered scene intentionally have different sizes.
+		const size = this.depthNode.value;
 
 		if ( this._historyRenderTarget.height === size.height && this._historyRenderTarget.width === size.width ) {
 
@@ -458,7 +455,7 @@ class TRAANode extends TempNode {
 
 			OnBeforeRenderPipeline( () => {
 
-				const size = builder.renderer.getDrawingBufferSize( _size );
+				const size = this.sceneSize || builder.renderer.getDrawingBufferSize( _size );
 				this.setViewOffset( size.width, size.height );
 
 			} );

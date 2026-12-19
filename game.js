@@ -3,9 +3,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
-import { ao } from 'three/addons/tsl/display/GTAONode.js';
+import { ao } from 'three/addons/tsl/display/GTAONode.js?v=fcf3118e5f';
 import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
-import { traa } from 'three/addons/tsl/display/TRAANode.js';
+import { traa } from 'three/addons/tsl/display/TRAANode.js?v=efee3e63bc';
 const RIG_VER = "022d61ecc2";   // content hash: a new model always busts the browser cache
 const TREE_VER = "0cb8844f20";   // Meshy tree model cache key
 const MODEL_VER = {"car_sedan": "0e9bc6a2db", "car_van": "f512e336b8", "prop_azalea": "eb6d8826af", "prop_boxwood": "a5c9e2479d", "prop_hedge": "bac652ba22", "prop_hydrangea": "70d3437940", "prop_kasuga": "72dbace22f", "prop_shrub": "5c77b1f0f1", "prop_yukimi": "346cd219c0", "mz_alpha": "843a39ee17", "mz_boss": "ac90a22418", "mz_brute": "58c7adc5eb", "mz_climber": "9470c1c702", "mz_runner": "6756387ec3", "mz_screamer": "38b33c76b5", "mz_spitter": "b511ca4b18", "mz_walker": "dcb20406b0", "mz_walker_dock": "809ca22381", "mz_walker_vendor": "a739d66bcb", "street_ambulance": "4a024e1b60", "street_cart": "e8540bd4e6", "street_chair": "cbb13c10c6", "street_forklift": "11a7fcdfa2", "street_gurney": "0a76b73448", "street_police": "a835773354", "street_pump": "462b7003c6", "street_scanner": "6cb685ddb8", "street_scooter": "67a870cfb0", "street_vending": "9a7a59883d"};   // Meshy cars, props and zombies: cache key per file
@@ -3747,7 +3747,7 @@ function glassMaterialGPU() {
 /* ---------------- post: world (MSAA) -> GTAO (Ultra) -> bow -> bloom -> grade, one RenderPipeline ----------------
    The bow is its own pass over a transparent clear; its alpha lays it over the world (the sky writes alpha 1 there). */
 const GRADE_U = { uVig:uniform(.835),uTime: uniform(0), uDmg: uniform(0), uLow: uniform(0), uExpo: uniform(1), uAberr: uniform(0), uSharp: uniform(0.3), uSat: uniform(1), uGrade: uniform(new THREE.Vector3(1, 1, 1)),
-  uLift: uniform(new THREE.Vector3()), uRes: uniform(new THREE.Vector2(1, 1)), uFocus: uniform(0),
+  uLift: uniform(new THREE.Vector3()), uDisplay:uniform(new THREE.Vector2(1,1)), uRes: uniform(new THREE.Vector2(1, 1)), uFocus: uniform(0),
   uStreak: uniform(0), uStreakThr: uniform(1.8), uHal: uniform(0), uWhite: uniform(0) };   // the lens and film: anamorphic streaks, halation, highlights burning to white
 // weather on the lens (r3.js updateLens): beads of water, drops running down, a damp film, frost creeping in from the edges
 Object.assign(GRADE_U, { uLensDrop: uniform(0), uLensRun: uniform(0), uLensFog: uniform(0), uLensFrost: uniform(0), uLensWind:uniform(0) });
@@ -3847,6 +3847,7 @@ function buildPostGPU(q) {
     const nm = new THREE.NodeMaterial(); nm.fragmentNode = vec4(normalView, 1); nm.side = THREE.DoubleSide; pre.overrideMaterial = nm;
     const pd = pre.getTextureNode('depth'), pn = pre.getTextureNode('output');
     aoN = ao(pd, pn, camera);
+    aoN.sceneSize=GRADE_U.uRes.value;
     aoN.radius.value = 1.1; aoN.distanceExponent.value = 1.4; aoN.thickness.value = 1.2; aoN.scale.value = 1.1; aoN.samples.value = 16; aoN.distanceFallOff.value = 1;
     const aoT = aoFilter = denoise(aoN.getTextureNode(), pd, pn, camera);
     aoT.lumaPhi.value = 10; aoT.depthPhi.value = 2; aoT.normalPhi.value = 3; aoT.radius.value = 6;
@@ -3870,6 +3871,7 @@ function buildPostGPU(q) {
     san.name = 'taaInput';
     taaN = traa(san, world.getTextureNode('depth'), world.getTextureNode('velocity'), camera);
     taaN.reactiveNode = world.getTextureNode('reactive');
+    taaN.sceneSize=GRADE_U.uRes.value;
     col = taaN.getTextureNode().sample(fxHeatUV()).rgb;
   }
   const shaft=q>=2 && NQ_BACKEND==='webgpu' ? buildShafts(world,q) : null;
@@ -4079,7 +4081,7 @@ function buildPostGPU(q) {
     c.assign(mix(c, vec3(0.75, 0.02, 0.08), edge.mul(clampT(U.uDmg, 0, 1)).mul(0.75)));
     c.assign(mix(c, vec3(0.5, 0, 0.05), edge.mul(U.uLow).mul(sin(U.uTime.mul(6)).mul(0.2).add(0.25))));
     {   // Sensor noise stays with the image plane through pan, tilt and refraction.
-      const gp=floor(u0.mul(U.uRes)).add(fract(U.uTime).mul(137)), gl=dot(c,vec3(.2126,.7152,.0722));
+      const gp=floor(u0.mul(U.uDisplay)).add(fract(U.uTime).mul(137)), gl=dot(c,vec3(.2126,.7152,.0722));
       const readNoise=h21(gp).add(h21(gp.add(vec2(17.31,5.73)))).sub(1);
       c.addAssign(readNoise.mul(gl.mul(gl.oneMinus()).mul(1.62).add(.54)).mul(sensor.w));
     }
@@ -34004,9 +34006,21 @@ function adaptPasses(){
   // Hysteresis keeps target reallocations away from short combat spikes.
   if(PERF.pressure>.55)PERF.reduced=true;
   if(PERF.pressure<.21)PERF.reduced=false;
+  const k=R3.inputScale;
+  if(GPOST.world.nqScale!==k){
+    GPOST.world.nqScale=k;
+    GPOST.world.setResolutionScale(k);
+    GPOST.vm.setResolutionScale(k);
+    GPOST.pre?.setResolutionScale(k);
+    GPOST.san?.setResolutionScale(k);
+    GPOST.comb.setResolutionScale(k);
+    GPOST.bloom.setResolutionScale(k*.5);
+    GPOST.contact?.raw.setResolutionScale(k*.5);
+    GPOST.streak.forEach((n,i)=>n.setResolutionScale(i?k*.5:k));
+  }
   const shaft=GPOST.shaft?.light;
   if(shaft){
-    const scale=PERF.reduced?.33:SETTINGS.quality===3?.625:.5;
+    const scale=k*(PERF.reduced?.33:SETTINGS.quality===3?.625:.5);
     if(shaft.nqScale!==scale){shaft.setResolutionScale(scale);shaft.nqScale=scale}
   }
 }
@@ -36488,13 +36502,13 @@ function colourStreetAir(x, z, T) {
 function render3(time, W, H, fov, cam) {
   if (R3.quality !== SETTINGS.quality) { R3.primeBatches=true; applyQuality3(SETTINGS.quality); R3.quality = SETTINGS.quality; }
   if (R3.W !== W || R3.H !== H) {
-    renderer.setSize(W, H, false); R3.W = W; R3.H = H;
+    R3.W = W; R3.H = H;
     for(const id of ['pixels','pixels2']) {
       const label=$(id);
       if(label) label.textContent='Rendering at '+W+' × '+H;
     }
   }
-  if (canvas.width !== W || canvas.height !== H) renderer.setSize(W, H, false);
+  if(canvas.width!==R3.outW||canvas.height!==R3.outH)renderer.setSize(R3.outW,R3.outH,false);
   // cameras
   camera.matrixWorld.fromArray(camM); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
   camera.fov = fov; camera.aspect = W / H; camera.updateProjectionMatrix();
@@ -36585,6 +36599,7 @@ function renderGPU(T, W, H, time) {
   const U = GRADE_U;
   U.uTime.value = time; U.uDmg.value = PLAYER.dmgFlash; U.uLow.value = GAME.state === 'playing' || GAME.state === 'over' ? clamp(1 - PLAYER.hp / PLAYER.maxHp / 0.35, 0, 1) : 0;
   U.uVig.value=T.pr?.875:.824;
+  U.uDisplay.value.set(R3.outW,R3.outH);
   OPTICS.sensor.value.set(...T.sensor);
   U.uExpo.value = T.expo * updateEye(T) * (1 + WX.flash * .64);
   adaptPasses();
@@ -39055,13 +39070,25 @@ function render(time) {
   // laptop's 1-2 MP window never got a pixel fewer however far PERF.scale fell
   const q = SETTINGS.quality, auto = SETTINGS.res === 'auto';
   const cw = canvas.clientWidth || 1, ch = canvas.clientHeight || 1;
-  let dpr = Math.min(2, devicePixelRatio || 1); if (q >= 3 && !auto) dpr = Math.min(2.25, dpr * 1.5);
-  if (cw * ch * dpr * dpr > 8.3e6) dpr = Math.sqrt(8.3e6 / (cw * ch));
-  if (auto && q === 1) dpr = Math.min(dpr, Math.sqrt(921600 / (cw * ch)));
-  PERF.basePixels=cw*ch*dpr*dpr;
-  dpr *= auto ? Math.sqrt(PERF.scale) : SETTINGS.res / 100;
-  if (window.__NQ_CAPTURE) dpr = window.__NQ_CAPTURE_DPR || 1;
-  const W = Math.max(1, Math.round(cw * dpr)), H = Math.max(1, Math.round(ch * dpr));
+  const density=Math.min(2,devicePixelRatio||1);
+  const cap=Math.sqrt(8.3e6/(cw*ch));
+  const native=Math.min(cap,density);
+  const base=q===1&&auto?Math.min(native,Math.sqrt(921600/(cw*ch))):
+    q>=3&&!auto?Math.min(cap,2.25,density*1.5):native;
+  PERF.basePixels=cw*ch*base*base;
+  const scene=base*(auto?Math.sqrt(PERF.scale):SETTINGS.res/100);
+  // Evaluate the lens transform and reconstruct from linear HDR in one
+  // sampling step. A browser resize after gamma and grain loses fine detail.
+  // Leave supersampling intact. On Performance, the full-size lens is
+  // the first thing to give up when over budget on a 1080p screen.
+  const capture=window.__NQ_CAPTURE;
+  const cheap=auto&&q===1&&(PERF.level>0||native*native*cw*ch>2.36e6);
+  const out=capture?window.__NQ_CAPTURE_DPR||1:cheap?scene:native;
+  const k=capture?1:scene/out;
+  R3.outW=Math.max(1,Math.round(cw*out));
+  R3.outH=Math.max(1,Math.round(ch*out));
+  R3.inputScale=k;
+  const W=Math.max(1,Math.floor(R3.outW*k)),H=Math.max(1,Math.floor(R3.outH*k));
   mpi = 0; WORLD_ITEMS.n = 0; VM_ITEMS.n = 0;
   setOptics(W,H);
   const cam = setCamera(time);
