@@ -1368,6 +1368,7 @@ function gpuSyncTextures() {
 }
 // point lights for the glowing air (world position + range, colour x intensity): r3.js updateLights3 fills them
 const AIR = { pos: Array.from({ length: MAX_PL }, () => new THREE.Vector4()), col: Array.from({ length: MAX_PL }, () => new THREE.Vector4()) };
+AIR.count = uniform(0, 'int').setGroup(renderGroup);
 AIR.posN = uniformArray(AIR.pos, 'vec4').setGroup(renderGroup); AIR.colN = uniformArray(AIR.col, 'vec4').setGroup(renderGroup);
 
 /* ---- noise: real shader functions, not inlined at each of the ~60 call sites ---- */
@@ -3156,15 +3157,17 @@ function nqFog(material, out) {
   if (material.nqKind !== 'vm') If(NQN.uAirK.greaterThan(0.0001), () => {
     // light scattered by the rain haze between the eye and this surface, integrated along the view ray per point light
     const P = W.sub(cameraPosition), t = length(P), v = P.div(max(t, 1e-4)), air = vec3(0).toVar();
-    Loop(MAX_PL, ({ i }) => {
-      const lp = AIR.posN.element(i), lc = AIR.colN.element(i).rgb;
-      If(dot(lc, vec3(1)).greaterThan(0), () => {   // unused pool slots and lights whose range misses the ray add exactly 0
-        const Lp = lp.xyz.sub(cameraPosition), b = dot(v, Lp), h = sqrt(max(dot(Lp, Lp).sub(b.mul(b)), 0).add(0.06)).toVar(), rng = lp.w;
-        If(rng.lessThanEqual(0).or(h.lessThan(rng)), () => {
-          const I = atan(t.sub(b).div(h)).sub(atan(b.negate().div(h))).div(h);
-          const w = select(rng.greaterThan(0), clampT(h.div(rng).oneMinus(), 0, 1), float(1));
-          air.addAssign(lc.mul(I).mul(w).mul(w));
-        });
+    Loop(AIR.count, ({ i }) => {
+      const lp=AIR.posN.element(i),lc=AIR.colN.element(i).rgb;
+      const Lp=lp.xyz.sub(cameraPosition),b=dot(v,Lp);
+      const h2=max(dot(Lp,Lp).sub(b.mul(b)),0).add(.06).toVar(),rng=lp.w;
+      If(rng.lessThanEqual(0).or(h2.lessThan(rng.mul(rng))),()=>{
+        // Subtract the two endpoint angles in one atan2. Positive path
+        // length puts the result in [0,pi] even when the lamp lies between
+        // the endpoints. This also avoids two reciprocals near the axis.
+        const h=sqrt(h2), I=atan(t.mul(h),h2.add(b.mul(b.sub(t)))).div(h);
+        const w=select(rng.greaterThan(0),clampT(h.div(rng).oneMinus(),0,1),float(1));
+        air.addAssign(lc.mul(I).mul(w).mul(w));
       });
     });
     c.addAssign(air.mul(NQN.uAirK));
@@ -4884,7 +4887,7 @@ class NQClusterNode extends THREE.LightsNode {
       const zs = clamp(T.floor(log(max(T.positionView.z.negate(), CL.ZN).div(this._zn)).div(lnZ).mul(NZ)), 0, NZ - 1);
       return int(tx).add(int(ty).mul(NX)).add(int(zs).mul(NX * NY));
     })().toVar();
-    this._slot = (i) => slot(this._cluster, i);
+    this._quad = i => idx.element(i);
   }
   setupLights(builder, lightNodes) {
     const T = THREE.TSL, { Fn, If, Loop, Break, int, float, max, dot } = T;
@@ -4892,28 +4895,42 @@ class NQClusterNode extends THREE.LightsNode {
     const pbr = builder.material && builder.material.isMeshStandardMaterial === true;
     super.setupLights(builder, lightNodes);
     Fn(() => {
-      Loop(CL.PER, ({ i }) => {
-        const li = this._slot(i).toVar();
-        If(li.equal(int(0)), () => { Break(); });
-        const { color, decay, viewPosition, distance } = this._light(li.sub(1));
-        const lv = viewPosition.sub(T.positionView), d2 = dot(lv, lv);
-        const inRange=d2.lessThanEqual(distance.mul(distance));
-        // The standard direct lobe is zero behind the shading normal.
-        If(pbr?inRange.and(dot(T.normalView,lv).greaterThan(0)):inRange, () => {
-          // three's window (Frostbite eq. 26) on both kinds; a glowing body (neon, decay < 0 holds its radius) falls off as
-          // 1 / (d^2 + r^2), point flashes as 1 / max(d, 0.01).
-          const w = d2.div(distance.mul(distance)), win = w.mul(w).oneMinus().clamp().pow2();
-          const att = T.select(decay.lessThan(0), float(1).div(d2.add(decay.mul(decay))), T.inverseSqrt(d2.max(.0001)));
-          if (!pbr) { builder.lightsNode.setupDirectLight(builder, this, { lightDirection: lv.normalize(), lightColor: color.mul(att.mul(win)) }); return; }
-          // A glowing body's highlight on a near-mirror (wet glass, polished paint) is the tube's own shape, which the mirror
-          // and env map already draw; as a point it burned a pin-sharp star the streaks smeared across the frame. Karis's
-          // sphere-light normalisation scales its specular by (a / a')^2, a' = a + radius / (2 d): the energy a highlight as
-          // wide as the tube would spread out. Plain point lights (radius 0) are untouched.
-          const sp0 = lm.directSpecular.toVar(), a = T.roughness.mul(T.roughness).max(0.002);
-          const a2 = a.add(max(decay.negate(), 0).mul(T.inverseSqrt(d2.max(1e-4))).mul(0.5)).min(1), norm = a.div(a2).pow2();
-          builder.lightsNode.setupDirectLight(builder, this, { lightDirection: lv.normalize(), lightColor: color.mul(att.mul(win)) });
-          lm.directSpecular.assign(sp0.add(lm.directSpecular.sub(sp0).mul(norm)));
+      const base=this._cluster.mul(CL.CHUNKS).toVar();
+      Loop(CL.CHUNKS, ({ i }) => {
+        const chunk=this._quad(base.add(i)).toVar();
+        If(chunk.x.equal(int(0)),()=>{Break()});
+        // One grid read covers four lights. Fetch both records together
+        // before the range/normal branches. A partial last group can
+        // contain a zero followed by stale IDs. Never index below zero,
+        // and stop in lane order before any of those entries add light.
+        const group=[...'xyzw'].map(swizzle=>{
+          const li=chunk[swizzle],index=max(li.sub(1),int(0));
+          const a=T.textureLoad(this._lightsTexture,T.ivec2(index,0)).toVar();
+          const b=T.textureLoad(this._lightsTexture,T.ivec2(index,1)).toVar();
+          return {li,color:b.rgb,decay:b.w,viewPosition:a.xyz,distance:a.w};
         });
+        const shade=({li,color,decay,viewPosition,distance},lane)=>{
+          if(lane)If(li.equal(int(0)), () => { Break(); });
+          const lv = viewPosition.sub(T.positionView), d2 = dot(lv, lv);
+          const inRange=d2.lessThanEqual(distance.mul(distance));
+          // The standard direct lobe is zero behind the shading normal.
+          If(pbr?inRange.and(dot(T.normalView,lv).greaterThan(0)):inRange, () => {
+            // three's window (Frostbite eq. 26) on both kinds; a glowing body (neon, decay < 0 holds its radius) falls off as
+            // 1 / (d^2 + r^2), point flashes as 1 / max(d, 0.01).
+            const w = d2.div(distance.mul(distance)), win = w.mul(w).oneMinus().clamp().pow2();
+            const att = T.select(decay.lessThan(0), float(1).div(d2.add(decay.mul(decay))), T.inverseSqrt(d2.max(.0001)));
+            if (!pbr) { builder.lightsNode.setupDirectLight(builder, this, { lightDirection: lv.normalize(), lightColor: color.mul(att.mul(win)) }); return; }
+            // A glowing body's highlight on a near-mirror (wet glass, polished paint) is the tube's own shape, which the mirror
+            // and env map already draw; as a point it burned a pin-sharp star the streaks smeared across the frame. Karis's
+            // sphere-light normalisation scales its specular by (a / a')^2, a' = a + radius / (2 d): the energy a highlight as
+            // wide as the tube would spread out. Plain point lights (radius 0) are untouched.
+            const sp0 = lm.directSpecular.toVar(), a = T.roughness.mul(T.roughness).max(0.002);
+            const a2 = a.add(max(decay.negate(), 0).mul(T.inverseSqrt(d2.max(1e-4))).mul(0.5)).min(1), norm = a.div(a2).pow2();
+            builder.lightsNode.setupDirectLight(builder, this, { lightDirection: lv.normalize(), lightColor: color.mul(att.mul(win)) });
+            lm.directSpecular.assign(sp0.add(lm.directSpecular.sub(sp0).mul(norm)));
+          });
+        };
+        group.forEach(shade);
       });
     }, 'void')();
   }
@@ -34536,7 +34553,15 @@ function updateLights3(cam) {
   }
   for (const d of _dyn) { if (n >= lightCap) break; setPL(PL[n++], d.p, d.c, d.r); }
   for (; n < MAX_PL; n++) PL[n].intensity = 0;
-  for (let i = 0; i < MAX_PL; i++) { const l = PL[i], k = l.intensity; AIR.pos[i].set(l.position.x, l.position.y, l.position.z, l.distance); AIR.col[i].set(l.color.r * k, l.color.g * k, l.color.b * k, 0); }   // the glowing air (gpu.js nqFog)
+  let count=0;
+  for(const l of PL){
+    const k=l.intensity;
+    if(k<=0)continue;
+    AIR.pos[count].set(l.position.x,l.position.y,l.position.z,l.distance);
+    AIR.col[count].set(l.color.r*k,l.color.g*k,l.color.b*k,0);
+    count++;
+  }
+  AIR.count.value=count;
   if (CLUSTERED) updateNeonLights(cam, fdt);
 }
 

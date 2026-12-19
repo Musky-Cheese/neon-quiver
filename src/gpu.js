@@ -43,6 +43,7 @@ function gpuSyncTextures() {
 }
 // point lights for the glowing air (world position + range, colour x intensity): r3.js updateLights3 fills them
 const AIR = { pos: Array.from({ length: MAX_PL }, () => new THREE.Vector4()), col: Array.from({ length: MAX_PL }, () => new THREE.Vector4()) };
+AIR.count = uniform(0, 'int').setGroup(renderGroup);
 AIR.posN = uniformArray(AIR.pos, 'vec4').setGroup(renderGroup); AIR.colN = uniformArray(AIR.col, 'vec4').setGroup(renderGroup);
 
 /* ---- noise: real shader functions, not inlined at each of the ~60 call sites ---- */
@@ -1831,15 +1832,17 @@ function nqFog(material, out) {
   if (material.nqKind !== 'vm') If(NQN.uAirK.greaterThan(0.0001), () => {
     // light scattered by the rain haze between the eye and this surface, integrated along the view ray per point light
     const P = W.sub(cameraPosition), t = length(P), v = P.div(max(t, 1e-4)), air = vec3(0).toVar();
-    Loop(MAX_PL, ({ i }) => {
-      const lp = AIR.posN.element(i), lc = AIR.colN.element(i).rgb;
-      If(dot(lc, vec3(1)).greaterThan(0), () => {   // unused pool slots and lights whose range misses the ray add exactly 0
-        const Lp = lp.xyz.sub(cameraPosition), b = dot(v, Lp), h = sqrt(max(dot(Lp, Lp).sub(b.mul(b)), 0).add(0.06)).toVar(), rng = lp.w;
-        If(rng.lessThanEqual(0).or(h.lessThan(rng)), () => {
-          const I = atan(t.sub(b).div(h)).sub(atan(b.negate().div(h))).div(h);
-          const w = select(rng.greaterThan(0), clampT(h.div(rng).oneMinus(), 0, 1), float(1));
-          air.addAssign(lc.mul(I).mul(w).mul(w));
-        });
+    Loop(AIR.count, ({ i }) => {
+      const lp=AIR.posN.element(i),lc=AIR.colN.element(i).rgb;
+      const Lp=lp.xyz.sub(cameraPosition),b=dot(v,Lp);
+      const h2=max(dot(Lp,Lp).sub(b.mul(b)),0).add(.06).toVar(),rng=lp.w;
+      If(rng.lessThanEqual(0).or(h2.lessThan(rng.mul(rng))),()=>{
+        // Subtract the two endpoint angles in one atan2. Positive path
+        // length puts the result in [0,pi] even when the lamp lies between
+        // the endpoints. This also avoids two reciprocals near the axis.
+        const h=sqrt(h2), I=atan(t.mul(h),h2.add(b.mul(b.sub(t)))).div(h);
+        const w=select(rng.greaterThan(0),clampT(h.div(rng).oneMinus(),0,1),float(1));
+        air.addAssign(lc.mul(I).mul(w).mul(w));
       });
     });
     c.addAssign(air.mul(NQN.uAirK));

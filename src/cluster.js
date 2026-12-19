@@ -124,7 +124,7 @@ class NQClusterNode extends THREE.LightsNode {
       const zs = clamp(T.floor(log(max(T.positionView.z.negate(), CL.ZN).div(this._zn)).div(lnZ).mul(NZ)), 0, NZ - 1);
       return int(tx).add(int(ty).mul(NX)).add(int(zs).mul(NX * NY));
     })().toVar();
-    this._slot = (i) => slot(this._cluster, i);
+    this._quad = i => idx.element(i);
   }
   setupLights(builder, lightNodes) {
     const T = THREE.TSL, { Fn, If, Loop, Break, int, float, max, dot } = T;
@@ -132,28 +132,42 @@ class NQClusterNode extends THREE.LightsNode {
     const pbr = builder.material && builder.material.isMeshStandardMaterial === true;
     super.setupLights(builder, lightNodes);
     Fn(() => {
-      Loop(CL.PER, ({ i }) => {
-        const li = this._slot(i).toVar();
-        If(li.equal(int(0)), () => { Break(); });
-        const { color, decay, viewPosition, distance } = this._light(li.sub(1));
-        const lv = viewPosition.sub(T.positionView), d2 = dot(lv, lv);
-        const inRange=d2.lessThanEqual(distance.mul(distance));
-        // The standard direct lobe is zero behind the shading normal.
-        If(pbr?inRange.and(dot(T.normalView,lv).greaterThan(0)):inRange, () => {
-          // three's window (Frostbite eq. 26) on both kinds; a glowing body (neon, decay < 0 holds its radius) falls off as
-          // 1 / (d^2 + r^2), point flashes as 1 / max(d, 0.01).
-          const w = d2.div(distance.mul(distance)), win = w.mul(w).oneMinus().clamp().pow2();
-          const att = T.select(decay.lessThan(0), float(1).div(d2.add(decay.mul(decay))), T.inverseSqrt(d2.max(.0001)));
-          if (!pbr) { builder.lightsNode.setupDirectLight(builder, this, { lightDirection: lv.normalize(), lightColor: color.mul(att.mul(win)) }); return; }
-          // A glowing body's highlight on a near-mirror (wet glass, polished paint) is the tube's own shape, which the mirror
-          // and env map already draw; as a point it burned a pin-sharp star the streaks smeared across the frame. Karis's
-          // sphere-light normalisation scales its specular by (a / a')^2, a' = a + radius / (2 d): the energy a highlight as
-          // wide as the tube would spread out. Plain point lights (radius 0) are untouched.
-          const sp0 = lm.directSpecular.toVar(), a = T.roughness.mul(T.roughness).max(0.002);
-          const a2 = a.add(max(decay.negate(), 0).mul(T.inverseSqrt(d2.max(1e-4))).mul(0.5)).min(1), norm = a.div(a2).pow2();
-          builder.lightsNode.setupDirectLight(builder, this, { lightDirection: lv.normalize(), lightColor: color.mul(att.mul(win)) });
-          lm.directSpecular.assign(sp0.add(lm.directSpecular.sub(sp0).mul(norm)));
+      const base=this._cluster.mul(CL.CHUNKS).toVar();
+      Loop(CL.CHUNKS, ({ i }) => {
+        const chunk=this._quad(base.add(i)).toVar();
+        If(chunk.x.equal(int(0)),()=>{Break()});
+        // One grid read covers four lights. Fetch both records together
+        // before the range/normal branches. A partial last group can
+        // contain a zero followed by stale IDs. Never index below zero,
+        // and stop in lane order before any of those entries add light.
+        const group=[...'xyzw'].map(swizzle=>{
+          const li=chunk[swizzle],index=max(li.sub(1),int(0));
+          const a=T.textureLoad(this._lightsTexture,T.ivec2(index,0)).toVar();
+          const b=T.textureLoad(this._lightsTexture,T.ivec2(index,1)).toVar();
+          return {li,color:b.rgb,decay:b.w,viewPosition:a.xyz,distance:a.w};
         });
+        const shade=({li,color,decay,viewPosition,distance},lane)=>{
+          if(lane)If(li.equal(int(0)), () => { Break(); });
+          const lv = viewPosition.sub(T.positionView), d2 = dot(lv, lv);
+          const inRange=d2.lessThanEqual(distance.mul(distance));
+          // The standard direct lobe is zero behind the shading normal.
+          If(pbr?inRange.and(dot(T.normalView,lv).greaterThan(0)):inRange, () => {
+            // three's window (Frostbite eq. 26) on both kinds; a glowing body (neon, decay < 0 holds its radius) falls off as
+            // 1 / (d^2 + r^2), point flashes as 1 / max(d, 0.01).
+            const w = d2.div(distance.mul(distance)), win = w.mul(w).oneMinus().clamp().pow2();
+            const att = T.select(decay.lessThan(0), float(1).div(d2.add(decay.mul(decay))), T.inverseSqrt(d2.max(.0001)));
+            if (!pbr) { builder.lightsNode.setupDirectLight(builder, this, { lightDirection: lv.normalize(), lightColor: color.mul(att.mul(win)) }); return; }
+            // A glowing body's highlight on a near-mirror (wet glass, polished paint) is the tube's own shape, which the mirror
+            // and env map already draw; as a point it burned a pin-sharp star the streaks smeared across the frame. Karis's
+            // sphere-light normalisation scales its specular by (a / a')^2, a' = a + radius / (2 d): the energy a highlight as
+            // wide as the tube would spread out. Plain point lights (radius 0) are untouched.
+            const sp0 = lm.directSpecular.toVar(), a = T.roughness.mul(T.roughness).max(0.002);
+            const a2 = a.add(max(decay.negate(), 0).mul(T.inverseSqrt(d2.max(1e-4))).mul(0.5)).min(1), norm = a.div(a2).pow2();
+            builder.lightsNode.setupDirectLight(builder, this, { lightDirection: lv.normalize(), lightColor: color.mul(att.mul(win)) });
+            lm.directSpecular.assign(sp0.add(lm.directSpecular.sub(sp0).mul(norm)));
+          });
+        };
+        group.forEach(shade);
       });
     }, 'void')();
   }

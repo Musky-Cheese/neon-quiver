@@ -374,7 +374,15 @@ function updateLights3(cam) {
   }
   for (const d of _dyn) { if (n >= lightCap) break; setPL(PL[n++], d.p, d.c, d.r); }
   for (; n < MAX_PL; n++) PL[n].intensity = 0;
-  for (let i = 0; i < MAX_PL; i++) { const l = PL[i], k = l.intensity; AIR.pos[i].set(l.position.x, l.position.y, l.position.z, l.distance); AIR.col[i].set(l.color.r * k, l.color.g * k, l.color.b * k, 0); }   // the glowing air (gpu.js nqFog)
+  let count=0;
+  for(const l of PL){
+    const k=l.intensity;
+    if(k<=0)continue;
+    AIR.pos[count].set(l.position.x,l.position.y,l.position.z,l.distance);
+    AIR.col[count].set(l.color.r*k,l.color.g*k,l.color.b*k,0);
+    count++;
+  }
+  AIR.count.value=count;
   if (CLUSTERED) updateNeonLights(cam, fdt);
 }
 
