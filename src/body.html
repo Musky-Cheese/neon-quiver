@@ -39,6 +39,10 @@
     <symbol id="nq-keys" viewBox="0 0 24 24">
       <rect x="1.5" y="5" width="21" height="14" rx="2"/><path d="M5 9h1m3 0h1m3 0h1m3 0h1M5 12h1m3 0h1m3 0h1m3 0h1M7 15h10"/>
     </symbol>
+    <symbol id="nq-guide" viewBox="0 0 24 24">
+      <path d="M2 4h6c2 0 4 1 4 3v14c0-2-2-3-4-3H2zm20 0h-6c-2 0-4 1-4 3v14c0-2 2-3 4-3h6z"/>
+      <path d="M5 8h3m-3 3h3m8-3h3m-3 3h3"/>
+    </symbol>
     <symbol id="nq-audio" viewBox="0 0 24 24">
       <path d="M2 9h4l6-5v16l-6-5H2z"/><path class="bars" d="M15.5 8a6 6 0 0 1 0 8M18.5 5a10.1 10.1 0 0 1 0 14"/>
     </symbol>
@@ -53,7 +57,7 @@
     </div>
     <div class="launch-main">
       <h1 class="hero" aria-label="Neon Quiver"><svg viewBox="0 0 534 241" aria-hidden="true"><use href="#nq-word"/></svg></h1>
-      <div class="edition"><i></i>Overcharge</div>
+      <div class="edition"><i></i>Clear Sight</div>
       <p class="story">The last train never left. Survive the infected across twelve districts of Sector 7.</p>
       <nav class="launch-nav" aria-label="Play and configure">
         <button id="playBtn" class="launch-primary" type="button">Enter the plaza</button>
@@ -63,6 +67,9 @@
           </button>
           <button class="plain" type="button" id="openControls" aria-haspopup="dialog">
             <svg class="ui-stroke" aria-hidden="true"><use href="#nq-keys"/></svg>Controls
+          </button>
+          <button class="plain" type="button" id="openGuide" aria-haspopup="dialog">
+            <svg class="ui-stroke" aria-hidden="true"><use href="#nq-guide"/></svg>Field guide
           </button>
         </div>
       </nav>
@@ -108,6 +115,21 @@
         </fieldset>
       </div>
       </section>
+      <section id="guidePanel" hidden>
+        <div class="field-nav" role="tablist" aria-label="Field guide topics" aria-orientation="vertical" id="guideTopics"></div>
+        <select id="guideIndex" aria-label="Field guide topic"></select>
+        <article id="guidePage" role="tabpanel" tabindex="0">
+          <figure id="guidePlate">
+            <img id="guideView" width="1152" height="648" alt="" decoding="async">
+            <figcaption id="guideLocation"></figcaption>
+          </figure>
+          <div class="guide-copy">
+            <h3 id="guideAction"></h3>
+            <p id="guideDetail"></p>
+            <p id="guideTip"></p>
+          </div>
+        </article>
+      </section>
       <section id="controlsPanel" hidden>
         <div class="key-list">
           <div><kbd>Mouse</kbd><span>Aim</span></div>
@@ -140,7 +162,13 @@
 
   <section id="scr-pause" class="screen" hidden>
     <div class="dispatch"><div class="dispatch-inner">
-      <header><h2>Paused</h2><button id="pausedControls" class="plain" type="button" aria-haspopup="dialog"><svg class="ui-stroke" aria-hidden="true"><use href="#nq-keys"/></svg>Controls</button></header>
+      <header>
+        <h2>Paused</h2>
+        <div class="pause-refs">
+          <button id="pausedControls" class="plain" type="button" aria-haspopup="dialog"><svg class="ui-stroke" aria-hidden="true"><use href="#nq-keys"/></svg>Controls</button>
+          <button id="pausedGuide" class="plain" type="button" aria-haspopup="dialog"><svg class="ui-stroke" aria-hidden="true"><use href="#nq-guide"/></svg>Field guide</button>
+        </div>
+      </header>
       <div class="options-grid">
         <fieldset><legend>Display</legend>
           <label for="look2">Look<select id="look2"></select></label>

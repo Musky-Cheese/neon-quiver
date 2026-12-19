@@ -625,6 +625,88 @@ button, select, input { font-family: var(--f); }
 }
 @keyframes prepare-lighting { to { transform:translateX(223%); } }
 
+/* Optional illustrated field guide. Only the open entry owns an image.
+   The keyboard and mouse bindings stay next to it on the pause screen. */
+.launch-row,.pause-refs { gap:clamp(12px,1.62vw,42px); }
+.launch-row { justify-content:space-between; }
+.launch-row .plain { white-space:nowrap; gap:.43em; }
+.pause-refs { display:flex; align-items:center; }
+#details.field-guide { width:min(97vw - 20px,1200px,max(884px,106vh)); }
+#guidePanel {
+  display:grid; grid-template-columns:28% minmax(0,1fr); align-items:start;
+  gap:calc(var(--pad)*.8);
+}
+#guidePlate {
+  position:relative; overflow:hidden; margin:0; aspect-ratio:16 / 9; width:100%;
+  background:repeating-linear-gradient(-45deg,#101b22 0 5px,#132029 5px 7px);
+}
+#guideView { width:100%; height:100%; display:block; object-fit:cover; }
+#guideLocation {
+  display:flex; gap:.77em; align-items:center; position:absolute; bottom:0; left:0;
+  font:600 clamp(10px,1.2vh,15px)/1.24 var(--mono); letter-spacing:.105em; text-transform:uppercase;
+  color:var(--paper); background:rgba(5,13,19,.9); padding:.74em 1.18em;
+}
+#guideLocation::before { content:''; width:.49em; height:.49em; background:var(--ice); transform:rotate(45deg); }
+#guidePage { font:500 clamp(15px,1.77vh,21px)/1.39 var(--type); }
+#guidePage h3 { font:700 clamp(25px,3.18vh,38px)/1.12 var(--type); margin:.67em 0 .31em; }
+#guidePage p { margin:0; text-wrap:pretty; color:#d8e1e5; }
+#guidePage #guideTip { color:#bcf2f4; border-left:2px solid var(--ice); padding-left:.89em; margin-top:.83em; }
+.field-nav { display:grid; gap:1px; }
+.field-nav button {
+  border-left:3px solid transparent; padding:1.03em .45em 1.03em 1em;
+  display:flex; align-items:center; gap:1em; text-align:left;
+  font-size:clamp(15px,1.78vh,21px); color:var(--fog); font-weight:600;
+}
+.field-nav button+button { box-shadow:0 -1px 0 #b8c5d124; }
+.field-nav button span { font:500 .78em/1 var(--mono); color:#849aa8; letter-spacing:.09em; }
+.field-nav button:hover { background:#baeaff0a; color:var(--paper); }
+.field-nav button[aria-selected=true] { color:var(--paper); border-color:var(--signal); background:#b3d7eb12; }
+.field-nav button[aria-selected=true] span { color:var(--ice); }
+.field-nav button:focus-visible { outline-offset:-2px; }
+#guideIndex { display:none; }
+@media(max-width:960px) {
+  .launch-row { gap:16px; }
+  .launch-row .plain { font-size:14px; }
+  .launch-row .plain svg { width:1.2em; }
+}
+@media(max-width:760px) {
+  #guidePanel { grid-template-columns:minmax(0,1fr); }
+  .field-nav { display:none; }
+  #guideIndex { display:block; width:100%; padding:.7em; font:600 16px var(--type); color:var(--ice); background:#17242e; border:1px solid #91dfe44d; }
+}
+@media(max-width:560px), (max-height:482px) {
+  .launch-row,.pause-refs { gap:14px; }
+  .launch-row .plain,.pause-refs .plain { font-size:14px; }
+  .launch-row .plain svg,.pause-refs svg { display:none; }
+}
+@media(max-width:410px) {
+  #scr-pause .dispatch header { flex-wrap:wrap; gap:12px; }
+  #scr-pause .dispatch header h2 { font-size:27px; }
+  .pause-refs { gap:11px; }
+  #details.field-guide h2 { font-size:clamp(22px,6.7vw,27px); }
+}
+@media(min-width:700px) and (max-height:655px) {
+  #details.field-guide { --pad:14px; width:min(96vw,984px,212vh); }
+  .field-guide .dispatch-inner { padding:var(--pad); }
+  .field-guide header { margin:0 0 11px; padding:0 0 8px; }
+  #details.field-guide h2 { font-size:27px; }
+  #guidePanel { grid-template-columns:44% minmax(0,1fr); grid-template-rows:auto 1fr; gap:10px 22px; }
+  #guidePage { display:contents; }
+  #guidePlate { grid-area:1 / 1; }
+  #guideIndex {
+    grid-area:2 / 1; display:block; width:100%; padding:.48em .71em;
+    font:600 15px var(--type); color:var(--ice); background:#17242e; border:1px solid #91dfe44d;
+  }
+  .field-nav { display:none; }
+  .guide-copy { grid-area:1 / 2 / span 2; align-self:center; }
+  #guidePage h3 { margin-top:0; }
+}
+@media(min-width:700px) and (max-height:414px) {
+  #guidePage { font-size:14px; }
+  #guidePage h3 { font-size:23px; }
+  #guidePage #guideTip { margin-top:.65em; }
+}
+
 </style>
 </head>
 <body>
@@ -669,6 +751,10 @@ button, select, input { font-family: var(--f); }
     <symbol id="nq-keys" viewBox="0 0 24 24">
       <rect x="1.5" y="5" width="21" height="14" rx="2"/><path d="M5 9h1m3 0h1m3 0h1m3 0h1M5 12h1m3 0h1m3 0h1m3 0h1M7 15h10"/>
     </symbol>
+    <symbol id="nq-guide" viewBox="0 0 24 24">
+      <path d="M2 4h6c2 0 4 1 4 3v14c0-2-2-3-4-3H2zm20 0h-6c-2 0-4 1-4 3v14c0-2 2-3 4-3h6z"/>
+      <path d="M5 8h3m-3 3h3m8-3h3m-3 3h3"/>
+    </symbol>
     <symbol id="nq-audio" viewBox="0 0 24 24">
       <path d="M2 9h4l6-5v16l-6-5H2z"/><path class="bars" d="M15.5 8a6 6 0 0 1 0 8M18.5 5a10.1 10.1 0 0 1 0 14"/>
     </symbol>
@@ -683,7 +769,7 @@ button, select, input { font-family: var(--f); }
     </div>
     <div class="launch-main">
       <h1 class="hero" aria-label="Neon Quiver"><svg viewBox="0 0 534 241" aria-hidden="true"><use href="#nq-word"/></svg></h1>
-      <div class="edition"><i></i>Overcharge</div>
+      <div class="edition"><i></i>Clear Sight</div>
       <p class="story">The last train never left. Survive the infected across twelve districts of Sector 7.</p>
       <nav class="launch-nav" aria-label="Play and configure">
         <button id="playBtn" class="launch-primary" type="button">Enter the plaza</button>
@@ -693,6 +779,9 @@ button, select, input { font-family: var(--f); }
           </button>
           <button class="plain" type="button" id="openControls" aria-haspopup="dialog">
             <svg class="ui-stroke" aria-hidden="true"><use href="#nq-keys"/></svg>Controls
+          </button>
+          <button class="plain" type="button" id="openGuide" aria-haspopup="dialog">
+            <svg class="ui-stroke" aria-hidden="true"><use href="#nq-guide"/></svg>Field guide
           </button>
         </div>
       </nav>
@@ -738,6 +827,21 @@ button, select, input { font-family: var(--f); }
         </fieldset>
       </div>
       </section>
+      <section id="guidePanel" hidden>
+        <div class="field-nav" role="tablist" aria-label="Field guide topics" aria-orientation="vertical" id="guideTopics"></div>
+        <select id="guideIndex" aria-label="Field guide topic"></select>
+        <article id="guidePage" role="tabpanel" tabindex="0">
+          <figure id="guidePlate">
+            <img id="guideView" width="1152" height="648" alt="" decoding="async">
+            <figcaption id="guideLocation"></figcaption>
+          </figure>
+          <div class="guide-copy">
+            <h3 id="guideAction"></h3>
+            <p id="guideDetail"></p>
+            <p id="guideTip"></p>
+          </div>
+        </article>
+      </section>
       <section id="controlsPanel" hidden>
         <div class="key-list">
           <div><kbd>Mouse</kbd><span>Aim</span></div>
@@ -770,7 +874,13 @@ button, select, input { font-family: var(--f); }
 
   <section id="scr-pause" class="screen" hidden>
     <div class="dispatch"><div class="dispatch-inner">
-      <header><h2>Paused</h2><button id="pausedControls" class="plain" type="button" aria-haspopup="dialog"><svg class="ui-stroke" aria-hidden="true"><use href="#nq-keys"/></svg>Controls</button></header>
+      <header>
+        <h2>Paused</h2>
+        <div class="pause-refs">
+          <button id="pausedControls" class="plain" type="button" aria-haspopup="dialog"><svg class="ui-stroke" aria-hidden="true"><use href="#nq-keys"/></svg>Controls</button>
+          <button id="pausedGuide" class="plain" type="button" aria-haspopup="dialog"><svg class="ui-stroke" aria-hidden="true"><use href="#nq-guide"/></svg>Field guide</button>
+        </div>
+      </header>
       <div class="options-grid">
         <fieldset><legend>Display</legend>
           <label for="look2">Look<select id="look2"></select></label>
@@ -907,7 +1017,7 @@ button, select, input { font-family: var(--f); }
    ?gpu=webgl forces the WebGL2 backend (tests, and checking the fallback); ?gpu=webgpu skips the probe.
    ============================================================ */
 (function () {
-  var GAME_JS = "game.js?v=c0fd54ada9";   // build.py: 'game.js?v=…'
+  var GAME_JS = "game.js?v=24857616d4";   // build.py: 'game.js?v=…'
   var q = new URLSearchParams(location.search), forced = q.get('gpu');
   var B = window.NQ_BOOT = { forceWebGL: false, why: '', backend: null };   // backend: set by engine.js once the renderer is up
 

@@ -25,7 +25,10 @@ function syncReadout(){
 }
 function wireMenu() {
   const dialog=$('details');
+  wireFieldGuide(dialog);
   function showOptions(options){
+    dialog.classList.remove('field-guide');
+    $('guidePanel').hidden=true;
     $('dialogTitle').textContent=options?'Settings':'Controls';
     $('optionsPanel').hidden=!options;
     $('controlsPanel').hidden=options;
