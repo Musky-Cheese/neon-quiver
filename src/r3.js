@@ -404,7 +404,7 @@ function buildNeonLights() {
   const cv = document.createElement('canvas'); cv.width = 16; cv.height = 4; const cx = cv.getContext('2d', { willReadFrequently: true }); const mean = new Map();
   for (const q of SIGNS) {
     const s = q.s, img = s.tex.image; if (!img || !img.width || s.range) continue;
-    let mc = mean.get(s.tex);
+    let mc = s.radiance || mean.get(s.tex);
     if (!mc) {
       cx.clearRect(0, 0, 16, 4); cx.drawImage(img, 0, 0, 16, 4); const D = cx.getImageData(0, 0, 16, 4).data; let r = 0, g = 0, b = 0;
       for (let i = 0; i < D.length; i += 4) { const a = D[i + 3] / 255; r += (D[i] / 255) ** 2.2 * a; g += (D[i + 1] / 255) ** 2.2 * a; b += (D[i + 2] / 255) ** 2.2 * a; }
