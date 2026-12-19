@@ -224,24 +224,4 @@ function drawAlarmHints(hx,W,H){
     hx.fillRect(x-w/2,y+10,k*w,1.6);
     hx.restore();
   }
-  // One spent-arrow marker, only on a visible drop and never on the
-  // crosshair. Keep the recovery decision legible in the darkest Looks.
-  let drop=null,nearest=13**2;
-  for(const arrow of PROJ){
-    if(!arrow.drop?.done||arrow.tok?.done)continue;
-    const d=(p.x-arrow.x)**2+(p.z-arrow.z)**2;
-    if(d<nearest){drop=arrow;nearest=d}
-  }
-  if(!drop)return;
-  const x=drop.x,y=drop.y,z=drop.z,at=toScreen(x,y+.13,z,W,H);
-  if(!at||at[0]<20||at[0]>W-20||at[1]<50||at[1]>H-24||
-      rayWorld(p.x,eye,p.z,x-p.x,y+.1-eye,z-p.z,Math.hypot(x-p.x,y+.1-eye,z-p.z)-.16)!==null)return;
-  hx.save();
-  hx.translate(at[0],at[1]);hx.strokeStyle='#101d27';hx.lineWidth=4;
-  hx.beginPath();hx.moveTo(-5,-5);hx.lineTo(0,0);hx.lineTo(5,-5);hx.stroke();
-  hx.lineWidth=1.5;hx.strokeStyle='#d5f6ff';hx.stroke();
-  hx.font='600 10px "IBM Plex Mono", monospace';hx.fillStyle='#deefff';
-  hx.textAlign='center';hx.textBaseline='middle';hx.shadowBlur=4;hx.shadowColor='#04050a';
-  hx.fillText('ARROW  '+Math.round(Math.sqrt(nearest))+' m',0,-14);
-  hx.restore();
 }

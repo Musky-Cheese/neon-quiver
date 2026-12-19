@@ -18200,26 +18200,6 @@ function drawAlarmHints(hx,W,H){
     hx.fillRect(x-w/2,y+10,k*w,1.6);
     hx.restore();
   }
-  // One spent-arrow marker, only on a visible drop and never on the
-  // crosshair. Keep the recovery decision legible in the darkest Looks.
-  let drop=null,nearest=13**2;
-  for(const arrow of PROJ){
-    if(!arrow.drop?.done||arrow.tok?.done)continue;
-    const d=(p.x-arrow.x)**2+(p.z-arrow.z)**2;
-    if(d<nearest){drop=arrow;nearest=d}
-  }
-  if(!drop)return;
-  const x=drop.x,y=drop.y,z=drop.z,at=toScreen(x,y+.13,z,W,H);
-  if(!at||at[0]<20||at[0]>W-20||at[1]<50||at[1]>H-24||
-      rayWorld(p.x,eye,p.z,x-p.x,y+.1-eye,z-p.z,Math.hypot(x-p.x,y+.1-eye,z-p.z)-.16)!==null)return;
-  hx.save();
-  hx.translate(at[0],at[1]);hx.strokeStyle='#101d27';hx.lineWidth=4;
-  hx.beginPath();hx.moveTo(-5,-5);hx.lineTo(0,0);hx.lineTo(5,-5);hx.stroke();
-  hx.lineWidth=1.5;hx.strokeStyle='#d5f6ff';hx.stroke();
-  hx.font='600 10px "IBM Plex Mono", monospace';hx.fillStyle='#deefff';
-  hx.textAlign='center';hx.textBaseline='middle';hx.shadowBlur=4;hx.shadowColor='#04050a';
-  hx.fillText('ARROW  '+Math.round(Math.sqrt(nearest))+' m',0,-14);
-  hx.restore();
 }
 
 // Dress the seams between districts in the street batch, after layout and ads.
@@ -25639,6 +25619,7 @@ function drawMinimap(hx, W, H, time, compact=false) {
     if (sp.kind === 'terminal') { hx.fillStyle = GAME.intermission ? '#29e7ff' : 'rgba(41,231,255,0.45)'; hx.fillRect(x - 3.5, y - 3.5, 7, 7); }
     else { hx.fillStyle = sp.cd > 0 ? 'rgba(255,181,46,0.3)' : '#ffb52e'; hx.beginPath(); hx.moveTo(x, y - 4); hx.lineTo(x + 4, y); hx.lineTo(x, y + 4); hx.lineTo(x - 4, y); hx.fill(); }
   }
+  mapSpent(hx,map);
   for (const p of PICKUPS) {
     const [x,y] = map(p.x,p.z);
     if (p.kind === 'health') {
@@ -25648,6 +25629,19 @@ function drawMinimap(hx, W, H, time, compact=false) {
     }
   }
   for (const z of ZOMBIES) { if (z.dead || Math.abs(z.x - PLAYER.x) > cull || Math.abs(z.z - PLAYER.z) > cull) continue; const [x, y] = map(z.x, z.z); hx.fillStyle = z.signal?'#ffd086':z.type === 'boss' ? '#ff3df0' : z.type === 'brute' ? '#ff6b3d' : '#ff3040'; const r = z.type === 'boss' ? 4.5 : z.type === 'brute' ? 3 : 2.2; hx.beginPath(); hx.arc(x, y, r, 0, TAU); hx.fill(); }
+  // Radio direction only at the rim. No aim markers through walls.
+  if(GAME.finishPursuit)for(const z of ZOMBIES){
+    if(z.dead||z.signal||z.sleep>0)continue;
+    const [x,y]=map(z.x,z.z),dx=x-cx,dy=y-cy,r=Math.hypot(dx,dy);
+    if(r<13*s)continue;
+    const pulse=(GAME.playT*.66)%1;
+    hx.save();hx.translate(cx,cy);hx.rotate(Math.atan2(dy,dx));
+    hx.strokeStyle='rgba(255,112,84,'+(1-.84*pulse)+')';hx.lineWidth=1.55;
+    hx.beginPath();
+    if(r<R-7)hx.arc(r,0,3.2+7*pulse,0,TAU);
+    else {hx.moveTo(R-9,-4);hx.lineTo(R-3,0);hx.lineTo(R-9,4)}
+    hx.stroke();hx.restore();
+  }
   drawObjectiveMinimap(hx, map, cx, cy, R, time);
   hx.restore();
   // player + ring
@@ -26622,6 +26616,109 @@ function drawHand(pos,carrying,led,tips,nock,dir) {
   drawSleeve(wrist,elbow,.084,.078,led,1);
 }
 
+// Retrieval and navigation for the actual shafts still in the world.
+// A token moves from flight to an infected to the floor. The quiver
+// consumes it in exactly one place, including auto-return at level four.
+function looseShaft(a){
+  return !!(a.stuck&&a.tok&&!a.tok.done&&(!a.drop||a.drop.done));
+}
+function stowable(x,y,z,r,top) {
+  const p=PLAYER,dx=x-p.x,dz=z-p.z,dy=y-p.y;
+  if(dx*dx+dz*dz>r*r||dy< -1||dy>top)return false;
+  const eye=p.y+p.eyeH-(p.sink||0);
+  // A wall, storefront or elevated walkway can separate two objects
+  // at identical map coordinates. Allow a few cm for point embedment.
+  const range=Math.hypot(dx,y-eye,dz);
+  return range<.3||rayWorld(p.x,eye,p.z,dx,y-eye,dz,range-.173)===null;
+}
+function trimShafts(active){
+  let count=0;
+  for(const p of PROJ)if(p.stuck)count++;
+  if(count<=60)return -1;
+  let k=PROJ.findIndex(p=>p.stuck&&p!==active&&(!p.tok||p.tok.done));
+  if(k<0)k=PROJ.findIndex(p=>p.stuck&&p!==active);
+  if(k>=0){
+    if(PROJ[k].tok)PROJ[k].tok.proj=null;
+    PROJ.splice(k,1);
+  }
+  return k;
+}
+// Preserve arrows when the body sinks away or the corpse limit is
+// reached. Rest both ends on the same surface instead of suspending
+// them over the edge of a kerb. Never create another recovery token.
+function shedShafts(z){
+  if(!z.toks?.length||!z.quiver)return;
+  const base=z.floor??0;
+  let n=0;
+  for(const tok of z.toks){
+    if(tok.done||tok.z!==z)continue;
+    let x=z.x,y=base+.03,w=z.z,dx=0,dz=1;
+    const angle=z.seed*5.41+(n++)*2.4;
+    for(let i=0;i<7;i++){
+      const r=.19*Math.min(2,n-1),a=angle+i*.842;
+      dx=Math.sin(a);dz=Math.cos(a);
+      const off=i%2?r:-r;
+      x=z.x+dx*.39-dz*off;w=z.z+dz*.39+dx*off;
+      const tailX=x-.78*dx,tailZ=w-.78*dz;
+      const h=groundAt(x,w,base,.034);
+      if(i<6&&(Math.abs(h-base)>.16||Math.abs(h-groundAt(tailX,tailZ,base,.034))>.059||
+         rayWorld(tailX,h+.095,tailZ,dx,0,dz,.78)!==null))continue;
+      const at=contactSurface(x,h+.05,w,verticalRay,.109);
+      y=(at?.ny>.87?Math.max(at.y,h):h)+.022;
+      break;
+    }
+    const arrow={x,y,z:w,type:AT.STD,dir:[dx,0,dz],stuck:true,stuckT:0,tok,
+      drop:{spent:true,done:true}};
+    tok.z=null;tok.proj=arrow;PROJ.push(arrow);
+    trimShafts(arrow);
+  }
+  z.toks.length=0;z.quiver=0;
+  for(let i=z.stuck.length-1;i>=0;i--)if(z.stuck[i].type===AT.STD)z.stuck.splice(i,1);
+}
+// Holding the full readout key also works while using the minimal HUD.
+function showRecovery(){return PLAYER.ammo[0]<PLAYER.quiverMax&&
+  (INPUT.keys.KeyM||PLAYER.ammo[0]<=Math.max(5,.23*PLAYER.quiverMax))}
+function mapSpent(hx,map){
+  if(!showRecovery())return;
+  const mark=(x,y,z)=>{
+    if(Math.abs(y-PLAYER.y)>2.65||Math.abs(x-PLAYER.x)>69||Math.abs(z-PLAYER.z)>69)return;
+    const [u,v]=map(x,z);
+    hx.moveTo(u-2,v-1.5);hx.lineTo(u+2,v-1.5);hx.moveTo(u,v-1.5);hx.lineTo(u,v+3);
+  };
+  hx.beginPath();
+  for(const a of PROJ)if(looseShaft(a))mark(a.x,a.y,a.z);
+  for(const z of ZOMBIES)if(z.dead&&z.quiver)mark(z.x,z.floor??0,z.z);
+  hx.lineWidth=3.4;hx.strokeStyle='#071829';hx.stroke();
+  hx.lineWidth=1.5;hx.strokeStyle='#cfecff';hx.stroke();
+}
+function drawSpentHint(hx,W,H){
+  const p=PLAYER,eye=p.y+p.eyeH-(p.sink||0),low=showRecovery();
+  if(BOW.state==='drawing'&&BOW.draw>.2&&!INPUT.keys.KeyM)return;
+  let best=null,nearest=low?21**2:13**2;
+  function consider(x,y,z,count){
+    const dx=x-p.x,dz=z-p.z,d=dx*dx+dz*dz;
+    if(d>=nearest||y<p.y-1||y>p.y+(p.recoverR>1.5?4:2.6))return;
+    const at=toScreen(x,y+.12,z,W,H);
+    if(!at||at[0]<32||at[0]>W-32||at[1]<70||at[1]>H-24||
+       Math.hypot(at[0]-W*.5,at[1]-H*.5)<46)return;
+    const dy=y+.1-eye;
+    if(rayWorld(p.x,eye,p.z,dx,dy,dz,Math.hypot(dx,dy,dz)-.16)!==null)return;
+    nearest=d;best={at,count};
+  }
+  for(const a of PROJ)if(looseShaft(a)&&(low||a.drop&&!a.drop.spent))consider(a.x,a.y,a.z,1);
+  if(low)for(const z of ZOMBIES)if(z.dead&&z.quiver)consider(z.x,(z.floor??0)+.36,z.z,z.quiver);
+  if(!best)return;
+  const {at,count}=best;
+  hx.save();
+  hx.translate(at[0],at[1]);hx.strokeStyle='#101d27';hx.lineWidth=4;
+  hx.beginPath();hx.moveTo(-5,-5);hx.lineTo(0,0);hx.lineTo(5,-5);hx.stroke();
+  hx.lineWidth=1.5;hx.strokeStyle='#d5f6ff';hx.stroke();
+  hx.font='600 10px "IBM Plex Mono", monospace';hx.fillStyle='#deefff';
+  hx.textAlign='center';hx.textBaseline='middle';hx.shadowBlur=4;hx.shadowColor='#04050a';
+  hx.fillText((count>1?count+' ARROWS':'ARROW')+'  '+Math.round(Math.sqrt(nearest))+' m',0,-14);
+  hx.restore();
+}
+
 // Three reusable bodies for the dropped equipment. Build in millimetres,
 // with a local origin on the sole. The fabric, rubber and anodised metal
 // share the archer's surface response to rain and snow.
@@ -27483,10 +27580,15 @@ function updateZombies(dt, time) {
   if (GAME.state !== 'title') meleeAssign(dt, P);
   // corpse cap: if too many bodies are lying around, retire the oldest one (past its death flail) a little early
   let deadN = 0; for (const zz of ZOMBIES) if (zz.dead) deadN++;
+  // A wave should end with the last approach in view, even if the
+  // player pulled the pursuers a long way from their original route.
+  GAME.finishPursuit=GAME.state==='playing'&&GAME.wave>0&&!GAME.intermission&&
+    !GAME.toSpawn&&ZOMBIES.length-deadN<=3&&GAME.bossPending<=0&&!GAME.boss&&
+    GAME.playT-GAME.lastKillAt>=3.6&&!objNestAlive();
   if (deadN > CORPSE_CAP) {
     let oldestIdx = -1, oldestT = -1;
     for (let j = 0; j < ZOMBIES.length; j++) { const zz = ZOMBIES[j]; if (zz.dead && zz.dieT > 2 && zz.dieT > oldestT) { oldestT = zz.dieT; oldestIdx = j; } }
-    if (oldestIdx >= 0) ZOMBIES.splice(oldestIdx, 1);
+    if (oldestIdx >= 0) { shedShafts(ZOMBIES[oldestIdx]); ZOMBIES.splice(oldestIdx, 1); }
   }
   for (let i = ZOMBIES.length - 1; i >= 0; i--) {
     const z = ZOMBIES[i];
@@ -27520,6 +27622,7 @@ function updateZombies(dt, time) {
     }
     if (z.state === 'dying') {
       updateDying(z, dt);
+      if (z.dieT > CORPSE_SETTLE && z.quiver) shedShafts(z);
       if (z.dieT > CORPSE_LIFE) ZOMBIES.splice(i, 1);
       continue;
     }
@@ -27562,6 +27665,19 @@ function updateZombies(dt, time) {
         continue;
       }
       spd *= zRoute(z, dt, P, dist, reach, true);
+      if(GAME.finishPursuit && !z.signal && dist>13 && z.state==='walk' && !z.crawl &&
+         !z.down && !(z.sleep>0) && !z.chill && !z.stun && !z.lame && !z.balance && !z.vault &&
+         (z.type==='walker'||z.type==='brute')){
+        // Distant stragglers break into a jog, then transition back to
+        // their own gait before lunging. Never accelerate a special attack.
+        const k=zEase(GAME.playT-GAME.lastKillAt,3.6,5.2)*zEase(dist,13,21);
+        const pace=z.type==='brute'?2.08:2.71+.36*z.holdR;
+        spd*=1+k*Math.max(0,pace/Math.max(1,z.speed)-1);
+        if(dist<32&&k>.18&&GAME.playT>(z.lastCallAt||0)){
+          infectedCall(z,z.type==='brute'?'bellow':'rattle',2);
+          z.lastCallAt=GAME.playT+6.2+z.holdR;
+        }
+      }
       spd *= huntApproach(z, P, dist, reach, dt);
       if(z.type!=='boss')spd*=packApproach(z,dt,dist);
       if(z.balance>0)spd*=1-zEase(z.balance/z.balanceTime,.06,.91);
@@ -27787,11 +27903,21 @@ function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
 function zStallCheck(z, dt, dist, engaged) {
   if (GAME.state !== 'playing') return;
   const pd = z.pathMetres ?? (NAV.ready ? Math.min(navDistAt(z.x, z.z), 1e6) : dist);
+  // A moving target can keep getting farther away even during a
+  // healthy chase. Only count the pursuer's actual travel, so a body
+  // pressing against a wall cannot reset this timer by steering into it.
+  if(!engaged){
+    const approach=(PLAYER.x-z.x)*(z.x-(z.progressX??z.x))+(PLAYER.z-z.z)*(z.z-(z.progressZ??z.z));
+    if(approach>dist*2.4 && z.stuckT<.3)engaged=true;
+  }
+  if(engaged||z.progressX===undefined||pd<(z.bestD??1e9)-1){
+    z.progressX=z.x;z.progressZ=z.z;
+  }
   if (engaged || pd < (z.bestD ?? 1e9) - 1) { z.bestD = pd; z.progT = 0; } else z.progT = (z.progT || 0) + dt;
   if ((z.progT > (z.crawl ? 30 : 12) && dist > 5) || !isFinite(z.x + z.z)) {
     const s = navSpawnPoint();
     z.floor = z.y = groundAt(s[0],s[1],.15,.2);
-    z.x = s[0]; z.z = s[1]; z.lastX = z.x; z.lastZ = z.z; z.bestD = 1e9; z.progT = 0; z.stuckT = 0; z.vx = z.vz = 0; z.sp = z.mvx = z.mvz = 0; z.tok = false;
+    z.x = s[0]; z.z = s[1]; z.lastX = z.x; z.lastZ = z.z; z.bestD = 1e9; z.progT = 0; z.progressX=z.x; z.progressZ=z.z; z.stuckT = 0; z.vx = z.vz = 0; z.sp = z.mvx = z.mvz = 0; z.tok = false;
     if (z.type === 'climber') { z.climbState = 'ground'; z.y = 0; z.climbCd = rand(2, 4); }
   }
 }
@@ -35699,7 +35825,7 @@ function availTypes() { const a = [0]; for (const id of LOADOUT.equipped) a.push
 function slotType(n) { const id = LOADOUT.equipped[n]; return id ? SPECIAL_AT[id] : -1; }
 function firstLoaded() { for (const t of availTypes()) if (PLAYER.ammo[t] > 0) return t; return 0; }
 let _oooT = -9;
-function outOfArrows() { AUD.deny(); flashQuiver(0); if (GAME.time - _oooT > 2.5) { _oooT = GAME.time; GAME.toast('OUT OF ARROWS · PICK UP SPENT ONES', '#ff6fb4'); } }
+function outOfArrows() { AUD.deny(); flashQuiver(0); if (GAME.time - _oooT > 2.5) { _oooT = GAME.time; GAME.toast('OUT OF ARROWS · HOLD M TO FIND SHAFTS', '#ff6fb4'); } }
 // every wave starts with a full quiver of standard arrows and each equipped special topped up to its allotment
 function refillForWave() {
   const P = PLAYER; P.ammo[0] = Math.max(P.ammo[0], P.quiverMax);
@@ -35846,16 +35972,16 @@ function dropZombieArrow(z) { const i = z.stuck.findIndex((sa) => sa.type === 0)
 function updateRecovery() {
   const P = PLAYER; let got = 0, back = 0;
   if (P.ammo[0] < P.quiverMax) {
-    const r = P.recoverR, r2 = r * r, top = r > 1.5 ? 4 : 2.6;
+    const r = P.recoverR, top = r > 1.5 ? 4 : 2.6;
     for (let i = PROJ.length - 1; i >= 0 && P.ammo[0] + got < P.quiverMax; i--) {
-      const a = PROJ[i]; if (!a.stuck || !a.tok || a.tok.done || (a.drop&&!a.drop.done)) continue;
-      const dx = a.x - P.x, dz = a.z - P.z, dy = a.y - P.y; if (dx * dx + dz * dz > r2 || dy < -1 || dy > top) continue;
+      const a = PROJ[i];
+      if(!looseShaft(a)||!stowable(a.x,a.y,a.z,r,top))continue;
       a.tok.done = true; PROJ.splice(i, 1); got++;
     }
     const rc = r + 0.6;
     for (const z of ZOMBIES) {
       if (!z.dead || !z.quiver || P.ammo[0] + got >= P.quiverMax) continue;
-      if ((z.x - P.x) ** 2 + (z.z - P.z) ** 2 > rc * rc) continue;
+      if(!stowable(z.x,(z.floor??0)+.38,z.z,rc,1.9))continue;
       const n = Math.min(z.quiver, P.quiverMax - P.ammo[0] - got);
       for (let k = 0; k < n; k++) { const t = z.toks && z.toks.pop(); if (t) t.done = true; dropZombieArrow(z); }
       z.quiver -= n; got += n;
@@ -35879,7 +36005,7 @@ const LEG_SEGS = ['hipL', 'knL', 'knL', 'ftL', 'hipR', 'knR', 'knR', 'ftR'];
 function updateProjectiles(dt) {
   for (let i = PROJ.length - 1; i >= 0; i--) {
     const a = PROJ[i];
-    if (a.stuck) { a.stuckT += dt; if(a.drop?.bay)updatePaneArrow(a);else if(a.drop)updateAlarmArrow(a); if (a.stuckT > (a.tok ? 40 : 14) || (a.stuckZ && a.stuckZ.dead && a.stuckZ.dieT > 4)) PROJ.splice(i, 1); continue; }
+    if (a.stuck) { a.stuckT += dt; if(a.drop&&!a.drop.done){if(a.drop.bay)updatePaneArrow(a);else updateAlarmArrow(a)} if (a.stuckT > (a.tok ? 40 : 14) || (a.stuckZ && a.stuckZ.dead && a.stuckZ.dieT > 4)) PROJ.splice(i, 1); continue; }
     a.age += dt; if (a.age > (a.life || 6)) { PROJ.splice(i, 1); continue; }
     if (a.split && a.age > 0.04) { splitArrow(a); PROJ.splice(i, 1); continue; }
     _seg0[0] = a.x; _seg0[1] = a.y; _seg0[2] = a.z;
@@ -35991,11 +36117,8 @@ function updateProjectiles(dt) {
       if (a.type === AT.SCATTER) { PROJ.splice(i, 1); continue; }   // shards shatter on walls
       zNoise(hx,hz,14);
       AUD.thunk(PLAYER.at(hx, hz, hy), material);
-      let nst = 0; for (const p of PROJ) if (p.stuck) nst++;
-      if (nst > 60) {   // too many in the walls: drop the oldest one that can't be picked up again, else the oldest
-        let k = PROJ.findIndex(p => p.stuck && p !== a && (!p.tok || p.tok.done)); if (k < 0) k = PROJ.findIndex(p => p.stuck && p !== a);
-        if (k >= 0) { const g = PROJ[k]; if (g.tok) g.tok.proj = null; PROJ.splice(k, 1); if (k < i) i--; }
-      }
+      const trimmed=trimShafts(a);
+      if(trimmed>=0&&trimmed<i)i--;
     }
   }
 }
@@ -36220,6 +36343,7 @@ const GAME = {
     AUD.setMusicScreen(false);
     for (const k of ['wave', 'score', 'scrap', 'kills', 'headshots', 'shots', 'hits', 'onTarget', 'combo', 'comboT', 'bossCount']) this[k] = 0;
     PLAYER.lastHit=null;PLAYER.captor=null;this.front=this.previousFront=null;
+    this.finishPursuit=false;this.lastKillAt=this.playT;
     loadoutReset(); RECQ.length = 0; ARCS.length = 0; this.lastType = 0;
     ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; DECALS.length = 0; resetImprints(); DEBRIS.length = 0; this.boss = null; this.intermission = false; this.interT = 0; for (const sp of WORLD.supplies) sp.cd = 0; this.clearedShown = false; this.bossPending = 0; this.toasts = []; this.bannerT = 0; this.toSpawn = 0; document.getElementById('bossbar').hidden = true;
     Object.assign(PLAYER, { x: 0, y: 0, z: 14, vx: 0, vz: 0, vy: 0, yaw: 0, pitch: 0.02, dead: false, deathT: 0, dmgFlash: 0, vmIn: 0, hurtDirs: [] });
@@ -36251,6 +36375,7 @@ const GAME = {
     const n = Math.round((10 + this.wave * 5) * (boss ? (this.wave >= 10 ? 0.75 : 0.55) : 1) * (M ? M.count : 1));
     Object.assign(PACE,{rest:0,lastPeak:-99,stamp:this.playT,shots:this.shots,heat:0});
     this.front=chooseFront(this,M);
+    this.lastKillAt=this.playT; this.finishPursuit=false;
     this.toSpawn = n; this.spawnT = 1.2; this.clearT = 0;
     this.showBanner(`WAVE ${this.wave}`, boss ? 'THE WARDEN IS COMING' : M ? `SECTOR ALERT · ${M.name} · ${M.sub}` : this.wave === 1 ? 'SURVIVE THE NIGHT' : this.front ? `${this.front.name} · ${n} INFECTED` : `${n} INFECTED INBOUND`, boss ? '#ff3df0' : M ? M.col : '#ff2e88');
     AUD.waveHorn(boss); AUD.intensity = boss ? 1 : Math.min(0.9, 0.55 + this.wave * 0.05);
@@ -36330,6 +36455,7 @@ const GAME = {
   onKill(z, part, arrowType) {
     if (this.state !== 'playing') return;   // fires, tanks and bursting bodies can still drop them after you're overrun
     const head = part === 'head';
+    this.lastKillAt=this.playT;
     this.combo++; this.comboT = 3.5;
     const mult = 1 + Math.min(8, Math.floor(this.combo / 3)) * 0.25;
     const pts = Math.round(z.T.score * (z.elite ? 2 : 1) * (head ? 1.5 : 1) * mult);
@@ -36463,6 +36589,7 @@ function drawHUD2D(time) {
   hx.globalAlpha = 1;
   if(!minimal&&GAME.state==='playing'){
     drawAlarmHints(hx,W,H);
+    drawSpentHint(hx,W,H);
     drawGlassHint(hx,W,H);
   }
   drawMarks(W, H);

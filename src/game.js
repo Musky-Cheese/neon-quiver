@@ -71,7 +71,7 @@ function availTypes() { const a = [0]; for (const id of LOADOUT.equipped) a.push
 function slotType(n) { const id = LOADOUT.equipped[n]; return id ? SPECIAL_AT[id] : -1; }
 function firstLoaded() { for (const t of availTypes()) if (PLAYER.ammo[t] > 0) return t; return 0; }
 let _oooT = -9;
-function outOfArrows() { AUD.deny(); flashQuiver(0); if (GAME.time - _oooT > 2.5) { _oooT = GAME.time; GAME.toast('OUT OF ARROWS · PICK UP SPENT ONES', '#ff6fb4'); } }
+function outOfArrows() { AUD.deny(); flashQuiver(0); if (GAME.time - _oooT > 2.5) { _oooT = GAME.time; GAME.toast('OUT OF ARROWS · HOLD M TO FIND SHAFTS', '#ff6fb4'); } }
 // every wave starts with a full quiver of standard arrows and each equipped special topped up to its allotment
 function refillForWave() {
   const P = PLAYER; P.ammo[0] = Math.max(P.ammo[0], P.quiverMax);
@@ -218,16 +218,16 @@ function dropZombieArrow(z) { const i = z.stuck.findIndex((sa) => sa.type === 0)
 function updateRecovery() {
   const P = PLAYER; let got = 0, back = 0;
   if (P.ammo[0] < P.quiverMax) {
-    const r = P.recoverR, r2 = r * r, top = r > 1.5 ? 4 : 2.6;
+    const r = P.recoverR, top = r > 1.5 ? 4 : 2.6;
     for (let i = PROJ.length - 1; i >= 0 && P.ammo[0] + got < P.quiverMax; i--) {
-      const a = PROJ[i]; if (!a.stuck || !a.tok || a.tok.done || (a.drop&&!a.drop.done)) continue;
-      const dx = a.x - P.x, dz = a.z - P.z, dy = a.y - P.y; if (dx * dx + dz * dz > r2 || dy < -1 || dy > top) continue;
+      const a = PROJ[i];
+      if(!looseShaft(a)||!stowable(a.x,a.y,a.z,r,top))continue;
       a.tok.done = true; PROJ.splice(i, 1); got++;
     }
     const rc = r + 0.6;
     for (const z of ZOMBIES) {
       if (!z.dead || !z.quiver || P.ammo[0] + got >= P.quiverMax) continue;
-      if ((z.x - P.x) ** 2 + (z.z - P.z) ** 2 > rc * rc) continue;
+      if(!stowable(z.x,(z.floor??0)+.38,z.z,rc,1.9))continue;
       const n = Math.min(z.quiver, P.quiverMax - P.ammo[0] - got);
       for (let k = 0; k < n; k++) { const t = z.toks && z.toks.pop(); if (t) t.done = true; dropZombieArrow(z); }
       z.quiver -= n; got += n;
@@ -251,7 +251,7 @@ const LEG_SEGS = ['hipL', 'knL', 'knL', 'ftL', 'hipR', 'knR', 'knR', 'ftR'];
 function updateProjectiles(dt) {
   for (let i = PROJ.length - 1; i >= 0; i--) {
     const a = PROJ[i];
-    if (a.stuck) { a.stuckT += dt; if(a.drop?.bay)updatePaneArrow(a);else if(a.drop)updateAlarmArrow(a); if (a.stuckT > (a.tok ? 40 : 14) || (a.stuckZ && a.stuckZ.dead && a.stuckZ.dieT > 4)) PROJ.splice(i, 1); continue; }
+    if (a.stuck) { a.stuckT += dt; if(a.drop&&!a.drop.done){if(a.drop.bay)updatePaneArrow(a);else updateAlarmArrow(a)} if (a.stuckT > (a.tok ? 40 : 14) || (a.stuckZ && a.stuckZ.dead && a.stuckZ.dieT > 4)) PROJ.splice(i, 1); continue; }
     a.age += dt; if (a.age > (a.life || 6)) { PROJ.splice(i, 1); continue; }
     if (a.split && a.age > 0.04) { splitArrow(a); PROJ.splice(i, 1); continue; }
     _seg0[0] = a.x; _seg0[1] = a.y; _seg0[2] = a.z;
@@ -363,11 +363,8 @@ function updateProjectiles(dt) {
       if (a.type === AT.SCATTER) { PROJ.splice(i, 1); continue; }   // shards shatter on walls
       zNoise(hx,hz,14);
       AUD.thunk(PLAYER.at(hx, hz, hy), material);
-      let nst = 0; for (const p of PROJ) if (p.stuck) nst++;
-      if (nst > 60) {   // too many in the walls: drop the oldest one that can't be picked up again, else the oldest
-        let k = PROJ.findIndex(p => p.stuck && p !== a && (!p.tok || p.tok.done)); if (k < 0) k = PROJ.findIndex(p => p.stuck && p !== a);
-        if (k >= 0) { const g = PROJ[k]; if (g.tok) g.tok.proj = null; PROJ.splice(k, 1); if (k < i) i--; }
-      }
+      const trimmed=trimShafts(a);
+      if(trimmed>=0&&trimmed<i)i--;
     }
   }
 }
@@ -592,6 +589,7 @@ const GAME = {
     AUD.setMusicScreen(false);
     for (const k of ['wave', 'score', 'scrap', 'kills', 'headshots', 'shots', 'hits', 'onTarget', 'combo', 'comboT', 'bossCount']) this[k] = 0;
     PLAYER.lastHit=null;PLAYER.captor=null;this.front=this.previousFront=null;
+    this.finishPursuit=false;this.lastKillAt=this.playT;
     loadoutReset(); RECQ.length = 0; ARCS.length = 0; this.lastType = 0;
     ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; DECALS.length = 0; resetImprints(); DEBRIS.length = 0; this.boss = null; this.intermission = false; this.interT = 0; for (const sp of WORLD.supplies) sp.cd = 0; this.clearedShown = false; this.bossPending = 0; this.toasts = []; this.bannerT = 0; this.toSpawn = 0; document.getElementById('bossbar').hidden = true;
     Object.assign(PLAYER, { x: 0, y: 0, z: 14, vx: 0, vz: 0, vy: 0, yaw: 0, pitch: 0.02, dead: false, deathT: 0, dmgFlash: 0, vmIn: 0, hurtDirs: [] });
@@ -623,6 +621,7 @@ const GAME = {
     const n = Math.round((10 + this.wave * 5) * (boss ? (this.wave >= 10 ? 0.75 : 0.55) : 1) * (M ? M.count : 1));
     Object.assign(PACE,{rest:0,lastPeak:-99,stamp:this.playT,shots:this.shots,heat:0});
     this.front=chooseFront(this,M);
+    this.lastKillAt=this.playT; this.finishPursuit=false;
     this.toSpawn = n; this.spawnT = 1.2; this.clearT = 0;
     this.showBanner(`WAVE ${this.wave}`, boss ? 'THE WARDEN IS COMING' : M ? `SECTOR ALERT · ${M.name} · ${M.sub}` : this.wave === 1 ? 'SURVIVE THE NIGHT' : this.front ? `${this.front.name} · ${n} INFECTED` : `${n} INFECTED INBOUND`, boss ? '#ff3df0' : M ? M.col : '#ff2e88');
     AUD.waveHorn(boss); AUD.intensity = boss ? 1 : Math.min(0.9, 0.55 + this.wave * 0.05);
@@ -702,6 +701,7 @@ const GAME = {
   onKill(z, part, arrowType) {
     if (this.state !== 'playing') return;   // fires, tanks and bursting bodies can still drop them after you're overrun
     const head = part === 'head';
+    this.lastKillAt=this.playT;
     this.combo++; this.comboT = 3.5;
     const mult = 1 + Math.min(8, Math.floor(this.combo / 3)) * 0.25;
     const pts = Math.round(z.T.score * (z.elite ? 2 : 1) * (head ? 1.5 : 1) * mult);
@@ -835,6 +835,7 @@ function drawHUD2D(time) {
   hx.globalAlpha = 1;
   if(!minimal&&GAME.state==='playing'){
     drawAlarmHints(hx,W,H);
+    drawSpentHint(hx,W,H);
     drawGlassHint(hx,W,H);
   }
   drawMarks(W, H);

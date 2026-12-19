@@ -246,10 +246,15 @@ function updateZombies(dt, time) {
   if (GAME.state !== 'title') meleeAssign(dt, P);
   // corpse cap: if too many bodies are lying around, retire the oldest one (past its death flail) a little early
   let deadN = 0; for (const zz of ZOMBIES) if (zz.dead) deadN++;
+  // A wave should end with the last approach in view, even if the
+  // player pulled the pursuers a long way from their original route.
+  GAME.finishPursuit=GAME.state==='playing'&&GAME.wave>0&&!GAME.intermission&&
+    !GAME.toSpawn&&ZOMBIES.length-deadN<=3&&GAME.bossPending<=0&&!GAME.boss&&
+    GAME.playT-GAME.lastKillAt>=3.6&&!objNestAlive();
   if (deadN > CORPSE_CAP) {
     let oldestIdx = -1, oldestT = -1;
     for (let j = 0; j < ZOMBIES.length; j++) { const zz = ZOMBIES[j]; if (zz.dead && zz.dieT > 2 && zz.dieT > oldestT) { oldestT = zz.dieT; oldestIdx = j; } }
-    if (oldestIdx >= 0) ZOMBIES.splice(oldestIdx, 1);
+    if (oldestIdx >= 0) { shedShafts(ZOMBIES[oldestIdx]); ZOMBIES.splice(oldestIdx, 1); }
   }
   for (let i = ZOMBIES.length - 1; i >= 0; i--) {
     const z = ZOMBIES[i];
@@ -283,6 +288,7 @@ function updateZombies(dt, time) {
     }
     if (z.state === 'dying') {
       updateDying(z, dt);
+      if (z.dieT > CORPSE_SETTLE && z.quiver) shedShafts(z);
       if (z.dieT > CORPSE_LIFE) ZOMBIES.splice(i, 1);
       continue;
     }
@@ -325,6 +331,19 @@ function updateZombies(dt, time) {
         continue;
       }
       spd *= zRoute(z, dt, P, dist, reach, true);
+      if(GAME.finishPursuit && !z.signal && dist>13 && z.state==='walk' && !z.crawl &&
+         !z.down && !(z.sleep>0) && !z.chill && !z.stun && !z.lame && !z.balance && !z.vault &&
+         (z.type==='walker'||z.type==='brute')){
+        // Distant stragglers break into a jog, then transition back to
+        // their own gait before lunging. Never accelerate a special attack.
+        const k=zEase(GAME.playT-GAME.lastKillAt,3.6,5.2)*zEase(dist,13,21);
+        const pace=z.type==='brute'?2.08:2.71+.36*z.holdR;
+        spd*=1+k*Math.max(0,pace/Math.max(1,z.speed)-1);
+        if(dist<32&&k>.18&&GAME.playT>(z.lastCallAt||0)){
+          infectedCall(z,z.type==='brute'?'bellow':'rattle',2);
+          z.lastCallAt=GAME.playT+6.2+z.holdR;
+        }
+      }
       spd *= huntApproach(z, P, dist, reach, dt);
       if(z.type!=='boss')spd*=packApproach(z,dt,dist);
       if(z.balance>0)spd*=1-zEase(z.balance/z.balanceTime,.06,.91);
@@ -550,11 +569,21 @@ function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
 function zStallCheck(z, dt, dist, engaged) {
   if (GAME.state !== 'playing') return;
   const pd = z.pathMetres ?? (NAV.ready ? Math.min(navDistAt(z.x, z.z), 1e6) : dist);
+  // A moving target can keep getting farther away even during a
+  // healthy chase. Only count the pursuer's actual travel, so a body
+  // pressing against a wall cannot reset this timer by steering into it.
+  if(!engaged){
+    const approach=(PLAYER.x-z.x)*(z.x-(z.progressX??z.x))+(PLAYER.z-z.z)*(z.z-(z.progressZ??z.z));
+    if(approach>dist*2.4 && z.stuckT<.3)engaged=true;
+  }
+  if(engaged||z.progressX===undefined||pd<(z.bestD??1e9)-1){
+    z.progressX=z.x;z.progressZ=z.z;
+  }
   if (engaged || pd < (z.bestD ?? 1e9) - 1) { z.bestD = pd; z.progT = 0; } else z.progT = (z.progT || 0) + dt;
   if ((z.progT > (z.crawl ? 30 : 12) && dist > 5) || !isFinite(z.x + z.z)) {
     const s = navSpawnPoint();
     z.floor = z.y = groundAt(s[0],s[1],.15,.2);
-    z.x = s[0]; z.z = s[1]; z.lastX = z.x; z.lastZ = z.z; z.bestD = 1e9; z.progT = 0; z.stuckT = 0; z.vx = z.vz = 0; z.sp = z.mvx = z.mvz = 0; z.tok = false;
+    z.x = s[0]; z.z = s[1]; z.lastX = z.x; z.lastZ = z.z; z.bestD = 1e9; z.progT = 0; z.progressX=z.x; z.progressZ=z.z; z.stuckT = 0; z.vx = z.vz = 0; z.sp = z.mvx = z.mvz = 0; z.tok = false;
     if (z.type === 'climber') { z.climbState = 'ground'; z.y = 0; z.climbCd = rand(2, 4); }
   }
 }

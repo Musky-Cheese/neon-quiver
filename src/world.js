@@ -333,6 +333,7 @@ function drawMinimap(hx, W, H, time, compact=false) {
     if (sp.kind === 'terminal') { hx.fillStyle = GAME.intermission ? '#29e7ff' : 'rgba(41,231,255,0.45)'; hx.fillRect(x - 3.5, y - 3.5, 7, 7); }
     else { hx.fillStyle = sp.cd > 0 ? 'rgba(255,181,46,0.3)' : '#ffb52e'; hx.beginPath(); hx.moveTo(x, y - 4); hx.lineTo(x + 4, y); hx.lineTo(x, y + 4); hx.lineTo(x - 4, y); hx.fill(); }
   }
+  mapSpent(hx,map);
   for (const p of PICKUPS) {
     const [x,y] = map(p.x,p.z);
     if (p.kind === 'health') {
@@ -342,6 +343,19 @@ function drawMinimap(hx, W, H, time, compact=false) {
     }
   }
   for (const z of ZOMBIES) { if (z.dead || Math.abs(z.x - PLAYER.x) > cull || Math.abs(z.z - PLAYER.z) > cull) continue; const [x, y] = map(z.x, z.z); hx.fillStyle = z.signal?'#ffd086':z.type === 'boss' ? '#ff3df0' : z.type === 'brute' ? '#ff6b3d' : '#ff3040'; const r = z.type === 'boss' ? 4.5 : z.type === 'brute' ? 3 : 2.2; hx.beginPath(); hx.arc(x, y, r, 0, TAU); hx.fill(); }
+  // Radio direction only at the rim. No aim markers through walls.
+  if(GAME.finishPursuit)for(const z of ZOMBIES){
+    if(z.dead||z.signal||z.sleep>0)continue;
+    const [x,y]=map(z.x,z.z),dx=x-cx,dy=y-cy,r=Math.hypot(dx,dy);
+    if(r<13*s)continue;
+    const pulse=(GAME.playT*.66)%1;
+    hx.save();hx.translate(cx,cy);hx.rotate(Math.atan2(dy,dx));
+    hx.strokeStyle='rgba(255,112,84,'+(1-.84*pulse)+')';hx.lineWidth=1.55;
+    hx.beginPath();
+    if(r<R-7)hx.arc(r,0,3.2+7*pulse,0,TAU);
+    else {hx.moveTo(R-9,-4);hx.lineTo(R-3,0);hx.lineTo(R-9,4)}
+    hx.stroke();hx.restore();
+  }
   drawObjectiveMinimap(hx, map, cx, cy, R, time);
   hx.restore();
   // player + ring
