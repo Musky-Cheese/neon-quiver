@@ -34,11 +34,23 @@ function streetMaterial(paving,W,N,foot,wet,time,layer,strength,snowWear) {
   snowWear.assign(tread.mul(.93).add(smoothstep(.57,.741,level).mul(.286)).add(breaks.mul(.28)));
   const film=smoothstep(.45,.693,level).mul(wet).mul(up).toVar();
   const water=smoothstep(.656,.716,level).mul(wet).mul(up).toVar();
-  const mark=float(0).toVar();
+  const mark=float(0).toVar(),deposit=float(0).toVar(),rubber=float(0).toVar();
   const chips=smoothstep(.34,.557,sand.add(film.mul(.042))).mul(breaks.oneMinus()).toVar();
   If(paving,()=>{
     // The stock interlocking blocks already have their own mortar and bevels.
     // Keep only the circular drainage slot and worn traffic paint above them.
+    If(NQN.uTexOn.greaterThanEqual(2).and(max(abs(p.x),abs(p.y)).lessThan(32)),()=>{
+      // World-registered marks stranded vehicles and the shelter leave on
+      // the stone. Choose the mip from world footprint before the tile cut.
+      const tile=stepT(vec2(0),p).toVar(),section=dot(tile,vec2(1,2)).toVar();
+      const uv=p.mul(31/1024).add(.984375).sub(tile.mul(.96875)).toVar();
+      const lod=clampT(THREE.TSL.log2(max(.1,width.mul(select(NQN.uWindowTile.equal(128),15.5,31)))),0,4).toVar();
+      const sample=i=>TEXN.texA.sample(uv).depth(int(i)).level(lod).a;
+      const sandBed=sample(section.add(7)),tyre=sample(section.add(11).add(stepT(.5,section)));
+      deposit.assign(clampT(sandBed.mul(.96).mul(grain.mul(.71).add(.761)),0,1));
+      rubber.assign(clampT(tyre.mul(grain.mul(.83).add(.777)),0,1));
+      water.mulAssign(deposit.mul(-.36).add(1));
+    });
     const ring=smoothstep(.038,.061,abs(abs(radius.sub(16)).sub(.18))).oneMinus();
     const stripe=smoothstep(.061,.081,abs(axis.sub(3.1))).oneMinus()
       .mul(smoothstep(16.3,16.45,radius)).mul(smoothstep(38,40,radius).oneMinus());
@@ -73,16 +85,22 @@ function streetMaterial(paving,W,N,foot,wet,time,layer,strength,snowWear) {
   const tint=vec3(1.02,.994,.952).mul(dirt.mul(.52).add(slow.mul(.29)).add(.614));
   const soil=mix(vec3(.071,.06,.045),vec3(.153,.127,.094),grain);
   base.assign(mix(base.mul(tint),soil,silt.mul(.54)));
+  // Fine mineral crust breaks up the wet specular band near the kerb.
+  // Rubber is darker and smoother and remains visible through thin snow.
+  base.mulAssign(vec3(1).sub(deposit.mul(vec3(.512,.593,.665))).mul(rubber.mul(-.71).add(1)));
+  snowWear.addAssign(rubber.mul(.31));
   const fissure=clampT(breaks,0,1).toVar();
   base.mulAssign(film.mul(-.41).add(1).mul(water.mul(-.29).add(1)).mul(tread.mul(-.26).add(1))
     .mul(fissure.mul(-.87).add(1)).mul(close.mul(-.37).add(1)));
   bump.assign(grain.mul(.00194).add(dirt.mul(.0036)).add(erosion.mul(.0031)).add(mark.mul(.0007))
+    .add(deposit.mul(.0027)).sub(rubber.mul(.0007))
     .sub(fissure.mul(.0072)).mul(water.mul(-.96).add(1))
     .add(nqRipple(p.mul(2.08),time).mul(water).mul(.0026).mul(NQN.uRain)));
   rough.assign(mix(mix(select(paving,float(.715),float(.845)),.492,film),.328,water).add(silt.mul(.087))
+    .add(deposit.mul(.148)).sub(rubber.mul(.197))
     .sub(tread.mul(.092)).add(sand.sub(.5).mul(.137)));
   envK.assign(NQN.uEnvK.mul(film.mul(.14).add(.96)).mul(close.mul(-.47).add(1)));
-  wetRefl.assign(clampT(film.mul(.167).add(water.mul(.879)).mul(silt.mul(-.58).add(1)),0,.99));
+  wetRefl.assign(clampT(film.mul(.167).add(water.mul(.879)).mul(silt.mul(-.58).add(1)).mul(deposit.mul(-.56).add(1)),0,.99));
   layer.assign(select(paving,float(5),float(0)));
   strength.assign(water.mul(-.818).add(1).mul(mark.mul(-.39).add(1)).mul(select(paving,float(.91),float(.98))));
 }

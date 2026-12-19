@@ -57,7 +57,7 @@ module.exports=async (p,save)=>{
         if(name==='draw'||name==='aim')N.bow('drawing',1,0);
         if(name==='gear')N.bow('ready',0,3);
         for(let i=0;i<16;i++){N.run(1);N.pose(home);N.renderOnce()}
-        return {data:snap(),name,actors:N.ZOMBIES.length,look,pose:pos,vm:!N.DBG.noVM,expo:N.GRADE_U.uExpo.value,settings:N.SETTINGS};
+        return {data:snap(),name,actors:N.ZOMBIES.length,look:N.SETTINGS.look,pose:pos,vm:!N.DBG.noVM,expo:N.GRADE_U.uExpo.value,settings:N.SETTINGS};
       },{name,pos:views[name],wet:process.env.WX??(['neon','noir','blackout'].includes(look)?'rain':''),hud:!!process.env.HUD,vm:process.env.VM,light:!!process.env.LIGHT});
       assert.ok(data.length>6000,'blank '+name);
       fs.writeFileSync(path.join(folder,look+'-'+name+'.jpg'),Buffer.from(data,'base64'));

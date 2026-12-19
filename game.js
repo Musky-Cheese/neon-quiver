@@ -12,7 +12,7 @@ const TREE_VER = "a187199948";   // Meshy tree model cache key
 const MODEL_VER = {"car_sedan": "0e9bc6a2db", "car_van": "f512e336b8", "prop_azalea": "eb6d8826af", "prop_boxwood": "a5c9e2479d", "prop_hedge": "bac652ba22", "prop_hydrangea": "70d3437940", "prop_kasuga": "72dbace22f", "prop_shrub": "5c77b1f0f1", "prop_yukimi": "346cd219c0", "mz_alpha": "843a39ee17", "mz_boss": "ac90a22418", "mz_brute": "58c7adc5eb", "mz_climber": "9470c1c702", "mz_runner": "6756387ec3", "mz_screamer": "38b33c76b5", "mz_spitter": "b511ca4b18", "mz_walker": "dcb20406b0", "mz_walker_dock": "809ca22381", "mz_walker_vendor": "a739d66bcb", "street_ambulance": "4a024e1b60", "street_cart": "e8540bd4e6", "street_chair": "cbb13c10c6", "street_forklift": "11a7fcdfa2", "street_gurney": "0a76b73448", "street_police": "a835773354", "street_pump": "462b7003c6", "street_scanner": "6cb685ddb8", "street_scooter": "67a870cfb0", "street_vending": "9a7a59883d"};   // Meshy cars, props and zombies: cache key per file
 const PROP_MODELS = ["azalea", "boxwood", "hedge", "hydrangea", "kasuga", "shrub", "yukimi"];
 const MZ_TYPES = ["alpha", "boss", "brute", "climber", "runner", "screamer", "spitter", "walker", "walker_dock", "walker_vendor"];
-const TEX_VER = "ee7d2235ac";   // same for the Ultra texture strips
+const TEX_VER = "bf99664010";   // same for the Ultra texture strips
 const BODY_VER = {"alpha": "2b71b7b5e3", "boss": "d6cf4020bd", "brute": "72a5708824", "climber": "3c43d21fab", "runner": "bb9a872c29", "screamer": "c4387b7604", "spitter": "4d26d1bf3c", "walker": "d2df8c6206", "walker_dock": "c265644c0b", "walker_vendor": "d43c0c5c2b"};
 const DERMIS_VER = {"alpha": "3205819841", "boss": "a7c6facf81", "brute": "91a14920c2", "climber": "35d9cf17c5", "runner": "438b327c30", "screamer": "d6702a3685", "spitter": "77abbfeb6c", "walker": "a5c0c20f88", "walker_dock": "38ad892130", "walker_vendor": "4cec8befbc"};
 const SND_SETS = {"flesh": 10, "horde": 1, "infected": 1, "step": 5, "thunk": 12, "zgroan": 10, "zpain": 8};   // takes per recorded sound set
@@ -681,11 +681,23 @@ function streetMaterial(paving,W,N,foot,wet,time,layer,strength,snowWear) {
   snowWear.assign(tread.mul(.93).add(smoothstep(.57,.741,level).mul(.286)).add(breaks.mul(.28)));
   const film=smoothstep(.45,.693,level).mul(wet).mul(up).toVar();
   const water=smoothstep(.656,.716,level).mul(wet).mul(up).toVar();
-  const mark=float(0).toVar();
+  const mark=float(0).toVar(),deposit=float(0).toVar(),rubber=float(0).toVar();
   const chips=smoothstep(.34,.557,sand.add(film.mul(.042))).mul(breaks.oneMinus()).toVar();
   If(paving,()=>{
     // The stock interlocking blocks already have their own mortar and bevels.
     // Keep only the circular drainage slot and worn traffic paint above them.
+    If(NQN.uTexOn.greaterThanEqual(2).and(max(abs(p.x),abs(p.y)).lessThan(32)),()=>{
+      // World-registered marks stranded vehicles and the shelter leave on
+      // the stone. Choose the mip from world footprint before the tile cut.
+      const tile=stepT(vec2(0),p).toVar(),section=dot(tile,vec2(1,2)).toVar();
+      const uv=p.mul(31/1024).add(.984375).sub(tile.mul(.96875)).toVar();
+      const lod=clampT(THREE.TSL.log2(max(.1,width.mul(select(NQN.uWindowTile.equal(128),15.5,31)))),0,4).toVar();
+      const sample=i=>TEXN.texA.sample(uv).depth(int(i)).level(lod).a;
+      const sandBed=sample(section.add(7)),tyre=sample(section.add(11).add(stepT(.5,section)));
+      deposit.assign(clampT(sandBed.mul(.96).mul(grain.mul(.71).add(.761)),0,1));
+      rubber.assign(clampT(tyre.mul(grain.mul(.83).add(.777)),0,1));
+      water.mulAssign(deposit.mul(-.36).add(1));
+    });
     const ring=smoothstep(.038,.061,abs(abs(radius.sub(16)).sub(.18))).oneMinus();
     const stripe=smoothstep(.061,.081,abs(axis.sub(3.1))).oneMinus()
       .mul(smoothstep(16.3,16.45,radius)).mul(smoothstep(38,40,radius).oneMinus());
@@ -720,16 +732,22 @@ function streetMaterial(paving,W,N,foot,wet,time,layer,strength,snowWear) {
   const tint=vec3(1.02,.994,.952).mul(dirt.mul(.52).add(slow.mul(.29)).add(.614));
   const soil=mix(vec3(.071,.06,.045),vec3(.153,.127,.094),grain);
   base.assign(mix(base.mul(tint),soil,silt.mul(.54)));
+  // Fine mineral crust breaks up the wet specular band near the kerb.
+  // Rubber is darker and smoother and remains visible through thin snow.
+  base.mulAssign(vec3(1).sub(deposit.mul(vec3(.512,.593,.665))).mul(rubber.mul(-.71).add(1)));
+  snowWear.addAssign(rubber.mul(.31));
   const fissure=clampT(breaks,0,1).toVar();
   base.mulAssign(film.mul(-.41).add(1).mul(water.mul(-.29).add(1)).mul(tread.mul(-.26).add(1))
     .mul(fissure.mul(-.87).add(1)).mul(close.mul(-.37).add(1)));
   bump.assign(grain.mul(.00194).add(dirt.mul(.0036)).add(erosion.mul(.0031)).add(mark.mul(.0007))
+    .add(deposit.mul(.0027)).sub(rubber.mul(.0007))
     .sub(fissure.mul(.0072)).mul(water.mul(-.96).add(1))
     .add(nqRipple(p.mul(2.08),time).mul(water).mul(.0026).mul(NQN.uRain)));
   rough.assign(mix(mix(select(paving,float(.715),float(.845)),.492,film),.328,water).add(silt.mul(.087))
+    .add(deposit.mul(.148)).sub(rubber.mul(.197))
     .sub(tread.mul(.092)).add(sand.sub(.5).mul(.137)));
   envK.assign(NQN.uEnvK.mul(film.mul(.14).add(.96)).mul(close.mul(-.47).add(1)));
-  wetRefl.assign(clampT(film.mul(.167).add(water.mul(.879)).mul(silt.mul(-.58).add(1)),0,.99));
+  wetRefl.assign(clampT(film.mul(.167).add(water.mul(.879)).mul(silt.mul(-.58).add(1)).mul(deposit.mul(-.56).add(1)),0,.99));
   layer.assign(select(paving,float(5),float(0)));
   strength.assign(water.mul(-.818).add(1).mul(mark.mul(-.39).add(1)).mul(select(paving,float(.91),float(.98))));
 }
@@ -1298,6 +1316,7 @@ const nqTri = (L, W, N, sc) => {
    Values the surface code works out and the later stages need (bump height, emission, rim, wet mirror, sky
    visibility...) travel as shader-wide properties. */
 const NQP = {
+  nap: property('float', 'nqNap'),
   base: property('vec3', 'nqBase'), emis: property('vec3', 'nqEmis'), rough: property('float', 'nqRough'), metal: property('float', 'nqMetal'),
   rimK: property('float', 'nqRimK'), envK: property('float', 'nqEnvK'), bump: property('float', 'nqBump'), wetRefl: property('float', 'nqWetRefl'),
   occ: property('float', 'nqOcc'), gi: property('vec3', 'nqGI'), texN: property('vec3', 'nqTexN'), texK: property('float', 'nqTexK'), flash: property('float', 'nqFlash'), N0: property('vec3', 'nqN0'),
@@ -1350,6 +1369,16 @@ class NQLighting extends THREE.PhysicalLightingModel {
       c.irradiance.mulAssign(NQP.occ);
     });
     super.indirect(builder);
+    if(mat.nqKind==='turf'||mat.defines.NQ_CARDS||(!mat.map&&mat.nqKind==='static')){
+      // Thousands of tiny, randomly oriented leaves occlude one another
+      // at grazing angles. Suppress the continuous white sheet that the
+      // ground plane's specular lobe would otherwise lay across a lawn.
+      const light=c.reflectedLight;
+      const fiber=mat.nqKind==='turf'?float(.703):mat.defines.NQ_CARDS?float(.55):NQP.nap;
+      const glint=fiber.mul(NQP.wetRefl.mul(-.71).add(1)).oneMinus();
+      light.directSpecular.mulAssign(glint);
+      light.indirectSpecular.mulAssign(glint);
+    }
   }
 }
 // per-body values of the infected live on the mesh (rig.js), so one compiled pipeline serves every zombie, shadow pass included.
@@ -1507,7 +1536,7 @@ function nqSurface(material, builder) {
   const geo = builder.geometry, ca = geo.getAttribute('color');
   const col = ca ? (ca.itemSize === 4 ? attribute('color', 'vec4') : vec4(attribute('color', 'vec3'), 1)) : vec4(0, 0, 0, 1);
   const W = positionWorld, N0 = NQP.N0, T = NQN.uTime;
-  N0.assign(normalWorldGeometry);
+  N0.assign(normalWorldGeometry);NQP.nap.assign(0);
   const bodyTint=zp?zRef('uPT','vec3'):null,bodySkin=zp?zRef('uPS','vec3'):null;
   const tint = vec3(1).toVar(), skin = vec3(0.5).toVar(), iemit = vec3(0).toVar(), flash = NQP.flash; flash.assign(0);
   const C = vec4(col.rgb, 1).toVar(), mat = float(0).toVar(), mx = float(0).toVar(); let part = float(0);
@@ -1626,8 +1655,14 @@ function nqSurface(material, builder) {
     base.mulAssign(mix(vec3(.813,.974,.867),vec3(1.194,1,.837),vn(W.xz.mul(.411))));
     base.mulAssign(variation.mul(wet1.mul(-.172).add(1)));
     const scatter=mx.mul(2.71).add(.14).mul(green.mul(.599).add(.52));
-    emis.assign(base.mul(scatter).mul(NQN.uNeon.mul(.097).add(.061)));
-    rough.assign(wet1.mul(-.324).add(.855));rimK.assign(.161);
+    const sky=mix(vec3(.091,.089,.083),vec3(.49,.54,.32),PRU.day);
+    const high=smoothstep(.007,.058,W.y);
+    const colour=mix(vec3(.436,.35,.216),vec3(1.072,1.02,.781),high);
+    base.mulAssign(colour);
+    // Light transmitted by the thin leaf tip carries its pigment even
+    // when a blade points away from the sun and the centre is in shadow.
+    emis.assign(base.mul(scatter.mul(.745).add(high.mul(.29))).mul(sky).mul(nqOcc.mul(.63).add(.37)));
+    rough.assign(wet1.mul(-.201).add(.919));rimK.assign(.058);
   }
   if(facadeOn)branches=If(M(0.5, 1.5).or(M(8.5, 9.5)), () => {   // facades with windows (concrete panels or brick)
     If(abs(N0.y).lessThan(0.5), () => {
@@ -1907,6 +1942,7 @@ function nqSurface(material, builder) {
   });
   surface(16.5, 17.5, () => {    // moss lawn strewn with fallen blossom
     if (!city) return;
+    NQP.nap.assign(.956);
     const n1 = vn(W.xz.mul(0.9)), n2 = vn(W.xz.mul(7.3)), n3 = vn(W.xz.mul(31));
     base.mulAssign(n1.mul(0.5).add(0.6).add(n2.mul(0.25)).sub(n3.mul(0.15)));
     const bare = smoothstep(.45,.83,n1.mul(.61).add(n2.mul(.36)).add(n3.mul(.16)));
@@ -1915,6 +1951,7 @@ function nqSurface(material, builder) {
   });
   surface(18.5, 19.5, () => {    // overgrown lawn: patchy weeds, bare mud, wet sheen
     if (!city) return;
+    NQP.nap.assign(.929);
     const n1 = vn(W.xz.mul(0.7)), n2 = vn(W.xz.mul(6.1)), n3 = vn(W.xz.mul(27));
     base.mulAssign(n1.mul(0.6).add(0.5).add(n2.mul(0.3)).sub(n3.mul(0.15)));
     base.assign(mix(base, vec3(0.05, 0.04, 0.03), smoothstep(0.55, 0.75, vn(W.xz.mul(0.35).add(4.2))).mul(0.8)));
@@ -1959,6 +1996,7 @@ function nqSurface(material, builder) {
         rough.assign(clampT(tissue.g.sub(wet.mul(.115)),.27,.94));
         nqOcc.assign(cavity);metal.assign(0);rimK.assign(.105);
         bumpH.assign(0);
+        flash.mulAssign(.117);
         emis.assign(signals.element(int(5)).mul(eyes).mul(focus.z));
       }).Else(()=>{
         const mottled=vn(q.zy.mul(2.65).add(q.x.mul(1.1))).sub(.5);
@@ -1983,6 +2021,11 @@ function nqSurface(material, builder) {
         const d0=cut(0),d1=cut(1),d2=cut(2),age=signals.element(int(7));
         const nearest=min(d0,min(d1,d2));
         const seconds=select(d0.lessThanEqual(min(d1,d2)),age.x,select(d1.lessThan(d2),age.y,age.z));
+        // Confine the momentary highlight to the entry point and the
+        // fabric it disturbs. Multiple hits keep their individual ages.
+        const pulse=smoothstep(.031,.128,seconds).oneMinus()
+          .mul(smoothstep(.036,.213,nearest).oneMinus());
+        flash.mulAssign(pulse.mul(.942).add(.008));
         const dry=smoothstep(2.5,23,seconds);
         const spread=smoothstep(0,2.3,seconds);
         const hit=nearest.add(pigment.mul(.023)).add(fleck.mul(.012)).sub(spread.mul(.014));
@@ -2534,12 +2577,14 @@ function nqSurface(material, builder) {
     .and(M(16.5,17.5).and(C.g.greaterThan(C.r)).or(M(18.5,19.5))),()=>{
       const scatter=vn(W.xz.mul(.441).add(vn(W.xz.mul(.713)))).toVar();
       const dryGround=mat.greaterThan(18.5);
+      rimK.assign(.048);envK.mulAssign(.52);
+      rough.assign(wet1.mul(-.11).add(.963));
       // Layer 16 is crushed leaf cover. Fallen twigs and exposed earth
       // surface where the turf thins. The gravel loop keeps its own layer.
       const shade=smoothstep(.472,.831,scatter).mul(select(dryGround,float(.881),float(.47)));
       const loose=TEXN.texA.sample(W.xz.mul(vec2(-.488,.488))).depth(int(17)).rgb;
       const bark=pow(loose,vec3(2.2)).div(max(NQN.uTexM.element(int(17)).rgb,vec3(.019)));
-      base.assign(mix(base.mul(vec3(1.026,1.319,1.073)),clampT(bark,0,3).mul(vec3(.112,.076,.042)),shade));
+      base.assign(mix(base.mul(vec3(1.011,1.41,.934)),clampT(bark,0,3).mul(vec3(.112,.076,.042)),shade));
       nqTL.assign(16);nqTS.assign(shade.mul(-.647).add(.88));
     });
   // petals and leaves on whatever ground lies under the trees (lawns, moss, paths, tiles, road), never on water
@@ -2735,11 +2780,12 @@ function nqFog(material, out) {
     c.addAssign(air.mul(NQN.uAirK));
   });
   if (material.nqKind==='zombie') {
-    // Retain facial and armour detail during hit confirmation. A bright rim
-    // reads better than whitening an entire line of chained targets.
+    // Preserve the response of the lit material during an impact. The
+    // HUD hit marker remains independent of clothing, lighting and LOD.
     const view=normalize(cameraPosition.sub(W));
     const edge=pow(clampT(abs(dot(NQP.N0,view)).oneMinus(),0,1),2);
-    c.addAssign(vec3(1,.77,.51).mul(NQP.flash).mul(edge.mul(.84).add(.115)));
+    c.mulAssign(NQP.flash.mul(.41).add(1));
+    c.addAssign(vec3(.92,.782,.667).mul(NQP.flash).mul(edge.mul(.194).add(.072)));
   } else c.assign(mix(c, vec3(1.0, 0.95, 0.9).mul(1.5), NQP.flash));
   return vec4(c, out.a);
 }
@@ -31216,7 +31262,9 @@ function loadUltraTextures() {
   const ground=Promise.all(names.map(n=>load('ground-'+n+'.webp'))).catch(()=>null);
   const weathering=load('weathering.webp').catch(()=>null);
   const interiors=load('window-bays.webp').catch(()=>null);
-  Promise.all([Promise.all(names.map(n => load(n + '.jpg'))), garden, weathering, ground, interiors]).then(([ims,extra,wear,turf,bays]) => {
+  const deposits=load('plaza.webp').catch(()=>null);
+  Promise.all([Promise.all(names.map(n => load(n + '.jpg'))), garden, weathering, ground, interiors, deposits]).then(([ims,extra,wear,turf,bays,traces]) => {
+    const tracks=traces?.width===1024&&traces.height===8192;
     const depth = extra ? (turf?TEX_LAYERS.length:16) : 8;
     const arr = ims.slice(0,2).map((im, index) => {
       // The startup quality determines the resident texture budget for this session.
@@ -31248,6 +31296,15 @@ function loadUltraTextures() {
         // Free alpha in layers 4-6. The window bays keep the same mip
         // chain as the masonry and require no additional texture sampler.
         if(interior&&L>=4&&L<=6)for(let i=0;i<src.length;i+=4)src[i+3]=interior[i+L-4];
+        // The plaza is two scalar fields in 2 x 2 tiles. Skip slot 12
+        // (slate height). Zeros leave the original paving intact offline.
+        if(index===0&&L>=7&&L<=15&&L!==12){
+          if(tracks){
+            cx.drawImage(traces,0,(L<12?L-7:L-8)*1024,1024,1024,0,0,w,h);
+            const tile=cx.getImageData(0,0,w,h).data;
+            for(let i=0;i<src.length;i+=4)src[i+3]=tile[i];
+          }else for(let i=3;i<src.length;i+=4)src[i]=0;
+        }
         // Tangent normals live on a hemisphere. Reconstruct Z at sample
         // time and use BA for occlusion and roughness. Only the slate layer
         // needs height, stored in its own unused albedo alpha channel.
@@ -31276,6 +31333,7 @@ function loadUltraTextures() {
     for (const t of [A.t, N.t]) renderer.initTexture(t);   // upload + mipmaps now, outside any frame (no mid-frame stall or half-bound state)
     NQU.uTexA.value = A.t; NQU.uTexN.value = N.t;
     ULTRA.wear=!!wear;
+    ULTRA.tracks=tracks&&depth>=16;
     NQU.uWindowTile.value=bays?.width===1024&&bays.height===1024?A.w/4:0;
     ULTRA.windows=NQU.uWindowTile.value>0;
     ULTRA.state = 'ready'; NQU.uTexOn.value = depth / 8;

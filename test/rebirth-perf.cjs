@@ -11,13 +11,25 @@ module.exports=async(p,save)=>{
   verge:[-7.73,111.22,1.044,-.316],ramen:[-12,43.7,3.14,-.06],
   cottage:[-39.426,105.924,-.64,-.127],combat:[0,30,0],breach:[0,30,0],combustion:[0,30,0]};
  const report={};
+ const weather=process.env.WX||(process.env.SNOW==='1'?'snow':'rain');
+ if(!['dry','drizzle','rain','downpour','snow'].includes(weather))throw Error('Unknown weather '+weather);
+ await p.waitForFunction(()=>NQ.REFLECT.ready && NQ.REFLECT.key===NQ.SETTINGS.look &&
+   (NQ.SETTINGS.look!=='photo'||NQ.PR.state==='ready'),null,{timeout:120000});
  for(const name of process.env.ONLY?.split(',')||Object.keys(points)){
    if(process.env.ORIGINAL&&!process.env.KEY_TRACE&&['station','nexus'].includes(name))continue;
-   const result=await p.evaluate(async({name,point})=>{
+   const result=await p.evaluate(async({name,point,weather})=>{
      const N=NQ,R=N.renderer,dt=1/60;
      const sync=()=>R.backend.device?R.backend.device.queue.onSubmittedWorkDone():R.backend.gl.finish();
      const frame=()=>new Promise(r=>requestAnimationFrame(r));
      resetScene(point);
+     // Use the actual weather the Look permits. Pin both the target and
+     // the current conditions so the previous scene cannot fade into it.
+     const fixed=N.SETTINGS.look==='photo'?'dry':weather;
+     const [precip,wind,wet]=({dry:[0,.15,.29],drizzle:[.32,.2,.59],rain:[.68,.4,1],snow:[.62,.3,.35],downpour:[1,.9,1]})[fixed];
+     Object.assign(N.WX,{state:fixed,forced:fixed,precip,wind,wet:N.SETTINGS.look==='photo'?.45:wet,
+       snow:fixed==='snow'?1:0,cover:fixed==='snow'?.83:0,storm:fixed==='downpour'?1:0,flash:0,flashT:1.25,echo:0});
+     N.DREAD.on=false;N.DREAD.next=1e6;
+     if(N.SETTINGS.look==='photo')N.PR.k=1;
      if(name==='horde')for(let i=0;i<36;i++)N.spawnZombie(i%4?'walker':'runner',(i%9-4)*1.62,7+Math.floor(i/9)*2.21,5);
      if(name==='breach'){
        const breeds=['walker','walker','runner','brute','walker','spitter','screamer','walker','climber'];
@@ -55,10 +67,11 @@ module.exports=async(p,save)=>{
      await sync();
      const stats=a=>{const v=a.slice().sort((x,y)=>x-y);return {mean:v.reduce((s,n)=>s+n,0)/v.length,p50:v[59],p95:v[113],p99:v[118],max:v[119]}};
      const gpu=Object.fromEntries(Object.entries(N.GPU_PROF.acc).map(([k,v])=>[k,v.s/v.n]));
-     return {prepareMs,fps:1000/stats(raf).mean,raf:stats(raf),cpu:stats(cpu),step:stats(step),draw:stats(draw).mean,
+     return {prepareMs,weather:fixed,quality:N.SETTINGS.quality,resolution:N.SETTINGS.res,
+       camera:N.SETTINGS.camera,renderSize:[N.R3.W,N.R3.H],fps:1000/stats(raf).mean,raf:stats(raf),cpu:stats(cpu),step:stats(step),draw:stats(draw).mean,
        tris:stats(triangles).mean,gpu,heap:performance.memory?.usedJSHeapSize,
        geo:R.info.memory.geometries,textures:R.info.memory.textures,actors:N.ZOMBIES.length};
-   },{name,point:points[name] || [0,30,0]});
+   },{name,point:points[name] || [0,30,0],weather});
    report[name]=result;console.log(name,result.fps.toFixed(1),result.raf.p95.toFixed(1),result.cpu.mean.toFixed(2),Math.round(result.tris));
    save('perf',report);
  }

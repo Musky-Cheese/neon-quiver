@@ -1445,7 +1445,9 @@ function loadUltraTextures() {
   const ground=Promise.all(names.map(n=>load('ground-'+n+'.webp'))).catch(()=>null);
   const weathering=load('weathering.webp').catch(()=>null);
   const interiors=load('window-bays.webp').catch(()=>null);
-  Promise.all([Promise.all(names.map(n => load(n + '.jpg'))), garden, weathering, ground, interiors]).then(([ims,extra,wear,turf,bays]) => {
+  const deposits=load('plaza.webp').catch(()=>null);
+  Promise.all([Promise.all(names.map(n => load(n + '.jpg'))), garden, weathering, ground, interiors, deposits]).then(([ims,extra,wear,turf,bays,traces]) => {
+    const tracks=traces?.width===1024&&traces.height===8192;
     const depth = extra ? (turf?TEX_LAYERS.length:16) : 8;
     const arr = ims.slice(0,2).map((im, index) => {
       // The startup quality determines the resident texture budget for this session.
@@ -1477,6 +1479,15 @@ function loadUltraTextures() {
         // Free alpha in layers 4-6. The window bays keep the same mip
         // chain as the masonry and require no additional texture sampler.
         if(interior&&L>=4&&L<=6)for(let i=0;i<src.length;i+=4)src[i+3]=interior[i+L-4];
+        // The plaza is two scalar fields in 2 x 2 tiles. Skip slot 12
+        // (slate height). Zeros leave the original paving intact offline.
+        if(index===0&&L>=7&&L<=15&&L!==12){
+          if(tracks){
+            cx.drawImage(traces,0,(L<12?L-7:L-8)*1024,1024,1024,0,0,w,h);
+            const tile=cx.getImageData(0,0,w,h).data;
+            for(let i=0;i<src.length;i+=4)src[i+3]=tile[i];
+          }else for(let i=3;i<src.length;i+=4)src[i]=0;
+        }
         // Tangent normals live on a hemisphere. Reconstruct Z at sample
         // time and use BA for occlusion and roughness. Only the slate layer
         // needs height, stored in its own unused albedo alpha channel.
@@ -1505,6 +1516,7 @@ function loadUltraTextures() {
     for (const t of [A.t, N.t]) renderer.initTexture(t);   // upload + mipmaps now, outside any frame (no mid-frame stall or half-bound state)
     NQU.uTexA.value = A.t; NQU.uTexN.value = N.t;
     ULTRA.wear=!!wear;
+    ULTRA.tracks=tracks&&depth>=16;
     NQU.uWindowTile.value=bays?.width===1024&&bays.height===1024?A.w/4:0;
     ULTRA.windows=NQU.uWindowTile.value>0;
     ULTRA.state = 'ready'; NQU.uTexOn.value = depth / 8;

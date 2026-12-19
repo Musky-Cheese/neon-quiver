@@ -119,6 +119,7 @@ const nqTri = (L, W, N, sc) => {
    Values the surface code works out and the later stages need (bump height, emission, rim, wet mirror, sky
    visibility...) travel as shader-wide properties. */
 const NQP = {
+  nap: property('float', 'nqNap'),
   base: property('vec3', 'nqBase'), emis: property('vec3', 'nqEmis'), rough: property('float', 'nqRough'), metal: property('float', 'nqMetal'),
   rimK: property('float', 'nqRimK'), envK: property('float', 'nqEnvK'), bump: property('float', 'nqBump'), wetRefl: property('float', 'nqWetRefl'),
   occ: property('float', 'nqOcc'), gi: property('vec3', 'nqGI'), texN: property('vec3', 'nqTexN'), texK: property('float', 'nqTexK'), flash: property('float', 'nqFlash'), N0: property('vec3', 'nqN0'),
@@ -171,6 +172,16 @@ class NQLighting extends THREE.PhysicalLightingModel {
       c.irradiance.mulAssign(NQP.occ);
     });
     super.indirect(builder);
+    if(mat.nqKind==='turf'||mat.defines.NQ_CARDS||(!mat.map&&mat.nqKind==='static')){
+      // Thousands of tiny, randomly oriented leaves occlude one another
+      // at grazing angles. Suppress the continuous white sheet that the
+      // ground plane's specular lobe would otherwise lay across a lawn.
+      const light=c.reflectedLight;
+      const fiber=mat.nqKind==='turf'?float(.703):mat.defines.NQ_CARDS?float(.55):NQP.nap;
+      const glint=fiber.mul(NQP.wetRefl.mul(-.71).add(1)).oneMinus();
+      light.directSpecular.mulAssign(glint);
+      light.indirectSpecular.mulAssign(glint);
+    }
   }
 }
 // per-body values of the infected live on the mesh (rig.js), so one compiled pipeline serves every zombie, shadow pass included.
@@ -328,7 +339,7 @@ function nqSurface(material, builder) {
   const geo = builder.geometry, ca = geo.getAttribute('color');
   const col = ca ? (ca.itemSize === 4 ? attribute('color', 'vec4') : vec4(attribute('color', 'vec3'), 1)) : vec4(0, 0, 0, 1);
   const W = positionWorld, N0 = NQP.N0, T = NQN.uTime;
-  N0.assign(normalWorldGeometry);
+  N0.assign(normalWorldGeometry);NQP.nap.assign(0);
   const bodyTint=zp?zRef('uPT','vec3'):null,bodySkin=zp?zRef('uPS','vec3'):null;
   const tint = vec3(1).toVar(), skin = vec3(0.5).toVar(), iemit = vec3(0).toVar(), flash = NQP.flash; flash.assign(0);
   const C = vec4(col.rgb, 1).toVar(), mat = float(0).toVar(), mx = float(0).toVar(); let part = float(0);
@@ -447,8 +458,14 @@ function nqSurface(material, builder) {
     base.mulAssign(mix(vec3(.813,.974,.867),vec3(1.194,1,.837),vn(W.xz.mul(.411))));
     base.mulAssign(variation.mul(wet1.mul(-.172).add(1)));
     const scatter=mx.mul(2.71).add(.14).mul(green.mul(.599).add(.52));
-    emis.assign(base.mul(scatter).mul(NQN.uNeon.mul(.097).add(.061)));
-    rough.assign(wet1.mul(-.324).add(.855));rimK.assign(.161);
+    const sky=mix(vec3(.091,.089,.083),vec3(.49,.54,.32),PRU.day);
+    const high=smoothstep(.007,.058,W.y);
+    const colour=mix(vec3(.436,.35,.216),vec3(1.072,1.02,.781),high);
+    base.mulAssign(colour);
+    // Light transmitted by the thin leaf tip carries its pigment even
+    // when a blade points away from the sun and the centre is in shadow.
+    emis.assign(base.mul(scatter.mul(.745).add(high.mul(.29))).mul(sky).mul(nqOcc.mul(.63).add(.37)));
+    rough.assign(wet1.mul(-.201).add(.919));rimK.assign(.058);
   }
   if(facadeOn)branches=If(M(0.5, 1.5).or(M(8.5, 9.5)), () => {   // facades with windows (concrete panels or brick)
     If(abs(N0.y).lessThan(0.5), () => {
@@ -728,6 +745,7 @@ function nqSurface(material, builder) {
   });
   surface(16.5, 17.5, () => {    // moss lawn strewn with fallen blossom
     if (!city) return;
+    NQP.nap.assign(.956);
     const n1 = vn(W.xz.mul(0.9)), n2 = vn(W.xz.mul(7.3)), n3 = vn(W.xz.mul(31));
     base.mulAssign(n1.mul(0.5).add(0.6).add(n2.mul(0.25)).sub(n3.mul(0.15)));
     const bare = smoothstep(.45,.83,n1.mul(.61).add(n2.mul(.36)).add(n3.mul(.16)));
@@ -736,6 +754,7 @@ function nqSurface(material, builder) {
   });
   surface(18.5, 19.5, () => {    // overgrown lawn: patchy weeds, bare mud, wet sheen
     if (!city) return;
+    NQP.nap.assign(.929);
     const n1 = vn(W.xz.mul(0.7)), n2 = vn(W.xz.mul(6.1)), n3 = vn(W.xz.mul(27));
     base.mulAssign(n1.mul(0.6).add(0.5).add(n2.mul(0.3)).sub(n3.mul(0.15)));
     base.assign(mix(base, vec3(0.05, 0.04, 0.03), smoothstep(0.55, 0.75, vn(W.xz.mul(0.35).add(4.2))).mul(0.8)));
@@ -780,6 +799,7 @@ function nqSurface(material, builder) {
         rough.assign(clampT(tissue.g.sub(wet.mul(.115)),.27,.94));
         nqOcc.assign(cavity);metal.assign(0);rimK.assign(.105);
         bumpH.assign(0);
+        flash.mulAssign(.117);
         emis.assign(signals.element(int(5)).mul(eyes).mul(focus.z));
       }).Else(()=>{
         const mottled=vn(q.zy.mul(2.65).add(q.x.mul(1.1))).sub(.5);
@@ -804,6 +824,11 @@ function nqSurface(material, builder) {
         const d0=cut(0),d1=cut(1),d2=cut(2),age=signals.element(int(7));
         const nearest=min(d0,min(d1,d2));
         const seconds=select(d0.lessThanEqual(min(d1,d2)),age.x,select(d1.lessThan(d2),age.y,age.z));
+        // Confine the momentary highlight to the entry point and the
+        // fabric it disturbs. Multiple hits keep their individual ages.
+        const pulse=smoothstep(.031,.128,seconds).oneMinus()
+          .mul(smoothstep(.036,.213,nearest).oneMinus());
+        flash.mulAssign(pulse.mul(.942).add(.008));
         const dry=smoothstep(2.5,23,seconds);
         const spread=smoothstep(0,2.3,seconds);
         const hit=nearest.add(pigment.mul(.023)).add(fleck.mul(.012)).sub(spread.mul(.014));
@@ -1355,12 +1380,14 @@ function nqSurface(material, builder) {
     .and(M(16.5,17.5).and(C.g.greaterThan(C.r)).or(M(18.5,19.5))),()=>{
       const scatter=vn(W.xz.mul(.441).add(vn(W.xz.mul(.713)))).toVar();
       const dryGround=mat.greaterThan(18.5);
+      rimK.assign(.048);envK.mulAssign(.52);
+      rough.assign(wet1.mul(-.11).add(.963));
       // Layer 16 is crushed leaf cover. Fallen twigs and exposed earth
       // surface where the turf thins. The gravel loop keeps its own layer.
       const shade=smoothstep(.472,.831,scatter).mul(select(dryGround,float(.881),float(.47)));
       const loose=TEXN.texA.sample(W.xz.mul(vec2(-.488,.488))).depth(int(17)).rgb;
       const bark=pow(loose,vec3(2.2)).div(max(NQN.uTexM.element(int(17)).rgb,vec3(.019)));
-      base.assign(mix(base.mul(vec3(1.026,1.319,1.073)),clampT(bark,0,3).mul(vec3(.112,.076,.042)),shade));
+      base.assign(mix(base.mul(vec3(1.011,1.41,.934)),clampT(bark,0,3).mul(vec3(.112,.076,.042)),shade));
       nqTL.assign(16);nqTS.assign(shade.mul(-.647).add(.88));
     });
   // petals and leaves on whatever ground lies under the trees (lawns, moss, paths, tiles, road), never on water
@@ -1556,11 +1583,12 @@ function nqFog(material, out) {
     c.addAssign(air.mul(NQN.uAirK));
   });
   if (material.nqKind==='zombie') {
-    // Retain facial and armour detail during hit confirmation. A bright rim
-    // reads better than whitening an entire line of chained targets.
+    // Preserve the response of the lit material during an impact. The
+    // HUD hit marker remains independent of clothing, lighting and LOD.
     const view=normalize(cameraPosition.sub(W));
     const edge=pow(clampT(abs(dot(NQP.N0,view)).oneMinus(),0,1),2);
-    c.addAssign(vec3(1,.77,.51).mul(NQP.flash).mul(edge.mul(.84).add(.115)));
+    c.mulAssign(NQP.flash.mul(.41).add(1));
+    c.addAssign(vec3(.92,.782,.667).mul(NQP.flash).mul(edge.mul(.194).add(.072)));
   } else c.assign(mix(c, vec3(1.0, 0.95, 0.9).mul(1.5), NQP.flash));
   return vec4(c, out.a);
 }
