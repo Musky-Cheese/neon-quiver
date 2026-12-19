@@ -4841,10 +4841,10 @@ function cloudLight(sky,d,md,h,cloudTint,glow,legacyOpacity,aurora){
 /* ============================================================
    Clustered lighting (WebGPU): every point light in reach, not just the nearest sixteen
    Forward+ clustered shading after three r186's ClusteredLightsNode (examples/jsm/tsl/lighting), changed for this game:
-   - the cluster grid is a fixed 48 x 27 x 24 in screen fractions, not pixel tiles, so one grid serves every target the
+   - the cluster grid is a fixed 40 x 22 x 36 in screen fractions, not pixel tiles, so one grid serves every target the
      scene draws into (the MSAA world pass, the bow, the puddle mirror, the 128 px env cube faces) and the material shaders
      never change when the target size does (a pixel grid rebuilt its shader on every size change: a compile per pass);
-   - depth slices run from 0.3 m to 300 m (the camera's 0.03 m near plane wasted a third of them on the first metre);
+   - 36 slices concentrate depth precision on the lit streets. The first extends to the eye and the last to the far plane;
    - each cluster lists its nearest lights first, so a crowded far cluster drops distant lights, never close ones;
    - a light with userData.src (the neon, r3.js buildNeonLights) is a small glowing body of that radius, lit with
      1 / (d^2 + src^2): bright along the wall it hangs on, without the hot point a bare 1 / d^2 burns into the bricks.
@@ -4852,7 +4852,7 @@ function cloudLight(sky,d,md,h,cloudTint,glow,legacyOpacity,aurora){
    Lights with intensity 0 are skipped, so a pool can be parked by zeroing it, without changing the scene's light list
    (which would rebuild every material). Shadow-casting lights stay on three's own path.
    ============================================================ */
-const CL = { NX: 48, NY: 27, NZ: 24, PER: 96, MAX: 1024, ZN: 0.3, ZF: 300 };
+const CL = { NX: 40, NY: 22, NZ: 36, PER: 96, MAX: 1024, ZN: 2.1, ZF: 120 };
 CL.CHUNKS = CL.PER / 4;
 const _clV = new THREE.Vector3(), _clSize = new THREE.Vector2();
 class NQClusterNode extends THREE.LightsNode {
@@ -4939,20 +4939,34 @@ class NQClusterNode extends THREE.LightsNode {
     this._compute = Fn(() => {
       const ifx = float(1).div(this._proj.element(0).element(0)), ify = float(1).div(this._proj.element(1).element(1));
       const cx = instanceIndex.mod(NX), cy = instanceIndex.div(NX).mod(NY), cz = instanceIndex.div(NX * NY);
-      const x0 = float(cx).mul(2 / NX).sub(1), x1 = float(cx.add(1)).mul(2 / NX).sub(1);
-      const y1 = float(1).sub(float(cy).mul(2 / NY)), y0 = float(1).sub(float(cy.add(1)).mul(2 / NY));
+      // Invert the actual perspective projection, including the subpixel
+      // translation used by temporal AA or an off-axis capture.
+      const ox = this._proj.element(2).element(0), oy = this._proj.element(2).element(1);
+      const x0 = float(cx).mul(2 / NX).sub(1).add(ox), x1 = float(cx.add(1)).mul(2 / NX).sub(1).add(ox);
+      const y1 = float(1).sub(float(cy).mul(2 / NY)).add(oy), y0 = float(1).sub(float(cy.add(1)).mul(2 / NY)).add(oy);
       // slice 0 reaches back to the eye and the last one out to the far plane, so nothing falls outside the grid
       const zn = cz.equal(0).select(float(0), this._zn.mul(T.exp(float(cz).mul(lnZ.div(NZ))))).negate();
       const zf = cz.equal(NZ - 1).select(this._far, this._zn.mul(T.exp(float(cz.add(1)).mul(lnZ.div(NZ))))).negate();
       const sxn = zn.negate().mul(ifx), sxf = zf.negate().mul(ifx), syn = zn.negate().mul(ify), syf = zf.negate().mul(ify);
       const bmin = vec3(min(x0.mul(sxn), x0.mul(sxf)), min(y0.mul(syn), y0.mul(syf)), zf), bmax = vec3(max(x1.mul(sxn), x1.mul(sxf)), max(y1.mul(syn), y1.mul(syf)), zn);
+      // The box includes empty corners on oblique tiles and grows
+      // especially wide in the last slice. Reject spheres outside a side
+      // plane too. Its normal length is constant through the entire loop.
+      const side=T.vec4(x0.mul(ifx).negate(), x1.mul(ifx),
+        y0.mul(ify).negate(), y1.mul(ify)).toVar();
+      const norm=T.sqrt(side.mul(side).add(1)).toVar();
       const n = int(0).toVar(), zr = T.textureLoad(this._zTexture, ivec2(cz, 0)), a = int(zr.x), b = int(zr.y);
       Loop(CL.MAX, ({ i }) => {
         const li = a.add(i);
         If(n.greaterThanEqual(PER).or(li.greaterThanEqual(b)), () => { Break(); });
         const { viewPosition, distance } = this._light(li);
         const d = viewPosition.sub(max(bmin, min(viewPosition, bmax)));
-        If(dot(d, d).lessThanEqual(distance.mul(distance)), () => { slot(instanceIndex, n).assign(li.add(1)); n.addAssign(1); });
+        const plane=T.vec4(viewPosition.x.negate(),viewPosition.x,viewPosition.y.negate(),viewPosition.y)
+          .add(side.mul(viewPosition.z)).sub(norm.mul(distance)).toVar();
+        const outside=max(max(plane.x,plane.y),max(plane.z,plane.w));
+        If(dot(d,d).lessThanEqual(distance.mul(distance)).and(outside.lessThanEqual(0)),()=>{
+          slot(instanceIndex,n).assign(li.add(1)); n.addAssign(1);
+        });
       });
       // The fragment loop stops at its first zero. Write one terminator
       // instead of clearing almost 12 MB per pass, even in empty cells.
