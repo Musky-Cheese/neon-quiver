@@ -100,6 +100,7 @@ function buildStreetDetail(){
   dressRetail();
   residentialDetail();
   forecourtDetail();
+  growTerrain();
   const d=STREET_DETAIL;
   for(const [key,{g,kind}] of d.batches){
     if(!g.n)continue;

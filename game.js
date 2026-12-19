@@ -12,7 +12,7 @@ const TREE_VER = "a187199948";   // Meshy tree model cache key
 const MODEL_VER = {"car_sedan": "0e9bc6a2db", "car_van": "f512e336b8", "prop_azalea": "eb6d8826af", "prop_boxwood": "a5c9e2479d", "prop_hedge": "bac652ba22", "prop_hydrangea": "70d3437940", "prop_kasuga": "72dbace22f", "prop_shrub": "5c77b1f0f1", "prop_yukimi": "346cd219c0", "mz_alpha": "843a39ee17", "mz_boss": "ac90a22418", "mz_brute": "58c7adc5eb", "mz_climber": "9470c1c702", "mz_runner": "6756387ec3", "mz_screamer": "38b33c76b5", "mz_spitter": "b511ca4b18", "mz_walker": "dcb20406b0", "mz_walker_dock": "809ca22381", "mz_walker_vendor": "a739d66bcb", "street_ambulance": "4a024e1b60", "street_cart": "e8540bd4e6", "street_chair": "cbb13c10c6", "street_forklift": "11a7fcdfa2", "street_gurney": "0a76b73448", "street_police": "a835773354", "street_pump": "462b7003c6", "street_scanner": "6cb685ddb8", "street_scooter": "67a870cfb0", "street_vending": "9a7a59883d"};   // Meshy cars, props and zombies: cache key per file
 const PROP_MODELS = ["azalea", "boxwood", "hedge", "hydrangea", "kasuga", "shrub", "yukimi"];
 const MZ_TYPES = ["alpha", "boss", "brute", "climber", "runner", "screamer", "spitter", "walker", "walker_dock", "walker_vendor"];
-const TEX_VER = "11b910f305";   // same for the Ultra texture strips
+const TEX_VER = "95ec75d64f";   // same for the Ultra texture strips
 const BODY_VER = {"alpha": "2b71b7b5e3", "boss": "d6cf4020bd", "brute": "72a5708824", "climber": "3c43d21fab", "runner": "bb9a872c29", "screamer": "c4387b7604", "spitter": "4d26d1bf3c", "walker": "d2df8c6206", "walker_dock": "c265644c0b", "walker_vendor": "d43c0c5c2b"};
 const DERMIS_VER = {"alpha": "3205819841", "boss": "a7c6facf81", "brute": "91a14920c2", "climber": "35d9cf17c5", "runner": "438b327c30", "screamer": "d6702a3685", "spitter": "77abbfeb6c", "walker": "a5c0c20f88", "walker_dock": "38ad892130", "walker_vendor": "4cec8befbc"};
 const SND_SETS = {"flesh": 10, "horde": 1, "infected": 1, "step": 5, "thunk": 12, "zgroan": 10, "zpain": 8};   // takes per recorded sound set
@@ -175,13 +175,13 @@ const NQU = {
   // Ultra: CC0 Poly Haven texture arrays (textures/*.jpg, packed by tools/pack_textures.py), triplanar in world space
   uPaper: { value: 0 }, uTexA: { value: null }, uTexN: { value: null }, uTexOn: { value: 0 },
   uSnowCov: { value: 0 },   // weather.js: how snowed-over the city is
-  uTexM: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0.5, 0.5, 0.5, 0.5)) },   // per layer: mean linear albedo (rgb), mean roughness (a)
+  uTexM: { value: Array.from({ length: 18 }, () => new THREE.Vector4(0.5, 0.5, 0.5, 0.5)) },   // per layer: mean linear albedo (rgb), mean roughness (a)
   // per layer: x = 1 / tile size in metres, y = normal strength   [asphalt, concrete, brick, rust, corrugated, pavers, plaster, cast concrete]
   uTexS: { value: [[1 / 3.5, 1.0], [1 / 3, 0.8], [1 / 2.4, 1.1], [1 / 2, 0.9], [1 / 2, 1.0], [1 / 2.6, 1.0], [1 / 3, 0.7], [1 / 3, 0.9],
-    [.54,.72], [.45,.65], [.39,.65], [.36,.42], [.42,.92], [.48,.95], [.38,.76], [.37,.93]].map(([a, b]) => new THREE.Vector2(a, b)) },
+    [.54,.72], [.45,.65], [.39,.65], [.36,.42], [.42,.92], [.48,.95], [.38,.76], [.37,.93], [.5,.73], [.5,.88]].map(([a, b]) => new THREE.Vector2(a, b)) },
 };
 const TEX_LAYERS = ['asphalt', 'concrete', 'brick', 'rust', 'corrugated', 'pavers', 'plaster', 'castconc',
-  'timber', 'hinoki', 'clay', 'kawara', 'slate', 'gravel', 'moss', 'rock'];
+  'timber', 'hinoki', 'clay', 'kawara', 'slate', 'gravel', 'moss', 'rock', 'grass', 'forest-floor'];
 /* One physically-based material family for everything solid.
    Static geometry carries   color = albedo (or ao/cloth/blood masks for sculpts), nqm = (emissive k, material id).
    Instanced items carry     iTint (rgb + flash), iEmit, iSkin per instance.
@@ -1087,6 +1087,7 @@ const zRef = (k, t) => { const r = reference('userData.u.' + k + '.value', t); r
 // fixed name all bodies share one program per pass; each mesh still binds its own bone matrices.
 { const set = THREE.ReferenceNode.prototype.setNodeType;
   THREE.ReferenceNode.prototype.setNodeType = function (t) { if (this.name === null && this.property === 'skeleton.boneMatrices') this.name = 'boneMatrices'; return set.call(this, t); }; }
+const GRASS_RANGE = uniform(33);
 let ZOMBIE_POSITION = null;
 class NQMaterial extends THREE.MeshStandardNodeMaterial {
   constructor(kind) {
@@ -1121,6 +1122,18 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
       const t = NQN.uTime, hk = smoothstep(1.2, 4.5, p.y).mul(on);
       // Material 35 stores cloth slack in nqm.x. Seams at mast fittings stay pinned.
       if (this.nqKind === 'static' && !this.map) {
+        // Only a blade's flexible length moves. Neighbouring blades share
+        // a travelling gust, fine flutter is out of phase across the crown.
+        If(nqm.y.greaterThan(39.5).and(nqm.y.lessThan(40.5)),()=>{
+          const a=nqm.x, wind=NQN.uWind, d=length(p.xz.sub(cameraPosition.xz));
+          const gust=sin(dot(p.xz,vec2(.912,.44)).sub(t.mul(2.36)));
+          const bend=wind.mul(gust.mul(.59).add(.76)).add(.047);
+          const tip=sin(p.z.mul(12).add(t.mul(4.113))).mul(.196).mul(wind.add(.13));
+          const lift=smoothstep(GRASS_RANGE.mul(.664),GRASS_RANGE,d).oneMinus();
+          p.x.addAssign(bend.add(tip).mul(a).mul(.215).mul(lift));
+          p.z.addAssign(gust.mul(.056).mul(wind).mul(a).mul(lift));
+          p.y.assign(mix(-.05,p.y.sub(bend.mul(bend).mul(.033).mul(a)),lift));
+        });
         const cloth = stepT(34.5, nqm.y).mul(stepT(nqm.y, 35.5)).mul(nqm.x);
         const billow = sin(t.mul(1.95).add(p.z.mul(1.53)).add(p.x.mul(2.1)));
         p.y.addAssign(billow.mul(NQN.uWind.add(0.28)).mul(cloth).mul(0.085));
@@ -1795,6 +1808,15 @@ function nqSurface(material, builder) {
     base.mulAssign(wet1.mul(-0.3).add(1).mul(glow.mul(-0.4).add(1)));
     emis.assign(vec3(1.78, 0.85, 0.29).mul(glow).mul(fl).mul(NQN.uNeon.mul(0.55).add(0.48)));
     rough.assign(mix(mix(0.9, 0.48, wet1), 0.75, glow)); rimK.assign(0.2);
+  }).ElseIf(facadeOn ? M(39.5,40.5) : float(0).greaterThan(1),()=>{
+    if(!facadeOn)return;
+    const variation=vn(W.xz.mul(1.23)).mul(.642).add(.73);
+    const green=smoothstep(.017,.089,base.g.sub(base.r));
+    base.mulAssign(mix(vec3(.813,.974,.867),vec3(1.194,1,.837),vn(W.xz.mul(.411))));
+    base.mulAssign(variation.mul(wet1.mul(-.172).add(1)));
+    const scatter=mx.mul(2.71).add(.14).mul(green.mul(.599).add(.52));
+    emis.assign(base.mul(scatter).mul(NQN.uNeon.mul(.097).add(.061)));
+    rough.assign(wet1.mul(-.324).add(.855));rimK.assign(.161);
   }).ElseIf(facadeOn ? M(36.5,39.5) : float(0).greaterThan(1), () => {
     if(facadeOn)residentialSurfaces(W,N0,fcW,T,wet1,mat,mx,C.rgb,nqTL,nqTS);
   }).ElseIf(facadeOn ? M(35.5, 36.5) : float(0).greaterThan(1), () => {
@@ -2026,6 +2048,18 @@ function nqSurface(material, builder) {
       });
     });
   }
+  if(facadeOn)If(NQN.uTexOn.greaterThan(2.1).and(N0.y.greaterThan(.88)).and(W.y.lessThan(.084))
+    .and(M(16.5,17.5).and(C.g.greaterThan(C.r)).or(M(18.5,19.5))),()=>{
+      const scatter=vn(W.xz.mul(.441).add(vn(W.xz.mul(.713)))).toVar();
+      const dryGround=mat.greaterThan(18.5);
+      // Layer 16 is crushed leaf cover. Fallen twigs and exposed earth
+      // surface where the turf thins. The gravel loop keeps its own layer.
+      const shade=smoothstep(.472,.831,scatter).mul(select(dryGround,float(.881),float(.47)));
+      const loose=TEXN.texA.sample(W.xz.mul(vec2(-.488,.488))).depth(int(17)).rgb;
+      const bark=pow(loose,vec3(2.2)).div(max(NQN.uTexM.element(int(17)).rgb,vec3(.019)));
+      base.assign(mix(base.mul(vec3(1.026,1.319,1.073)),clampT(bark,0,3).mul(vec3(.112,.076,.042)),shade));
+      nqTL.assign(16);nqTS.assign(shade.mul(-.647).add(.88));
+    });
   // petals and leaves on whatever ground lies under the trees (lawns, moss, paths, tiles, road), never on water
   if (city) If(W.y.lessThan(0.4).and(M(22.5, 23.5).not()).and(M(4.5, 5.5).not()), () => { litter(select(M(16.5, 17.5), float(0.06), float(0))); });
   const texN = NQP.texN, texK = NQP.texK; texN.assign(N0); texK.assign(0);
@@ -5429,6 +5463,7 @@ function buildStreetDetail(){
   dressRetail();
   residentialDetail();
   forecourtDetail();
+  growTerrain();
   const d=STREET_DETAIL;
   for(const [key,{g,kind}] of d.batches){
     if(!g.n)continue;
@@ -6521,6 +6556,273 @@ function fuelPricePanel(c){
   }
   fuelType(c,'OPEN   24H',38,465,56,'#e7e4d6',253);
   fuelType(c,'SELF   /   L',479,461,33,'#7cc8b3',163,'right');
+}
+
+// Ground cover in metre space. Six shared recipes for thousands of stands.
+// The slots in each instance block stay fixed so material programs can be
+// compiled once. The order of plants within a patch is spatially shuffled.
+const UNDERGROWTH={meshes:[],stats:{},sites:0,triangles:0,x:1e5,z:1e5,last:-1};
+function groundPlant(form,seed){
+  const R=mulberry(seed),g=new Geo(),r=(a,b)=>a+R()*(b-a);
+  const tint=(c,k)=>[c[0]*k,c[1]*k,c[2]*k];
+  const vert=(p,n,c,k)=>g._vert(null,...p,...n,tint(c,k),Math.max(0,p[1]),40);
+  const tri=(a,b,c)=>g.i.push(a,b,c,c,b,a);
+  // Root to tip. Each shade group darkens towards the dense crown and
+  // receives progressively more sky as it curls over its neighbours.
+  function leaf(x,y,z,angle,h,reach,width,dye,twist,droop=0){
+    const dx=Math.cos(angle),dz=Math.sin(angle);
+    const pt=(a,t,j)=>[x+h*reach*a*dx-j*dz,y+h*t,z+h*reach*a*dz+j*dx];
+    const n=(s)=>[-dx*s,Math.sqrt(1-s*s),-dz*s];
+    const root=n(.747),kneel=n(.52),tip=n(.292);
+    const L=vert(pt(0,0,width*.51),root,dye,.192);
+    const V=vert(pt(.345,.658,width),kneel,dye,.926);
+    const U=vert(pt(.326,.594,-width*.93),kneel,dye,.591);
+    const T=vert(pt(1,1.053-droop,twist),tip,dye,1.232);
+    const H=vert(pt(0,0,-width*.574),root,dye,.199);
+    tri(L,V,U);tri(H,L,U);tri(U,V,T);
+  }
+  const tube=(start,end,rad,col)=>{
+    const a=g.n;
+    for(let j=0;j<4;j++){
+      const t=j*TAU/4,x=Math.cos(t),z=Math.sin(t),n=[x*.8,.6,z*.8];
+      vert([start[0]+rad*x,start[1],start[2]+rad*z],n,col,.49);
+      vert([end[0]+rad*x*.68,end[1],end[2]+rad*z*.68],n,col,.93);
+    }
+    for(let j=0;j<8;j+=2){const left=a+j,right=a+((j+2)%8);g.i.push(left,left+1,right,right,left+1,right+1)}
+  };
+  const leafInk=[[.084,.145,.039],[.132,.193,.041],[.132,.167,.062],[.073,.135,.062],[.211,.196,.082]];
+  if(form==='grass'||form==='sedge'){
+    const thick=form==='sedge';
+    for(let n=0;n<(thick?4:7);n++){
+      const a=n*2.4+R(),d=r(.064,.369),size=r(.67,1.18)*(thick?1.8:1);
+      const x=d*Math.cos(a),z=d*Math.sin(a),x0=r(.017,.059);
+      const col=leafInk[Math.floor(R()*(thick?5:4))];
+      for(let j=0;j<(thick?8:5);j++){
+        const t=j*2.4+r(-.8,.8),h=size*r(.089,.178);
+        const spread=r(.159,.881);
+        leaf(x+x0*Math.cos(t),-.008,z+x0*Math.sin(t),t,h,spread,r(.006,.0123),
+          tint(j===0&&R()<.45?leafInk[4]:col,r(.73,1.29)),r(-.039,.039),spread*.531);
+      }
+      if(thick&&n%2===0){
+        // Plumes on bowed stems, with paired grains tapering at the tip.
+        const t=R()*TAU,dx=Math.cos(t),dz=Math.sin(t),h=.289+r(.039,.147);
+        const q=[x+.077*dx,h,z+.077*dz],p=[q[0]+dx*.073,h+.114,q[2]+dz*.073];
+        tube([x,.008,z],q,.004,leafInk[2]);tube(q,p,.0027,leafInk[4]);
+        for(let k=0;k<7;k++){
+          const u=k/7,v=.055-.0031*k;
+          leaf(lerp(q[0],p[0],u),h+u*.114,lerp(q[2],p[2],u),t+(k%2?1.19:-1.64),v,
+            .716,.0083,[.437,.331,.123],.002,.126);
+        }
+      }
+    }
+  }else if(form==='rosette'){
+    // Irregular, pleated basal rosette. Two laminae fold at the midrib.
+    for(let i=0;i<13;i++){
+      const t=i*2.4+R()*.451,dx=Math.cos(t),dz=Math.sin(t),h=r(.152,.45),d=r(.27,.584);
+      const ink=tint(i%3===0?[.061,.141,.053]:[.07,.211,.093],r(.58,1.031));
+      let row;
+      const lean=r(-.25,.29);
+      for(let j=0;j<=5;j++){
+        const u=j/5,w=.003+r(.068,.098)*Math.sin(u*Math.PI);
+        const a=h*(Math.sin(u*2.352)+.157*u);
+        const ring=[];
+        for(let f=-1;f<=1;f++){
+          const side=f*w+d*lean*u*u,distance=d*u*(.412+.588*u);
+          ring.push(vert([distance*dx-side*dz,a-Math.abs(f)*w*(j%2?.559:.3),distance*dz+side*dx],
+            norm3([dx*(u-.71)-f*dz*.416,.702,dz*(u-.71)+f*dx*.416]),ink,(f===0?1.17:.773)*(.172+.96*u)));
+        }
+        if(row)for(let k=0;k<2;k++){
+          tri(row[k],ring[k],ring[k+1]);tri(row[k],ring[k+1],row[k+1]);
+        }
+        row=ring;
+      }
+    }
+  }else if(form==='fern'){
+    // Arched rachis with paired leaflets instead of a camera-facing card.
+    for(let j=0;j<6;j++){
+      const angle=j*2.4+r(-.35,.35),dx=Math.cos(angle),dz=Math.sin(angle),w=r(.354,.616),h=r(.194,.426);
+      const root=t=>[dx*t*t*w,h*(Math.sin(t*2.453)+t*.14),dz*t*t*w];
+      const ink=tint([.089,.219,.058],r(.64,1.063));
+      for(let k=0;k<5;k++)tube(root(k/5),root((k+1)/5),.0045,ink);
+      for(let k=0;k<=8;k++){
+        const t=.283+.084*k,size=(.04+.08*Math.sin((t-.17)*3.7))*(1-t*.224),p=root(t);
+        for(const side of [-1,1]){
+          const a=angle+side*(1.42-.553*t),u=Math.cos(a),v=Math.sin(a);
+          const n=[-u*.223,.928,-v*.299];
+          const A=vert(p,n,ink,.511);
+          const B=vert([p[0]+u*size*.41-v*.018,p[1]+.021,p[2]+v*size*.41+u*.018],n,ink,.752);
+          const D=vert([p[0]+u*size*.442+v*.02,p[1]+.014,p[2]+v*size*.442-u*.02],n,ink,.892);
+          const T=vert([p[0]+u*size,p[1]+.032*(.92-t),p[2]+v*size],n,ink,1.29);
+          tri(A,B,D);tri(B,T,D);
+        }
+      }
+    }
+  }else{
+    // Small, asymmetric sprays among the long grass. Wild chicory and
+    // cream meadow flowers have cupped petals with warm stamens.
+    const ink=form==='chicory'?[.291,.227,.51]:[.684,.621,.45];
+    for(let i=0;i<7;i++){
+      const t=TAU*R(),x=.338*Math.cos(t),z=.337*Math.sin(t);
+      const u=x+r(-.114,.134),v=z+r(-.129,.087),h=r(.159,.388);
+      tube([x,-.006,z],[u,h,v],.0045,[.161,.204,.076]);
+      for(let k=0;k<5;k++)leaf(x,.001,z,t+k*2.4,r(.094,.189),.956,.0162,leafInk[0],-.015,.131);
+      const core=vert([u,h,v],[0,1,0],[.51,.269,.03],1);
+      for(let k=0;k<8;k++){
+        const a=k*TAU/8,dx=Math.cos(a),dz=Math.sin(a),rad=r(.027,.047),drop=r(-.009,.016);
+        const point=(d,w,dy,c,b)=>vert([u+dx*d-dz*w,h+dy,v+dz*d+dx*w],[-dx*.3,.954,-dz*.3],c,b);
+        const A=point(.011,0,.007,ink,.537),B=point(rad,.012,drop,ink,.942);
+        const D=point(rad,-.012,drop-.0041,ink,1.137),E=point(.011,-.011,.007,[.56,.362,.057],.849);
+        tri(A,B,D);tri(A,D,E);tri(A,E,core);
+      }
+    }
+  }
+  return g.build();
+}
+
+function growTerrain(){
+  const R=mulberry(371005), groups=new Map(), protos=new Map(), A=UNDERGROWTH;
+  const near=(a,b,d)=>Math.abs(a-b)<d;
+  const add=(type,x,z,w,h)=>{
+    const cell=type==='grass'?5:type==='sedge'?8:11;
+    const tag=type+':'+Math.floor(x/cell)+':'+Math.floor(z/cell);
+    if(!groups.has(tag))groups.set(tag,{type,list:[]});
+    groups.get(tag).list.push({x,z,w,h,a:TAU*R()});
+    A.stats[type]=(A.stats[type]||0)+1;
+  };
+  // Pre-index low obstacles once. The world's collision and route maps are
+  // inputs only. Large empty lawn quads are never treated as obstructions.
+  const mask=new Uint8Array(512*1024);
+  for(const b of WORLD.boxes){
+    if(b.z1<74||b.z0>318||b.x1< -63||b.x0>63||b.y1<.11||b.y0>.223)continue;
+    const start=Math.max(0,Math.floor((b.x0+64-.083)*4)),end=Math.min(511,Math.ceil((b.x1+64+.083)*4));
+    if(end<=start)continue;
+    for(let j=Math.max(0,Math.floor((b.z0-72-.084)*4));j<Math.min(1024,Math.ceil((b.z1-72+.084)*4));j++)
+      mask.fill(1,j*512+start,j*512+end);
+  }
+  function trail(line,rad,closed=true){
+    for(let j=0;j<line.length-(closed?0:1);j++){
+      const [x,z]=line[j],b=line[(j+1)%line.length];
+      const steps=Math.ceil(Math.hypot(b[0]-x,b[1]-z)*3);
+      for(let s=0;s<steps;s++){
+        const i=4*(lerp(x,b[0],s/steps)+64),j0=4*(lerp(z,b[1],s/steps)-72);
+        for(let k=Math.floor(j0-rad);k<=j0+rad;k++){
+          const width=Math.sqrt(Math.max(0,rad*rad-(k-j0)*(k-j0)));
+          mask.fill(1,k*512+Math.floor(i-width),k*512+Math.ceil(i+width));
+        }
+      }
+    }
+  }
+  trail(SAKURA_TRAIL,5.69);
+  for(const line of SAKURA_LINKS)trail(line,5.82,false);
+  trail(SAKURA_POOL,1.31);trail(SAKURA_SHORE,1.61);
+  const regions=[[75.5,101,61,.608],[101,156.16,61,.511],[160.81,166.2,60.4,.561],
+    [166.2,225,34,.556],[225,313.5,55,.724]];
+  for(const [z0,z1,span,step] of regions)for(let b=z0;b<z1;b+=step)for(let a=-span;a<span;a+=step){
+    const x=a+(R()-.5)*step*.91,z=b+(R()-.5)*step*.91,X=Math.abs(x);
+    if(mask[Math.floor((z-72)*4)*512+Math.floor((x+64)*4)])continue;
+    let margin=false;
+    if(z<100){
+      if(X<24.34)continue;
+      if(z<83.2&&R()<.73)continue;
+      margin=X<25.46||z>95.6||X>57;
+    }else if(z<156.5){
+      if(X<8.684||near(z,116,7.612)||near(z,142,7.612))continue;
+      margin=X<12.15||X>55||z<102||z>155;
+    }else if(z<225){
+      // Keep the bridge approaches, the stepping stones and the shrine clear.
+      const path=Math.max(0,.623-Math.abs(z-194)*.049);
+      if(X<(z<166.5?3.84:1.321)+path)continue;
+      if(near(x,20,3.32)&&near(z,205,3.18))continue;
+      if(near(z,219,6.15)&&X<9.752)continue;
+      const loop=Math.hypot((x+11)/12.5,(z-192)/9);
+      if(near(loop,1,.092))continue;
+      if(loop<1&&sakuraInside(SAKURA_POOL,x,z))continue;
+      if(near(z,192,1.013)&&x<0&&x> -22.7)continue;
+      margin=loop<.909||near(loop,1,.214)||X<3.879||X>26||z<166.4||near(z,207.5,1.16);
+      if(X<3.94&&z>204.9)continue;
+    }else{
+      if(sakuraInside(SAKURA_SHORE,x,z))continue;
+      margin=X>39||z<242||z>297;
+    }
+    // Short turf occurs in colonies. Lodge drier seed heads in a longer,
+    // meandering band. Widely spaced flowers only occur inside that band.
+    const mass=(Math.cos(x*.663+z*.238)+Math.sin(z*1.192-Math.cos(x*.558))+
+      .51*Math.cos(x*2.031-z*1.224)+.683*Math.sin(x*.167+z*.493))*.153+.508;
+    const high=clamp(mass+(margin?.213:0),.014,1.25);
+    const bright=z>161&&z<229;
+    const growth=(.239+high*high*1.073)*(.766+.618*R())*(bright?.891:1.129);
+    if(R()>.23-high*.197){
+      const size=(.836+R()*.506)*step*1.982;
+      add('grass',x,z,size,growth);
+    }
+    if(high>.579&&R()<(high-.451)*(margin?.887:.569))
+      add('sedge',x,z,.706+.509*R(),growth*(.612+.281*R()));
+    if(high>.68&&R()<(margin?.121:.027)){
+      const s=(.493+R()*.65)*(margin?1.281:.766);
+      add(R()<.576?'rosette':'fern',x,z,s,s*(.719+R()*.415));
+    }
+    if(high>.75&&z>84&&R()<(bright?.053:.022)&&X<47){
+      const t=Math.sin(x*.447+z*.262)>.204?'chicory':'aster',size=.53+R()*.582;
+      add(t,x,z,size,size);
+    }
+  }
+  const E=new THREE.Matrix4(),I=new THREE.Matrix4();
+  for(const [key,{type,list}] of groups){
+    // Large instance blocks take the attribute path in both backends.
+    // All six species stay in the startup draw. No per-cell render objects.
+    if(!protos.has(type)){
+      const geo=groundPlant(type,3868+protos.size*1237);
+      const capacity=Math.max(A.stats[type],2048);
+      const mesh=new THREE.InstancedMesh(geo,MAT.static,capacity);
+      mesh.name='street-detail-turf-'+type;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;
+      mesh.receiveShadow=true;mesh.castShadow=false;mesh.visible=false;mesh.count=0;
+      mesh.userData={type,cells:[],capacity};
+      scene.add(mesh);A.meshes.push(mesh);protos.set(type,mesh);
+      A.sites+=A.stats[type];A.triangles+=A.stats[type]*geo.index.count/3;
+    }
+    const mesh=protos.get(type);
+    const matrices=new Float32Array(list.length*16);
+    let xmin=1e6,xmax=-1e6,zmin=1e6,zmax=-1e6;
+    for(let i=list.length-1;i>=0;i--){
+      const j=Math.floor(R()*(i+1));
+      [list[i],list[j]]=[list[j],list[i]];
+      const {x,z,w,h,a}=list[i];
+      E.makeRotationY(a).multiply(I.makeScale(w,h,w)).setPosition(x,.009,z).toArray(matrices,i*16);
+      xmin=Math.min(x,xmin);xmax=Math.max(x,xmax);
+      zmin=Math.min(z,zmin);zmax=Math.max(z,zmax);
+    }
+    mesh.userData.cells.push({x:(xmin+xmax)*.5,z:(zmin+zmax)*.5,r:Math.hypot(xmax-xmin,zmax-zmin)*.5+.918,matrices});
+  }
+}
+// The set of roots changes only after the camera moves or turns. Copy
+// contiguous runs, no geometry churn while drawing or moving the player.
+function streamGroundCover(cam){
+  const q=SETTINGS.quality,x=cam[0],z=cam[2],A=UNDERGROWTH;
+  const u=-camM[8],v=-camM[10];
+  const prime=R3.warming||R3.primeBatches;
+  if(!prime&&A.last===q&&(x-A.x)**2+(z-A.z)**2<1.985&&(u-A.u)**2+(v-A.v)**2<.029)return;
+  A.x=x;A.z=z;A.u=u;A.v=v;A.last=prime?-1:q;
+  const reach=GRASS_RANGE.value,quality=q===1?.493:q===2?.869:1;
+  for(const m of A.meshes){
+    const {cells,type}=m.userData;
+    const buffer=m.instanceMatrix.array;
+    let n=0;
+    if(z>73-reach&&Math.abs(x)<63+reach)for(const c of cells){
+      const a=c.x-x,b=c.z-z,r=c.r,len=Math.sqrt(a*a+b*b);
+      if(len>reach+r+1.5||u*a+v*b< -r-2-.16*len)continue;
+      const fade=clamp((len-r*.74-reach*.236)/(reach*.718),0,1);
+      const count=Math.ceil(c.matrices.length/16*quality*(1-fade*(type==='grass'?.861:.605)));
+      buffer.set(c.matrices.subarray(0,count*16),n*16);n+=count;
+    }
+    if(!n&&prime){
+      buffer.set(cells[0].matrices.subarray(0,16));
+      buffer[13]=-71;n=1;
+    }
+    m.visible=n>0;m.count=n;
+    if(n)upRange(m.instanceMatrix,n*16);
+  }
 }
 
 // The room transform is the same one that owns the counter, door and glass.
@@ -26272,9 +26574,10 @@ function loadUltraTextures() {
   });
   const names = ['albedo', 'normal', 'orm'];
   const garden = Promise.all(names.map(n => load('garden-' + n + '.webp'))).catch(() => null);
+  const ground=Promise.all(names.map(n=>load('ground-'+n+'.webp'))).catch(()=>null);
   const weathering=load('weathering.webp').catch(()=>null);
-  Promise.all([Promise.all(names.map(n => load(n + '.jpg'))), garden, weathering]).then(([ims,extra,wear]) => {
-    const depth = extra ? TEX_LAYERS.length : 8;
+  Promise.all([Promise.all(names.map(n => load(n + '.jpg'))), garden, weathering, ground]).then(([ims,extra,wear,turf]) => {
+    const depth = extra ? (turf?TEX_LAYERS.length:16) : 8;
     const arr = ims.slice(0,2).map((im, index) => {
       // The startup quality determines the resident texture budget for this session.
       const scale = SETTINGS.quality === 1 ? .5 : 1;
@@ -26284,9 +26587,11 @@ function loadUltraTextures() {
       const d = new Uint8Array(depth * h * row);
       // Decode one layer at a time to avoid a 16k canvas or a second full CPU copy.
       for (let L = 0; L < depth; L++) {
-        cx.drawImage(L < 8 ? im : extra[index], 0, (L % 8) * h / scale, w / scale, h / scale, 0, 0, w, h);
+        const set=L<8?ims:L<16?extra:turf;
+        const colour=set[index],cw=colour.width;
+        cx.drawImage(colour,0,(L%8)*cw,cw,cw,0,0,w,h);
         const src = cx.getImageData(0, 0, w, h).data;
-        // Scalar masks only. All sixteen RGB layers keep their original
+        // Scalar masks only. All RGB layers keep their original
         // order, normals, occlusion and calibrated means.
         if(index===0&&L<4){
           if(wear){
@@ -26299,7 +26604,7 @@ function loadUltraTextures() {
         // time and use BA for occlusion and roughness. Only the slate layer
         // needs height, stored in its own unused albedo alpha channel.
         if(index===1||L===12){
-          const orm=(L<8?ims:extra)[2],oh=orm.height/8;
+          const orm=set[2],oh=orm.width;
           cx.drawImage(orm,0,(L%8)*oh,orm.width,oh,0,0,w,h);
           const pixels=cx.getImageData(0,0,w,h).data;
           if(index===1)for(let i=0;i<src.length;i+=4){
@@ -26327,6 +26632,7 @@ function loadUltraTextures() {
   }).catch((e) => { ULTRA.state = 'failed'; console.warn('surface textures failed to load', e); });
 }
 function applyQuality3(q) {
+  GRASS_RANGE.value=q>=3?52:q===1?19:33;
   if (!R3.prime) { loadUltraTextures(); loadClouds(); }
   NQU.uTexOn.value = NQU.uTexA.value ? NQU.uTexA.value.image.depth / 8 : 0;
   // Ultra shadows: the moon/sun map at 4x the texels over a wider box; lamp shadows at 2x, all six lamps casting
@@ -26444,7 +26750,7 @@ function render3(time, W, H, fov, cam) {
   // cameras
   camera.matrixWorld.fromArray(camM); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
   camera.fov = fov; camera.aspect = W / H; camera.updateProjectionMatrix();
-  updateWorldStreaming(cam); updateStreetLODs(cam); updateCommerceLODs(cam); syncTankModels();
+  updateWorldStreaming(cam); streamGroundCover(cam); updateStreetLODs(cam); updateCommerceLODs(cam); syncTankModels();
   vmCamera.matrixWorld.copy(camera.matrixWorld); vmCamera.matrixWorldInverse.copy(camera.matrixWorldInverse);
   vmCamera.fov = cameraFov(VM_FOV); vmCamera.aspect = W / H; vmCamera.updateProjectionMatrix();
   M4.mul(_vp, camera.projectionMatrix.elements, camera.matrixWorldInverse.elements);
@@ -26544,8 +26850,8 @@ function renderGPU(T, W, H, time) {
    baked for one section, Sakura Gardens from the torii to the manor, court and hall:
      - a 2048 x 2048 lightmap: the ground from above in its lower-left quarter, wall, floor and beam charts in the rest
      - two probe grids (garden, manor) that light small geometry and everything that moves
-   The shader side is in gpu.js (PRU, PRT). Nothing here runs, and nothing under baked/ is fetched, in any other
-   Look. Lightmap UVs are not stored: prLayout derives them from the built world, the same way in the game and in the
+   The shader side is in gpu.js (PRU, PRT). Garden lighting files load only for the daylight Look.
+   Lightmap UVs are not stored. prLayout derives them from the built world, the same way in the game and in the
    export for the bake (tools/photoreal), and a hash of the result ties a bake to the geometry it was made for.
    ============================================================ */
 const PR_SECTION = { x0: -36, z0: 160, x1: 36, z1: 228 };
@@ -26708,6 +27014,13 @@ function prSetProbes(tex, range) {
 // the probe texture's size: six cube faces of the wider grid across, both grids' z rows down, y layers deep
 const prProbeDims = () => [6 * Math.max(PR_PROBES.ext.n[0], PR_PROBES.int.n[0]), PR_PROBES.ext.n[2] + PR_PROBES.int.n[2], Math.max(PR_PROBES.ext.n[1], PR_PROBES.int.n[1])];
 
+function prepareDaylight(){
+  if(WORLD.labGround)return;
+  prLayout();
+  if(!THEME.pr||PR.state!=='idle')return;
+  prApply();
+  return prLoad();
+}
 async function prLoad() {
   PR.state = 'loading';
   try {
@@ -26734,7 +27047,8 @@ async function prLoad() {
     PR.manifest = man; PR.state = 'ready';
   } catch (e) { PR.state = 'missing'; PR.note = String(e.message || e); console.warn('[photoreal] no baked light: ' + PR.note); }
 }
-// once a frame from the renderer. Starts the stream after the title screen, then fades the baked light in.
+// Start a later Look change as soon as it is selected. The shaders are
+// already primed by this point. Fade the result as both textures arrive.
 function prFrame() {
   const now = performance.now() / 1000, dt = now - PR.t; PR.t = now;   // wall clock: the fade also runs while the game clock is paused
   if (!!THEME.pr !== PR.on) prApply();
@@ -26742,7 +27056,7 @@ function prFrame() {
   const T = THEME; PRU.ambHi.value.setRGB(...T.ambHi); PRU.ambLo.value.setRGB(...T.ambLo);
   PRU.box.value.set(PR_SECTION.x0, PR_SECTION.z0, PR_SECTION.x1, PR_SECTION.z1);
   PRU.gB.value.set(PR_GROUND.x0, PR_GROUND.z0, 1 / PR_GROUND.size, 0);
-  if (PR.state === 'idle' && GAME.state !== 'title' && WORLD_MESHES.length) { prLayout(); prLoad(); }
+  if (PR.state === 'idle' && !WORLD.labGround && WORLD_MESHES.length) { prLayout(); prLoad(); }
   if (PR.state === 'ready' && PR.k < 1) PR.k = Math.min(1, PR.k + Math.max(0, Math.min(0.1, dt)) * 1.2);
   if (PR.state === 'ready' || PR.debug) PRU.on.value = PR.debug ? 1 : PR.k * PR.k * (3 - 2 * PR.k);
 }
@@ -28521,9 +28835,12 @@ async function boot() {
   const walkers=loadMeshyZombies(t => t.startsWith('walker'));
   await bootStep('Wiring the neon', 0.34, 4.5);
   buildWorld3();
+  // Deriving the chart coordinates changes the garden vertex buffers.
+  // Do it before the renderer sees them, including for later Look swaps.
+  const daylight=prepareDaylight();
   await bootStep('Loading models', 0.44, 1.5);
   await Promise.all([
-    walkers,
+    walkers, daylight,
     loadMeshyCars(),
     loadMeshyTrees(),
     loadMeshyProps(),
@@ -28572,7 +28889,7 @@ async function boot() {
 window.NQ = {
   sakura: {shore:SAKURA_SHORE, deep:SAKURA_DEEP, trail:SAKURA_TRAIL, links:SAKURA_LINKS, crosses:sakuraCrosses, inside:sakuraInside, limit:sakuraLimit, water:SAKURA_WATER, map:MINI},
   FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT,
-  ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
+  UNDERGROWTH, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },
   fire(t, power = 1) { BOW.type = t; fireArrow(power); },
   OBJ, objStart, MUT, MUTS, mutRoll, AUD, ADS, HOOK, hookFire, hookAim, ULTRA, NQU, WX, LENS, HAZ, waterAt, districtAt, DISTRICTS, WORLD_BOUNDS,

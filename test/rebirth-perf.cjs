@@ -5,7 +5,10 @@ module.exports=async(p,save)=>{
   docks:[213,0,-.94],freight:[68,-96,-2],metro:[-106,-94,-.876,-.23,.44],
   suburbs:[-40,115,0],refinery:[168,116,-1.57],garden:[0,189,0],
   station:[-4,-141,-.81,.02,.44],nexus:[-104,94,3.14,.08],horde:[0,30,0],
-  transition:[64,1,-Math.PI/2]};
+  transition:[64,1,-Math.PI/2],forecourt:[14,87.4,-2.9,.11],
+  meadow:[6.94,187.21,.11,-.238],lake:[-6.25,233.35,-2.857,-.19],
+  verge:[-7.73,111.22,1.044,-.316],ramen:[-12,43.7,3.14,-.06],
+  cottage:[-39.426,105.924,-.64,-.127],combat:[0,30,0],combustion:[0,30,0]};
  const report={};
  for(const name of process.env.ONLY?.split(',')||Object.keys(points)){
    if(process.env.ORIGINAL&&!process.env.KEY_TRACE&&['station','nexus'].includes(name))continue;

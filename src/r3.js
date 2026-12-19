@@ -1334,9 +1334,10 @@ function loadUltraTextures() {
   });
   const names = ['albedo', 'normal', 'orm'];
   const garden = Promise.all(names.map(n => load('garden-' + n + '.webp'))).catch(() => null);
+  const ground=Promise.all(names.map(n=>load('ground-'+n+'.webp'))).catch(()=>null);
   const weathering=load('weathering.webp').catch(()=>null);
-  Promise.all([Promise.all(names.map(n => load(n + '.jpg'))), garden, weathering]).then(([ims,extra,wear]) => {
-    const depth = extra ? TEX_LAYERS.length : 8;
+  Promise.all([Promise.all(names.map(n => load(n + '.jpg'))), garden, weathering, ground]).then(([ims,extra,wear,turf]) => {
+    const depth = extra ? (turf?TEX_LAYERS.length:16) : 8;
     const arr = ims.slice(0,2).map((im, index) => {
       // The startup quality determines the resident texture budget for this session.
       const scale = SETTINGS.quality === 1 ? .5 : 1;
@@ -1346,9 +1347,11 @@ function loadUltraTextures() {
       const d = new Uint8Array(depth * h * row);
       // Decode one layer at a time to avoid a 16k canvas or a second full CPU copy.
       for (let L = 0; L < depth; L++) {
-        cx.drawImage(L < 8 ? im : extra[index], 0, (L % 8) * h / scale, w / scale, h / scale, 0, 0, w, h);
+        const set=L<8?ims:L<16?extra:turf;
+        const colour=set[index],cw=colour.width;
+        cx.drawImage(colour,0,(L%8)*cw,cw,cw,0,0,w,h);
         const src = cx.getImageData(0, 0, w, h).data;
-        // Scalar masks only. All sixteen RGB layers keep their original
+        // Scalar masks only. All RGB layers keep their original
         // order, normals, occlusion and calibrated means.
         if(index===0&&L<4){
           if(wear){
@@ -1361,7 +1364,7 @@ function loadUltraTextures() {
         // time and use BA for occlusion and roughness. Only the slate layer
         // needs height, stored in its own unused albedo alpha channel.
         if(index===1||L===12){
-          const orm=(L<8?ims:extra)[2],oh=orm.height/8;
+          const orm=set[2],oh=orm.width;
           cx.drawImage(orm,0,(L%8)*oh,orm.width,oh,0,0,w,h);
           const pixels=cx.getImageData(0,0,w,h).data;
           if(index===1)for(let i=0;i<src.length;i+=4){
@@ -1389,6 +1392,7 @@ function loadUltraTextures() {
   }).catch((e) => { ULTRA.state = 'failed'; console.warn('surface textures failed to load', e); });
 }
 function applyQuality3(q) {
+  GRASS_RANGE.value=q>=3?52:q===1?19:33;
   if (!R3.prime) { loadUltraTextures(); loadClouds(); }
   NQU.uTexOn.value = NQU.uTexA.value ? NQU.uTexA.value.image.depth / 8 : 0;
   // Ultra shadows: the moon/sun map at 4x the texels over a wider box; lamp shadows at 2x, all six lamps casting
@@ -1506,7 +1510,7 @@ function render3(time, W, H, fov, cam) {
   // cameras
   camera.matrixWorld.fromArray(camM); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
   camera.fov = fov; camera.aspect = W / H; camera.updateProjectionMatrix();
-  updateWorldStreaming(cam); updateStreetLODs(cam); updateCommerceLODs(cam); syncTankModels();
+  updateWorldStreaming(cam); streamGroundCover(cam); updateStreetLODs(cam); updateCommerceLODs(cam); syncTankModels();
   vmCamera.matrixWorld.copy(camera.matrixWorld); vmCamera.matrixWorldInverse.copy(camera.matrixWorldInverse);
   vmCamera.fov = cameraFov(VM_FOV); vmCamera.aspect = W / H; vmCamera.updateProjectionMatrix();
   M4.mul(_vp, camera.projectionMatrix.elements, camera.matrixWorldInverse.elements);

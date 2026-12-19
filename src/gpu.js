@@ -182,6 +182,7 @@ const zRef = (k, t) => { const r = reference('userData.u.' + k + '.value', t); r
 // fixed name all bodies share one program per pass; each mesh still binds its own bone matrices.
 { const set = THREE.ReferenceNode.prototype.setNodeType;
   THREE.ReferenceNode.prototype.setNodeType = function (t) { if (this.name === null && this.property === 'skeleton.boneMatrices') this.name = 'boneMatrices'; return set.call(this, t); }; }
+const GRASS_RANGE = uniform(33);
 let ZOMBIE_POSITION = null;
 class NQMaterial extends THREE.MeshStandardNodeMaterial {
   constructor(kind) {
@@ -216,6 +217,18 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
       const t = NQN.uTime, hk = smoothstep(1.2, 4.5, p.y).mul(on);
       // Material 35 stores cloth slack in nqm.x. Seams at mast fittings stay pinned.
       if (this.nqKind === 'static' && !this.map) {
+        // Only a blade's flexible length moves. Neighbouring blades share
+        // a travelling gust, fine flutter is out of phase across the crown.
+        If(nqm.y.greaterThan(39.5).and(nqm.y.lessThan(40.5)),()=>{
+          const a=nqm.x, wind=NQN.uWind, d=length(p.xz.sub(cameraPosition.xz));
+          const gust=sin(dot(p.xz,vec2(.912,.44)).sub(t.mul(2.36)));
+          const bend=wind.mul(gust.mul(.59).add(.76)).add(.047);
+          const tip=sin(p.z.mul(12).add(t.mul(4.113))).mul(.196).mul(wind.add(.13));
+          const lift=smoothstep(GRASS_RANGE.mul(.664),GRASS_RANGE,d).oneMinus();
+          p.x.addAssign(bend.add(tip).mul(a).mul(.215).mul(lift));
+          p.z.addAssign(gust.mul(.056).mul(wind).mul(a).mul(lift));
+          p.y.assign(mix(-.05,p.y.sub(bend.mul(bend).mul(.033).mul(a)),lift));
+        });
         const cloth = stepT(34.5, nqm.y).mul(stepT(nqm.y, 35.5)).mul(nqm.x);
         const billow = sin(t.mul(1.95).add(p.z.mul(1.53)).add(p.x.mul(2.1)));
         p.y.addAssign(billow.mul(NQN.uWind.add(0.28)).mul(cloth).mul(0.085));
@@ -890,6 +903,15 @@ function nqSurface(material, builder) {
     base.mulAssign(wet1.mul(-0.3).add(1).mul(glow.mul(-0.4).add(1)));
     emis.assign(vec3(1.78, 0.85, 0.29).mul(glow).mul(fl).mul(NQN.uNeon.mul(0.55).add(0.48)));
     rough.assign(mix(mix(0.9, 0.48, wet1), 0.75, glow)); rimK.assign(0.2);
+  }).ElseIf(facadeOn ? M(39.5,40.5) : float(0).greaterThan(1),()=>{
+    if(!facadeOn)return;
+    const variation=vn(W.xz.mul(1.23)).mul(.642).add(.73);
+    const green=smoothstep(.017,.089,base.g.sub(base.r));
+    base.mulAssign(mix(vec3(.813,.974,.867),vec3(1.194,1,.837),vn(W.xz.mul(.411))));
+    base.mulAssign(variation.mul(wet1.mul(-.172).add(1)));
+    const scatter=mx.mul(2.71).add(.14).mul(green.mul(.599).add(.52));
+    emis.assign(base.mul(scatter).mul(NQN.uNeon.mul(.097).add(.061)));
+    rough.assign(wet1.mul(-.324).add(.855));rimK.assign(.161);
   }).ElseIf(facadeOn ? M(36.5,39.5) : float(0).greaterThan(1), () => {
     if(facadeOn)residentialSurfaces(W,N0,fcW,T,wet1,mat,mx,C.rgb,nqTL,nqTS);
   }).ElseIf(facadeOn ? M(35.5, 36.5) : float(0).greaterThan(1), () => {
@@ -1121,6 +1143,18 @@ function nqSurface(material, builder) {
       });
     });
   }
+  if(facadeOn)If(NQN.uTexOn.greaterThan(2.1).and(N0.y.greaterThan(.88)).and(W.y.lessThan(.084))
+    .and(M(16.5,17.5).and(C.g.greaterThan(C.r)).or(M(18.5,19.5))),()=>{
+      const scatter=vn(W.xz.mul(.441).add(vn(W.xz.mul(.713)))).toVar();
+      const dryGround=mat.greaterThan(18.5);
+      // Layer 16 is crushed leaf cover. Fallen twigs and exposed earth
+      // surface where the turf thins. The gravel loop keeps its own layer.
+      const shade=smoothstep(.472,.831,scatter).mul(select(dryGround,float(.881),float(.47)));
+      const loose=TEXN.texA.sample(W.xz.mul(vec2(-.488,.488))).depth(int(17)).rgb;
+      const bark=pow(loose,vec3(2.2)).div(max(NQN.uTexM.element(int(17)).rgb,vec3(.019)));
+      base.assign(mix(base.mul(vec3(1.026,1.319,1.073)),clampT(bark,0,3).mul(vec3(.112,.076,.042)),shade));
+      nqTL.assign(16);nqTS.assign(shade.mul(-.647).add(.88));
+    });
   // petals and leaves on whatever ground lies under the trees (lawns, moss, paths, tiles, road), never on water
   if (city) If(W.y.lessThan(0.4).and(M(22.5, 23.5).not()).and(M(4.5, 5.5).not()), () => { litter(select(M(16.5, 17.5), float(0.06), float(0))); });
   const texN = NQP.texN, texK = NQP.texK; texN.assign(N0); texK.assign(0);

@@ -4,8 +4,8 @@
    baked for one section, Sakura Gardens from the torii to the manor, court and hall:
      - a 2048 x 2048 lightmap: the ground from above in its lower-left quarter, wall, floor and beam charts in the rest
      - two probe grids (garden, manor) that light small geometry and everything that moves
-   The shader side is in gpu.js (PRU, PRT). Nothing here runs, and nothing under baked/ is fetched, in any other
-   Look. Lightmap UVs are not stored: prLayout derives them from the built world, the same way in the game and in the
+   The shader side is in gpu.js (PRU, PRT). Garden lighting files load only for the daylight Look.
+   Lightmap UVs are not stored. prLayout derives them from the built world, the same way in the game and in the
    export for the bake (tools/photoreal), and a hash of the result ties a bake to the geometry it was made for.
    ============================================================ */
 const PR_SECTION = { x0: -36, z0: 160, x1: 36, z1: 228 };
@@ -168,6 +168,13 @@ function prSetProbes(tex, range) {
 // the probe texture's size: six cube faces of the wider grid across, both grids' z rows down, y layers deep
 const prProbeDims = () => [6 * Math.max(PR_PROBES.ext.n[0], PR_PROBES.int.n[0]), PR_PROBES.ext.n[2] + PR_PROBES.int.n[2], Math.max(PR_PROBES.ext.n[1], PR_PROBES.int.n[1])];
 
+function prepareDaylight(){
+  if(WORLD.labGround)return;
+  prLayout();
+  if(!THEME.pr||PR.state!=='idle')return;
+  prApply();
+  return prLoad();
+}
 async function prLoad() {
   PR.state = 'loading';
   try {
@@ -194,7 +201,8 @@ async function prLoad() {
     PR.manifest = man; PR.state = 'ready';
   } catch (e) { PR.state = 'missing'; PR.note = String(e.message || e); console.warn('[photoreal] no baked light: ' + PR.note); }
 }
-// once a frame from the renderer. Starts the stream after the title screen, then fades the baked light in.
+// Start a later Look change as soon as it is selected. The shaders are
+// already primed by this point. Fade the result as both textures arrive.
 function prFrame() {
   const now = performance.now() / 1000, dt = now - PR.t; PR.t = now;   // wall clock: the fade also runs while the game clock is paused
   if (!!THEME.pr !== PR.on) prApply();
@@ -202,7 +210,7 @@ function prFrame() {
   const T = THEME; PRU.ambHi.value.setRGB(...T.ambHi); PRU.ambLo.value.setRGB(...T.ambLo);
   PRU.box.value.set(PR_SECTION.x0, PR_SECTION.z0, PR_SECTION.x1, PR_SECTION.z1);
   PRU.gB.value.set(PR_GROUND.x0, PR_GROUND.z0, 1 / PR_GROUND.size, 0);
-  if (PR.state === 'idle' && GAME.state !== 'title' && WORLD_MESHES.length) { prLayout(); prLoad(); }
+  if (PR.state === 'idle' && !WORLD.labGround && WORLD_MESHES.length) { prLayout(); prLoad(); }
   if (PR.state === 'ready' && PR.k < 1) PR.k = Math.min(1, PR.k + Math.max(0, Math.min(0.1, dt)) * 1.2);
   if (PR.state === 'ready' || PR.debug) PRU.on.value = PR.debug ? 1 : PR.k * PR.k * (3 - 2 * PR.k);
 }

@@ -15,7 +15,7 @@ module.exports=async(p,save)=>{
    const item=await p.evaluate(({name,at,look})=>{
     const N=NQ;let seed=155;
     Math.random=()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
-    if(N.PR.on!==(look==='photo')||N.PR.note||N.NQU.uTexA.value.image.depth!==16)throw Error('Lighting or texture failure '+N.PR.note);
+    if(N.PR.on!==(look==='photo')||N.PR.note||N.NQU.uTexA.value.image.depth!==18)throw Error('Lighting or texture failure '+N.PR.note);
     N.PR.k=1;N.bow('ready',0,0);resetScene(at);
     if(name==='combat')for(let i=0;i<36;i++)N.spawnZombie(i%4?'walker':'runner',-11+(i%9-4)*1.62,178+Math.floor(i/9)*2.21,5);
     N.run(4);N.pose(home);

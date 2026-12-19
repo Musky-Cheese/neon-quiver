@@ -146,13 +146,13 @@ const NQU = {
   // Ultra: CC0 Poly Haven texture arrays (textures/*.jpg, packed by tools/pack_textures.py), triplanar in world space
   uPaper: { value: 0 }, uTexA: { value: null }, uTexN: { value: null }, uTexOn: { value: 0 },
   uSnowCov: { value: 0 },   // weather.js: how snowed-over the city is
-  uTexM: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0.5, 0.5, 0.5, 0.5)) },   // per layer: mean linear albedo (rgb), mean roughness (a)
+  uTexM: { value: Array.from({ length: 18 }, () => new THREE.Vector4(0.5, 0.5, 0.5, 0.5)) },   // per layer: mean linear albedo (rgb), mean roughness (a)
   // per layer: x = 1 / tile size in metres, y = normal strength   [asphalt, concrete, brick, rust, corrugated, pavers, plaster, cast concrete]
   uTexS: { value: [[1 / 3.5, 1.0], [1 / 3, 0.8], [1 / 2.4, 1.1], [1 / 2, 0.9], [1 / 2, 1.0], [1 / 2.6, 1.0], [1 / 3, 0.7], [1 / 3, 0.9],
-    [.54,.72], [.45,.65], [.39,.65], [.36,.42], [.42,.92], [.48,.95], [.38,.76], [.37,.93]].map(([a, b]) => new THREE.Vector2(a, b)) },
+    [.54,.72], [.45,.65], [.39,.65], [.36,.42], [.42,.92], [.48,.95], [.38,.76], [.37,.93], [.5,.73], [.5,.88]].map(([a, b]) => new THREE.Vector2(a, b)) },
 };
 const TEX_LAYERS = ['asphalt', 'concrete', 'brick', 'rust', 'corrugated', 'pavers', 'plaster', 'castconc',
-  'timber', 'hinoki', 'clay', 'kawara', 'slate', 'gravel', 'moss', 'rock'];
+  'timber', 'hinoki', 'clay', 'kawara', 'slate', 'gravel', 'moss', 'rock', 'grass', 'forest-floor'];
 /* One physically-based material family for everything solid.
    Static geometry carries   color = albedo (or ao/cloth/blood masks for sculpts), nqm = (emissive k, material id).
    Instanced items carry     iTint (rgb + flash), iEmit, iSkin per instance.
