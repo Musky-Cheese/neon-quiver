@@ -176,12 +176,12 @@ const AUD = {
     s.start(t); return true;
   },
   // ---------------- SFX ----------------
-  drawStart(time) {
+  drawStart(time,recurve=false) {
     if (!this.ctx) return; this.drawStop();
     const c = this.ctx, t = this.now();
-    const s = this.noiseSrc(); const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 9; f.frequency.setValueAtTime(700, t); f.frequency.linearRampToValueAtTime(1900, t + time);
+    const s = this.noiseSrc(); const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 9; f.frequency.setValueAtTime(recurve?464:700, t); f.frequency.linearRampToValueAtTime(recurve?1230:1900, t + time);
     const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.08); g.gain.linearRampToValueAtTime(0.08, t + time);
-    const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(70, t); o.frequency.linearRampToValueAtTime(140, t + time);
+    const o = c.createOscillator(); o.type = recurve?'triangle':'sawtooth'; o.frequency.setValueAtTime(recurve?114:70,t); o.frequency.linearRampToValueAtTime(recurve?194:140,t+time);
     const og = c.createGain(); og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.03, t + time); const lf = c.createBiquadFilter(); lf.type = 'lowpass'; lf.frequency.value = 500;
     s.connect(f); f.connect(g); g.connect(this.sfx); o.connect(lf); lf.connect(og); og.connect(this.sfx);
     s.start(t); o.start(t);
@@ -198,10 +198,15 @@ const AUD = {
     n.og.gain.cancelScheduledValues(t); n.og.gain.setValueAtTime(n.og.gain.value || 0.0001, t); n.og.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
     n.s.stop(t + 0.1); n.o.stop(t + 0.1);
   },
-  anchor(type) {
+  anchor(type,recurve=false) {
     // The stop lands against the cable. One event per completed stroke.
     if(!this.ctx)return;
     const t=this.now(),o=this.out(-.18);
+    if(recurve){
+      this.burst('bandpass',1570,692,1.94,.067,.114,o,t,.003);
+      this.tone('sine',515,342,.097,.09,o,t+.004,.003);
+      return;
+    }
     this.burst('bandpass',2630,770,1.43,.041,.154,o,t,.001);
     this.tone('triangle',380,163,.074,.085,o,t+.003,.002);
     this.tone('sine',type?1750:1340,941,.076,.043,o,t+.008,.002);
@@ -305,17 +310,27 @@ const AUD = {
     this.burst('bandpass',2730,770,3.8,.123,.129,o);
     this.burst('highpass',6900,1800,1.1,.098,type?.021:.015,o);
   },
-  release(power, type) {
+  release(power,type,recurve=false) {
     if (!this.ctx) return; this.drawStop(); const t = this.now();
-    this.tone('triangle', 180 + power * 60, 60, 0.22, 0.5 * (0.5 + power * 0.5));
-    this.tone('sine', 90, 45, 0.18, 0.35);
-    this.burst('highpass', 3000, 1200, 0.7, 0.25, 0.18 + power * 0.2);
-    this.burst('bandpass', 900, 3000, 1.5, 0.3, 0.12);
-    // A short attack and a pair of settling harmonics above the existing low body.
-    const ring = 258 + 103*power;
-    this.burst('bandpass',2400,755,2,.043,.17,this.sfx,t,.001);
-    this.tone('sine',ring,ring*.78,.23,.108,this.sfx,t+.012,.002);
-    this.tone('sine',ring*2.04,ring*1.68,.13,.058,this.sfx,t+.018,.002);
+    if(recurve){
+      const hit=.46+.54*power,f=206+power*41;
+      this.burst('bandpass',1840,640,1.33,.113,.221*hit,this.sfx,t,.001);
+      this.burst('highpass',3810,1590,.91,.142,.184*hit,this.sfx,t,.002);
+      this.tone('triangle',146,66,.139,.224*hit,this.sfx,t,.0013);
+      for(const [harmonic,gain,life] of [[1,.21,.268],[2.01,.066,.184],[3.09,.047,.108]]){
+        this.tone('sine',f*harmonic,f*harmonic*.84,life,gain*hit,this.sfx,t+.004,.002);
+      }
+    }else{
+      this.tone('triangle', 180 + power * 60, 60, 0.22, 0.5 * (0.5 + power * 0.5));
+      this.tone('sine', 90, 45, 0.18, 0.35);
+      this.burst('highpass', 3000, 1200, 0.7, 0.25, 0.18 + power * 0.2);
+      this.burst('bandpass', 900, 3000, 1.5, 0.3, 0.12);
+      // A short attack and a pair of settling harmonics above the existing low body.
+      const ring = 258 + 103*power;
+      this.burst('bandpass',2400,755,2,.043,.17,this.sfx,t,.001);
+      this.tone('sine',ring,ring*.78,.23,.108,this.sfx,t+.012,.002);
+      this.tone('sine',ring*2.04,ring*1.68,.13,.058,this.sfx,t+.018,.002);
+    }
     if (type === 2) this.tone('square', 900, 300, 0.25, 0.05);
     if (type === 3) { this.tone('sawtooth', 2400, 600, 0.2, 0.06); this.tone('sine', 1200, 3000, 0.15, 0.05); }
     if (type === 4) { this.burst('highpass', 6000, 3000, 2, 0.35, 0.1); this.tone('sine', 1900, 2400, 0.25, 0.05); }

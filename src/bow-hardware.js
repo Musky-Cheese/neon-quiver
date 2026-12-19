@@ -181,6 +181,97 @@ function buildBowHardware(){
   g.lathe(null,[[7,-22],[8,-21],[8,-18],[6,-17],[6,-8],[11,-7],[11,7],[6,8],[6,17],[8,18],[8,21],[7,22]],brass,0,alloy,16,true,true);
   finish('nqCam');
 
+  // Field recurve. A laminated reflex riser, cut past centre for
+  // the same arrow shelf. The leather surrounds the same palm volume
+  // as the compound so the fingers never float off the handle.
+  const heart=[.309,.078,.035],maple=[.641,.344,.141],wine=[.138,.039,.022],
+    edge=[.629,.24,.056],copper=[.378,.137,.043];
+  g.lathe(mat(0,-33,12,0,0,0,.76,1,1),[[23,-58],[32,-52],[33,-46],[27,-41],
+    [23,26],[18,37],[18,49]],wine,0,webbing,20,true,true);
+  for(let i=0;i<13;i++)g.lathe(mat(0,-72+5.02*i,12,.076,0,.107,.79,1,1),
+    [[26.4-.32*i,-2.55],[27.4-.32*i,0],[26.4-.32*i,2.61]],i%4?wine:heart,0,webbing,19,false);
+  g.rbox(mat(-9,7,-9,0,0,-.124),25,65,37,8,wine,0,paint,2);
+  box(12,12,-4,30,6,22,1.4,black,rubber);
+  for(const s of [-1,1])rod([14+s*1.2,13,0],[14+s*8.5,22,0],1.15,brass,alloy);
+  for(const s of [-1,1]){
+    const f=(x,y,z)=>[x,y*s,z],neck=s>0?[-13,27,-5]:[0,-78,2];
+    // The central web has laminated wood all the way through its bend.
+    const p=[neck,f(-11,s>0?55:89,-19),f(-8,s>0?82:104,-33),
+      f(-5,121,-36),f(-2,147,-26),f(0,169,-14)];
+    const radii=[17,18,17,16,16,16];
+    g.tube(p,radii,wine,0,paint,14);
+    for(const side of [-1,1]){
+      const curve=p.map(([x,y,z],k)=>[x+side*(13.7+(k<3?1:0)),y,z]);
+      g.tube(curve,[4.1,5.2,4.7,3.9,4.3,4.1],maple,0,paint,7);
+    }
+    for(let k=0;k<6;k++){
+      const q=p.map(([x,y,z],j)=>[x-11.75+k*4.7,y,z+10+2.5*Math.sin(k*.646)+.5*Math.sin(j+k)]);
+      g.tube(q,[4.36,5.13,4.27,4.31,3.93,4.1],k===1?maple:k===4?ivory:k%2?heart:copper,0,paint,9);
+    }
+    // Curved brass brace, split window and tension bolt. The arrow
+    // colours feed through one tiny display on each bedding plate.
+    const shoulder=f(-10,99,24),elbow=f(-4,125,26);
+    bar(s>0?neck:f(0,83,13),shoulder,11.4,12,2.75,heart);
+    bar(shoulder,elbow,12,13,2.9,copper,alloy);
+    bar(elbow,f(0,161,2),12,11,2.88,heart);
+    bar(f(-8,111,22),f(-5,139,-18),6,11,2.1,brass,alloy);
+    bolt(-8,s*111,31.6,4.2,titanium);
+    box(.8,165*s,-12,46,44,26,6.23,carbon,fibre,-s*.112);
+    box(0,157*s,2,32,29,7,2.4,brass,alloy);
+    box(0,158*s,6,25,22,4,1.9,oxide);
+    bolt(0,158*s,8,6.1,ash);
+    for(const side of [-1,1]){
+      box(side*18,162*s,2,6,38,5,1.5,heart);
+      bolt(side*18,175*s,4,2.42);
+      diode(side*18,157*s,5.2,1.48,16,.67);
+    }
+    // Finger-slung anchor and exposed leather lacing.
+    lead([f(-15,113,14),f(-19,129,10),f(-21,148,-1),f(-21,172,-9)],1.92,black,rubber);
+    for(let j=0;j<5;j++)rod(f(-15,121+j*3,10),f(-21,122+j*3,9),1,grey,thread);
+    box(0,183*s,-11.5,43,4,21,1.2,edge,alloy);
+    box(0,186*s,-11.5,41,1.96,17,.84,ivory,ink);
+  }
+  // A single low-profile blade sight with an exposed fibre optic pin.
+  box(-26,66,-12,41,12,12,2.2,oxide);
+  box(-42,68,-3.5,12,42,12,2.8,carbon);
+  for(let j=0;j<8;j++)box(-42,57+3.49*j,2.9,j%3?4:7,.95,1.25,.34,j%3?ash:ivory,ink);
+  bolt(-41,84,2.1,3.7,brass);
+  box(-56,76,-4,23,6,7,1.47,steel,alloy);
+  box(-67,81,-4,2,13,3,.52,black);
+  rod([-67,88,-6],[-67,88,1],2.35,ivory,ink,12,1.34);
+  const sling=[[-16,-76,6],[-25,-104,28],[-44,-116,22],[-57,-105,2],[-52,-79,-23],[-35,-59,-35],[-16,-48,-28],[0,-54,-18]];
+  lead(sling,2.89,wine,webbing);
+  lead(sling.map(([x,y,z])=>[x+.75,y+2,z+1.48]),.94,maple,thread);
+  finish('nqFieldRiser');
+
+  // Twelve-ply limbs with an unbroken taper, inner maple core and a
+  // phenolic string groove. Each matching pair uses one instanced draw.
+  for(let i=0;i<10;i++){
+    const h=54,a=42-2.88*i,b=a-2.88,r=12-.53*i,t=r-.53;
+    g.rbox(mat(0,0,0),a,h+1.3,r,1.35,carbon,0,fibre,1,[b/a,t/r]);
+    for(const s of [-1,1]){
+      bar([s*(a*.49),-27,0],[s*(b*.49),27,0],.94,3.11,.36,maple);
+      bar([s*(a*.34),-27,r*.493],[s*(b*.34),27,t*.493],1.233,.87,.24,heart);
+      bar([s*(a*.401),-27,r*.493],[s*(b*.401),27,t*.493],.675,.87,.22,ivory);
+    }
+    if(!i){
+      box(0,-21,0,44,12,14,2.1,oxide);
+      box(0,6,6.22,22,35,1.32,.53,copper,paint);
+      box(0,5,7,18,32,.836,.24,wine,paint);
+      for(const d of [-1,1])bar([0,4,7.5],[d*6,13,7.5],2.85,1,.36,ivory,ink);
+      for(let k=0;k<4;k++)box(0,-7+2.47*k,7.53,5+k*2,.96,.49,0,ivory,ink);
+      diode(0,18,7.86,10,1.4,.82);
+    }else if(i===1||i===2){
+      for(let k=0;k<4;k++)box(0,-12+7*k,r*.502,14-k,3,.63,.18,i===1?edge:ivory,ink,-.005,0,.295);
+    }else if(i===9){
+      box(0,20,0,17.81,29,11.9,4.85,ivory,paint);
+      box(0,18,5.73,4.61,21,1.27,.4,black,rubber);
+      lead([[-6,6,4],[-9,18.4,2],[-8,23,-4],[0,25,-7],[8,23,-4],[9,18,2],[6,6,4],[0,5,6],[-6,6,4]],1.15,ivory,thread);
+      for(let k=0;k<3;k++)box(0,4-k*3,0,19,2.1,11,.75,k===0?brass:wine,thread);
+    }
+    finish('nqFieldLimb'+i);
+  }
+
   // The sleeve uses the normalized joint frame in drawSleeve. Its creases,
   // stitching and load-bearing nylon strap sit proud of the original shell.
   for(const s of [-1,1]){

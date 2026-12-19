@@ -244,6 +244,17 @@ button, select, input { font-family: var(--f); }
 .aq-status,.aq-cost { gap:.35em; }
 .aq-status { color:#c6d7e6; }
 .aq-plate { width:100%; height:100%; min-height:0; display:block; color:var(--signal); }
+.aq-grid.frames { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:minmax(0,1fr); }
+#scr-shop .frames .aq-card { grid-template-rows:auto minmax(8.5em,1fr) auto auto; }
+.frames .aq-card .frame-plate { max-height:24em; }
+.aq-role { color:var(--signal); font:500 .88em var(--mono); }
+.aq-compare { border-collapse:collapse; margin:auto 0; font-size:.93em; }
+.aq-compare tr { border-bottom:1px solid #7792ab42; }
+.aq-compare th,.aq-compare td { padding:.78em .34em; font-weight:500; }
+.aq-compare th { text-align:left; color:#b4c8d6; }
+.aq-compare tr>:nth-child(n+2) { text-align:right; font-family:var(--mono); font-size:.96em; white-space:nowrap; }
+.aq-compare.stock tr>:nth-child(2),.aq-compare.field tr>:nth-child(3) { color:var(--signal); background:color-mix(in srgb,var(--signal) 7%,transparent); }
+.aq-note { font-size:.94em; line-height:1.38; color:var(--dim); }
 .aq-card .aq-plate { align-self:center; max-height:8.5em; transition:transform .22s ease; }
 .aq-card:hover .aq-plate { transform:translateY(-2px) scale(1.04); }
 .aq-cname { font-size:clamp(16px,1.38vw,28px); font-weight:600; letter-spacing:-.015em; }
@@ -301,6 +312,7 @@ button, select, input { font-family: var(--f); }
   .aq-stage { padding:12px 18px; }
   .aq-body { gap:14px; grid-template-columns:14% minmax(0,1fr) 33%; }
   .aq-detail { padding:12px; gap:8px; }
+  .aq-compare th,.aq-compare td { padding:.53em .24em; }
   #scr-shop .aq-tab,#scr-shop .aq-slot { gap:.45em; padding:.55em; }
   .aq-slot svg { width:20px; }
   #scr-shop .aq-card { padding:9px; gap:.2em; }
@@ -317,6 +329,8 @@ button, select, input { font-family: var(--f); }
   .aq-head { padding-bottom:6px; }
   #scr-shop .aq-start { padding:.54em .72em; }
   .aq-detail { gap:6px; }
+  .aq-compare th,.aq-compare td { padding:.42em .24em; }
+  .aq-hint { line-height:1.52; }
   #scr-shop .aq-preview { flex-basis:66px; }
   .aq-dhead h2 { font-size:22px; }
   .aq-nn > div { padding:.45em .65em; }
@@ -348,11 +362,18 @@ button, select, input { font-family: var(--f); }
   .aq-hint { display:none; }
   .aq-spon { width:110px; }
   #scr-shop .aq-tab { font-size:13px; }
-  .aq-tabs { flex:1; justify-content:space-between; }
+  .aq-tabs { flex:1 1 320px; justify-content:space-between; }
+  .aq-grid.frames { grid-template-rows:auto; }
+  .frames .aq-card .frame-plate { height:10em; }
   .aq-cname { font-size:15px; }
 }
 
 
+@media (max-width:520px) {
+  #scr-shop .aq-tab { flex-direction:column; padding:.48em .3em; flex:1; }
+  .aq-spon { margin:auto; }
+  .frames .aq-cardtop>svg { display:none; }
+}
 #swWarn { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); z-index: 50; width: min(640px, calc(100% - 32px)); box-sizing: border-box; display: flex; gap: 16px; align-items: center; padding: 14px 16px; background: var(--panel-2); border: 1px solid var(--amber); color: var(--ink); font-size: 14px; line-height: 1.45; letter-spacing: 0.02em; user-select: text; }
 #swWarn b { color: var(--amber); }
 #swWarn code { font-size: 13px; color: var(--cyan); }
@@ -734,7 +755,7 @@ button, select, input { font-family: var(--f); }
           <div><kbd>M</kbd><span>Hold to show the full HUD</span></div>
           <div><kbd>P / Esc</kbd><span>Pause</span></div>
         </div>
-        <p>Your quiver holds 20 standard arrows at first. Shoot a rescue van’s roof siren to lure walkers and runners. Crouch to slip past or risk retrieving your arrow. Spend scrap at an Armory terminal to increase capacity and equip up to three special arrow types.</p>
+        <p>Your quiver holds 20 standard arrows at first. Shoot a rescue van’s roof siren to lure walkers and runners. Crouch to slip past or risk retrieving your arrow. Swap bows for free at the Armory or spend scrap on upgrades and up to three equipped specials.</p>
       </section>
     </div>
   </dialog>
@@ -806,7 +827,7 @@ button, select, input { font-family: var(--f); }
             <div class="aq-slots" id="aqSlots"></div>
           </div>
         </section>
-        <aside class="aq-detail" aria-label="Selected upgrade" aria-live="polite" id="aqDetail"></aside>
+        <aside class="aq-detail" aria-label="Selected item" aria-live="polite" id="aqDetail"></aside>
       </div>
     </div>
   </section>
@@ -886,7 +907,7 @@ button, select, input { font-family: var(--f); }
    ?gpu=webgl forces the WebGL2 backend (tests, and checking the fallback); ?gpu=webgpu skips the probe.
    ============================================================ */
 (function () {
-  var GAME_JS = "game.js?v=6811183f5f";   // build.py: 'game.js?v=…'
+  var GAME_JS = "game.js?v=fbfc05dba4";   // build.py: 'game.js?v=…'
   var q = new URLSearchParams(location.search), forced = q.get('gpu');
   var B = window.NQ_BOOT = { forceWebGL: false, why: '', backend: null };   // backend: set by engine.js once the renderer is up
 

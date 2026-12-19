@@ -17,9 +17,13 @@ const ARROWS = [
 ];
 const AT = { STD: 0, BLAST: 2, PIERCE: 3, FROST: 4, SCATTER: 6, SHOCK: 7, TRACER: 8 };
 const BOW = {
+  recurve:false,limbs:null,
   draw: 0, swapFrom:0, redrawing:false, quick:null, releaseSlope:[0,0], state: 'ready', t: 0, relFrom: 0, type: 0, nextType: -1, carryOld: false, hold: 0,
   swayT: 0, lagX: 0, lagY: 0, walkPhase: 0, walkAmt: 0, sprintAmt: 0, kick: 0, tipWorld: [0, 0, 0], handWorld: [0, 0, 0],
 };
+// Both bows share the grip, arrow shelf and serving. The field bow trades
+// speed at impact for a faster shot cycle and a shorter audible radius.
+const FIELD_BOW={draw:.76,nock:.54,speed:.82,impact:.82,noise:7};
 const BRACE = 0.13, DRAWLEN = 0.42, ARROW_LEN = 0.78, VM_SCALE = 0.92;
 const LIMB_L = [.100,.095,.090,.085];
 const LIMB_REST = [.109,.191,.266,.352];
@@ -32,7 +36,7 @@ function bowStartDraw() {
   if(BOW.state==='letdown')BOW.redrawing=true;
   if (BOW.state !== 'ready' || HOOK.state === 'reel' || HOOK.state === 'fly') return false;
   if (PLAYER.ammo[BOW.type] <= 0) { outOfArrows(); return false; }
-  BOW.state = 'drawing'; BOW.quick=null; BOW.hold = 0; AUD.drawStart(PLAYER.drawTime * (1 - BOW.draw)); return true;
+  BOW.state = 'drawing'; BOW.quick=null; BOW.hold = 0; AUD.drawStart(PLAYER.drawTime * (1 - BOW.draw),BOW.recurve); return true;
 }
 function bowRelease() {
   if (BOW.state !== 'drawing') return null;
@@ -75,7 +79,7 @@ function updateBow(dt, input) {
   if (B.state === 'drawing') {
     const last = B.draw;
     B.draw = Math.min(1, B.draw + dt / PLAYER.drawTime);
-    if(last<1 && B.draw===1)AUD.anchor(B.type);
+    if(last<1 && B.draw===1)AUD.anchor(B.type,B.recurve);
     if (B.draw >= 1) B.hold+=Math.max(0,dt-(1-last)*PLAYER.drawTime);
   } else if (B.state === 'letdown') {
     B.draw = Math.max(0, B.draw - dt * 3.5);
@@ -244,6 +248,80 @@ function bowFollow(B){
   return [wave,lift];
 }
 
+function compoundLimbs(tips,nockZ,bend,led,limbGlow){
+  vmBox(0,0,0,1,1,1,UNPAINTED,led,0,0,0,MESH.nqRiser);
+  for(const s of [1,-1]){
+    let p=[0,s*.211,.011];
+    for(let i=0;i<LIMB_L.length;i++){
+      const th=LIMB_REST[i]+LIMB_BEND[i]*bend;
+      const q=[0,p[1]+s*LIMB_L[i]*Math.cos(th),p[2]+LIMB_L[i]*Math.sin(th)];
+      const frame=M4.align(_lm,...p,...q,1,1);
+      // align normally stretches the unit Y axis. These meshes have
+      // physical lengths so only their centre and rotation change.
+      for(let j=4;j<7;j++)frame[j]/=LIMB_L[i];
+      vm(MESH['nqLeaf'+i],frame,UNPAINTED,limbGlow);
+      p=q;
+    }
+    const spin=s*(bend*2.87+.31);
+    vmBox(...p,1,1,1,UNPAINTED,null,spin,0,Math.PI/2,MESH.nqCam);
+    const tangent=Math.atan2(nockZ-p[2],Math.abs(p[1]-.02));
+    tips.push([0,p[1]+s*.037*Math.sin(tangent),p[2]+.037*Math.cos(tangent)]);
+    for(const u of [-1,1]){
+      const eye=[-.035+u*.005,-.08,.091];
+      const end=[.01*u*s,p[1]+s*.006,p[2]-.029+u*.004];
+      vmSeg(end,eye,.0022,.0022,u<0?KIT.coal:KIT.slate,null,MESH.cyl);
+    }
+  }
+}
+
+const REC_LENGTH=.054,REC_ORIGIN=.168;
+const REC_REST=[.147,.235,.331,.412,.462,.464,.399,.213,-.017,-.291];
+const REC_BEND=[.061,.126,.214,.289,.379,.467,.551,.646,.663,.63];
+// Solve for the tension at which the braced string retains its length.
+// A recurve rolls the serving off the back of the limb as it is drawn.
+function recurveSpan(sign,nock,k,out){
+  let y=REC_ORIGIN,z=-.014,y0=.02*sign,best=-Infinity,j=0,span=0;
+  if(out)out[0]=[0,y*sign,z];
+  for(let i=0;i<REC_REST.length;i++){
+    const a=REC_REST[i]+REC_BEND[i]*k;
+    y+=Math.cos(a)*REC_LENGTH;z+=Math.sin(a)*REC_LENGTH;
+    const m=(z+.006-nock)/(y-y0);
+    if(m>best){best=m;j=i+1;span=Math.hypot(y-y0,z+.006-nock,.014)+(REC_REST.length-j)*REC_LENGTH}
+    if(out)out[i+1]=[0,y*sign,z];
+  }
+  if(out)out.contact=j;
+  return span;
+}
+function recurvePose(sign,nock){
+  const span=recurveSpan(sign,.13,0);
+  let a=-.16,b=1.44;
+  for(let i=0;i<15;i++){
+    const k=(a+b)*.5;
+    if(recurveSpan(sign,nock,k)>span)a=k;else b=k;
+  }
+  const pts=[];
+  recurveSpan(sign,nock,(a+b)*.5,pts);
+  return pts;
+}
+function recurveLimbs(B,tips,nockZ,led,glow){
+  vmBox(0,0,0,1,1,1,UNPAINTED,led,0,0,0,MESH.nqFieldRiser);
+  B.limbs=[];
+  for(const s of [1,-1]){
+    const path=recurvePose(s,nockZ);
+    B.limbs.push(path);
+    for(let i=0;i<REC_REST.length;i++){
+      const frame=M4.align(_lm,...path[i],...path[i+1],1,1);
+      for(let j=4;j<7;j++)frame[j]/=REC_LENGTH;
+      vm(MESH['nqFieldLimb'+i],frame,UNPAINTED,glow);
+    }
+    const guide=i=>[0,path[i][1],path[i][2]+.006];
+    for(let i=path.contact;i<path.length-1;i++){
+      vmSeg(guide(i),guide(i+1),.0025,.0025,KIT.ivory,null,MESH.cyl);
+    }
+    tips.push(guide(path.contact));
+  }
+}
+
 function drawBowViewmodel(camM, time, player) {
   const B = BOW, A = ARROWS[B.type];
   const d = B.state === 'release' ? 0 : B.draw;
@@ -294,29 +372,8 @@ function drawBowViewmodel(camM, time, player) {
   const glowK = 0.35 + d * 0.6 + (B.state === 'release' ? Math.exp(-B.t * 20) * 1.5 : 0);
   const limbGlow = A.glow.map(v=>v*glowK*.34);
   const led = A.glow.map(v=>v*(.22+.19*d));
-  vmBox(0,0,0,1,1,1,UNPAINTED,led,0,0,0,MESH.nqRiser);
-  for(const s of [1,-1]){
-    let p=[0,s*.211,.011];
-    for(let i=0;i<LIMB_L.length;i++){
-      const th=LIMB_REST[i]+LIMB_BEND[i]*bend;
-      const q=[0,p[1]+s*LIMB_L[i]*Math.cos(th),p[2]+LIMB_L[i]*Math.sin(th)];
-      const frame=M4.align(_lm,...p,...q,1,1);
-      // align normally stretches the unit Y axis. These meshes have
-      // physical lengths so only their centre and rotation change.
-      for(let j=4;j<7;j++)frame[j]/=LIMB_L[i];
-      vm(MESH['nqLeaf'+i],frame,UNPAINTED,limbGlow);
-      p=q;
-    }
-    const spin=s*(bend*2.87+.31);
-    vmBox(...p,1,1,1,UNPAINTED,null,spin,0,Math.PI/2,MESH.nqCam);
-    const tangent=Math.atan2(nockZ-p[2],Math.abs(p[1]-.02));
-    tips.push([0,p[1]+s*.037*Math.sin(tangent),p[2]+.037*Math.cos(tangent)]);
-    for(const u of [-1,1]){
-      const eye=[-.035+u*.005,-.08,.091];
-      const end=[.01*u*s,p[1]+s*.006,p[2]-.029+u*.004];
-      vmSeg(end,eye,.0022,.0022,u<0?KIT.coal:KIT.slate,null,MESH.cyl);
-    }
-  }
+  if(B.recurve)recurveLimbs(B,tips,nockZ,led,limbGlow);
+  else compoundLimbs(tips,nockZ,bend,led,limbGlow);
   drawGripHand(B,led,dE,settle);
 
   // ---- arrow + right hand
@@ -350,11 +407,13 @@ function drawBowViewmodel(camM, time, player) {
       arrowUp = norm3([0, lerp(.4,1,a), lerp(.9,0,a)]);
     }
   }
-  // string (two segments from cams to nock / hand)
+  // String contact is independent of the hand while reloading.
+  B.restPoint=nock;
+  B.contacts=tips;
   const sp = nock;
   const strCol=[.134,.119,.089];
   for(const tip of tips){
-    const flutter=B.state==='release'?.009*Math.sin(B.t*168)*Math.exp(-B.t*24):0;
+    const flutter=B.state==='release'?(B.recurve?.011:.009)*Math.sin(B.t*(B.recurve?148:168))*Math.exp(-B.t*24):0;
     const mid=[(sp[0]+tip[0])*.5+flutter,(sp[1]+tip[1])*.5,(sp[2]+tip[2])*.5];
     const along=f=>sp.map((p,i)=>lerp(p,mid[i],f));
     vmSeg(tip,mid,.00215,.00215,strCol,null,MESH.cyl);

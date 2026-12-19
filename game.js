@@ -15200,12 +15200,12 @@ const AUD = {
     s.start(t); return true;
   },
   // ---------------- SFX ----------------
-  drawStart(time) {
+  drawStart(time,recurve=false) {
     if (!this.ctx) return; this.drawStop();
     const c = this.ctx, t = this.now();
-    const s = this.noiseSrc(); const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 9; f.frequency.setValueAtTime(700, t); f.frequency.linearRampToValueAtTime(1900, t + time);
+    const s = this.noiseSrc(); const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 9; f.frequency.setValueAtTime(recurve?464:700, t); f.frequency.linearRampToValueAtTime(recurve?1230:1900, t + time);
     const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.08); g.gain.linearRampToValueAtTime(0.08, t + time);
-    const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(70, t); o.frequency.linearRampToValueAtTime(140, t + time);
+    const o = c.createOscillator(); o.type = recurve?'triangle':'sawtooth'; o.frequency.setValueAtTime(recurve?114:70,t); o.frequency.linearRampToValueAtTime(recurve?194:140,t+time);
     const og = c.createGain(); og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.03, t + time); const lf = c.createBiquadFilter(); lf.type = 'lowpass'; lf.frequency.value = 500;
     s.connect(f); f.connect(g); g.connect(this.sfx); o.connect(lf); lf.connect(og); og.connect(this.sfx);
     s.start(t); o.start(t);
@@ -15222,10 +15222,15 @@ const AUD = {
     n.og.gain.cancelScheduledValues(t); n.og.gain.setValueAtTime(n.og.gain.value || 0.0001, t); n.og.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
     n.s.stop(t + 0.1); n.o.stop(t + 0.1);
   },
-  anchor(type) {
+  anchor(type,recurve=false) {
     // The stop lands against the cable. One event per completed stroke.
     if(!this.ctx)return;
     const t=this.now(),o=this.out(-.18);
+    if(recurve){
+      this.burst('bandpass',1570,692,1.94,.067,.114,o,t,.003);
+      this.tone('sine',515,342,.097,.09,o,t+.004,.003);
+      return;
+    }
     this.burst('bandpass',2630,770,1.43,.041,.154,o,t,.001);
     this.tone('triangle',380,163,.074,.085,o,t+.003,.002);
     this.tone('sine',type?1750:1340,941,.076,.043,o,t+.008,.002);
@@ -15329,17 +15334,27 @@ const AUD = {
     this.burst('bandpass',2730,770,3.8,.123,.129,o);
     this.burst('highpass',6900,1800,1.1,.098,type?.021:.015,o);
   },
-  release(power, type) {
+  release(power,type,recurve=false) {
     if (!this.ctx) return; this.drawStop(); const t = this.now();
-    this.tone('triangle', 180 + power * 60, 60, 0.22, 0.5 * (0.5 + power * 0.5));
-    this.tone('sine', 90, 45, 0.18, 0.35);
-    this.burst('highpass', 3000, 1200, 0.7, 0.25, 0.18 + power * 0.2);
-    this.burst('bandpass', 900, 3000, 1.5, 0.3, 0.12);
-    // A short attack and a pair of settling harmonics above the existing low body.
-    const ring = 258 + 103*power;
-    this.burst('bandpass',2400,755,2,.043,.17,this.sfx,t,.001);
-    this.tone('sine',ring,ring*.78,.23,.108,this.sfx,t+.012,.002);
-    this.tone('sine',ring*2.04,ring*1.68,.13,.058,this.sfx,t+.018,.002);
+    if(recurve){
+      const hit=.46+.54*power,f=206+power*41;
+      this.burst('bandpass',1840,640,1.33,.113,.221*hit,this.sfx,t,.001);
+      this.burst('highpass',3810,1590,.91,.142,.184*hit,this.sfx,t,.002);
+      this.tone('triangle',146,66,.139,.224*hit,this.sfx,t,.0013);
+      for(const [harmonic,gain,life] of [[1,.21,.268],[2.01,.066,.184],[3.09,.047,.108]]){
+        this.tone('sine',f*harmonic,f*harmonic*.84,life,gain*hit,this.sfx,t+.004,.002);
+      }
+    }else{
+      this.tone('triangle', 180 + power * 60, 60, 0.22, 0.5 * (0.5 + power * 0.5));
+      this.tone('sine', 90, 45, 0.18, 0.35);
+      this.burst('highpass', 3000, 1200, 0.7, 0.25, 0.18 + power * 0.2);
+      this.burst('bandpass', 900, 3000, 1.5, 0.3, 0.12);
+      // A short attack and a pair of settling harmonics above the existing low body.
+      const ring = 258 + 103*power;
+      this.burst('bandpass',2400,755,2,.043,.17,this.sfx,t,.001);
+      this.tone('sine',ring,ring*.78,.23,.108,this.sfx,t+.012,.002);
+      this.tone('sine',ring*2.04,ring*1.68,.13,.058,this.sfx,t+.018,.002);
+    }
     if (type === 2) this.tone('square', 900, 300, 0.25, 0.05);
     if (type === 3) { this.tone('sawtooth', 2400, 600, 0.2, 0.06); this.tone('sine', 1200, 3000, 0.15, 0.05); }
     if (type === 4) { this.burst('highpass', 6000, 3000, 2, 0.35, 0.1); this.tone('sine', 1900, 2400, 0.25, 0.05); }
@@ -25756,9 +25771,13 @@ const ARROWS = [
 ];
 const AT = { STD: 0, BLAST: 2, PIERCE: 3, FROST: 4, SCATTER: 6, SHOCK: 7, TRACER: 8 };
 const BOW = {
+  recurve:false,limbs:null,
   draw: 0, swapFrom:0, redrawing:false, quick:null, releaseSlope:[0,0], state: 'ready', t: 0, relFrom: 0, type: 0, nextType: -1, carryOld: false, hold: 0,
   swayT: 0, lagX: 0, lagY: 0, walkPhase: 0, walkAmt: 0, sprintAmt: 0, kick: 0, tipWorld: [0, 0, 0], handWorld: [0, 0, 0],
 };
+// Both bows share the grip, arrow shelf and serving. The field bow trades
+// speed at impact for a faster shot cycle and a shorter audible radius.
+const FIELD_BOW={draw:.76,nock:.54,speed:.82,impact:.82,noise:7};
 const BRACE = 0.13, DRAWLEN = 0.42, ARROW_LEN = 0.78, VM_SCALE = 0.92;
 const LIMB_L = [.100,.095,.090,.085];
 const LIMB_REST = [.109,.191,.266,.352];
@@ -25771,7 +25790,7 @@ function bowStartDraw() {
   if(BOW.state==='letdown')BOW.redrawing=true;
   if (BOW.state !== 'ready' || HOOK.state === 'reel' || HOOK.state === 'fly') return false;
   if (PLAYER.ammo[BOW.type] <= 0) { outOfArrows(); return false; }
-  BOW.state = 'drawing'; BOW.quick=null; BOW.hold = 0; AUD.drawStart(PLAYER.drawTime * (1 - BOW.draw)); return true;
+  BOW.state = 'drawing'; BOW.quick=null; BOW.hold = 0; AUD.drawStart(PLAYER.drawTime * (1 - BOW.draw),BOW.recurve); return true;
 }
 function bowRelease() {
   if (BOW.state !== 'drawing') return null;
@@ -25814,7 +25833,7 @@ function updateBow(dt, input) {
   if (B.state === 'drawing') {
     const last = B.draw;
     B.draw = Math.min(1, B.draw + dt / PLAYER.drawTime);
-    if(last<1 && B.draw===1)AUD.anchor(B.type);
+    if(last<1 && B.draw===1)AUD.anchor(B.type,B.recurve);
     if (B.draw >= 1) B.hold+=Math.max(0,dt-(1-last)*PLAYER.drawTime);
   } else if (B.state === 'letdown') {
     B.draw = Math.max(0, B.draw - dt * 3.5);
@@ -25983,6 +26002,80 @@ function bowFollow(B){
   return [wave,lift];
 }
 
+function compoundLimbs(tips,nockZ,bend,led,limbGlow){
+  vmBox(0,0,0,1,1,1,UNPAINTED,led,0,0,0,MESH.nqRiser);
+  for(const s of [1,-1]){
+    let p=[0,s*.211,.011];
+    for(let i=0;i<LIMB_L.length;i++){
+      const th=LIMB_REST[i]+LIMB_BEND[i]*bend;
+      const q=[0,p[1]+s*LIMB_L[i]*Math.cos(th),p[2]+LIMB_L[i]*Math.sin(th)];
+      const frame=M4.align(_lm,...p,...q,1,1);
+      // align normally stretches the unit Y axis. These meshes have
+      // physical lengths so only their centre and rotation change.
+      for(let j=4;j<7;j++)frame[j]/=LIMB_L[i];
+      vm(MESH['nqLeaf'+i],frame,UNPAINTED,limbGlow);
+      p=q;
+    }
+    const spin=s*(bend*2.87+.31);
+    vmBox(...p,1,1,1,UNPAINTED,null,spin,0,Math.PI/2,MESH.nqCam);
+    const tangent=Math.atan2(nockZ-p[2],Math.abs(p[1]-.02));
+    tips.push([0,p[1]+s*.037*Math.sin(tangent),p[2]+.037*Math.cos(tangent)]);
+    for(const u of [-1,1]){
+      const eye=[-.035+u*.005,-.08,.091];
+      const end=[.01*u*s,p[1]+s*.006,p[2]-.029+u*.004];
+      vmSeg(end,eye,.0022,.0022,u<0?KIT.coal:KIT.slate,null,MESH.cyl);
+    }
+  }
+}
+
+const REC_LENGTH=.054,REC_ORIGIN=.168;
+const REC_REST=[.147,.235,.331,.412,.462,.464,.399,.213,-.017,-.291];
+const REC_BEND=[.061,.126,.214,.289,.379,.467,.551,.646,.663,.63];
+// Solve for the tension at which the braced string retains its length.
+// A recurve rolls the serving off the back of the limb as it is drawn.
+function recurveSpan(sign,nock,k,out){
+  let y=REC_ORIGIN,z=-.014,y0=.02*sign,best=-Infinity,j=0,span=0;
+  if(out)out[0]=[0,y*sign,z];
+  for(let i=0;i<REC_REST.length;i++){
+    const a=REC_REST[i]+REC_BEND[i]*k;
+    y+=Math.cos(a)*REC_LENGTH;z+=Math.sin(a)*REC_LENGTH;
+    const m=(z+.006-nock)/(y-y0);
+    if(m>best){best=m;j=i+1;span=Math.hypot(y-y0,z+.006-nock,.014)+(REC_REST.length-j)*REC_LENGTH}
+    if(out)out[i+1]=[0,y*sign,z];
+  }
+  if(out)out.contact=j;
+  return span;
+}
+function recurvePose(sign,nock){
+  const span=recurveSpan(sign,.13,0);
+  let a=-.16,b=1.44;
+  for(let i=0;i<15;i++){
+    const k=(a+b)*.5;
+    if(recurveSpan(sign,nock,k)>span)a=k;else b=k;
+  }
+  const pts=[];
+  recurveSpan(sign,nock,(a+b)*.5,pts);
+  return pts;
+}
+function recurveLimbs(B,tips,nockZ,led,glow){
+  vmBox(0,0,0,1,1,1,UNPAINTED,led,0,0,0,MESH.nqFieldRiser);
+  B.limbs=[];
+  for(const s of [1,-1]){
+    const path=recurvePose(s,nockZ);
+    B.limbs.push(path);
+    for(let i=0;i<REC_REST.length;i++){
+      const frame=M4.align(_lm,...path[i],...path[i+1],1,1);
+      for(let j=4;j<7;j++)frame[j]/=REC_LENGTH;
+      vm(MESH['nqFieldLimb'+i],frame,UNPAINTED,glow);
+    }
+    const guide=i=>[0,path[i][1],path[i][2]+.006];
+    for(let i=path.contact;i<path.length-1;i++){
+      vmSeg(guide(i),guide(i+1),.0025,.0025,KIT.ivory,null,MESH.cyl);
+    }
+    tips.push(guide(path.contact));
+  }
+}
+
 function drawBowViewmodel(camM, time, player) {
   const B = BOW, A = ARROWS[B.type];
   const d = B.state === 'release' ? 0 : B.draw;
@@ -26033,29 +26126,8 @@ function drawBowViewmodel(camM, time, player) {
   const glowK = 0.35 + d * 0.6 + (B.state === 'release' ? Math.exp(-B.t * 20) * 1.5 : 0);
   const limbGlow = A.glow.map(v=>v*glowK*.34);
   const led = A.glow.map(v=>v*(.22+.19*d));
-  vmBox(0,0,0,1,1,1,UNPAINTED,led,0,0,0,MESH.nqRiser);
-  for(const s of [1,-1]){
-    let p=[0,s*.211,.011];
-    for(let i=0;i<LIMB_L.length;i++){
-      const th=LIMB_REST[i]+LIMB_BEND[i]*bend;
-      const q=[0,p[1]+s*LIMB_L[i]*Math.cos(th),p[2]+LIMB_L[i]*Math.sin(th)];
-      const frame=M4.align(_lm,...p,...q,1,1);
-      // align normally stretches the unit Y axis. These meshes have
-      // physical lengths so only their centre and rotation change.
-      for(let j=4;j<7;j++)frame[j]/=LIMB_L[i];
-      vm(MESH['nqLeaf'+i],frame,UNPAINTED,limbGlow);
-      p=q;
-    }
-    const spin=s*(bend*2.87+.31);
-    vmBox(...p,1,1,1,UNPAINTED,null,spin,0,Math.PI/2,MESH.nqCam);
-    const tangent=Math.atan2(nockZ-p[2],Math.abs(p[1]-.02));
-    tips.push([0,p[1]+s*.037*Math.sin(tangent),p[2]+.037*Math.cos(tangent)]);
-    for(const u of [-1,1]){
-      const eye=[-.035+u*.005,-.08,.091];
-      const end=[.01*u*s,p[1]+s*.006,p[2]-.029+u*.004];
-      vmSeg(end,eye,.0022,.0022,u<0?KIT.coal:KIT.slate,null,MESH.cyl);
-    }
-  }
+  if(B.recurve)recurveLimbs(B,tips,nockZ,led,limbGlow);
+  else compoundLimbs(tips,nockZ,bend,led,limbGlow);
   drawGripHand(B,led,dE,settle);
 
   // ---- arrow + right hand
@@ -26089,11 +26161,13 @@ function drawBowViewmodel(camM, time, player) {
       arrowUp = norm3([0, lerp(.4,1,a), lerp(.9,0,a)]);
     }
   }
-  // string (two segments from cams to nock / hand)
+  // String contact is independent of the hand while reloading.
+  B.restPoint=nock;
+  B.contacts=tips;
   const sp = nock;
   const strCol=[.134,.119,.089];
   for(const tip of tips){
-    const flutter=B.state==='release'?.009*Math.sin(B.t*168)*Math.exp(-B.t*24):0;
+    const flutter=B.state==='release'?(B.recurve?.011:.009)*Math.sin(B.t*(B.recurve?148:168))*Math.exp(-B.t*24):0;
     const mid=[(sp[0]+tip[0])*.5+flutter,(sp[1]+tip[1])*.5,(sp[2]+tip[2])*.5];
     const along=f=>sp.map((p,i)=>lerp(p,mid[i],f));
     vmSeg(tip,mid,.00215,.00215,strCol,null,MESH.cyl);
@@ -26304,6 +26378,97 @@ function buildBowHardware(){
   }
   g.lathe(null,[[7,-22],[8,-21],[8,-18],[6,-17],[6,-8],[11,-7],[11,7],[6,8],[6,17],[8,18],[8,21],[7,22]],brass,0,alloy,16,true,true);
   finish('nqCam');
+
+  // Field recurve. A laminated reflex riser, cut past centre for
+  // the same arrow shelf. The leather surrounds the same palm volume
+  // as the compound so the fingers never float off the handle.
+  const heart=[.309,.078,.035],maple=[.641,.344,.141],wine=[.138,.039,.022],
+    edge=[.629,.24,.056],copper=[.378,.137,.043];
+  g.lathe(mat(0,-33,12,0,0,0,.76,1,1),[[23,-58],[32,-52],[33,-46],[27,-41],
+    [23,26],[18,37],[18,49]],wine,0,webbing,20,true,true);
+  for(let i=0;i<13;i++)g.lathe(mat(0,-72+5.02*i,12,.076,0,.107,.79,1,1),
+    [[26.4-.32*i,-2.55],[27.4-.32*i,0],[26.4-.32*i,2.61]],i%4?wine:heart,0,webbing,19,false);
+  g.rbox(mat(-9,7,-9,0,0,-.124),25,65,37,8,wine,0,paint,2);
+  box(12,12,-4,30,6,22,1.4,black,rubber);
+  for(const s of [-1,1])rod([14+s*1.2,13,0],[14+s*8.5,22,0],1.15,brass,alloy);
+  for(const s of [-1,1]){
+    const f=(x,y,z)=>[x,y*s,z],neck=s>0?[-13,27,-5]:[0,-78,2];
+    // The central web has laminated wood all the way through its bend.
+    const p=[neck,f(-11,s>0?55:89,-19),f(-8,s>0?82:104,-33),
+      f(-5,121,-36),f(-2,147,-26),f(0,169,-14)];
+    const radii=[17,18,17,16,16,16];
+    g.tube(p,radii,wine,0,paint,14);
+    for(const side of [-1,1]){
+      const curve=p.map(([x,y,z],k)=>[x+side*(13.7+(k<3?1:0)),y,z]);
+      g.tube(curve,[4.1,5.2,4.7,3.9,4.3,4.1],maple,0,paint,7);
+    }
+    for(let k=0;k<6;k++){
+      const q=p.map(([x,y,z],j)=>[x-11.75+k*4.7,y,z+10+2.5*Math.sin(k*.646)+.5*Math.sin(j+k)]);
+      g.tube(q,[4.36,5.13,4.27,4.31,3.93,4.1],k===1?maple:k===4?ivory:k%2?heart:copper,0,paint,9);
+    }
+    // Curved brass brace, split window and tension bolt. The arrow
+    // colours feed through one tiny display on each bedding plate.
+    const shoulder=f(-10,99,24),elbow=f(-4,125,26);
+    bar(s>0?neck:f(0,83,13),shoulder,11.4,12,2.75,heart);
+    bar(shoulder,elbow,12,13,2.9,copper,alloy);
+    bar(elbow,f(0,161,2),12,11,2.88,heart);
+    bar(f(-8,111,22),f(-5,139,-18),6,11,2.1,brass,alloy);
+    bolt(-8,s*111,31.6,4.2,titanium);
+    box(.8,165*s,-12,46,44,26,6.23,carbon,fibre,-s*.112);
+    box(0,157*s,2,32,29,7,2.4,brass,alloy);
+    box(0,158*s,6,25,22,4,1.9,oxide);
+    bolt(0,158*s,8,6.1,ash);
+    for(const side of [-1,1]){
+      box(side*18,162*s,2,6,38,5,1.5,heart);
+      bolt(side*18,175*s,4,2.42);
+      diode(side*18,157*s,5.2,1.48,16,.67);
+    }
+    // Finger-slung anchor and exposed leather lacing.
+    lead([f(-15,113,14),f(-19,129,10),f(-21,148,-1),f(-21,172,-9)],1.92,black,rubber);
+    for(let j=0;j<5;j++)rod(f(-15,121+j*3,10),f(-21,122+j*3,9),1,grey,thread);
+    box(0,183*s,-11.5,43,4,21,1.2,edge,alloy);
+    box(0,186*s,-11.5,41,1.96,17,.84,ivory,ink);
+  }
+  // A single low-profile blade sight with an exposed fibre optic pin.
+  box(-26,66,-12,41,12,12,2.2,oxide);
+  box(-42,68,-3.5,12,42,12,2.8,carbon);
+  for(let j=0;j<8;j++)box(-42,57+3.49*j,2.9,j%3?4:7,.95,1.25,.34,j%3?ash:ivory,ink);
+  bolt(-41,84,2.1,3.7,brass);
+  box(-56,76,-4,23,6,7,1.47,steel,alloy);
+  box(-67,81,-4,2,13,3,.52,black);
+  rod([-67,88,-6],[-67,88,1],2.35,ivory,ink,12,1.34);
+  const sling=[[-16,-76,6],[-25,-104,28],[-44,-116,22],[-57,-105,2],[-52,-79,-23],[-35,-59,-35],[-16,-48,-28],[0,-54,-18]];
+  lead(sling,2.89,wine,webbing);
+  lead(sling.map(([x,y,z])=>[x+.75,y+2,z+1.48]),.94,maple,thread);
+  finish('nqFieldRiser');
+
+  // Twelve-ply limbs with an unbroken taper, inner maple core and a
+  // phenolic string groove. Each matching pair uses one instanced draw.
+  for(let i=0;i<10;i++){
+    const h=54,a=42-2.88*i,b=a-2.88,r=12-.53*i,t=r-.53;
+    g.rbox(mat(0,0,0),a,h+1.3,r,1.35,carbon,0,fibre,1,[b/a,t/r]);
+    for(const s of [-1,1]){
+      bar([s*(a*.49),-27,0],[s*(b*.49),27,0],.94,3.11,.36,maple);
+      bar([s*(a*.34),-27,r*.493],[s*(b*.34),27,t*.493],1.233,.87,.24,heart);
+      bar([s*(a*.401),-27,r*.493],[s*(b*.401),27,t*.493],.675,.87,.22,ivory);
+    }
+    if(!i){
+      box(0,-21,0,44,12,14,2.1,oxide);
+      box(0,6,6.22,22,35,1.32,.53,copper,paint);
+      box(0,5,7,18,32,.836,.24,wine,paint);
+      for(const d of [-1,1])bar([0,4,7.5],[d*6,13,7.5],2.85,1,.36,ivory,ink);
+      for(let k=0;k<4;k++)box(0,-7+2.47*k,7.53,5+k*2,.96,.49,0,ivory,ink);
+      diode(0,18,7.86,10,1.4,.82);
+    }else if(i===1||i===2){
+      for(let k=0;k<4;k++)box(0,-12+7*k,r*.502,14-k,3,.63,.18,i===1?edge:ivory,ink,-.005,0,.295);
+    }else if(i===9){
+      box(0,20,0,17.81,29,11.9,4.85,ivory,paint);
+      box(0,18,5.73,4.61,21,1.27,.4,black,rubber);
+      lead([[-6,6,4],[-9,18.4,2],[-8,23,-4],[0,25,-7],[8,23,-4],[9,18,2],[6,6,4],[0,5,6],[-6,6,4]],1.15,ivory,thread);
+      for(let k=0;k<3;k++)box(0,4-k*3,0,19,2.1,11,.75,k===0?brass:wine,thread);
+    }
+    finish('nqFieldLimb'+i);
+  }
 
   // The sleeve uses the normalized joint frame in drawSleeve. Its creases,
   // stitching and load-bearing nylon strap sit proud of the original shell.
@@ -27566,12 +27731,22 @@ function castArcher(A,simpleLegs){
     segment(elbow,palm,.107,.116,.074);
     segment(palm,[palm[0],palm[1]+.08,palm[2]],.113,.109,.057);
     let prev=hand;
-    for(const [h,d] of [[.241,.023],[.449,.064],[.597,.21]]){
+    const path=BOW.recurve&&BOW.limbs?.[sign===1?0:1];
+    if(path){
+      for(const k of [0,2,4,6,8,10]){
+        const p=M4.pt(_bm,...path[k],[]);
+        segment(prev,p,k===0?.039:.034-.0018*k,k===0?.057:.015,.024);
+        prev=p;
+      }
+    }else for(const [h,d] of [[.241,.023],[.449,.064],[.597,.21]]){
       const p=M4.pt(_bm,0,h*sign,d+.039*BOW.draw,[]);
       segment(prev,p,.042,.057,.063);
       prev=p;
     }
-    segment(prev,BOW.handWorld,.009,.01,.019);
+    if(BOW.contacts){
+      const tip=M4.pt(_bm,...BOW.contacts[sign===1?0:1],[]);
+      segment(tip,M4.pt(_bm,...BOW.restPoint,[]),.007,.007,.012);
+    }
   }
   if(BOW.hasVisibleArrow)segment(BOW.handWorld,BOW.tipWorld,.017,.015);
   mesh.count=n;mesh.visible=true;
@@ -34970,6 +35145,8 @@ function warmShaders() {
   for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MESH.nqShaft, 128], [MESH.medPouch, 24], [MESH.quiverBag, 40], [MESH.chargeCage, 24], [MESH.broodRoot,1], [MESH.broodPort,5], [MESH.broodSac,10], [MESH.broodLeaf,10], [MESH.holoRing, 3], [MESH.holoCore,1], [MESH.holoFan,1], [MODEL.jaw, 16], [MODEL.brute_helmet, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
   // Reserve for the most detailed special and both wrist panels before the first swap.
   for (const [geo, cap] of [[MESH.box,96], [MESH.metal,80], [MESH.cyl,64], [MESH.cone,12], [MESH.ring,12], [MESH.sphere,8]]) growBatch(batchFor(geo, true), cap);
+  growBatch(batchFor(MESH.nqFieldRiser,true),1);
+  for(let i=0;i<REC_REST.length;i++)growBatch(batchFor(MESH['nqFieldLimb'+i],true),2);
   const showBow = GAME.showBowInTitle; GAME.showBowInTitle = true;
   // a stand-in Meshy zombie, so the textured-body program is built now and not on the first spawn
   const wz = typeof MZ !== 'undefined' && Object.keys(MZ).length ? { type: 'walker', seed: 0.5, warm: true } : null;
@@ -35419,7 +35596,7 @@ const ARMORY = [
   { id: 'splitter', cat: 'arrows', name: 'Splitter', tag: 'Special arrow', desc: 'Splits into a fan of bolts after a short flight. Covers a wider group at level 3.', base: 'Not owned', effects: ['Splits into 3 mid-flight', 'Splits into 4 mid-flight', 'Splits into 5 with a wider spread'], costs: [220, 300, 400], icon: 'M3 12h7M10 12l10-7M10 12h10M10 12l10 7' },
   { id: 'tracer', cat: 'arrows', name: 'Tracer', tag: 'Special arrow', desc: 'Track marked infected through walls. The last upgrade scans a 10 m radius around the impact.', base: 'Not owned', effects: ['Marks zombies through walls for 4 s', 'Marks for 6 s', 'Marks the whole group for 8 s'], costs: [90, 140, 200], icon: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6' },
 
-  { id: 'drawspeed', cat: 'bow', name: 'Draw Speed', tag: 'Bow', desc: 'Lighter limbs and a smoother cam. Reach full draw faster so you are never caught half-pulled.', base: 'Full draw in 1.0 s', effects: ['Full draw in 0.9 s', 'Full draw in 0.8 s', 'Full draw in 0.7 s', 'Full draw in 0.6 s'], costs: [100, 160, 240, 340], icon: 'M4 18a8 8 0 1 1 16 0M12 18l4-6' },
+  { id: 'drawspeed', cat: 'bow', name: 'Draw Speed', tag: 'Bow', desc: 'Reach full draw sooner. Both bows benefit from each upgrade.', base: 'Full draw in 1.0 s', effects: ['Full draw in 0.9 s', 'Full draw in 0.8 s', 'Full draw in 0.7 s', 'Full draw in 0.6 s'], costs: [100, 160, 240, 340], icon: 'M4 18a8 8 0 1 1 16 0M12 18l4-6' },
   { id: 'power', cat: 'bow', name: 'Draw Power', tag: 'Bow', desc: 'A full draw gets the largest damage bonus. Partial draws get a smaller boost.', base: '100% damage at full draw', effects: ['115% damage at full draw', '130% damage at full draw', '150% damage at full draw', '175% damage at full draw'], costs: [120, 190, 280, 400], icon: 'M7 3c8 4 8 14 0 18M7 3v18M7 12h14M18 9l3 3-3 3' },
   { id: 'quiver', cat: 'bow', name: 'Quiver Size', tag: 'Bow', desc: 'Carry more standard arrows into each wave before you need to scavenge the street.', base: '20 arrows', effects: ['25 arrows', '30 arrows', '36 arrows', '42 arrows'], costs: [80, 130, 200, 290], icon: 'M7 21V8M12 21V5M17 21V8M5 10l2-3 2 3M10 7l2-3 2 3M15 10l2-3 2 3' },
   { id: 'aim', cat: 'bow', name: 'Steady Aim', tag: 'Bow', desc: 'Less sway while holding a full draw, so long shots across the plaza actually land.', base: 'Normal sway', effects: ['Sway reduced 20%', 'Sway reduced 35%', 'Sway reduced 50%', 'No sway while crouched'], costs: [90, 150, 220, 320], icon: 'M12 3v5M12 16v5M3 12h5M16 12h5M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8' },
@@ -35434,7 +35611,8 @@ const ARMORY = [
 ];
 const ARMORY_TABS = [
   { id: 'arrows', label: 'Arrows', title: 'Special arrows', blurb: 'Unlock with scrap. Equip up to three specials.' },
-  { id: 'bow', label: 'Bow', title: 'Bow upgrades', blurb: 'Permanent tuning for your draw, damage and ammo.' },
+  { id:'frames', label:'Bows', title:'Choose a bow', blurb:'Switch for free at any terminal between waves.' },
+  { id: 'bow', label: 'Tuning', title: 'Bow upgrades', blurb: 'Tune both bows for this run.' },
   { id: 'survival', label: 'Survival', title: 'Survival', blurb: 'Increase health, protection and endurance.' },
 ];
 const SPECIAL_AT = { piercer: AT.PIERCE, blast: AT.BLAST, shock: AT.SHOCK, cryo: AT.FROST, splitter: AT.SCATTER, tracer: AT.TRACER };
@@ -35463,18 +35641,21 @@ const UPG = {
 };
 const LOADOUT = { levels: {}, equipped: [] };
 const upLv = (id) => LOADOUT.levels[id] || 0;
-function loadoutReset() { LOADOUT.levels = {}; LOADOUT.equipped = []; AQ.tab = 'arrows'; AQ.sel = 'piercer'; AQ.msg = ''; }
+function loadoutReset() { BOW.recurve=false;BOW.limbs=null;LOADOUT.levels = {}; LOADOUT.equipped = []; AQ.tab = 'arrows'; AQ.sel = 'piercer'; AQ.msg = ''; }
 
 // ---- screen state + design tokens ----
 const AQ = { tab: 'arrows', sel: 'piercer', msg: '', sec: -1 };
 const AQC = { accent: '#38E1F2', dim: '#A3AAC2', gold: '#FFC857', pink: '#FF6FB4' };
-const aqItem = (id) => ARMORY.find((i) => i.id === id);
+const aqItem = (id) => ARMORY.find(i => i.id === id) || BOW_OPTIONS.find(i => i.id === id);
 const aqPad = (n) => String(n).padStart(2, '0');
 
 function aqDerive(it, selected) {
   const A = AQC, scrap = GAME.scrap, level = upLv(it.id), max = it.effects.length, maxed = level >= max;
   const cost = maxed ? 0 : it.costs[level], affordable = !maxed && scrap >= cost, isArrow = it.cat === 'arrows';
   const equipped = LOADOUT.equipped.includes(it.id);
+  const effect = n => BOW.recurve && it.id==='drawspeed'
+    ? 'Full draw in '+(UPG.draw[n]*FIELD_BOW.draw).toFixed(2)+' s'
+    : n ? it.effects[n-1] : it.base;
   let status = 'Lv ' + level;
   if (level === 0) status = isArrow ? 'Locked' : 'Base';
   if (maxed) status = 'Max';
@@ -35486,14 +35667,15 @@ function aqDerive(it, selected) {
     costLabel: maxed ? 'MAXED' : String(cost),
     costCaption: maxed ? 'Fully upgraded' : (level === 0 && isArrow ? 'Unlock' : 'Next level'),
     costColor: maxed ? A.accent : (affordable ? A.gold : A.pink),
-    now: level === 0 ? it.base : it.effects[level - 1],
-    next: maxed ? 'Fully upgraded' : it.effects[level],
+    now: effect(level),
+    next: maxed ? 'Fully upgraded' : effect(level+1),
   };
 }
 // Shared stroke vocabulary for the terminal, loadout and in-game readout. All SVG sources are local.
 const AQ_SIGNS = {
   arrows: 'M4 20L20 4M4 16l4-4M8 20l4-4M12 5l8-1-1 8',
-  bow: 'M6 3q16 9 0 18V3M3 12h18M18 9l3 3-3 3',
+  frames: 'M6 3q16 9 0 18V3M3 12h18M18 9l3 3-3 3',
+  bow: 'M3 7h4m4 0h10M3 17h10m4 0h4M7 4h4v6H7zM13 14h4v6h-4z',
   survival: 'M12 2l9 4v5q0 7-9 11-9-4-9-11V6zM12 7v9M8 11.5h8',
   scrap: 'M12 2l8 5v10l-8 5-8-5V7zM12 7l4 2.5v5L12 17l-4-2.5v-5z',
   health: 'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z',
@@ -35574,7 +35756,8 @@ function armoryRender() {
   const s = AQ, $a = id => document.getElementById(id);
   const focusAct = document.activeElement?.dataset?.act;
   const tab = ARMORY_TABS.find(t => t.id === s.tab);
-  const group = ARMORY.filter(i => i.cat === s.tab);
+  const frames=s.tab==='frames', group = frames ? BOW_OPTIONS : ARMORY.filter(i => i.cat === s.tab);
+  $a('aqGrid').classList.toggle('frames',frames);
   $a('aqWave').textContent = `Wave ${aqPad(GAME.wave)} cleared`;
   $a('aqStartLbl').textContent = `Start wave ${aqPad(GAME.wave + 1)}`;
   $a('aqScrap').textContent = GAME.scrap.toLocaleString();
@@ -35584,6 +35767,7 @@ function armoryRender() {
   }).join('');
   $a('aqTabTitle').textContent = tab.title; $a('aqTabBlurb').textContent = tab.blurb;
   $a('aqGrid').innerHTML = group.map(i => {
+    if(frames)return frameCard(i);
     const d = aqDerive(i, i.id === s.sel);
     const status = d.equipped ? aqIcon(AQ_SIGNS.check,15,2.5) : d.isArrow && !d.level ? aqIcon(AQ_SIGNS.lock,15) : '';
     return `<button type="button" class="aq-card" data-act="item:${i.id}" aria-pressed="${d.selected}" style="--signal:${aqColor(i)}">
@@ -35604,10 +35788,25 @@ function armoryRender() {
     </button>`;
   }
   $a('aqSlots').innerHTML = slots;
-  $a('aqSlotsUsed').textContent = `${LOADOUT.equipped.length} / ${SLOT_COUNT} special · standard always equipped`;
-  const d = aqDerive(aqItem(s.sel) || group[0], true), it = d.it, cant = d.maxed || !d.affordable;
+  $a('aqSlotsUsed').textContent = `${equippedFrame().name} · ${LOADOUT.equipped.length} / ${SLOT_COUNT} special`;
+  const it=aqItem(s.sel)||group[0], panel=$a('aqDetail');
+  if(frames){
+    panel.style.setProperty('--signal',it.id==='recurve'?AQC.gold:AQC.accent);
+    panel.innerHTML=frameDetails(it);
+  }else{
+    armoryDetails(panel,it,s);
+  }
+  // Keep keyboard position on the active control. A buy can disable itself once maxed.
+  if (focusAct) {
+    const match = $a('aqStage').querySelector(`[data-act="${focusAct}"]:enabled`);
+    (match || $a('aqGrid').querySelector('[aria-pressed=true]'))?.focus({preventScroll:true});
+  }
+}
+
+
+function armoryDetails(panel,it,s){
+  const d = aqDerive(it,true), cant = d.maxed || !d.affordable;
   const buyLabel = d.maxed ? 'Fully upgraded' : !d.affordable ? `Need ${d.cost - GAME.scrap} more scrap` : `${d.level === 0 && d.isArrow ? 'Unlock' : 'Upgrade'} · ${d.cost} scrap`;
-  const panel = $a('aqDetail');
   panel.style.setProperty('--signal',aqColor(it));
   const head = `<div class="aq-dhead">${aqIcon(it.icon,34)}<div><div class="aq-dtag">${it.tag}</div><h2>${it.name}</h2></div></div>`;
   const ammo = d.isArrow ? `<span>Wave refill · ${ALLOT[SPECIAL_AT[it.id]]}</span>` : '';
@@ -35623,13 +35822,7 @@ function armoryRender() {
       ${d.isArrow && d.level > 0 ? `<button type="button" class="aq-equip" data-act="equip" ${!d.equipped && LOADOUT.equipped.length>=SLOT_COUNT?'disabled':''}>${d.equipped ? 'Remove from quiver' : LOADOUT.equipped.length>=SLOT_COUNT?'Quiver full · remove one first':'Equip to quiver'}</button>` : ''}
       <button type="button" class="aq-buy" data-act="buy"${cant ? ' disabled' : ''}>${buyLabel}</button>
     </div>`;
-  // Keep keyboard position on the active control. A buy can disable itself once maxed.
-  if (focusAct) {
-    const match = $a('aqStage').querySelector(`[data-act="${focusAct}"]:enabled`);
-    (match || $a('aqGrid').querySelector('[aria-pressed=true]'))?.focus({preventScroll:true});
-  }
 }
-
 
 // countdown: touch the DOM only when the shown second changes
 function armoryTick() {
@@ -35648,10 +35841,12 @@ function armoryOpen() {
 }
 
 // ---- actions ----
-function armoryPickTab(id) { const first = ARMORY.find((i) => i.cat === id); AQ.tab = id; AQ.sel = first.id; AQ.msg = ''; AUD.click(); armoryRender(); }
-function armoryPick(id) { AQ.sel = id; AQ.msg = ''; AUD.click(); armoryRender(); }
+function armoryPickTab(id) { const first = id==='frames'?equippedFrame():ARMORY.find((i) => i.cat === id); AQ.tab = id; AQ.sel = first.id; AQ.msg = ''; AUD.click(); armoryRender(); }
+function armoryPick(id) { AQ.tab = aqItem(id).cat; AQ.sel = id; AQ.msg = ''; AUD.click(); armoryRender(); }
 function armoryBuy() {
-  const it = aqItem(AQ.sel), d = aqDerive(it, true);
+  const it = aqItem(AQ.sel);
+  if(!it||it.cat==='frames')return false;
+  const d = aqDerive(it, true);
   if (d.maxed || !d.affordable) { AUD.deny(); return false; }
   const P = PLAYER, hp0 = P.maxHp, q0 = P.quiverMax, st0 = P.stamMax;
   GAME.scrap -= d.cost; LOADOUT.levels[it.id] = d.level + 1;
@@ -35703,6 +35898,7 @@ function armoryWire() {
       b.querySelector('.aq-inspect span').textContent = expanded ? 'Close' : 'Inspect';
       AUD.click();
     }
+    else if (act === 'frame') armoryFrame();
     else if (act === 'buy') armoryBuy();
     else if (act === 'equip') armoryToggleEquip();
   });
@@ -35721,6 +35917,101 @@ function armoryWire() {
     if (!keys[next] || next === index) return;
     keys[next].focus(); keys[next].click();
   });
+}
+
+// Two interchangeable bow frames. The Armory keeps one set of paid upgrades.
+// Keep the comparison tied to the active tuning level and real shot constants.
+const BOW_OPTIONS=[
+  {id:'compound',cat:'frames',name:'NQ 07',role:'Range & impact',
+   desc:'Hit harder with less drop. Pick off infected down the avenue or finish a charging brute.'},
+  {id:'recurve',cat:'frames',name:'Field recurve',role:'Speed & stealth',
+   desc:'Draw and reload faster with a quieter release. Aim for the head and lead moving targets a little farther.'},
+];
+function equippedFrame(){return BOW_OPTIONS[BOW.recurve?1:0]}
+
+function armoryFrame(){
+  const frame=BOW_OPTIONS.find(f=>f.id===AQ.sel);
+  if(!frame||equippedFrame()===frame||GAME.state!=='shop')return;
+  BOW.recurve=frame.id==='recurve';
+  BOW.limbs=null;
+  applyUpgrades();
+  loadoutChanged();
+  AUD.swap();
+  armoryRender();
+}
+
+function framePlate(field){
+  // Profiles in the same space as the cartridge diagrams. Mirror only the
+  // limb sets. The grip, shelf, peep and sight are asymmetrical.
+  const pair=path=>path+'<g transform="scale(-1 1)">'+path+'</g>';
+  const grip=`<path fill="#14212c" stroke="#d6dfdf" d="M-34 29L-15 21 8 26 29 16 31 33 13 39-17 34-30 43Z"/>
+    <path fill="${field?'#9e5e3d':'#38505d'}" stroke="#14212c" d="M-10 21l26 4-4 16-26-6Z"/>
+    <path fill="none" stroke="#19202a" stroke-width="1.6" d="M-5 22l-7 13M1 23l-7 13M7 24L0 38M13 25L6 40"/>
+    <circle cx="-22" cy="31" r="3" fill="currentColor"/>`;
+  const fieldHalf=`<path d="M25 34Q48 32 70 28C102 23 119 3 150-13S178-17 200-14L200-19Q178-31 152-21C124-10 103 10 68 14L27 13Z" fill="#24313b" stroke="#b2b9b9"/>
+    <path d="M44 23C122 21 148-44 197-16" stroke="#bd8155" stroke-width="2" fill="none"/>
+    <path d="M25 36L55 34 78 25 74 10 26 14 12 22 18 39Z" stroke="#fcdaa1" fill="#a64e2b"/>
+    <path d="M22 31L52 29 69 22 64 18 28 21Z" fill="#482622"/>
+    <path d="M62 11L76 9 81 26 67 30Z" fill="#364451" stroke="#e3c7a5"/>
+    <path d="M72 11L78 27M180-24L179-17M186-23L185-16" stroke="currentColor" stroke-width="3"/>
+    <circle cx="72" cy="18" r="3" fill="#152530" stroke="white"/>
+    <path d="M192-23L201-21 203-10 196-8Z" fill="#0b1217" stroke="#d2cebf"/>`;
+  const camHalf=`<path d="M44 42L79 46 119 16 174-19 170-27 101 5 71 19 34 17Z" fill="#22343e" stroke="#c2c8ca"/>
+    <path d="M67 33L171-21" stroke="currentColor" stroke-width="3"/>
+    <path d="M12 36L30 54 56 57 93 35 95 18 83 10 38 10 19 16Z" stroke="#adc5ce" fill="#667c8b"/>
+    <path d="M31 17L51 16 39 38ZM49 43L62 17 81 20 82 26 60 44Z" fill="#101b28" stroke="#c3dde8"/>
+    <path d="M15 40L39 53 77 37" stroke="currentColor" stroke-width="3" fill="none"/>
+    <path d="M72 7L88 4 102 29 89 37Z" fill="#203440" stroke="#7f9ca5"/>
+    <circle cx="87" cy="20" r="4" fill="#06151e" stroke="#cbddd6"/>
+    <g transform="translate(174 -19)">
+      <circle r="26" fill="#0a1523" stroke="#adc2cb" stroke-width="2"/>
+      <circle r="22" stroke="currentColor" stroke-width="2" fill="none" stroke-dasharray="60 8"/>
+      <path d="M-21 1L-5-4 10-19M1-21L6-5 20 5M8 20L-2 4-19-8M-15 16L-6 0" fill="none" stroke="#637e90" stroke-width="4"/>
+      <circle r="7" fill="#202e39" stroke="#f1f6fc"/><circle r="3" fill="currentColor"/>
+    </g>`;
+  const fieldString='<path d="M-200-15L-172-24H172L200-15"/>';
+  const cables='<path d="M-174-45H174"/><path opacity=".53" d="M-174-36L174-10M-174-10L174-36"/><circle cx="-61" cy="-45" r="4"/>';
+  return `<svg class="aq-plate frame-plate" viewBox="-178 -166 356 332" aria-hidden="true">
+    <g fill="none" stroke="currentColor" opacity=".24"><circle r="130" stroke-dasharray="1 6" stroke-width="5"/><circle r="116"/>
+      <path d="M-156 0H156M0-159V159" stroke-dasharray="7 7"/></g>
+    <g transform="rotate(-42)" stroke-linejoin="round">
+      <g fill="none" stroke="#dee6eb" stroke-width="1.6">${field?fieldString:cables}</g>
+      <path stroke="currentColor" stroke-width="4" d="M-14 ${field?-24:-45}h25"/>
+      ${pair(field?fieldHalf:camHalf)}${grip}
+      ${field?'<path d="M-36 35V58H-27V50" fill="none" stroke="#bac3cd" stroke-width="4"/><path d="M-27 58V49" stroke="currentColor" stroke-width="4"/>':
+         '<path d="M-40 38L-44 75H-61M27 41L35 101" stroke="#98aead" stroke-width="5" fill="none"/><path d="M33 82L36 106" stroke="#4a5e67" stroke-width="9"/><circle cx="-65" cy="75" r="13" fill="#0c1925" stroke="#c0d0d4" stroke-width="3"/><path d="M-65 63V75" stroke="currentColor" stroke-width="3"/>'}
+    </g></svg>`;
+}
+
+function frameCard(it){
+  const active=it===equippedFrame(), field=it.id==='recurve';
+  return `<button type="button" class="aq-card" data-act="item:${it.id}" aria-pressed="${it.id===AQ.sel}" style="--signal:${field?AQC.gold:AQC.accent}">
+    <span class="aq-cardtop">${aqIcon(AQ_SIGNS.frames,22)}<span class="aq-status">${active?aqIcon(AQ_SIGNS.check,15,2.5)+'Equipped':'Free'}</span></span>
+    ${framePlate(field)}
+    <span class="aq-cname">${it.name}</span>
+    <span class="aq-role">${it.role}</span>
+  </button>`;
+}
+
+function frameDetails(it){
+  const arrow='<span aria-hidden="true">›</span>';
+  const active=it===equippedFrame(), field=it.id==='recurve';
+  const time=UPG.draw[upLv('drawspeed')],fieldTime=(time*FIELD_BOW.draw).toFixed(2);
+  const rows=[
+    ['Full draw',time.toFixed(2)+' s',fieldTime+' s'],
+    ['Nocking','0.62 s',FIELD_BOW.nock+' s'],
+    ['Release noise','11 m',FIELD_BOW.noise+' m'],
+    ['Arrow speed','104 m/s',Math.round(104*FIELD_BOW.speed)+' m/s'],
+    ['Direct damage','100%',Math.round(100*FIELD_BOW.impact)+'%'],
+  ];
+  return `<div class="aq-dhead">${aqIcon(AQ_SIGNS.frames,34)}<div><div class="aq-dtag">${active?'Equipped':'Available'}</div><h2>${it.name}</h2></div></div>
+    <p class="aq-ddesc">${it.desc}</p>
+    <table class="aq-compare ${field?'field':'stock'}">
+      <thead><tr><th scope="col">Tuned</th><th scope="col">NQ 07</th><th scope="col">Recurve</th></tr></thead>
+      <tbody>${rows.map(([label,a,b])=>`<tr><th scope="row">${label}</th><td>${a}</td><td>${b}</td></tr>`).join('')}</tbody>
+    </table>
+    <p class="aq-note">Standard arrow at full draw. Your upgrades and quiver carry over.</p>
+    <div class="aq-actions"><button type="button" class="aq-buy" data-act="frame"${active?' disabled':''}>${active?'Equipped':'Equip '+it.name+' '+arrow}</button></div>`;
 }
 
 // Public information carried by the unbooked 2:1 screens. Draw in the
@@ -36197,6 +36488,8 @@ const PLAYER = {
 function applyUpgrades() {
   const P = PLAYER;
   P.drawTime = UPG.draw[upLv('drawspeed')]; P.powerMult = UPG.power[upLv('power')]; P.quiverMax = UPG.quiver[upLv('quiver')];
+  P.reloadTime=BOW.recurve?FIELD_BOW.nock:.62;
+  if(BOW.recurve)P.drawTime*=FIELD_BOW.draw;
   P.swayK = UPG.sway[upLv('aim')]; P.recoverR = UPG.recover[upLv('recovery')];
   P.regenInt = UPG.regen[upLv('regen')]; P.maxHp = UPG.maxhp[upLv('maxhp')]; P.armor = UPG.armor[upLv('armor')]; P.stamMax = UPG.stamina[upLv('stamina')];
 }
@@ -36298,7 +36591,7 @@ function fireArrow(power) {
   PLAYER.ammo[type]--;
   camBasis(PLAYER.swayX, PLAYER.swayY);   // the arrow goes where the swaying crosshair is
   const eye = [PLAYER.x, PLAYER.y + PLAYER.eyeH - (PLAYER.sink || 0), PLAYER.z];
-  const spd = (40 + 64 * power) * A.speed;
+  const spd = (40 + 64 * power) * A.speed*(BOW.recurve?FIELD_BOW.speed:1);
   const spr = (1 - power) * 0.012;   // tiny spread when not fully drawn
   const dx = _cf[0] + (Math.random() - 0.5) * spr, dy = _cf[1] + (Math.random() - 0.5) * spr, dz = _cf[2] + (Math.random() - 0.5) * spr, jl = Math.hypot(dx, dy, dz);
   const a = {
@@ -36307,12 +36600,12 @@ function fireArrow(power) {
     pierce: type === AT.PIERCE ? UPG.pierce[upLv('piercer')] : 0,
     split: type === AT.SCATTER ? UPG.split[upLv('splitter')] : 0, tok: null,
   };
-  a.flight={counted:false};
+  a.flight={counted:false,impact:BOW.recurve?FIELD_BOW.impact:1};
   if(BOW.state==='release'&&power===1&&BOW.quick)a.quick=BOW.quick;
   if (type === 0) a.tok = recToken(a);   // standard arrows can be picked up again
   PROJ.push(a);
-  AUD.release(power, type); shake(0.04 + power * 0.05);
-  zNoise(PLAYER.x,PLAYER.z,11);
+  AUD.release(power,type,BOW.recurve);shake((.04+power*.05)*(BOW.recurve?.78:1));
+  zNoise(PLAYER.x,PLAYER.z,BOW.recurve?FIELD_BOW.noise:11);
   GAME.shots++;
   if (PLAYER.ammo[type] <= 0) { const nx = firstLoaded(); if (nx !== type && PLAYER.ammo[nx] > 0) BOW.nextType = nx; }
   updateQuiverHUD();
@@ -36338,7 +36631,7 @@ function splitArrow(a) {
   AUD.split(PLAYER.at(a.x,a.z,a.y));
 }
 // level-aware special effects (armory.js UPG); a locked arrow never reaches these, but Lv 1 is the floor anyway
-function arrowDamage(a, A) { return 52 * (0.3 + 0.7 * a.power) * A.dmg * (1 + (PLAYER.powerMult - 1) * a.power) * PLAYER.dmgMult; }
+function arrowDamage(a, A) { return 52 * (0.3 + 0.7 * a.power) * A.dmg * (1 + (PLAYER.powerMult - 1) * a.power) * PLAYER.dmgMult * (a.flight?.impact??1); }
 function blastAt(x, y, z) { const L = Math.max(1, upLv('blast')); explode(x, y, z, UPG.blastR[L], L >= 3); }
 function cryoAt(x, y, z, t) { const c = UPG.cryo[Math.max(1, upLv('cryo'))]; cryoHit(x, y, z, t, c[0], c[1]); }
 function shockAt(x, y, z, t, dmg) { const L = Math.max(1, upLv('shock')); shockChain(x, y, z, t, UPG.shock[L], Math.max(14, dmg * 0.45), L >= 3 ? 1 : 0); }

@@ -62,6 +62,8 @@ const PLAYER = {
 function applyUpgrades() {
   const P = PLAYER;
   P.drawTime = UPG.draw[upLv('drawspeed')]; P.powerMult = UPG.power[upLv('power')]; P.quiverMax = UPG.quiver[upLv('quiver')];
+  P.reloadTime=BOW.recurve?FIELD_BOW.nock:.62;
+  if(BOW.recurve)P.drawTime*=FIELD_BOW.draw;
   P.swayK = UPG.sway[upLv('aim')]; P.recoverR = UPG.recover[upLv('recovery')];
   P.regenInt = UPG.regen[upLv('regen')]; P.maxHp = UPG.maxhp[upLv('maxhp')]; P.armor = UPG.armor[upLv('armor')]; P.stamMax = UPG.stamina[upLv('stamina')];
 }
@@ -163,7 +165,7 @@ function fireArrow(power) {
   PLAYER.ammo[type]--;
   camBasis(PLAYER.swayX, PLAYER.swayY);   // the arrow goes where the swaying crosshair is
   const eye = [PLAYER.x, PLAYER.y + PLAYER.eyeH - (PLAYER.sink || 0), PLAYER.z];
-  const spd = (40 + 64 * power) * A.speed;
+  const spd = (40 + 64 * power) * A.speed*(BOW.recurve?FIELD_BOW.speed:1);
   const spr = (1 - power) * 0.012;   // tiny spread when not fully drawn
   const dx = _cf[0] + (Math.random() - 0.5) * spr, dy = _cf[1] + (Math.random() - 0.5) * spr, dz = _cf[2] + (Math.random() - 0.5) * spr, jl = Math.hypot(dx, dy, dz);
   const a = {
@@ -172,12 +174,12 @@ function fireArrow(power) {
     pierce: type === AT.PIERCE ? UPG.pierce[upLv('piercer')] : 0,
     split: type === AT.SCATTER ? UPG.split[upLv('splitter')] : 0, tok: null,
   };
-  a.flight={counted:false};
+  a.flight={counted:false,impact:BOW.recurve?FIELD_BOW.impact:1};
   if(BOW.state==='release'&&power===1&&BOW.quick)a.quick=BOW.quick;
   if (type === 0) a.tok = recToken(a);   // standard arrows can be picked up again
   PROJ.push(a);
-  AUD.release(power, type); shake(0.04 + power * 0.05);
-  zNoise(PLAYER.x,PLAYER.z,11);
+  AUD.release(power,type,BOW.recurve);shake((.04+power*.05)*(BOW.recurve?.78:1));
+  zNoise(PLAYER.x,PLAYER.z,BOW.recurve?FIELD_BOW.noise:11);
   GAME.shots++;
   if (PLAYER.ammo[type] <= 0) { const nx = firstLoaded(); if (nx !== type && PLAYER.ammo[nx] > 0) BOW.nextType = nx; }
   updateQuiverHUD();
@@ -203,7 +205,7 @@ function splitArrow(a) {
   AUD.split(PLAYER.at(a.x,a.z,a.y));
 }
 // level-aware special effects (armory.js UPG); a locked arrow never reaches these, but Lv 1 is the floor anyway
-function arrowDamage(a, A) { return 52 * (0.3 + 0.7 * a.power) * A.dmg * (1 + (PLAYER.powerMult - 1) * a.power) * PLAYER.dmgMult; }
+function arrowDamage(a, A) { return 52 * (0.3 + 0.7 * a.power) * A.dmg * (1 + (PLAYER.powerMult - 1) * a.power) * PLAYER.dmgMult * (a.flight?.impact??1); }
 function blastAt(x, y, z) { const L = Math.max(1, upLv('blast')); explode(x, y, z, UPG.blastR[L], L >= 3); }
 function cryoAt(x, y, z, t) { const c = UPG.cryo[Math.max(1, upLv('cryo'))]; cryoHit(x, y, z, t, c[0], c[1]); }
 function shockAt(x, y, z, t, dmg) { const L = Math.max(1, upLv('shock')); shockChain(x, y, z, t, UPG.shock[L], Math.max(14, dmg * 0.45), L >= 3 ? 1 : 0); }
