@@ -1241,14 +1241,16 @@ async function boot() {
   await firstAssets; makeDecalTextures();
   await bootStep('Building the city', 0.16, 1.5);
   buildCity();
+  const skyline=prepareSkyline();
+  await bootStep('Fitting the street lights',.26,.78);
   preparePublicLight();
   preparePublicLight(COURT_LIGHT);
   // Sheltered lights and steam must be present when the tile lists are built.
   if (!WORLD.labGround) buildStreetDetail();
   lightCheckpoints(); buildWorldSpatialIndex(); buildNav();
   const walkers=loadMeshyZombies(t => t.startsWith('walker'));
-  await bootStep('Wiring the neon', 0.34, 4.5);
-  buildWorld3();
+  await bootStep('Wiring the neon', 0.34, .85);
+  await buildWorld3(skyline);
   // Deriving the chart coordinates changes the garden vertex buffers.
   // Do it before the renderer sees them, including for later Look swaps.
   const daylight=prepareDaylight();

@@ -1015,10 +1015,11 @@ function updateWorldStreaming(cam, force = false) {
   REFL_CACHE.valid = false;   // newly resident geometry must appear in the next mirror refresh
 }
 
-function buildWorld3() {
+async function buildWorld3(sky) {
   const t0 = performance.now();
   addWorldChunks(WORLD.meshProps, true, true, 'props');
   addWorldChunks(WORLD.mesh, false, true, 'near');
+  await bootStep('Assembling the districts',.378,.55);
   addWorldChunks(WORLD.meshFar, false, true, 'far');
   addWorldChunks(WORLD.meshGarden, true, true, 'garden');
   addWorldChunks(WORLD.meshForest, false, true, 'forest');
@@ -1031,7 +1032,9 @@ function buildWorld3() {
   buildBlossoms();
   buildLakeFoliage();
   if (window.DBG_OCC) console.log('world chunks ms', (performance.now() - t0).toFixed(0));
-  buildSigns(); buildDecalPool(); buildFootShade(); buildLights(); buildNeonLights(); buildVolumes(); buildOcclusion(); buildGlass();
+  await bootStep('Lighting streets and interiors',.407,.85);
+  buildSigns(); buildDecalPool(); buildFootShade(); buildLights(); buildNeonLights(); buildVolumes();
+  buildOcclusion(await sky); buildGlass();
   updateWorldStreaming([PLAYER.x, PLAYER.y, PLAYER.z], true);
 }
 
@@ -1050,9 +1053,9 @@ function buildGlass() {
 /* ---------------- baked occlusion: sky visibility of every half-metre of street ----------------
    The city's collision boxes become a top-down height map. For each open cell we march 16 jittered directions
    and keep the steepest skyline, so alleys, wall bases, corners and the ground under props darken.
-   Computed once at load (well under a second), then one texture lookup per pixel: it replaces the old per-frame AO pass. */
-function buildOcclusion() {
-  const t0 = performance.now(), C = 0.5, X0 = WORLD_BOUNDS.x0 - 14, Z0 = WORLD_BOUNDS.z0 - 14;
+   Calculate while the city is being assembled. Only the height grid crosses the worker boundary. */
+async function prepareSkyline() {
+  const C = 0.5, X0 = WORLD_BOUNDS.x0 - 14, Z0 = WORLD_BOUNDS.z0 - 14;
   const W = Math.ceil((WORLD_BOUNDS.x1 + 14 - X0) / C), H = Math.ceil((WORLD_BOUNDS.z1 + 14 - Z0) / C);
   const hgt = new Float32Array(W * H);
   for (const b of WORLD.boxes) {
@@ -1061,22 +1064,62 @@ function buildOcclusion() {
     const j0 = Math.max(0, Math.ceil((b.z0 - Z0) / C - 0.5)), j1 = Math.min(H - 1, Math.floor((b.z1 - Z0) / C - 0.5));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * W + i; if (b.y1 > hgt[k]) hgt[k] = b.y1; }
   }
+  const px=await streetSkyWorker(W,H,C,hgt) || streetSky(W,H,C,hgt);
+  return {px,W,H,C,X0,Z0};
+}
+
+// Keep the original map on this thread for restricted browsers and worker
+// failures. A delayed worker must never hold the title screen indefinitely.
+async function streetSkyWorker(W,H,C,hgt) {
+  if (typeof Worker!=='function') return null;
+  let url,worker,timer;
+  try {
+    const source=streetSky.toString()+'\nself.onmessage=({data})=>{const px=streetSky(...data);self.postMessage(px,[px.buffer])}';
+    url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+    worker=new Worker(url);
+    return await new Promise(resolve=>{
+      worker.onmessage=({data})=>resolve(data instanceof Uint8Array && data.length===W*H ? data : null);
+      worker.onerror=e=>{e.preventDefault();resolve(null);};
+      worker.onmessageerror=()=>resolve(null);
+      timer=setTimeout(()=>resolve(null),12000);
+      worker.postMessage([W,H,C,hgt]);
+    });
+  } catch { return null; }
+  finally {
+    clearTimeout(timer);
+    worker?.terminate();
+    if(url)URL.revokeObjectURL(url);
+  }
+}
+
+// Self-contained: the identical function is also used without a worker.
+function streetSky(W,H,C,hgt) {
   const D = [1, 2, 3, 4.5, 6.5, 9, 13, 18, 25, 34, 46, 62];   // march distances, in cells
   const ND = 16, occ = new Float32Array(W * H).fill(-1);
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-    const k = j * W + i; if (hgt[k] > 0) continue;
-    let blocked = 0; const jit = ((i * 73856093 ^ j * 19349663) >>> 0) % 1000 / 1000;   // per-cell rotation: no wedge banding
-    for (let a = 0; a < ND; a++) {
-      const ang = (a + jit) * Math.PI * 2 / ND, dx = Math.cos(ang), dz = Math.sin(ang);
-      let s = 0;
-      for (const d of D) {
-        const x = Math.round(i + dx * d), z = Math.round(j + dz * d);
-        if (x < 0 || z < 0 || x >= W || z >= H) break;
-        const hh = hgt[z * W + x]; if (hh > 0) { const sl = (hh - 0.2) / (d * C); if (sl > s) s = sl; }
+  // One thousand possible jitter angles. Build their integer step offsets
+  // once. The empty border lets a ray continue out of town without wrapping.
+  const count=D.length, margin=D[count-1], stride=W+margin*2;
+  const grid=new Float32Array(stride*(H+2*margin));
+  for(let j=0;j<H;j++)grid.set(hgt.subarray(j*W,j*W+W),(margin+j)*stride+margin);
+  const offset=new Int32Array(1000*ND*count);
+  for(let r=0;r<1000;r++)for(let a=0;a<ND;a++){
+    const angle=(a+r/1000)*Math.PI*2/ND, dx=Math.cos(angle),dz=Math.sin(angle);
+    for(let d=0;d<count;d++)offset[(r*ND+a)*count+d]=Math.round(dx*D[d])+Math.round(dz*D[d])*stride;
+  }
+  for (let j=0;j<H;j++) for (let i=0;i<W;i++) {
+    const k=j*W+i;
+    if(hgt[k]>0)continue;
+    const at=(j+margin)*stride+i+margin, jit=((i*73856093 ^ j*19349663)>>>0)%1000;
+    let blocked=0,ray=jit*ND*count;
+    for(let a=0;a<ND;a++) {
+      let s=0;
+      for(let d=0;d<count;d++){
+        const h=grid[at+offset[ray++]];
+        if(h>0)s=Math.max(s,(h-.2)/(D[d]*C));
       }
-      blocked += s * s / (1 + s * s);              // sin^2 of the skyline angle: the cosine-weighted share of sky it hides
+      blocked+=s*s/(1+s*s);
     }
-    occ[k] = 1 - blocked / ND;
+    occ[k]=1-blocked/ND;
   }
   // spread open-cell values into the solid cells, so filtering at a wall's foot never blends in a rooftop
   for (let pass = 0; pass < 4; pass++) {
@@ -1095,7 +1138,11 @@ function buildOcclusion() {
   }
   const px = new Uint8Array(W * H);
   for (let k = 0; k < W * H; k++) px[k] = Math.round(Math.min(1, occ[k]) * 255);
-  if (window.DBG_OCC) console.log('occlusion map ms', (performance.now() - t0).toFixed(0));
+  return px;
+}
+
+function buildOcclusion({px,W,H,C,X0,Z0}) {
+  const tmp=new Float32Array(W*H);
   // Sky and roof in RG, ground contact and a broader shelter field in BA.
   // Derive from footprints rather than roof heights: no soot pools below a
   // skybridge and no contact shadow above a parked vehicle.
