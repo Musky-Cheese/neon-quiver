@@ -1,5 +1,5 @@
 {
-  "revision": "4efba9084204",
+  "revision": "83cb6f69b929",
   "units": "metres",
   "axes": "Y up, front +Z, yaw in radians",
   "pivot": "local ground datum, see bounds and placement",
@@ -45,21 +45,21 @@
       "name": "Nexus response van",
       "category": "Vehicles",
       "target": "src/props.js propHoverCar → src/r3.js van",
-      "placement": "Use alternate medical spots only. Add π to car yaw. Mount fits original bar at local Z +0.56. Omit duplicate decals and light geometry when adopting.",
+      "placement": "Alternate medical spots. Add π to car yaw to align the cab. Roof bar and marking plates are built in.",
       "collision": "Keep procedural car volumes. Mirrors extend beyond body.",
       "original": "van",
       "levels": [
         {
-          "triangles": 10576,
-          "vertices": 17407
+          "triangles": 42030,
+          "vertices": 45028
         },
         {
-          "triangles": 3468,
-          "vertices": 5493
+          "triangles": 12216,
+          "vertices": 12696
         },
         {
-          "triangles": 762,
-          "vertices": 1420
+          "triangles": 3748,
+          "vertices": 3983
         }
       ],
       "file": "models/rescue.glb",
@@ -76,23 +76,23 @@
       ],
       "bounds": [
         [
-          -1.225,
-          -0.0015,
-          -2.726
+          -1.2449,
+          -0.0088,
+          -2.79
         ],
         [
-          1.225,
-          2.9675,
-          2.688
+          1.2449,
+          3.0939,
+          2.751
         ]
       ],
       "dimensions": [
-        2.45,
-        2.969,
-        5.414
+        2.4898,
+        3.1027,
+        5.541
       ],
-      "rawBytes": 1056432,
-      "bytes": 241912
+      "rawBytes": 2920640,
+      "bytes": 636368
     },
     {
       "id": "courier",
@@ -104,16 +104,16 @@
       "original": "van",
       "levels": [
         {
-          "triangles": 10508,
-          "vertices": 17239
+          "triangles": 39994,
+          "vertices": 42841
         },
         {
-          "triangles": 3480,
-          "vertices": 5517
+          "triangles": 12064,
+          "vertices": 12424
         },
         {
-          "triangles": 726,
-          "vertices": 1348
+          "triangles": 3712,
+          "vertices": 3911
         }
       ],
       "file": "models/courier.glb",
@@ -124,34 +124,32 @@
         4,
         5,
         7,
-        9,
-        12,
         13,
         15
       ],
       "bounds": [
         [
-          -1.225,
-          -0.0015,
-          -2.726
+          -1.2449,
+          -0.0088,
+          -2.79
         ],
         [
-          1.225,
-          2.7555,
-          2.688
+          1.2449,
+          2.9225,
+          2.751
         ]
       ],
       "dimensions": [
-        2.45,
-        2.757,
-        5.414
+        2.4898,
+        2.9313,
+        5.541
       ],
-      "rawBytes": 1047540,
-      "bytes": 238956
+      "rawBytes": 2802832,
+      "bytes": 606436
     },
     {
       "id": "sedan",
-      "name": "Wrecked coupe",
+      "name": "Abandoned sports saloon",
       "category": "Vehicles",
       "target": "src/r3.js sedan",
       "placement": "Align nose with car yaw + π. Allow space on driver side for safety glass. Avoid police checkpoints.",
@@ -159,16 +157,16 @@
       "original": "sedan",
       "levels": [
         {
-          "triangles": 8584,
-          "vertices": 13312
+          "triangles": 37856,
+          "vertices": 36796
         },
         {
-          "triangles": 3108,
-          "vertices": 4768
+          "triangles": 11530,
+          "vertices": 11028
         },
         {
-          "triangles": 1238,
-          "vertices": 2332
+          "triangles": 3376,
+          "vertices": 3205
         }
       ],
       "file": "models/sedan.glb",
@@ -178,29 +176,28 @@
         2,
         4,
         5,
-        8,
-        9,
+        7,
         15
       ],
       "bounds": [
         [
-          -1.075,
-          -0.04,
-          -2.3635
+          -1.3051,
+          -0.0109,
+          -2.4517
         ],
         [
-          1.4608,
-          1.5343,
-          2.4072
+          1.0994,
+          1.477,
+          2.376
         ]
       ],
       "dimensions": [
-        2.5358,
-        1.5743,
-        4.7707
+        2.4045,
+        1.4879,
+        4.8277
       ],
-      "rawBytes": 893200,
-      "bytes": 206028
+      "rawBytes": 2473484,
+      "bytes": 535924
     },
     {
       "id": "hydrant-oxide",

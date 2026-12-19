@@ -6,7 +6,7 @@ module.exports=async (p,save)=>{
   await p.waitForFunction(()=>NQ.PR.state==='ready',null,{timeout:120000});
   save('lighting',await p.evaluate(()=>({note:NQ.PR.note,world:NQ.PR.layout?.hash,bake:NQ.PR.manifest?.layout})));
   const results=[];
-  for(const look of ['photo','neon','blackout','photo','neon']){
+  for(const look of ['photo','neon','blackout','dawn','amber','noir','smog','photo','neon','noir']){
     const row=await p.evaluate(look=>{
       const N=NQ,clock=()=>performance.now();
       const a=clock();
@@ -23,6 +23,7 @@ module.exports=async (p,save)=>{
       const e=clock();
       snap();
       const f=clock();
+      for(const key of ['ambLo','ambHi'])if(N.PRU[key].value.toArray().some((v,i)=>Math.abs(v-N.THEMES[look][key][i])>1e-6))throw Error('Lighting persisted from previous Look '+key+' '+look);
       return {look,setup:b-a,render:c-b,readback:d-c,first:d-a,settle:e-d,secondReadback:f-e,size};
     },look);
     results.push(row);save('switch',results);console.log(row.look,Math.round(row.first),Math.round(row.settle));

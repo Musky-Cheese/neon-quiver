@@ -11,17 +11,39 @@ const TRANSIT_MODELS = {
   hydrant: .42, 'hydrant-oxide': .42, trauma: .36, kit: .36, case: .36,
   grid: .45, 'grid-rust': .45, drain: .4
 };
+// Carry the atlas tile through the same weather and lighting path as other
+// street equipment. The shared pages retain their original UVs and stay
+// compatible with the stand-alone asset viewer.
+function transitFinish(m){
+  const mat=nqMaterial('static');
+  mat.defines.NQ_STREET=1;mat.defines.NQ_TRANSIT=1;
+  for(const name of ['map','normalMap','roughnessMap','metalnessMap','emissiveMap'])mat[name]=m[name];
+  mat.normalScale.setScalar(.429);
+  return mat;
+}
+function transitTags(g,kind){
+  const uv=g.attributes.uv,tags=new Float32Array(2*uv.count);
+  const family=kind==='sedan'?33:kind==='courier'||kind==='rescue'?32:34;
+  for(let i=0;i<uv.count;i++){
+    tags[2*i]=Math.floor(4*uv.getX(i))+4*Math.floor(4*uv.getY(i));
+    tags[2*i+1]=family;
+  }
+  g.setAttribute('nqm',new THREE.BufferAttribute(tags,2));
+}
 async function loadTransitAssets() {
   if (new URLSearchParams(location.search).get('transit') === '0') return;
   try {
     const { openTransit } = await import('./assets/last-transit/library.js');
     const lib = await openTransit();
+    let shared;
     await Promise.all(Object.entries(TRANSIT_MODELS).map(async ([kind, size]) => {
       try {
         const { levels, material } = await lib.load(kind);
         if (levels.length !== 3 || levels.some(g => !g.attributes.uv)) throw Error('Incomplete LODs');
         const range = ['trauma','kit','case','grid','grid-rust','drain'].includes(kind) ? 46 : 165;
-        STREET_ASSETS.set('transit-' + kind, { geos: levels, mat: material, size, range, spots: [] });
+        shared ||= transitFinish(material);
+        for(const geo of levels)transitTags(geo,kind);
+        STREET_ASSETS.set('transit-' + kind, { geos: levels, mat: shared, size, range, spots: [] });
       } catch (err) { console.warn('Using original street prop', kind, err.message); }
     }));
   } catch (err) { console.warn('Using original street props', err.message); }

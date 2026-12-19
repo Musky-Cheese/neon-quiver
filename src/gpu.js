@@ -155,7 +155,7 @@ class NQLighting extends THREE.PhysicalLightingModel {
     const c = builder.context, mat=builder.material;
     // Rough, occluded surfaces should never inherit a bright sky from across a wall.
     const cavity=smoothstep(.03,.81,NQP.occ).mul(.86).add(.14);
-    if (!mat.map && (mat.nqKind==='static'||mat.nqKind==='vm')) {
+    if ((!mat.map && (mat.nqKind==='static'||mat.nqKind==='vm'))||mat.defines.NQ_STREET) {
       const ray=normalize(cameraWorldMatrix.mul(vec4(THREE.TSL.reflect(positionViewDirection.negate(),normalView),0)).xyz);
       c.radiance.assign(localRadiance(positionWorld,ray,NQP.rough,c.radiance));
     }
@@ -310,7 +310,7 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
       return tot;
     })();
   }
-  customProgramCacheKey() { const d = this.defines; return 'nqg-' + this.nqKind + (d.NQ_STREET ? '-street' : '') + (d.NQ_ZTEX ? '-tex' : '') + (d.NQ_CARDS ? '-cards' : '') + (d.NQ_TREE ? '-tree' : '') + (d.NQ_STONE ? '-stone' : '') + (d.NQ_CAR ? '-car' : '') + (d.NQ_MAPGLOW ? '-glow' + d.NQ_MAPGLOW : '') + (d.NQ_LM ? '-lm' : ''); }
+  customProgramCacheKey() { const d = this.defines; return 'nqg-' + this.nqKind + (d.NQ_STREET ? '-street' : '') + (d.NQ_TRANSIT ? '-atlas' : '') + (d.NQ_ZTEX ? '-tex' : '') + (d.NQ_CARDS ? '-cards' : '') + (d.NQ_TREE ? '-tree' : '') + (d.NQ_STONE ? '-stone' : '') + (d.NQ_CAR ? '-car' : '') + (d.NQ_MAPGLOW ? '-glow' + d.NQ_MAPGLOW : '') + (d.NQ_LM ? '-lm' : ''); }
   setupLightingModel() { return new NQLighting(); }
   setupDiffuseColor(builder) { nqSurface(this, builder); }
   setupOutput(builder, out) { return super.setupOutput(builder, nqFog(this, out)); }
@@ -1116,8 +1116,59 @@ function nqSurface(material, builder) {
     const film = wet1.mul(smoothstep(-0.35, 0.9, N0.y));
     rough.assign(clampT(mr.g.mul(film.mul(-0.27).add(1)), 0.24, 0.96));
     metal.assign(mr.b.mul(0.87)); rimK.assign(0.18); envK.mulAssign(1.23);
-    const light = mx.mul(NQN.uNeon.mul(0.85).add(0.22));
-    emis.assign(base.mul(light));
+    if(D.NQ_TRANSIT) {
+      // Slot 9 contains two rows of luminous lenses. Reading the row in
+      // the shader saves another texture binding on 16-texture devices.
+      const lens=abs(mx.sub(9)).lessThan(.3);
+      const glass=abs(mx.sub(4)).lessThan(.3);
+      const paint=mx.lessThan(.5);
+      const vehicle=mat.lessThan(33.5);
+      const powered=select(uv().y.lessThan(.625),vec3(.084,.692,1),vec3(1,.037,.006));
+      emis.assign(select(lens,powered.mul(NQN.uNeon.mul(1.127).add(.286)),vec3(0)));
+      nqOcc.mulAssign(mr.r.mul(.29).add(.71));
+      If(vehicle,()=>{
+        const uvW=vec2(W.x.add(W.z.mul(.649)),W.y);
+        const grain=vn(W.xz.mul(3.29).add(W.y.mul(4.11))).toVar();
+        const run=vn(uvW.mul(vec2(19.7,1.651))).toVar();
+        const spray=smoothstep(.731,.111,W.y.add(run.sub(.5).mul(.176)))
+          .mul(vn(uvW.mul(41.14)).mul(.49).add(.28));
+        const dirt=mix(vec3(.053,.043,.032),vec3(.104,.091,.079),grain);
+        // A roof scan treats a vehicle as occupied space right up to its
+        // edges. Restore sky at shoulder level using the baked vertex shade.
+        nqOcc.assign(mix(nqOcc,float(1),smoothstep(.044,.761,W.y).mul(.68)));
+        envK.mulAssign(1.673);
+        If(paint,()=>{
+          const clear=grain.mul(.177).add(.218);
+          const enamel=mix(base,C.rgb.mul(.763),.69);
+          // A second paint finish for the west-side saloon, leaving the
+          // window seals, trim and bare primer in their original colour.
+          const cool=mat.greaterThan(32.5).and(W.x.lessThan(0));
+          base.assign(select(cool,enamel.bgr.mul(vec3(1.189,1.426,.483)),enamel));
+          base.mulAssign(run.mul(.078).add(.952));
+          rough.assign(clear.mul(film.mul(-.29).add(1)));
+          metal.assign(.184);envK.mulAssign(2.139);
+        });
+        If(glass,()=>{
+          const V=normalize(cameraPosition.sub(W));
+          const ray=THREE.TSL.reflect(V.negate(),N0);
+          const sky=smoothstep(-.21,.38,ray.y);
+          const fog=vn(uvW.mul(vec2(16,1.48))).mul(.082);
+          base.mulAssign(.657);metal.assign(.061);
+          rough.assign(fog.add(.116));envK.mulAssign(2.161);
+          const fres=pow(abs(dot(N0,V)).oneMinus().max(0),3).mul(.74).add(.103);
+          emis.addAssign(vec3(.273,.365,.426).mul(sky).mul(fres).mul(PRU.day.mul(.726).add(.072)));
+        });
+        const grainScale=smoothstep(10,3,length(cameraPosition.sub(W)));
+        const beads=smoothstep(.767,.91,vn(uvW.mul(vec2(257,151)))).mul(grainScale).mul(wet1);
+        bumpH.assign(beads.mul(.0014).add(run.mul(.00036)));
+        base.assign(mix(base,dirt,spray.mul(.619)));
+        rough.assign(mix(rough,.819,spray.mul(.543)));
+        rimK.assign(.071);
+      });
+    } else {
+      const light = mx.mul(NQN.uNeon.mul(0.85).add(0.22));
+      emis.assign(base.mul(light));
+    }
   }
   if(kind==='inst')If(mat.greaterThan(46.5),()=>{
     // Archer's fatigues. A small local fabric weave is filtered out before
@@ -1318,7 +1369,16 @@ function nqSurface(material, builder) {
       }
     });
     const mains=circuitNode(W);
-    if(facadeOn)outdoorBounce(W,N0,nqIn,roomUV);
+    if (D.NQ_STREET || D.NQ_CAR) {
+      // Diffuse sky bounce on vehicles and fittings above the local
+      // contact zone. Retain the district and circuit colour at night.
+      const fill=mix(PRU.ambLo,PRU.ambHi,clampT(N0.y.mul(.51).add(.61),0,1));
+      const gain=smoothstep(.054,.724,W.y).mul(nqIn.mul(-.88).add(1));
+      const daylight=PRU.day.mul(-.46).add(.84);
+      const k=fill.mul(gain).mul(daylight).mul(nqOcc.mul(.59).add(.51));
+      emis.addAssign(base.mul(k));
+    }
+    if(facadeOn||D.NQ_STREET||D.NQ_CAR)outdoorBounce(W,N0,nqIn,roomUV);
     const publicHall=roomUV.z.greaterThan(1.5+ROOM_LIGHT.layers+STREET_LIGHT.layers);
     const display=roomUV.z.greaterThan(1.5+ROOM_LIGHT.layers+STREET_LIGHT.layers+PUBLIC_LIGHT.layers);
     const court=roomUV.z.greaterThan(1.5+chartBase(COURT_LIGHT));

@@ -245,9 +245,11 @@ function rock(x, y, z, w, h, d, c, n = 1, seed = 1) {
   m.computeVertexNormals();
   part(m, c, x, y, z);
 }
+const fleetOnly = process.argv.includes('--fleet');
 const records = [],
   files = [];
 function generate(id, name, category, target, placement, collision, original, draw) {
+  if (fleetOnly && category !== 'Vehicles') return;
   const item = { id, name, category, target, placement, collision, original, levels: [] };
   for (let l = 0; l < 3; l++) {
     reset(l);
@@ -380,6 +382,12 @@ function finish() {
     );
     console.log(item.id, ...item.levels.map((l) => l.triangles), item.bytes);
   }
+  if (fleetOnly) {
+    const saved = JSON.parse(fs.readFileSync(out + 'manifest.json'));
+    const updates = new Map(records.map(item => [item.id, item]));
+    records.length = 0;
+    for (const a of saved.assets.concat(saved.references)) records.push(updates.get(a.id) || a);
+  }
   const surfaces = JSON.parse(fs.readFileSync(out + 'surfaces.json')),
     atlas = surfaces.pop();
   const assets = records
@@ -387,7 +395,7 @@ function finish() {
       .sort((a, b) => Number(b.category === 'Vehicles') - Number(a.category === 'Vehicles')),
     references = records.filter((x) => !x.slots);
   const digest = cryptoHash([
-    ...records.map((x) => x.file),
+    ...records.map((x) => x.file).sort(),
     ...surfaces.concat(atlas).flatMap((x) => Object.values(x.files)),
   ]);
   fs.writeFileSync(
@@ -435,182 +443,9 @@ function cryptoHash(files) {
 fs.mkdirSync(temp, { recursive: true });
 for (const dir of ['models', 'reference']) fs.mkdirSync(out + dir, { recursive: true });
 
-// Fleet. Separate cab pillars and saw-tooth shards leave sight lines to the two seats.
-function wheel(x, y, z, s, r = 0.425) {
-  at(x, y, z, s * H, () => {
-    cyl(0, 0, 0, r, 0.29, rub, Z, 28);
-    cyl(0, 0, 0.15, r * 0.63, 0.022, iron, Z, 24);
-    if (!mid) return;
-    ring(0, 0, 0.163, r * 0.78, 0.043, '353737:2');
-    ring(0, 0, 0.169, r * 0.58, 0.023, alloy);
-    cyl(0, 0, 0.172, r * 0.43, 0.023, ink, Z);
-    cyl(0, 0, 0.19, r * 0.27, 0.055, iron, Z, 8);
-    if (near) {
-      fan(0, 0, 0.193, r * 0.35, 8, (a, b, c) => cyl(a, b, c, 0.018, 0.026, alloy, Z, 6));
-      fan(0, 0, 0, r, 28, (a, b, c, t) => box(a, b, c, 0.013, 0.046, 0.253, '2c2e2f:2', [0, 0, t]));
-    }
-  });
-}
-function van(med) {
-  const body = med ? 'e7e5ce' : '3c8281',
-    band = med ? 'cd3622' : yellow;
-  box(0, 0.506, 0, 1.85, 0.42, 5.08, ink, 0, 0.08);
-  box(0, 1.627, -0.85, 2.16, 2.014, 3.5, body, 0, 0.104);
-  box(0, 1.08, 1.65, 2.12, 0.69, 1.55, body, 0, 0.082);
-  box(0, 1.03, 2.32, 2.08, 0.56, 0.48, body, [0.1, 0, 0], 0.076);
-  box(0, 2.34, 1.32, 2.06, 0.145, 1.44, body, 0, 0.065);
-  box(0, 2.41, 0.89, 2.08, 0.225, 0.49, body, [0.32, 0, 0], 0.08);
-  box(0, 1.37, 2.12, 2.07, 0.11, 0.88, body, [0.14, 0, 0], 0.022);
-  box(0, 0.57, 2.512, 2.16, 0.31, 0.29, iron, 0, 0.06);
-  box(0, 0.58, -2.545, 2.2, 0.24, 0.25, ink, 0, 0.05);
-  box(0, 0.94, 2.556, 1.13, 0.45, 0.065, ink, 0, 0.02);
-  if (mid) {
-    vent(0, 0.94, 2.59, 1.04, 0.34, 6);
-    box(0, 0.55, 2.67, 0.54, 0.147, 0.03, ink);
-    plate(12, 0, 0.55, 2.688, 0.5, 0.12);
-    box(0, 0.766, 2.652, 1.96, 0.062, 0.06, alloy);
-    box(0, 1.206, 2.582, 1.66, 0.076, 0.045, band);
-    for (let s of S) {
-      box(s * 0.78, 0.94, 2.582, 0.437, 0.249, 0.064, rub, 0, 0.022);
-      box(s * 0.754, 0.954, 2.621, 0.341, 0.133, 0.03, s > 0 ? ice : 'afad84:4', 0, 0.012);
-      box(s * 0.941, 0.948, 2.624, 0.05, 0.144, 0.03, yellow);
-      box(s * 0.787, 0.583, 2.66, 0.46, 0.087, 0.03, ink);
-      if (near) for (let k = 0; k < 3; k++) box(s * (0.62 + k * 0.109), 0.952, 2.641, 0.016, 0.14, 0.012, iron);
-    }
-  }
-  for (let s of S) {
-    box(s * 0.987, 1.835, 0.939, 0.122, 1.019, 0.163, ink);
-    line([s * 0.984, 1.377, 2.38], [s * 0.96, 2.322, 1.986], 0.104, body, true);
-    if (mid) {
-      // Upholstered seats, headrests, console, steering column and door mirrors.
-      box(s * 0.528, 1.55, 1.285, 0.62, 0.757, 0.17, ink, [-0.13, 0, 0], 0.066);
-      box(s * 0.528, 1.975, 1.23, 0.348, 0.198, 0.159, '515950:7', 0, 0.045);
-      box(s * 0.53, 1.489, 1.294, 0.495, 0.55, 0.2, '62675d:7', [-0.13, 0, 0], 0.041);
-      box(s * 0.536, 1.38, 1.63, 0.594, 0.133, 0.638, ink, 0, 0.04);
-      box(s * 1.09, 1.655, 2.065, 0.197, 0.043, 0.05, ink);
-      box(s * 1.17, 1.748, 2.07, 0.11, 0.3, 0.129, ink, 0, 0.029);
-      box(s * 1.17, 1.748, 2.002, 0.082, 0.249, 0.014, glass);
-    }
-    if (s < 0 || !mid)
-      polygon(
-        [
-          [s * 0.998, 1.425, 0.984],
-          [s * 0.998, 1.425, 2.324],
-          [s * 0.953, 2.29, 1.959],
-          [s * 0.953, 2.29, 0.984],
-        ],
-        glass,
-        true
-      );
-    for (let z of [-1.68, 1.636]) {
-      wheel(s * 0.953, 0.43, z, s);
-      if (mid) {
-        for (let i = 0; i < 8; i++) {
-          let a = (pi * i) / 8,
-            b = (pi * (i + 1)) / 8;
-          line(
-            [s * 1.09, 0.43 + 0.49 * sin(a), z + 0.49 * cos(a)],
-            [s * 1.09, 0.43 + 0.49 * sin(b), z + 0.49 * cos(b)],
-            0.067,
-            ink,
-            true
-          );
-        }
-      }
-    }
-    box(s * 1.028, 0.528, -0.017, 0.12, 0.239, 2.246, body, 0, 0.023);
-    box(s * 1.066, 0.631, 2.301, 0.104, 0.273, 0.349, body);
-    box(s * 1.062, 0.623, -2.34, 0.109, 0.31, 0.457, body);
-    at(s * 1.08, 0, 0, s * H, () => {
-      const off = 0.85 * s;
-      box(off, 1.721, 0.012, 3.244, 1.576, 0.036, ink, 0, 0.024);
-      box(off, 1.72, 0.033, 3.2, 1.536, 0.042, body, 0, 0.023);
-      box(off, 1.114, 0.065, 3.247, 0.218, 0.024, band);
-      box(-1.628 * s, 1.114, -0.007, 1.474, 0.206, 0.032, band);
-      if (mid) {
-        box(off, 1.322, 0.073, 3.236, 0.043, 0.023, band);
-        box(off, 2.371, 0.068, 3.148, 0.049, 0.032, iron);
-        box(off, 1.787, 0.071, 2.99, 0.775, 0.049, med ? body : '2d535a', 0, 0.04);
-        plate(med ? 0 : 4, off - 0.427 * s, 1.85, 0.102, 1.735, 0.442);
-        plate(med ? 1 : 15, off + 0.986 * s, 1.561, 0.11, 0.738, 0.2);
-        if (med) {
-          box(off + 0.995 * s, 1.993, 0.103, 0.214, 0.543, 0.015, band);
-          box(off + 0.995 * s, 1.993, 0.106, 0.543, 0.214, 0.017, band);
-        } else vent(off + 0.985 * s, 1.968, 0.11, 0.562, 0.307, 5);
-        for (let u of [0.891, 2.261]) box(-u * s, 1.186, -0.009, 0.019, 0.612, 0.039, rub);
-        box(-1.05 * s, 1.316, 0.01, 0.207, 0.062, 0.05, ink, 0, 0.015);
-        box(0, 0.609, 0.024, 2.114, 0.105, 0.056, iron);
-        stripe(0, 0.516, 0.038, 1.886, 0.09, 12, band);
-        box(off, 2.566, 0, 2.953, 0.057, 0.092, ink);
-        if (near) {
-          for (let k = 0; k < 7; k++) box(off + (k - 3) * 0.437, 2.39, 0.082, 0.042, 0.14, 0.051, alloy);
-          bolts(off, 1.788, 0.11, 2.91, 0.681);
-          for (let i = 0; i < 26; i++) {
-            let z = rand() * 1.98 - 1;
-            box(z, 0.651 + rand() * 0.122, 0.015, 0.025 + rand() * 0.152, 0.009 + rand() * 0.034, 0.016, rust, [
-              0,
-              0,
-              rand() * 0.31,
-            ]);
-          }
-        }
-      }
-    });
-    box(s * 0.522, 1.592, -2.612, 1.016, 1.846, 0.051, ink, 0, 0.022);
-    box(s * 0.522, 1.592, -2.644, 0.976, 1.799, 0.038, body, 0, 0.035);
-    box(s * 0.522, 1.94, -2.668, 0.791, 0.699, 0.029, glass, 0, 0.039);
-    box(s * 0.522, 1.132, -2.675, 0.996, 0.205, 0.016, band);
-    if (mid) {
-      box(s * 0.946, 0.922, -2.693, 0.091, 0.483, 0.066, fire);
-      box(s * 0.159, 1.378, -2.687, 0.171, 0.061, 0.057, rub);
-      for (let y of [0.833, 1.53, 2.28]) box(s * 0.962, y, -2.68, 0.148, 0.079, 0.046, iron);
-      box(s * 0.803, 2.682, -0.784, 0.071, 0.108, 3.54, iron);
-    }
-  }
-  if (mid) {
-    plate(2, 0.524, 1.119, -2.691, 0.666, 0.175, pi);
-    box(0, 1.433, 2.156, 1.862, 0.164, 0.47, ink, 0, 0.04);
-    ring(0.5, 1.61, 1.88, 0.178, 0.019, rub, [0.6, 0, 0]);
-    line([0.5, 1.611, 1.88], [0.5, 1.421, 2.13], 0.037, ink);
-    line([0.326, 1.61, 1.88], [0.674, 1.61, 1.88], 0.029, ink);
-    for (let z of [-2.212, -0.911, 0.419]) box(0, 2.723, z, 1.72, 0.065, 0.071, iron);
-    for (let x of [-0.6, 0.28]) line([x, 1.434, 2.424], [x + 0.488, 1.562, 2.37], 0.013, rub);
-  }
-  // Missing windscreen section on the driver's side. Faceted safety glass remains in the rubber seal.
-  const wind = (x, y) => [x, y, 2.38 - (y - 1.38) * 0.42];
-  if (!mid) polygon([wind(-0.97, 1.4), wind(0.97, 1.4), wind(0.97, 2.27), wind(-0.97, 2.27)], glass);
-  else {
-    polygon([wind(-0.963, 1.404), wind(-0.08, 1.404), wind(0.061, 2.27), wind(-0.963, 2.27)], glass, true);
-    let edge = [-0.082, 0.021, 0.23, 0.31, 0.421, 0.477, 0.664, 0.73, 0.895, 0.963];
-    for (let i = 0; i < edge.length - 1; i++) {
-      let a = edge[i],
-        b = edge[i + 1];
-      for (let s of S) {
-        let y = s < 0 ? 1.404 : 2.27;
-        polygon([wind(a, y), wind(b, y), wind(a + 0.03, y - s * (0.04 + rand() * 0.158))], '8dadb7:4', true);
-      }
-    }
-    if (near)
-      for (let k = 0; k < 12; k++) {
-        const a = (pi * 2 * k) / 12,
-          r = 0.16 + rand() * 0.193;
-        let p = (u, v) => {
-          let q = wind(-0.473 + u, 1.88 + v);
-          q[2] += 0.011;
-          return q;
-        };
-        pipe(
-          [p(0, 0), p(0.085 * cos(a + 0.35), 0.085 * sin(a + 0.35)), p(r * cos(a), r * sin(a))],
-          0.003,
-          'a1b4ae:4'
-        );
-      }
-  }
-  if (med) {
-    box(0, 2.713, 0.56, 1.716, 0.194, 0.401, body, 0, 0.032);
-    box(0, 2.79, 0.56, 1.62, 0.101, 0.326, ink, 0, 0.022);
-    for (let s of S) box(s * 0.45, 2.888, 0.56, 0.684, 0.159, 0.282, s > 0 ? ice : fire, 0, 0.04);
-  } else box(0, 2.46, 1.632, 1.45, 0.072, 0.127, iron);
+// The road vehicles share the library's atlas, vertex light bake and distance bands.
+function fleet(model) {
+  require('./fleet.cjs')(model, { T,V,near,mid,at,part,box,line,cyl,ring,plate,fan,pipe,bolts,vent,polygon,rand });
 }
 const vehicle = 'src/props.js propHoverCar → src/r3.js van';
 generate(
@@ -618,10 +453,10 @@ generate(
   'Nexus response van',
   'Vehicles',
   vehicle,
-  'Use alternate medical spots only. Add π to car yaw. Mount fits original bar at local Z +0.56. Omit duplicate decals and light geometry when adopting.',
+  'Alternate medical spots. Add π to car yaw to align the cab. Roof bar and marking plates are built in.',
   'Keep procedural car volumes. Mirrors extend beyond body.',
   'van',
-  () => van(true)
+  () => fleet('rescue')
 );
 generate(
   'courier',
@@ -631,7 +466,7 @@ generate(
   'Use non-checkpoint van spots, yaw + π. Preserve the RNG sequence.',
   'Keep existing van collision.',
   'van',
-  () => van(false)
+  () => fleet('courier')
 );
 
 const street = 'Infrastructure',
@@ -1350,130 +1185,15 @@ for (let s of S)
     () => verge(s < 0)
   );
 
-function sedan() {
-  const body = 'bd492c',
-    frame = '452e29:8';
-  // Section stations, from boot to crushed nose. Shoulder and sill widths taper separately.
-  const stations = [
-    [-2.32, 0.72, 0.73, 0.79],
-    [-2.19, 0.896, 0.989, 0.907],
-    [-1.7, 0.936, 1.026, 0.933],
-    [-1.08, 0.954, 1.037, 0.961],
-    [0.88, 0.944, 1.018, 0.936],
-    [1.598, 0.926, 0.984, 0.946],
-    [2.066, 0.912, 0.895, 0.882],
-    [2.277, 0.768, 0.73, 0.764],
-  ];
-  function band(z, w, h, b) {
-    return [
-      [-w * 0.96, 0.226, z],
-      [-w, 0.625, z],
-      [-b, h - 0.106, z],
-      [-b * 0.896, h, z],
-      [b * 0.896, h, z],
-      [b, h - 0.106, z],
-      [w, 0.625, z],
-      [w * 0.96, 0.226, z],
-    ];
-  }
-  const rows = stations.map((v) => band(...v));
-  for (let j = 1; j < rows.length; j++)
-    for (let k = 0; k < 7; k++) {
-      let a = rows[j - 1],
-        b = rows[j];
-      polygon([a[k], b[k], b[k + 1], a[k + 1]], k === 3 && j === 4 ? ink : body);
-    }
-  for (let s of S) {
-    const cap = rows[s < 0 ? 0 : rows.length - 1];
-    for (let k = 0; k < 3; k++) polygon([cap[k], cap[k + 1], cap[6 - k], cap[7 - k]], frame, true);
-    for (let z of [-1.23, 1.547]) {
-      at(s * 0.836, 0.37, z, H * s, () => {
-        cyl(0, 0, 0.089, 0.41, 0.052, rub, Z, 22);
-        for (let k = 0; k < 10; k++) {
-          let a = (k * pi) / 10,
-            b = a + pi / 10;
-          line([0.433 * cos(a), 0.433 * sin(a), 0.124], [0.433 * cos(b), 0.433 * sin(b), 0.124], 0.047, ink, true);
-        }
-      });
-      wheel(s * 0.844, 0.369, z, s, 0.362);
-    }
-    box(s * 0.945, 0.332, 0.146, 0.073, 0.127, 1.883, ink, 0, 0.027);
-    if (mid) {
-      line([s * 0.951, 0.838, 0.128], [s * 0.956, 0.363, 0.15], 0.009, rub);
-      line([s * 0.944, 0.855, -0.786], [s * 0.95, 0.366, -0.519], 0.008, ink);
-      for (let z of [-0.611, 0.289]) box(s * 0.953, 0.816, z, 0.035, 0.057, 0.195, ink, 0, 0.016);
-      box(s * 0.964, 0.404, 0.181, 0.047, 0.032, 1.768, rust);
-      box(s * 0.98, 1.064, 0.781, 0.19, 0.103, 0.128, body, 0, 0.031);
-      box(s * 0.98, 1.064, 0.714, 0.164, 0.079, 0.009, glass);
-      box(s * 0.414, 1.069, 0.081, 0.511, 0.292, 0.146, ink, [-0.21, 0, 0], 0.069);
-      box(s * 0.414, 1.295, 0.006, 0.275, 0.205, 0.118, ink, 0, 0.035);
-    }
-    const a = [s * 0.863, 1.012, -1.608],
-      b = [s * 0.654, 1.493, -0.85],
-      d = [s * 0.664, 1.492, 0.279],
-      e = [s * 0.861, 1.006, 1.046];
-    pipe([a, b, d, e], 0.075, body, true);
-    line([s * 0.846, 1.015, -0.248], [s * 0.668, 1.487, -0.256], 0.084, ink, true);
-    polygon([a, b, [s * 0.664, 1.486, -0.256], [s * 0.85, 1.016, -0.256]], glass, true);
-    if (s < 0 || !mid) polygon([[s * 0.85, 1.016, -0.256], [s * 0.664, 1.486, -0.256], d, e], glass, true);
-  }
-  box(0, 1.481, -0.29, 1.362, 0.079, 1.197, body, 0, 0.038);
-  polygon(
-    [
-      [-0.866, 1.014, -1.631],
-      [-0.655, 1.489, -0.85],
-      [0.655, 1.489, -0.85],
-      [0.866, 1.014, -1.631],
-    ],
-    glass,
-    true
-  );
-  const point = (x, y) => [x, 1.01 + y * 0.486, 1.046 - y * 0.764];
-  polygon([point(-0.858, 0), point(0.861, 0), point(0.666, 1), point(-0.666, 1)], glass, true);
-  if (near)
-    for (let i = 0; i < 16; i++) {
-      let a = (i * pi) / 8,
-        t = 0.12 + rand() * 0.18;
-      const d = (r, k) => point(0.383 + r * cos(k), 0.542 + r * sin(k));
-      pipe([d(0, a), d(0.09, a + 0.332), d(t, a)], 0.0032, 'e1e1c9:4');
-    }
-  box(0, 0.642, 2.245, 1.569, 0.219, 0.139, ink, [0, 0.014, -0.022], 0.039);
-  box(0, 0.419, 2.287, 1.799, 0.221, 0.127, iron, [0, -0.067, -0.062], 0.052);
-  box(0, 0.409, -2.279, 1.673, 0.138, 0.153, ink, 0, 0.03);
-  box(0, 0.678, -2.316, 1.509, 0.1, 0.066, red);
-  for (let s of S) {
-    box(0.569 * s, 0.657, 2.322, 0.394, 0.081, 0.015, s > 0 ? ice : glass);
-    box(0.617 * s, 0.691, -2.353, 0.357, 0.067, 0.021, fire);
-    if (mid) box(0.603 * s, 0.872, -2.207, 0.337, 0.071, 0.087, red);
-  }
-  if (mid) {
-    vent(0, 0.646, 2.316, 0.676, 0.151, 4);
-    plate(12, 0, 0.443, -2.362, 0.434, 0.112, pi);
-    for (let i = 0; i < 16; i++)
-      box(0.76 + rand() * 0.68, 0.009, rand() * 1.15, 0.071, 0.01, 0.046, glass, rand() * pi);
-    if (near)
-      for (let i = 0; i < 14; i++)
-        box(
-          0.957,
-          0.51 + rand() * 0.21,
-          rand() * 0.23,
-          0.007,
-          0.008 + rand() * 0.021,
-          0.106 + rand() * 0.358,
-          rust,
-          [0.29, 0, 0]
-        );
-  }
-}
 generate(
   'sedan',
-  'Wrecked coupe',
+  'Abandoned sports saloon',
   'Vehicles',
   'src/r3.js sedan',
   'Align nose with car yaw + π. Allow space on driver side for safety glass. Avoid police checkpoints.',
   'Retain original propHoverCarProc collision and nav.',
   'sedan',
-  sedan
+  () => fleet('sedan')
 );
 generate(
   'signal',
@@ -1634,7 +1354,8 @@ async function originals() {
   }
   finish();
 }
-originals().catch((e) => {
+if (fleetOnly) finish();
+else originals().catch((e) => {
   console.error(e);
   process.exitCode = 1;
 });

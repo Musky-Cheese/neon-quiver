@@ -95,6 +95,8 @@ function setTheme(k) { const prev = THEME; THEME = THEMES[k] || THEMES.noir; if 
 // pushes the current look into the shared shader uniforms (lights, sky and post are handled in r3.js)
 function applyThemeUniforms() {
   const T = THEME;
+  // Also used for the diffuse sky bounce on uncharted props at night.
+  PRU.ambHi.value.setRGB(...T.ambHi); PRU.ambLo.value.setRGB(...T.ambLo);
   NQU.uFogCol.value.setRGB(T.fog[0], T.fog[1], T.fog[2]); NQU.uFogDen.value = T.fogDen;
   NQU.uUpCol.value.setRGB(T.glow[0], T.glow[1], T.glow[2]);   // the street's glow on the lower floors of every tower (gpu.js facades)
   NQU.uPaper.value = T.paper;

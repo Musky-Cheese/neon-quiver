@@ -207,7 +207,6 @@ function prFrame() {
   const now = performance.now() / 1000, dt = now - PR.t; PR.t = now;   // wall clock: the fade also runs while the game clock is paused
   if (!!THEME.pr !== PR.on) prApply();
   if (!PR.on) return;
-  const T = THEME; PRU.ambHi.value.setRGB(...T.ambHi); PRU.ambLo.value.setRGB(...T.ambLo);
   PRU.box.value.set(PR_SECTION.x0, PR_SECTION.z0, PR_SECTION.x1, PR_SECTION.z1);
   PRU.gB.value.set(PR_GROUND.x0, PR_GROUND.z0, 1 / PR_GROUND.size, 0);
   if (PR.state === 'idle' && !WORLD.labGround && WORLD_MESHES.length) { prLayout(); prLoad(); }

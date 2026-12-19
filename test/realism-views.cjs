@@ -27,6 +27,7 @@ module.exports=async (p,save)=>{
       if(camera)N.SETTINGS.camera=camera;
       N.SETTINGS.look=look;N.setTheme(look);resetScene([0,25,0,-.04]);N.renderOnce();
     },{look,camera:process.env.CAMERA});
+    await p.waitForFunction(k=>!NQ.REFLECT || (NQ.REFLECT.key===k && NQ.REFLECT.ready),look,{timeout:95000});
     if(look==='photo')await p.waitForFunction(()=>NQ.PR.state==='ready',null,{timeout:120000});
     for(const name of names){
       assert.ok(views[name],name);
@@ -45,7 +46,12 @@ module.exports=async (p,save)=>{
         if(['gate','shot','aim','reach'].includes(name)){
           const a=name==='reach'?2.8:name==='gate'?9:5.6;
           for(const [dx,dz,kind] of [[.07,a,'walker'],[1.64,a+3.2,'walker'],[-1.63,a+3.85,'runner']]){
-            N.spawnZombie(kind,home.x+dx*Math.cos(home.yaw)-dz*Math.sin(home.yaw),home.z-dx*Math.sin(home.yaw)-dz*Math.cos(home.yaw),5);
+            const z=N.spawnZombie(kind,home.x+dx*Math.cos(home.yaw)-dz*Math.sin(home.yaw),home.z-dx*Math.sin(home.yaw)-dz*Math.cos(home.yaw),5);
+            // An alerted group approaching the player. Keep the same costumes,
+            // stride phases and headings as the light changes between shots.
+            Object.assign(z,{yaw:Math.atan2(home.x-z.x,home.z-z.z),los:true,losT:1,
+              seed:dx>1?.623:dx<0?.481:.318,phase:dx+1.89,scale:z.T.scale,
+              outfit:dx>1?'walker_dock':kind});
           }
         }
         if(name==='draw'||name==='aim')N.bow('drawing',1,0);
