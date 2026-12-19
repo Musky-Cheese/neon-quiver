@@ -149,7 +149,7 @@ function fxCombustion(time, cam, fov, aspect) {
   }
   function heatAt(x,y,z,h,ratio,d2) {
     if (SETTINGS.quality===1 || PERF.pressure>=.67 || d2>=nearest || d2<=.9) return;
-    const p=toScreen(x,y,z,1,1);
+    const p=toScreen(x,y,z,1,1,false);   // heat haze is applied before the lens
     if (!p || p[0]<-.1 || p[0]>1.1 || p[1]<-.1 || p[1]>1.1) return;
     const u=x-cam[0],v=y-cam[1],w=z-cam[2];
     if (rayWorld(...cam,u,v,w,Math.hypot(u,v,w)-.18)!==null) return;

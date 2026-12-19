@@ -13,7 +13,7 @@ function drawItem(mesh, m, col, emit, flash = 0, list = WORLD_ITEMS, skin) { if 
 
 /* ---------------- settings (per-viewer) ---------------- */
 // quality: 1 = Performance, 2 = High, 3 = Ultra. res: 'auto' (resolution scales itself when frames run slow) or a fixed percentage
-const SETTINGS = { sens: 1, music: true, volMaster: 1, volSfx: 1, volMusic: 1, volAmb: 1, quality: 2, res: 'auto', look: 'noir', v: 2 };
+const SETTINGS = { sens: 1, music: true, volMaster: 1, volSfx: 1, volMusic: 1, volAmb: 1, quality: 2, res: 'auto', look: 'noir', camera: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'steady' : 'body', v: 2 };
 const QUALITY_NAMES = { 1: 'Performance', 2: 'High', 3: 'Ultra' }, RES_STEPS = [100, 85, 75, 67, 50];
 function loadLS(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
 function saveLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
@@ -25,6 +25,7 @@ if (SAVED_SETTINGS.v !== 2) {   // from the Fast/Laptop/Balanced/Sharp/Ultra + A
 }
 if (![1, 2, 3].includes(SETTINGS.quality)) SETTINGS.quality = 2;
 if (SETTINGS.res !== 'auto' && !RES_STEPS.includes(SETTINGS.res)) SETTINGS.res = 'auto';
+if (!['body','steady','classic'].includes(SETTINGS.camera)) SETTINGS.camera='steady';
 if (!THEME_ORDER.includes(SETTINGS.look)) SETTINGS.look = 'noir';
 if (!(+SETTINGS.sens > 0 && +SETTINGS.sens < 100)) SETTINGS.sens = 1;
 // A Look preview link must not change the player's preference on the next settings save.
@@ -535,7 +536,7 @@ const GAME = {
   best: loadLS('nq_best', 0), bestWave: loadLS('nq_bestwave', 0), time: 0, playT: 0, bossCount: 0, clearT: 0, bannerT: 0, banner: null, lastType: 0, frozen: false,
   boss: null, bossPending: 0, hm: { t: 0, head: false, kill: false }, startT: 0, toasts: [],
   newGame() {
-    infectedReset();
+    infectedReset(); resetCameraRig();
     AUD.setMusicScreen(false);
     for (const k of ['wave', 'score', 'scrap', 'kills', 'headshots', 'shots', 'hits', 'combo', 'comboT', 'bossCount']) this[k] = 0;
     loadoutReset(); RECQ.length = 0; ARCS.length = 0; this.lastType = 0;
@@ -554,7 +555,8 @@ const GAME = {
     }
     applyUpgrades(); PLAYER.hp = PLAYER.maxHp; PLAYER.lastHurt = -99; PLAYER.captor=null; PLAYER.fling = false; PLAYER.peakY = 0; HOOK.state = 'idle'; HOOK.cd = 0;
     PLAYER.ammo = newAmmo(); PLAYER.ammo[0] = PLAYER.quiverMax; Object.assign(PLAYER, { stam: PLAYER.stamMax, stamT: 0, winded: false, crouch: 0, eyeH: EYE, swayX: 0, swayY: 0 });
-    Object.assign(BOW, { draw: 0, state: 'ready', t: 0, type: 0, nextType: -1, hold: 0 });
+    Object.assign(BOW, { draw: 0, state: 'ready', t: 0, type: 0, nextType: -1, hold: 0, walkPhase:0, walkAmt:0, sprintAmt:0, lagX:0,lagY:0,kick:0 });
+    PLAYER.fov=78; PLAYER.roll=0;
     this.state = 'playing'; this.startT = this.time; setScreen(null); updateQuiverHUD(); hudScore(); hudWave();
     objReset(); wxReset(); resetBlackout(); hazReset(); PLAYER.sink = 0;
     this.intermission = true; this.interT = 8; this.showBanner('GET READY', 'FIRST WAVE INBOUND', '#29e7ff');
@@ -747,9 +749,11 @@ function setScreen(name) {
 /* ---------------- HUD (canvas) ---------------- */
 const hud = $('hud2d'), hx = hud.getContext('2d');
 const _vp = M4.create(), _clip = [0, 0, 0, 0];
-function toScreen(x, y, z, W, H) {
+function toScreen(x, y, z, W, H, distort=true) {
   const m = _vp; const cx = m[0] * x + m[4] * y + m[8] * z + m[12], cy = m[1] * x + m[5] * y + m[9] * z + m[13], cw = m[3] * x + m[7] * y + m[11] * z + m[15];
-  if (cw <= 0.1) return null; return [(cx / cw * 0.5 + 0.5) * W, (1 - (cy / cw * 0.5 + 0.5)) * H, cw];
+  if (cw <= 0.1) return null;
+  const s=distort?lensProject(cx/cw,cy/cw):1;
+  return [(cx / cw * s + 1) * W * .5, (1 - cy / cw * s) * H * .5, cw];
 }
 function drawHUD2D(time) {
   const dpr = Math.min(2, devicePixelRatio || 1);
@@ -780,7 +784,7 @@ function drawHUD2D(time) {
   // crosshair
   if (GAME.state === 'playing') {
     // the crosshair rides the aim sway, so what you see is where the arrow goes
-    const ppr = (H / 2) / Math.tan(PLAYER.fov * Math.PI / 360), cx = W / 2 - PLAYER.swayX * ppr, cy = H / 2 - PLAYER.swayY * ppr;
+    const [cx,cy] = reticlePosition(W,H);
     const d = BOW.state === 'drawing' ? easeOut(BOW.draw) : 0; const gap = lerp(22, 5, d), len = lerp(9, 7, d);
     hx.strokeStyle = col; hx.lineWidth = 2; hx.shadowColor = col; hx.shadowBlur = 8 * d;
     hx.beginPath();
@@ -901,6 +905,7 @@ function updatePlayer(dt) {
   const drawSlow = BOW.state === 'drawing' && BOW.draw >= 1 ? 0.7 : 1;
   const sens = 0.0022 * SETTINGS.sens * drawSlow;
   P.yaw -= INPUT.dx * sens; P.pitch = clamp(P.pitch - INPUT.dy * sens, -1.45, 1.45);
+  const turnX=INPUT.dx*sens, turnY=INPUT.dy*sens;
   BOW.lagX = clamp(BOW.lagX + INPUT.dx * 0.00005, -0.03, 0.03); BOW.lagY = clamp(BOW.lagY - INPUT.dy * 0.00005, -0.03, 0.03);
   BOW.lagX *= Math.max(0, 1 - dt * 8); BOW.lagY *= Math.max(0, 1 - dt * 8);
   INPUT.dx = 0; INPUT.dy = 0;
@@ -947,7 +952,10 @@ function updatePlayer(dt) {
   // land on whatever is under your feet: benches, planters, barriers, the fountain rim
   const gy = groundAt(P.x, P.z, P.y, 0.26);
   if (!hooked && P.y <= gy && P.vy <= 0) {
-    if (!P.grounded) { if (P.vy < -3) AUD.land(Math.min(1.5, -P.vy / 6)); hookLanded((P.peakY ?? gy) - gy); P.fling = false; }
+    if (!P.grounded) { if (P.vy < -3) {
+        if(SETTINGS.camera==='body')FIELD_CAM.step=clamp(-P.vy*.28,0,2.85);
+        AUD.land(Math.min(1.5, -P.vy / 6));
+      } hookLanded((P.peakY ?? gy) - gy); P.fling = false; }
     P.y = gy; P.vy = 0; P.grounded = true; P.peakY = gy;
   }
   else if (P.y > gy + 0.03) P.grounded = false;
@@ -970,6 +978,7 @@ function updatePlayer(dt) {
   BOW.sprintAmt = lerp(BOW.sprintAmt, sprint && hs > 3 ? 1 : 0, Math.min(1, dt * 6));
   const ph0 = BOW.walkPhase; BOW.walkPhase += dt * hs * 1.6 * (1 + BOW.sprintAmt * 0.35);
   if (P.grounded && hs > 1.5 && Math.floor(ph0 / Math.PI) !== Math.floor(BOW.walkPhase / Math.PI)) { AUD.step(0.5 + BOW.sprintAmt * 0.7); wetStep(P.x,P.y,P.z,P.yaw); }   // footsteps
+  cameraMotion(dt,turnX,turnY);
   P.roll = lerp(P.roll, -fx * 0.012 + Math.sin(BOW.walkPhase) * 0.014 * BOW.sprintAmt, Math.min(1, dt * 6));
   P.fov = lerp(P.fov, 78 - (BOW.state === 'drawing' ? easeOut(BOW.draw) * 14 : 0) + BOW.sprintAmt * 6, Math.min(1, dt * 10));
   P.dmgFlash = Math.max(0, P.dmgFlash - dt * 1.4);
@@ -1086,8 +1095,17 @@ function setCamera(time) {
   } else if (GAME.state === 'over') {
     const k = easeOut(Math.min(1, P.deathT / 1.2)); y = lerp(P.y + 1.62, 0.35, k); roll = k * 1.2; pitch = lerp(P.pitch, 0.3, k);
   }
-  const bob = Math.sin(BOW.walkPhase * 2) * 0.03 * BOW.walkAmt * (1 + BOW.sprintAmt);
-  const sh = SHAKE.amt * SHAKE.amt * 0.06;
+  let bob = 0;
+  const steady=SETTINGS.camera==='steady';
+  if (GAME.state!=='title' && GAME.state!=='over') {
+    if(SETTINGS.camera==='body'){
+      const c=FIELD_CAM;
+      x+=Math.cos(yaw)*c.left; z-=Math.sin(yaw)*c.left; y+=c.lift;
+      pitch+=c.pitch; yaw+=c.yaw; roll+=c.roll;
+    }else if(steady)roll*=.16;
+    else bob=Math.sin(BOW.walkPhase*2)*.03*BOW.walkAmt*(1+BOW.sprintAmt);
+  }
+  const sh = SHAKE.amt * SHAKE.amt * (steady?.012:.06);
   M4.trs(camM, x + (Math.random() - 0.5) * sh, y + bob + (Math.random() - 0.5) * sh, z, pitch + (Math.random() - 0.5) * sh * 0.5, yaw + (Math.random() - 0.5) * sh * 0.5, roll, 1, 1, 1);
   return [x, y, z];
 }
@@ -1105,6 +1123,7 @@ function render(time) {
   if (window.__NQ_CAPTURE) dpr = window.__NQ_CAPTURE_DPR || 1;
   const W = Math.max(1, Math.round(cw * dpr)), H = Math.max(1, Math.round(ch * dpr));
   mpi = 0; WORLD_ITEMS.n = 0; VM_ITEMS.n = 0;
+  setOptics(W,H);
   const cam = setCamera(time);
   const fov = GAME.state === 'title' ? 70 : PLAYER.fov;
   // ---- collect draws (rigs of zombies that left the list were released in step's syncRigs)
@@ -1113,7 +1132,7 @@ function render(time) {
   drawDebris();
   drawProjectiles(); drawArcs(); drawZProj(); drawPickups(time); drawSupplies(time); drawObjectives(time); drawHazards(time); drawHook();
   if (GAME.state === 'playing' || GAME.state === 'paused' || GAME.state === 'shop' || (GAME.state === 'over' && PLAYER.deathT < 0.6) || GAME.showBowInTitle) drawBowViewmodel(camM, time, PLAYER);
-  render3(time, W, H, fov, cam);
+  render3(time, W, H, cameraFov(fov), cam);
 }
 /* ---------------- UI wiring ---------------- */
 // quality (Performance / High / Ultra) and resolution (Auto / fixed %) dropdowns, on the title screen and in the pause menu
@@ -1136,6 +1155,14 @@ function wireUI() {
     if (b === 'sfx' || b === 'master') s.addEventListener('change', () => AUD.thunk()); }   // a sample hit to judge the level by
   for (const id of ['sens', 'sens2']) { const s = $(id); s.value = SETTINGS.sens; s.addEventListener('input', () => { SETTINGS.sens = +s.value; $('sens').value = $('sens2').value = s.value; saveLS('nq_settings', SETTINGS); }); }
   for (const id of ['look', 'look2']) { const s = $(id); s.innerHTML = THEME_ORDER.map(k => `<option value="${k}">${THEMES[k].name}</option>`).join(''); s.value = initialLook; s.addEventListener('change', () => { SETTINGS.look = s.value; setTheme(s.value); $('look').value = $('look2').value = s.value; saveLS('nq_settings', SETTINGS); }); }
+  for (const id of ['camera','camera2']) {
+    const select=$(id); select.value=SETTINGS.camera;
+    select.addEventListener('change',()=>{
+      SETTINGS.camera=select.value;
+      $('camera').value=$('camera2').value=SETTINGS.camera;
+      resetCameraRig(); saveLS('nq_settings',SETTINGS);
+    });
+  }
   for (const id of ['quality', 'quality2']) { const s = $(id); s.addEventListener('change', () => { SETTINGS.quality = [1, 2, 3].includes(+s.value) ? +s.value : 2; saveLS('nq_settings', SETTINGS); syncQualityUI(); }); }
   for (const id of ['res', 'res2']) { const s = $(id); s.addEventListener('change', () => { SETTINGS.res = s.value === 'auto' ? 'auto' : +s.value; PERF.scale = 1; PERF.acc = 0; PERF.n = 0; saveLS('nq_settings', SETTINGS); syncQualityUI(); }); }
   syncQualityUI();
@@ -1247,7 +1274,7 @@ async function boot() {
 window.NQ = {
   sakura: {shore:SAKURA_SHORE, deep:SAKURA_DEEP, trail:SAKURA_TRAIL, links:SAKURA_LINKS, crosses:sakuraCrosses, inside:sakuraInside, limit:sakuraLimit, water:SAKURA_WATER, map:MINI},
   FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT,
-  DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
+  CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },
   fire(t, power = 1) { BOW.type = t; fireArrow(power); },
   OBJ, objStart, MUT, MUTS, mutRoll, AUD, ADS, HOOK, hookFire, hookAim, ULTRA, NQU, WX, LENS, HAZ, waterAt, districtAt, DISTRICTS, WORLD_BOUNDS,

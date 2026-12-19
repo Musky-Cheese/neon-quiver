@@ -30,14 +30,19 @@ function readMeter() {
     // WebGPU aligns row starts to 256 bytes but the last row ends at pixel 12.
     // WebGL uses 48 bytes per row. Dividing buffer length by 8 reads padding.
     const stride=data.length===12*8*4?48:256;
-    let sum=0,total=0;
+    let sum=0,total=0,highlights=0;
     for(let y=0;y<8;y++)for(let x=0;x<12;x++){
       const weight=(x>=3&&x<9&&y>=2&&y<6)?3:1;
       const logY=data[y*stride+x*4]/25.5-10;
       sum+=weight*clamp(logY,-8.5,-.85);total+=weight;
+      highlights+=weight*clamp((logY+1.2)/1.2,0,1);
     }
     const lum=2**(sum/total);
-    ADAPT.meter=clamp((look.middle/lum)**.215,.78,1.32);
+    // Softly weight the bright upper tail. Looking into a doorway should
+    // leave a little headroom for the sky while metering the darker room.
+    const headroom=1-.17*Math.min(1,highlights*2.5/total);
+    const key=clamp(headroom*(look.middle/lum)**(look.pr ? .268 : .235),.737,1.46);
+    ADAPT.meter=lerp(ADAPT.meter,key,.69);
     ADAPT.samples++;ADAPT.luminance=lum;
   }).catch(()=>{ADAPT.meter=1}).finally(()=>{ADAPT.running=false});
 }
@@ -54,8 +59,8 @@ function updateEye(T) {
     inside=Math.max(inside,t*t*(3-2*t));
   }
   ADAPT.inside=inside;
-  const goal=lerp(1,T.interior*(T.pr?1:.84),inside)*(fixed?1:ADAPT.meter);
-  const tau=goal>ADAPT.scale?.86:.38;
+  const goal=lerp(1,T.interior*(T.pr?1:.94),inside)*(fixed?1:ADAPT.meter);
+  const tau=goal>ADAPT.scale?.62:.244;
   ADAPT.scale=fixed?goal:lerp(ADAPT.scale,goal,1-Math.exp(-dt/tau));
   SHAFT.inverse.value.copy(camera.projectionMatrixInverse);
   SHAFT.pose.value.copy(camera.matrixWorld);

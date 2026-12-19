@@ -1177,7 +1177,7 @@ function nqFog(material, out) {
     // Integrated optical depth of a drifting inversion. Fade into the first
     // opaque surface so a beam never overlays a target with a solid cone.
     const depth=exp(d.mul(-.117)).oneMinus();
-    c.mulAssign(mix(vec3(1),vec3(.51,.57,.64),DREAD.inside.mul(beam.mul(.84).oneMinus())));
+    c.mulAssign(mix(vec3(1),vec3(.70,.74,.81),DREAD.inside.mul(beam.mul(.84).oneMinus())));
     if(material.defines?.NQ_ZTEX){
       // Within arm's reach the beam was bleaching away all surface colour.
       // Compress the near-field highlights in linear space, preserving hue.
@@ -1189,7 +1189,7 @@ function nqFog(material, out) {
     const bank=sin(W.z.mul(.51).add(NQN.uTime.mul(.22))).mul(.21).add(.72);
     const layer=smoothstep(.1,2.36,W.y).oneMinus().mul(bank).mul(mist.y).mul(low)
       .mul(smoothstep(3,25,d)).mul(NQN.uRain.mul(.057).add(.114));
-    c.assign(mix(c,NQN.uFogCol.mul(1.41),layer));
+    c.assign(mix(c,NQN.uFogCol.mul(1.18),layer.mul(.69)));
     c.addAssign(vec3(1,.92,.73).mul(beam).mul(depth).mul(NQN.uRain.mul(.019).add(.017).add(layer.mul(.15))));
     const forward=pow(max(0,dot(direction,SHAFT.direction)),6).mul(mist.z);
     c.assign(mix(c,NQN.uFogCol.mul(1.39).add(SHAFT.colour.mul(forward)),haze));
@@ -1256,8 +1256,10 @@ function skyMaterialGPU(U) {
       cl.mulAssign(mix(1, smoothstep(.15, .54, h).oneMinus().mul(air.mul(.78).add(.23)), mode));
       c.mulAssign(mix(vec3(1), vec3(.48,.68,.89), smoothstep(.1, .55, h).mul(mode)));
     });
-    c.assign(mix(c, R(U.uCloud, 'color').add(glow.mul(smoothstep(0.03, 0.45, h).oneMinus().mul(0.95).add(0.25))), cl.mul(0.75)));
-    const stars = R(U.uStars, 'float').mul(cl.oneMinus());
+    const md=normalize(R(U.uDiscDir,'vec3')), mm=clampT(dot(d,md),0,1);
+    const cloud=cloudLight(c,d,md,h,R(U.uCloud,'color'),glow,cl,mode);
+    c.assign(cloud.colour);
+    const stars=R(U.uStars,'float').mul(cloud.through);
     If(mode.greaterThan(0), () => {
       // Stereographic star field. The poles and the join at north stay smooth.
       const st = d.xz.div(max(h,0).add(1)).mul(168).toVar();
@@ -1273,9 +1275,10 @@ function skyMaterialGPU(U) {
       const st = stepT(0.9975, h21(sp)).mul(smoothstep(0.25, 0.6, h));
       c.addAssign(vec3(0.8, 0.85, 1).mul(st).mul(stars).mul(sin(T.mul(3).add(sp.x)).mul(0.5).add(0.5)));
     });
-    const md = normalize(R(U.uDiscDir, 'vec3')), mm = dot(d, md);
-    c.addAssign(disc.mul(smoothstep(0.9993, 0.9996, mm)).mul(1.6));
-    c.addAssign(disc.mul(0.4).mul(pow(max(mm, 0), 220)).mul(0.8).add(disc.mul(0.08).mul(pow(max(mm, 0), 8))));
+    const through=cloud.through;
+    const core=smoothstep(.999967,.999986,mm).mul(through).mul(3.4);
+    const mie=pow(mm,1450).mul(.54).add(pow(mm,79).mul(.114)).add(pow(mm,9).mul(.043));
+    c.addAssign(disc.mul(core.add(mie.mul(through.mul(.71).add(.29)))));
     return vec4(c, 1);
   })();
   return m;
@@ -1692,7 +1695,7 @@ function buildPostGPU(q) {
     state.bindFramebuffer(gl.READ_FRAMEBUFFER,null);
     state.bindFramebuffer(gl.DRAW_FRAMEBUFFER,null);
   }
-  GPOST.shaft?.light.dispose(); GPOST.meter?.dispose();
+  GPOST.contact?.raw.dispose(); GPOST.shaft?.light.dispose(); GPOST.meter?.dispose();
   if (GPOST.pipe) { GPOST.pipe.dispose(); for (const k of ['world', 'vm', 'bloom', 'ao', 'pre', 'comb', 'taa', 'san']) if (GPOST[k]) GPOST[k].dispose(); if (GPOST.streak) for (const n of GPOST.streak) n.dispose(); }
   const useTAA = q >= 3 && !TAA_OFF && !GPOST.noTAA;   // (GPOST.noTAA + GPOST.key = -1 swaps at runtime, for A/B)
   const world = pass(scene, camera, { samples: useTAA || q === 1 ? 0 : 4 }), vmP = pass(scene, vmCamera, { samples: 4 });
@@ -1720,6 +1723,12 @@ function buildPostGPU(q) {
     const aoT = denoise(aoN.getTextureNode(), pd, pn, camera);
     aoT.lumaPhi.value = 10; aoT.depthPhi.value = 2; aoT.normalPhi.value = 3; aoT.radius.value = 6;
     col = col.mul(mix(1, aoT.r, 0.85));
+  }
+  const contact=q===2 ? contactShadow(world) : null;
+  if(contact){
+    // Let light sources remain bright in an otherwise occluded corner.
+    const hot=smoothstep(.65,1.8,max(col.r,max(col.g,col.b)));
+    col=col.mul(mix(contact.factor,1,hot));
   }
   let taaN = null, san = null;
   if (useTAA) {   // the history must never take in a NaN or Inf pixel (it would stay forever), nor a sun-hot glint
@@ -1824,8 +1833,11 @@ function buildPostGPU(q) {
       });
       lOff.assign(vec2(lOff.x.div(asp), lOff.y));
     });
-    const u = u0.add(lOff).toVar();
-    const ab = U.uDmg.mul(0.006).add(0.00055).add(U.uAberr).mul(r2).mul(4);
+    const lens = OPTICS.lens, radius=dot(cc.mul(cc),lens.yz).toVar();
+    const u = lensUV(u0.add(lOff)).toVar();
+    // Lateral dispersion in pixels grows with radius, never with resolution.
+    const ab = U.uDmg.mul(.006).mul(r2).mul(4).add(U.uAberr)
+      .add(lens.w.mul(1.82).add(.41).div(U.uRes.x).mul(radius));
     const c = vec3(S(u.add(cc.mul(ab))).r, S(u).g, S(u.sub(cc.mul(ab))).b).toVar();
     {   // contrast-adaptive sharpen: pulls back the softness of MSAA + upscaling, eased off on already-contrasty edges
       const px = vec2(1).div(U.uRes), n = S(u.add(vec2(0, px.y))), s = S(u.sub(vec2(0, px.y))), e = S(u.add(vec2(px.x, 0))), w = S(u.sub(vec2(px.x, 0)));
@@ -1858,11 +1870,17 @@ function buildPostGPU(q) {
       });
       c.mulAssign(lSh.add(1));
     });
-    If(U.uFocus.greaterThan(0.001), () => {   // aiming: the edges of the frame soften, the target stays crisp
-      const k = U.uFocus.mul(smoothstep(0.02, 0.2, r2)), acc = c.toVar(), wsum = float(1).toVar();
-      for (let i = 1; i <= 6; i++) { const t = i / 6, o = cc.mul(t * 0.014).mul(k), w = 1 - t * 0.5; acc.addAssign(S(u.sub(o)).mul(w).add(S(u.add(o.mul(0.5))).mul(w * 0.5))); wsum.addAssign(w * 1.5); }
-      c.assign(mix(c, acc.div(wsum), clampT(k.mul(2), 0, 0.85)));
-    });
+    // Lens softness affects the corners. During a pan integrate a short,
+    // symmetric shutter along the turn, fading out where the player aims.
+    if(q>1){
+      const periphery=smoothstep(.04,.85,radius);
+      const scatter=periphery.mul(lens.w).mul(1.42).add(U.uFocus.mul(smoothstep(.065,.44,radius)).mul(.91));
+      const d=vec2(.65,.38).mul(scatter).div(U.uRes);
+      const turn=OPTICS.travel.mul(smoothstep(.008,.28,radius)).toVar();
+      const a=turn.mul(.47).add(d), b=turn.mul(.19).add(vec2(d.x,d.y.negate()));
+      const taps=S(u.add(a)).add(S(u.sub(a))).mul(.19).add(S(u.add(b)).add(S(u.sub(b))).mul(.31));
+      c.assign(mix(c,taps,clampT(scatter.mul(.62).add(length(turn).mul(123)),0,.76)));
+    }
     {   // the lens: streaks (a long faint tail over a short bright core, cooled the way anamorphic coatings tint them) and film
       // halation, the red-orange fringe light scatters into round bright things off the film base
       // a short bright core and a tail that fades out well before the frame edge: every lamp head used to draw a line across the whole screen
@@ -1870,7 +1888,10 @@ function buildPostGPU(q) {
       c.addAssign(mix(sk, vec3(sl).mul(vec3(0.55, 0.8, 1.3)), 0.45).mul(U.uStreak));
       c.addAssign(blT.sample(u).rgb.mul(vec3(1.0, 0.38, 0.16)).mul(U.uHal));
     }
-    c.mulAssign(U.uExpo);
+    // Gradual falloff from the entrance pupil occurs *before* exposure.
+    // A specular glint remains white even near the edge of the sensor.
+    const edgeEV=radius.mul(lens.w).mul(.36);
+    c.mulAssign(U.uExpo.div(edgeEV.add(1).pow(2)));
     {   // highlights burn toward white the way film and the eye see a hot neon tube: the colour stays in the glow round it
       const mc = max(max(c.r, c.g), c.b);
       c.assign(mix(c, vec3(mc).mul(0.92).add(c.mul(0.08)), smoothstep(1.4, 9, mc).mul(U.uWhite)));
@@ -1884,24 +1905,33 @@ function buildPostGPU(q) {
     const hue=toe.div(max(.0001,high)).mul(aces(high));
     c.assign(mix(aces(toe),hue,smoothstep(.21,2.6,high).mul(.42)));
     c.mulAssign(U.uGrade);
-    const grey=dot(c,vec3(.25,.66,.09));
-    c.assign(mix(vec3(grey),c,U.uSat));
+    const grey=dot(c,vec3(.25,.66,.09)).toVar();
+    // A separate low-light response for each Look keeps the dark of the
+    // subway neutral, while lamps and late daylight still have colour.
+    const sensor=OPTICS.sensor;
+    const tint=smoothstep(.008,.095,grey).mul(.09).add(.91);
+    const white=smoothstep(.48,1.02,grey).mul(sensor.y);
+    c.assign(mix(vec3(grey),c,U.uSat.mul(tint).mul(white.oneMinus())));
+    c.mulAssign(float(1).add(smoothstep(.009,.56,grey).sub(.34).mul(sensor.x)));
     c.addAssign(U.uLift.mul(c.oneMinus()));
     c.assign(pow(clampT(c,0,1),vec3(1/2.2)));
-    const vig=smoothstep(.21,.87,sqrt(r2).mul(1.21)).oneMinus();
-    c.mulAssign(mix(U.uVig,1,vig));
+    const vig=smoothstep(.34,1.11,radius);
+    c.mulAssign(mix(1,U.uVig,vig));
+    const black=smoothstep(.18,.008,grey).mul(sensor.z);
+    c.assign(max(c.sub(black),vec3(0)));
     const edge = smoothstep(0.25, 0.75, sqrt(r2).mul(1.4));
     c.assign(mix(c, vec3(0.75, 0.02, 0.08), edge.mul(clampT(U.uDmg, 0, 1)).mul(0.75)));
     c.assign(mix(c, vec3(0.5, 0, 0.05), edge.mul(U.uLow).mul(sin(U.uTime.mul(6)).mul(0.2).add(0.25))));
-    {   // film grain: triangular noise, strongest in the mid-tones the way silver grain shows, faint in deep shadow and highlights
-      const gp = u.mul(U.uRes).add(fract(U.uTime).mul(100)), gl = dot(c, vec3(0.3, 0.59, 0.11));
-      c.addAssign(h21(gp).add(h21(gp.add(vec2(17.31, 5.73)))).sub(1).mul(gl.mul(gl.oneMinus()).mul(2.4).add(0.35).mul(0.013)));
+    {   // Sensor noise stays with the image plane through pan, tilt and refraction.
+      const gp=floor(u0.mul(U.uRes)).add(fract(U.uTime).mul(137)), gl=dot(c,vec3(.2126,.7152,.0722));
+      const readNoise=h21(gp).add(h21(gp.add(vec2(17.31,5.73)))).sub(1);
+      c.addAssign(readNoise.mul(gl.mul(gl.oneMinus()).mul(1.62).add(.54)).mul(sensor.w));
     }
     return vec4(c, 1);
   });
   const pipe = new THREE.RenderPipeline(renderer, grade());
   pipe.outputColorTransform = false;   // the grade does its own tone curve + gamma
-  Object.assign(GPOST, { pipe, world, meter, shaft, vm: vmP, bloom: bl, ao: aoN, pre, comb, streak: [st1, st2, st3], key: postKey(q), taa: taaN, san });
+  Object.assign(GPOST, { pipe, world, meter, shaft, contact, vm: vmP, bloom: bl, ao: aoN, pre, comb, streak: [st1, st2, st3], key: postKey(q), taa: taaN, san });
 }
 
 /* ---------------- GPU timing per pass (?prof=1): WebGPU timestamp queries, one per render call ----------------

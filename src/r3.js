@@ -192,7 +192,7 @@ snowPts.frustumCulled = false; snowPts.renderOrder = 11; snowPts.matrixAutoUpdat
 /* ---------------- lights ---------------- */
 const hemi = new THREE.HemisphereLight(0xffffff, 0x000000, Math.PI); hemi.layers.enableAll(); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, Math.PI); sun.layers.enableAll(); scene.add(sun); scene.add(sun.target);
-sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -52, right: 52, top: 52, bottom: -52, near: 1, far: 260 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04; sun.shadow.radius = 3;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -52, right: 52, top: 52, bottom: -52, near: 1, far: 260 }); sun.shadow.bias = -.00024; sun.shadow.normalBias = .032; sun.shadow.radius = 2.35;
 const PL = [];
 for (let i = 0; i < MAX_PL; i++) { const l = new THREE.PointLight(0xffffff, 0, 10, 1); l.layers.enableAll(); scene.add(l); PL.push(l); }
 const SPOTS = [];      // pool of spot lights parked on the nearest street lamps / floodlights
@@ -242,7 +242,14 @@ function updateLights3(cam) {
   DREAD.inside.value=inside;
   const fl = (1 + WX.flash * (5.3-3*inside))*(1-.42*inside); hemi.color.setRGB(T.ambHi[0] * fl, T.ambHi[1] * fl, T.ambHi[2] * fl * 1.1); hemi.groundColor.setRGB(T.ambLo[0], T.ambLo[1], T.ambLo[2]);
   // the sun's shadow box follows the player (snapped so the shadow texels don't swim)
-  const sd = norm3(T.sunDir), ox = Math.round(cam[0] / 4) * 4, oz = Math.round(cam[2] / 4) * 4;
+  // Quantize the transverse axes of the sun camera, not world X/Z. The
+  // shadow grid then stays registered to the street when the player walks.
+  const sd=norm3(T.sunDir), w=sun.shadow.camera.right, texel=2*w/sun.shadow.mapSize.x;
+  const bx=sd[2]/Math.hypot(sd[0],sd[2]), bz=-sd[0]/Math.hypot(sd[0],sd[2]);
+  const cell=Math.max(1,Math.round(1.4/texel))*texel;
+  const u=Math.round((bx*cam[0]+bz*cam[2])/cell)*cell;
+  const v=Math.round((-bz*cam[0]+bx*cam[2])*sd[1]/cell)*cell/sd[1];
+  const ox=bx*u-bz*v, oz=bz*u+bx*v;
   sun.color.setRGB(T.sun[0], T.sun[1], T.sun[2]); sun.position.set(ox + sd[0] * 120, sd[1] * 120, oz + sd[2] * 120); sun.target.position.set(ox, 0, oz);
   sun.shadow.autoUpdate = false;
   // lamps: nearest ones get the spot pool (the first few cast shadows); the same tile query also yields the static lights below
@@ -326,9 +333,9 @@ function updateLights3(cam) {
     const c = fixtureColour(T,l);
     const pl = PL[n++]; setPL(pl, l.p, c, l.r);
     // Fixtures with a daylight setting already account for the sun in fixtureColour.
-    const daylight = l.daylight==null ? .12 : 1;
-    pl.intensity *= T.pr ? l.fw*daylight : l.fw*circuitGain(l.p)*(1-.37*inside);
-    if(inside>.05 && Math.sin(l.p[0]*3+l.p[2])>.56){
+    const daylight = l.daylight==null && !l.room ? .12 : 1;
+    pl.intensity *= T.pr ? l.fw*daylight : l.fw*circuitGain(l.p)*(1-(l.room?.085:.31)*inside);
+    if(inside>.05 && !l.room && Math.sin(l.p[0]*3+l.p[2])>.56){
       pl.color.lerp(_emergency,inside*.89);pl.intensity+=l.fw*inside*2.3;
     }
   }
@@ -424,7 +431,8 @@ function updateNeonLights(cam, fdt) {
     const dx = l.p[0] - cam[0], dz = l.p[2] - cam[2], d = Math.sqrt(dx * dx + dz * dz); if (d > R) continue;
     const c = fixtureColour(T,l);
     const e = l._nq || (l._nq = { p: l.p, c: [0, 0, 0], rad: 0, r: l.r, kind: 'stat' });
-    e.c[0] = c[0]; e.c[1] = c[1]; e.c[2] = c[2]; e.k = w * Math.min(1, (R - d) / 12) * PL_K * l.r; e.pri = 1e3 / Math.max(1, d * d); near.push(e);
+    e.c[0] = c[0]; e.c[1] = c[1]; e.c[2] = c[2]; e.k = w * Math.min(1, (R - d) / 12) * PL_K * l.r *
+      (T.pr ? (l.daylight==null && !l.room ? .12 : 1) : circuitGain(l.p)*(1-(l.room?.085:.31)*DREAD.inside.value)); e.pri = 1e3 / Math.max(1, d * d); near.push(e);
   }
   if (near.length > NEON_L.N) { near.sort(byNW); near.length = NEON_L.N; }
   let n = 0;
@@ -1334,7 +1342,7 @@ function loadUltraTextures() {
   }).catch((e) => { ULTRA.state = 'failed'; console.warn('surface textures failed to load', e); });
 }
 function applyQuality3(q) {
-  if (!R3.prime) loadUltraTextures();
+  if (!R3.prime) { loadUltraTextures(); loadClouds(); }
   NQU.uTexOn.value = NQU.uTexA.value ? NQU.uTexA.value.image.depth / 8 : 0;
   // Ultra shadows: the moon/sun map at 4x the texels over a wider box; lamp shadows at 2x, all six lamps casting
   const U = q >= 3, sm = U ? 4096 : q === 1 ? 1024 : 2048, box = U ? 80 : q === 1 ? 36 : 52;
@@ -1446,13 +1454,14 @@ function render3(time, W, H, fov, cam) {
   camera.fov = fov; camera.aspect = W / H; camera.updateProjectionMatrix();
   updateWorldStreaming(cam); updateStreetLODs(cam); updateCommerceLODs(cam); syncTankModels();
   vmCamera.matrixWorld.copy(camera.matrixWorld); vmCamera.matrixWorldInverse.copy(camera.matrixWorldInverse);
-  vmCamera.fov = VM_FOV; vmCamera.aspect = W / H; vmCamera.updateProjectionMatrix();
+  vmCamera.fov = cameraFov(VM_FOV); vmCamera.aspect = W / H; vmCamera.updateProjectionMatrix();
   M4.mul(_vp, camera.projectionMatrix.elements, camera.matrixWorldInverse.elements);
   skyMesh.position.set(cam[0], cam[1], cam[2]);
   // theme + shared uniforms
   applyThemeUniforms(); colourStreetAir(cam[0], cam[2], THEME); NQU.uTime.value = time;
   if (THEME.pr || PR.on) prFrame();   // Photorealism only (photoreal.js)
   const T = THEME;
+  setClouds(T,time,H);
   SKY_U.uZen.value.setRGB(...T.zen); SKY_U.uMid.value.setRGB(...T.mid); SKY_U.uGlow.value.setRGB(...T.glow); SKY_U.uCloud.value.setRGB(...T.cloud); SKY_U.uDiscCol.value.setRGB(...T.disc); SKY_U.uDiscDir.value.set(...T.discDir); SKY_U.uStars.value = T.stars;
   SKY_U.uAurora.value = (T.aurora || 0) * (1 - 0.68 * WX.storm - 0.16 * WX.precip);
   auroraMesh.visible = SKY_U.uAurora.value > 0;
@@ -1513,11 +1522,12 @@ function renderGPU(T, W, H, time) {
   const nf = renderer._nodes.nodeFrame; nf.update(); renderer.info.frame = nf.frameId;   // one node frame per game frame: every pass redraws
   const U = GRADE_U;
   U.uTime.value = time; U.uDmg.value = PLAYER.dmgFlash; U.uLow.value = GAME.state === 'playing' || GAME.state === 'over' ? clamp(1 - PLAYER.hp / PLAYER.maxHp / 0.35, 0, 1) : 0;
-  U.uVig.value=T.pr?.942:.835;
+  U.uVig.value=T.pr?.875:.824;
+  OPTICS.sensor.value.set(...T.sensor);
   U.uExpo.value = T.expo * updateEye(T) * (1 + WX.flash * .64);
   adaptPasses();
   if(GPOST.shaft && sun.shadow.map)GPOST.shaft.map.value=sun.shadow.map.depthTexture;
-  U.uSat.value = T.sat; U.uGrade.value.set(...T.grade); U.uLift.value.set(...T.lift); U.uAberr.value = 0; U.uFocus.value = GAME.state === 'playing' && BOW.state === 'drawing' ? easeOut(BOW.draw) : 0; U.uRes.value.set(W, H); U.uSharp.value = 0.45;
+  U.uSat.value = T.sat; U.uGrade.value.set(...T.grade); U.uLift.value.set(...T.lift); U.uAberr.value = 0; U.uFocus.value = GAME.state === 'playing' && BOW.state === 'drawing' ? easeOut(BOW.draw) : 0; U.uRes.value.set(W, H); U.uSharp.value = SETTINGS.quality===1?.32:.245;
   U.uStreak.value = T.streak; U.uStreakThr.value = T.streakThr;
   U.uHal.value = T.halation; U.uWhite.value = T.white;
   updateLens(T, time);

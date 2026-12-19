@@ -13,9 +13,10 @@ const SHOP_LIGHT = {
   lucky:    { fixture:.69, bounce:.08, canopy:.49, sign:.74, spill:.13, daylight:.45 },
   grocer:   { fixture:.77, bounce:.13, canopy:.53, sign:.83, spill:.29, daylight:.42 },
   herbal:   { fixture:.82, bounce:.16, canopy:.55, sign:.82, spill:.32, daylight:.47 },
-  pawn:    { fixture:.87, bounce:.17, canopy:.49, sign:.78, spill:.46 },
-  conbini: { fixture:.77, bounce:.11, canopy:.43, sign:.76, spill:.33 },
-  ramen:   { fixture:.87, bounce:.24, canopy:.47, sign:.79, spill:.39 },
+  pawn:    { daylight:.39, fixture:.87, bounce:.17, canopy:.49, sign:.78, spill:.46 },
+  conbini: { daylight:.57, fixture:.77, bounce:.11, canopy:.43, sign:.76, spill:.33 },
+  ramen:   { daylight:.53, fixture:.87, bounce:.24, canopy:.47, sign:.79, spill:.39 },
+  bar:     { daylight:.27, fixture:.84, bounce:.13, canopy:.51, sign:.91, spill:.29 },
   kiosk:   { fixture:.79, bounce:.12, canopy:.67, sign:.85, spill:.27 },
 };
 function shopGain(theme,source,key) {
@@ -30,8 +31,14 @@ function shopGain(theme,source,key) {
 function fixtureColour(theme, lamp) {
   if (!lamp.shop) return lamp.kind==='fountain' ? theme.fountain : lamp.c;
   // Covered bays can keep their fixtures on in the daylight look.
-  const k=theme.pr && lamp.daylight!=null ? lamp.daylight : theme.shop*shopGain(theme,lamp,'fixture');
-  return [lamp.c[0]*k,lamp.c[1]*k,lamp.c[2]*k];
+  const room=lamp.room ? SHOP_LIGHT[lamp.room] : null;
+  const daylight=lamp.daylight??room?.daylight;
+  const k=theme.pr && daylight!=null ? daylight :
+    Math.max(room?theme.practical:0,theme.shop*shopGain(theme,lamp,'fixture'));
+  // A warm practical has a broad spectrum, even in a heavily coloured room.
+  const white=room?.fixture && theme!==THEMES.neon ? .125 : 0;
+  const neutral=(lamp.c[0]+lamp.c[1]+lamp.c[2])/3;
+  return [lerp(lamp.c[0],neutral,white)*k,lerp(lamp.c[1],neutral,white)*k,lerp(lamp.c[2],neutral,white)*k];
 }
 
 // Opaque enamel keeps the tower behind each sign from shining through the

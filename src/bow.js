@@ -223,6 +223,14 @@ function drawBowViewmodel(camM, time, player) {
   let gx = lerp(-0.12, -0.085, dE) + bobX + B.lagX * 0.6 + tremX, gy = lerp(-0.15, -0.098, dE) + bobY + breath + B.lagY * 0.6 + tremY - spr * 0.17, gz = -0.62 + B.kick * 0.03 + spr * 0.08;
   gx -= spr * 0.07;   // sprinting: bow swung low and out to the side
   let rx = 0.02 + spr * -0.95 + B.lagY * 1.2 + B.kick * 0.06, ry = 0.0 + B.lagX * -1.2 + spr * 0.55, rz = 0.4 - dE * 0.08 + spr * 0.85 + Math.sin(B.walkPhase) * 0.12 * spr;
+  if(SETTINGS.camera==='body'){
+    const c=FIELD_CAM, k=(1-.87*dE)*(1-.68*spr);
+    // The archer's elbows trail a turn, then settle back into the aim line.
+    gx-=c.angular.x*.009*k;
+    gy+=(c.angular.y*.009+c.compression*.47-c.drive*.0022)*k;
+    ry+=c.angular.x*.018*k; rx-=c.angular.y*.014*k;
+    rz-=c.roll*.63+c.bank*.82*k;
+  }
   // Small phase delay between breathing and the resting wrist, eased out while aiming.
   rz += Math.sin(time * 1.3 - 0.48) * 0.012 * (1 - dE) * (1 - spr);
   // reload: dip the bow slightly

@@ -94,7 +94,7 @@ async function prepareTitle(){
       await bootStep('Building characters and bow',.69,.2);
       R3.prime='main'; warmShaders();
     } finally {R3.prime=null;}
-    loadUltraTextures();
+    loadUltraTextures(); loadClouds();
   },'Linking programs',.73,.87);
   else {
     const submit=b.draw, create=b.createRenderPipeline, pending=[];
