@@ -2,6 +2,7 @@
    Large shells use the city's static lighting. Repeated machinery, consoles and
    the ten removable day tanks share the existing near/far geometry batch. */
 const PC7 = {
+  slab:[.124,.118,.109],
   ink:[.034,.046,.056], steel:[.26,.32,.34], zinc:[.59,.63,.62], chalk:[.71,.68,.55],
   red:[.64,.066,.024], blue:[.033,.23,.25], gold:[.94,.45,.042],
   amber:[1,.46,.11], ice:[.24,.88,.94], lamp:[.89,.94,1]
@@ -68,6 +69,23 @@ function petroDisplay(key) {
     }
     rect(0,453,1024,59,'#15343e');rect(24,475,14,14,teal);
     text('NIGHT SHIFT     /     LOCAL',56,493,24,white);text('02    UNREAD EVENTS',698,493,24,gold);
+  }else if(key.startsWith('HAZ|')){
+    const first=key.includes('DANGER'),chalk='#e6dac0',ochre='#d63814';
+    rect(0,0,768,192,chalk);
+    rect(0,0,181,192,ochre);
+    line([[91,16],[163,96],[91,175],[18,96],[91,16]],chalk,7);
+    text('!',71,134,107,chalk);
+    rect(181,0,587,59,dark);
+    text(first?'D-201   —   D-210':'ROAD LOADING',202,40,29,chalk,295,true);
+    text('PC  /  7',575,40,27,gold,173,true);
+    text(key.slice(4),203,145,74,dark,537);
+    for(let i=0;i<22;i++)rect(201+i*25,164,17,9,ochre);
+    // Chips at the clamp holes and mineral streaks along the frame.
+    for(const u of [13,753])for(const v of [14,178]){
+      rect(u-3,v,5,Math.min(192-v,38),'#6d360e40');
+      rect(u-5,v-5,10,10,'#5c4835');rect(u-4,v-4,8,3,'#909083');
+    }
+    for(let i=0;i<176;i++)rect(768*pHash(i,513),191*pHash(i,349),1+4*pHash(i,67),2,'#35110446');
   }else if(key.startsWith('D-')){
     rect(0,0,768,192,'#e8e3c9');rect(0,0,192,192,'#ed531b');
     line([[95,21],[174,96],[95,171],[17,96],[95,21]],dark,9);
@@ -179,6 +197,15 @@ function dayTank(g,coarse){
   for(let j=0;j<10;j++)box((j-4.5)*.084,3.58,1.5,.043,.27,.015,chalk,0,.074,0,0,-.42);
 }
 
+// Safety stencils conform to the yard. Each is one flush, upward-facing
+// quad. Its finish reuses the slab's joints, grit, water and worn patches.
+function yardStencil(g,x,z,w,d,c=PC7.gold,yaw=0){
+  const s=Math.sin(yaw),a=Math.cos(yaw);
+  const y=x>=114&&x<=166&&z>=72&&z<=97?.0166:.0146;
+  const v=(u,k)=>[x+(u*w*a+k*d*s)*.5,y,z+(k*d*a-u*w*s)*.5];
+  g.quad(null,v(-1,1),v(1,1),v(1,-1),v(-1,-1),[0,1,0],c,0,3.375);
+}
+
 // Plant-wide detail. Signs sit on backed panels so they read from either
 // end of the haul road without an additive billboard blooming through snow.
 function petroPlant(C) {
@@ -212,8 +239,8 @@ function petroPlant(C) {
     for(const a of [yaw,pi+yaw])sign('D-'+(201+i),x+Math.sin(a)*1.594,2.69,z+Math.cos(a)*1.594,a,1.39,.348,.69,t);
     band(x,.053,z,2.05,.064,ink,4);
     for(const a of [0,pi]){
-      box(x,.033,z+Math.cos(a)*2.14,4.32,.013,.081,gold,0,.085);
-      box(x+Math.cos(a)*2.14,.033,z,.081,.013,4.32,gold,0,.085);
+      yardStencil(getG(),x,z+Math.cos(a)*2.14,4.36,.081);
+      yardStencil(getG(),x+Math.cos(a)*2.14,z,.081,4.2);
     }
   }
 
@@ -548,7 +575,7 @@ function petroYard(C,plant){
   const {ink,steel,zinc,chalk,red,blue,gold,amber,ice,lamp}=PC7;
   const {box,bar,tube,cylinder,rim,lathe,band,rail,arc,beacon,brace,m}=petroKit(getG());
   const Q=Math.PI/2,pi=Math.PI;
-  const paint=(x,z,w,d,c=gold,a=0)=>box(x,.028,z,w,.014,d,c,0,.077,a);
+  const paint=(...args)=>yardStencil(getG(),...args);
   // Road paint, rain channels with slotted covers, striped pedestrian crossings.
   for(const z of [110.83,121.17]){
     paint(153.67,z,93,.114,chalk);
@@ -561,16 +588,6 @@ function petroYard(C,plant){
   for(const x of [200.76,211.24]){
     paint(x,75.76,.119,68.33,chalk);
     paint(x,132.24,.119,21.65,chalk);
-  }
-  for(let i=0;i<10;i++){
-    paint(120,111.86+i*.908,2.86,.436,chalk);
-    paint(201.84+i*.93,108,.419,2.36,chalk);
-    paint(201.84+i*.93,128.56,.419,2.45,chalk);
-  }
-  for(const x of [113.1,147.2,183.8,196.2])for(const s of [-1,1]){
-    const z=116+2.36*s;
-    paint(x,z,2.42,.228,chalk);
-    for(const t of [-1,1])paint(x+s*.862,z+t*.33,1.114,.252,chalk,s*t*.69);
   }
   for(const [x,z,w,d] of [[138,84,42,21],[186,131.72,16,14],[212.86,134.96,3.12,16],[217.87,93.9,8,17],[144,133,30,16],[172.6,138.7,5,7]]){
     for(const s of [-1,1]){paint(x,z+s*d/2,w,.098);paint(x+s*w/2,z,.098,d);}
@@ -740,7 +757,7 @@ function petroYard(C,plant){
 function petroCargo(C,plant){
   const {sign,spill,warm,cool}=plant,{getG,solid}=C;
   const {ink,steel,zinc,chalk,red,blue,gold,amber,ice,lamp}=PC7;
-  const {box,bar,tube,cylinder,rail,beacon,m}=petroKit(getG());
+  const {box,bar,tube,cylinder,rim,rail,beacon,m}=petroKit(getG());
   const Q=Math.PI/2,pi=Math.PI;
   // Reusable caged transit totes and drums on slatted pallets.
   function pallet(g,drums){
@@ -838,8 +855,9 @@ function petroCargo(C,plant){
     const z=83.99+i*4;
     box(230.388,3.58,z,.149,6.19,.092,steel,4);
     if(i%2===0){
-      box(230.29,2.174,z,.449,4.164,.742,ink,15);
-      for(const y of [1.37,3.27])box(230.28,y,z,.493,.186,.787,steel,4);
+      const cap=i===6?2.87:4.256;
+      box(230.29,(cap+.092)/2,z,.449,cap-.092,.742,ink,15);
+      for(const y of [1.37,cap-.54])box(230.28,y,z,.493,.186,.787,steel,4);
     }
     if(i%3===0){
       box(230.154,6.415,z,.696,.531,.393,steel,4);
@@ -863,5 +881,21 @@ function petroCargo(C,plant){
     for(let j=0;j<6;j++)box(224.6,.49+j*.451,z,1.126,.163,1.126,j%2?gold:ink,4);
     beacon(228.42,8.879,z);spill(222,4,z,8,cool);
   }
-  for(const z of [90,110,130])tube([[227.2,.531,z],[228.37,1.494,z-1.133],[231,6.831,z-4.79]],.072,chalk);
+  // Lines turn around the bollard then rise under tension through the
+  // ship's fairleads. Keep the central line clear of the painted name.
+  for(const [z,to] of [[90,85.42],[120,116.25],[130,126.2]]){
+    const cord=[.342,.301,.236];
+    for(const y of [.437,.558])rim(227.2,y,z,.299,.058,cord,18);
+    cylinder(227.2,.681,z,.797,.119,steel,4);
+    cylinder(227.2,.766,z,.747,.063,ink,4);
+    box(230.256,6.884,to,.614,.591,1.327,ink,4);
+    for(const s of [-1,1])cylinder(229.999,6.914,to+s*.351,.247,.456,zinc,4);
+    for(const y of [6.707,7.128])box(229.969,y,to,.294,.097,1.024,steel,4);
+    const pts=[];
+    for(let j=0;j<=10;j++){
+      const t=j/10;
+      pts.push([227.4+t*2.69,.578+6.314*t-.63*t*(1-t),z-.236+(to-z+.236)*t]);
+    }
+    tube(pts,.074,cord,4,0,9);
+  }
 }

@@ -712,7 +712,7 @@ function nqSurface(material, builder) {
     }).ElseIf(mat.greaterThan(8.5), () => { base.mulAssign(0.8); });
   });
   surface(1.5,3.5,()=>{
-    if(facadeOn)streetMaterial(mat.lessThan(2.5),W,N0,footprints,wet1,T,nqTL,nqTS,snowWear);
+    if(facadeOn)streetMaterial(mat,W,N0,footprints,wet1,T,nqTL,nqTS,snowWear);
   });
   surface(3.5, 4.5, () => {      // brushed metal
     if(facadeOn)If(abs(mat.sub(4.1875)).lessThan(.002),()=>{

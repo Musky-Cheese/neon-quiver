@@ -710,7 +710,8 @@ async function changeQuality(value) {
 function wearSample(uv,layer){
   return TEXN.texA.sample(uv).depth(int(layer)).a;
 }
-function streetMaterial(paving,W,N,foot,exposed,time,layer,strength,snowWear) {
+function streetMaterial(mat,W,N,foot,exposed,time,layer,strength,snowWear) {
+  const paving=mat.lessThan(2.5),yard=mat.greaterThan(3.18),haul=mat.greaterThan(3.03).and(mat.lessThan(3.1));
   const {base,emis,occ,rough,bump,envK,wetRefl}=NQP;
   const p=W.xz,up=smoothstep(.45,.91,N.y),close=foot.x.mul(up).toVar(),wall=foot.y.mul(up).toVar();
   const q=vec2(p.x.mul(.8).sub(p.y.mul(.6)),p.y.mul(.8).add(p.x.mul(.6))).toVar();
@@ -729,6 +730,17 @@ function streetMaterial(paving,W,N,foot,exposed,time,layer,strength,snowWear) {
   const track=abs(axis.sub(2.55)).toVar();
   const tread=smoothstep(.079,.287,abs(track.sub(.83)).add(grain.mul(.051))).oneMinus()
     .mul(smoothstep(15,19,radius)).mul(smoothstep(.21,.67,slow)).mul(select(paving,float(.43),float(.83))).toVar();
+  If(haul,()=>{
+    // Paired truck tracks with a sweeping turn into the north gate.
+    const across=abs(p.y.sub(116)),along=abs(p.x.sub(206));
+    const turn=length(p.sub(vec2(197,107))).sub(10.54);
+    const radius=select(p.x.greaterThan(197).and(p.y.greaterThan(107))
+      .and(p.y.lessThan(120)).and(p.x.lessThan(211)),turn,
+      min(across,along).sub(2.36));
+    const stripe=abs(abs(radius.add(slow.sub(.5).mul(.29))).sub(.948));
+    const tyre=smoothstep(.084,.299,stripe.add(grain.mul(.036))).oneMinus();
+    tread.assign(tyre.mul(.67).mul(erosion.mul(.58).add(.497)));
+  });
   const sand=clampT(dirt.mul(.46).add(grain.mul(.24)).add(erosion.mul(.3)),0,1).toVar();
   const silt=clampT(close.mul(.65).add(wall.mul(.36)).add(smoothstep(.59,.81,dirt).mul(.53)),0,1)
     .mul(sand.mul(.96).add(.33)).mul(up).toVar();
@@ -783,6 +795,25 @@ function streetMaterial(paving,W,N,foot,exposed,time,layer,strength,snowWear) {
     base.mulAssign(vec3(1.915,1.936,1.685).mul(slot.mul(-.69).add(1)));
     base.assign(mix(base,vec3(.689,.412,.103),mark));
     breaks.addAssign(slot.mul(.87));
+  }).ElseIf(yard,()=>{
+    // The expansion gaps under the stencil are continuous with bare
+    // concrete. Trace the narrow saw cut and the wider crumbled lip.
+    const grid=p.add(vec2(.15,.712)).div(vec2(4.8,4.21)).toVar();
+    const gap=abs(fract(grid).sub(.5)).mul(vec2(4.8,4.21));
+    const aa=clampT(width.mul(.72),.002,.148).toVar();
+    const d=min(gap.x,gap.y).add(grain.sub(.5).mul(.026));
+    const joint=smoothstep(0,aa.add(.017),d).oneMinus().mul(min(1,float(.026).div(aa)));
+    const lip=smoothstep(.012,aa.add(.081),d.add(erosion.sub(.5).mul(.082))).oneMinus();
+    const slab=vn(floor(grid.add(.5)).mul(.752));
+    const tone=slab.mul(.255).add(.87).mul(lip.mul(-.197).add(1));
+    const pigment=stepT(3.32,mat).mul(chips).mul(.759);
+    mark.assign(pigment);
+    const chalk=stepT(.928,base.r).oneMinus();
+    const paint=mix(vec3(.73,.376,.038),vec3(.581,.546,.453),chalk);
+    base.assign(mix(vec3(.124,.118,.109),paint,pigment).mul(tone));
+    breaks.assign(min(1,breaks.mul(.649).add(joint.mul(.889))));
+    const seam=joint.mul(.21).add(lip.mul(.104));
+    snowWear.addAssign(seam);water.assign(max(water,seam.mul(wet)));
   }).Else(()=>{
     // Worn lane dashes, narrow edge lines and wheel polish. Each major
     // street runs along a different axis. Leave intersections clear.
@@ -826,6 +857,26 @@ function streetMaterial(paving,W,N,foot,exposed,time,layer,strength,snowWear) {
         pale.assign(max(hatch,band(approach.sub(6.53),.121,aa.y).mul(band(x,2.745,aa.x))));
       });
     });
+    If(haul,()=>{
+      const road=abs(z.sub(116)).toVar(),pier=abs(x.sub(206)).toVar();
+      const east=band(road,.088,aa.y).mul(band(dash(x.sub(65.2),5),1.2,aa.x))
+        .mul(smoothstep(5.63,6.15,pier));
+      const north=band(pier,.088,aa.x).mul(band(dash(z.sub(43.2),5),1.2,aa.y))
+        .mul(smoothstep(6.72,7.42,road));
+      const zebra=band(x.sub(120),1.43,aa.x).mul(band(dash(z.sub(111.86),.908),.218,aa.y));
+      const bay=band(pier,4.498,aa.x).mul(band(dash(x.sub(201.84),.93),.209,aa.x))
+        .mul(band(min(abs(z.sub(108)),abs(z.sub(128.56))),1.18,aa.y));
+      yellow.assign(max(east,north).mul(max(zebra,bay).oneMinus()));
+      // One-way arrows north and south of the centreline.
+      const primary=select(x.lessThan(130.15),float(113.1),float(147.2));
+      const secondary=select(x.lessThan(190),float(183.8),float(196.2));
+      const offset=x.sub(select(x.lessThan(165),primary,secondary));
+      const u=select(z.lessThan(116),offset.negate(),offset),v=abs(road.sub(2.36));
+      const shaft=band(u.add(.087),1.123,aa.x).mul(band(v,.113,aa.y));
+      const head=band(u.sub(.79).add(v.sub(.349).mul(1.2)),.167,aa.x.add(aa.y.mul(1.2)))
+        .mul(band(v,.714,aa.y)).mul(band(u.sub(.821),.517,aa.x));
+      pale.assign(max(max(shaft,head),max(zebra,bay)));
+    });
     mark.assign(max(pale,yellow).mul(chips).mul(.902).mul(up));
     base.mulAssign(vec3(1.22,1.19,1.117));
     base.assign(mix(base,mix(vec3(.527,.505,.422),vec3(.66,.411,.093),yellow),mark));
@@ -854,7 +905,7 @@ function streetMaterial(paving,W,N,foot,exposed,time,layer,strength,snowWear) {
     .sub(tread.mul(.092)).add(sand.sub(.5).mul(.137)));
   envK.assign(NQN.uEnvK.mul(film.mul(.14).add(.96)).mul(close.mul(-.47).add(1)));
   wetRefl.assign(clampT(film.mul(.167).add(water.mul(.879)).mul(silt.mul(-.58).add(1)).mul(deposit.mul(-.56).add(1)),0,.99));
-  layer.assign(select(paving,float(5),float(0)));
+  layer.assign(select(yard,float(1),select(paving,float(5),float(0))));
   strength.assign(water.mul(-.818).add(1).mul(mark.mul(-.39).add(1)).mul(select(paving,float(.91),float(.98))));
 }
 
@@ -2037,7 +2088,7 @@ function nqSurface(material, builder) {
     }).ElseIf(mat.greaterThan(8.5), () => { base.mulAssign(0.8); });
   });
   surface(1.5,3.5,()=>{
-    if(facadeOn)streetMaterial(mat.lessThan(2.5),W,N0,footprints,wet1,T,nqTL,nqTS,snowWear);
+    if(facadeOn)streetMaterial(mat,W,N0,footprints,wet1,T,nqTL,nqTS,snowWear);
   });
   surface(3.5, 4.5, () => {      // brushed metal
     if(facadeOn)If(abs(mat.sub(4.1875)).lessThan(.002),()=>{
@@ -24394,6 +24445,7 @@ function buildNexus(C) {
    Large shells use the city's static lighting. Repeated machinery, consoles and
    the ten removable day tanks share the existing near/far geometry batch. */
 const PC7 = {
+  slab:[.124,.118,.109],
   ink:[.034,.046,.056], steel:[.26,.32,.34], zinc:[.59,.63,.62], chalk:[.71,.68,.55],
   red:[.64,.066,.024], blue:[.033,.23,.25], gold:[.94,.45,.042],
   amber:[1,.46,.11], ice:[.24,.88,.94], lamp:[.89,.94,1]
@@ -24460,6 +24512,23 @@ function petroDisplay(key) {
     }
     rect(0,453,1024,59,'#15343e');rect(24,475,14,14,teal);
     text('NIGHT SHIFT     /     LOCAL',56,493,24,white);text('02    UNREAD EVENTS',698,493,24,gold);
+  }else if(key.startsWith('HAZ|')){
+    const first=key.includes('DANGER'),chalk='#e6dac0',ochre='#d63814';
+    rect(0,0,768,192,chalk);
+    rect(0,0,181,192,ochre);
+    line([[91,16],[163,96],[91,175],[18,96],[91,16]],chalk,7);
+    text('!',71,134,107,chalk);
+    rect(181,0,587,59,dark);
+    text(first?'D-201   —   D-210':'ROAD LOADING',202,40,29,chalk,295,true);
+    text('PC  /  7',575,40,27,gold,173,true);
+    text(key.slice(4),203,145,74,dark,537);
+    for(let i=0;i<22;i++)rect(201+i*25,164,17,9,ochre);
+    // Chips at the clamp holes and mineral streaks along the frame.
+    for(const u of [13,753])for(const v of [14,178]){
+      rect(u-3,v,5,Math.min(192-v,38),'#6d360e40');
+      rect(u-5,v-5,10,10,'#5c4835');rect(u-4,v-4,8,3,'#909083');
+    }
+    for(let i=0;i<176;i++)rect(768*pHash(i,513),191*pHash(i,349),1+4*pHash(i,67),2,'#35110446');
   }else if(key.startsWith('D-')){
     rect(0,0,768,192,'#e8e3c9');rect(0,0,192,192,'#ed531b');
     line([[95,21],[174,96],[95,171],[17,96],[95,21]],dark,9);
@@ -24571,6 +24640,15 @@ function dayTank(g,coarse){
   for(let j=0;j<10;j++)box((j-4.5)*.084,3.58,1.5,.043,.27,.015,chalk,0,.074,0,0,-.42);
 }
 
+// Safety stencils conform to the yard. Each is one flush, upward-facing
+// quad. Its finish reuses the slab's joints, grit, water and worn patches.
+function yardStencil(g,x,z,w,d,c=PC7.gold,yaw=0){
+  const s=Math.sin(yaw),a=Math.cos(yaw);
+  const y=x>=114&&x<=166&&z>=72&&z<=97?.0166:.0146;
+  const v=(u,k)=>[x+(u*w*a+k*d*s)*.5,y,z+(k*d*a-u*w*s)*.5];
+  g.quad(null,v(-1,1),v(1,1),v(1,-1),v(-1,-1),[0,1,0],c,0,3.375);
+}
+
 // Plant-wide detail. Signs sit on backed panels so they read from either
 // end of the haul road without an additive billboard blooming through snow.
 function petroPlant(C) {
@@ -24604,8 +24682,8 @@ function petroPlant(C) {
     for(const a of [yaw,pi+yaw])sign('D-'+(201+i),x+Math.sin(a)*1.594,2.69,z+Math.cos(a)*1.594,a,1.39,.348,.69,t);
     band(x,.053,z,2.05,.064,ink,4);
     for(const a of [0,pi]){
-      box(x,.033,z+Math.cos(a)*2.14,4.32,.013,.081,gold,0,.085);
-      box(x+Math.cos(a)*2.14,.033,z,.081,.013,4.32,gold,0,.085);
+      yardStencil(getG(),x,z+Math.cos(a)*2.14,4.36,.081);
+      yardStencil(getG(),x+Math.cos(a)*2.14,z,.081,4.2);
     }
   }
 
@@ -24940,7 +25018,7 @@ function petroYard(C,plant){
   const {ink,steel,zinc,chalk,red,blue,gold,amber,ice,lamp}=PC7;
   const {box,bar,tube,cylinder,rim,lathe,band,rail,arc,beacon,brace,m}=petroKit(getG());
   const Q=Math.PI/2,pi=Math.PI;
-  const paint=(x,z,w,d,c=gold,a=0)=>box(x,.028,z,w,.014,d,c,0,.077,a);
+  const paint=(...args)=>yardStencil(getG(),...args);
   // Road paint, rain channels with slotted covers, striped pedestrian crossings.
   for(const z of [110.83,121.17]){
     paint(153.67,z,93,.114,chalk);
@@ -24953,16 +25031,6 @@ function petroYard(C,plant){
   for(const x of [200.76,211.24]){
     paint(x,75.76,.119,68.33,chalk);
     paint(x,132.24,.119,21.65,chalk);
-  }
-  for(let i=0;i<10;i++){
-    paint(120,111.86+i*.908,2.86,.436,chalk);
-    paint(201.84+i*.93,108,.419,2.36,chalk);
-    paint(201.84+i*.93,128.56,.419,2.45,chalk);
-  }
-  for(const x of [113.1,147.2,183.8,196.2])for(const s of [-1,1]){
-    const z=116+2.36*s;
-    paint(x,z,2.42,.228,chalk);
-    for(const t of [-1,1])paint(x+s*.862,z+t*.33,1.114,.252,chalk,s*t*.69);
   }
   for(const [x,z,w,d] of [[138,84,42,21],[186,131.72,16,14],[212.86,134.96,3.12,16],[217.87,93.9,8,17],[144,133,30,16],[172.6,138.7,5,7]]){
     for(const s of [-1,1]){paint(x,z+s*d/2,w,.098);paint(x+s*w/2,z,.098,d);}
@@ -25132,7 +25200,7 @@ function petroYard(C,plant){
 function petroCargo(C,plant){
   const {sign,spill,warm,cool}=plant,{getG,solid}=C;
   const {ink,steel,zinc,chalk,red,blue,gold,amber,ice,lamp}=PC7;
-  const {box,bar,tube,cylinder,rail,beacon,m}=petroKit(getG());
+  const {box,bar,tube,cylinder,rim,rail,beacon,m}=petroKit(getG());
   const Q=Math.PI/2,pi=Math.PI;
   // Reusable caged transit totes and drums on slatted pallets.
   function pallet(g,drums){
@@ -25230,8 +25298,9 @@ function petroCargo(C,plant){
     const z=83.99+i*4;
     box(230.388,3.58,z,.149,6.19,.092,steel,4);
     if(i%2===0){
-      box(230.29,2.174,z,.449,4.164,.742,ink,15);
-      for(const y of [1.37,3.27])box(230.28,y,z,.493,.186,.787,steel,4);
+      const cap=i===6?2.87:4.256;
+      box(230.29,(cap+.092)/2,z,.449,cap-.092,.742,ink,15);
+      for(const y of [1.37,cap-.54])box(230.28,y,z,.493,.186,.787,steel,4);
     }
     if(i%3===0){
       box(230.154,6.415,z,.696,.531,.393,steel,4);
@@ -25255,7 +25324,23 @@ function petroCargo(C,plant){
     for(let j=0;j<6;j++)box(224.6,.49+j*.451,z,1.126,.163,1.126,j%2?gold:ink,4);
     beacon(228.42,8.879,z);spill(222,4,z,8,cool);
   }
-  for(const z of [90,110,130])tube([[227.2,.531,z],[228.37,1.494,z-1.133],[231,6.831,z-4.79]],.072,chalk);
+  // Lines turn around the bollard then rise under tension through the
+  // ship's fairleads. Keep the central line clear of the painted name.
+  for(const [z,to] of [[90,85.42],[120,116.25],[130,126.2]]){
+    const cord=[.342,.301,.236];
+    for(const y of [.437,.558])rim(227.2,y,z,.299,.058,cord,18);
+    cylinder(227.2,.681,z,.797,.119,steel,4);
+    cylinder(227.2,.766,z,.747,.063,ink,4);
+    box(230.256,6.884,to,.614,.591,1.327,ink,4);
+    for(const s of [-1,1])cylinder(229.999,6.914,to+s*.351,.247,.456,zinc,4);
+    for(const y of [6.707,7.128])box(229.969,y,to,.294,.097,1.024,steel,4);
+    const pts=[];
+    for(let j=0;j<=10;j++){
+      const t=j/10;
+      pts.push([227.4+t*2.69,.578+6.314*t-.63*t*(1-t),z-.236+(to-z+.236)*t]);
+    }
+    tube(pts,.074,cord,4,0,9);
+  }
 }
 
 /* ============================================================
@@ -25888,17 +25973,17 @@ function buildDistricts(C) {
   // Petrochem 7: a tank farm, a process unit still venting, a loading rack and a tanker at the jetty. Down the access
   // road from the Suburbs, or through the gate at the south end of the Docks. The small fuel tanks still hold pressure.
   {
-    const YEL = [0.8, 0.6, 0.08], CONCR = [0.2, 0.2, 0.19];
+    const CONCR = [0.2, 0.2, 0.19];
     setG('near');
-    quad(104, 228, 66, 146, 0.012, [0.068, 0.066, 0.062], 16);                        // plant concrete
-    quad(199, 213, 40, 66, 0.012, [0.07, 0.068, 0.064], 16);                          // the gate through the Docks wall
-    quad(60, 108, 108.5, 123.5, 0.013, [0.04, 0.05, 0.035], 19);                      // verges of the access road
-    quad(62, 226, 111, 121, 0.016, [0.045, 0.045, 0.05], 3);                           // the road in, carrying on through the plant to the jetty
-    quad(201, 211, 40, 144, 0.017, [0.045, 0.045, 0.05], 3);                           // north-south haul road from the Docks
-    for (let x = 64; x < 224; x += 5) if (x < 199 || x > 211) quad(x, x + 2.4, 115.9, 116.1, 0.021, YEL, 16);
-    for (let z = 42; z < 142; z += 5) if (z < 109 || z > 121) quad(205.9, 206.1, z, z + 2.4, 0.021, YEL, 16);
-    quad(114, 166, 72, 97, 0.014, [0.055, 0.052, 0.048], 16);                          // inside the bund
-    quad(226.8, 228.4, 66, 146, 0.04, [0.45, 0.35, 0.05], 16);                         // painted quay edge
+    // 3.0625 is the haul road, 3.25 the expansion-cut yard. The
+    // crossings and traffic arrows are part of the asphalt finish.
+    quad(104,228,66,146,.012,PC7.slab,3.25);
+    quad(199,213,40,66,.012,PC7.slab,3.25);
+    quad(60,108,108.5,123.5,.013,[.04,.05,.035],19);
+    quad(62,226,111,121,.016,[.045,.045,.05],3.0625);
+    quad(201,211,40,144,.017,[.045,.045,.05],3.0625);
+    quad(114,166,72,97,.014,[.086,.081,.075],3.25);
+    yardStencil(C.getG(),227.2,106,1.59,80);
     row('x', 104, 164, 56, 66, '+z', 12, 22, () => dind([0.13, 0.125 + R() * 0.03, 0.12]));   // the north wall: backs onto the market
     // fences: chain-link on posts, barbed wire on top (the woods show through)
     const fence = (x0, z0, x1, z1) => {
@@ -25928,8 +26013,21 @@ function buildDistricts(C) {
       for (let i = 0; i < 9; i++) { const t = 0.3 + i * 0.5; rot(108.6, py + dy * t, pz + dz * t, 0.12, 0.5, 0.12, i % 2 ? [0.72, 0.7, 0.66] : [0.62, 0.06, 0.05], 0, 8, -a, 0, 0); }
       rot(108.6, py - dy * 0.35, pz - dz * 0.35, 0.26, 0.45, 0.26, SOOT, 0, 4, -a, 0, 0); }   // counterweight
     WORLD.circles.push({ x: 108.6, z: 121.1, r: 0.2, h: 1.2 });
-    addSign(signTexture('DANGER  FLAMMABLE', '#ff3040', 'panel'), 107.85, 2.1, 103, -Math.PI / 2, 4, 1, [1.2, 1.2, 1.2], 0, false);
-    addSign(signTexture('NO NAKED FLAMES', '#ff3040', 'panel'), 107.85, 2.1, 129, -Math.PI / 2, 4, 1, [1.2, 1.2, 1.2], 0, false);
+    // Backing, crimped edges and bolts prevent the reverse face of a
+    // warning placard from reading backwards across the tank yard.
+    for(const [z,warning] of [[103,'DANGER  FLAMMABLE'],[129,'NO NAKED FLAMES']]){
+      const face=petroDisplay('HAZ|'+warning);
+      B(108,2.1,z,.163,1.147,4.157,PC7.ink,0,4);
+      for(const s of [-1,1]){
+        // Mirror the mounting, retaining one procedural seed per sign.
+        if(s===-1)addSign(face,107.907,2.1,z,-Math.PI/2,4,1,[.89,.89,.89],0,false);
+        else WORLD.signs.push({...WORLD.signs[WORLD.signs.length-1],
+          m:M4.trs(M4.create(),108.093,2.1,z,0,Math.PI/2,0,4,1,1)});
+        B(108,2.1+s*.552,z,.206,.043,4.197,PC7.steel,0,4);
+        B(108,2.1,z+s*2.069,.206,1.119,.043,PC7.steel,0,4);
+        for(const t of [-1,1])B(108,2.1+s*.516,z+t*1.939,.214,.046,.046,PC7.zinc,0,4);
+      }
+    }
     lamp(74, 111.4); lamp(94, 120.6);
     propHoverCar(C.getG(), R, 85, 117.5, 2.2, [0.2, 0.2, 0.08], 0); solid(83, 87, 0, 1.3, 115.6, 119.4);
     barrier(98, 113.5, 0); barrier(117, 119.3, 0);
