@@ -31,6 +31,7 @@ function projectorGPU(){
   if(projectionMaterial)return projectionMaterial;
   const m=basicGPU({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide});
   m.forceSinglePass=true;
+  m.positionNode=batchPosition;
   m.outputNode=Fn(()=>{
     const W=positionWorld,L=attribute('position','vec3'),q=attribute('nqm','vec2'),time=NQN.uTime;
     const facing=abs(dot(normalize(normalWorldGeometry),normalize(cameraPosition.sub(W))));

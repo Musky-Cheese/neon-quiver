@@ -183,6 +183,15 @@ const zRef = (k, t) => { const r = reference('userData.u.' + k + '.value', t); r
 { const set = THREE.ReferenceNode.prototype.setNodeType;
   THREE.ReferenceNode.prototype.setNodeType = function (t) { if (this.name === null && this.property === 'skeleton.boneMatrices') this.name = 'boneMatrices'; return set.call(this, t); }; }
 const GRASS_RANGE = uniform(33);
+// Vertex columns live on the geometry, so all dynamic batches can share a
+// graph regardless of their instance count. This is the same affine transform
+// for viewmodels, world objects, shadows, normals and the plaza projector.
+const batchPosition=Fn(()=>{
+  const t=THREE.TSL;
+  const m=t.mat4(attribute('iX','vec4'),attribute('iY','vec4'),attribute('iZ','vec4'),attribute('iOrigin','vec4'));
+  t.normalLocal.assign(t.transformNormal(t.normalLocal,m));
+  return m.mul(vec4(positionLocal,1)).xyz;
+})();
 let ZOMBIE_POSITION = null;
 class NQMaterial extends THREE.MeshStandardNodeMaterial {
   constructor(kind) {
@@ -190,6 +199,7 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
     this.nqKind = kind; this.defines = {}; this.fog = false; this.lights = true;
     this.roughnessNode = NQP.rough; this.metalnessNode = NQP.metal;
     const zp = kind === 'zombie', inst = kind === 'inst' || kind === 'vm';
+    if(inst)this.positionNode=batchPosition;
     // One position node for every infected body (rig.js makes a material per body). The shadow pass borrows each object's
     // positionNode onto its one shared depth material and keys that material's program on the borrowed node, so a node built
     // per material gave every zombie its own shadow program per light: compiled when it first stepped into a lamp, mid-wave.
@@ -211,6 +221,22 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
       });
       return select(zRef('uHide', 'float').element(pi).greaterThan(0.5), vec3(0), positionLocal.add(motion));
     })());
+    else if(kind==='turf'){
+      // Only a blade's flexible length moves. The six species carry
+      // the same height and wind attributes, at different densities.
+      this.positionNode=Fn(()=>{
+        const p=batchPosition.toVar(), nqm=attribute('nqm','vec2'), t=NQN.uTime;
+        const a=nqm.x, wind=NQN.uWind, d=length(p.xz.sub(cameraPosition.xz));
+        const gust=sin(dot(p.xz,vec2(.912,.44)).sub(t.mul(2.36)));
+        const bend=wind.mul(gust.mul(.59).add(.76)).add(.047);
+        const tip=sin(p.z.mul(12).add(t.mul(4.113))).mul(.196).mul(wind.add(.13));
+        const lift=smoothstep(GRASS_RANGE.mul(.664),GRASS_RANGE,d).oneMinus();
+        p.x.addAssign(bend.add(tip).mul(a).mul(.215).mul(lift));
+        p.z.addAssign(gust.mul(.056).mul(wind).mul(a).mul(lift));
+        p.y.assign(mix(-.05,p.y.sub(bend.mul(bend).mul(.033).mul(a)),lift));
+        return p;
+      })();
+    }
     else if (!inst) this.positionNode = Fn(() => {   // foliage (and the blossom cards): a slow lean downwind plus a quick leaf flutter
       const p = positionLocal.toVar(), nqm = attribute('nqm', 'vec2');
       const D0 = this.defines, on = D0.NQ_CARDS ? float(1) : D0.NQ_TREE ? nqm.x : stepT(13.5, nqm.y).mul(stepT(nqm.y, 14.5));   // NQ_TREE: nqm.x is the leaf mask
@@ -219,18 +245,6 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
       if (this.nqKind === 'static' && !this.map) {
         If(nqm.y.equal(23).and(p.x.greaterThan(228)).and(p.y.lessThan(-.51)),()=>{
           p.y.addAssign(basinWaves(p.xz,t));
-        });
-        // Only a blade's flexible length moves. Neighbouring blades share
-        // a travelling gust, fine flutter is out of phase across the crown.
-        If(nqm.y.greaterThan(39.5).and(nqm.y.lessThan(40.5)),()=>{
-          const a=nqm.x, wind=NQN.uWind, d=length(p.xz.sub(cameraPosition.xz));
-          const gust=sin(dot(p.xz,vec2(.912,.44)).sub(t.mul(2.36)));
-          const bend=wind.mul(gust.mul(.59).add(.76)).add(.047);
-          const tip=sin(p.z.mul(12).add(t.mul(4.113))).mul(.196).mul(wind.add(.13));
-          const lift=smoothstep(GRASS_RANGE.mul(.664),GRASS_RANGE,d).oneMinus();
-          p.x.addAssign(bend.add(tip).mul(a).mul(.215).mul(lift));
-          p.z.addAssign(gust.mul(.056).mul(wind).mul(a).mul(lift));
-          p.y.assign(mix(-.05,p.y.sub(bend.mul(bend).mul(.033).mul(a)),lift));
         });
         const cloth = stepT(34.5, nqm.y).mul(stepT(nqm.y, 35.5)).mul(nqm.x);
         const billow = sin(t.mul(1.95).add(p.z.mul(1.53)).add(p.x.mul(2.1)));
@@ -411,7 +425,15 @@ function nqSurface(material, builder) {
   // Facades only come on the merged city geometry (untextured static), so zombies, the bow, instanced and textured models
   // never compile this branch: it is the heaviest one, and every variant that carried it cost seconds at load.
   const facadeOn = kind === 'static' && !hasMap && !D.NQ_TREE && !D.NQ_CARDS;
-  If(facadeOn ? M(0.5, 1.5).or(M(8.5, 9.5)) : float(0).greaterThan(1), () => {   // facades with windows (concrete panels or brick)
+  if(kind==='turf'){
+    const variation=vn(W.xz.mul(1.23)).mul(.642).add(.73);
+    const green=smoothstep(.017,.089,base.g.sub(base.r));
+    base.mulAssign(mix(vec3(.813,.974,.867),vec3(1.194,1,.837),vn(W.xz.mul(.411))));
+    base.mulAssign(variation.mul(wet1.mul(-.172).add(1)));
+    const scatter=mx.mul(2.71).add(.14).mul(green.mul(.599).add(.52));
+    emis.assign(base.mul(scatter).mul(NQN.uNeon.mul(.097).add(.061)));
+    rough.assign(wet1.mul(-.324).add(.855));rimK.assign(.161);
+  }else If(facadeOn ? M(0.5, 1.5).or(M(8.5, 9.5)) : float(0).greaterThan(1), () => {   // facades with windows (concrete panels or brick)
     if (!facadeOn) return;
     If(abs(N0.y).lessThan(0.5), () => {
       const fc = fcW, cell = fc.div(vec2(2.4, 3.3)), id = floor(cell).toVar(), f = fract(cell).toVar();
@@ -944,15 +966,6 @@ function nqSurface(material, builder) {
     if(facadeOn)clinicFinish(W,N0);
   }).ElseIf(facadeOn ? M(40.5,44.5) : float(0).greaterThan(1),()=>{
     if(facadeOn)stationFinish(W,N0,mat,mx,T);
-  }).ElseIf(facadeOn ? M(39.5,40.5) : float(0).greaterThan(1),()=>{
-    if(!facadeOn)return;
-    const variation=vn(W.xz.mul(1.23)).mul(.642).add(.73);
-    const green=smoothstep(.017,.089,base.g.sub(base.r));
-    base.mulAssign(mix(vec3(.813,.974,.867),vec3(1.194,1,.837),vn(W.xz.mul(.411))));
-    base.mulAssign(variation.mul(wet1.mul(-.172).add(1)));
-    const scatter=mx.mul(2.71).add(.14).mul(green.mul(.599).add(.52));
-    emis.assign(base.mul(scatter).mul(NQN.uNeon.mul(.097).add(.061)));
-    rough.assign(wet1.mul(-.324).add(.855));rimK.assign(.161);
   }).ElseIf(facadeOn ? M(36.5,39.5) : float(0).greaterThan(1), () => {
     if(facadeOn)residentialSurfaces(W,N0,fcW,T,wet1,mat,mx,C.rgb,nqTL,nqTS);
   }).ElseIf(facadeOn ? M(35.5, 36.5) : float(0).greaterThan(1), () => {
@@ -1217,7 +1230,7 @@ function nqSurface(material, builder) {
     // High and Ultra: CC0 photo detail, triplanar. Never compiled into the textured Meshy models (trees, bushes, lanterns): none
     // of their material ids picks a layer, and its three texture arrays took the batched trees to 17 samplers on Ultra, one past
     // WebGPU's per-stage limit, so their pipeline failed and the trees went missing
-    if (!hasMap) If(NQN.uTexOn.greaterThan(0.5).and(nqTL.greaterThan(-0.5)).and(nqTS.greaterThan(0.01)), () => {
+    if (!hasMap && kind!=='turf') If(NQN.uTexOn.greaterThan(0.5).and(nqTL.greaterThan(-0.5)).and(nqTS.greaterThan(0.01)), () => {
       const li = int(nqTL.add(0.5)), sc = NQN.uTexS.element(li), mean = NQN.uTexM.element(li);
       const tr = nqTri(li, W, N0, sc.x);
       const det = pow(tr.a, vec3(2.2)).div(max(mean.rgb, vec3(0.02)));          // photo detail relative to the layer's average colour
@@ -1252,7 +1265,7 @@ function nqSurface(material, builder) {
   if (city) {
     // Preserve the colour of concrete, cloth and metal under the bounced light.
     const spill = vec3(.98,.41,.135).mul(lit.b).add(vec3(.14,.66,1).mul(lit.a));
-    if(!inst&&!material.map)If(wetRefl.greaterThan(.08).and(N0.y.greaterThan(.85)),()=>{
+    if(!inst&&!material.map&&kind!=='turf')If(wetRefl.greaterThan(.08).and(N0.y.greaterThan(.85)),()=>{
       for(const ring of stepRings){
         const t=T.sub(ring.z),r=length(W.xz.sub(ring.xy));
         const edge=smoothstep(0,.065,abs(r.sub(t.mul(.81)))).oneMinus();
@@ -1386,7 +1399,7 @@ function nqMaterial(kind) {   // kind: 'static' | 'inst' | 'vm' | 'zombie'
   m.userData.u = kind === 'zombie' ? { uPT: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uPS: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uPE: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uHide: { value: new Array(ZPARTS).fill(0) }, uFlash: { value: 0 }, uSeed: { value: 0 }, uDye: { value: new THREE.Vector3(1,1,1) }, uDamp: { value: 0 }, uFrost: { value: 0 } } : {};
   return m;
 }
-const MAT = { static: nqMaterial('static'), inst: nqMaterial('inst'), vm: nqMaterial('vm') };
+const MAT = { static: nqMaterial('static'), turf: nqMaterial('turf'), inst: nqMaterial('inst'), vm: nqMaterial('vm') };
 /* ---------------- sky dome (r3.js SKY_U drives it) ---------------- */
 function skyMaterialGPU(U) {
   const R = (u, t) => reference('value', t, u);

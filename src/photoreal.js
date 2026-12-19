@@ -233,7 +233,7 @@ function prExportList() {
       }
       continue;
     }
-    if (!m.isMesh || m.isBatchedMesh || m.isInstancedMesh || m.isSkinnedMesh || !m.geometry.index || !m.geometry.attributes.position) continue;
+    if (!m.isMesh || m.isBatchedMesh || m.isInstancedMesh || m.geometry.isInstancedBufferGeometry || m.isSkinnedMesh || !m.geometry.index || !m.geometry.attributes.position) continue;
     const bs = m.geometry.boundingSphere; if (!bs) continue;
     const c = bs.center.clone().applyMatrix4(m.matrixWorld);
     if (c.x + bs.radius < S.x0 - R || c.x - bs.radius > S.x1 + R || c.z + bs.radius < S.z0 - R || c.z - bs.radius > S.z1 + R) continue;

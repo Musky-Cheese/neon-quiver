@@ -44,7 +44,7 @@ module.exports=async (page,save)=>{
         N.pose(y==null?{x,z,yaw,pitch}:{x,z,yaw,pitch,y});N.step(1/60);
         const step=performance.now()-start,t=R.info.render.triangles,d=R.info.render.calls;
         N.renderOnce();cpu.push(performance.now()-start);
-        plants.push(G.meshes.reduce((s,m)=>s+m.count,0));
+        plants.push(G.meshes.reduce((s,m)=>s+(m.geometry.instanceCount??m.count),0));
         draws.push(R.info.render.calls-d);triangles.push(R.info.render.triangles-t);
         const now=await frame();raf.push(now-prev);
         if(now-prev>26||cpu.at(-1)>16.7)stalls.push({i,x,z,raf:now-prev,cpu:cpu.at(-1),step,chart:N.PR.state,heap:performance.memory?.usedJSHeapSize});

@@ -22,21 +22,32 @@ function batchFor(geo, vm) {
   if (!b) { b = { geo, vm, cap: 0, im: null, n: 0 }; map.set(geo, b); }
   return b;
 }
+function streamedInstances(geo,cap) {
+  // Interleaved columns keep the layout inside eight WebGPU vertex buffers.
+  // Instance count is draw state. Program identity only depends on layout.
+  const g=new THREE.InstancedBufferGeometry();
+  const matrix=new THREE.InstancedInterleavedBuffer(new Float32Array(cap*16),16,1);
+  matrix.setUsage(THREE.DynamicDrawUsage);
+  for(const [j,id] of ['iX','iY','iZ','iOrigin'].entries())
+    g.setAttribute(id,new THREE.InterleavedBufferAttribute(matrix,4,4*j));
+  for(const k of ['position','normal','color','nqm'])g.setAttribute(k,geo.attributes[k]);
+  g.setIndex(geo.index);g.instanceCount=0;
+  return g;
+}
 function growBatch(b, need) {
   if (b.cap >= need) return;
   const cap = Math.max(need, b.cap * 2, 8);
-  const g = new THREE.BufferGeometry();
-  for (const k of ['position', 'normal', 'color', 'nqm']) g.setAttribute(k, b.geo.attributes[k]);
-  g.setIndex(b.geo.index);
+  const g=streamedInstances(b.geo,cap);
+  b.matrix=g.attributes.iX.data;
   const mk = (n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * n), n); a.setUsage(THREE.DynamicDrawUsage); return a; };
   g.setAttribute('iTint', mk(4)); g.setAttribute('iEmit', mk(3)); g.setAttribute('iSkin', mk(3));
   const projected=b.geo===MESH.holoRing||b.geo===MESH.holoCore||b.geo===MESH.holoFan;
-  const im = new THREE.InstancedMesh(g,projected?projectorGPU():b.vm?MAT.vm:MAT.inst,cap);
+  const im = new THREE.Mesh(g,projected?projectorGPU():b.vm?MAT.vm:MAT.inst);
   if(projected)im.renderOrder=4;
-  im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  g.instanceCount=0;
   im.frustumCulled = false; im.castShadow = !b.vm&&!projected; im.receiveShadow=!b.vm&&!projected; im.matrixAutoUpdate = false;   // identity, never moves
   if (b.vm) im.layers.set(LAYER_VM);
-  if (b.im) { scene.remove(b.im); b.im.dispose(); b.im.geometry.dispose(); }
+  if (b.im) { scene.remove(b.im); b.im.geometry.dispose(); }
   scene.add(im); b.im = im; b.cap = cap;
 }
 function upRange(a, count) { a.clearUpdateRanges(); a.addUpdateRange(0, count); a.needsUpdate = true; }
@@ -47,7 +58,7 @@ function flushList(list, vm) {
   for (const b of map.values()) { if (b.n) growBatch(b, b.n); b.fill = 0; }
   for (let i = 0; i < list.n; i++) {
     const it = list.a[i], b = it.b, k = b.fill++, g = b.im.geometry;
-    b.im.instanceMatrix.array.set(it.m, k * 16);
+    b.matrix.array.set(it.m, k * 16);
     const t = g.attributes.iTint.array, e = g.attributes.iEmit.array, s = g.attributes.iSkin.array;
     t[k * 4] = it.col[0]; t[k * 4 + 1] = it.col[1]; t[k * 4 + 2] = it.col[2]; t[k * 4 + 3] = it.flash;
     e[k * 3] = it.emit[0]; e[k * 3 + 1] = it.emit[1]; e[k * 3 + 2] = it.emit[2];
@@ -55,17 +66,17 @@ function flushList(list, vm) {
   }
   for (const b of map.values()) {
     if (!b.im) continue;
-    b.im.count = b.n; b.im.visible = b.n > 0;
+    b.im.geometry.instanceCount = b.n; b.im.visible = b.n > 0;
     if (b.n) {   // upload only the instances in use, not the whole (up to 2x) capacity
       const g = b.im.geometry, n = b.n;
-      upRange(b.im.instanceMatrix, n * 16); upRange(g.attributes.iTint, n * 4); upRange(g.attributes.iEmit, n * 3); upRange(g.attributes.iSkin, n * 3);
+      upRange(b.matrix, n * 16); upRange(g.attributes.iTint, n * 4); upRange(g.attributes.iEmit, n * 3); upRange(g.attributes.iSkin, n * 3);
     } else if (R3.warming || R3.primeBatches) {
       // warm-up frame: one all-zero instance (every vertex at the origin, no pixels) so each pass builds and compiles
       // this batch's render state now rather than the first time an arrow, pickup or flame appears in it
       const g = b.im.geometry;
-      b.im.instanceMatrix.array.fill(0, 0, 16); g.attributes.iTint.array.fill(0, 0, 4); g.attributes.iEmit.array.fill(0, 0, 3); g.attributes.iSkin.array.fill(0, 0, 3);
-      upRange(b.im.instanceMatrix, 16); upRange(g.attributes.iTint, 4); upRange(g.attributes.iEmit, 3); upRange(g.attributes.iSkin, 3);
-      b.im.count = 1; b.im.visible = true;
+      b.matrix.array.fill(0, 0, 16); g.attributes.iTint.array.fill(0, 0, 4); g.attributes.iEmit.array.fill(0, 0, 3); g.attributes.iSkin.array.fill(0, 0, 3);
+      upRange(b.matrix, 16); upRange(g.attributes.iTint, 4); upRange(g.attributes.iEmit, 3); upRange(g.attributes.iSkin, 3);
+      b.im.geometry.instanceCount = 1; b.im.visible = true;
     }
   }
 }
@@ -1485,9 +1496,8 @@ function warmShaders() {
   const stand=[new THREE.Mesh(g,MAT.static),new THREE.Mesh(g,prChartMaterial())];
   for(const m of stand){m.receiveShadow=true;m.frustumCulled=false;scene.add(m)}
   // Every instanced batch the game can ever draw exists from here on, sized for a busy wave, and flushList draws each one as a
-  // single invisible instance during the warm-up: three compiles a program per InstancedMesh per pass, so a batch born or
-  // regrown mid-game (the first flame, the first helmet knocked off, a crowded blast) used to stall the frame for every pass it
-  // then entered. The bow's batches are built the same way by drawing it once now.
+  // single invisible instance during the warm-up. Uploading even the rare batches here avoids first-use buffer allocation
+  // during a fight. The bow's batches are built the same way by drawing it once now.
   // Reserve busy-wave capacity so a resize cannot invalidate the warmed passes.
   for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MESH.nqShaft, 128], [MESH.holoRing, 3], [MESH.holoCore,1], [MESH.holoFan,1], [MODEL.jaw, 16], [MODEL.brute_helmet, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
   // Reserve for the most detailed special and both wrist panels before the first swap.

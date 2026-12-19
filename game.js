@@ -1351,6 +1351,15 @@ const zRef = (k, t) => { const r = reference('userData.u.' + k + '.value', t); r
 { const set = THREE.ReferenceNode.prototype.setNodeType;
   THREE.ReferenceNode.prototype.setNodeType = function (t) { if (this.name === null && this.property === 'skeleton.boneMatrices') this.name = 'boneMatrices'; return set.call(this, t); }; }
 const GRASS_RANGE = uniform(33);
+// Vertex columns live on the geometry, so all dynamic batches can share a
+// graph regardless of their instance count. This is the same affine transform
+// for viewmodels, world objects, shadows, normals and the plaza projector.
+const batchPosition=Fn(()=>{
+  const t=THREE.TSL;
+  const m=t.mat4(attribute('iX','vec4'),attribute('iY','vec4'),attribute('iZ','vec4'),attribute('iOrigin','vec4'));
+  t.normalLocal.assign(t.transformNormal(t.normalLocal,m));
+  return m.mul(vec4(positionLocal,1)).xyz;
+})();
 let ZOMBIE_POSITION = null;
 class NQMaterial extends THREE.MeshStandardNodeMaterial {
   constructor(kind) {
@@ -1358,6 +1367,7 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
     this.nqKind = kind; this.defines = {}; this.fog = false; this.lights = true;
     this.roughnessNode = NQP.rough; this.metalnessNode = NQP.metal;
     const zp = kind === 'zombie', inst = kind === 'inst' || kind === 'vm';
+    if(inst)this.positionNode=batchPosition;
     // One position node for every infected body (rig.js makes a material per body). The shadow pass borrows each object's
     // positionNode onto its one shared depth material and keys that material's program on the borrowed node, so a node built
     // per material gave every zombie its own shadow program per light: compiled when it first stepped into a lamp, mid-wave.
@@ -1379,6 +1389,22 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
       });
       return select(zRef('uHide', 'float').element(pi).greaterThan(0.5), vec3(0), positionLocal.add(motion));
     })());
+    else if(kind==='turf'){
+      // Only a blade's flexible length moves. The six species carry
+      // the same height and wind attributes, at different densities.
+      this.positionNode=Fn(()=>{
+        const p=batchPosition.toVar(), nqm=attribute('nqm','vec2'), t=NQN.uTime;
+        const a=nqm.x, wind=NQN.uWind, d=length(p.xz.sub(cameraPosition.xz));
+        const gust=sin(dot(p.xz,vec2(.912,.44)).sub(t.mul(2.36)));
+        const bend=wind.mul(gust.mul(.59).add(.76)).add(.047);
+        const tip=sin(p.z.mul(12).add(t.mul(4.113))).mul(.196).mul(wind.add(.13));
+        const lift=smoothstep(GRASS_RANGE.mul(.664),GRASS_RANGE,d).oneMinus();
+        p.x.addAssign(bend.add(tip).mul(a).mul(.215).mul(lift));
+        p.z.addAssign(gust.mul(.056).mul(wind).mul(a).mul(lift));
+        p.y.assign(mix(-.05,p.y.sub(bend.mul(bend).mul(.033).mul(a)),lift));
+        return p;
+      })();
+    }
     else if (!inst) this.positionNode = Fn(() => {   // foliage (and the blossom cards): a slow lean downwind plus a quick leaf flutter
       const p = positionLocal.toVar(), nqm = attribute('nqm', 'vec2');
       const D0 = this.defines, on = D0.NQ_CARDS ? float(1) : D0.NQ_TREE ? nqm.x : stepT(13.5, nqm.y).mul(stepT(nqm.y, 14.5));   // NQ_TREE: nqm.x is the leaf mask
@@ -1387,18 +1413,6 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
       if (this.nqKind === 'static' && !this.map) {
         If(nqm.y.equal(23).and(p.x.greaterThan(228)).and(p.y.lessThan(-.51)),()=>{
           p.y.addAssign(basinWaves(p.xz,t));
-        });
-        // Only a blade's flexible length moves. Neighbouring blades share
-        // a travelling gust, fine flutter is out of phase across the crown.
-        If(nqm.y.greaterThan(39.5).and(nqm.y.lessThan(40.5)),()=>{
-          const a=nqm.x, wind=NQN.uWind, d=length(p.xz.sub(cameraPosition.xz));
-          const gust=sin(dot(p.xz,vec2(.912,.44)).sub(t.mul(2.36)));
-          const bend=wind.mul(gust.mul(.59).add(.76)).add(.047);
-          const tip=sin(p.z.mul(12).add(t.mul(4.113))).mul(.196).mul(wind.add(.13));
-          const lift=smoothstep(GRASS_RANGE.mul(.664),GRASS_RANGE,d).oneMinus();
-          p.x.addAssign(bend.add(tip).mul(a).mul(.215).mul(lift));
-          p.z.addAssign(gust.mul(.056).mul(wind).mul(a).mul(lift));
-          p.y.assign(mix(-.05,p.y.sub(bend.mul(bend).mul(.033).mul(a)),lift));
         });
         const cloth = stepT(34.5, nqm.y).mul(stepT(nqm.y, 35.5)).mul(nqm.x);
         const billow = sin(t.mul(1.95).add(p.z.mul(1.53)).add(p.x.mul(2.1)));
@@ -1579,7 +1593,15 @@ function nqSurface(material, builder) {
   // Facades only come on the merged city geometry (untextured static), so zombies, the bow, instanced and textured models
   // never compile this branch: it is the heaviest one, and every variant that carried it cost seconds at load.
   const facadeOn = kind === 'static' && !hasMap && !D.NQ_TREE && !D.NQ_CARDS;
-  If(facadeOn ? M(0.5, 1.5).or(M(8.5, 9.5)) : float(0).greaterThan(1), () => {   // facades with windows (concrete panels or brick)
+  if(kind==='turf'){
+    const variation=vn(W.xz.mul(1.23)).mul(.642).add(.73);
+    const green=smoothstep(.017,.089,base.g.sub(base.r));
+    base.mulAssign(mix(vec3(.813,.974,.867),vec3(1.194,1,.837),vn(W.xz.mul(.411))));
+    base.mulAssign(variation.mul(wet1.mul(-.172).add(1)));
+    const scatter=mx.mul(2.71).add(.14).mul(green.mul(.599).add(.52));
+    emis.assign(base.mul(scatter).mul(NQN.uNeon.mul(.097).add(.061)));
+    rough.assign(wet1.mul(-.324).add(.855));rimK.assign(.161);
+  }else If(facadeOn ? M(0.5, 1.5).or(M(8.5, 9.5)) : float(0).greaterThan(1), () => {   // facades with windows (concrete panels or brick)
     if (!facadeOn) return;
     If(abs(N0.y).lessThan(0.5), () => {
       const fc = fcW, cell = fc.div(vec2(2.4, 3.3)), id = floor(cell).toVar(), f = fract(cell).toVar();
@@ -2112,15 +2134,6 @@ function nqSurface(material, builder) {
     if(facadeOn)clinicFinish(W,N0);
   }).ElseIf(facadeOn ? M(40.5,44.5) : float(0).greaterThan(1),()=>{
     if(facadeOn)stationFinish(W,N0,mat,mx,T);
-  }).ElseIf(facadeOn ? M(39.5,40.5) : float(0).greaterThan(1),()=>{
-    if(!facadeOn)return;
-    const variation=vn(W.xz.mul(1.23)).mul(.642).add(.73);
-    const green=smoothstep(.017,.089,base.g.sub(base.r));
-    base.mulAssign(mix(vec3(.813,.974,.867),vec3(1.194,1,.837),vn(W.xz.mul(.411))));
-    base.mulAssign(variation.mul(wet1.mul(-.172).add(1)));
-    const scatter=mx.mul(2.71).add(.14).mul(green.mul(.599).add(.52));
-    emis.assign(base.mul(scatter).mul(NQN.uNeon.mul(.097).add(.061)));
-    rough.assign(wet1.mul(-.324).add(.855));rimK.assign(.161);
   }).ElseIf(facadeOn ? M(36.5,39.5) : float(0).greaterThan(1), () => {
     if(facadeOn)residentialSurfaces(W,N0,fcW,T,wet1,mat,mx,C.rgb,nqTL,nqTS);
   }).ElseIf(facadeOn ? M(35.5, 36.5) : float(0).greaterThan(1), () => {
@@ -2385,7 +2398,7 @@ function nqSurface(material, builder) {
     // High and Ultra: CC0 photo detail, triplanar. Never compiled into the textured Meshy models (trees, bushes, lanterns): none
     // of their material ids picks a layer, and its three texture arrays took the batched trees to 17 samplers on Ultra, one past
     // WebGPU's per-stage limit, so their pipeline failed and the trees went missing
-    if (!hasMap) If(NQN.uTexOn.greaterThan(0.5).and(nqTL.greaterThan(-0.5)).and(nqTS.greaterThan(0.01)), () => {
+    if (!hasMap && kind!=='turf') If(NQN.uTexOn.greaterThan(0.5).and(nqTL.greaterThan(-0.5)).and(nqTS.greaterThan(0.01)), () => {
       const li = int(nqTL.add(0.5)), sc = NQN.uTexS.element(li), mean = NQN.uTexM.element(li);
       const tr = nqTri(li, W, N0, sc.x);
       const det = pow(tr.a, vec3(2.2)).div(max(mean.rgb, vec3(0.02)));          // photo detail relative to the layer's average colour
@@ -2420,7 +2433,7 @@ function nqSurface(material, builder) {
   if (city) {
     // Preserve the colour of concrete, cloth and metal under the bounced light.
     const spill = vec3(.98,.41,.135).mul(lit.b).add(vec3(.14,.66,1).mul(lit.a));
-    if(!inst&&!material.map)If(wetRefl.greaterThan(.08).and(N0.y.greaterThan(.85)),()=>{
+    if(!inst&&!material.map&&kind!=='turf')If(wetRefl.greaterThan(.08).and(N0.y.greaterThan(.85)),()=>{
       for(const ring of stepRings){
         const t=T.sub(ring.z),r=length(W.xz.sub(ring.xy));
         const edge=smoothstep(0,.065,abs(r.sub(t.mul(.81)))).oneMinus();
@@ -2554,7 +2567,7 @@ function nqMaterial(kind) {   // kind: 'static' | 'inst' | 'vm' | 'zombie'
   m.userData.u = kind === 'zombie' ? { uPT: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uPS: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uPE: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uHide: { value: new Array(ZPARTS).fill(0) }, uFlash: { value: 0 }, uSeed: { value: 0 }, uDye: { value: new THREE.Vector3(1,1,1) }, uDamp: { value: 0 }, uFrost: { value: 0 } } : {};
   return m;
 }
-const MAT = { static: nqMaterial('static'), inst: nqMaterial('inst'), vm: nqMaterial('vm') };
+const MAT = { static: nqMaterial('static'), turf: nqMaterial('turf'), inst: nqMaterial('inst'), vm: nqMaterial('vm') };
 /* ---------------- sky dome (r3.js SKY_U drives it) ---------------- */
 function skyMaterialGPU(U) {
   const R = (u, t) => reference('value', t, u);
@@ -7733,16 +7746,14 @@ function growTerrain(){
   }
   const E=new THREE.Matrix4(),I=new THREE.Matrix4();
   for(const [key,{type,list}] of groups){
-    // Large instance blocks take the attribute path in both backends.
-    // All six species stay in the startup draw. No per-cell render objects.
+    // All six species share a wind shader. No per-cell render objects.
     if(!protos.has(type)){
       const geo=groundPlant(type,3868+protos.size*1237);
-      const capacity=Math.max(A.stats[type],2048);
-      const mesh=new THREE.InstancedMesh(geo,MAT.static,capacity);
+      const capacity=A.stats[type];
+      const mesh=new THREE.Mesh(streamedInstances(geo,capacity),MAT.turf);
       mesh.name='street-detail-turf-'+type;
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;
-      mesh.receiveShadow=true;mesh.castShadow=false;mesh.visible=false;mesh.count=0;
+      mesh.receiveShadow=true;mesh.castShadow=false;mesh.visible=false;
       mesh.userData={type,cells:[],capacity};
       scene.add(mesh);A.meshes.push(mesh);protos.set(type,mesh);
       A.sites+=A.stats[type];A.triangles+=A.stats[type]*geo.index.count/3;
@@ -7772,7 +7783,7 @@ function streamGroundCover(cam){
   const reach=GRASS_RANGE.value,quality=q===1?.493:q===2?.869:1;
   for(const m of A.meshes){
     const {cells,type}=m.userData;
-    const buffer=m.instanceMatrix.array;
+    const matrix=m.geometry.attributes.iX.data,buffer=matrix.array;
     let n=0;
     if(z>73-reach&&Math.abs(x)<63+reach)for(const c of cells){
       const a=c.x-x,b=c.z-z,r=c.r,len=Math.sqrt(a*a+b*b);
@@ -7785,8 +7796,8 @@ function streamGroundCover(cam){
       buffer.set(cells[0].matrices.subarray(0,16));
       buffer[13]=-71;n=1;
     }
-    m.visible=n>0;m.count=n;
-    if(n)upRange(m.instanceMatrix,n*16);
+    m.visible=n>0;m.geometry.instanceCount=n;
+    if(n)upRange(matrix,n*16);
   }
 }
 
@@ -13685,6 +13696,7 @@ function projectorGPU(){
   if(projectionMaterial)return projectionMaterial;
   const m=basicGPU({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide});
   m.forceSinglePass=true;
+  m.positionNode=batchPosition;
   m.outputNode=Fn(()=>{
     const W=positionWorld,L=attribute('position','vec3'),q=attribute('nqm','vec2'),time=NQN.uTime;
     const facing=abs(dot(normalize(normalWorldGeometry),normalize(cameraPosition.sub(W))));
@@ -28156,21 +28168,32 @@ function batchFor(geo, vm) {
   if (!b) { b = { geo, vm, cap: 0, im: null, n: 0 }; map.set(geo, b); }
   return b;
 }
+function streamedInstances(geo,cap) {
+  // Interleaved columns keep the layout inside eight WebGPU vertex buffers.
+  // Instance count is draw state. Program identity only depends on layout.
+  const g=new THREE.InstancedBufferGeometry();
+  const matrix=new THREE.InstancedInterleavedBuffer(new Float32Array(cap*16),16,1);
+  matrix.setUsage(THREE.DynamicDrawUsage);
+  for(const [j,id] of ['iX','iY','iZ','iOrigin'].entries())
+    g.setAttribute(id,new THREE.InterleavedBufferAttribute(matrix,4,4*j));
+  for(const k of ['position','normal','color','nqm'])g.setAttribute(k,geo.attributes[k]);
+  g.setIndex(geo.index);g.instanceCount=0;
+  return g;
+}
 function growBatch(b, need) {
   if (b.cap >= need) return;
   const cap = Math.max(need, b.cap * 2, 8);
-  const g = new THREE.BufferGeometry();
-  for (const k of ['position', 'normal', 'color', 'nqm']) g.setAttribute(k, b.geo.attributes[k]);
-  g.setIndex(b.geo.index);
+  const g=streamedInstances(b.geo,cap);
+  b.matrix=g.attributes.iX.data;
   const mk = (n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * n), n); a.setUsage(THREE.DynamicDrawUsage); return a; };
   g.setAttribute('iTint', mk(4)); g.setAttribute('iEmit', mk(3)); g.setAttribute('iSkin', mk(3));
   const projected=b.geo===MESH.holoRing||b.geo===MESH.holoCore||b.geo===MESH.holoFan;
-  const im = new THREE.InstancedMesh(g,projected?projectorGPU():b.vm?MAT.vm:MAT.inst,cap);
+  const im = new THREE.Mesh(g,projected?projectorGPU():b.vm?MAT.vm:MAT.inst);
   if(projected)im.renderOrder=4;
-  im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  g.instanceCount=0;
   im.frustumCulled = false; im.castShadow = !b.vm&&!projected; im.receiveShadow=!b.vm&&!projected; im.matrixAutoUpdate = false;   // identity, never moves
   if (b.vm) im.layers.set(LAYER_VM);
-  if (b.im) { scene.remove(b.im); b.im.dispose(); b.im.geometry.dispose(); }
+  if (b.im) { scene.remove(b.im); b.im.geometry.dispose(); }
   scene.add(im); b.im = im; b.cap = cap;
 }
 function upRange(a, count) { a.clearUpdateRanges(); a.addUpdateRange(0, count); a.needsUpdate = true; }
@@ -28181,7 +28204,7 @@ function flushList(list, vm) {
   for (const b of map.values()) { if (b.n) growBatch(b, b.n); b.fill = 0; }
   for (let i = 0; i < list.n; i++) {
     const it = list.a[i], b = it.b, k = b.fill++, g = b.im.geometry;
-    b.im.instanceMatrix.array.set(it.m, k * 16);
+    b.matrix.array.set(it.m, k * 16);
     const t = g.attributes.iTint.array, e = g.attributes.iEmit.array, s = g.attributes.iSkin.array;
     t[k * 4] = it.col[0]; t[k * 4 + 1] = it.col[1]; t[k * 4 + 2] = it.col[2]; t[k * 4 + 3] = it.flash;
     e[k * 3] = it.emit[0]; e[k * 3 + 1] = it.emit[1]; e[k * 3 + 2] = it.emit[2];
@@ -28189,17 +28212,17 @@ function flushList(list, vm) {
   }
   for (const b of map.values()) {
     if (!b.im) continue;
-    b.im.count = b.n; b.im.visible = b.n > 0;
+    b.im.geometry.instanceCount = b.n; b.im.visible = b.n > 0;
     if (b.n) {   // upload only the instances in use, not the whole (up to 2x) capacity
       const g = b.im.geometry, n = b.n;
-      upRange(b.im.instanceMatrix, n * 16); upRange(g.attributes.iTint, n * 4); upRange(g.attributes.iEmit, n * 3); upRange(g.attributes.iSkin, n * 3);
+      upRange(b.matrix, n * 16); upRange(g.attributes.iTint, n * 4); upRange(g.attributes.iEmit, n * 3); upRange(g.attributes.iSkin, n * 3);
     } else if (R3.warming || R3.primeBatches) {
       // warm-up frame: one all-zero instance (every vertex at the origin, no pixels) so each pass builds and compiles
       // this batch's render state now rather than the first time an arrow, pickup or flame appears in it
       const g = b.im.geometry;
-      b.im.instanceMatrix.array.fill(0, 0, 16); g.attributes.iTint.array.fill(0, 0, 4); g.attributes.iEmit.array.fill(0, 0, 3); g.attributes.iSkin.array.fill(0, 0, 3);
-      upRange(b.im.instanceMatrix, 16); upRange(g.attributes.iTint, 4); upRange(g.attributes.iEmit, 3); upRange(g.attributes.iSkin, 3);
-      b.im.count = 1; b.im.visible = true;
+      b.matrix.array.fill(0, 0, 16); g.attributes.iTint.array.fill(0, 0, 4); g.attributes.iEmit.array.fill(0, 0, 3); g.attributes.iSkin.array.fill(0, 0, 3);
+      upRange(b.matrix, 16); upRange(g.attributes.iTint, 4); upRange(g.attributes.iEmit, 3); upRange(g.attributes.iSkin, 3);
+      b.im.geometry.instanceCount = 1; b.im.visible = true;
     }
   }
 }
@@ -29619,9 +29642,8 @@ function warmShaders() {
   const stand=[new THREE.Mesh(g,MAT.static),new THREE.Mesh(g,prChartMaterial())];
   for(const m of stand){m.receiveShadow=true;m.frustumCulled=false;scene.add(m)}
   // Every instanced batch the game can ever draw exists from here on, sized for a busy wave, and flushList draws each one as a
-  // single invisible instance during the warm-up: three compiles a program per InstancedMesh per pass, so a batch born or
-  // regrown mid-game (the first flame, the first helmet knocked off, a crowded blast) used to stall the frame for every pass it
-  // then entered. The bow's batches are built the same way by drawing it once now.
+  // single invisible instance during the warm-up. Uploading even the rare batches here avoids first-use buffer allocation
+  // during a fight. The bow's batches are built the same way by drawing it once now.
   // Reserve busy-wave capacity so a resize cannot invalidate the warmed passes.
   for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MESH.nqShaft, 128], [MESH.holoRing, 3], [MESH.holoCore,1], [MESH.holoFan,1], [MODEL.jaw, 16], [MODEL.brute_helmet, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
   // Reserve for the most detailed special and both wrist panels before the first swap.
@@ -30019,7 +30041,7 @@ function prExportList() {
       }
       continue;
     }
-    if (!m.isMesh || m.isBatchedMesh || m.isInstancedMesh || m.isSkinnedMesh || !m.geometry.index || !m.geometry.attributes.position) continue;
+    if (!m.isMesh || m.isBatchedMesh || m.isInstancedMesh || m.geometry.isInstancedBufferGeometry || m.isSkinnedMesh || !m.geometry.index || !m.geometry.attributes.position) continue;
     const bs = m.geometry.boundingSphere; if (!bs) continue;
     const c = bs.center.clone().applyMatrix4(m.matrixWorld);
     if (c.x + bs.radius < S.x0 - R || c.x - bs.radius > S.x1 + R || c.z + bs.radius < S.z0 - R || c.z - bs.radius > S.z1 + R) continue;

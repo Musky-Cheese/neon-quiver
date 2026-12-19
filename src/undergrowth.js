@@ -208,16 +208,14 @@ function growTerrain(){
   }
   const E=new THREE.Matrix4(),I=new THREE.Matrix4();
   for(const [key,{type,list}] of groups){
-    // Large instance blocks take the attribute path in both backends.
-    // All six species stay in the startup draw. No per-cell render objects.
+    // All six species share a wind shader. No per-cell render objects.
     if(!protos.has(type)){
       const geo=groundPlant(type,3868+protos.size*1237);
-      const capacity=Math.max(A.stats[type],2048);
-      const mesh=new THREE.InstancedMesh(geo,MAT.static,capacity);
+      const capacity=A.stats[type];
+      const mesh=new THREE.Mesh(streamedInstances(geo,capacity),MAT.turf);
       mesh.name='street-detail-turf-'+type;
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled=false;mesh.matrixAutoUpdate=false;
-      mesh.receiveShadow=true;mesh.castShadow=false;mesh.visible=false;mesh.count=0;
+      mesh.receiveShadow=true;mesh.castShadow=false;mesh.visible=false;
       mesh.userData={type,cells:[],capacity};
       scene.add(mesh);A.meshes.push(mesh);protos.set(type,mesh);
       A.sites+=A.stats[type];A.triangles+=A.stats[type]*geo.index.count/3;
@@ -247,7 +245,7 @@ function streamGroundCover(cam){
   const reach=GRASS_RANGE.value,quality=q===1?.493:q===2?.869:1;
   for(const m of A.meshes){
     const {cells,type}=m.userData;
-    const buffer=m.instanceMatrix.array;
+    const matrix=m.geometry.attributes.iX.data,buffer=matrix.array;
     let n=0;
     if(z>73-reach&&Math.abs(x)<63+reach)for(const c of cells){
       const a=c.x-x,b=c.z-z,r=c.r,len=Math.sqrt(a*a+b*b);
@@ -260,7 +258,7 @@ function streamGroundCover(cam){
       buffer.set(cells[0].matrices.subarray(0,16));
       buffer[13]=-71;n=1;
     }
-    m.visible=n>0;m.count=n;
-    if(n)upRange(m.instanceMatrix,n*16);
+    m.visible=n>0;m.geometry.instanceCount=n;
+    if(n)upRange(matrix,n*16);
   }
 }
