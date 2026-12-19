@@ -7,11 +7,14 @@ const folder = path.resolve(process.argv[2] || 'test/out/audio'), base = process
 if (!/^[a-f0-9]{7,40}$/i.test(base)) throw Error('Specify a commit hash for the comparison');
 fs.mkdirSync(folder,{recursive:true});
 const samples = Object.fromEntries(['thunk','flesh'].map(k => [k,fs.readFileSync('sounds/'+k+'_1.ogg').toString('base64')]));
-const versions = {
-  Production:execFileSync('git',['show',base+':src/audio.js'],{encoding:'utf8'}),
-  Overcharge:fs.readFileSync('src/audio.js','utf8')
-};
-
+// This isolated reel has no streets or geometry. Use the open path for
+// both revisions. Live cover changes are tested in acoustics.cjs.
+function mixer(ref){
+  const read=name=>ref?execFileSync('git',['show',ref+':src/'+name],{encoding:'utf8'}):fs.readFileSync('src/'+name,'utf8');
+  const code=read('audio.js');
+  return code.includes('buildReturns(')?'const WORLD_INDEX={ready:false};\n'+read('acoustics.js')+'\n'+code:code;
+}
+const versions={Production:mixer(base),Overcharge:mixer()};
 (async()=>{
   const b = await chromium.launch({channel:'chrome'});
   try {

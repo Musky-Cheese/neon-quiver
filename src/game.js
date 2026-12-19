@@ -298,9 +298,8 @@ function flyShaft(a,remaining){
     // boxes (slab test)
     const [nearBoxes, nearCircles] = worldCandidates(Math.min(a.x, nx) - 0.2, Math.max(a.x, nx) + 0.2, Math.min(a.z, nz) - 0.2, Math.max(a.z, nz) + 0.2);
     for (const b of nearBoxes) {
-      let t0 = 0, t1 = 1; const d = [nx - a.x, ny - a.y, nz - a.z], o = [a.x, a.y, a.z], mn = [b.x0, b.y0, b.z0], mx = [b.x1, b.y1, b.z1]; let ok = true;
-      for (let ax = 0; ax < 3 && ok; ax++) { if (Math.abs(d[ax]) < 1e-9) { if (o[ax] < mn[ax] || o[ax] > mx[ax]) ok = false; } else { let ta = (mn[ax] - o[ax]) / d[ax], tb = (mx[ax] - o[ax]) / d[ax]; if (ta > tb) { const q = ta; ta = tb; tb = q; } t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) ok = false; } }
-      if (ok && t0 < best) { best = t0; hitKind = 'w'; hitSurface = b; }
+      const t=boxHit(b,a.x,a.y,a.z,nx-a.x,ny-a.y,nz-a.z,1);
+      if(t<best){best=t;hitKind='w';hitSurface=b}
     }
     // circles (vertical cylinders)
     for (const c of nearCircles) {
@@ -449,22 +448,48 @@ function roundHit(c,x,y,z,dx,dy,dz,limit){
   const t=(-b-Math.sqrt(disc))/a;
   return t>=0&&t<=limit&&y+dy*t<=c.h?t:Infinity;
 }
-/* ray vs static world (boxes + cylinders); returns distance or null */
-function rayWorld(ox, oy, oz, dx, dy, dz, maxD) {
-  const L = Math.hypot(dx, dy, dz) || 1; dx /= L; dy /= L; dz /= L;
-  let best = null; const o = [ox, oy, oz], d = [dx, dy, dz];
-  const ex = ox + dx * maxD, ez = oz + dz * maxD;
-  const [boxes, circles] = worldCandidates(Math.min(ox, ex), Math.max(ox, ex), Math.min(oz, ez), Math.max(oz, ez));
-  for (const b of boxes) {
-    let t0 = 0, t1 = maxD, ok = true; const mn = [b.x0, b.y0, b.z0], mx = [b.x1, b.y1, b.z1];
-    for (let a = 0; a < 3 && ok; a++) { if (Math.abs(d[a]) < 1e-9) { if (o[a] < mn[a] || o[a] > mx[a]) ok = false; } else { let ta = (mn[a] - o[a]) / d[a], tb = (mx[a] - o[a]) / d[a]; if (ta > tb) { const q = ta; ta = tb; tb = q; } t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) ok = false; } }
-    if (ok && (best === null || t0 < best)) best = t0;
+// Clip the interval in the original units (seconds, metres or a fraction).
+// Keep the entry and exit scalar. Repeated visibility queries and every
+// arrow microstep used to allocate up to four vectors per nearby box.
+function boxHit(b,x,y,z,dx,dy,dz,limit){
+  let entry=0,exit=limit;
+  if(Math.abs(dx)<1e-9){if(x<b.x0||x>b.x1)return Infinity}
+  else{
+    const u=(b.x0-x)/dx,v=(b.x1-x)/dx;
+    entry=Math.max(entry,Math.min(u,v));exit=Math.min(exit,Math.max(u,v));
+    if(entry>exit)return Infinity;
   }
-  for (const c of circles) {
+  if(Math.abs(dz)<1e-9){if(z<b.z0||z>b.z1)return Infinity}
+  else{
+    const u=(b.z0-z)/dz,v=(b.z1-z)/dz;
+    entry=Math.max(entry,Math.min(u,v));exit=Math.min(exit,Math.max(u,v));
+    if(entry>exit)return Infinity;
+  }
+  if(Math.abs(dy)<1e-9){if(y<b.y0||y>b.y1)return Infinity}
+  else{
+    const u=(b.y0-y)/dy,v=(b.y1-y)/dy;
+    entry=Math.max(entry,Math.min(u,v));exit=Math.min(exit,Math.max(u,v));
+    if(entry>exit)return Infinity;
+  }
+  return entry;
+}
+// Optional private scratch prevents a sound emitted by a collision from
+// overwriting the set of surfaces still being walked by that collision.
+function rayWorld(ox,oy,oz,dx,dy,dz,maxD,info=null){
+  const L=Math.hypot(dx,dy,dz)||1;dx/=L;dy/=L;dz/=L;
+  let best=Infinity,body=null;
+  const ex=ox+dx*maxD,ez=oz+dz*maxD;
+  const near=worldCandidates(Math.min(ox,ex),Math.max(ox,ex),Math.min(oz,ez),Math.max(oz,ez),info?.batches);
+  for(const b of near[0]){
+    const t=boxHit(b,ox,oy,oz,dx,dy,dz,maxD);
+    if(t<best){best=t;body=b}
+  }
+  for(const c of near[1]){
     const t=roundHit(c,ox,oy,oz,dx,dy,dz,maxD);
-    if(t!==Infinity&&(best===null||t<best))best=t;
+    if(t<best){best=t;body=c}
   }
-  return best;
+  if(info)info.body=body;
+  return body?best:null;
 }
 const FIRES = [];
 function updateFires(dt) {
@@ -1182,6 +1207,7 @@ function updatePlayer(dt) {
 // in, and leans to the side the weight is on (right = forward turned a quarter clockwise). Levels move in 1/50 steps,
 // so one that hasn't changed isn't re-sent to the audio thread.
 function audioFrame() {
+  localReturns(AUD);
   infectedTrack();
   const P = PLAYER, rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw), q = x => Math.round(x * 50) / 50;
   if (GAME.state === 'playing') AUD.detailAmbience();
@@ -1578,7 +1604,7 @@ window.NQ = {
   ARCHER, CONTACTS, contactSurface, SKY_VOLUME, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, surfaceIDs, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },
   fire(t, power = 1) { BOW.type = t; fireArrow(power); },
-  OBJ, objStart, MUT, MUTS, mutRoll, AUD, ADS, HOOK, hookFire, hookAim, ULTRA, NQU, WX, LENS, HAZ, waterAt, districtAt, DISTRICTS, WORLD_BOUNDS,
+  OBJ, objStart, MUT, MUTS, mutRoll, AUD, infectedCall, ADS, HOOK, hookFire, hookAim, ULTRA, NQU, WX, LENS, HAZ, waterAt, districtAt, DISTRICTS, WORLD_BOUNDS,
   killTest(z, part, dir, hit, power, ex) { killZombie(z, part, dir, 0, hit, power, ex); },
   dmgTest(z, d, part, hit, dir) { return damageZombie(z, d, part, hit, dir, 0, 1); },
   DECALS, decalCount() { return DECALS.length; },

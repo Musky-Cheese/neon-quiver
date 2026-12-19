@@ -43,6 +43,7 @@ const AUD = {
     // reverb: one convolver fed by sends from the world SFX and ambience buses (post-volume, so the sliders scale it too)
     this.verb = c.createConvolver(); this.verb.buffer = this.makeIR(1.8, 3); this.verb.connect(this.world);
     const ss = c.createGain(); ss.gain.value = 0.22; this.sfx.connect(ss); ss.connect(this.verb);
+    this.returns=buildReturns(c,this.sfx,this.world,ss);
     const as = c.createGain(); as.gain.value = 0.3; this.amb.connect(as); as.connect(this.verb);
     this.applyVol(true);
     // delay send for music
@@ -123,9 +124,18 @@ const AUD = {
     const pn = c.createPanner(); pn.panningModel = 'HRTF'; pn.distanceModel = 'inverse'; pn.refDistance = ref; pn.rolloffFactor = 0.5; pn.maxDistance = 300;
     if (pn.positionX) { pn.positionX.value = p.x; pn.positionY.value = p.y; pn.positionZ.value = p.z; } else pn.setPosition(p.x, p.y, p.z);
     const L = this.lis, d = Math.hypot(p.x - L.x, p.y - L.y, p.z - L.z);
-    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = clamp(20000 / (1 + d / 10), 1500, 20000); lp.Q.value = 0.5;
-    if (follow) follow.pn = pn;
-    lp.connect(pn); pn.connect(bus); return lp;
+    const path=soundPath(L,p.x,p.y,p.z,d);
+    const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=soundCutoff(d,path);lp.Q.value=.5;
+    lp.connect(pn);
+    if(follow||path.level!==1){
+      const shade=c.createGain();shade.gain.value=path.level;
+      pn.connect(shade);shade.connect(bus);
+      if(follow){
+        follow.pn=pn;follow.filter=lp;follow.shade=shade;
+        follow.nextPath=this.now()+.094;
+      }
+    }else pn.connect(bus);
+    return lp;
   },
   env(g, t, a, peak, dcy, end = 0.0001) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(end, t + a + dcy); },
   out(pan, ref) {   // pan: undefined (centred), a number -1..1 (stereo), or a world position {x, y, z} (3D)

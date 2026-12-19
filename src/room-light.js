@@ -49,7 +49,7 @@ function roomLayout(){
 // Six overlapping tiles cover the city and suburbs. The original,
 // higher-resolution garden bake takes over south of the bridge.
 const STREET_LIGHT={
-  baked:'999715eef0-512',width:836,height:1119,layers:6,state:'idle',ready:uniform(0),
+  baked:'dd7e0b79ce-512',width:836,height:1119,layers:6,state:'idle',ready:uniform(0),
 };
 async function loadLightingLayers(tex,S,base,folder){
   const images=[];
@@ -96,7 +96,7 @@ function streetLighting(tex){
 // angular moment points to open sky. This places the light on the side of a
 // moving face or hand that actually faces the alley mouth or shop window.
 const SKY_VOLUME={
-  baked:'volume-999715eef0-512',width:836,height:1119,layers:1,single:true,
+  baked:'volume-dd7e0b79ce-512',width:836,height:1119,layers:1,single:true,
   state:'idle',ready:uniform(0),layer:uniform(0)
 };
 async function loadSkyVolume(tex,layer){

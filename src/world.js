@@ -50,12 +50,13 @@ function worldCollect(map, out, x0, x1, z0, z1, stamp) {
     for (let n = 0; n < a.length; n++) { const o = a[n]; if (o._wq !== stamp) { o._wq = stamp; out.push(o); } }
   }
 }
-function worldCandidates(x0, x1, z0, z1) {
+function worldCandidates(x0, x1, z0, z1, out=_worldQ) {
   if (!WORLD_INDEX.ready) return [WORLD.boxes, WORLD.circles];
-  _worldQB.length = 0; _worldQC.length = 0;
+  out[0].length = 0; out[1].length = 0;
   const stamp = ++WORLD_INDEX.stamp;
-  worldCollect(WORLD_INDEX.boxes, _worldQB, x0, x1, z0, z1, stamp); worldCollect(WORLD_INDEX.circles, _worldQC, x0, x1, z0, z1, stamp);
-  return _worldQ;
+  worldCollect(WORLD_INDEX.boxes,out[0],x0,x1,z0,z1,stamp);
+  worldCollect(WORLD_INDEX.circles,out[1],x0,x1,z0,z1,stamp);
+  return out;
 }
 
 function navIdx(x, z) { const i = Math.floor((x - NAV.x0) / NAV.cell), j = Math.floor((z - NAV.z0) / NAV.cell); return (i < 0 || j < 0 || i >= NAV.w || j >= NAV.h) ? -1 : j * NAV.w + i; }
