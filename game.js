@@ -30648,7 +30648,9 @@ function updateLights3(cam) {
     else if (d < 55 * 55) { l.fd = l.fw > 0 ? d * STAT_STICK : d; l.ftick = R3.tick; _stat.push(l); }
   }
   _lampsNear.sort(byLD);   // by the d² just measured
-  const sunCadence = SETTINGS.quality >= 3 ? (PERF.reduced ? 2 : 1) : PERF.pressure > 0.55 || ZOMBIES.length >= 24 ? 3 : 2;
+  // Keep the under-load cadence while Auto restores native resolution.
+  // It can then pay for full-rate shadows and mirrors in a separate step.
+  const sunCadence = SETTINGS.quality >= 3 ? (PERF.reduced ? 3 : 1) : PERF.pressure > 0.55 || ZOMBIES.length >= 24 ? 3 : 2;
   if (SHADOW_CACHE.sunX !== ox || SHADOW_CACHE.sunZ !== oz || R3.tick - SHADOW_CACHE.frame >= sunCadence) {
     sun.shadow.needsUpdate = true; SHADOW_CACHE.sunX = ox; SHADOW_CACHE.sunZ = oz; SHADOW_CACHE.frame = R3.tick;
   }
@@ -30666,7 +30668,7 @@ function updateLights3(cam) {
     // Ultra keeps shadows fresh (half the lamps refresh on each frame) without forcing every shadow map to redraw
     // in the same frame every frame — that all-at-once cost was compounding with heavy single-frame spikes (e.g. a
     // multi-kill AOE hit) into visible stalls. High refreshes each lamp every third frame (every fourth under load).
-    else { const cadence = SETTINGS.quality >= 3 ? (PERF.reduced ? 3 : 2) : PERF.pressure > 0.55 ? 4 : 3; if ((i + R3.tick) % cadence === 0) s.shadow.needsUpdate = true; }
+    else { const cadence = SETTINGS.quality >= 3 ? (PERF.reduced ? 4 : 2) : PERF.pressure > 0.55 ? 4 : 3; if ((i + R3.tick) % cadence === 0) s.shadow.needsUpdate = true; }
     if (!l) { s.intensity = 0; continue; }
     s.position.set(l.p[0], l.p[1], l.p[2]); s.target.position.set(l.p[0] + 0.01, 0, l.p[2] + 0.01);
     s.color.setRGB(T.lamp[0], T.lamp[1], T.lamp[2]); const fault=Math.sin(l.p[0]*5+l.p[2]*3);
@@ -31795,7 +31797,7 @@ function renderReflection(r) {
   const dx = cm[12] - pm[12], dy = cm[13] - pm[13], dz = cm[14] - pm[14];
   const movedFar = dx * dx + dy * dy + dz * dz > 16;
   const turnedFar = Math.abs(cm[0] - pm[0]) + Math.abs(cm[2] - pm[2]) + Math.abs(cm[8] - pm[8]) + Math.abs(cm[10] - pm[10]) > 0.7;
-  const cadence = SETTINGS.quality >= 3 ? (PERF.reduced ? 2 : 1) : SETTINGS.quality === 1 ? 4 : PERF.pressure > 0.55 || ZOMBIES.length >= 24 ? 3 : 2;
+  const cadence = SETTINGS.quality >= 3 ? (PERF.reduced ? 3 : 1) : SETTINGS.quality === 1 ? 4 : PERF.pressure > 0.55 || ZOMBIES.length >= 24 ? 3 : 2;
   // Offset throttled mirror refreshes from the sun pass. If the
   // schedules collide, defer once. Camera jumps and invalidations still win.
   const age = R3.tick - REFL_CACHE.frame;
@@ -34258,7 +34260,7 @@ function step(dt) {
 const AUTO_RATIOS = [1,1,.92,.84,.76,.68,.59,.5];
 const PERF = { scale: 1, pressure: 0, reduced: false };
 function resetBudget(q=SETTINGS.quality,res=SETTINGS.res) {
-  Object.assign(PERF,{q,res,scale:1,pressure:0,reduced:false,level:0,acc:0,n:0,late:0,calm:0,hold:6,probe:false});
+  Object.assign(PERF,{q,res,scale:1,pressure:0,reduced:false,level:0,acc:0,n:0,late:0,calm:0,hold:6,probe:false,slip:0});
 }
 function trackBudget(raw) {
   const p=PERF;
@@ -34270,16 +34272,28 @@ function trackBudget(raw) {
   // If nearly every frame misses 30 fps, react in the first short window.
   const urgent=p.n===20&&p.late>=16&&mean>.034;
   if(!urgent&&p.n<60)return;
-  if(urgent||(p.late>=5&&mean>.0181)){
+  // Several isolated misses in consecutive windows can add up to a
+  // persistent slowdown. A single bad frame in an otherwise clean run
+  // should never cause a resize or look like spare time for an upgrade.
+  const busy=p.late&&mean>.01685;
+  p.slip=busy?p.slip+Math.min(2,p.late):0;
+  if(urgent||(p.late>=4&&mean>.0176)||p.slip>=4){
+    p.slip=0;
     if(p.probe)p.hold=Math.min(60,p.hold*2);
     p.level=Math.min(AUTO_RATIOS.length-1,p.level+(urgent?2:1));
     p.calm=0;p.probe=false;
-  }else if(mean<.0173&&p.late<=2){
+  }else if(mean<.0173&&!p.late){
     // Spare frames can fund an immediate step up. At a capped refresh rate,
     // probe slowly and back off exponentially if the faster setting fails.
-    if(p.level&&(mean<.0125||++p.calm>=p.hold)){
+    // Keep counting at native resolution so a later scene change can't
+    // be mistaken for an unsuccessful probe.
+    if(p.level||p.probe)p.calm++;
+    if(p.level&&(mean<.0125||p.calm>=p.hold)){
       p.level--;p.probe=true;p.calm=0;
-    }else if(p.calm>=3){p.probe=false}
+    }else if(p.calm>=3){
+      p.probe=false;
+      if(!p.level)p.hold=6;
+    }
   }else p.calm=0;
   p.pressure=p.level?Math.min(1,.5+.077*p.level):0;
   p.scale=AUTO_RATIOS[p.level]**2;

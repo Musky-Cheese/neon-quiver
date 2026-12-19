@@ -1080,7 +1080,7 @@ function step(dt) {
 const AUTO_RATIOS = [1,1,.92,.84,.76,.68,.59,.5];
 const PERF = { scale: 1, pressure: 0, reduced: false };
 function resetBudget(q=SETTINGS.quality,res=SETTINGS.res) {
-  Object.assign(PERF,{q,res,scale:1,pressure:0,reduced:false,level:0,acc:0,n:0,late:0,calm:0,hold:6,probe:false});
+  Object.assign(PERF,{q,res,scale:1,pressure:0,reduced:false,level:0,acc:0,n:0,late:0,calm:0,hold:6,probe:false,slip:0});
 }
 function trackBudget(raw) {
   const p=PERF;
@@ -1092,16 +1092,28 @@ function trackBudget(raw) {
   // If nearly every frame misses 30 fps, react in the first short window.
   const urgent=p.n===20&&p.late>=16&&mean>.034;
   if(!urgent&&p.n<60)return;
-  if(urgent||(p.late>=5&&mean>.0181)){
+  // Several isolated misses in consecutive windows can add up to a
+  // persistent slowdown. A single bad frame in an otherwise clean run
+  // should never cause a resize or look like spare time for an upgrade.
+  const busy=p.late&&mean>.01685;
+  p.slip=busy?p.slip+Math.min(2,p.late):0;
+  if(urgent||(p.late>=4&&mean>.0176)||p.slip>=4){
+    p.slip=0;
     if(p.probe)p.hold=Math.min(60,p.hold*2);
     p.level=Math.min(AUTO_RATIOS.length-1,p.level+(urgent?2:1));
     p.calm=0;p.probe=false;
-  }else if(mean<.0173&&p.late<=2){
+  }else if(mean<.0173&&!p.late){
     // Spare frames can fund an immediate step up. At a capped refresh rate,
     // probe slowly and back off exponentially if the faster setting fails.
-    if(p.level&&(mean<.0125||++p.calm>=p.hold)){
+    // Keep counting at native resolution so a later scene change can't
+    // be mistaken for an unsuccessful probe.
+    if(p.level||p.probe)p.calm++;
+    if(p.level&&(mean<.0125||p.calm>=p.hold)){
       p.level--;p.probe=true;p.calm=0;
-    }else if(p.calm>=3){p.probe=false}
+    }else if(p.calm>=3){
+      p.probe=false;
+      if(!p.level)p.hold=6;
+    }
   }else p.calm=0;
   p.pressure=p.level?Math.min(1,.5+.077*p.level):0;
   p.scale=AUTO_RATIOS[p.level]**2;

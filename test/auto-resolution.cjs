@@ -25,11 +25,27 @@ run(60,45);assert.equal(p.level,2);
 assert.equal(p.hold,12,'Limit repeated probes');
 run(600);assert.equal(p.level,2);
 run(120,120);assert.equal(p.level,0);
+run(180);assert.ok(!p.probe,'Native resolution was stable for three windows');
+assert.equal(p.hold,6,'A new scene gets a fresh chance to recover');
 run(20,22);assert.equal(p.level,2);
 run(160,18);assert.equal(p.scale,.25);
 SETTINGS.res=85;run(160,18);
 assert.ok(p.scale===1&&p.pressure===0&&!p.reduced);
 SETTINGS.res='auto';run(60,30);assert.equal(p.level,1);
+// A little over budget every second shouldn't count as spare time. The
+// initial slowdown represents a busy exterior on a vsync-limited display.
+const occasional=i=>i%60===35?1/30:1/60;
+run(60,45);assert.equal(p.level,2);
+run(180,occasional);assert.equal(p.level,2,'Stay put for a brief cluster of misses');
+run(60,occasional);assert.equal(p.level,3,'Notice repeated single misses');
+run(300);assert.equal(p.level,3,'Require a full clean probe interval');
+run(60);assert.equal(p.level,2);
+run(120,i=>i%30===6?1/30:1/60);
+assert.equal(p.level,3,'Back out of an upgrade when a few frames miss each second');
+assert.equal(p.hold,12);
+run(420,i=>i===175?1/30:1/60);
+assert.equal(p.level,3,'A stray hitch should neither escalate nor accelerate recovery');
+run(480);assert.equal(p.level,2,'Return to higher resolution after a clean stretch');
 SETTINGS.quality=2;
 document.hidden=true;run(360,24);
 document.hidden=false;GAME.state='paused';run(180,24);
