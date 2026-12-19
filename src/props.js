@@ -736,10 +736,28 @@ function propShopInterior(L, type) {
   if (legacy) for (const dd of [2.2, 5.6]) Bl(0, dd, RH - 0.12, W * 0.6, 0.25, 0.04, T.glow, 1.25, 0);
   // front: real glass either side of an open doorway (you can see in from the street), mullions, a lintel above
   for (const s of [-1, 1]) {
-    L.glass(s * (1.4 + W / 2) / 2, 0.06, 1.65, W / 2 - 1.4, 0.03, 3.1, T.glow);
+    const bay=safetyBay(L,room,s);
+    if(!bay)L.glass(s * (1.4 + W / 2) / 2, 0.06, 1.65, W / 2 - 1.4, 0.03, 3.1, T.glow);
     Bl(s * (W / 2 - 0.05), 0.06, 1.6, 0.1, 0.12, 3.2, [0.06, 0.06, 0.07], 0, 4); Bl(s * (1.4 + W / 2) / 2, 0.06, 0.08, W / 2 - 1.4, 0.14, 0.16, [0.06, 0.06, 0.07], 0, 4);
-    Sl(s * 1.3, s * W / 2, 0, 0.12, 0, 3.2);
-    if (type!=='kiosk' && R() < 0.75) { const a = s * (1.4 + W / 2) / 2 + (R() - 0.5), c = [[1, 0.2, 0.3], [0.3, 1, 0.5], [1, 0.8, 0.2]][Math.floor(R() * 3)]; Bl(a, 0.14, 2.2, 0.7, 0.02, 0.22, c, 3, 0); }   // neon OPEN in the window
+    if(!bay)Sl(s * 1.3, s * W / 2, 0, 0.12, 0, 3.2);
+    if(type!=='kiosk'&&R()<.75){
+      const a=s*(1.4+W/2)/2+(R()-.5),c=[[1,.2,.3],[.3,1,.5],[1,.8,.2]][Math.floor(R()*3)];
+      // Hang the lightbox on the fixed frame, independent of the safety pane.
+      const at=bay?s*(bay.end+W/2)*.5:a;
+      Bl(at,.154,2.2,.783,.083,.282,[.045,.048,.051],0,4);
+      Bl(at,.107,2.2,.721,.018,.204,c,1.46,0);
+      const word={clinic:'TRIAGE',cyberdoc:'IMPLANTS',pawn:'CASH',bar:'LIVE',
+        ramen:'HOT SOUP',hotel:'VACANCY',grocer:'FRESH',herbal:'TEA',conbini:'25 H',
+        volt:'REPAIRS',memory:'BACKUP',lucky:'JACKPOT',cafe:'ONLINE',hardware:'TOOLS'}[type]||'OPEN';
+      const text=s>0?word:['OPEN','24 H','ENTRY'][Math.abs(Math.round(a*41))%3];
+      const tex=shopPanel('tube',text);
+      WORLD.signs.push({tex,m:L.MS(at,.094,2.2,Math.PI,.719,.181,1).slice(),col:c.map(k=>k*2.79+.071),
+        mode:0,seed:17.42,add:false,range:52});
+      for(const u of [-1,1]){
+        Bl(at+u*.268,.154,2.512,.017,.018,.358,[.091,.094,.098],0,4);
+        Bl(at+u*.268,.11,2.67,.051,.14,.029,[.164,.172,.181],0,4);
+      }
+    }
   }
   Bl(0, 0.06, (3.2 + RH) / 2, W, 0.2, RH - 3.2, [0.05, 0.05, 0.06], 0, 4);
   if (legacy) light(0, D * 0.5, RH - 0.8, 10, [T.glow[0] * 1.5, T.glow[1] * 1.5, T.glow[2] * 1.5]);

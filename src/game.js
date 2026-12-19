@@ -251,7 +251,7 @@ const LEG_SEGS = ['hipL', 'knL', 'knL', 'ftL', 'hipR', 'knR', 'knR', 'ftR'];
 function updateProjectiles(dt) {
   for (let i = PROJ.length - 1; i >= 0; i--) {
     const a = PROJ[i];
-    if (a.stuck) { a.stuckT += dt; if(a.drop)updateAlarmArrow(a); if (a.stuckT > (a.tok ? 40 : 14) || (a.stuckZ && a.stuckZ.dead && a.stuckZ.dieT > 4)) PROJ.splice(i, 1); continue; }
+    if (a.stuck) { a.stuckT += dt; if(a.drop?.bay)updatePaneArrow(a);else if(a.drop)updateAlarmArrow(a); if (a.stuckT > (a.tok ? 40 : 14) || (a.stuckZ && a.stuckZ.dead && a.stuckZ.dieT > 4)) PROJ.splice(i, 1); continue; }
     a.age += dt; if (a.age > (a.life || 6)) { PROJ.splice(i, 1); continue; }
     if (a.split && a.age > 0.04) { splitArrow(a); PROJ.splice(i, 1); continue; }
     _seg0[0] = a.x; _seg0[1] = a.y; _seg0[2] = a.z;
@@ -305,6 +305,13 @@ function updateProjectiles(dt) {
     if (!hitKind) { fxTrail(a,nx,ny,nz); a.x = nx; a.y = ny; a.z = nz; continue; }
     const hx = a.x + (nx - a.x) * best, hy = a.y + (ny - a.y) * best, hz = a.z + (nz - a.z) * best;
     fxTrail(a,hx,hy,hz);
+    if(hitKind==='w'&&hitSurface?.pane){
+      const b=GLASS_BAYS[hitSurface.pane-1];
+      if(!b.broken&&hy>b.base+.004){
+        if(strikeBay(b,a,hx,hy,hz))PROJ.splice(i,1);
+        continue;
+      }
+    }
     if (hitKind === 'n') {
       const nd = arrowDamage(a, A); objNestDamage(nd, hx, hy, hz); countShot(a); GAME.hits++; AUD.hit(false, PLAYER.at(hx, hz, hy));
       if (a.type === AT.BLAST) blastAt(hx, hy, hz); else if (a.type === AT.FROST) cryoAt(hx, hy, hz, null); else if (a.type === AT.SHOCK) shockAt(hx, hy, hz, null, nd); else if (a.type === AT.TRACER) tracerAt(hx, hz, null);
@@ -581,7 +588,7 @@ const GAME = {
   best: loadLS('nq_best', 0), bestWave: loadLS('nq_bestwave', 0), time: 0, playT: 0, bossCount: 0, clearT: 0, bannerT: 0, banner: null, lastType: 0, frozen: false,
   boss: null, bossPending: 0, hm: { t: 0, head: false, kill: false }, startT: 0, toasts: [],
   newGame() {
-    infectedReset(); resetCameraRig(); resetAlarms();
+    infectedReset(); resetCameraRig(); resetAlarms(); resetGlassBays();
     AUD.setMusicScreen(false);
     for (const k of ['wave', 'score', 'scrap', 'kills', 'headshots', 'shots', 'hits', 'onTarget', 'combo', 'comboT', 'bossCount']) this[k] = 0;
     PLAYER.lastHit=null;PLAYER.captor=null;this.front=this.previousFront=null;
@@ -826,7 +833,10 @@ function drawHUD2D(time) {
     hx.fillStyle = 'rgba(8,6,16,0.7)'; hx.fillRect(p[0] - w / 2 - 1, p[1] - 1, w + 2, 5); hx.fillStyle = k > 0.5 ? '#a6ff3a' : k > 0.25 ? '#ffb52e' : '#ff3040'; hx.fillRect(p[0] - w / 2, p[1], w * k, 3);
   }
   hx.globalAlpha = 1;
-  if(!minimal && GAME.state==='playing')drawAlarmHints(hx,W,H);
+  if(!minimal&&GAME.state==='playing'){
+    drawAlarmHints(hx,W,H);
+    drawGlassHint(hx,W,H);
+  }
   drawMarks(W, H);
   // floating numbers
   hx.textAlign = 'center'; hx.textBaseline = 'middle';
@@ -1373,7 +1383,7 @@ async function boot() {
   preparePublicLight(COURT_LIGHT);
   // Sheltered lights and steam must be present when the tile lists are built.
   if (!WORLD.labGround) buildStreetDetail();
-  lightCheckpoints(); buildWorldSpatialIndex(); buildNav(); prepareAlarms();
+  lightCheckpoints(); buildWorldSpatialIndex(); buildNav(); prepareGlassBays(); prepareAlarms();
   const walkers=loadMeshyZombies(t => t.startsWith('walker'));
   await bootStep('Wiring the neon', 0.34, .85);
   await buildWorld3(skyline);
@@ -1423,7 +1433,7 @@ async function boot() {
 /* ---------------- capture / debug API (used to render ad assets) ---------------- */
 window.NQ = {
   sakura: {shore:SAKURA_SHORE, deep:SAKURA_DEEP, trail:SAKURA_TRAIL, links:SAKURA_LINKS, crosses:sakuraCrosses, inside:sakuraInside, limit:sakuraLimit, water:SAKURA_WATER, map:MINI},
-  FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT, rescueBars, ALARM, rescueHit,
+  FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT, rescueBars, ALARM, rescueHit, GLASS_BAYS,
   ARCHER, CONTACTS, contactSurface, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },
   fire(t, power = 1) { BOW.type = t; fireArrow(power); },

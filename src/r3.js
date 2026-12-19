@@ -1057,11 +1057,37 @@ async function buildWorld3(sky) {
 /* ---------------- shopfront glass: see-through, fresnel-bright at grazing angles, rain-beaded and grimy low down ---------------- */
 function buildGlass() {
   if (!WORLD.glass.length) return;
-  const gg = new Geo(); for (const q of WORLD.glass) gg.box(q.m, q.c, q.inside?1:0, 0);
+  // Keep a whole pane in its cell even where it straddles a chunk edge.
+  // Vertex order is stable so fracture updates only touch a short index range.
+  const cells=new Map(),size=WORLD_CHUNK_SIZE;
+  for(const q of WORLD.glass){
+    const x=Math.floor(q.m[12]/size),z=Math.floor(q.m[14]/size);
+    const key=(x<<16)|(z&65535);
+    if(!cells.has(key))cells.set(key,{g:new Geo(),bays:[],x,z});
+    const {g,bays}=cells.get(key);
+    if(!q.pane)g.box(q.m,q.c,q.inside?1:0,0);
+    else{
+      const b=GLASS_BAYS[q.pane-1];
+      glassIndices(g,b);
+      bays.push(b);
+    }
+  }
   const mat = glassMaterialGPU();
-  const chunks = spatialChunks(gg.build());
-  for (let i = 0; i < chunks.length; i++) {
-    const m = new THREE.Mesh(chunks[i], mat); m.name = 'glass-' + i; m.matrixAutoUpdate = false; m.renderOrder = 3; m.frustumCulled = true; m.userData.streamRadius = 185;
+  let seq=0;
+  for(const {g,bays,x,z} of cells.values()){
+    const geometry=g.build();
+    geometry.computeBoundingBox();
+    geometry.userData.cullBox=geometry.boundingBox;
+    geometry.userData.chunkX=x;geometry.userData.chunkZ=z;
+    if(bays.length){
+      // The WebGPU backend widens Uint16 indices at first upload. Start
+      // with the final array so indexContacts retains the live indices.
+      if(!(geometry.index.array instanceof Uint32Array))
+        geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(geometry.index.array),1));
+      geometry.index.setUsage(THREE.DynamicDrawUsage);
+      for(const b of bays){b.range.index=geometry.index;syncGlass(b,false)}
+    }
+    const m = new THREE.Mesh(geometry, mat); m.name = 'glass-' + seq++; m.matrixAutoUpdate = false; m.renderOrder = 3; m.frustumCulled = true; m.userData.streamRadius = 185;
     scene.add(m); WORLD_MESHES.push(m);
   }
 }

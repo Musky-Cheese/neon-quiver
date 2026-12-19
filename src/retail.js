@@ -45,13 +45,17 @@ function retailFront(shell,p,shop,R){
   }
   for(const side of [-1,1]){
     const a=side*(half+1.38)/2,l=half-1.38;
-    shell.box(a,.258,.037,l,.273,.143,fascia,m);
-    shell.box(a,.399,.027,l,.042,.163,accent,4);
+    const bay=GLASS_BAYS[(shop.bays?.[side]||0)-1];
+    if(bay)fitSafetyBay(shell,p,bay,accent,fascia,m,half);
+    else{
+      shell.box(a,.258,.037,l,.273,.143,fascia,m);
+      shell.box(a,.399,.027,l,.042,.163,accent,4);
+    }
     shell.box(a,2.688,.039,l,.064,.131,fascia,m);
     shell.box(side*1.342,1.64,.02,.109,3.22,.167,fascia,m);
     p.box(side*1.342,.305,-.078,.122,.525,.044,accent,4);
     for(let j=0;j<4;j++)p.box(a-side*(l*.5-.148),.134+.035*j,-.042,.239,.016,.018,C.black);
-    const n=l>3.68?3:2;
+    const n=bay?0:l>3.68?3:2;
     for(let j=1;j<n;j++){
       const x=side*(1.38+l*j/n);
       shell.box(x,1.812,.043,.042,2.77,.091,fascia,m);
@@ -63,12 +67,13 @@ function retailFront(shell,p,shop,R){
       p.box(x,1.034,.039,l/n-.069,.032,.007,accent,0);
       p.box(x,1.097,.039,l/n-.069,.012,.007,accent,0);
     }
-    for(let j=0;j<=n*3;j++){
-      const x=side*(1.42+(l-.085)*j/(n*3));
+    const ribs=l>3.68?9:6;
+    for(let j=0;j<=ribs;j++){
+      const x=side*(1.42+(l-.085)*j/ribs);
       p.box(x,2.956,.039,.027,.473,.061,accent,4,0,0,food?.22:0);
     }
     if(!clean){
-      const slats=4+Math.floor(R()*13);
+      const slats=Math.min(bay?8:16,4+Math.floor(R()*13));
       p.box(a,3.116,.158,l,.078,.13,C.hull,4);
       for(let j=0;j<slats;j++)
         p.box(a,3.02-.057*j,.161,l-.077,.021,.094,j%4===0?accent:fascia,m,0,-.385,side*.003);

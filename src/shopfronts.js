@@ -59,7 +59,12 @@ function shopPanel(type, title) {
   };
   c.fillStyle='#10141c';c.fillRect(0,0,512,128);
   c.strokeStyle='#424758';c.lineWidth=3;c.strokeRect(3,3,506,122);
-  if(type==='passage'){
+  if(type==='tube'){
+    c.fillStyle='#070a0d';c.fillRect(0,0,512,128);
+    c.shadowColor='#8ddaff';c.shadowBlur=10;
+    c.strokeStyle='#dfefff';c.lineWidth=5;c.strokeRect(8,8,496,112);
+    label(title,256,69,title.length>7?75:87,'#ffffff','center');
+  }else if(type==='passage'){
     line(8,10,504,10,5,gold);line(8,118,504,118,5,gold);
     label(title,256,53,61,'#ffe5af','center');
     label('ENTRANCE    /    INSIDE',256,95,24,ice,'center');

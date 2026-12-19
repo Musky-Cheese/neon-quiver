@@ -253,6 +253,22 @@ const AUD = {
     this.tone('sine',477,99,.413,.158,o);
     this.burst('bandpass',943,369,1.7,.126,.106,o);
   },
+  breakPane(place){
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(place,5.47);
+    this.burst('highpass',4625,1029,1.46,.397,.298,o,t,.001);
+    this.burst('bandpass',1236,507,2.43,.274,.219,o,t+.016,.004);
+    for(let i=0;i<6;i++){
+      const f=1383+i*527+241*Math.cos(t+i);
+      this.tone('sine',f,f*.936,.142+.109*(i%3),.041,o,t+i*.008,.001);
+    }
+    // Falling pieces strike the sill and pavement after the initial crack.
+    for(let j=0;j<5;j++){
+      const at=t+.231+j*.108+.047*Math.sin(t+2.91*j);
+      this.burst('bandpass',3125+356*j,2418,4,.101,.092-.011*j,o,at,.0017);
+      this.tone('sine',2138+638*j,2130+638*j,.137,.017,o,at+.009,.001);
+    }
+  },
   spent(place){
     if(!this.ctx)return;
     const t=this.now(),o=this.out(place,3);

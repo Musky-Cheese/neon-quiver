@@ -5,7 +5,7 @@ const MAXP = 5000;
 // Reserve a tail for continuously burning sources, even if a chain detonation fills the simulation pool.
 const FX_STRIDE = 12, FX_RESERVE = 256;
 const PART = { n: 0, alive: 0, data: new Float32Array((MAXP + FX_RESERVE) * FX_STRIDE), p: [] };
-const FX_SMOKE = 1, FX_FLAME = 2, FX_BALL = 3, FX_WAVE = 4, FX_ICE = 5, FX_BEAM = 6, FX_DROP = 6.25, FX_CHIP = 7;
+const FX_SMOKE = 1, FX_FLAME = 2, FX_BALL = 3, FX_WAVE = 4, FX_ICE = 5, FX_BEAM = 6, FX_DROP = 6.25, FX_CHIP = 7, FX_GLASS = 8;
 // Independent dice. Changing the graphics preset must not roll the AI's or Splitter's random stream.
 const fxRand = mulberry(0xf192ea);
 const fxRange = (a, b) => a + (b - a) * fxRand();
@@ -16,7 +16,7 @@ function emit(x, y, z, vx, vy, vz, life, col, size, grav = 0, drag = 0, grow = 0
   const p = PART.p[_pi]; _pi = (_pi + 1) % MAXP;
   p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz; p.life = life; p.max = life; p.r = col[0]; p.g = col[1]; p.b = col[2]; p.a = a;
   p.size = size; p.grav = grav; p.drag = drag; p.grow = grow; if (!p.alive) { p.alive = true; PART.alive++; } p.blood = false;
-  p.mode = 0; p.seed = 0; p.ember = false; p.rise = false;
+  p.mode = 0; p.seed = 0;p.floor=.03; p.ember = false; p.rise = false;
   return p;
 }
 function burst(x, y, z, n, col, speed, life, size, grav = 9, drag = 1, up = 0) {
@@ -39,9 +39,9 @@ function updateParticles(dt) {
       p.vz += ((WX.flowZ || 0) * .69 + Math.cos(phase * .81) * .58) * dt;
     }
     p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
-    if (p.y < 0.03 && p.grav > 0) {
+    if (p.y < p.floor && p.grav > 0) {
       if (p.blood) { if (Math.random() < 0.3) addDecal(p.x, p.z, Math.abs(p.size) * rand(2.5, 5)); p.alive = false; PART.alive--; continue; }
-      p.y = 0.03; p.vy *= -0.3; p.vx *= 0.6; p.vz *= 0.6;
+      p.y = p.floor; p.vy *= -0.3; p.vx *= 0.6; p.vz *= 0.6;
     }
     p.size += p.grow * dt * Math.sign(p.size || 1);
     const t = p.life / p.max; const a = p.a * Math.min(1, t * 2.5);
@@ -90,6 +90,7 @@ function fxBeam(x,y,z,dx,dy,dz,w,life,c,a=1) {
 function fxChip(x,y,z,vx,vy,vz,tint,size,life) {
   const p=emit(x,y,z,vx,vy,vz,life,tint,size,9.8,.73);
   p.mode=FX_CHIP; p.seed=fxRand()*TAU;
+  return p;
 }
 function fxDetonate(x,y,z,r,fuel=false) {
   const k=fxBudget(), range=Math.hypot(PLAYER.x-x,PLAYER.z-z);
@@ -288,7 +289,8 @@ function fxSurface(hit,x,y,z) {
       WORLD.floods.some(f=>x>f.x0&&x<f.x1&&z>f.z0&&z<f.z1)) return 'ice';
     return 'asphalt';
   }
-  for (const {m} of WORLD.glass) {
+  for (const {m,broken} of WORLD.glass) {
+    if(broken)continue;
     const dx=x-m[12],dy=y-m[13],dz=z-m[14];
     if (Math.abs(dx)>Math.abs(m[0])*.5+Math.abs(m[4])*.5+Math.abs(m[8])*.5+.16 ||
         Math.abs(dz)>Math.abs(m[2])*.5+Math.abs(m[6])*.5+Math.abs(m[10])*.5+.16) continue;
@@ -322,7 +324,10 @@ function fxSurfaceHit(x,y,z,dir,material) {
     else if (metal && i%4!==0) {
       fxBeam(x,y,z,dx*.068,dy*.068,dz*.068,.022,.14,FX_SPARK,.79);
       fxEmber(x,y,z,dx,dy,dz,fxRange(.21,.69),fxRange(.031,.056),8);
-    } else fxChip(x,y,z,dx,dy,dz,tint,fxRange(.039,wood||glass ? .132 : .076),fxRange(.27,.68));
+    } else {
+      const chip=fxChip(x,y,z,dx,dy,dz,tint,fxRange(.039,wood||glass ? .132 : .076),fxRange(.27,.68));
+      if(material==='glass'){chip.mode=FX_GLASS;chip.a=.556}
+    }
   }
 }
 function fxFrostAmount(z,time) {

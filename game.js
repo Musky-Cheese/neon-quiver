@@ -3384,7 +3384,21 @@ function particlesGPU(data) {
     const C = varying(attribute('pcol', 'vec4')), blend = varying(ps.lessThan(0).select(float(1), float(0))), d = length(attribute('position', 'vec3').xy).mul(0.5);
     const out = vec4(0).toVar();
     const f=varying(channel), p=attribute('position','vec3').xy;
-    If(f.x.greaterThan(6.5), () => {
+    If(f.x.greaterThan(7.5),()=>{
+      // Flat splinters rotate about two axes. Their projected area falls
+      // as the edge catches the light. A few cuts have a clipped corner.
+      const angle=f.y.add(f.z.mul(7.94)),turn=abs(sin(f.y.mul(3.34).add(f.z.mul(14.81))));
+      const x=p.x.mul(cos(angle)).add(p.y.mul(sin(angle))).div(turn.mul(.81).add(.163));
+      const y=p.y.mul(cos(angle)).sub(p.x.mul(sin(angle)));
+      const sweep=sin(f.y.mul(7.71)),cut=sin(f.y.mul(2.36));
+      const facet=max(abs(x.add(y.mul(sweep.mul(.281)))).add(y.mul(.312)).sub(.319),
+        max(y.sub(cut.mul(.24).add(.615)),y.negate().add(x.mul(cut.mul(.727))).sub(.512)));
+      const mask=smoothstep(-.045,.023,facet).oneMinus().mul(C.a);
+      const bevel=smoothstep(-.097,-.032,facet);
+      const flare=smoothstep(.76,.945,sin(angle.mul(3.1)));
+      const spec=bevel.mul(turn.mul(.55).add(.157)).add(flare.mul(.687)).add(.189);
+      out.assign(vec4(C.rgb.mul(mask).mul(spec),mask.mul(.39).add(mask.mul(bevel).mul(.513))));
+    }).ElseIf(f.x.greaterThan(6.5), () => {
       const angle=f.y.add(f.z.mul(9)), q=abs(p.x.mul(cos(angle)).add(p.y.mul(sin(angle))));
       const mask=smoothstep(.73,.98,length(p).add(q.mul(1.44))).oneMinus().mul(C.a);
       out.assign(vec4(C.rgb.mul(mask),mask));
@@ -3516,7 +3530,17 @@ function glassMaterialGPU() {
     const col=attribute('color','vec3').mul(.054).add(refl.mul(fr.mul(.71).add(.263)).mul(spec.mul(1.76).add(1)))
       .add(baseSky.mul(spec.mul(.7).add(runs.mul(.068)))).add(vec3(.077,.064,.051).mul(grime));
     const a=clampT(fr.mul(.775).add(.145).add(grime.mul(.245)).add(beads.mul(.235)).add(runs.mul(.065)),0,.91);
-    return vec4(fogMix(col, length(W.sub(cameraPosition))), a);
+    // Two broken amber lines mark safety glass. They belong to the pane
+    // itself, so neither line hangs in the air when the panel gives way.
+    const mark=attribute('nqm','vec2').y;
+    const stripes=smoothstep(.007,.014,min(abs(W.y.sub(1.104)),abs(W.y.sub(1.047)))).oneMinus();
+    const slash=stepT(.27,fract(fc.x.sub(W.y.mul(.65)).mul(6.74)));
+    const ink=stepT(.55,mark).mul(stepT(mark,1.45)).mul(stripes).mul(slash);
+    const shard=stepT(1.5,mark),edge=stepT(2.5,mark);
+    const colour=mix(col,vec3(.769,.414,.099),ink.mul(.87)).add(shard.mul(vec3(.052,.089,.104)))
+      .add(edge.mul(vec3(.241,.366,.401)));
+    const density=max(a,max(ink.mul(.793),shard.mul(.53).add(edge.mul(.22))));
+    return vec4(fogMix(colour,length(W.sub(cameraPosition))),density);
   })();
   return m;
 }
@@ -5025,6 +5049,302 @@ function wreckFinish(van,wet){
   rimK.assign(mix(rimK,float(.18),glass));
 }
 
+// Safety bays use a separate section of the shopfront so an opening never
+// removes the transom, posts, doors, shelf cases or the adjoining display.
+const GLASS_BAYS=[];
+function safetyBay(L,room,side){
+  if(!room||WORLD.labGround)return null;
+  const t=room.type,w=room.w*.5;
+  // There must be room to step through on both sides. Exclude display
+  // cabinets, vending machines, booths and the two boarded market corners.
+  if(!(['ramen','clinic','cyberdoc','hardware'].includes(t)||
+    (side===1&&['pawn','herbal'].includes(t))||
+    (side===-1&&['volt','diner'].includes(t))))return null;
+  if(t==='herbal'&&room.x>135)return null;
+  const start=1.457,end=Math.min(3.822,w-.92);
+  if(end-start<1.76)return null;
+  const {Sl,glass}=L,mid=side*(start+end)*.5;
+  const c=Math.cos(room.yaw),s=Math.sin(room.yaw);
+  const [x,z]=L.wp(mid,.06),id=GLASS_BAYS.length+1;
+  const h=2.658,base=.17,color=SHOP_DEFS[t].glow;
+  Sl(side*1.3,side*start,0,.12,0,3.2);
+  Sl(side*end,side*w,0,.12,0,3.2);
+  Sl(side*start,side*end,0,.12,h,3.2);
+  Sl(side*start,side*end,0,.12,0,h);
+  const box=WORLD.boxes.at(-1);
+  box.pane=id;box.surface='glass';
+  glass(side*(end+w)*.5,.06,1.65,w-end,.03,3.1,color);
+  glass(mid,.06,(h+3.2)*.5,end-start,.03,3.2-h,color);
+  glass(mid,.06,(h+base)*.5,end-start,.024,h-base,color);
+  const pane=WORLD.glass.at(-1);
+  pane.pane=id;
+  const bay={id,side,start,end,mid,x,z,c,s,base,h,box,pane,type:t,
+    width:end-start,broken:false,cracked:false,cells:[],marks:[]};
+  GLASS_BAYS.push(bay);
+  room.bays??={};room.bays[side]=id;
+  return bay;
+}
+
+function fitSafetyBay(shell,p,b,brass,fascia,material,half){
+  const {side:u,mid:a,base:y,width:w,start,end}=b,C=FERRIC;
+  const fixed=half-end,centre=u*(half+end)*.5;
+  shell.box(centre,.257,.037,fixed,.274,.143,fascia,material);
+  shell.box(centre,.399,.027,fixed,.042,.163,brass,4);
+  for(const x of [start-.031,end+.026]){
+    shell.box(u*x,1.442,.038,.07,2.552,.152,fascia,material);
+    p.box(u*x,1.439,-.043,.044,2.393,.015,brass,4);
+    for(const h of [.244,.764,2.509])p.post(u*x,h,-.055,.009,.012,C.grey,4,6,Math.PI/2);
+  }
+  // Back-to-back gasket and counterflashing. A low enough sill to step over.
+  shell.box(a,y-.02,.058,w,.039,.201,C.hull,4);
+  p.box(a,y-.012,-.04,w,.021,.036,C.zinc,4);
+  for(const v of [-1,1]){
+    p.box(a,y+.002,.06+.026*v,w,.018,.019,C.rubber,15);
+    for(const x of [start+.044,end-.044])p.post(u*x,y+.001,.06+.066*v,.01,.009,C.grey,4,6);
+  }
+  for(const h of [1.034,1.097])p.box(centre,h,.039,fixed-.074,h<1.05?.032:.012,.007,brass,0);
+}
+
+// Each bay lives in its existing glass draw. Intact and fractured indices
+// share one allocation. Switching them also updates the contact ray tests.
+function glassEdges(g,b){
+  const {base,h,width,x,z,c,s}=b,r=mulberry(20071+b.id*7291),a=width*.5;
+  const A=[.203,.439,.48],B=[.448,.663,.682];
+  const co=(u,y,v)=>[x+c*u+s*v,y,z-s*u+c*v];
+  function facet(p,q,t,col,tip){
+    const i=g.n,ax=q[0]-p[0],ay=q[1]-p[1],az=q[2]-p[2];
+    const bx=t[0]-p[0],by=t[1]-p[1],bz=t[2]-p[2];
+    const normal=norm3([ay*bz-az*by,az*bx-ax*bz,ax*by-ay*bx]);
+    for(const v of [p,q,t])g._vert(null,...v,...normal,col,0,tip?3:2);
+    for(const v of [p,t,q])g._vert(null,...v,-normal[0],-normal[1],-normal[2],col,0,tip?3:2);
+    g.i.push(i,i+1,i+2,i+3,i+4,i+5);
+  }
+  for(let edge=0;edge<4;edge++){
+    const along=edge<2,v=edge%2?1:-1;
+    const end=along?a:h,off=(u,depth,d)=>along?co(u,(v===1?h:base)-depth*v,d):co((a-depth)*v,u,d);
+    let pos=along?-a:base;
+    while(pos<end-.017){
+      const last=Math.min(pos+.043+.187*r(),end);
+      const t=pos+(.13+.78*r())*(last-pos),size=(.009+.125*r()**3)*(edge===1?1.518:edge===0?.444:.839);
+      const i=off(pos,-.003,.003),j=off(last,-.003,.003),k=off(t,size,(r()-.5)*.042);
+      facet(i,j,k,A,false);
+      // Follow the fracture with a narrow polished edge.
+      const inset=off(last+(pos-last)*.067,-.003,-.006);
+      facet(k,j,inset,B,true);
+      pos=last+r()*.038;
+    }
+  }
+  for(let i=0;i<41;i++){
+    const u=(r()-.5)*(width-.123),d=(r()-.5)*.081,l=.011+.056*r();
+    facet(co(u,base+.009,d),co(u+l,base+.005,d+.004),co(u+.009,base+.018+r()*.024,d+.018),i%4?A:B,i%3===0);
+  }
+}
+function glassIndices(g,b){
+  const begin=g.i.length;
+  g.box(b.pane.m,b.pane.c,0,1);
+  const middle=g.i.length;
+  glassEdges(g,b);
+  const end=g.i.length;
+  b.range={begin,middle,end,broken:g.i.slice(middle,end),whole:g.i.slice(begin,middle)};
+}
+function syncGlass(b,upload=true){
+  const range=b.range;
+  if(!range)return;
+  const {begin,middle,end,index}=range,a=index.array;
+  a.fill(a[begin],begin,end);
+  if(b.broken)a.set(range.broken,middle);
+  else a.set(range.whole,begin);
+  if(upload){
+    index.addUpdateRange(begin,end-begin);
+    index.needsUpdate=true;
+  }
+}
+
+// Precompute the walkable centres intersecting each sill. The original
+// spawn list stays fixed. The new passage only changes local routing.
+function prepareGlassBays(){
+  const c=NAV.cell;
+  for(const b of GLASS_BAYS){
+    b.cells.length=0;
+    const home=navIdx(b.x,b.z);
+    for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
+      const k=home+i+j*NAV.w;
+      if(!NAV.block[k])continue;
+      const [x,z]=navCenter(k,[]),u=(x-b.x)*b.c-(z-b.z)*b.s,v=(z-b.z)*b.c+(x-b.x)*b.s;
+      if(Math.abs(u)>b.width/2-.35||Math.abs(v)>c*.5+.411)continue;
+      const r=.36,[boxes,circles]=worldCandidates(x-r,x+r,z-r,z+r);
+      if(boxes.some(q=>q!==b.box&&q.y0<2.24&&q.y1>.38&&x>q.x0-r&&x<q.x1+r&&z>q.z0-r&&z<q.z1+r))continue;
+      if(circles.some(q=>q.h>.38&&(q.x-x)**2+(q.z-z)**2<(q.r+r)**2))continue;
+      if(WORLD.navBlocks.some(q=>x>q.x0&&x<q.x1&&z>q.z0&&z<q.z1))continue;
+      b.cells.push({k,free:NAV.free[k],x,z});
+    }
+  }
+}
+function setBayOpen(b,open){
+  b.broken=b.pane.broken=open;
+  b.box.y1=open?b.base:b.h;
+  b.box.surface=open?'metal':'glass';
+  b.cracked=false;
+  if(b.marks.length){
+    for(const m of b.marks){
+      const i=CONTACTS.marks.indexOf(m);
+      if(i>=0)CONTACTS.marks.splice(i,1);
+    }
+    b.marks.length=0;
+  }
+  syncGlass(b);
+  for(const {k,free} of b.cells){
+    NAV.block[k]=open?0:1;
+    NAV.free[k]=open?k:free;
+  }
+  // Invalidate the shared flood and staggered line-of-sight results.
+  NAV.t=0;NAV.lastS=-1;
+  if(open)for(const z of ZOMBIES)if((b.x-z.x)**2+(b.z-z.z)**2<16**2)z.losT=0;
+}
+function resetGlassBays(){
+  for(const b of GLASS_BAYS){
+    if(b.broken)setBayOpen(b,false);
+    b.cracked=false;b.marks.length=0;
+  }
+  glassCue=0;
+}
+function mapGlassBays(hx,s){
+  for(const b of GLASS_BAYS)if(b.broken&&Math.abs(PLAYER.x-b.x)<79&&Math.abs(PLAYER.z-b.z)<79){
+    hx.fillStyle='rgb(46,54,66)';
+    const w=NAV.cell*s;
+    for(const p of b.cells)hx.fillRect((p.x-PLAYER.x)*s-w/2,(p.z-PLAYER.z)*s-w/2,w,w);
+    hx.fillStyle='#a8dfd1';
+    hx.fillRect((b.x-PLAYER.x)*s-1,(b.z-PLAYER.z)*s-1,2,2);
+  }
+}
+
+// The shaft loses its energy on the glass. Its existing token follows
+// the falling arrow and becomes collectible only after it settles.
+function glanceAtBay(b,a,x,y,z){
+  const dx=(x-b.x)*b.c-(z-b.z)*b.s,side=Math.sign(a.dir[0]*b.s+a.dir[2]*b.c)||1;
+  const sign=(b.broken?1:-1)*side;
+  const v=sign*(b.broken?.91:.727);
+  const u=clamp(dx,-b.width/2+.293,b.width/2-.293);
+  const dir=u>=0?1:-1;
+  const tx=b.x+u*b.c+v*b.s,tz=b.z-u*b.s+v*b.c;
+  const floor=bayFloor(tx,tz);
+  a.drop={bay:b,x,y,z,tx,tz,floor,axis:a.dir.slice(),dir,done:false,flight:Math.sqrt(2*Math.max(.031,y-floor)/9.81)};
+}
+function bayFloor(x,z){
+  let floor=Math.max(.02,groundAt(x,z,.035,.042));
+  const surface=contactSurface(x,.117,z,verticalRay,.16);
+  if(surface?.ny>.91)floor=Math.max(surface.y,floor);
+  return floor+.023;
+}
+function updatePaneArrow(a){
+  const q=a.drop,t=a.stuckT;
+  if(q.done)return;
+  const u=clamp(t/q.flight,0,1),s=smooth(u),move=1-(1-u)**2;
+  const rebound=clamp((t-q.flight)/.196,0,1);
+  a.x=lerp(q.x,q.tx,move);a.z=lerp(q.z,q.tz,move);
+  a.y=lerp(q.y,q.floor,u*u)+.187*rebound*(1-rebound);
+  const tilt=-.39*Math.sin(Math.PI*u)-.036*Math.sin(rebound*TAU);
+  const dx=lerp(q.axis[0],q.bay.c*q.dir,s),dz=lerp(q.axis[2],-q.bay.s*q.dir,s);
+  const dy=lerp(q.axis[1],tilt,s),inv=1/Math.max(.0001,Math.hypot(dx,dy,dz));
+  a.dir[0]=dx*inv;a.dir[1]=dy*inv;a.dir[2]=dz*inv;
+  if(u===1&&!q.bounced){
+    if((PLAYER.x-a.x)**2+(PLAYER.z-a.z)**2<196)AUD.spent(PLAYER.at(a.x,a.z,a.y));
+    q.bounced=true;
+  }
+  q.done=rebound===1;
+}
+
+// A glancing hit leaves a visible star. A charged shot or a second hit
+// takes the whole panel out. The crash carries farther than the release.
+// Piercers keep flying. A standard shaft pays for the new route and rests
+// on the opposite side, where it can be retrieved once.
+let glassCue=0;
+function strikeBay(b,a,x,y,z){
+  const broken=b.cracked||a.power>=.86||a.type===AT.BLAST||a.type===AT.PIERCE;
+  const v=Math.sign(a.dir[0]*b.s+a.dir[2]*b.c)||1;
+  if(!broken){
+    b.cracked=true;
+    const u=(x-b.x)*b.c-(z-b.z)*b.s;
+    const r=Math.max(.141,Math.min(.854,b.width-2*Math.abs(u),2*(y-b.base),2*(b.h-y)));
+    const centre=clamp(u,-(b.width-r)/2,(b.width-r)/2);
+    const cy=clamp(y,b.base+r/2,b.h-r/2);
+    for(const side of [-1,1]){
+      const m={x:b.x+centre*b.c+.012*b.s*side,y:cy,z:b.z-centre*b.s+.012*b.c*side,
+        nx:b.s*side,ny:0,nz:b.c*side};
+      imprint(m,r,r,.423*b.id,6,side,3.87,1,7200);
+      b.marks.push(CONTACTS.marks.at(-1));
+    }
+    if(GAME.playT>=glassCue){
+      GAME.toast('GLASS CRACKED  ·  ONE MORE HIT','#ffd597');glassCue=GAME.playT+1.6;
+    }
+  }else{
+    setBayOpen(b,true);
+    const n=Math.floor(fxBudget()*((PLAYER.x-x)**2+(PLAYER.z-z)**2<24**2?82:39));
+    for(let i=0;i<n;i++){
+      const k=fxRange(-.472,.472)*b.width,py=fxRange(.28,2.643);
+      const px=b.x+k*b.c,pz=b.z-k*b.s;
+      const w=fxRange(-1.617,2.756)*v,side=fxRange(-1.17,1.17);
+      const tint=fxRange(.18,.877);
+      const chip=emit(px,py,pz,w*b.s+side*b.c,fxRange(-2.39,.71),w*b.c-side*b.s,
+        fxRange(.514,1.054),[.479*tint,.732*tint,.862*tint],fxRange(.028,.167),9.81,.614,0,.71);
+      chip.mode=FX_GLASS;chip.seed=fxRand()*TAU;
+      chip.floor=w>=0?.077:.043;
+      if(i%9===0)fxBeam(px,py,pz,k*.016,-.048,w*.036,.014,.14,[.73,1.34,1.67],.53);
+    }
+    AUD.breakPane(PLAYER.at(x,z,y));
+    if(GAME.playT>=glassCue&&Math.hypot(x-PLAYER.x,z-PLAYER.z)<16){
+      GAME.toast('GLASS DOWN  ·  INFECTED CAN FOLLOW','#ffd597');glassCue=GAME.playT+5.5;
+    }
+  }
+  fxSurfaceHit(x,y,z,a.dir,'glass');
+  if(!broken)AUD.thunk(PLAYER.at(x,z,y),'glass');
+  zNoise(x,z,broken?27:14);
+  if(a.type===AT.PIERCE){
+    fxPierce(x,y,z,a.dir,true);
+    a.x=x+.012*a.dir[0];a.y=y+.012*a.dir[1];a.z=z+.012*a.dir[2];
+    return;
+  }
+  if(a.type===0){
+    a.x=x;a.y=y;a.z=z;a.stuck=true;a.stuckT=0;
+    glanceAtBay(b,a,x,y,z);
+    return;
+  }
+  if(a.type===AT.BLAST)blastAt(x,y,z);
+  if(a.type===AT.FROST)cryoAt(x,y,z,null);
+  if(a.type===AT.SHOCK)shockAt(x,y,z,null,arrowDamage(a,ARROWS[a.type]));
+  if(a.type===AT.TRACER)tracerAt(x,z,null);
+  return true;
+}
+function drawGlassHint(ctx,W,H){
+  if(BOW.state!=='drawing')return;
+  const p=PLAYER;
+  for(const b of GLASS_BAYS){
+    const x=b.x-p.x,z=b.z-p.z;
+    if(b.broken||x*x+z*z>15**2)continue;
+    const v=x*b.s+z*b.c;
+    const yaw=p.yaw+p.swayX,pitch=p.pitch+p.swayY;
+    const rx=-Math.sin(yaw)*Math.cos(pitch),rz=-Math.cos(yaw)*Math.cos(pitch),ry=Math.sin(pitch);
+    const dot=rx*b.s+rz*b.c;
+    if(Math.abs(dot)<.126)continue;
+    const t=v/dot;
+    const y=p.y+p.eyeH-(p.sink||0);
+    if(t<1||t>15||Math.abs((rx*t-x)*b.c-(rz*t-z)*b.s)>(b.width-.04)*.5||
+       y+t*ry<b.base||y+t*ry>b.h)continue;
+    if(rayWorld(p.x,y,p.z,rx,ry,rz,t-.115/Math.abs(dot))!==null)continue;
+    const through=BOW.type===AT.PIERCE;
+    const msg=through?'PIERCER  /  THROUGH GLASS':b.cracked||BOW.type===AT.BLAST||BOW.draw>=.86?
+      'BREAK GLASS  /  LOUD':'FULL DRAW  /  BREAK GLASS';
+    ctx.save();
+    ctx.font='600 11px "IBM Plex Mono", monospace';
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    const width=ctx.measureText(msg).width+18,cy=H*.5+69;
+    ctx.fillStyle='#071319d6';ctx.fillRect((W-width)/2,cy-11,width,22);
+    ctx.fillStyle='#ffe1a8';ctx.fillText(msg,W/2,cy);
+    ctx.restore();
+    return;
+  }
+}
+
 /* ============================================================
    Street props, modelled in code with the Geo kit (rounded boxes, lathes, tubes, blobs).
    Every builder keeps the collision footprint it replaced, so navigation is unchanged.
@@ -5763,10 +6083,28 @@ function propShopInterior(L, type) {
   if (legacy) for (const dd of [2.2, 5.6]) Bl(0, dd, RH - 0.12, W * 0.6, 0.25, 0.04, T.glow, 1.25, 0);
   // front: real glass either side of an open doorway (you can see in from the street), mullions, a lintel above
   for (const s of [-1, 1]) {
-    L.glass(s * (1.4 + W / 2) / 2, 0.06, 1.65, W / 2 - 1.4, 0.03, 3.1, T.glow);
+    const bay=safetyBay(L,room,s);
+    if(!bay)L.glass(s * (1.4 + W / 2) / 2, 0.06, 1.65, W / 2 - 1.4, 0.03, 3.1, T.glow);
     Bl(s * (W / 2 - 0.05), 0.06, 1.6, 0.1, 0.12, 3.2, [0.06, 0.06, 0.07], 0, 4); Bl(s * (1.4 + W / 2) / 2, 0.06, 0.08, W / 2 - 1.4, 0.14, 0.16, [0.06, 0.06, 0.07], 0, 4);
-    Sl(s * 1.3, s * W / 2, 0, 0.12, 0, 3.2);
-    if (type!=='kiosk' && R() < 0.75) { const a = s * (1.4 + W / 2) / 2 + (R() - 0.5), c = [[1, 0.2, 0.3], [0.3, 1, 0.5], [1, 0.8, 0.2]][Math.floor(R() * 3)]; Bl(a, 0.14, 2.2, 0.7, 0.02, 0.22, c, 3, 0); }   // neon OPEN in the window
+    if(!bay)Sl(s * 1.3, s * W / 2, 0, 0.12, 0, 3.2);
+    if(type!=='kiosk'&&R()<.75){
+      const a=s*(1.4+W/2)/2+(R()-.5),c=[[1,.2,.3],[.3,1,.5],[1,.8,.2]][Math.floor(R()*3)];
+      // Hang the lightbox on the fixed frame, independent of the safety pane.
+      const at=bay?s*(bay.end+W/2)*.5:a;
+      Bl(at,.154,2.2,.783,.083,.282,[.045,.048,.051],0,4);
+      Bl(at,.107,2.2,.721,.018,.204,c,1.46,0);
+      const word={clinic:'TRIAGE',cyberdoc:'IMPLANTS',pawn:'CASH',bar:'LIVE',
+        ramen:'HOT SOUP',hotel:'VACANCY',grocer:'FRESH',herbal:'TEA',conbini:'25 H',
+        volt:'REPAIRS',memory:'BACKUP',lucky:'JACKPOT',cafe:'ONLINE',hardware:'TOOLS'}[type]||'OPEN';
+      const text=s>0?word:['OPEN','24 H','ENTRY'][Math.abs(Math.round(a*41))%3];
+      const tex=shopPanel('tube',text);
+      WORLD.signs.push({tex,m:L.MS(at,.094,2.2,Math.PI,.719,.181,1).slice(),col:c.map(k=>k*2.79+.071),
+        mode:0,seed:17.42,add:false,range:52});
+      for(const u of [-1,1]){
+        Bl(at+u*.268,.154,2.512,.017,.018,.358,[.091,.094,.098],0,4);
+        Bl(at+u*.268,.11,2.67,.051,.14,.029,[.164,.172,.181],0,4);
+      }
+    }
   }
   Bl(0, 0.06, (3.2 + RH) / 2, W, 0.2, RH - 3.2, [0.05, 0.05, 0.06], 0, 4);
   if (legacy) light(0, D * 0.5, RH - 0.8, 10, [T.glow[0] * 1.5, T.glow[1] * 1.5, T.glow[2] * 1.5]);
@@ -9719,13 +10057,17 @@ function retailFront(shell,p,shop,R){
   }
   for(const side of [-1,1]){
     const a=side*(half+1.38)/2,l=half-1.38;
-    shell.box(a,.258,.037,l,.273,.143,fascia,m);
-    shell.box(a,.399,.027,l,.042,.163,accent,4);
+    const bay=GLASS_BAYS[(shop.bays?.[side]||0)-1];
+    if(bay)fitSafetyBay(shell,p,bay,accent,fascia,m,half);
+    else{
+      shell.box(a,.258,.037,l,.273,.143,fascia,m);
+      shell.box(a,.399,.027,l,.042,.163,accent,4);
+    }
     shell.box(a,2.688,.039,l,.064,.131,fascia,m);
     shell.box(side*1.342,1.64,.02,.109,3.22,.167,fascia,m);
     p.box(side*1.342,.305,-.078,.122,.525,.044,accent,4);
     for(let j=0;j<4;j++)p.box(a-side*(l*.5-.148),.134+.035*j,-.042,.239,.016,.018,C.black);
-    const n=l>3.68?3:2;
+    const n=bay?0:l>3.68?3:2;
     for(let j=1;j<n;j++){
       const x=side*(1.38+l*j/n);
       shell.box(x,1.812,.043,.042,2.77,.091,fascia,m);
@@ -9737,12 +10079,13 @@ function retailFront(shell,p,shop,R){
       p.box(x,1.034,.039,l/n-.069,.032,.007,accent,0);
       p.box(x,1.097,.039,l/n-.069,.012,.007,accent,0);
     }
-    for(let j=0;j<=n*3;j++){
-      const x=side*(1.42+(l-.085)*j/(n*3));
+    const ribs=l>3.68?9:6;
+    for(let j=0;j<=ribs;j++){
+      const x=side*(1.42+(l-.085)*j/ribs);
       p.box(x,2.956,.039,.027,.473,.061,accent,4,0,0,food?.22:0);
     }
     if(!clean){
-      const slats=4+Math.floor(R()*13);
+      const slats=Math.min(bay?8:16,4+Math.floor(R()*13));
       p.box(a,3.116,.158,l,.078,.13,C.hull,4);
       for(let j=0;j<slats;j++)
         p.box(a,3.02-.057*j,.161,l-.077,.021,.094,j%4===0?accent:fascia,m,0,-.385,side*.003);
@@ -13554,7 +13897,12 @@ function shopPanel(type, title) {
   };
   c.fillStyle='#10141c';c.fillRect(0,0,512,128);
   c.strokeStyle='#424758';c.lineWidth=3;c.strokeRect(3,3,506,122);
-  if(type==='passage'){
+  if(type==='tube'){
+    c.fillStyle='#070a0d';c.fillRect(0,0,512,128);
+    c.shadowColor='#8ddaff';c.shadowBlur=10;
+    c.strokeStyle='#dfefff';c.lineWidth=5;c.strokeRect(8,8,496,112);
+    label(title,256,69,title.length>7?75:87,'#ffffff','center');
+  }else if(type==='passage'){
     line(8,10,504,10,5,gold);line(8,118,504,118,5,gold);
     label(title,256,53,61,'#ffe5af','center');
     label('ENTRANCE    /    INSIDE',256,95,24,ice,'center');
@@ -14835,6 +15183,22 @@ const AUD = {
     this.tone('sine',477,99,.413,.158,o);
     this.burst('bandpass',943,369,1.7,.126,.106,o);
   },
+  breakPane(place){
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(place,5.47);
+    this.burst('highpass',4625,1029,1.46,.397,.298,o,t,.001);
+    this.burst('bandpass',1236,507,2.43,.274,.219,o,t+.016,.004);
+    for(let i=0;i<6;i++){
+      const f=1383+i*527+241*Math.cos(t+i);
+      this.tone('sine',f,f*.936,.142+.109*(i%3),.041,o,t+i*.008,.001);
+    }
+    // Falling pieces strike the sill and pavement after the initial crack.
+    for(let j=0;j<5;j++){
+      const at=t+.231+j*.108+.047*Math.sin(t+2.91*j);
+      this.burst('bandpass',3125+356*j,2418,4,.101,.092-.011*j,o,at,.0017);
+      this.tone('sine',2138+638*j,2130+638*j,.137,.017,o,at+.009,.001);
+    }
+  },
   spent(place){
     if(!this.ctx)return;
     const t=this.now(),o=this.out(place,3);
@@ -15558,7 +15922,7 @@ const MAXP = 5000;
 // Reserve a tail for continuously burning sources, even if a chain detonation fills the simulation pool.
 const FX_STRIDE = 12, FX_RESERVE = 256;
 const PART = { n: 0, alive: 0, data: new Float32Array((MAXP + FX_RESERVE) * FX_STRIDE), p: [] };
-const FX_SMOKE = 1, FX_FLAME = 2, FX_BALL = 3, FX_WAVE = 4, FX_ICE = 5, FX_BEAM = 6, FX_DROP = 6.25, FX_CHIP = 7;
+const FX_SMOKE = 1, FX_FLAME = 2, FX_BALL = 3, FX_WAVE = 4, FX_ICE = 5, FX_BEAM = 6, FX_DROP = 6.25, FX_CHIP = 7, FX_GLASS = 8;
 // Independent dice. Changing the graphics preset must not roll the AI's or Splitter's random stream.
 const fxRand = mulberry(0xf192ea);
 const fxRange = (a, b) => a + (b - a) * fxRand();
@@ -15569,7 +15933,7 @@ function emit(x, y, z, vx, vy, vz, life, col, size, grav = 0, drag = 0, grow = 0
   const p = PART.p[_pi]; _pi = (_pi + 1) % MAXP;
   p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz; p.life = life; p.max = life; p.r = col[0]; p.g = col[1]; p.b = col[2]; p.a = a;
   p.size = size; p.grav = grav; p.drag = drag; p.grow = grow; if (!p.alive) { p.alive = true; PART.alive++; } p.blood = false;
-  p.mode = 0; p.seed = 0; p.ember = false; p.rise = false;
+  p.mode = 0; p.seed = 0;p.floor=.03; p.ember = false; p.rise = false;
   return p;
 }
 function burst(x, y, z, n, col, speed, life, size, grav = 9, drag = 1, up = 0) {
@@ -15592,9 +15956,9 @@ function updateParticles(dt) {
       p.vz += ((WX.flowZ || 0) * .69 + Math.cos(phase * .81) * .58) * dt;
     }
     p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
-    if (p.y < 0.03 && p.grav > 0) {
+    if (p.y < p.floor && p.grav > 0) {
       if (p.blood) { if (Math.random() < 0.3) addDecal(p.x, p.z, Math.abs(p.size) * rand(2.5, 5)); p.alive = false; PART.alive--; continue; }
-      p.y = 0.03; p.vy *= -0.3; p.vx *= 0.6; p.vz *= 0.6;
+      p.y = p.floor; p.vy *= -0.3; p.vx *= 0.6; p.vz *= 0.6;
     }
     p.size += p.grow * dt * Math.sign(p.size || 1);
     const t = p.life / p.max; const a = p.a * Math.min(1, t * 2.5);
@@ -15643,6 +16007,7 @@ function fxBeam(x,y,z,dx,dy,dz,w,life,c,a=1) {
 function fxChip(x,y,z,vx,vy,vz,tint,size,life) {
   const p=emit(x,y,z,vx,vy,vz,life,tint,size,9.8,.73);
   p.mode=FX_CHIP; p.seed=fxRand()*TAU;
+  return p;
 }
 function fxDetonate(x,y,z,r,fuel=false) {
   const k=fxBudget(), range=Math.hypot(PLAYER.x-x,PLAYER.z-z);
@@ -15841,7 +16206,8 @@ function fxSurface(hit,x,y,z) {
       WORLD.floods.some(f=>x>f.x0&&x<f.x1&&z>f.z0&&z<f.z1)) return 'ice';
     return 'asphalt';
   }
-  for (const {m} of WORLD.glass) {
+  for (const {m,broken} of WORLD.glass) {
+    if(broken)continue;
     const dx=x-m[12],dy=y-m[13],dz=z-m[14];
     if (Math.abs(dx)>Math.abs(m[0])*.5+Math.abs(m[4])*.5+Math.abs(m[8])*.5+.16 ||
         Math.abs(dz)>Math.abs(m[2])*.5+Math.abs(m[6])*.5+Math.abs(m[10])*.5+.16) continue;
@@ -15875,7 +16241,10 @@ function fxSurfaceHit(x,y,z,dir,material) {
     else if (metal && i%4!==0) {
       fxBeam(x,y,z,dx*.068,dy*.068,dz*.068,.022,.14,FX_SPARK,.79);
       fxEmber(x,y,z,dx,dy,dz,fxRange(.21,.69),fxRange(.031,.056),8);
-    } else fxChip(x,y,z,dx,dy,dz,tint,fxRange(.039,wood||glass ? .132 : .076),fxRange(.27,.68));
+    } else {
+      const chip=fxChip(x,y,z,dx,dy,dz,tint,fxRange(.039,wood||glass ? .132 : .076),fxRange(.27,.68));
+      if(material==='glass'){chip.mode=FX_GLASS;chip.a=.556}
+    }
   }
 }
 function fxFrostAmount(z,time) {
@@ -17751,7 +18120,7 @@ function drawAlarmHints(hx,W,H){
     hx.fillRect(x-w/2,y+10,k*w,1.6);
     hx.restore();
   }
-  // One spent-arrow marker, only on a visible van drop and never on the
+  // One spent-arrow marker, only on a visible drop and never on the
   // crosshair. Keep the recovery decision legible in the darkest Looks.
   let drop=null,nearest=13**2;
   for(const arrow of PROJ){
@@ -25176,6 +25545,7 @@ function drawMinimap(hx, W, H, time, compact=false) {
     const sx = Math.max(0, Math.floor(mx - half)), sz = Math.max(0, Math.floor(mz - half)), sw = Math.min(cv.width, Math.ceil(mx + half)) - sx, sh = Math.min(cv.height, Math.ceil(mz + half)) - sz;
     if (sw > 0 && sh > 0) hx.drawImage(cv, sx, sz, sw, sh, (NAV.x0 - PLAYER.x) * ms + sx, (NAV.z0 - PLAYER.z) * ms + sz, sw, sh);
   }
+  mapGlassBays(hx,MINI.scale);
   drawUpperMap(hx,MINI.scale);
   hx.setTransform(1, 0, 0, 1, 0, 0); const dpr = Math.min(2, devicePixelRatio || 1); hx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const cy_ = Math.cos(PLAYER.yaw), sy_ = Math.sin(PLAYER.yaw);
@@ -33326,11 +33696,37 @@ async function buildWorld3(sky) {
 /* ---------------- shopfront glass: see-through, fresnel-bright at grazing angles, rain-beaded and grimy low down ---------------- */
 function buildGlass() {
   if (!WORLD.glass.length) return;
-  const gg = new Geo(); for (const q of WORLD.glass) gg.box(q.m, q.c, q.inside?1:0, 0);
+  // Keep a whole pane in its cell even where it straddles a chunk edge.
+  // Vertex order is stable so fracture updates only touch a short index range.
+  const cells=new Map(),size=WORLD_CHUNK_SIZE;
+  for(const q of WORLD.glass){
+    const x=Math.floor(q.m[12]/size),z=Math.floor(q.m[14]/size);
+    const key=(x<<16)|(z&65535);
+    if(!cells.has(key))cells.set(key,{g:new Geo(),bays:[],x,z});
+    const {g,bays}=cells.get(key);
+    if(!q.pane)g.box(q.m,q.c,q.inside?1:0,0);
+    else{
+      const b=GLASS_BAYS[q.pane-1];
+      glassIndices(g,b);
+      bays.push(b);
+    }
+  }
   const mat = glassMaterialGPU();
-  const chunks = spatialChunks(gg.build());
-  for (let i = 0; i < chunks.length; i++) {
-    const m = new THREE.Mesh(chunks[i], mat); m.name = 'glass-' + i; m.matrixAutoUpdate = false; m.renderOrder = 3; m.frustumCulled = true; m.userData.streamRadius = 185;
+  let seq=0;
+  for(const {g,bays,x,z} of cells.values()){
+    const geometry=g.build();
+    geometry.computeBoundingBox();
+    geometry.userData.cullBox=geometry.boundingBox;
+    geometry.userData.chunkX=x;geometry.userData.chunkZ=z;
+    if(bays.length){
+      // The WebGPU backend widens Uint16 indices at first upload. Start
+      // with the final array so indexContacts retains the live indices.
+      if(!(geometry.index.array instanceof Uint32Array))
+        geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(geometry.index.array),1));
+      geometry.index.setUsage(THREE.DynamicDrawUsage);
+      for(const b of bays){b.range.index=geometry.index;syncGlass(b,false)}
+    }
+    const m = new THREE.Mesh(geometry, mat); m.name = 'glass-' + seq++; m.matrixAutoUpdate = false; m.renderOrder = 3; m.frustumCulled = true; m.userData.streamRadius = 185;
     scene.add(m); WORLD_MESHES.push(m);
   }
 }
@@ -35346,7 +35742,7 @@ const LEG_SEGS = ['hipL', 'knL', 'knL', 'ftL', 'hipR', 'knR', 'knR', 'ftR'];
 function updateProjectiles(dt) {
   for (let i = PROJ.length - 1; i >= 0; i--) {
     const a = PROJ[i];
-    if (a.stuck) { a.stuckT += dt; if(a.drop)updateAlarmArrow(a); if (a.stuckT > (a.tok ? 40 : 14) || (a.stuckZ && a.stuckZ.dead && a.stuckZ.dieT > 4)) PROJ.splice(i, 1); continue; }
+    if (a.stuck) { a.stuckT += dt; if(a.drop?.bay)updatePaneArrow(a);else if(a.drop)updateAlarmArrow(a); if (a.stuckT > (a.tok ? 40 : 14) || (a.stuckZ && a.stuckZ.dead && a.stuckZ.dieT > 4)) PROJ.splice(i, 1); continue; }
     a.age += dt; if (a.age > (a.life || 6)) { PROJ.splice(i, 1); continue; }
     if (a.split && a.age > 0.04) { splitArrow(a); PROJ.splice(i, 1); continue; }
     _seg0[0] = a.x; _seg0[1] = a.y; _seg0[2] = a.z;
@@ -35400,6 +35796,13 @@ function updateProjectiles(dt) {
     if (!hitKind) { fxTrail(a,nx,ny,nz); a.x = nx; a.y = ny; a.z = nz; continue; }
     const hx = a.x + (nx - a.x) * best, hy = a.y + (ny - a.y) * best, hz = a.z + (nz - a.z) * best;
     fxTrail(a,hx,hy,hz);
+    if(hitKind==='w'&&hitSurface?.pane){
+      const b=GLASS_BAYS[hitSurface.pane-1];
+      if(!b.broken&&hy>b.base+.004){
+        if(strikeBay(b,a,hx,hy,hz))PROJ.splice(i,1);
+        continue;
+      }
+    }
     if (hitKind === 'n') {
       const nd = arrowDamage(a, A); objNestDamage(nd, hx, hy, hz); countShot(a); GAME.hits++; AUD.hit(false, PLAYER.at(hx, hz, hy));
       if (a.type === AT.BLAST) blastAt(hx, hy, hz); else if (a.type === AT.FROST) cryoAt(hx, hy, hz, null); else if (a.type === AT.SHOCK) shockAt(hx, hy, hz, null, nd); else if (a.type === AT.TRACER) tracerAt(hx, hz, null);
@@ -35676,7 +36079,7 @@ const GAME = {
   best: loadLS('nq_best', 0), bestWave: loadLS('nq_bestwave', 0), time: 0, playT: 0, bossCount: 0, clearT: 0, bannerT: 0, banner: null, lastType: 0, frozen: false,
   boss: null, bossPending: 0, hm: { t: 0, head: false, kill: false }, startT: 0, toasts: [],
   newGame() {
-    infectedReset(); resetCameraRig(); resetAlarms();
+    infectedReset(); resetCameraRig(); resetAlarms(); resetGlassBays();
     AUD.setMusicScreen(false);
     for (const k of ['wave', 'score', 'scrap', 'kills', 'headshots', 'shots', 'hits', 'onTarget', 'combo', 'comboT', 'bossCount']) this[k] = 0;
     PLAYER.lastHit=null;PLAYER.captor=null;this.front=this.previousFront=null;
@@ -35921,7 +36324,10 @@ function drawHUD2D(time) {
     hx.fillStyle = 'rgba(8,6,16,0.7)'; hx.fillRect(p[0] - w / 2 - 1, p[1] - 1, w + 2, 5); hx.fillStyle = k > 0.5 ? '#a6ff3a' : k > 0.25 ? '#ffb52e' : '#ff3040'; hx.fillRect(p[0] - w / 2, p[1], w * k, 3);
   }
   hx.globalAlpha = 1;
-  if(!minimal && GAME.state==='playing')drawAlarmHints(hx,W,H);
+  if(!minimal&&GAME.state==='playing'){
+    drawAlarmHints(hx,W,H);
+    drawGlassHint(hx,W,H);
+  }
   drawMarks(W, H);
   // floating numbers
   hx.textAlign = 'center'; hx.textBaseline = 'middle';
@@ -36468,7 +36874,7 @@ async function boot() {
   preparePublicLight(COURT_LIGHT);
   // Sheltered lights and steam must be present when the tile lists are built.
   if (!WORLD.labGround) buildStreetDetail();
-  lightCheckpoints(); buildWorldSpatialIndex(); buildNav(); prepareAlarms();
+  lightCheckpoints(); buildWorldSpatialIndex(); buildNav(); prepareGlassBays(); prepareAlarms();
   const walkers=loadMeshyZombies(t => t.startsWith('walker'));
   await bootStep('Wiring the neon', 0.34, .85);
   await buildWorld3(skyline);
@@ -36518,7 +36924,7 @@ async function boot() {
 /* ---------------- capture / debug API (used to render ad assets) ---------------- */
 window.NQ = {
   sakura: {shore:SAKURA_SHORE, deep:SAKURA_DEEP, trail:SAKURA_TRAIL, links:SAKURA_LINKS, crosses:sakuraCrosses, inside:sakuraInside, limit:sakuraLimit, water:SAKURA_WATER, map:MINI},
-  FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT, rescueBars, ALARM, rescueHit,
+  FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT, rescueBars, ALARM, rescueHit, GLASS_BAYS,
   ARCHER, CONTACTS, contactSurface, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },
   fire(t, power = 1) { BOW.type = t; fireArrow(power); },

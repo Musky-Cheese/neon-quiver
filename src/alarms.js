@@ -224,7 +224,7 @@ function drawAlarmHints(hx,W,H){
     hx.fillRect(x-w/2,y+10,k*w,1.6);
     hx.restore();
   }
-  // One spent-arrow marker, only on a visible van drop and never on the
+  // One spent-arrow marker, only on a visible drop and never on the
   // crosshair. Keep the recovery decision legible in the darkest Looks.
   let drop=null,nearest=13**2;
   for(const arrow of PROJ){

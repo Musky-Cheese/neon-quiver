@@ -2109,7 +2109,21 @@ function particlesGPU(data) {
     const C = varying(attribute('pcol', 'vec4')), blend = varying(ps.lessThan(0).select(float(1), float(0))), d = length(attribute('position', 'vec3').xy).mul(0.5);
     const out = vec4(0).toVar();
     const f=varying(channel), p=attribute('position','vec3').xy;
-    If(f.x.greaterThan(6.5), () => {
+    If(f.x.greaterThan(7.5),()=>{
+      // Flat splinters rotate about two axes. Their projected area falls
+      // as the edge catches the light. A few cuts have a clipped corner.
+      const angle=f.y.add(f.z.mul(7.94)),turn=abs(sin(f.y.mul(3.34).add(f.z.mul(14.81))));
+      const x=p.x.mul(cos(angle)).add(p.y.mul(sin(angle))).div(turn.mul(.81).add(.163));
+      const y=p.y.mul(cos(angle)).sub(p.x.mul(sin(angle)));
+      const sweep=sin(f.y.mul(7.71)),cut=sin(f.y.mul(2.36));
+      const facet=max(abs(x.add(y.mul(sweep.mul(.281)))).add(y.mul(.312)).sub(.319),
+        max(y.sub(cut.mul(.24).add(.615)),y.negate().add(x.mul(cut.mul(.727))).sub(.512)));
+      const mask=smoothstep(-.045,.023,facet).oneMinus().mul(C.a);
+      const bevel=smoothstep(-.097,-.032,facet);
+      const flare=smoothstep(.76,.945,sin(angle.mul(3.1)));
+      const spec=bevel.mul(turn.mul(.55).add(.157)).add(flare.mul(.687)).add(.189);
+      out.assign(vec4(C.rgb.mul(mask).mul(spec),mask.mul(.39).add(mask.mul(bevel).mul(.513))));
+    }).ElseIf(f.x.greaterThan(6.5), () => {
       const angle=f.y.add(f.z.mul(9)), q=abs(p.x.mul(cos(angle)).add(p.y.mul(sin(angle))));
       const mask=smoothstep(.73,.98,length(p).add(q.mul(1.44))).oneMinus().mul(C.a);
       out.assign(vec4(C.rgb.mul(mask),mask));
@@ -2241,7 +2255,17 @@ function glassMaterialGPU() {
     const col=attribute('color','vec3').mul(.054).add(refl.mul(fr.mul(.71).add(.263)).mul(spec.mul(1.76).add(1)))
       .add(baseSky.mul(spec.mul(.7).add(runs.mul(.068)))).add(vec3(.077,.064,.051).mul(grime));
     const a=clampT(fr.mul(.775).add(.145).add(grime.mul(.245)).add(beads.mul(.235)).add(runs.mul(.065)),0,.91);
-    return vec4(fogMix(col, length(W.sub(cameraPosition))), a);
+    // Two broken amber lines mark safety glass. They belong to the pane
+    // itself, so neither line hangs in the air when the panel gives way.
+    const mark=attribute('nqm','vec2').y;
+    const stripes=smoothstep(.007,.014,min(abs(W.y.sub(1.104)),abs(W.y.sub(1.047)))).oneMinus();
+    const slash=stepT(.27,fract(fc.x.sub(W.y.mul(.65)).mul(6.74)));
+    const ink=stepT(.55,mark).mul(stepT(mark,1.45)).mul(stripes).mul(slash);
+    const shard=stepT(1.5,mark),edge=stepT(2.5,mark);
+    const colour=mix(col,vec3(.769,.414,.099),ink.mul(.87)).add(shard.mul(vec3(.052,.089,.104)))
+      .add(edge.mul(vec3(.241,.366,.401)));
+    const density=max(a,max(ink.mul(.793),shard.mul(.53).add(edge.mul(.22))));
+    return vec4(fogMix(colour,length(W.sub(cameraPosition))),density);
   })();
   return m;
 }
