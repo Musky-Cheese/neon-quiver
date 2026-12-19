@@ -21867,14 +21867,15 @@ function buildMinimap() {
   sakuraMap(x,s);
   MINI.cv = cv;
 }
-function drawMinimap(hx, W, H, time) {
+function drawMinimap(hx, W, H, time, compact=false) {
   if (!MINI.cv || GAME.state === 'title') return;
-  const R = clamp(Math.min(W, H) * 0.11, 58, 92), cx = 24 + R, cy = 98 + R, s = MINI.scale * 0.9;
+  const R=compact?clamp(Math.min(W,H)*.075,43,76):clamp(Math.min(W,H)*.11,58,92);
+  const cx=24+R, cy=(compact?70:98)+R, scale=compact?.75:.9, s=MINI.scale*scale;
   hx.save();
   hx.beginPath(); hx.arc(cx, cy, R, 0, TAU); hx.fillStyle = 'rgba(6,8,14,0.72)'; hx.fill(); hx.clip();
   hx.translate(cx, cy); hx.rotate(PLAYER.yaw); hx.scale(s / MINI.scale, s / MINI.scale);
   { // only the part of the map that can show inside the ring (the clip hides the rest): a crop with a wide margin, not the whole city
-    const ms = MINI.scale, cv = MINI.cv, half = Math.ceil(R / 0.9) + 16, mx = (PLAYER.x - NAV.x0) * ms, mz = (PLAYER.z - NAV.z0) * ms;
+    const ms = MINI.scale, cv = MINI.cv, half = Math.ceil(R / scale) + 16, mx = (PLAYER.x - NAV.x0) * ms, mz = (PLAYER.z - NAV.z0) * ms;
     const sx = Math.max(0, Math.floor(mx - half)), sz = Math.max(0, Math.floor(mz - half)), sw = Math.min(cv.width, Math.ceil(mx + half)) - sx, sh = Math.min(cv.height, Math.ceil(mz + half)) - sz;
     if (sw > 0 && sh > 0) hx.drawImage(cv, sx, sz, sw, sh, (NAV.x0 - PLAYER.x) * ms + sx, (NAV.z0 - PLAYER.z) * ms + sz, sw, sh);
   }
@@ -23013,6 +23014,12 @@ function updateZombies(dt, time) {
     }
     let dist, face = null;
     if (GAME.state === 'title') {
+      // Idle for the opening shot. No pursuit or melee tokens on the title.
+      if (z.titleYaw!==undefined) {
+        z.yaw=z.titleYaw+.058*Math.sin((time-OPENING.start)*.59+z.seed);
+        z.phase+=dt*.78;
+        continue;
+      }
       if (!z.wt || Math.hypot(z.wt[0] - z.x, z.wt[1] - z.z) < 2) z.wt = [rand(-30, 30), rand(-30, 30)];
       _rt[0] = z.wt[0]; _rt[1] = z.wt[1]; dist = Math.hypot(_rt[0] - z.x, _rt[1] - z.z) || 1e-3;
     } else {
@@ -27345,6 +27352,7 @@ function poseZombieRig(z, dt, time) {
     gaitBody(z, r, motion, dt, time);
     breedPose(z, B, motion);
     huntPose(z, B, motion);
+    if(z.titleYaw!==undefined) plazaIdle(z,B,time-OPENING.start);
   } else if (z.crawl && !z.labClip && !z.dead && !z.vault) {
     // All local joints are solved by crawlPose. Avoid a redundant mixer pass.
     if (r.cur !== 'prone') {
@@ -30127,6 +30135,105 @@ async function launchAnimLab() {
   window.NQ_READY = true;
 }
 
+// Keep the menu on the real plaza, with enough space on the left for the
+// wordmark. These actors are thrown away before the first wave.
+const OPENING={x:-8.32,z:8.91,yaw:-.526,eye:.628,pitch:.187,fov:56,start:0};
+function stagePlaza() {
+  const a=OPENING, c=Math.cos(a.yaw), s=Math.sin(a.yaw);
+  a.start=GAME.time;
+  Object.assign(PLAYER,{x:a.x,y:0,z:a.z,yaw:a.yaw,pitch:a.pitch,eyeH:a.eye,dead:false,dmgFlash:0,sink:0});
+  resetCameraRig();
+  // Side and depth in metres. Separate depths give the dolly real parallax.
+  for (const [outfit,u,d,turn,seed,scale] of [
+    ['walker',1.474,2.94,-1.128,2.461,1.06],
+    ['walker_vendor',.86,5.07,.661,7.624,1.00],
+    ['walker_dock',4.31,5.42,1.98,3.67,1.03],
+    ['walker',-.95,7.31,-1.675,4.34,.99]
+  ]) {
+    const z=spawnZombie('walker',a.x+u*c-d*s,a.z-u*s-d*c,1);
+    Object.assign(z,{scale,seed,outfit,yaw:a.yaw+turn,titleYaw:a.yaw+turn,
+      speed:0,mv:0,phase:seed,breath:.8+.12*(seed%3),titleNear:d<4});
+  }
+}
+function readoutMode(){ return INPUT.keys.KeyM?'full':SETTINGS.readout; }
+function syncReadout(){
+  const hud=$('hud'), mode=readoutMode();
+  if(hud.dataset.mode!==mode) hud.dataset.mode=mode;
+}
+function wireMenu() {
+  const dialog=$('details');
+  function showOptions(options){
+    $('dialogTitle').textContent=options?'Settings':'Controls';
+    $('optionsPanel').hidden=!options;
+    $('controlsPanel').hidden=options;
+    dialog.showModal();
+    dialog.scrollTop=0;
+  }
+  $('openSettings').onclick=()=>showOptions(true);
+  $('openControls').onclick=$('pausedControls').onclick=()=>showOptions(false);
+  $('closeDetails').onclick=()=>dialog.close();
+  dialog.addEventListener('click',e=>{
+    if(e.target!==dialog)return;
+    const b=dialog.getBoundingClientRect();
+    if(e.clientX<b.left || e.clientX>b.right || e.clientY<b.top || e.clientY>b.bottom)dialog.close();
+  });
+  const look=$('look'), ticks=THEME_ORDER.map(()=>document.createElement('i'));
+  $('lookMeter').replaceChildren(...ticks);
+  function syncMeter(){ticks.forEach((el,i)=>el.classList.toggle('active',i===look.selectedIndex));}
+  for(const [id,delta] of [['lookPrev',-1],['lookNext',1]]) {
+    $(id).onclick=()=>{
+      if(look.disabled)return;
+      look.selectedIndex=(look.selectedIndex+delta+ticks.length)%ticks.length;
+      look.dispatchEvent(new Event('change',{bubbles:true}));
+    };
+  }
+  for(const suffix of ['','2']){
+    $('look'+suffix).addEventListener('change',syncMeter);
+    const picker=$('readout'+suffix);
+    picker.value=SETTINGS.readout;
+    picker.onchange=()=>{
+      SETTINGS.readout=picker.value;
+      $('readout').value=$('readout2').value=SETTINGS.readout;
+      syncReadout();
+      saveLS('nq_settings',SETTINGS);
+    };
+  }
+  for(const key of ['sens',...VOLS.map(pair=>pair[0])]){
+    function valueLabel(){
+      const n=+$(key).value;
+      $(key+'Value').value=$(key+'2Value').value=key==='sens'?n.toFixed(2):Math.round(n*100)+'%';
+    }
+    $(key).addEventListener('input',valueLabel);
+    $(key+'2').addEventListener('input',valueLabel);
+    valueLabel();
+  }
+  syncReadout(); syncMeter();
+}
+// Keep the render graph fixed while its programs and targets are compiled.
+// Mouse, music and sound controls work during this step on both backends.
+function setMenuBusy(busy) {
+  const title=$('scr-title');
+  for (const id of ['playBtn','quality','look','lookPrev','lookNext','res']) $(id).disabled=busy;
+  title.classList.toggle('preparing',busy);
+  title.inert=false;
+  $('loading').hidden=true;
+}
+
+// The neck leads a turn towards a distant sound. Hands hang a beat behind
+// the ribcage. Only the upper body moves so the IK plants are undisturbed.
+function plazaIdle(z,B,t){
+  const phase=t*.61+z.seed;
+  const near=z.titleNear;
+  const turn=zEase(Math.cos(phase-1.66),.24,.91);
+  const sag=.5+.5*Math.cos(phase*.39), inhale=Math.cos(phase*3.15);
+  const side=Math.sign(Math.sin(z.seed*3))||1;
+  addRot(B.spine,(near?.134:.065)*sag+.018*inhale,.126*turn*side,.074*side*Math.cos(phase*.7));
+  addRot(B.neck,.14-.161*turn+.07*inhale,(near?-.49:.53*side)*turn,.11*side*Math.sin(phase-.51));
+  addRot(B.shoulderL,.152*sag-.055*turn,0,-.094+.048*Math.sin(phase-.41));
+  addRot(B.shoulderR,-.113*turn+.042*Math.sin(phase-.54),0,.021-.09*sag);
+  addRot(B.elbowR,-.092*turn,-.17*turn,.054*sag);
+}
+
 /* ============================================================
    Game: player, arrows, waves, shop, HUD, render loop
    ============================================================ */
@@ -30142,7 +30249,7 @@ function drawItem(mesh, m, col, emit, flash = 0, list = WORLD_ITEMS, skin) { if 
 
 /* ---------------- settings (per-viewer) ---------------- */
 // quality: 1 = Performance, 2 = High, 3 = Ultra. res: 'auto' (resolution scales itself when frames run slow) or a fixed percentage
-const SETTINGS = { sens: 1, music: true, volMaster: 1, volSfx: 1, volMusic: 1, volAmb: 1, quality: 2, res: 'auto', look: 'noir', camera: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'steady' : 'body', v: 2 };
+const SETTINGS = { sens: 1, music: true, volMaster: 1, volSfx: 1, volMusic: 1, volAmb: 1, quality: 2, res: 'auto', look: 'noir', readout: 'field', camera: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'steady' : 'body', v: 2 };
 const QUALITY_NAMES = { 1: 'Performance', 2: 'High', 3: 'Ultra' }, RES_STEPS = [100, 85, 75, 67, 50];
 function loadLS(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
 function saveLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
@@ -30155,6 +30262,7 @@ if (SAVED_SETTINGS.v !== 2) {   // from the Fast/Laptop/Balanced/Sharp/Ultra + A
 if (![1, 2, 3].includes(SETTINGS.quality)) SETTINGS.quality = 2;
 if (SETTINGS.res !== 'auto' && !RES_STEPS.includes(SETTINGS.res)) SETTINGS.res = 'auto';
 if (!['body','steady','classic'].includes(SETTINGS.camera)) SETTINGS.camera='steady';
+if (!['field','full','minimal'].includes(SETTINGS.readout)) SETTINGS.readout='field';
 if (!THEME_ORDER.includes(SETTINGS.look)) SETTINGS.look = 'noir';
 if (!(+SETTINGS.sens > 0 && +SETTINGS.sens < 100)) SETTINGS.sens = 1;
 // A Look preview link must not change the player's preference on the next settings save.
@@ -30215,7 +30323,9 @@ function supplyRefill() {
 const INPUT = { keys: {}, mouseDown: false, dx: 0, dy: 0, locked: false, freeLook: false };
 const gameEl = document.getElementById('game');
 addEventListener('keydown', (e) => {
+  if ($('details').open) return;
   const k = e.code; INPUT.keys[k] = true;
+  if (k==='KeyM' && !e.repeat) syncReadout();
   if (GAME.state === 'playing') {
     const dn = /^Digit([1-3])$/.exec(k); if (dn) selectSlot(+dn[1] - 1);
     if (k === 'Backquote') selectArrow(0);
@@ -30223,15 +30333,15 @@ addEventListener('keydown', (e) => {
     if (k === 'KeyX') selectArrow(GAME.lastType);
     // grapple: hold Q to preview the anchor and fall risk, release to fire; Q while reeling cuts the rope
     if (k === 'KeyQ' && !e.repeat) { if (HOOK.state === 'reel') hookFire(); else if (HOOK.state === 'idle') { HOOK.aiming = true; HOOK.aimT = 0; } }
-    if (k === 'KeyP' || k === 'Escape') GAME.pause();
+    if (!e.repeat && (k === 'KeyP' || k === 'Escape')) GAME.pause();
     if (k === 'Space') e.preventDefault();
     if (k === 'KeyE' && GAME.nearTerminal) GAME.openShop();
     if (k === 'KeyN' && GAME.intermission) { GAME.interT = 0; }
-  } else if (GAME.state === 'paused' && (k === 'KeyP')) GAME.resume();
+  } else if (GAME.state === 'paused' && !e.repeat && k === 'KeyP') GAME.resume();
   else if (GAME.state === 'shop' && k === 'Escape') { e.preventDefault(); GAME.closeShop(); }   // back to the street; the countdown keeps running
 });
-addEventListener('keyup', (e) => { INPUT.keys[e.code] = false; if (e.code === 'KeyQ' && HOOK.aiming) { HOOK.aiming = false; HOOK.aim = null; if (GAME.state === 'playing') hookFire(); } });
-addEventListener('blur', () => { INPUT.keys = {}; HOOK.aiming = false; if (INPUT.mouseDown) { INPUT.mouseDown = false; } if (GAME.state === 'playing') GAME.pause(); });
+addEventListener('keyup', (e) => { INPUT.keys[e.code] = false; if(e.code==='KeyM')syncReadout(); if (e.code === 'KeyQ' && HOOK.aiming) { HOOK.aiming = false; HOOK.aim = null; if (GAME.state === 'playing') hookFire(); } });
+addEventListener('blur', () => { INPUT.keys = {}; syncReadout(); HOOK.aiming = false; if (INPUT.mouseDown) { INPUT.mouseDown = false; } if (GAME.state === 'playing') GAME.pause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && GAME.state === 'playing') GAME.pause(); });
 addEventListener('pagehide', () => { if (GAME.state !== 'title') GAME.saveBest(); });
 addEventListener('mousemove', (e) => { if (GAME.state !== 'playing') return; if (INPUT.locked || INPUT.freeLook) { INPUT.dx += e.movementX || 0; INPUT.dy += e.movementY || 0; } });
@@ -30801,13 +30911,13 @@ const GAME = {
   showBanner(title, sub, color) { this.banner = { title, sub, color }; this.bannerT = 3; },
   openShop() {
     if (this.state !== 'playing') return;
-    this.state = 'shop'; AUD.drawStop(); INPUT.mouseDown = false; INPUT.keys = {}; HOOK.aiming = false; HOOK.aim = null; BOW.state = 'ready'; BOW.draw = 0;
+    this.state = 'shop'; AUD.drawStop(); INPUT.mouseDown = false; INPUT.keys = {}; syncReadout(); HOOK.aiming = false; HOOK.aim = null; BOW.state = 'ready'; BOW.draw = 0;
     if (BOW.nextType >= 0) { BOW.type = BOW.nextType; BOW.nextType = -1; } BOW.carryOld = false;   // finish a half-done arrow swap
     if (document.exitPointerLock) document.exitPointerLock(); setScreen('shop'); armoryOpen(); AUD.armory();
   },
   closeShop() { if (this.state !== 'shop') return; setScreen(null); this.state = 'playing'; requestLock(); if (!this.intermission) this.startWave(); },   // Esc keeps the countdown running
   startNow() { this.intermission = false; this.interT = 0; this.closeShop(); },
-  pause() { if (this.state !== 'playing') return; this.state = 'paused'; AUD.drawStop(); INPUT.mouseDown = false; if (BOW.state === 'drawing') BOW.state = 'letdown'; setScreen('pause'); drawLogo($('pauseLogo'), 'PAUSED', '#29e7ff'); if (document.exitPointerLock && INPUT.locked) document.exitPointerLock(); },
+  pause() { if (this.state !== 'playing') return; this.state = 'paused'; AUD.drawStop(); INPUT.mouseDown = false; if (BOW.state === 'drawing') BOW.state = 'letdown'; setScreen('pause'); if (document.exitPointerLock && INPUT.locked) document.exitPointerLock(); },
   // best score and wave: on death, and whenever a run is left (quit, graphics reset, closing the tab)
   saveBest() {
     if (this.score > this.best) { this.best = this.score; saveLS('nq_best', this.best); }
@@ -30822,7 +30932,7 @@ const GAME = {
       document.getElementById('goStats').innerHTML = [['Wave reached', this.wave], ['Score', this.score.toLocaleString()], ['Kills', this.kills], ['Headshots', this.headshots], ['Accuracy', this.shots ? Math.round(this.hits / this.shots * 100) + '%' : '—'], ['Best', this.best.toLocaleString()]]
         .map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join('');
       document.getElementById('goBest').hidden = !newBest;
-      setScreen('over'); drawLogo(document.getElementById('goLogo'), 'OVERRUN', '#ff3040');
+      setScreen('over');
     }, 1600);
   },
 };
@@ -30873,6 +30983,7 @@ function hudFrame() {
   if (GAME.boss) hudSet('bossFill', 's', `scaleX(${clamp(GAME.boss.hp / GAME.boss.maxHp, 0, 1)})`);
 }
 function setScreen(name) {
+  if($('details').open)$('details').close();
   if (name === null && document.activeElement && document.activeElement.blur) document.activeElement.blur();
   for (const s of ['title', 'pause', 'shop', 'over']) $('scr-' + s).hidden = s !== name;
   $('hud').hidden = !(name === null && GAME.state !== 'title');
@@ -30896,8 +31007,9 @@ function drawHUD2D(time) {
   if (GAME.state === 'title' || !HUDVIS.on) return;
   const cx = W / 2, cy = H / 2;
   const A = ARROWS[BOW.type], col = rgbHex(A.color);
+  const mode=readoutMode(), full=mode==='full', minimal=mode==='minimal';
   // hp bars over damaged zombies
-  for (const z of ZOMBIES) {
+  if(!minimal) for (const z of ZOMBIES) {
     if (z.dead || z.hpBarT <= 0 || z.type === 'boss') continue;
     const p = toScreen(z.x, z.y + 2.15 * z.scale, z.z, W, H); if (!p) continue;
     const w = clamp(600 / p[2], 18, 70), k = z.hp / z.maxHp; hx.globalAlpha = Math.min(1, z.hpBarT);
@@ -30907,7 +31019,7 @@ function drawHUD2D(time) {
   drawMarks(W, H);
   // floating numbers
   hx.textAlign = 'center'; hx.textBaseline = 'middle';
-  for (const f of FLOATS) {
+  if(!minimal) for (const f of FLOATS) {
     const p = toScreen(f.x, f.y, f.z, W, H); if (!p) continue;
     const a = Math.min(1, f.life / f.max * 2); const s = clamp(26 / Math.sqrt(p[2]), 12, 26) * f.size * (1 + (1 - f.life / f.max) * 0.1);
     hx.font = `700 ${s}px "Quiver Cn", "TeX Gyre Heros Cn", sans-serif`; hx.globalAlpha = a;
@@ -30918,17 +31030,18 @@ function drawHUD2D(time) {
   if (GAME.state === 'playing') {
     // the crosshair rides the aim sway, so what you see is where the arrow goes
     const [cx,cy] = reticlePosition(W,H);
-    const d = BOW.state === 'drawing' ? easeOut(BOW.draw) : 0; const gap = lerp(22, 5, d), len = lerp(9, 7, d);
-    hx.strokeStyle = col; hx.lineWidth = 2; hx.shadowColor = col; hx.shadowBlur = 8 * d;
+    const d = BOW.state === 'drawing' ? easeOut(BOW.draw) : 0;
+    const gap=full?lerp(22,5,d):lerp(12,4,d), len=full?lerp(9,7,d):lerp(6,4,d), ring=full?34:minimal?15:22;
+    hx.strokeStyle=col; hx.lineWidth=full?2:1.4; hx.shadowColor=full?col:'#020609'; hx.shadowBlur=full?8*d:3;
     hx.beginPath();
     hx.moveTo(cx - gap - len, cy); hx.lineTo(cx - gap, cy); hx.moveTo(cx + gap, cy); hx.lineTo(cx + gap + len, cy);
     hx.moveTo(cx, cy + gap); hx.lineTo(cx, cy + gap + len); hx.moveTo(cx, cy - gap - len * 0.6); hx.lineTo(cx, cy - gap);
-    hx.stroke();
-    hx.fillStyle = '#fff'; hx.beginPath(); hx.arc(cx, cy, 1.6, 0, TAU); hx.fill();
+    if(!minimal)hx.stroke();
+    hx.fillStyle='#fff'; hx.beginPath(); hx.arc(cx,cy,minimal?1.7:1.45,0,TAU); hx.fill();
     // draw power arc
-    if (d > 0) { hx.lineWidth = 3; hx.globalAlpha = 0.9; hx.beginPath(); hx.arc(cx, cy, 34, -Math.PI / 2, -Math.PI / 2 + TAU * d); hx.stroke();
-      hx.globalAlpha = 0.18; hx.beginPath(); hx.arc(cx, cy, 34, 0, TAU); hx.stroke(); hx.globalAlpha = 1;
-      if (BOW.draw >= 1) { hx.font = '700 11px "Quiver Cn", sans-serif'; hx.fillStyle = col; hx.fillText(BOW.hold > 2.2 ? 'STEADY…' : 'FULL DRAW', cx, cy + 50); } }
+    if (d > 0) { hx.lineWidth = full?3:1.7; hx.globalAlpha = 0.9; hx.beginPath(); hx.arc(cx, cy, ring, -Math.PI / 2, -Math.PI / 2 + TAU * d); hx.stroke();
+      hx.globalAlpha = 0.18; hx.beginPath(); hx.arc(cx, cy, ring, 0, TAU); hx.stroke(); hx.globalAlpha = 1;
+      if (BOW.draw >= 1 && (full || BOW.hold>2.2)) { hx.font = '700 11px "Quiver Cn", sans-serif'; hx.fillStyle = col; hx.fillText(BOW.hold > 2.2 ? 'STEADY…' : 'FULL DRAW', cx, cy + ring + 16); } }
     hx.shadowBlur = 0;
     // arrow drop hint (ticks under the crosshair)
     // hit marker
@@ -30956,11 +31069,13 @@ function drawHUD2D(time) {
     });
     hx.globalAlpha = 1;
   }
-  drawMinimap(hx, W, H, time); drawObjective(hx, W, H); drawFieldObjectiveHUD(hx, W, H);
+  if(!minimal)drawMinimap(hx,W,H,time,!full);
+  drawObjective(hx, W, H); drawFieldObjectiveHUD(hx, W, H);
   // banners
   if (GAME.bannerT > 0 && GAME.banner) {
     const t = 3 - GAME.bannerT; const a = Math.min(1, t * 4, GAME.bannerT * 2);
-    const h = clamp(H*.055,25,62), y = Math.max(137,H*.265);
+    const h=full?clamp(H*.055,25,62):clamp(H*.035,20,45);
+    const y=full?Math.max(137,H*.265):Math.max(GAME.boss?119:85,H*.164);
     hx.save(); hx.globalAlpha = a; hx.textAlign = 'center'; hx.textBaseline = 'middle';
     hx.font = `700 ${Math.round(h)}px "Chakra Petch", sans-serif`;
     const edge = Math.min(W*.29,hx.measureText(GAME.banner.title).width/2)+14;
@@ -31224,7 +31339,12 @@ function setCamera(time) {
   const P = PLAYER;
   let x = P.x, y = P.y + P.eyeH - (P.sink || 0), z = P.z, yaw = P.yaw, pitch = P.pitch, roll = P.roll;
   if (GAME.state === 'title') {
-    const a = time * 0.06; x = Math.sin(a) * 19; z = Math.cos(a) * 19; y = 3.2 + Math.sin(time * 0.2) * 0.6; yaw = a + 0.35; pitch = 0.1; roll = 0;
+    const a=OPENING, t=SETTINGS.camera==='steady'?0:time-a.start;
+    const dolly=.22*Math.sin(t*.154)+.074*Math.sin(t*.33);
+    x=a.x+dolly; z=a.z-.153*Math.sin(t*.154); y=a.eye+.038*Math.sin(t*.192);
+    yaw=a.yaw+dolly*.164; pitch=a.pitch-.006*Math.sin(t*.192); roll=0;
+    // Keep the foreground walker framed on narrow screens.
+    yaw-=clamp(1.55-FIELD_CAM.aspect,0,1.23)*.26;
   } else if (GAME.state === 'over') {
     const k = easeOut(Math.min(1, P.deathT / 1.2)); y = lerp(P.y + 1.62, 0.35, k); roll = k * 1.2; pitch = lerp(P.pitch, 0.3, k);
   }
@@ -31258,7 +31378,7 @@ function render(time) {
   mpi = 0; WORLD_ITEMS.n = 0; VM_ITEMS.n = 0;
   setOptics(W,H);
   const cam = setCamera(time);
-  const fov = GAME.state === 'title' ? 70 : PLAYER.fov;
+  const fov = GAME.state === 'title' ? OPENING.fov : PLAYER.fov;
   // ---- collect draws (rigs of zombies that left the list were released in step's syncRigs)
   drawCityDynamic(time);
   for (const z of ZOMBIES) if(bodyLOD(z,cam))drawZombie(z, time);
@@ -31274,7 +31394,10 @@ function syncQualityUI() {
   for (const id of ['res', 'res2']) { const s = $(id); if (s) s.value = String(SETTINGS.res); }
   for (const id of ['backend', 'backend2']) { const e = $(id); if (!e) continue; e.textContent = BACKEND_NAME(); e.title = NQ_BACKEND === 'webgpu' ? '' : 'WebGPU isn\u2019t available here, so the game draws through WebGL2. ' + ((window.NQ_BOOT && window.NQ_BOOT.why) || ''); }
 }
-function syncMusicBtn() { const b = $('musicBtn'); if (b) b.textContent = 'Title music: ' + (SETTINGS.music ? 'On' : 'Off'); }
+function syncMusicBtn() {
+  $('musicBtn').setAttribute('aria-pressed',String(SETTINGS.music));
+  $('musicState').textContent=SETTINGS.music?'Music on':'Music off';
+}
 function wireUI() {
   $('playBtn').addEventListener('click', () => { AUD.init(); AUD.setMusic(SETTINGS.music); AUD.click(); ZOMBIES.length = 0; GAME.newGame(); requestLock(); });
   $('resumeBtn').addEventListener('click', () => { AUD.click(); GAME.resume(); });
@@ -31300,13 +31423,13 @@ function wireUI() {
   for (const id of ['res', 'res2']) { const s = $(id); s.addEventListener('change', () => { SETTINGS.res = s.value === 'auto' ? 'auto' : +s.value; PERF.scale = 1; PERF.acc = 0; PERF.n = 0; saveLS('nq_settings', SETTINGS); syncQualityUI(); }); }
   syncQualityUI();
   syncMusicBtn();
-  addEventListener('resize', () => { if (GAME.state === 'title') drawLogo($('logo'), 'NEON QUIVER', '#ff2e88', true, true); });
+  wireMenu();
 }
 function toTitle() {
   GAME.saveBest(); objReset(); GAME.intermission = false; GAME.interT = 0; GAME.toSpawn = 0; GAME.bossPending = 0; HOOK.state = 'idle'; HOOK.aiming = false;
   GAME.state = 'title'; ZOMBIES.length = 0; DECALS.length = 0; DEBRIS.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; GAME.boss = null; $('bossbar').hidden = true; hazReset();
-  for (let i = 0; i < 9; i++) { const zz = spawnZombie(pick(['walker', 'walker', 'walker', 'runner', 'brute']), rand(-30, 30), rand(-30, 30), 1); zz.speed *= 0.5; }
-  setScreen('title'); updateTitleStats(); drawLogo($('logo'), 'NEON QUIVER', '#ff2e88', true, true); AUD.intensity = 0.35; AUD.setMusicScreen(true);
+  stagePlaza();
+  setScreen('title'); updateTitleStats(); AUD.intensity = 0.35; AUD.setMusicScreen(true);
 }
 function updateTitleStats() { $('bestScore').textContent = GAME.best ? GAME.best.toLocaleString() : '—'; $('bestWave').textContent = GAME.bestWave || '—'; }
 
@@ -31381,13 +31504,8 @@ async function boot() {
   toTitle();
   if (new URLSearchParams(location.search).has('tree')) { GAME.newGame(); PLAYER.x = -18; PLAYER.z = 166; PLAYER.yaw = -2.2; PLAYER.pitch = 0.02; }
   const compat=NQ_BACKEND==='webgl2', playLabel=$('playBtn').textContent;
-  if (compat) {
-    // Sensitivity, music and volume are live during the compile. Keep the
-    // render graph fixed until all of its targets and programs are ready.
-    for (const id of ['playBtn','quality','look','res']) $(id).disabled=true;
-    $('loading').hidden=true;
-    await bootStep('Preparing city lighting',.5,.1);
-  }
+  setMenuBusy(true);
+  await bootStep('Preparing city lighting',.50,.1);
   const warmStart=performance.now(), initialPrograms=renderer.info.memory.programs;
   await prepareTitle();
   const prepared=performance.now(), preparedPrograms=renderer.info.memory.programs;
@@ -31403,11 +31521,8 @@ async function boot() {
     latePrograms:renderer.info.memory.programs-preparedPrograms};
   REFL_CACHE.valid=false; warmShadows();
   window.NQ_MZ_READY=true;
-  if (compat) {
-    $('playBtn').textContent=playLabel;
-    for (const id of ['playBtn','quality','look','res']) $(id).disabled=false;
-  }
-  $('loading').hidden = true;
+  $('playBtn').textContent=playLabel;
+  setMenuBusy(false);
   requestAnimationFrame(frame);
   window.NQ_READY = true;
 }

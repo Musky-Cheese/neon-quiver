@@ -13,7 +13,7 @@ function drawItem(mesh, m, col, emit, flash = 0, list = WORLD_ITEMS, skin) { if 
 
 /* ---------------- settings (per-viewer) ---------------- */
 // quality: 1 = Performance, 2 = High, 3 = Ultra. res: 'auto' (resolution scales itself when frames run slow) or a fixed percentage
-const SETTINGS = { sens: 1, music: true, volMaster: 1, volSfx: 1, volMusic: 1, volAmb: 1, quality: 2, res: 'auto', look: 'noir', camera: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'steady' : 'body', v: 2 };
+const SETTINGS = { sens: 1, music: true, volMaster: 1, volSfx: 1, volMusic: 1, volAmb: 1, quality: 2, res: 'auto', look: 'noir', readout: 'field', camera: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'steady' : 'body', v: 2 };
 const QUALITY_NAMES = { 1: 'Performance', 2: 'High', 3: 'Ultra' }, RES_STEPS = [100, 85, 75, 67, 50];
 function loadLS(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
 function saveLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
@@ -26,6 +26,7 @@ if (SAVED_SETTINGS.v !== 2) {   // from the Fast/Laptop/Balanced/Sharp/Ultra + A
 if (![1, 2, 3].includes(SETTINGS.quality)) SETTINGS.quality = 2;
 if (SETTINGS.res !== 'auto' && !RES_STEPS.includes(SETTINGS.res)) SETTINGS.res = 'auto';
 if (!['body','steady','classic'].includes(SETTINGS.camera)) SETTINGS.camera='steady';
+if (!['field','full','minimal'].includes(SETTINGS.readout)) SETTINGS.readout='field';
 if (!THEME_ORDER.includes(SETTINGS.look)) SETTINGS.look = 'noir';
 if (!(+SETTINGS.sens > 0 && +SETTINGS.sens < 100)) SETTINGS.sens = 1;
 // A Look preview link must not change the player's preference on the next settings save.
@@ -86,7 +87,9 @@ function supplyRefill() {
 const INPUT = { keys: {}, mouseDown: false, dx: 0, dy: 0, locked: false, freeLook: false };
 const gameEl = document.getElementById('game');
 addEventListener('keydown', (e) => {
+  if ($('details').open) return;
   const k = e.code; INPUT.keys[k] = true;
+  if (k==='KeyM' && !e.repeat) syncReadout();
   if (GAME.state === 'playing') {
     const dn = /^Digit([1-3])$/.exec(k); if (dn) selectSlot(+dn[1] - 1);
     if (k === 'Backquote') selectArrow(0);
@@ -94,15 +97,15 @@ addEventListener('keydown', (e) => {
     if (k === 'KeyX') selectArrow(GAME.lastType);
     // grapple: hold Q to preview the anchor and fall risk, release to fire; Q while reeling cuts the rope
     if (k === 'KeyQ' && !e.repeat) { if (HOOK.state === 'reel') hookFire(); else if (HOOK.state === 'idle') { HOOK.aiming = true; HOOK.aimT = 0; } }
-    if (k === 'KeyP' || k === 'Escape') GAME.pause();
+    if (!e.repeat && (k === 'KeyP' || k === 'Escape')) GAME.pause();
     if (k === 'Space') e.preventDefault();
     if (k === 'KeyE' && GAME.nearTerminal) GAME.openShop();
     if (k === 'KeyN' && GAME.intermission) { GAME.interT = 0; }
-  } else if (GAME.state === 'paused' && (k === 'KeyP')) GAME.resume();
+  } else if (GAME.state === 'paused' && !e.repeat && k === 'KeyP') GAME.resume();
   else if (GAME.state === 'shop' && k === 'Escape') { e.preventDefault(); GAME.closeShop(); }   // back to the street; the countdown keeps running
 });
-addEventListener('keyup', (e) => { INPUT.keys[e.code] = false; if (e.code === 'KeyQ' && HOOK.aiming) { HOOK.aiming = false; HOOK.aim = null; if (GAME.state === 'playing') hookFire(); } });
-addEventListener('blur', () => { INPUT.keys = {}; HOOK.aiming = false; if (INPUT.mouseDown) { INPUT.mouseDown = false; } if (GAME.state === 'playing') GAME.pause(); });
+addEventListener('keyup', (e) => { INPUT.keys[e.code] = false; if(e.code==='KeyM')syncReadout(); if (e.code === 'KeyQ' && HOOK.aiming) { HOOK.aiming = false; HOOK.aim = null; if (GAME.state === 'playing') hookFire(); } });
+addEventListener('blur', () => { INPUT.keys = {}; syncReadout(); HOOK.aiming = false; if (INPUT.mouseDown) { INPUT.mouseDown = false; } if (GAME.state === 'playing') GAME.pause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && GAME.state === 'playing') GAME.pause(); });
 addEventListener('pagehide', () => { if (GAME.state !== 'title') GAME.saveBest(); });
 addEventListener('mousemove', (e) => { if (GAME.state !== 'playing') return; if (INPUT.locked || INPUT.freeLook) { INPUT.dx += e.movementX || 0; INPUT.dy += e.movementY || 0; } });
@@ -672,13 +675,13 @@ const GAME = {
   showBanner(title, sub, color) { this.banner = { title, sub, color }; this.bannerT = 3; },
   openShop() {
     if (this.state !== 'playing') return;
-    this.state = 'shop'; AUD.drawStop(); INPUT.mouseDown = false; INPUT.keys = {}; HOOK.aiming = false; HOOK.aim = null; BOW.state = 'ready'; BOW.draw = 0;
+    this.state = 'shop'; AUD.drawStop(); INPUT.mouseDown = false; INPUT.keys = {}; syncReadout(); HOOK.aiming = false; HOOK.aim = null; BOW.state = 'ready'; BOW.draw = 0;
     if (BOW.nextType >= 0) { BOW.type = BOW.nextType; BOW.nextType = -1; } BOW.carryOld = false;   // finish a half-done arrow swap
     if (document.exitPointerLock) document.exitPointerLock(); setScreen('shop'); armoryOpen(); AUD.armory();
   },
   closeShop() { if (this.state !== 'shop') return; setScreen(null); this.state = 'playing'; requestLock(); if (!this.intermission) this.startWave(); },   // Esc keeps the countdown running
   startNow() { this.intermission = false; this.interT = 0; this.closeShop(); },
-  pause() { if (this.state !== 'playing') return; this.state = 'paused'; AUD.drawStop(); INPUT.mouseDown = false; if (BOW.state === 'drawing') BOW.state = 'letdown'; setScreen('pause'); drawLogo($('pauseLogo'), 'PAUSED', '#29e7ff'); if (document.exitPointerLock && INPUT.locked) document.exitPointerLock(); },
+  pause() { if (this.state !== 'playing') return; this.state = 'paused'; AUD.drawStop(); INPUT.mouseDown = false; if (BOW.state === 'drawing') BOW.state = 'letdown'; setScreen('pause'); if (document.exitPointerLock && INPUT.locked) document.exitPointerLock(); },
   // best score and wave: on death, and whenever a run is left (quit, graphics reset, closing the tab)
   saveBest() {
     if (this.score > this.best) { this.best = this.score; saveLS('nq_best', this.best); }
@@ -693,7 +696,7 @@ const GAME = {
       document.getElementById('goStats').innerHTML = [['Wave reached', this.wave], ['Score', this.score.toLocaleString()], ['Kills', this.kills], ['Headshots', this.headshots], ['Accuracy', this.shots ? Math.round(this.hits / this.shots * 100) + '%' : '—'], ['Best', this.best.toLocaleString()]]
         .map(([k, v]) => `<div class="stat"><span>${k}</span><b>${v}</b></div>`).join('');
       document.getElementById('goBest').hidden = !newBest;
-      setScreen('over'); drawLogo(document.getElementById('goLogo'), 'OVERRUN', '#ff3040');
+      setScreen('over');
     }, 1600);
   },
 };
@@ -744,6 +747,7 @@ function hudFrame() {
   if (GAME.boss) hudSet('bossFill', 's', `scaleX(${clamp(GAME.boss.hp / GAME.boss.maxHp, 0, 1)})`);
 }
 function setScreen(name) {
+  if($('details').open)$('details').close();
   if (name === null && document.activeElement && document.activeElement.blur) document.activeElement.blur();
   for (const s of ['title', 'pause', 'shop', 'over']) $('scr-' + s).hidden = s !== name;
   $('hud').hidden = !(name === null && GAME.state !== 'title');
@@ -767,8 +771,9 @@ function drawHUD2D(time) {
   if (GAME.state === 'title' || !HUDVIS.on) return;
   const cx = W / 2, cy = H / 2;
   const A = ARROWS[BOW.type], col = rgbHex(A.color);
+  const mode=readoutMode(), full=mode==='full', minimal=mode==='minimal';
   // hp bars over damaged zombies
-  for (const z of ZOMBIES) {
+  if(!minimal) for (const z of ZOMBIES) {
     if (z.dead || z.hpBarT <= 0 || z.type === 'boss') continue;
     const p = toScreen(z.x, z.y + 2.15 * z.scale, z.z, W, H); if (!p) continue;
     const w = clamp(600 / p[2], 18, 70), k = z.hp / z.maxHp; hx.globalAlpha = Math.min(1, z.hpBarT);
@@ -778,7 +783,7 @@ function drawHUD2D(time) {
   drawMarks(W, H);
   // floating numbers
   hx.textAlign = 'center'; hx.textBaseline = 'middle';
-  for (const f of FLOATS) {
+  if(!minimal) for (const f of FLOATS) {
     const p = toScreen(f.x, f.y, f.z, W, H); if (!p) continue;
     const a = Math.min(1, f.life / f.max * 2); const s = clamp(26 / Math.sqrt(p[2]), 12, 26) * f.size * (1 + (1 - f.life / f.max) * 0.1);
     hx.font = `700 ${s}px "Quiver Cn", "TeX Gyre Heros Cn", sans-serif`; hx.globalAlpha = a;
@@ -789,17 +794,18 @@ function drawHUD2D(time) {
   if (GAME.state === 'playing') {
     // the crosshair rides the aim sway, so what you see is where the arrow goes
     const [cx,cy] = reticlePosition(W,H);
-    const d = BOW.state === 'drawing' ? easeOut(BOW.draw) : 0; const gap = lerp(22, 5, d), len = lerp(9, 7, d);
-    hx.strokeStyle = col; hx.lineWidth = 2; hx.shadowColor = col; hx.shadowBlur = 8 * d;
+    const d = BOW.state === 'drawing' ? easeOut(BOW.draw) : 0;
+    const gap=full?lerp(22,5,d):lerp(12,4,d), len=full?lerp(9,7,d):lerp(6,4,d), ring=full?34:minimal?15:22;
+    hx.strokeStyle=col; hx.lineWidth=full?2:1.4; hx.shadowColor=full?col:'#020609'; hx.shadowBlur=full?8*d:3;
     hx.beginPath();
     hx.moveTo(cx - gap - len, cy); hx.lineTo(cx - gap, cy); hx.moveTo(cx + gap, cy); hx.lineTo(cx + gap + len, cy);
     hx.moveTo(cx, cy + gap); hx.lineTo(cx, cy + gap + len); hx.moveTo(cx, cy - gap - len * 0.6); hx.lineTo(cx, cy - gap);
-    hx.stroke();
-    hx.fillStyle = '#fff'; hx.beginPath(); hx.arc(cx, cy, 1.6, 0, TAU); hx.fill();
+    if(!minimal)hx.stroke();
+    hx.fillStyle='#fff'; hx.beginPath(); hx.arc(cx,cy,minimal?1.7:1.45,0,TAU); hx.fill();
     // draw power arc
-    if (d > 0) { hx.lineWidth = 3; hx.globalAlpha = 0.9; hx.beginPath(); hx.arc(cx, cy, 34, -Math.PI / 2, -Math.PI / 2 + TAU * d); hx.stroke();
-      hx.globalAlpha = 0.18; hx.beginPath(); hx.arc(cx, cy, 34, 0, TAU); hx.stroke(); hx.globalAlpha = 1;
-      if (BOW.draw >= 1) { hx.font = '700 11px "Quiver Cn", sans-serif'; hx.fillStyle = col; hx.fillText(BOW.hold > 2.2 ? 'STEADY…' : 'FULL DRAW', cx, cy + 50); } }
+    if (d > 0) { hx.lineWidth = full?3:1.7; hx.globalAlpha = 0.9; hx.beginPath(); hx.arc(cx, cy, ring, -Math.PI / 2, -Math.PI / 2 + TAU * d); hx.stroke();
+      hx.globalAlpha = 0.18; hx.beginPath(); hx.arc(cx, cy, ring, 0, TAU); hx.stroke(); hx.globalAlpha = 1;
+      if (BOW.draw >= 1 && (full || BOW.hold>2.2)) { hx.font = '700 11px "Quiver Cn", sans-serif'; hx.fillStyle = col; hx.fillText(BOW.hold > 2.2 ? 'STEADY…' : 'FULL DRAW', cx, cy + ring + 16); } }
     hx.shadowBlur = 0;
     // arrow drop hint (ticks under the crosshair)
     // hit marker
@@ -827,11 +833,13 @@ function drawHUD2D(time) {
     });
     hx.globalAlpha = 1;
   }
-  drawMinimap(hx, W, H, time); drawObjective(hx, W, H); drawFieldObjectiveHUD(hx, W, H);
+  if(!minimal)drawMinimap(hx,W,H,time,!full);
+  drawObjective(hx, W, H); drawFieldObjectiveHUD(hx, W, H);
   // banners
   if (GAME.bannerT > 0 && GAME.banner) {
     const t = 3 - GAME.bannerT; const a = Math.min(1, t * 4, GAME.bannerT * 2);
-    const h = clamp(H*.055,25,62), y = Math.max(137,H*.265);
+    const h=full?clamp(H*.055,25,62):clamp(H*.035,20,45);
+    const y=full?Math.max(137,H*.265):Math.max(GAME.boss?119:85,H*.164);
     hx.save(); hx.globalAlpha = a; hx.textAlign = 'center'; hx.textBaseline = 'middle';
     hx.font = `700 ${Math.round(h)}px "Chakra Petch", sans-serif`;
     const edge = Math.min(W*.29,hx.measureText(GAME.banner.title).width/2)+14;
@@ -1095,7 +1103,12 @@ function setCamera(time) {
   const P = PLAYER;
   let x = P.x, y = P.y + P.eyeH - (P.sink || 0), z = P.z, yaw = P.yaw, pitch = P.pitch, roll = P.roll;
   if (GAME.state === 'title') {
-    const a = time * 0.06; x = Math.sin(a) * 19; z = Math.cos(a) * 19; y = 3.2 + Math.sin(time * 0.2) * 0.6; yaw = a + 0.35; pitch = 0.1; roll = 0;
+    const a=OPENING, t=SETTINGS.camera==='steady'?0:time-a.start;
+    const dolly=.22*Math.sin(t*.154)+.074*Math.sin(t*.33);
+    x=a.x+dolly; z=a.z-.153*Math.sin(t*.154); y=a.eye+.038*Math.sin(t*.192);
+    yaw=a.yaw+dolly*.164; pitch=a.pitch-.006*Math.sin(t*.192); roll=0;
+    // Keep the foreground walker framed on narrow screens.
+    yaw-=clamp(1.55-FIELD_CAM.aspect,0,1.23)*.26;
   } else if (GAME.state === 'over') {
     const k = easeOut(Math.min(1, P.deathT / 1.2)); y = lerp(P.y + 1.62, 0.35, k); roll = k * 1.2; pitch = lerp(P.pitch, 0.3, k);
   }
@@ -1129,7 +1142,7 @@ function render(time) {
   mpi = 0; WORLD_ITEMS.n = 0; VM_ITEMS.n = 0;
   setOptics(W,H);
   const cam = setCamera(time);
-  const fov = GAME.state === 'title' ? 70 : PLAYER.fov;
+  const fov = GAME.state === 'title' ? OPENING.fov : PLAYER.fov;
   // ---- collect draws (rigs of zombies that left the list were released in step's syncRigs)
   drawCityDynamic(time);
   for (const z of ZOMBIES) if(bodyLOD(z,cam))drawZombie(z, time);
@@ -1145,7 +1158,10 @@ function syncQualityUI() {
   for (const id of ['res', 'res2']) { const s = $(id); if (s) s.value = String(SETTINGS.res); }
   for (const id of ['backend', 'backend2']) { const e = $(id); if (!e) continue; e.textContent = BACKEND_NAME(); e.title = NQ_BACKEND === 'webgpu' ? '' : 'WebGPU isn\u2019t available here, so the game draws through WebGL2. ' + ((window.NQ_BOOT && window.NQ_BOOT.why) || ''); }
 }
-function syncMusicBtn() { const b = $('musicBtn'); if (b) b.textContent = 'Title music: ' + (SETTINGS.music ? 'On' : 'Off'); }
+function syncMusicBtn() {
+  $('musicBtn').setAttribute('aria-pressed',String(SETTINGS.music));
+  $('musicState').textContent=SETTINGS.music?'Music on':'Music off';
+}
 function wireUI() {
   $('playBtn').addEventListener('click', () => { AUD.init(); AUD.setMusic(SETTINGS.music); AUD.click(); ZOMBIES.length = 0; GAME.newGame(); requestLock(); });
   $('resumeBtn').addEventListener('click', () => { AUD.click(); GAME.resume(); });
@@ -1171,13 +1187,13 @@ function wireUI() {
   for (const id of ['res', 'res2']) { const s = $(id); s.addEventListener('change', () => { SETTINGS.res = s.value === 'auto' ? 'auto' : +s.value; PERF.scale = 1; PERF.acc = 0; PERF.n = 0; saveLS('nq_settings', SETTINGS); syncQualityUI(); }); }
   syncQualityUI();
   syncMusicBtn();
-  addEventListener('resize', () => { if (GAME.state === 'title') drawLogo($('logo'), 'NEON QUIVER', '#ff2e88', true, true); });
+  wireMenu();
 }
 function toTitle() {
   GAME.saveBest(); objReset(); GAME.intermission = false; GAME.interT = 0; GAME.toSpawn = 0; GAME.bossPending = 0; HOOK.state = 'idle'; HOOK.aiming = false;
   GAME.state = 'title'; ZOMBIES.length = 0; DECALS.length = 0; DEBRIS.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; GAME.boss = null; $('bossbar').hidden = true; hazReset();
-  for (let i = 0; i < 9; i++) { const zz = spawnZombie(pick(['walker', 'walker', 'walker', 'runner', 'brute']), rand(-30, 30), rand(-30, 30), 1); zz.speed *= 0.5; }
-  setScreen('title'); updateTitleStats(); drawLogo($('logo'), 'NEON QUIVER', '#ff2e88', true, true); AUD.intensity = 0.35; AUD.setMusicScreen(true);
+  stagePlaza();
+  setScreen('title'); updateTitleStats(); AUD.intensity = 0.35; AUD.setMusicScreen(true);
 }
 function updateTitleStats() { $('bestScore').textContent = GAME.best ? GAME.best.toLocaleString() : '—'; $('bestWave').textContent = GAME.bestWave || '—'; }
 
@@ -1252,13 +1268,8 @@ async function boot() {
   toTitle();
   if (new URLSearchParams(location.search).has('tree')) { GAME.newGame(); PLAYER.x = -18; PLAYER.z = 166; PLAYER.yaw = -2.2; PLAYER.pitch = 0.02; }
   const compat=NQ_BACKEND==='webgl2', playLabel=$('playBtn').textContent;
-  if (compat) {
-    // Sensitivity, music and volume are live during the compile. Keep the
-    // render graph fixed until all of its targets and programs are ready.
-    for (const id of ['playBtn','quality','look','res']) $(id).disabled=true;
-    $('loading').hidden=true;
-    await bootStep('Preparing city lighting',.5,.1);
-  }
+  setMenuBusy(true);
+  await bootStep('Preparing city lighting',.50,.1);
   const warmStart=performance.now(), initialPrograms=renderer.info.memory.programs;
   await prepareTitle();
   const prepared=performance.now(), preparedPrograms=renderer.info.memory.programs;
@@ -1274,11 +1285,8 @@ async function boot() {
     latePrograms:renderer.info.memory.programs-preparedPrograms};
   REFL_CACHE.valid=false; warmShadows();
   window.NQ_MZ_READY=true;
-  if (compat) {
-    $('playBtn').textContent=playLabel;
-    for (const id of ['playBtn','quality','look','res']) $(id).disabled=false;
-  }
-  $('loading').hidden = true;
+  $('playBtn').textContent=playLabel;
+  setMenuBusy(false);
   requestAnimationFrame(frame);
   window.NQ_READY = true;
 }

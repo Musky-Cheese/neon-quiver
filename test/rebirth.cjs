@@ -73,10 +73,12 @@ const tours={
  await p.goto('http://localhost/index.html?gpu='+api+(process.env.AA?'&aa='+process.env.AA:'')+(process.env.PROFILE?'&prof=1':''));
  if(process.env.TEST_TITLE){
    await p.waitForFunction(()=>document.querySelector('#playBtn:disabled')&&document.querySelector('#loading').hidden,null,{timeout:90000});
+   await p.click('#openSettings');
    await p.locator('#sens').press('ArrowRight');
    const state=await p.evaluate(()=>({locked:document.querySelector('#playBtn').disabled,label:document.querySelector('#playBtn').textContent,
       sens:NQ.SETTINGS.sens,ready:!!window.NQ_READY}));
    if(state.ready||!state.locked||state.sens!==1.05)throw Error(JSON.stringify(state));
+   await p.click('#closeDetails');
    save('interactive',state);
    await p.screenshot({path:path.join(out,'loading.jpg'),type:'jpeg',quality:92});
  }
@@ -89,6 +91,24 @@ const tours={
  if(process.env.KEY_TRACE)save('ready-keys',await p.evaluate(()=>Object.fromEntries(['vertex','fragment'].map(k=>[k,[...NQ.renderer._pipelines.programs[k].keys()]]))));
  if(process.env.BOOT_TRACE)save('startup',await p.evaluate(()=>bootReport()));
  await p.waitForFunction(()=>NQ.ULTRA.state==='ready'&&window.NQ_MZ_READY,null,{timeout:240000});
+ if(task==='launch'){
+   await require('./launch.cjs')(p,name=>p.screenshot({path:path.join(out,name+'.jpg'),quality:95}));
+   save('launch',{api,ready,bytes,errors});
+   if(errors.length)process.exitCode=1;
+   return;
+ }
+ // Capture the real opening behind the loader, before Play clears its actors.
+ if(task==='arrival'){
+  const data=await p.evaluate(()=>{
+   NQ.noLoop(true);
+   NQ.run(50);
+   for(let i=0;i<12;i++)NQ.renderOnce();
+   return document.querySelector('#gl').toDataURL('image/webp',.924);
+  });
+  if(!data.startsWith('data:image/webp;')||errors.length)throw Error('Arrival capture failed '+errors.join(','));
+  fs.writeFileSync(path.join(out,'arrival.webp'),Buffer.from(data.split(',')[1],'base64'));
+  return;
+ }
  const meta=await p.evaluate(snow=>{
   const N=NQ, {device,gl}=N.renderer.backend;
   N.noLoop(true);N.play();

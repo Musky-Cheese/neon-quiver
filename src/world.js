@@ -307,14 +307,15 @@ function buildMinimap() {
   sakuraMap(x,s);
   MINI.cv = cv;
 }
-function drawMinimap(hx, W, H, time) {
+function drawMinimap(hx, W, H, time, compact=false) {
   if (!MINI.cv || GAME.state === 'title') return;
-  const R = clamp(Math.min(W, H) * 0.11, 58, 92), cx = 24 + R, cy = 98 + R, s = MINI.scale * 0.9;
+  const R=compact?clamp(Math.min(W,H)*.075,43,76):clamp(Math.min(W,H)*.11,58,92);
+  const cx=24+R, cy=(compact?70:98)+R, scale=compact?.75:.9, s=MINI.scale*scale;
   hx.save();
   hx.beginPath(); hx.arc(cx, cy, R, 0, TAU); hx.fillStyle = 'rgba(6,8,14,0.72)'; hx.fill(); hx.clip();
   hx.translate(cx, cy); hx.rotate(PLAYER.yaw); hx.scale(s / MINI.scale, s / MINI.scale);
   { // only the part of the map that can show inside the ring (the clip hides the rest): a crop with a wide margin, not the whole city
-    const ms = MINI.scale, cv = MINI.cv, half = Math.ceil(R / 0.9) + 16, mx = (PLAYER.x - NAV.x0) * ms, mz = (PLAYER.z - NAV.z0) * ms;
+    const ms = MINI.scale, cv = MINI.cv, half = Math.ceil(R / scale) + 16, mx = (PLAYER.x - NAV.x0) * ms, mz = (PLAYER.z - NAV.z0) * ms;
     const sx = Math.max(0, Math.floor(mx - half)), sz = Math.max(0, Math.floor(mz - half)), sw = Math.min(cv.width, Math.ceil(mx + half)) - sx, sh = Math.min(cv.height, Math.ceil(mz + half)) - sz;
     if (sw > 0 && sh > 0) hx.drawImage(cv, sx, sz, sw, sh, (NAV.x0 - PLAYER.x) * ms + sx, (NAV.z0 - PLAYER.z) * ms + sz, sw, sh);
   }

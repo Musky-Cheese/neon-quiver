@@ -10,6 +10,7 @@ const out=path.resolve(process.argv[2]);fs.mkdirSync(out,{recursive:true});
   p.on('response',r=>{if(r.status()>=400)errors.push(new URL(r.url()).pathname)});
   await p.goto('http://127.0.0.1:59827/?look=neon');
   await p.waitForFunction(()=>window.NQ_READY,null,{timeout:480000});
+  await p.click('#openSettings');
   const modes=[];
   for(const [quality,res] of [['1','75'],['3','100'],['2','auto'],['1','85'],['2','auto']]){
     await p.selectOption('#quality',quality);await p.selectOption('#res',res);
@@ -18,6 +19,7 @@ const out=path.resolve(process.argv[2]);fs.mkdirSync(out,{recursive:true});
     modes.push(await p.evaluate(()=>[NQ.SETTINGS.quality,NQ.SETTINGS.res,document.querySelector('#gl').width]));
   }
   console.log('ready',modes);
+  await p.click('#closeDetails');
   await p.click('#playBtn');
   await p.waitForFunction(()=>NQ.GAME.state==='playing');
   const start=await p.evaluate(()=>[NQ.PLAYER.x,NQ.PLAYER.z]);

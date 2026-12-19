@@ -266,6 +266,7 @@ function poseZombieRig(z, dt, time) {
     gaitBody(z, r, motion, dt, time);
     breedPose(z, B, motion);
     huntPose(z, B, motion);
+    if(z.titleYaw!==undefined) plazaIdle(z,B,time-OPENING.start);
   } else if (z.crawl && !z.labClip && !z.dead && !z.vault) {
     // All local joints are solved by crawlPose. Avoid a redundant mixer pass.
     if (r.cur !== 'prone') {

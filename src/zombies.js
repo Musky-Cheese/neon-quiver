@@ -308,6 +308,12 @@ function updateZombies(dt, time) {
     }
     let dist, face = null;
     if (GAME.state === 'title') {
+      // Idle for the opening shot. No pursuit or melee tokens on the title.
+      if (z.titleYaw!==undefined) {
+        z.yaw=z.titleYaw+.058*Math.sin((time-OPENING.start)*.59+z.seed);
+        z.phase+=dt*.78;
+        continue;
+      }
       if (!z.wt || Math.hypot(z.wt[0] - z.x, z.wt[1] - z.z) < 2) z.wt = [rand(-30, 30), rand(-30, 30)];
       _rt[0] = z.wt[0]; _rt[1] = z.wt[1]; dist = Math.hypot(_rt[0] - z.x, _rt[1] - z.z) || 1e-3;
     } else {
