@@ -83,7 +83,7 @@ function billboardTexture(kind) {
     x.strokeStyle = '#ffb52e'; x.lineWidth = 5; for (let i = 0; i < 3; i++) { x.beginPath(); x.moveTo(140 + i * 30, 215); x.bezierCurveTo(170 + i * 30, 180, 200 + i * 30, 250, 240 + i * 30, 215); x.stroke(); }
   } else { // curfew / ad for archery :)
     const g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, 'rgba(255,46,136,0.5)'); g.addColorStop(1, 'rgba(60,0,90,0.3)'); x.fillStyle = g; x.fillRect(0, 0, 512, 256);
-    x.shadowBlur = 0; segText(x, 'CURFEW 20:00', 256, 100, 70, { color: '#ff2e88', align: 'center', glow: 0.7 });
+    x.shadowBlur = 0; segText(x, 'CURFEW 23:00', 256, 100, 70, { color: '#ff2e88', align: 'center', glow: 0.7 });
     x.shadowColor = '#ff2e88'; x.shadowBlur = 14; x.fillStyle = '#ffe6f1'; x.font = F(400, 30); x.fillText('VIOLATORS WILL BE RECYCLED', 256, 190);
   }
   return canvasTex(cv);
@@ -566,6 +566,7 @@ function buildCity() {
       const by = r(20, Math.min(h - 10, 34)), bw = Math.min(span * 0.8, 18); const bp = P(0, by, 1.58);
       elevation.box(0,by,1.45,bw+.23,bw/2+.24,.2,[.032,.046,.057]);
       for (const side of [-1,1]) elevation.box(side*bw*.39,by,.69,.21,bw*.42,1.4,[.11,.135,.14]);
+      screenFrame(g,bp,ry,bw);
       const kind = bb++ % 5; addSign(billboardTexture(kind), bp[0], by, bp[2], ry, bw, bw / 2, kind === 4 ? [1, 1, 1] : [1.3, 1.3, 1.3], 1, true);
     }
   }

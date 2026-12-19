@@ -32,9 +32,10 @@ const ADS = {
 for (const s of ADS.slots) ADS.stats[s.id] = 0;
 const adsSlot = (id) => ADS.slots.find(s => s.id === id);
 
-// the unsold / demo art: one neon panel per slot, in the sign colours of the street
+// The optional sponsor preview retains its fixed-size artwork guide.
 const ADS_COL = [['#29e7ff', 'rgba(41,231,255,0.42)', 'rgba(120,40,255,0.22)'], ['#ff2e88', 'rgba(255,46,136,0.42)', 'rgba(70,0,100,0.25)'], ['#ffb52e', 'rgba(255,140,40,0.36)', 'rgba(120,30,0,0.22)']];
 function adsDrawPitch(cv, slot, i) {
+  if(!ADS.demo)return bulletin(cv,slot);
   const x = cv.getContext('2d'), W = cv.width, H = cv.height, k = W / 512, [c, g0, g1] = ADS_COL[i % ADS_COL.length], small = slot.kind === 'terminal';
   const F = (s) => `700 ${s}px "Quiver Cn", "TeX Gyre Heros Cn", "Arial Narrow", sans-serif`;
   const sw = W * AD_SAFE[0] / AD_SIZE[0];   // the text keeps to the same safe area a sponsor's logo does
@@ -44,18 +45,9 @@ function adsDrawPitch(cv, slot, i) {
   const g = x.createLinearGradient(0, 0, W * 0.3, H); g.addColorStop(0, g0); g.addColorStop(1, g1); x.fillStyle = g; x.fillRect(0, 0, W, H);
   x.strokeStyle = c; x.lineWidth = 6 * k; x.shadowColor = c; x.shadowBlur = 16 * k; x.strokeRect(10 * k, 10 * k, W - 20 * k, H - 20 * k); x.shadowBlur = 0;
   x.textAlign = 'center'; x.textBaseline = 'middle';
-  const tag = ADS.demo ? `${slot.id} · ${AD_SIZE[0]}×${AD_SIZE[1]}` : '';
-  if (!tag) {
-    // A vacant placement carries public information until sponsor art loads.
-    const programs=[['LAST SERVICE','22:17   /   CENTRAL'],['ORBIT','NIGHT EXPRESS'],['NEXUS','EMERGENCY   •   24H'],['MISTRAL','PORT SEVEN'],['CITY ALERT','CURFEW   /   23:00']];
-    const [a,b]=programs[i%programs.length];
-    x.fillStyle=c;x.globalAlpha=.21;
-    for(let j=0;j<8;j++)x.fillRect((23+j*12)*k,H*.19,6*k,H*(.12+(j%3)*.09));
-    x.globalAlpha=1;
-    glowText(small?'SECTOR  07':a,W/2,H*.41,small?83:76);
-    glowText(small?'CIVIL   SUPPLY':b,W/2,H*.71,36);
-  } else if (small) glowText('YOUR AD HERE', W / 2, tag ? H * 0.42 : H / 2, 96);
-  else { glowText('PUT YOUR COMPANY', W / 2, tag ? H * 0.3 : H * 0.36, 70); glowText('AD HERE', W / 2, tag ? H * 0.58 : H * 0.68, 84); }
+  const tag = `${slot.id} · ${AD_SIZE[0]}×${AD_SIZE[1]}`;
+  if (small) glowText('YOUR AD HERE', W / 2, H * .42, 96);
+  else { glowText('PUT YOUR COMPANY', W / 2, H * .3, 70); glowText('AD HERE', W / 2, H * .58, 84); }
   if (tag) { x.font = `400 ${26 * k}px "Quiver Cn", "TeX Gyre Heros Cn", "Arial Narrow", sans-serif`; x.fillStyle = '#eef6ff'; x.shadowColor = c; x.shadowBlur = 10 * k; x.fillText(tag, W / 2, H * 0.84); x.shadowBlur = 0; }
 }
 // a sponsor's art, fitted whole inside the panel (black reads as clear on an additive sign, so letterboxing is free)

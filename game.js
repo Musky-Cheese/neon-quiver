@@ -2864,10 +2864,21 @@ function signMaterialGPU(arr, add) {
   m.uA = uniform(1);
   m.outputNode = Fn(() => {
     const S = attribute('iSign', 'vec3'), col = attribute('iCol', 'vec3'), T = NQN.uTime, u = uv().toVar(), flick = float(1).toVar();
-    If(S.y.greaterThan(0.5), () => {   // holo billboards: torn scanlines and a fast shimmer
-      const row = floor(u.y.oneMinus().mul(24)), g = stepT(0.93, h21(vec2(row, floor(T.mul(6)).add(S.x))));
-      u.x.addAssign(g.mul(h21(vec2(row, T)).sub(0.5)).mul(0.08)); flick.assign(sin(u.y.mul(300).add(T.mul(20))).mul(0.2).add(0.8));
-    });   // neon tubes hold steady (the random dropouts read as flicker)
+    if(add){
+      const size=fwidth(u).mul(vec2(16,8)).toVar();
+      If(S.y.greaterThan(.5),()=>{
+        // Subpanels vary slightly in output. Fade seams as they become
+        // subpixel. A rolling dark band catches the camera only briefly.
+        const grid=u.mul(vec2(16,8)),cell=floor(grid);
+        const edge=abs(fract(grid).sub(.5)),fw=max(size,vec2(.0001));
+        const seam=clampT(edge.sub(.493).div(fw).add(.5),0,1).mul(min(vec2(1),vec2(.017).div(fw)));
+        const roll=fract(u.y.mul(.29).sub(T.mul(.473)).add(S.x));
+        const scan=smoothstep(0,.054,abs(roll.sub(.5))).oneMinus();
+        const tear=stepT(.993,h21(vec2(cell.y,floor(T.mul(3.28)).add(S.x))));
+        u.x.addAssign(tear.mul(.008).mul(sin(T.mul(13))));
+        flick.assign(h21(cell.add(S.x)).mul(.088).add(.893).sub(scan.mul(.081)).sub(max(seam.x,seam.y).mul(.48)));
+      });
+    }
     const t = texture(arr, u).depth(int(S.z.add(0.5)));
     const pulse=pow(max(0,sin(T.mul(.49).add(S.x.mul(46)))),92);
     // Paper maps and physical labels are independent of the power grid.
@@ -14623,7 +14634,7 @@ function billboardTexture(kind) {
     x.strokeStyle = '#ffb52e'; x.lineWidth = 5; for (let i = 0; i < 3; i++) { x.beginPath(); x.moveTo(140 + i * 30, 215); x.bezierCurveTo(170 + i * 30, 180, 200 + i * 30, 250, 240 + i * 30, 215); x.stroke(); }
   } else { // curfew / ad for archery :)
     const g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, 'rgba(255,46,136,0.5)'); g.addColorStop(1, 'rgba(60,0,90,0.3)'); x.fillStyle = g; x.fillRect(0, 0, 512, 256);
-    x.shadowBlur = 0; segText(x, 'CURFEW 20:00', 256, 100, 70, { color: '#ff2e88', align: 'center', glow: 0.7 });
+    x.shadowBlur = 0; segText(x, 'CURFEW 23:00', 256, 100, 70, { color: '#ff2e88', align: 'center', glow: 0.7 });
     x.shadowColor = '#ff2e88'; x.shadowBlur = 14; x.fillStyle = '#ffe6f1'; x.font = F(400, 30); x.fillText('VIOLATORS WILL BE RECYCLED', 256, 190);
   }
   return canvasTex(cv);
@@ -15106,6 +15117,7 @@ function buildCity() {
       const by = r(20, Math.min(h - 10, 34)), bw = Math.min(span * 0.8, 18); const bp = P(0, by, 1.58);
       elevation.box(0,by,1.45,bw+.23,bw/2+.24,.2,[.032,.046,.057]);
       for (const side of [-1,1]) elevation.box(side*bw*.39,by,.69,.21,bw*.42,1.4,[.11,.135,.14]);
+      screenFrame(g,bp,ry,bw);
       const kind = bb++ % 5; addSign(billboardTexture(kind), bp[0], by, bp[2], ry, bw, bw / 2, kind === 4 ? [1, 1, 1] : [1.3, 1.3, 1.3], 1, true);
     }
   }
@@ -31324,6 +31336,128 @@ function armoryWire() {
   });
 }
 
+// Public information carried by the unbooked 2:1 screens. Draw in the
+// existing array layers so a replacement image can take over in one upload.
+function bulletin(cv,slot){
+  const c=cv.getContext('2d');
+  c.save();c.scale(cv.width/512,cv.height/256);
+  const ink='#071016',paper='#ffeedd',ice='#bcf7ef',gold='#ffab37',scarlet='#e22a12',sea='#18b9bd';
+  const rect=(x,y,w,h,t)=>{c.fillStyle=t;c.fillRect(x,y,w,h)};
+  const text=(t,x,y,w,px,fill,track=0,align='left',face='"Quiver Cn",sans-serif')=>{
+    c.font='700 '+px+'px '+face;c.fillStyle=fill;c.textAlign=align;c.textBaseline='alphabetic';
+    c.letterSpacing=track+'px';c.fillText(t,x,y,w);c.letterSpacing='0px';
+  };
+  const disk=(x,y,r,t)=>{c.fillStyle=t;c.beginPath();c.arc(x,y,r,0,TAU);c.fill()};
+  const line=(x,y,X,Y,w,t)=>{
+    c.strokeStyle=t;c.lineWidth=w;c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.stroke();
+  };
+  const path=(ps,t)=>{
+    c.fillStyle=t;c.beginPath();for(const [x,y] of ps)c.lineTo(x,y);c.closePath();c.fill();
+  };
+  const tone=(a,b)=>{
+    const gr=c.createLinearGradient(42,0,448,256);gr.addColorStop(0,a);gr.addColorStop(1,b);
+    rect(0,0,512,256,gr);
+  };
+  const bars=(x,y,n,sz,colour)=>{
+    for(let j=0;j<n;j++)line(x+j*sz*1.27,y+sz,x+sz*.61+j*sz*1.27,y,sz*.62,colour);
+  };
+  const random=mulberry(7401);
+  // The thumbnail beside a supply terminal must read at a distance of
+  // several metres. The large cut-out symbol stays consistent across districts.
+  if(slot.kind==='terminal'){
+    tone('#062534','#03131c');
+    const district={hub:'PLAZA',yard:'YARD',market:'MARKET',docks:'PORT',warrens:'WARRENS',
+      suburbs:'SOUTH',garden:'SAKURA',metro:'METRO',refinery:'PLANT',station:'CENTRAL',nexus:'NEXUS'}[slot.d];
+    rect(0,0,148,256,'#137e85');rect(144,0,8,256,ice);
+    rect(55,70,39,118,paper);rect(18,110,114,39,paper);
+    text('CIVIL SUPPLY',171,54,312,35,ice,2);
+    text('SECTOR  07',168,151,315,90,paper,-1);
+    rect(170,168,308,4,sea);
+    text(district,171,223,210,37,ice,1);
+    bars(416,194,3,18,gold);
+  }else if(slot.id==='spawn'){
+    tone('#16080d','#250908');
+    path([[0,0],[206,0],[154,256],[0,256]],scarlet);
+    path([[96,32],[182,198],[10,198]],paper);
+    path([[96,53],[165,188],[26,188]],ink);
+    path([[86,100],[106,100],[102,153],[90,153]],paper);
+    disk(96,169,7,paper);
+    text('SECTOR   07',93,227,117,18,paper,3,'center');
+    rect(219,23,270,28,scarlet);text('EMERGENCY BROADCAST',228,44,252,20,paper,2);
+    text('CITY ALERT',205,136,284,80,'#ffeadd',-1);
+    text('CURFEW',203,196,156,42,'#fc5428');text('23:00',488,196,118,47,paper,0,'right');
+    rect(195,211,292,4,scarlet);bars(199,225,16,14,scarlet);
+  }else if(slot.id==='title-1'){
+    tone('#06141c','#14343c');
+    path([[0,0],[141,0],[100,256],[0,256]],'#229ca4');
+    text('S7',17,105,93,85,ink,-4);
+    text('METRO',21,141,82,23,ink,2);
+    for(let j=0;j<3;j++)line(0,183+j*15,92,183+j*15,7,ice);
+    text('CENTRAL  /  DEPARTURES',160,49,324,27,ice,1);
+    rect(152,64,329,3,sea);
+    text('LAST SERVICE',137,147,349,75,'#e6ffff',-1.2);
+    text('23:17',130,221,159,68,gold,0);
+    rect(318,174,167,49,'#b87114');
+    text('SUSPENDED',326,209,150,28,ink,1);
+  }else if(slot.id==='title-2'){
+    tone('#080d22','#321629');
+    for(let i=0;i<176;i++)disk(random()*512,random()*256,random()*.94,'#817380');
+    const dusk=c.createLinearGradient(0,0,0,256);
+    dusk.addColorStop(0,'#ffdb78');dusk.addColorStop(.54,'#df7160');dusk.addColorStop(1,'#331325');
+    disk(369,143,133,dusk);disk(321,96,119,'#110f29');
+    for(let i=0;i<12;i++){
+      c.strokeStyle=i===0?'#fbcc81':'rgba(215,128,158,.28)';
+      c.lineWidth=i===0?4:1;c.beginPath();c.ellipse(383,134,181,39+i*2.8,-.52,0,TAU);c.stroke();
+    }
+    text('HOTEL',32,66,135,29,'#f49076',6);
+    text('ORBIT',26,151,255,89,'#ffe5b4',1,'left','Georgia,serif');
+    text('NIGHT  EXPRESS',33,203,208,24,'#ffaf79',2);
+  }else if(slot.id==='title-3'){
+    tone('#122834','#024a51');
+    for(let j=0;j<24;j++)line(17*j+275,0,17*j+194,256,3,'#06575e');
+    rect(363,58,59,144,ice);rect(321,103,144,56,ice);
+    text('NEXUS',26,123,258,100,'#eeffec',-3);
+    text('EMERGENCY',30,177,235,40,'#a2eadd',.6);
+    rect(31,193,186,25,'#30a98a');
+    text('24 HOUR CARE',37,213,173,21,ink,1);
+  }else{
+    tone('#251128','#17354e');
+    disk(397,97,77,'#efa968');
+    for(let j=0;j<10;j++)rect(306,89+12*j,180,2+j*.45,'#492737');
+    path([[195,162],[293,117],[456,126],[512,161],[512,256],[274,256]],'#0a2835');
+    for(let i=0;i<14;i++)for(let j=0;j<3;j++)rect(297+i*12,138+j*8,7,3,random()>.46?gold:ink);
+    for(let j=0;j<48;j++)rect(random()*512,184+random()*72,random()*84,1+random()*3,'#154958');
+    text('MISTRAL',30,104,296,76,paper,1);text('PORT  SEVEN',33,141,181,26,gold,3);
+    for(let j=0;j<3;j++)line(36,168+j*9,148-j*13,168+j*9,4,ice);
+  }
+  c.restore();
+}
+// Steel frame, driver hatches, the access walk and a bus cable back to
+// the building. Local z=0 lies in the plane of the display.
+function screenFrame(g,point,yaw,w){
+  const p=new Site(...point,yaw,'',g),{black,grey,hull,zinc,rubber,amber}=FERRIC;
+  const u=w/2,h=w/4;
+  for(const d of [-1,1]){
+    p.box(u*d,0,-.104,.153,w/2+.224,.368,hull,4);
+    p.box(0,h*d,-.068,w+.136,.111,.275,grey,4);
+    p.box(.78*u*d,-h-.059,.154,.399,.206,.194,black,4);
+    p.box(.78*u*d,-h-.079,.263,.227,.074,.052,amber,0,0,0,0,.647);
+    p.box(u*d*.89,0,-.978,.169,w/2-.28,1.224,hull,4);
+    p.sag([u*d*.65,-h+.17,-.281],[u*d*.81,-h-.131,-1.58],.623,.041,rubber,15,6);
+  }
+  const n=Math.ceil(w/2.25);
+  p.box(0,-h-.876,.098,w+.19,.161,1.045,grey,8);
+  p.box(0,-h-.828,.631,w+.29,.202,.082,hull,4);
+  for(const y of [-h-.167,-h-.478])p.box(0,y,.611,w+.213,.039,.041,zinc,4);
+  for(let j=0;j<=n;j++){
+    const x=w*(j/n-.5);
+    p.box(x,-h-.477,.61,.047,.733,.052,hull,4);
+    p.box(x,-h-.986,-.465,.099,.14,2.248,black,4);
+    p.beam([x,-h-.983,.551],[x,-h-1.866,-1.496],.112,.106,grey);
+    p.box(x,h+.045,-.133,.18,.077,.366,black,4);
+  }
+}
+
 /* ============================================================
    Sponsor ad slots: a fixed registry of placements in the city and the Armory.
    Who fills a slot comes from ads/sponsors.json ({ "<slot id>": { name, image, url } }), fetched after boot without
@@ -31358,9 +31492,10 @@ const ADS = {
 for (const s of ADS.slots) ADS.stats[s.id] = 0;
 const adsSlot = (id) => ADS.slots.find(s => s.id === id);
 
-// the unsold / demo art: one neon panel per slot, in the sign colours of the street
+// The optional sponsor preview retains its fixed-size artwork guide.
 const ADS_COL = [['#29e7ff', 'rgba(41,231,255,0.42)', 'rgba(120,40,255,0.22)'], ['#ff2e88', 'rgba(255,46,136,0.42)', 'rgba(70,0,100,0.25)'], ['#ffb52e', 'rgba(255,140,40,0.36)', 'rgba(120,30,0,0.22)']];
 function adsDrawPitch(cv, slot, i) {
+  if(!ADS.demo)return bulletin(cv,slot);
   const x = cv.getContext('2d'), W = cv.width, H = cv.height, k = W / 512, [c, g0, g1] = ADS_COL[i % ADS_COL.length], small = slot.kind === 'terminal';
   const F = (s) => `700 ${s}px "Quiver Cn", "TeX Gyre Heros Cn", "Arial Narrow", sans-serif`;
   const sw = W * AD_SAFE[0] / AD_SIZE[0];   // the text keeps to the same safe area a sponsor's logo does
@@ -31370,18 +31505,9 @@ function adsDrawPitch(cv, slot, i) {
   const g = x.createLinearGradient(0, 0, W * 0.3, H); g.addColorStop(0, g0); g.addColorStop(1, g1); x.fillStyle = g; x.fillRect(0, 0, W, H);
   x.strokeStyle = c; x.lineWidth = 6 * k; x.shadowColor = c; x.shadowBlur = 16 * k; x.strokeRect(10 * k, 10 * k, W - 20 * k, H - 20 * k); x.shadowBlur = 0;
   x.textAlign = 'center'; x.textBaseline = 'middle';
-  const tag = ADS.demo ? `${slot.id} · ${AD_SIZE[0]}×${AD_SIZE[1]}` : '';
-  if (!tag) {
-    // A vacant placement carries public information until sponsor art loads.
-    const programs=[['LAST SERVICE','22:17   /   CENTRAL'],['ORBIT','NIGHT EXPRESS'],['NEXUS','EMERGENCY   •   24H'],['MISTRAL','PORT SEVEN'],['CITY ALERT','CURFEW   /   23:00']];
-    const [a,b]=programs[i%programs.length];
-    x.fillStyle=c;x.globalAlpha=.21;
-    for(let j=0;j<8;j++)x.fillRect((23+j*12)*k,H*.19,6*k,H*(.12+(j%3)*.09));
-    x.globalAlpha=1;
-    glowText(small?'SECTOR  07':a,W/2,H*.41,small?83:76);
-    glowText(small?'CIVIL   SUPPLY':b,W/2,H*.71,36);
-  } else if (small) glowText('YOUR AD HERE', W / 2, tag ? H * 0.42 : H / 2, 96);
-  else { glowText('PUT YOUR COMPANY', W / 2, tag ? H * 0.3 : H * 0.36, 70); glowText('AD HERE', W / 2, tag ? H * 0.58 : H * 0.68, 84); }
+  const tag = `${slot.id} · ${AD_SIZE[0]}×${AD_SIZE[1]}`;
+  if (small) glowText('YOUR AD HERE', W / 2, H * .42, 96);
+  else { glowText('PUT YOUR COMPANY', W / 2, H * .3, 70); glowText('AD HERE', W / 2, H * .58, 84); }
   if (tag) { x.font = `400 ${26 * k}px "Quiver Cn", "TeX Gyre Heros Cn", "Arial Narrow", sans-serif`; x.fillStyle = '#eef6ff'; x.shadowColor = c; x.shadowBlur = 10 * k; x.fillText(tag, W / 2, H * 0.84); x.shadowBlur = 0; }
 }
 // a sponsor's art, fitted whole inside the panel (black reads as clear on an additive sign, so letterboxing is free)

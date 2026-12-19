@@ -1688,10 +1688,21 @@ function signMaterialGPU(arr, add) {
   m.uA = uniform(1);
   m.outputNode = Fn(() => {
     const S = attribute('iSign', 'vec3'), col = attribute('iCol', 'vec3'), T = NQN.uTime, u = uv().toVar(), flick = float(1).toVar();
-    If(S.y.greaterThan(0.5), () => {   // holo billboards: torn scanlines and a fast shimmer
-      const row = floor(u.y.oneMinus().mul(24)), g = stepT(0.93, h21(vec2(row, floor(T.mul(6)).add(S.x))));
-      u.x.addAssign(g.mul(h21(vec2(row, T)).sub(0.5)).mul(0.08)); flick.assign(sin(u.y.mul(300).add(T.mul(20))).mul(0.2).add(0.8));
-    });   // neon tubes hold steady (the random dropouts read as flicker)
+    if(add){
+      const size=fwidth(u).mul(vec2(16,8)).toVar();
+      If(S.y.greaterThan(.5),()=>{
+        // Subpanels vary slightly in output. Fade seams as they become
+        // subpixel. A rolling dark band catches the camera only briefly.
+        const grid=u.mul(vec2(16,8)),cell=floor(grid);
+        const edge=abs(fract(grid).sub(.5)),fw=max(size,vec2(.0001));
+        const seam=clampT(edge.sub(.493).div(fw).add(.5),0,1).mul(min(vec2(1),vec2(.017).div(fw)));
+        const roll=fract(u.y.mul(.29).sub(T.mul(.473)).add(S.x));
+        const scan=smoothstep(0,.054,abs(roll.sub(.5))).oneMinus();
+        const tear=stepT(.993,h21(vec2(cell.y,floor(T.mul(3.28)).add(S.x))));
+        u.x.addAssign(tear.mul(.008).mul(sin(T.mul(13))));
+        flick.assign(h21(cell.add(S.x)).mul(.088).add(.893).sub(scan.mul(.081)).sub(max(seam.x,seam.y).mul(.48)));
+      });
+    }
     const t = texture(arr, u).depth(int(S.z.add(0.5)));
     const pulse=pow(max(0,sin(T.mul(.49).add(S.x.mul(46)))),92);
     // Paper maps and physical labels are independent of the power grid.
