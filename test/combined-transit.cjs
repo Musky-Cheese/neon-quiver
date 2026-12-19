@@ -6,6 +6,16 @@ module.exports = async (p, save) => {
     const N = NQ, pos = new N.THREE.Matrix4();
     const get = name => N.scene.getObjectByName(name);
     const transit = get('street-asset-transit'), original = get('meshy-cars'), police = get('street-asset-police');
+    for(const [name,mesh] of Object.entries({transit,original,police})){
+      if(!mesh || !Number.isFinite(mesh.boundingSphere?.radius))throw Error('Missing or invalid vehicle bounds for '+name);
+      for(const a of Object.values(mesh.geometry.attributes))if(!a.array.every(Number.isFinite))
+        throw Error('Invalid vertex on '+mesh.name);
+    }
+    const q=original.geometry.attributes.nqm,ix=original.geometry.index.array;
+    for(let i=0;i<ix.length;i+=3){
+      const m=q.getY(ix[i]);
+      if(m!==q.getY(ix[i+1]) || m!==q.getY(ix[i+2]))throw Error('Mixed vehicle materials in triangle '+i/3);
+    }
     const slots = batch => Array.from({length:batch.instanceCount}, (_,i) => {
       batch.getMatrixAt(i,pos);
       return [pos.elements[12],pos.elements[14]];

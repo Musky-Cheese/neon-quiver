@@ -43,7 +43,7 @@ const tours={
    });
  }
  p.on('pageerror',e=>{errors.push(e.message);console.log(e.stack?.slice(0,500))});
- p.on('console',m=>{if(m.type()==='error'||/Using original street/.test(m.text())){errors.push(m.text().slice(0,300));console.error(errors.at(-1))}});
+ p.on('console',m=>{if(m.type()==='error'||/Using original street|car load failed|tree load failed|prop load failed|shader warm-up/.test(m.text())){errors.push(m.text().slice(0,300));console.error(errors.at(-1))}});
  let bytes=0;
  await p.route('**/*',r=>{
   const u=new URL(r.request().url()),fn=path.resolve(root,'.'+u.pathname);

@@ -826,7 +826,7 @@ async function loadMeshyCars() {
     try {
       const gltf = await loader.loadAsync('models/car_' + kind + '.glb?v=' + (MODEL_VER['car_' + kind] || '0'));
       let src = null; gltf.scene.traverse(o => { if (!src && o.isMesh) src = o.geometry; });
-      const geo = weldGeometry(carParts(src, kind)); geo.rotateY(-Math.PI / 2); geo.computeBoundingSphere();   // modelled along +x (front at -x); the game's cars run along z
+      const geo = dressWreck(weldGeometry(carParts(src, kind)),kind); geo.rotateY(-Math.PI / 2); geo.computeBoundingSphere();   // modelled along +x (front at -x); the game's cars run along z
       return geo;
     } catch (err) { console.warn('car load failed', kind, err); return null; }
   }));

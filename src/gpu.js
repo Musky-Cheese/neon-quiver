@@ -912,6 +912,7 @@ function nqSurface(material, builder) {
       rough.assign(mix(mix(0.28, 0.55, oxid), 0.92, max(rustM, dirt.mul(0.8))).add(streak.mul(0.05).mul(wetK)));
       metal.assign(rustM.oneMinus().mul(0.22)); envK.assign(NQN.uEnvK.mul(mix(1.5, 0.25, max(rustM, dirt)))); rimK.assign(0.9);
       bumpH.assign(scr.mul(-0.0008).add(rustM.mul(n2).mul(0.003)));
+      if(D.NQ_CAR)wreckFinish(mat.greaterThan(25.1),wet1);
     }
   });
   surface(5.5, 7.5, () => {      // sculpted characters / armour: rgb = (ao, cloth mask, blood mask)

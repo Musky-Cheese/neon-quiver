@@ -47,16 +47,10 @@ function evacuation(g,B,board){
     if(s.kind==='van'&&i%2){
       s.paint=[.49,.52,.48];
       const mounted=transitVehicle(s)==='rescue' && STREET_ASSETS.has('transit-rescue');
-      if(!mounted){
-        const local=(u,y,v,w,h,d,c)=>{const [a,b]=at(u,v);box(a,y,b,w,h,d,c,ry)};
-        for(const side of [-1,1]){
-          local(1.126*side,1.1,.76,.043,.17,3.51,red);
-          local(1.118*side,1.83,.85,.039,.58,.172,red);
-          local(1.12*side,1.83,.85,.039,.172,.58,red);
-        }
-        local(0,2.777,-.56,1.47,.122,.28,metal);
-      }
-      const [a,b]=at(0,-.56);rescueBars.push({x:a,z:b,ry,mounted});
+      // The light bar housing and livery follow each mesh. Keep the
+      // dynamic lenses at the actual bar position, including the tilted van.
+      const [a,b]=at(0,mounted?-.293:-.56);
+      rescueBars.push({x:a,z:b,ry,mounted});
       kit(...at(1.49,1.2),true);
     }else if(i%3===0)kit(...at(-1.28,.21),false);
     // Loose wiper, a half-detached sill and rust flakes at the wheel arch.
@@ -86,12 +80,18 @@ function evacuation(g,B,board){
 function warningBars(t){
   for(const a of rescueBars){
     if((a.x-PLAYER.x)**2+(a.z-PLAYER.z)**2>60**2)continue;
-    const p=(t*.61+Math.abs(a.x)*.17)%1;
+    const p=(t*.582+Math.abs(a.x)*.17)%1;
     for(const side of [-1,1]){
-      const k=(side<0?p<.146:p>.27&&p<.4)&&Math.sin(t*.88+a.z)>-.65?1:.027;
-      const c=side<0?[1,.021,.009]:[.018,.19,1],x=a.x+side*.45*Math.cos(a.ry),z=a.z-side*.45*Math.sin(a.ry);
-      if(!a.mounted)drawItem(MESH.box,M4.trs(poolM(),x,2.887,z,0,a.ry,0,.618,.133,.238),c,c.map(v=>v*k*2.78));
-      if(k===1)dynL([x,2.95,z],5,c[0]*1.8,c[1]*1.8,c[2]*1.8);
+      const distance=Math.abs(p-(side<0?.149:.498));
+      const k=Math.max(0,1-distance/.161)**2*(.73+.27*Math.sin(t*.88+a.z));
+      const c=side<0?[1,.037,.019]:[.025,.224,1];
+      const u=side*(a.mounted?.535:.447),x=a.x+u*Math.cos(a.ry),z=a.z-u*Math.sin(a.ry);
+      if(!a.mounted){
+        drawItem(MESH.box,M4.trs(poolM(),x,2.859,z,0,a.ry,0,.596,.088,.21),c.map(v=>v*.39),c.map(v=>v*(.067+k*2.61)));
+      }else if(k>.003){
+        drawItem(MESH.box,M4.trs(poolM(),x,2.869,z,0,a.ry,0,.557,.052,.206),c,c.map(v=>v*k*2.11));
+      }
+      if(k>.022)dynL([x,2.951,z],5,c[0]*k*2.7,c[1]*k*2.7,c[2]*k*2.7);
     }
   }
 }
