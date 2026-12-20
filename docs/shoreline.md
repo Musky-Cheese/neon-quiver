@@ -34,6 +34,7 @@ node test/rounded-forms.cjs
 node test/shoreline.cjs
 node test/cherry.cjs
 node test/avenue.cjs
+node test/commerce.cjs
 
 foreach ($api in 'webgpu','webgl') {
   $env:H = '1080'
@@ -60,6 +61,31 @@ Remove-Item Env:SHORELINE
 ```
 
 The motion test warms each camera and times 240 animation frames. The pond crowd is staged. The other seven routes isolate the environment. Browser intervals include presentation pacing. Record the renderer, viewport, quality, Look and actual render size when comparing results. A 60 Hz display can hide improvements at the top of the frame rate range. Check draw calls, triangles and long frames too.
+
+## Rebuilding the market lighting
+
+The eight counters share 32 surface charts between shifts. The rest of the same texture stores visibility for small objects, indexed by vertex. Even a change in the shared mesh builder can change this order. `test/commerce.cjs` checks the layout before launching the game. A mismatch disables the old lighting at runtime so that one item's shadows never end up on another.
+
+After a geometry edit, rebuild the game and export the current prototypes. The Python baker needs NumPy, Pillow with lossless WebP support and embreex.
+
+```powershell
+$env:H = '900'
+$env:Q = '2'
+$env:LOOK = 'photo'
+node test/rebirth.cjs build/stalls webgpu test tools/photoreal/stalls.cjs
+python tools/photoreal/bake_stalls.py build/stalls build/market --samples 640
+```
+
+Check the layout in `build/stalls/stalls.json` against the new filename. Copy the new WebP into `baked/market`, set `STALL_LIGHT.baked` in `src/stalls.js` to the corresponding layout and run `python build.py`. Retain the previous file for browsers with an older script. This release uses layout `50c5799` with 26 prototypes and 154,448 vertices. Check that all of them receive lighting in both render paths.
+
+```powershell
+node test/commerce.cjs
+$env:VIEWS = 'market,noodles,fish'
+foreach ($api in 'webgpu','webgl') {
+  node test/rebirth.cjs "../qa/$api-market" $api test test/street-light.cjs
+}
+Remove-Item Env:VIEWS
+```
 
 ## Rebuilding the garden lighting
 

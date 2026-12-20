@@ -12251,7 +12251,7 @@ function writeFixtureReflections(tex,base){
 // The bottom of the same chart carries per-vertex visibility for small
 // curved objects. Restore it on the CPU so no extra shader input is needed.
 const STALL_LIGHT={
-  width:836,height:1119,layers:1,firstRow:807,baked:'1b4aecde',state:'idle',ready:uniform(0),
+  width:836,height:1119,layers:1,firstRow:807,baked:'50c5799',state:'idle',ready:uniform(0),
   layout:'',applied:0,stock:[],surfaces:[],vertices:0
 };
 function prepareStalls(book){
