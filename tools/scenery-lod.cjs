@@ -20,6 +20,8 @@ const {MeshoptSimplifier:S,MeshoptEncoder:E}=require('./fal_assets/node_modules/
   // Preserve canopy volume instead of simplifying away disconnected leaves.
   const [low,error]=j.asset.generator==='Neon Quiver / Deciduous'
     ?[Uint32Array.from(require('./photoreal/deciduous.cjs').crown().coarse),'hand built']
+    :j.asset.generator==='Neon Quiver / Privet'
+    ?[Uint32Array.from(require('./photoreal/privet.cjs').privet().coarse),'hand built']
     :S.simplify(idx,pos,3,3*Math.floor(idx.length/15),file==='tree.glb'?.025:/kasuga|yukimi/.test(file)?.016:.035,['Permissive','Prune']);
   console.log(file,idx.length/3,low.length/3,error);
   if(low.length>.8*idx.length)continue;

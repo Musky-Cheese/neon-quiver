@@ -14,14 +14,16 @@ module.exports=async(p,save)=>{
  const shoreline=process.env.SHORELINE==='1';
  if(shoreline)Object.assign(points,{
    cloud:[-11,201,0,-.12],shore:[-18,198,-.88,-.21],lilies:[-19.31,196.1,-1.46,-.33],
-   slabs:[0,165,Math.PI,-.36],river:[-2.3,161.7,1.22,-.25]
+   slabs:[0,165,Math.PI,-.36],river:[-2.3,161.7,1.22,-.25],
+   trim:[-29.49,165.61,.495,-.39],approach:[-25.82,202.82,-.026,-.064],
+   branches:[-7.86,166.84,.912,.18]
  });
  const report={};
  const weather=process.env.WX||(process.env.SNOW==='1'?'snow':'rain');
  if(!['dry','drizzle','rain','downpour','snow'].includes(weather))throw Error('Unknown weather '+weather);
  await p.waitForFunction(()=>NQ.REFLECT.ready && NQ.REFLECT.key===NQ.SETTINGS.look &&
    (NQ.SETTINGS.look!=='photo'||NQ.PR.state==='ready'),null,{timeout:120000});
- const views=shoreline?['cloud','shore','lilies','slabs','river']:Object.keys(points);
+ const views=shoreline?['cloud','shore','lilies','slabs','river','trim','approach','branches']:Object.keys(points);
  for(const name of process.env.ONLY?.split(',')||views){
    if(process.env.ORIGINAL&&!process.env.KEY_TRACE&&['station','nexus'].includes(name))continue;
    const result=await p.evaluate(async({name,point,weather,shoreline})=>{
@@ -74,6 +76,8 @@ module.exports=async(p,save)=>{
          N.PLAYER.ammo[type]=9; N.fire(type);
        }
        if(name==='transition')N.pose({x:point[0]+i*.165,z:1,yaw:point[2]});
+       else if(shoreline&&name==='approach')N.pose({x:point[0]+.513*Math.sin(.038*i),z:point[1]-.141*i,yaw:point[2]});
+       else if(shoreline&&name==='branches')N.pose({x:point[0]-.0113*i,z:point[1]-.725*Math.sin(.017*i),yaw:.912-.00567*i,pitch:.18+.15*Math.sin(.013*i)});
        else if(shoreline&&name==='slabs')N.pose({yaw:point[2]+.1*Math.sin(i/49),z:point[1]+i*.07,x:point[0]+.55*Math.sin(.031*i)});
        else if(shoreline&&name==='lilies')N.pose({x:-11+8.75*Math.cos(2.65+i*.0034),z:192+8.13*Math.sin(2.65+i*.0034),yaw:-1.118-i*.0034});
        else N.pose({yaw:point[2]+(shoreline?.17:.118)*Math.sin(i/39)});

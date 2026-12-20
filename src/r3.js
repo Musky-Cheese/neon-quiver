@@ -915,15 +915,23 @@ function sceneryBatch(geo, mat, spots, version, range) {
   }
   return {batch,gid};
 }
-function updateSceneryLODs(x,z) {
+// A 12 m streaming step is long enough to walk past a low hedge before
+// its individual leaves appear. Check the hedge row every ~1.4 m, staggering
+// neighbours slightly so a whole sightline cannot change in the same frame.
+const hedgeStream={x:Infinity,z:Infinity};
+function updateSceneryLODs(x,z,hedgeOnly=false) {
+  hedgeStream.x=x;hedgeStream.z=z;
+  const quality=SETTINGS.quality,ultra=quality>=3;
   for (const {batch,spots,gid,far,range,state} of sceneryBatches) {
+    const hedge=batch.name==='meshy-hedge',tree=batch.name==='meshy-trees';
+    if(hedgeOnly&&!hedge)continue;
+    const band=hedge?2:7;
+    const base=range+(hedge?(ultra?14:quality===1?-7:0):tree&&ultra?41:0);
     for (let i=0; i<spots.length; i++) {
-      const s=spots[i], d2=(s.x-x)**2+(s.z-z)**2;
-      // Revisit only after streaming moves 12 m. Leave a band to avoid toggling.
-      const limit = range + (state[i] ? -7 : 7);
-      const tree=batch.name==='meshy-trees',ultra=SETTINGS.quality>=3;
-      const reach=limit+(tree&&ultra?41:0);
-      const next=(!ultra||tree)&&d2>reach*reach?1:0;
+      const s=spots[i],d2=(s.x-x)**2+(s.z-z)**2;
+      const offset=hedge?((i*7%13)-6)*.18:0;
+      const reach=base+(state[i]?-band:band)+offset;
+      const next=(!ultra||tree||hedge)&&d2>reach*reach?1:0;
       if (next !== state[i]) { batch.setGeometryIdAt(i,next ? far : gid); state[i]=next; }
     }
   }
@@ -977,9 +985,9 @@ async function loadMeshyTrees() {
   } catch (e) { console.warn('tree load failed', e); }
 }
 
-/* ---------------- Meshy props: bushes, hedges, stone lanterns ----------------
-   WORLD.propSpots (props.js propSpot: kind, x, z, yaw, height h, hedge length len, tint), one textured Meshy model per kind
-   (models/prop_<kind>.glb from tools/meshy_prop.py: colour and normal maps, COLOR_0.r the mask) and one BatchedMesh per
+/* ---------------- Garden props: bushes, hedges, stone lanterns ---------------
+   WORLD.propSpots (props.js propSpot: kind, x, z, yaw, height h, hedge length len, tint), one textured model per kind
+   (tools/photoreal/privet.cjs or tools/meshy_prop.py: colour and normal maps, COLOR_0.r the mask) and one BatchedMesh per
    model, culled spot by spot. Bushes shade like the trees' leaves (mat 26, NQ_TREE: the mask marks the foliage over the
    stems), each a shade lighter or darker; lanterns are mat 27, the mask lighting their paper fire boxes. */
 const PROP_MAT = { kasuga: 27, yukimi: 27, onigawara: 27, komainu: 27, tsukubai: 27 };
@@ -998,7 +1006,12 @@ async function loadMeshyProps() {
       if (!geo.attributes.normal) geo.computeVertexNormals();
       const pos = geo.attributes.position, n = pos.count, ca = geo.attributes.color, mid = PROP_MAT[kind] || 26;
       const nqm = new Float32Array(n * 2), col = new Float32Array(n * 3).fill(1);
-      for (let i = 0; i < n; i++) { nqm[i * 2] = ca ? ca.getX(i) : (mid === 26 ? 1 : 0); nqm[i * 2 + 1] = mid; }
+      const hedge=gltf.parser.json.asset.generator==='Neon Quiver / Privet'&&ca;
+      for (let i = 0; i < n; i++) {
+        nqm[i * 2] = ca ? ca.getX(i) : (mid === 26 ? 1 : 0);
+        nqm[i * 2 + 1] = hedge ? 26.08+.234*ca.getZ(i) : mid;
+        if(hedge)col[i*3]=col[i*3+1]=col[i*3+2]=ca.getY(i);
+      }
       geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setAttribute('nqm', new THREE.BufferAttribute(nqm, 2));
       for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv', 'color', 'nqm'].includes(k)) geo.deleteAttribute(k);
       geo.computeBoundingBox(); let bb = geo.boundingBox;
@@ -1013,16 +1026,22 @@ async function loadMeshyProps() {
       const sm = srcMesh.material || {}, tex = sm.map || null, mat = nqMaterial('static');
       if (tex) { mat.map = tex; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; }
       if (sm.normalMap) { mat.normalMap = sm.normalMap; mat.normalScale.set(1, 1); }
+      if(hedge)mat.side=THREE.DoubleSide;
       if (mid === 26) mat.defines.NQ_TREE = 1;
       else mat.defines.NQ_STONE = 1;
       mat.needsUpdate = true;
       const list = spots.filter(s => s.kind === kind);
-      const {batch,gid} = sceneryBatch(geo,mat,list,MODEL_VER['prop_' + kind],mid === 26 ? 39 : 48);
+      const {batch,gid} = sceneryBatch(geo,mat,list,MODEL_VER['prop_' + kind],hedge ? 20 : mid === 26 ? 39 : 48);
       const m = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
       for (const s of list) {
         const id = batch.addInstance(gid);
-        m.compose(new THREE.Vector3(s.x, (s.y || 0) - 0.02, s.z), q.setFromAxisAngle(Y, s.ry), new THREE.Vector3(s.len ? s.len / xLen : s.h, s.h, s.h)); batch.setMatrixAt(id, m);
-        batch.setColorAt(id, c.setRGB(s.tint, s.tint, s.tint));
+        const yaw=hedge?s.ry+.057*(pHash(s.x,s.z,88)-.5):s.ry;
+        const depth=hedge?s.h*(.86+.113*pHash(s.x,s.z,89)):s.h;
+        const tone=hedge?.233*(pHash(s.x,s.z,90)-.5):0;
+        m.compose(new THREE.Vector3(s.x,(s.y||0)-.02,s.z),q.setFromAxisAngle(Y,yaw),
+          new THREE.Vector3(s.len?s.len/xLen:s.h,s.h,depth));
+        batch.setMatrixAt(id,m);
+        batch.setColorAt(id,c.setRGB(s.tint*(1+tone),s.tint,s.tint*(1-tone)));
       }
       batch.computeBoundingSphere();
       batch.name = 'meshy-' + kind; batch.castShadow = true; batch.receiveShadow = true; batch.userData.streamRadius = 1e5; batch.matrixAutoUpdate = false;
@@ -1034,7 +1053,10 @@ async function loadMeshyProps() {
 
 function updateWorldStreaming(cam, force = false) {
   const x = cam[0], z = cam[2];
-  if (!force && WORLD_STREAM.quality === SETTINGS.quality && (x - WORLD_STREAM.x) ** 2 + (z - WORLD_STREAM.z) ** 2 < 12 * 12) return;
+  if (!force && WORLD_STREAM.quality === SETTINGS.quality && (x - WORLD_STREAM.x) ** 2 + (z - WORLD_STREAM.z) ** 2 < 12 * 12) {
+    if((x-hedgeStream.x)**2+(z-hedgeStream.z)**2>=1.96)updateSceneryLODs(x,z,true);
+    return;
+  }
   WORLD_STREAM.quality = SETTINGS.quality; updateSceneryLODs(x,z);
   WORLD_STREAM.x = x; WORLD_STREAM.z = z; let active = 0;
   for (const m of WORLD_MESHES) {

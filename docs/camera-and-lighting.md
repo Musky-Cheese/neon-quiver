@@ -112,11 +112,14 @@ In Sakura Gardens, follow the flagstones to the pond. At the edge, look for a na
 - WebGPU groups consecutive instances of the same draw range in the [local Three.js backend](../vendor/three.webgpu.js). The first instance index still addresses the original visibility and sort order. Each material and pass keeps its own draw list. WebGL2 continues to use the existing multi-draw path where available.
 - With temporal antialiasing, Ultra on WebGPU writes motion into the first two channels of the motion texture. The other two hold an octahedral encoding of the geometric normal. Contact shading and denoising read that normal and the same depth used for the scene. Rain, glass and glows preserve the opaque surface behind them. The MSAA path keeps its separate single-sample pass. A lamp update scheduled during a reflection now waits for the full caster list in the same frame.
 
+The [clipped hedge](../tools/photoreal/privet.cjs) shares the avenue tree’s bark and leaf atlas. Both levels of detail use the same vertex buffer layout. The distant version reuses leaf tips to preserve gaps between sprays. The renderer checks the hedge row after roughly 1.4 metres of travel. The switching distance is 13 metres on Performance, 20 on High and 34 on Ultra. Adjacent plants vary a little. Walking back across the boundary takes an additional two metres on each side so the leaves stay stable.
+
 ### Reproduce the shoreline checks
 
 Use PowerShell from the repository root with Node.js, Playwright and Chrome. Set the environment variables in a fresh session.
 
 ```powershell
+node test/avenue.cjs
 node test/rounded-forms.cjs
 node test/shoreline.cjs
 node test/batched-ranges.cjs
@@ -131,6 +134,9 @@ foreach ($api in 'webgpu','webgl') {
   node test/rebirth.cjs "build/shore-$api" $api test test/rebirth-perf.cjs
 }
 Remove-Item Env:SHORELINE
+foreach ($api in 'webgpu','webgl') {
+  node test/rebirth.cjs "build/scenery-$api" $api test test/scenery.cjs
+}
 $env:H = '900'
 $env:Q = '2'
 $env:LOOK = 'blackout'
@@ -139,6 +145,6 @@ foreach ($api in 'webgpu','webgl') {
 }
 ```
 
-The normal test temporarily adds a reference attachment. It reads both images back and checks the angular error in seven views, including moving bodies and wet glass. Run timings separately. Each of the five shoreline routes records 240 browser intervals, with 36 infected in the first one. `drawCalls` counts geometry submissions across all passes. `draw` counts render passes. The harness takes a fixed simulation step per browser callback, so a missed interval stretches real time. Compare identical camera paths at the same quality, resolution and refresh rate.
+The normal test temporarily adds a reference attachment. It reads both images back and checks the angular error in seven views, including moving bodies and wet glass. Run timings separately. Each of the eight shoreline routes records 240 browser intervals, with 36 infected in the first one. `drawCalls` counts geometry submissions across all passes. `draw` counts render passes. The harness takes a fixed simulation step per browser callback, so a missed interval stretches real time. Compare identical camera paths at the same quality, resolution and refresh rate.
 
-The garden lighting uses a 2,048-sample Cycles bake with local light gain 1.6 and sky scale 1. A change to the lightmap layout requires exporting and baking again. Check that `NQ.PR.note` is empty in Photorealism and the layout and manifest hashes agree.
+The garden lighting uses a 2,048-sample Cycles bake with local light gain 1.6 and sky scale 1. Export and bake again if the chart layout or nearby shadow casters change. Check that `NQ.PR.note` is empty in Photorealism and the layout and manifest hashes agree.

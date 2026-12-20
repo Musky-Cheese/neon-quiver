@@ -18,11 +18,11 @@
   "device": "HIP: AMD Radeon RX 7900 GRE, AMD Radeon(TM) Graphics",
   "samples": 2048,
   "seconds": {
-   "sky": 394.6,
-   "sun-indirect": 281.3,
-   "local": 343.4
+   "sky": 400.2,
+   "sun-indirect": 290.4,
+   "local": 357.4
   },
-  "total": 1020.5,
+  "total": 1049.3,
   "layout": "8364df3f",
   "calibration": [
    239,
@@ -43,7 +43,7 @@
    60,
    8
   ],
-  "range": 6.088704586029053,
+  "range": 6.088706970214844,
   "grids": [
    {
     "grid": "ext",
@@ -53,7 +53,7 @@
    {
     "grid": "int",
     "probes": 7680,
-    "buried": 754
+    "buried": 753
    }
   ]
  },
