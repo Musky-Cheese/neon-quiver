@@ -48,7 +48,7 @@ High targets a 60 Hz display on a capable desktop. Ultra adds ground-truth ambie
 
 **Sharpness** controls local contrast on the final image. The default is 65%. The internal pixel readout describes the scene before the lens pass. High and Ultra map the scene directly onto the output grid before adding film grain. This preserves detail when scaling and keeps grain tied to the display. Performance can run that last pass at scene resolution to save work on a large or overloaded screen.
 
-The browser prepares shaders at launch and when a new graphics preset needs them. The first switch can take tens of seconds on some drivers. The game holds the menu open and keeps the previous view visible until the first new frame finishes. Performance uses 512-pixel texture layers. High and Ultra use 1,024-pixel layers. Switching updates the texture budget in the same session.
+The browser prepares shaders at launch and when a new graphics preset needs them. The first switch can take tens of seconds on some drivers. The game holds the menu open and keeps the previous view visible until the first new frame finishes. Performance uses 512-pixel texture layers. High and Ultra use 1,024-pixel layers. Switching updates the texture budget in the same session. High and Ultra now reuse the same set of shadow lights on each backend. When switching down, any unused spot map shrinks to 4 × 4 with zero shadow strength. Starting on Performance still builds a single local shadow.
 
 ## How the scene is built
 

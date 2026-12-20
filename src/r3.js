@@ -292,7 +292,9 @@ function updateLights3(cam) {
       s.angle=1.2;s.penumbra=.55;s.decay=1;
       s.shadow.camera.near=.5;s.shadow.normalBias=.03;s.shadow.bias=-.0008;
     }
-    if (sp.idle) s.shadow.needsUpdate = false;
+    // Resizing is deferred until a shadow update. Issue a single
+    // small pass on downgrade to release the large backing textures.
+    if (sp.idle) s.shadow.needsUpdate = (s.shadow.map?.width||4)>4;
     if (T.pr) { sp.lamp = null; s.intensity = 0; continue; }   // Photorealism: daylight, the lamps are off and their shadow maps idle
     if (sp.idle) sp.lamp = l;
     else if (sp.lamp !== l) { sp.lamp = l; s.shadow.needsUpdate = true; }
@@ -1610,18 +1612,20 @@ function selectSpotLights(q) {
   // Keep the High shader there and increase map resolution on Ultra.
   const gpu=NQ_BACKEND==='webgpu';
   const compact=gpu && renderer.backend.device.limits.maxSampledTexturesPerShaderStage<17;
-  // Rebuilding every lit material to remove three shadow maps costs up
-  // to a minute on ANGLE. Keep the High program once it has been built.
-  // A session that starts on Performance still compiles just one shadow.
+  // A change in the number of shadow lights rebuilds every lit material.
+  // Keep the same light graph for High and Ultra. A Performance session
+  // only pays for one shadow until the first upgrade.
   if (q > 1) SHADOW_CACHE.high = true;
-  const count = U && gpu ? N_SPOTS - (compact ? 1 : 0) : SHADOW_CACHE.high ? N_SHADOW_SPOTS : 1;
+  const full=gpu ? N_SPOTS - (compact ? 1 : 0) : N_SHADOW_SPOTS;
+  const count=SHADOW_CACHE.high ? full : 1;
+  const visible=U ? full : q===1 ? 1 : N_SHADOW_SPOTS;
   const ms = U ? 2048 : q === 1 ? 512 : 1024;
   SPOTS.forEach((sp, i) => {
     const active = i < count ? sp.caster : sp.fill;
     if (sp.s !== active) {
       scene.remove(sp.s); scene.add(active); sp.s = active; sp.lamp = null;
     }
-    sp.idle = q === 1 && i > 0 && i < count;
+    sp.idle = i>=visible && i<count;
     const shadow = sp.caster.shadow, size = sp.idle ? 4 : ms;
     shadow.intensity = sp.idle ? 0 : 1;
     shadow.mapSize.set(size, size);
