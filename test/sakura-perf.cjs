@@ -6,6 +6,7 @@ module.exports=async(p,save)=>{
     if(name==='lake'&&process.env.ORIGINAL)continue;
     results[name]=await p.evaluate(async({at,name})=>{
       const N=NQ,R=N.renderer,P=N.GPU_PROF,gl=R.backend.gl,dev=R.backend.device;
+      const wasAuto=R.info.autoReset; R.info.autoReset=false;
       const timer=gl?.getExtension('EXT_disjoint_timer_query_webgl2');
       const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
       const sync=()=>dev?dev.queue.onSubmittedWorkDone():gl.finish();
@@ -19,9 +20,9 @@ module.exports=async(p,save)=>{
       const cpu=[],raf=[],tris=[],calls=[],gpu=[],fence=[];
       let prev=await frame();
       for(let i=0;i<120;i++){
-        const start=performance.now(),a=R.info.render.calls,b=R.info.render.triangles;
+        const start=performance.now(),a=R.info.render.drawCalls,b=R.info.render.triangles;
         N.pose({yaw:at[2]+.17*Math.sin(i/39)});N.step(1/60);N.renderOnce();
-        cpu.push(performance.now()-start);tris.push(R.info.render.triangles-b);calls.push(R.info.render.calls-a);
+        cpu.push(performance.now()-start);tris.push(R.info.render.triangles-b);calls.push(R.info.render.drawCalls-a);
         const now=await frame();raf.push(now-prev);prev=now;
       }
       // Separate render sample so query resolution and waiting on fences don't pollute cadence.
@@ -45,6 +46,7 @@ module.exports=async(p,save)=>{
           gl.deleteQuery(q);}
       }
       P.busy=false;
+      R.info.autoReset=wasAuto;
       return {cpu:stats(cpu),raf:stats(raf),gpu:stats(gpu),submitToFence:stats(fence),tris:stats(tris),calls:stats(calls),
         heap:performance.memory?.usedJSHeapSize,actors:N.ZOMBIES.length,startPrograms,...R.info.memory};
     },{at,name});

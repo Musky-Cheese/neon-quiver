@@ -62,6 +62,19 @@ const vn = Fn(([p]) => {
   const i = floor(p).toVar(), f = fract(p).toVar(); f.assign(f.mul(f).mul(f.mul(-2).add(3)));
   return mix(mix(h21(i), h21(i.add(vec2(1, 0))), f.x), mix(h21(i.add(vec2(0, 1))), h21(i.add(vec2(1, 1))), f.x), f.y);
 }).setLayout({ name: 'nqVN', type: 'float', inputs: [{ name: 'p', type: 'vec2' }] });
+// Fine world-space grain can land tens of thousands of cells from
+// the origin. Large products then round to integers in the GPU's floats.
+// Evaluate every corner independently so shared edges always agree.
+const stoneCell = Fn(([q])=>{
+  const k=vec2(.33961,.21036);
+  const h=fract(q.mul(k)).toVar();
+  h.addAssign(dot(h,h.add(45.32)));
+  return fract(h.x.mul(h.y));
+}).setLayout({name:'nqStoneCell',type:'float',inputs:[{name:'q',type:'vec2'}]});
+const grainValue = Fn(([p]) => {
+  const i = floor(p).toVar(), f = fract(p).toVar(); f.assign(f.mul(f).mul(f.mul(-2).add(3)));
+  return mix(mix(stoneCell(i), stoneCell(i.add(vec2(1, 0))), f.x), mix(stoneCell(i.add(vec2(0, 1))), stoneCell(i.add(vec2(1, 1))), f.x), f.y);
+}).setLayout({ name: 'nqGrainValue', type: 'float', inputs: [{ name: 'p', type: 'vec2' }] });
 const gmod = (x, y) => x.sub(floor(x.div(y)).mul(y));   // GLSL mod (WGSL % truncates toward zero)
 // Fallen litter under the trees: every petal or leaf drawn on its own, not noise blobs. Two offset layers of jittered cells,
 // at most one piece per cell, each turned and sized at random. A cherry petal is narrow at the stalk with a notched round
@@ -314,6 +327,8 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
         .mul(0.014).mul(NQN.uWind.add(0.35)).mul(hk));
     })();
     this.normalNode = Fn(() => {   // derivative bump from the procedural height (view space), then the Ultra photo normals
+      // Grass lighting uses the same authored canopy normal on either side.
+      if(kind==='turf')return THREE.TSL.normalViewGeometry;
       const n = materialNormal.toVar(), sp = positionView, dpx = dFdx(sp), dpy = dFdy(sp), dhx = dFdx(NQP.bump), dhy = dFdy(NQP.bump);
       const r1 = cross(dpy, n), r2 = cross(n, dpx), det = dot(dpx, r1);
       If(abs(det).greaterThan(1e-9), () => { n.assign(normalize(abs(det).mul(n).sub(sign(det).mul(dhx.mul(r1).add(dhy.mul(r2)))))); });
@@ -1594,8 +1609,31 @@ function nqSurface(material, builder) {
     // Exposed sheet metal keeps its original colour under corrugation and oxidation.
     If(M(7.5,8.5),()=>{nqTL.assign(4);nqTS.assign(.37)});
     If(M(3.5,4.5).and(mx.lessThan(.02)),()=>{nqTL.assign(3);nqTS.assign(.163)});
-    const garden = W.z.greaterThan(159).and(W.z.lessThan(315)).and(abs(W.x).lessThan(64));
+    // The garden starts south of the channel. Include the retaining
+    // blocks, talus and soil on the residential side as well.
+    const river=W.z.greaterThan(155.49).and(W.z.lessThan(161.77)).and(abs(W.x).lessThan(62.4));
+    const garden=W.z.greaterThan(159).and(W.z.lessThan(315)).and(abs(W.x).lessThan(64))
+      .or(river.and(M(15.5,17.5)));
     const surfaces = NQN.uTexOn.greaterThan(1.5).toVar();
+    If(M(.31,.395),()=>{
+      // The two coordinates belong to the blade. Midrib, fine veins
+      // and dry margins travel with its twist and taper.
+      const t=clampT(mat.sub(.318).div(.069),0,1);
+      const cross=mx.sub(.5).mul(2);
+      const pitch=abs(cross);
+      const aa=max(.006,fwidth(cross)).toVar();
+      const rib=smoothstep(0,aa.add(.118),pitch).oneMinus().mul(smoothstep(.06,.48,aa).oneMinus());
+      const warp=cross.mul(19.2).add(t.mul(1.19)).add(sin(t.mul(7)).mul(.134));
+      const thread=smoothstep(.014,.077,aa).oneMinus().mul(sin(warp.mul(3.14159)).mul(.541)
+        .add(sin(warp.mul(5.79)).mul(.36)));
+      const dry=smoothstep(.794,1,pitch).mul(.73).add(smoothstep(.888,1,t).mul(.61));
+      base.mulAssign(vec3(1,.979,.931).add(vec3(.119,.032,-.093).mul(dry))
+        .mul(thread.mul(0.141).add(rib.mul(0.246)).add(1)));
+      // Light passing through a leaf is tinted, even on its shaded side.
+      const sky=mix(vec3(.022,.026,.034),vec3(.419,.461,.27),PRU.day);
+      emis.assign(base.mul(sky).mul(t.mul(.88).add(0.493)).mul(nqOcc.mul(.69).add(.31)));
+      rough.assign(wet1.mul(-.24).add(.755));rimK.assign(.132);
+    });
     If(M(.24,.26), () => {
       const fibres = vn(fcW.mul(vec2(31,78))).mul(.12).add(.94);
       const sunward = smoothstep(0,1,abs(N0.x)).mul(.55).add(.77);
@@ -1630,7 +1668,26 @@ function nqSurface(material, builder) {
         If(surfaces, () => { nqTL.assign(10); nqTS.assign(.84); });
       }).ElseIf(M(27.5,28.5).and(surfaces), () => { nqTL.assign(11); nqTS.assign(.44); })
       .ElseIf(M(16.5,17.5).and(surfaces), () => {
-        nqTL.assign(select(C.g.greaterThan(C.r),float(14),float(13))); nqTS.assign(.73);
+        If(mat.greaterThan(17.047).and(mat.lessThan(17.409)),()=>{
+          // Eroded silt, aggregate and grass. The lateral gradient follows
+          // the bank vertices and is broken by metre-scale drainage and grit.
+          const edge=mat.sub(17.064).div(.328);
+          const uv=W.xz.add(W.y.mul(.73));
+          const roll=vn(uv.mul(2.23)).mul(.58).add(grainValue(uv.mul(15.7)).mul(.269))
+            .add(grainValue(uv.mul(57.33)).mul(.151));
+          const mask=edge.add(roll.sub(.49).mul(1.65));
+          const green=smoothstep(0.47,0.821,mask).toVar();
+          const stone=grainValue(uv.mul(87.62)).toVar();
+          const low=smoothstep(.05,.142,W.y.add(roll.sub(.5).mul(.069))).oneMinus();
+          const tint=mix(vec3(.938,.868,.786),vec3(.599,1.264,.593),green);
+          const wet=max(wet1.mul(.59),low);
+          const distance=max(fwidth(uv).x,fwidth(uv).y);
+          const fine=smoothstep(.002,.017,distance).oneMinus().mul(stone.sub(.5));
+          base.mulAssign(tint.mul(fine.mul(.6).add(roll.mul(.77)).add(.638)).mul(wet.mul(-.432).add(1.064)));
+          rough.assign(wet.mul(-.361).add(.913));
+          bumpH.assign(roll.mul(.0032).add(fine.mul(.00109)));
+          nqTL.assign(13);nqTS.assign(0.824);
+        }).Else(()=>{nqTL.assign(select(C.g.greaterThan(C.r),float(14),float(13))); nqTS.assign(.73);});
       }).ElseIf(M(15.5,16.5), () => {
         const path = mat.greaterThan(16.1);
         const quarried=mat.greaterThan(16.03).and(mat.lessThan(16.1));
@@ -1638,32 +1695,50 @@ function nqSurface(material, builder) {
         // faces from solid stone instead of projecting mortar over a joint.
         If(surfaces,()=>{
           nqTL.assign(select(path.or(quarried),float(15),float(14)));
-          nqTS.assign(select(path,float(.574),select(quarried,float(.923),float(.812))));
+          nqTS.assign(select(path,float(0.796),select(quarried,float(0.889),float(.812))));
         });
         If(path, () => {
           const centre=sin(W.z.mul(.29)).mul(.21);
           const worn=smoothstep(.21,1.07,abs(W.x.sub(centre))).oneMinus();
           base.mulAssign(worn.mul(-.232).add(.903));
           const cut=vec2(W.x.add(W.z.mul(.67)),W.z.sub(W.x.mul(.67)));
-          const jag=vn(cut.mul(34.8)).toVar();
+          // Resolve the tool marks only across a few nearby pixels. At a
+          // distance the unresolved pits contribute their mean pigment.
+          const uv=cut.mul(53.8);
+          const detail=smoothstep(.23,.94,max(fwidth(uv).x,fwidth(uv).y)).oneMinus();
+          const jag=grainValue(uv).toVar();
           const vein=vn(cut.mul(vec2(.9,4.2)).add(vn(cut.mul(4)).mul(.436))).toVar();
           base.mulAssign(mix(vec3(.647,.697,.742),vec3(1.083,1.12,1.069),vein));
-          const fleck=smoothstep(.621,.838,jag).mul(smoothstep(.14,.62,vein));
+          const fleck=mix(.183,smoothstep(.547,.931,jag),detail).mul(smoothstep(.14,.62,vein));
           base.mulAssign(fleck.mul(-.233).add(1));
-          bumpH.assign(vein.mul(.0026).add(jag.mul(.0018)).sub(fleck.mul(.0031)));
+          bumpH.assign(vein.mul(.0022).add(jag.sub(.5).mul(detail).mul(0.0007938)).sub(fleck.mul(0.00039)));
         }).Else(() => {
           const shade=clampT(nqOcc.oneMinus().add(N0.z.mul(-.32)).add(.32),0,1);
           const pool=length(W.xz.sub(vec2(-11,192)).div(vec2(11.14,7.81)));
-          const near=smoothstep(.9,1.11,pool).oneMinus();
+          const near=select(river,float(1),smoothstep(.9,1.11,pool).oneMinus());
           const foot=vn(W.xz.mul(9.6).add(W.y.mul(16))).toVar();
           const tide=smoothstep(.056,.146,W.y.sub(foot.mul(.033))).oneMinus().mul(near);
           const moss=smoothstep(.394,.824,vn(W.xz.mul(2.9).add(W.y.mul(4))).add(shade.mul(.2)).add(foot.mul(.133)))
             .mul(smoothstep(.03,.68,W.y).oneMinus()).mul(shade.add(tide.mul(.33)));
-          const grit=vn(vec2(W.x.add(W.z),W.y.add(W.z.mul(.671))).mul(132));
-          const salt=smoothstep(.668,.85,grit).mul(foot);
+          // A wet mineral speck is a subtle colour change and a fraction of
+          // a millimetre of relief. Fade the relief before a cell is subpixel.
+          const uv=vec2(W.x.add(W.z.mul(.72)),W.y.add(W.z.mul(.817)).sub(W.x.mul(.42))).mul(183.28);
+          const detail=smoothstep(.24,1,max(fwidth(uv).x,fwidth(uv).y)).oneMinus();
+          const grit=grainValue(uv);
+          const salt=mix(.108,smoothstep(.612,.927,grit),detail).mul(foot);
           base.assign(mix(base,vec3(.044,.068,.022),clampT(moss.mul(.793),0,1)));
-          base.mulAssign(tide.mul(-.535).add(.914).add(salt.mul(.31)));
-          rough.assign(mix(rough,.455,tide));bumpH.addAssign(salt.mul(.00167));
+          base.mulAssign(tide.mul(-.535).add(.914).add(salt.mul(.397)));
+          // Only the rim near the waterline takes a thin clear film.
+          // Distance variation breaks the line where capillary action
+          // climbs the face of the damper stone.
+          const lip=W.y.sub(foot.mul(.0048)).sub(.035);
+          const aa=fwidth(W.y).add(.001);
+          const glaze=smoothstep(.0007,aa.add(.0042),lip).oneMinus().mul(near)
+            .mul(smoothstep(.006,.041,aa).oneMinus());
+          base.mulAssign(glaze.mul(-.13).add(1));
+          rough.assign(mix(mix(rough,.447,tide),.216,glaze));
+          rimK.assign(glaze.mul(.26).add(.27));
+          bumpH.addAssign(salt.mul(0.000106));
         });
       });
     });
@@ -1692,7 +1767,7 @@ function nqSurface(material, builder) {
     if (!hasMap && fixed===null && !D.NQ_CAR) If(NQN.uTexOn.greaterThan(0.5).and(nqTL.greaterThan(-0.5)).and(nqTS.greaterThan(0.01)), () => {
       const li = int(nqTL.add(0.5)), sc = NQN.uTexS.element(li), mean = NQN.uTexM.element(li);
       const flagstone=nqTL.equal(15).and(mat.greaterThan(16.1)).and(mat.lessThan(16.32)).toVar();
-      const frequency=facadeOn?sc.x.mul(select(flagstone,1.462,1)).toVar():sc.x;
+      const frequency=facadeOn?sc.x.mul(select(flagstone,2.057,select(nqTL.equal(15),2.78,1))).toVar():sc.x;
       const tr=nqTri(li,W,N0,frequency);
       const det = pow(tr.a, vec3(2.2)).div(max(mean.rgb, vec3(0.02)));          // photo detail relative to the layer's average colour
       base.mulAssign(mix(vec3(1), clampT(det, 0, 3), nqTS));
@@ -1700,6 +1775,21 @@ function nqSurface(material, builder) {
       base.mulAssign(mix(1, tr.ro.x, nqTS.mul(0.59)));                              // baked cavity occlusion
       rough.assign(clampT(mix(rough, rough.mul(tr.ro.y).div(max(mean.a, 0.05)), nqTS.mul(0.7)), 0.03, 1));
       texN.assign(tr.n); texK.assign(nqTS.mul(sc.y));
+      if(facadeOn) If(nqTL.equal(15).and(mat.greaterThan(16.03)).and(mat.lessThan(16.32)),()=>{
+        // Keep the broad fracture map on the rock. Its smaller grains
+        // scatter the sun at the shoreline, down to the texture mip.
+        const px=fwidth(W).toVar();
+        const clear=smoothstep(.00124,.0106,max(px.y,max(px.x,px.z))).oneMinus();
+        If(clear.greaterThan(.001),()=>{
+          const fine=nqTri(int(15),W,N0,select(flagstone,3.73,5.716));
+          const shell=clampT(fine.a.g.div(max(.1,pow(mean.g,.455))),.47,1.67);
+          const contrast=shell.sub(1).mul(0.958).add(fine.ro.x.sub(.82).mul(0.5)).add(1);
+          const grit=clear.toVar();
+          base.mulAssign(mix(1,contrast,grit));
+          rough.assign(clampT(rough.add(fine.ro.y.sub(mean.a).mul(grit).mul(0.643)),.18,.991));
+          texN.assign(normalize(tr.n.add(fine.n.sub(N0).mul(grit).mul(0.796))));
+        });
+      });
       if (facadeOn) If(flagstone, () => {
         // Low areas collect rain. Read the original slate displacement
         // separately so the cracks in the cobbles stay out of the albedo.
@@ -1895,6 +1985,8 @@ function nqFog(material, out) {
 function gpuCutout(m, at) { m.nqAlphaTest = at; m.maskShadowNode = texture(m.map).a.greaterThan(at); }
 function nqMaterial(kind) {   // kind: 'static' | 'inst' | 'vm' | 'zombie'
   const m = new NQMaterial(kind); m.vertexColors = true;
+  // Tufts share vertices and a single index buffer for both faces.
+  if(kind==='turf')m.side=THREE.DoubleSide;
   // Clear the coarse arm proxy in the sunlight before testing the receiver.
   if(kind==='vm')m.receivedShadowPositionNode=positionWorld.add(KIT_BIAS);
   m.userData.u = kind === 'zombie' ? { uPT: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uPS: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uPE: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uHide: { value: new Array(ZPARTS).fill(0) }, uFlash: { value: 0 }, uSeed: { value: 0 }, uDye: { value: new THREE.Vector3(1,1,1) }, uDamp: { value: 0 }, uFrost: { value: 0 } } : {};

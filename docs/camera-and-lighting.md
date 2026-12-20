@@ -102,3 +102,43 @@ $env:WX = 'rain'
 $env:PROFILE = '1'
 node test/rebirth.cjs ../review/timing webgpu test test/rebirth-perf.cjs
 ```
+
+## Water, stone and contact shadows
+
+In Sakura Gardens, follow the flagstones to the pond. At the edge, look for a narrow wet line that bends around tilted rocks. In **Photorealism**, the dry faces catch sunlight and the low edges keep a glint. Switch to **Full Neon** for the reflections of the lanterns. A Brute can leave a piece of its armor here. Land a full draw to the head with a standard arrow or a Piercer, then follow up on the exposed head for 35% more damage.
+
+- [The banks](../src/sakura-banks.js) interpolate the actual triangles on either side of each bend. Loose stones, iris roots and the soil share that surface. The pond contact field follows the intersection between stone triangles and the water plane. A second scale of mineral detail fades as the grains become too small to resolve. Grass near the path follows the uneven [slab footprints](../src/garden-stone.js).
+- [Rounded meshes](../src/engine.js) share one vertex per pole and wrap their last meridian into the first. [Ground cover](../src/undergrowth.js) uses one set of triangles for both sides and keeps the same canopy normals. Both renderers use these meshes.
+- WebGPU groups consecutive instances of the same draw range in the [local Three.js backend](../vendor/three.webgpu.js). The first instance index still addresses the original visibility and sort order. Each material and pass keeps its own draw list. WebGL2 continues to use the existing multi-draw path where available.
+- With temporal antialiasing, Ultra on WebGPU writes motion into the first two channels of the motion texture. The other two hold an octahedral encoding of the geometric normal. Contact shading and denoising read that normal and the same depth used for the scene. Rain, glass and glows preserve the opaque surface behind them. The MSAA path keeps its separate single-sample pass. A lamp update scheduled during a reflection now waits for the full caster list in the same frame.
+
+### Reproduce the shoreline checks
+
+Use PowerShell from the repository root with Node.js, Playwright and Chrome. Set the environment variables in a fresh session.
+
+```powershell
+node test/rounded-forms.cjs
+node test/shoreline.cjs
+node test/batched-ranges.cjs
+$env:H = '1080'
+$env:Q = '3'
+$env:LOOK = 'neon'
+$env:NORMAL_REFERENCE = '1'
+node test/rebirth.cjs build/normals webgpu test test/normal-packing.cjs
+Remove-Item Env:NORMAL_REFERENCE
+$env:SHORELINE = '1'
+foreach ($api in 'webgpu','webgl') {
+  node test/rebirth.cjs "build/shore-$api" $api test test/rebirth-perf.cjs
+}
+Remove-Item Env:SHORELINE
+$env:H = '900'
+$env:Q = '2'
+$env:LOOK = 'blackout'
+foreach ($api in 'webgpu','webgl') {
+  node test/rebirth.cjs "build/mirror-$api" $api test test/mirror-shadow.cjs
+}
+```
+
+The normal test temporarily adds a reference attachment. It reads both images back and checks the angular error in seven views, including moving bodies and wet glass. Run timings separately. Each of the five shoreline routes records 240 browser intervals, with 36 infected in the first one. `drawCalls` counts geometry submissions across all passes. `draw` counts render passes. The harness takes a fixed simulation step per browser callback, so a missed interval stretches real time. Compare identical camera paths at the same quality, resolution and refresh rate.
+
+The garden lighting uses a 2,048-sample Cycles bake with local light gain 1.6 and sky scale 1. A change to the lightmap layout requires exporting and baking again. Check that `NQ.PR.note` is empty in Photorealism and the layout and manifest hashes agree.

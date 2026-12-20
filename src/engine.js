@@ -317,17 +317,27 @@ class Geo {
       const L = (a, b, t) => a + (b - a) * t; const h = (i, j, k) => hsh(ix + i, iy + j, iz + k);
       return L(L(L(h(0, 0, 0), h(1, 0, 0), sx), L(h(0, 1, 0), h(1, 1, 0), sx), sy), L(L(h(0, 0, 1), h(1, 0, 1), sx), L(h(0, 1, 1), h(1, 1, 1), sx), sy), sz); };
     for (let r = 0; r <= rings; r++) {
-      const vv = r / rings * Math.PI, sv = Math.sin(vv), cv = Math.cos(vv);
-      for (let sI = 0; sI <= seg; sI++) {
-        const u = (sI % seg) / seg * TAU, x = Math.cos(u) * sv, y = cv, z = Math.sin(u) * sv;
+      const pole = r === 0 || r === rings;
+      const vv = r / rings * Math.PI, sv = pole ? 0 : Math.sin(vv), cv = Math.cos(vv);
+      for (let sI = 0; sI < (pole ? 1 : seg); sI++) {
+        const u = sI / seg * TAU, x = Math.cos(u) * sv, y = cv, z = Math.sin(u) * sv;
         const nz = vn3(x * 2.1, y * 2.1, z * 2.1) * 0.65 + vn3(x * 5.3, y * 5.3, z * 5.3) * 0.35, k = 1 + (nz - 0.5) * 2 * amp;
         const cv2 = 0.75 + 0.5 * vn3(x * 3.7 + 9, y * 3.7, z * 3.7);
         const ee = emisMask ? e * Math.max(0, (vn3(x * 6 + 3, y * 6, z * 6) - 0.55) * 4) * (0.4 + 0.6 * Math.max(0, y)) : e;
         this._vert(m, x * rx * k, y * ry * k, z * rz * k, 0, 0, 0, [c[0] * cv2, c[1] * cv2, c[2] * cv2], ee, mat);
       }
     }
-    for (let r = 0; r < rings; r++) for (let sI = 0; sI < seg; sI++) { const a = base + r * (seg + 1) + sI, b = a + seg + 1; this.i.push(a, a + 1, b, b, a + 1, b + 1); }
-    // smooth normals from the displaced shape (seam columns share a position, so average them too)
+    // The material uses world coordinates. Share the seam and each pole
+    // so the fan has a single normal and no zero-area triangles.
+    const tip = this.n - 1;
+    for (let r = 0; r < rings; r++) {
+      const b = base + 1 + r * seg, a = b - seg;
+      for (let i = 0; i < seg; i++) {
+        const j = (i + 1) % seg;
+        if (r > 0) this.i.push(a + i, a + j, r === rings - 1 ? tip : b + i);
+        if (r < rings - 1) this.i.push(b + i, r === 0 ? base : a + j, b + j);
+      }
+    }
     const v = this.v, acc = new Float32Array((this.n - base) * 3);
     for (let k = i0; k < this.i.length; k += 3) {
       const A = this.i[k], B = this.i[k + 1], C = this.i[k + 2], a = A * 11, b = B * 11, cI = C * 11;
@@ -335,11 +345,10 @@ class Geo {
       const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
       for (const q of [A, B, C]) { const o = (q - base) * 3; acc[o] += nx; acc[o + 1] += ny; acc[o + 2] += nz; }
     }
-    const cx = [0, 0, 0]; for (let q = base; q < this.n; q++) { cx[0] += v[q * 11]; cx[1] += v[q * 11 + 1]; cx[2] += v[q * 11 + 2]; } for (let k = 0; k < 3; k++) cx[k] /= this.n - base;
-    for (let r = 0; r <= rings; r++) { const a = (r * (seg + 1)) * 3, b = (r * (seg + 1) + seg) * 3; for (let k = 0; k < 3; k++) { const s = acc[a + k] + acc[b + k]; acc[a + k] = acc[b + k] = s; } }
+    const cx = m ? m[12] : 0, cy = m ? m[13] : 0, cz = m ? m[14] : 0;
     for (let q = base; q < this.n; q++) {
       const o = (q - base) * 3; let nx = acc[o], ny = acc[o + 1], nz = acc[o + 2];
-      const ox = v[q * 11] - cx[0], oy = v[q * 11 + 1] - cx[1], oz = v[q * 11 + 2] - cx[2];
+      const ox = v[q * 11] - cx, oy = v[q * 11 + 1] - cy, oz = v[q * 11 + 2] - cz;
       if (nx * ox + ny * oy + nz * oz < 0) { nx = -nx; ny = -ny; nz = -nz; }   // outward
       const L = Math.hypot(nx, ny, nz) || 1; v[q * 11 + 3] = nx / L; v[q * 11 + 4] = ny / L; v[q * 11 + 5] = nz / L;
     }

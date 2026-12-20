@@ -122,6 +122,24 @@ function pondContour(rings){
   }
   SAKURA_WATER.stones.push(line);
 }
+// The rotated outcrops and loose stones can enter the pond on just
+// one corner. Collect the actual triangle crossings, including the
+// closing meridian. The contact field only needs the outer silhouette.
+function pondRock(g,start){
+  const y=SAKURA_WATER.level,line=[],v=g.v,I=g.i;
+  let cx=0,cz=0;
+  for(let j=start;j<I.length;j+=3)for(let k=0;k<3;k++){
+    const a=I[j+k]*11,b=I[j+(k+1)%3]*11;
+    if(v[a+1]>=y||v[b+1]<y)continue;
+    const t=(y-v[a+1])/(v[b+1]-v[a+1]);
+    const x=lerp(v[a],v[b],t),z=lerp(v[a+2],v[b+2],t);
+    cx+=x;cz+=z;line.push([x,z]);
+  }
+  if(line.length<3)return;
+  cx/=line.length;cz/=line.length;
+  line.sort((a,b)=>Math.atan2(a[1]-cz,a[0]-cx)-Math.atan2(b[1]-cz,b[0]-cx));
+  SAKURA_WATER.stones.push(line);
+}
 function pondContactMap(){
   const W=1024,H=768,cv=document.createElement('canvas');cv.width=W;cv.height=H;
   const ink=cv.getContext('2d'),out=document.createElement('canvas');out.width=W;out.height=H;
@@ -202,7 +220,7 @@ function sakuraWaterMaterial() {
     If(pond.greaterThan(.5),()=>{
       const sample=read(rim,rimUV).level(0).toVar();
       boundary.assign(sample.xy);
-      slope.addAssign(sample.zw.sub(128/255).mul(.193).mul(close));
+      slope.addAssign(sample.zw.sub(128/255).mul(0.279).mul(close));
       // Refraction of direct sunlight shortens the offset under water.
       const shadow=read(rim,rimUV.add(discDir.xz.mul(vec2(.0097,.0125)))).level(0);
       shade.assign(shadow.g.mul(.82).add(sample.g.mul(.18)));
@@ -281,6 +299,12 @@ function sakuraWaterMaterial() {
     const glimmer = max(0, dot(rings, vec2(.73, -.64))).add(length(rings).mul(.34));
     const colour = mix(body, reflection.mul(vec3(.86, .95, 1)), amount)
       .add(glint).add(vec3(.044, .078, .104).mul(glimmer)).mul(boundary.r.mul(-.407).add(1)).toVar();
+
+    // Narrow curl where water meets a rock. The contact blur covers a
+    // few centimetres, with the brightest sliver on the water-facing side.
+    const line=smoothstep(.147,.392,boundary.x).mul(smoothstep(.41,.551,boundary.x).oneMinus()).mul(close);
+    const rimLight=sky.mul(.71).add(.13).mul(line).mul(normal.y).mul(caustic.mul(.66).add(.373));
+    colour.addAssign(reflection.mul(0.192).add(ambient.mul(0.031)).mul(rimLight));
 
     // Sparse floating petals with pointed base and a small notch, advected
     // through a jittered field. The largest is 36 mm across its long axis.

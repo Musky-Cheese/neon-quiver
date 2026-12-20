@@ -99,7 +99,9 @@ manifest = {'version': 1, 'layout': S['layout']['hash'], 'sun': S['sun'], 'baked
             'lightmap': {'file': lm_file, 'size': ATLAS, 'range': lm_range},
             'probes': {'file': 'probes.bin', 'size': [PW, PH, PD], 'range': pr_range, 'grids': layout},
             'levels': {'sky': float(k_sky), 'skyScale': K_SKY, 'local': K_LOCAL}}
-json.dump(manifest, open(os.path.join(OUT, 'manifest.json'), 'w'), indent=1)
+# The client uses the exact manifest bytes in the lighting cache key.
+with open(os.path.join(OUT, 'manifest.json'), 'w', encoding='utf-8', newline='\n') as out:
+    json.dump(manifest, out, indent=1)
 total = 0
 for f in (lm_file, 'probes.bin', 'manifest.json'):
     n = os.path.getsize(os.path.join(OUT, f)); total += n; print('%-16s %8.1f KB' % (f, n / 1024))
