@@ -35,9 +35,11 @@ async function streamBodyLOD(t,geo,indices){
   if(!buf)return null;
   const n=new DataView(buf).getUint32(0,true);
   if(n%3||n>geo.index.count||!n)throw Error('invalid LOD '+t);
-  const dst=new Uint16Array(n);
+  const outline=geo.userData.shell;
+  const dst=new Uint16Array(n+(outline?.length||0));
+  if(outline)dst.set(outline,n);
   await MeshoptDecoder.ready;
-  MeshoptDecoder.decodeIndexBuffer(new Uint8Array(dst.buffer),n,2,new Uint8Array(buf,4));
+  MeshoptDecoder.decodeIndexBuffer(new Uint8Array(dst.buffer,0,n*2),n,2,new Uint8Array(buf,4));
   const far=new THREE.BufferGeometry();
   for(const k in geo.attributes)far.setAttribute(k,geo.attributes[k]);
   far.setIndex(new THREE.BufferAttribute(dst,1));

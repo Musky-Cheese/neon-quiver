@@ -8,7 +8,7 @@ A first-person archery survival game for desktop browsers. Sector 7 is under qua
 
 New players start on **High** with **Auto** resolution, a compact HUD and the body camera. The camera defaults to **Stabilized** when reduced motion is requested. Choose any of seven Looks on the title screen. Use Settings or pause to adjust the camera, HUD, graphics and audio.
 
-**Clear Sight** adds a quieter field recurve, Quick Nock and new ways to turn the street against the infected. Open **Field guide** on the title or pause screen for seven illustrated tactics. Try hitting the roof lights on a rescue van before crossing the plaza.
+**Clear Sight** adds a quieter field recurve, Quick Nock and new ways to turn the street against the infected. Open **Field guide** on the title or pause screen for eight illustrated tactics, including how to knock a brute’s helmet off. Try hitting the roof lights on a rescue van before crossing the plaza.
 
 For the sharpest native view, try **High** with **100%** resolution. Check the internal pixel dimensions under Display. **Sharpness** defaults to 65% and is independent of the resolution setting.
 

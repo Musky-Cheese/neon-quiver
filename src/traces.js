@@ -76,9 +76,12 @@ function surfaceEntry(z,hit,dir){
     }
     q[i*3]=X;q[i*3+1]=Y;q[i*3+2]=Z;
   }
+  // A penetrating arrow stays with the body after the shell comes off.
+  const plate=z.type==='brute'?g.attributes.part.array:null;
   const [a,b,c]=entryTri;
   let best=reach*1.37,result=null;
   for(let i=0;i<idx.length;i+=3){
+    if(plate&&plate[idx[i]]===8)continue;
     a.fromArray(q,3*idx[i]);b.fromArray(q,3*idx[i+1]);c.fromArray(q,3*idx[i+2]);
     if(!entryRay.intersectTriangle(a,b,c,true,entryHit))continue;
     const d=entryRay.origin.distanceTo(entryHit);

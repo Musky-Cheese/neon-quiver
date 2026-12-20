@@ -479,6 +479,11 @@ function spawnDebris(mesh, pos, vel, scale, tint, skin, emit) {
 function updateDebris(dt) {
   for (let i = DEBRIS.length - 1; i >= 0; i--) {
     const d = DEBRIS[i]; d.t += dt;
+    if(d.shell){
+      if(d.t>20)DEBRIS.splice(i,1);
+      else stepHelmet(d,dt);
+      continue;
+    }
     d.v[1] -= 9.8 * dt; for (let k = 0; k < 3; k++) { d.p[k] += d.v[k] * dt; d.r[k] += d.w[k] * dt; }
     const h=groundAt(d.p[0],d.p[2],d.p[1]-.297-Math.min(0,d.v[1])*dt,.016);
     if (d.p[1] < h+.04) { d.p[1] = h+.04; d.v[1] *= -0.3; d.v[0] *= 0.6; d.v[2] *= 0.6; for (let k = 0; k < 3; k++) d.w[k] *= 0.6; if (Math.abs(d.v[1]) < 0.3) d.v[1] = 0; }

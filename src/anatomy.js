@@ -386,9 +386,10 @@ function buildAnatomy(name,geo,close,skel,logical){
   }
   const fittings=[];
   fitWardrobe(name,geo,X,Y,Z,extra,vertex,fittings,fine);
+  if(name==='brute')fitBreachShell(geo,vertex,fittings,fine);
   for(const i of fittings)index.push(i);
   // Keep the large fittings in the normal full index as the close detail
-  // drops away. The two reduced meshes still share the unmodified body LOD.
+  // drops away. Distant brutes retain the outline of the removable shell.
   if(fittings.length)geo.setIndex(Array.from(geo.index.array).concat(fittings));
   if(p.count+extra.part.length>65535)throw Error('Infected index capacity '+name);
   for(const [k,attr] of Object.entries(geo.attributes)){

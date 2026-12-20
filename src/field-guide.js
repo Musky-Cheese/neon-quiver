@@ -32,6 +32,12 @@ const FIELD_GUIDE=[
     text:'Land a full-draw standard arrow or Piercer on either pressure gauge. The tank vents for 2.8 seconds before it blows. Get behind solid cover or move at least 9 m away.',
     tip:'A Cryo Arrow can stop the countdown. Watch nearby tanks for a chain reaction.'
   },{
+    id:'helmet',name:'Brute helmets',location:'Sakura Gardens',
+    alt:'An armored brute with an orange stripe across the side of its helmet.',
+    title:'Knock the helmet off',
+    text:'Draw a standard arrow or Piercer all the way and hit the head. Watch for the helmet to come off. Each headshot after that deals 35% more damage.',
+    tip:'If the brute closes in, back away as you nock. Its chest armor still holds.'
+  },{
     id:'nest',name:'Hives',location:'Field objective',
     alt:'The armored plates of a hive open to expose two bright golden vents.',
     title:'Interrupt a hatch',

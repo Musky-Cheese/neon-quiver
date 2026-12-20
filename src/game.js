@@ -356,10 +356,11 @@ function flyShaft(a,remaining){
       countShot(a);quickHit(a);
       const dmgBase = arrowDamage(a, A);
       const mult = hitPart === 'head' ? (z.type === 'boss' ? 1.8 : 2.6) : hitPart === 'core' ? 2.2 : 1;
-      const dmg = dmgBase * mult;
+      const exposed=z.type==='brute'&&z.helmetGone&&hitPart==='head';
+      const dmg = dmgBase * mult * (exposed?1.35:1);
       const dir = a.dir.slice();
       const wasAlive = !z.dead;
-      const armor = z.type==='brute' && (hitPart==='body' || hitPart==='head' && !z.helmetGone);
+      const armor = z.type==='brute' && (hitPart==='body' || hitPart==='head' && wearsHelmet(z));
       if (hitPart === 'head' || hitPart === 'core') GAME.hitMarker(true);
       else GAME.hitMarker(false);
       GAME.hits++;
@@ -367,7 +368,9 @@ function flyShaft(a,remaining){
       arrowContact(z,hitPart,[hx,hy,hz],dir,a,sl);
       if (a.tok) { a.tok.proj = null; a.tok.z = z; z.quiver++; (z.toks || (z.toks = [])).push(a.tok); a.tok = null; }   // carried until it drops
       const killed = damageZombie(z, dmg, hitPart, [hx, hy, hz], dir, a.type, a.power);
-      floatText(hx, hy + 0.2, hz, Math.round(dmg).toString(), hitPart !== 'body' ? '#ffd23a' : '#ffffff', hitPart !== 'body' ? 1.3 : 1);
+      const stripped=armor&&hitPart==='head'&&z.helmetGone&&!killed;
+      const number=stripped?Math.round(dmg)+' · HELMET OFF':Math.round(dmg).toString();
+      floatText(hx, hy + 0.2, hz, number, hitPart !== 'body' ? '#ffd23a' : '#ffffff', hitPart !== 'body' ? 1.3 : 1);
       if (armor) fxSurfaceHit(hx,hy,hz,dir,'metal');
       if (z.chill>0 && a.type!==AT.FROST) fxCrystalBurst(hx,hy,hz,9);
       if (a.type===AT.PIERCE) fxPierce(hx,hy,hz,dir,a.pierce>0);
@@ -1669,6 +1672,7 @@ window.NQ = {
   bow(state, draw, type) { Object.assign(BOW, { state, draw, type, nextType: -1, t: 0, hold: 0 }); },
   GPOST, GRADE_U, NEON_L, CL, EYE:ADAPT, REFLECT, TEXN, NQP, NQN, GPU_PROF, TSL: THREE.TSL, buildPostGPU, BLACK_TEX: () => GPU_BLACK,
   clear() { GAME.breach=null; ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; },
+  DEBRIS, wearsHelmet, shellBottom,
   shootAt(x, y, z, type = 0, power = 1) { const d = [x - PLAYER.x, y - (PLAYER.y + PLAYER.eyeH), z - PLAYER.z]; const L = Math.hypot(...d); const spd = (40 + 64 * power) * ARROWS[type].speed; PROJ.push({ x: PLAYER.x + d[0] / L * 2, y: PLAYER.y + 1.5 + d[1] / L * 2, z: PLAYER.z + d[2] / L * 2, vx: d[0] / L * spd, vy: d[1] / L * spd, vz: d[2] / L * spd, type, power, pierce: 5, hits: [], age: 0, stuck: false, stuckT: 0, dir: [d[0] / L, d[1] / L, d[2] / L] }); },
 };
 if (new URLSearchParams(location.search).get('animlab')==='1') launchAnimLab().catch(e=>{console.error(e);window.NQ_FATAL?.(e)});

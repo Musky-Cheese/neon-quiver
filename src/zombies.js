@@ -170,6 +170,9 @@ function damageZombie(z, dmg, part, hitPos, dir, arrowType, power = 1, explosive
   if (!z.crawl && part === 'legs' && (z.type === 'walker' || z.type === 'runner') && z.legDmg >= 0.4 * z.maxHp && z.hp > 0) {
     z.down=0; zBreak(z); z.crawl = true; z.crawlT = 0; z.state = 'walk'; z.speed *= 0.34; bloodBurst(z.hipL[0], z.hipL[1], z.hipL[2], null, 16);
   }
+  if(z.hp>0&&part==='head'&&dir&&power>=.94&&(arrowType===AT.STD||arrowType===AT.PIERCE)){
+    releaseHelmet(z,dir);
+  }
   if (z.hp <= 0) { killZombie(z, part, dir, arrowType, hitPos, power, explosive); return true; }
   return false;
 }
@@ -179,7 +182,7 @@ function killZombie(z, part, dir, arrowType, hitPos, power = 1, explosive = fals
   // penetrating and explosive hits can still separate damaged armour.
   // head trauma
   if (part === 'head' && z.type !== 'boss') {
-    if (z.type === 'brute' && !z.helmetGone) { z.helmetGone = true; spawnDebris(MODEL.brute_helmet, z.head, [(dir ? dir[0] : 0) * 5, 3.5, (dir ? dir[2] : 0) * 5], z.scale, [0.2, 0.19, 0.22], [0.1, 0.1, 0.12], [2.4, 0.2, 0.5]); }
+    if(wearsHelmet(z))releaseHelmet(z,dir);
     else if(arrowType===AT.BLAST||arrowType===AT.PIERCE&&power>.87){
       if(fxRand()<.5){z.jawGone = true; spawnDebris(MODEL.jaw, z.head, [(dir?.[0]||0)*3+fxRange(-1,1), 2.5, (dir?.[2]||0)*3+fxRange(-1,1)], z.scale, z.skin, z.skin, null); bloodBurst(z.head[0], z.head[1] - 0.08, z.head[2], dir, 30, 1.2); }
       else {z.headless=true;z.neckBleed=1.6;bloodBurst(...z.head,dir,48,1.39,1.13);}
@@ -1037,6 +1040,10 @@ function drawZombie(z, time) {
 }
 function drawDebris() {
   for (const d of DEBRIS) {
+    if(d.shell){
+      drawItem(d.mesh,d.shell.frame.elements,d.tint,null,0,WORLD_ITEMS,d.skin);
+      continue;
+    }
     const m = M4.trs(poolM(), d.p[0], d.p[1], d.p[2], d.r[0], d.r[1], d.r[2], d.s, d.s, d.s);
     // pieces are modelled around the head origin: recentre them
     M4.mul(m, m, M4.trs(_tmpM, 0, -0.1, 0, 0, 0, 0, 1, 1, 1));
