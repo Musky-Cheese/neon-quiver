@@ -348,6 +348,7 @@ function drawMinimap(hx, W, H, time, compact=false) {
   const cx=24+R, cy=(compact?70:98)+R, scale=compact?.75:.9, s=MINI.scale*scale;
   hx.save();
   hx.beginPath(); hx.arc(cx, cy, R, 0, TAU); hx.fillStyle = 'rgba(6,8,14,0.72)'; hx.fill(); hx.clip();
+  hx.save();
   hx.translate(cx, cy); hx.rotate(PLAYER.yaw); hx.scale(s / MINI.scale, s / MINI.scale);
   { // only the part of the map that can show inside the ring (the clip hides the rest): a crop with a wide margin, not the whole city
     const ms = MINI.scale, cv = MINI.cv, half = Math.ceil(R / scale) + 16, mx = (PLAYER.x - NAV.x0) * ms, mz = (PLAYER.z - NAV.z0) * ms;
@@ -356,7 +357,7 @@ function drawMinimap(hx, W, H, time, compact=false) {
   }
   mapGlassBays(hx,MINI.scale);
   drawUpperMap(hx,MINI.scale);
-  hx.setTransform(1, 0, 0, 1, 0, 0); const dpr = Math.min(2, devicePixelRatio || 1); hx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  hx.restore(); // Return to the HUD transform for icons and the player marker.
   const cy_ = Math.cos(PLAYER.yaw), sy_ = Math.sin(PLAYER.yaw);
   const map = (x, z) => { const dx = (x - PLAYER.x) * s, dz = (z - PLAYER.z) * s; return [cx + dx * cy_ - dz * sy_, cy + dx * sy_ + dz * cy_]; };
   hx.beginPath(); hx.arc(cx, cy, R, 0, TAU); hx.clip();

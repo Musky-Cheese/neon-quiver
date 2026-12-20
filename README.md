@@ -12,7 +12,8 @@ New players start on **High** with **Auto** resolution, a compact HUD and the bo
 
 For the sharpest native view, try **High** with **100%** resolution. Check the internal pixel dimensions under Display. **Sharpness** defaults to 65% and is independent of the resolution setting.
 
-- [Clear Sight notes](docs/clear-sight.md) cover the release, tests and limitations.
+- [Shoreline notes](docs/shoreline.md) cover armor, scene resolution, Sakura Gardens, browser tests and the light bake.
+- [Clear Sight notes](docs/clear-sight.md) cover the earlier release, tests and limitations.
 - [Rendering guide](docs/camera-and-lighting.md) covers the camera, physical materials, lighting, weather, quality settings and checks for the current scene.
 - [Animation review](ANIMATION.md) and [motion credits](MOTION-CREDITS.md) explain the rig. Run `python tools/animlab.py` to inspect it locally.
 - The game loads its own three.js r186 build, shaders, fonts and scenes from this repository. A fresh desktop High session through the start of the first wave requested about 54 MB of data before HTTP compression. Caching and Looks affect transfer size.
@@ -82,7 +83,7 @@ The title screen flags the desktop requirement on a phone or tablet.
 - Medical bags, quivers and special arrow cases land on the street. Compact and Full show markers for distant equipment. Minimal keeps the lights on the cases.
 - Best score and best wave are saved in the browser.
 - **Performance, High and Ultra** share the city and enemy layouts. The presets scale ground cover, detail distance, shadow maps, reflections, effects and antialiasing.
-- **Resolution** offers Auto or a fixed 100%, 85%, 75%, 67% or 50%. Auto targets 60 FPS. It can reduce the cost of secondary passes before resizing the main picture. A fixed percentage uses the selected preset’s render size.
+- **Resolution** offers Auto or a fixed 100%, 85%, 75%, 67% or 50%. Auto targets 60 FPS. It can reduce the cost of secondary passes before resizing the main picture. A fixed percentage uses the selected preset’s render size. Check the scale beside **Rendering at** for the actual scene size relative to the window. **Native** matches it, amber percentages indicate enlargement and values above 100% indicate supersampling. For crisp lettering and distant detail try High at 100% with 65% Sharpness.
 - Cherry trees have furrowed trunks, roots that follow the lean of the tree and nine flower arrangements. Each spray bends in the wind while its stem stays anchored to the branch. The 58 street trees switch between distant canopies and a close-up model with forked branches, textured bark and individually folded leaves.
 - The clipped hedges at Sakura Gardens and in the front yards have flared roots, branching stems and folded leaves. Boxwood, evergreen shrubs, pink satsuki azaleas and blue mophead hydrangeas vary in height, angle and colour. The path is lit by weathered kasuga-doro stone lanterns and the pond by low yukimi-doro, their paper fire boxes glowing and flickering softly. The Flooded Metro's tracks are clear of cars.
 - **Body camera, Stabilized and Classic** change how the world moves in the frame. The game corrects the projected HUD for lens curvature. Exposure responds to brightness and eases through doorways.

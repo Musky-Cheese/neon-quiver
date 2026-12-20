@@ -934,9 +934,16 @@ function toScreen(x, y, z, W, H, distort=true) {
   const s=distort?lensProject(cx/cw,cy/cw):1;
   return [(cx / cw * s + 1) * W * .5, (1 - cy / cw * s) * H * .5, cw];
 }
+// Apply the pixel budget to window area, not desktop scale. A 1536 × 864
+// window on a 250% display needs 3840 × 2160 pixels, even at 1:1 resolution.
+function sceneDensityLimit(w,h){
+  return Math.min(Math.sqrt((3840*2160)/Math.max(1,w*h)),8192/Math.max(1,w,h));
+}
 function drawHUD2D(time) {
-  const dpr = Math.min(2, devicePixelRatio || 1);
   const W = hud.clientWidth, H = hud.clientHeight;
+  // Match high-density desktops up through 4K without reducing the HUD
+  // resolution on larger monitors already using 1× or 2× scaling.
+  const dpr=Math.min(devicePixelRatio||1,Math.max(2,sceneDensityLimit(W,H)),8192/Math.max(1,W,H));
   if (hud.width !== Math.round(W * dpr) || hud.height !== Math.round(H * dpr)) { hud.width = Math.round(W * dpr); hud.height = Math.round(H * dpr); }
   hx.setTransform(dpr, 0, 0, dpr, 0, 0); hx.clearRect(0, 0, W, H);
   if (GAME.state === 'title' || !HUDVIS.on) return;
@@ -1410,17 +1417,17 @@ function setCamera(time) {
   return [x, y, z];
 }
 function render(time) {
-  // resolution: up to native 4K (fixed Ultra supersamples at 1.5x), times the Resolution setting: Auto scales the pixel
+  // resolution: up to native 4K (fixed Ultra supersamples by up to 1.5x), times the Resolution setting: Auto scales the pixel
   // count down when frames run slow and back up when they don't; a fixed percentage scales width and height.
   // Auto scales this screen's own pixel count: scaling the 4K cap instead only ever bit on screens near 4K, so a slow
   // laptop's 1-2 MP window never got a pixel fewer however far PERF.scale fell
   const q = SETTINGS.quality, auto = SETTINGS.res === 'auto';
   const cw = canvas.clientWidth || 1, ch = canvas.clientHeight || 1;
-  const density=Math.min(2,devicePixelRatio||1);
-  const cap=Math.sqrt(8.3e6/(cw*ch));
-  const native=Math.min(cap,density);
+  const dpr=devicePixelRatio||1;
+  const cap=sceneDensityLimit(cw,ch);
+  const native=Math.min(cap,dpr);
   const base=q===1&&auto?Math.min(native,Math.sqrt(921600/(cw*ch))):
-    q>=3&&!auto?Math.min(cap,2.25,density*1.5):native;
+    q>=3&&!auto?Math.min(cap,Math.max(dpr,2.25),dpr*1.5):native;
   const pixels=cw*ch*native*native;
   if(auto&&PERF.viewport&&Math.abs(pixels/PERF.viewport-1)>.28)resetBudget();
   PERF.viewport=pixels;PERF.basePixels=cw*ch*base*base;
@@ -1448,7 +1455,9 @@ function render(time) {
   drawProjectiles(); drawArcs(); drawZProj(); drawSlamWarning(); drawCoreWarning(); drawPickups(time); drawSupplies(time); drawObjectives(time); drawHazards(time); drawHook();
   if (GAME.state === 'playing' || GAME.state === 'paused' || GAME.state === 'shop' || (GAME.state === 'over' && PLAYER.deathT < 0.6) || GAME.showBowInTitle) drawBowViewmodel(camM, time, PLAYER);
   drawArcher();
-  render3(time, W, H, cameraFov(fov), cam);
+  // Measure against physical window pixels, even if Performance or the
+  // resolution cap has made the final canvas itself smaller.
+  render3(time,W,H,cameraFov(fov),cam,Math.round(cw*dpr),Math.round(ch*dpr));
 }
 /* ---------------- UI wiring ---------------- */
 // quality (Performance / High / Ultra) and resolution (Auto / fixed %) dropdowns, on the title screen and in the pause menu

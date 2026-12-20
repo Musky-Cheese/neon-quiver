@@ -1851,14 +1851,29 @@ function colourStreetAir(x, z, T) {
   NQU.uFogCol.value.setRGB(T.fog[0]*lerp(1,a[0],k), T.fog[1]*lerp(1,a[1],k), T.fog[2]*lerp(1,a[2],k));
   NQU.uFogDen.value = T.fogDen * lerp(1,a[3],k);
 }
-function render3(time, W, H, fov, cam) {
-  if (R3.quality !== SETTINGS.quality) { R3.primeBatches=true; applyQuality3(SETTINGS.quality); R3.quality = SETTINGS.quality; }
-  if (R3.W !== W || R3.H !== H) {
-    R3.W = W; R3.H = H;
-    for(const id of ['pixels','pixels2']) {
-      const label=$(id);
-      if(label) label.textContent='Rendering at '+W+' × '+H;
+function reportRenderSize(W,H,viewW,viewH){
+  const native=Math.abs(W-viewW)<=1&&Math.abs(H-viewH)<=1;
+  const reduced=!native&&(W<viewW||H<viewH);
+  const scale=Math.round(100*Math.min(W/Math.max(1,viewW),H/Math.max(1,viewH)));
+  const caption=native?'Native':(scale===100?(reduced?'<100':'>100'):scale)+'% scale';
+  const tip='Window at '+viewW+' × '+viewH+'. '+(native?'Rendered at the window’s full resolution.':
+    reduced?'The scene is enlarged. For sharper detail, try High at 100% resolution. The game renders up to 4K.':
+    'The scene is rendered larger, then reduced for smoother edges.');
+  for(const tail of ['','2']){
+    const label=$('pixels'+tail),info=$('renderInfo'+tail),ratio=$('renderScale'+tail);
+    if(label)label.textContent='Rendering at '+W+' × '+H;
+    if(info)info.title=tip;
+    if(ratio){
+      ratio.textContent=caption;
+      ratio.toggleAttribute('data-reduced',reduced);
     }
+  }
+}
+function render3(time,W,H,fov,cam,viewW,viewH) {
+  if (R3.quality !== SETTINGS.quality) { R3.primeBatches=true; applyQuality3(SETTINGS.quality); R3.quality = SETTINGS.quality; }
+  if(R3.W!==W||R3.H!==H||R3.viewW!==viewW||R3.viewH!==viewH){
+    R3.W=W;R3.H=H;R3.viewW=viewW;R3.viewH=viewH;
+    reportRenderSize(W,H,viewW,viewH);
   }
   if(canvas.width!==R3.outW||canvas.height!==R3.outH)renderer.setSize(R3.outW,R3.outH,false);
   // cameras

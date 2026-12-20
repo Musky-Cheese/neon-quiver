@@ -1,0 +1,85 @@
+# Shoreline
+
+## How to see the changes
+
+To check image clarity, choose High, set Resolution to 100% and start at 65% Sharpness. Pause the game. The two numbers after **Rendering at** are the scene dimensions. **Native** means they match the physical size of the game window to within a pixel. Amber text means a lower resolution scene is being enlarged. A value above 100% means the scene is being supersampled.
+
+This percentage can differ from the menu setting. Auto adjusts the pixel budget as frame times change. Fixed Ultra can start at up to 1.5 times the window dimensions. The scene budget is 3,840 × 2,160 pixels with an 8,192 pixel limit on either dimension. At 250% display scaling a 1,536 × 864 CSS window can now reach 4K. The HUD and minimap use the same transform. Browser zoom and operating system scaling affect the physical size of a CSS pixel. Your saved resolution and sharpness preferences are preserved.
+
+* **Brute armor.** Draw fully and land a Standard arrow or Piercer on a Brute's head. Watch the helmet separate from the neck as the head recoils. Listen for the landing. If the Brute survives, the next direct head hit and any later head hits deal 35% more damage. This bonus does not apply to the body or area damage. The Field guide shows the sequence.
+* **Supply cases.** Follow a signal into a building and look up. The light starts at the case lamp and stops under a ceiling. Check a case outdoors too.
+* **Sakura Gardens.** Look along the edge of the pond in daylight. Follow the dark band and water ripples around individual rocks. Walk up to a clipped hedge from the other side of the path. Crouch to see the stems, then step back until the cheaper mesh takes over. Compare the same route under Full Neon.
+* **Cherry trees.** Look up through a canopy with the sun behind it. The twigs reach the bases of the flower sprays. The tips move in the wind. The grain wraps around the trunk and the flared roots follow its lean.
+
+## Rendering choices
+
+The WebGPU renderer combines consecutive, identical draw ranges in a batch. It retains the instance offset for each run. A change in the starting index or element count begins a new run. No visibility sort is added. The change to `vendor/three.webgpu.js` is local to this project. Recheck it and rerun `test/batched-ranges.cjs` when updating Three.js.
+
+Clustered lights are read two at a time on WebGPU. The light capacity and ordering stay the same. A planar water reflection hides some small objects. The main camera now drives steady lamp shadow refreshes so those temporary visibility changes cannot remove a shadow caster from the next normal view. Unused shadow maps are released on quality changes.
+
+Ultra with WebGPU temporal antialiasing stores two components of an octahedrally encoded view normal in the spare channels of the half-float motion buffer. The ambient occlusion and denoise stages sample those channels without bilinear filtering. Other paths keep their separate normal pass. The reference test deliberately adds a full normal target and a readback. Keep it off during timing runs.
+
+The clipped privet uses one shared model. Its 22,380-triangle near mesh has nine main stems and 2,352 folded leaves. The far mesh uses 2,220 triangles. Small offsets and hysteresis spread changes over distance and avoid toggling on every step. Cherry sprays use nine arrangements on a single 768 × 768 atlas generated in the browser. Their base positions are also used when building the petal density field.
+
+## Checking a build
+
+From the repository root, use Node.js, Python and the Chrome Playwright runner described in [Clear Sight](clear-sight.md). The following PowerShell commands run a focused subset. Run the browser cases serially, with recording and other 3D applications off for timing comparisons.
+
+```powershell
+python build.py
+node --check game.js
+node test/breach-physics.cjs
+node test/batched-ranges.cjs
+node test/rounded-forms.cjs
+node test/shoreline.cjs
+node test/cherry.cjs
+node test/avenue.cjs
+
+foreach ($api in 'webgpu','webgl') {
+  $env:H = '1080'
+  $env:Q = '2'
+  $env:LOOK = 'photo'
+  foreach ($case in 'breach','lens-resolution','signals','nightfall-modes') {
+    node test/rebirth.cjs "../qa/$api-$case" $api test "test/$case.cjs"
+  }
+  $env:H = '900'
+  $env:LOOK = 'blackout'
+  node test/rebirth.cjs "../qa/$api-mirror" $api test test/mirror-shadow.cjs
+  $env:Q = '3'
+  $env:LOOK = 'neon'
+  node test/rebirth.cjs "../qa/$api-vegetation" $api test test/scenery.cjs
+}
+
+$env:H = '1080'
+$env:NORMAL_REFERENCE = '1'
+node test/rebirth.cjs ../qa/normals webgpu test test/normal-packing.cjs
+Remove-Item Env:NORMAL_REFERENCE
+$env:SHORELINE = '1'
+node test/rebirth.cjs ../qa/motion webgpu test test/rebirth-perf.cjs
+Remove-Item Env:SHORELINE
+```
+
+The motion test warms each camera and times 240 animation frames. The pond crowd is staged. The other seven routes isolate the environment. Browser intervals include presentation pacing. Record the renderer, viewport, quality, Look and actual render size when comparing results. A 60 Hz display can hide improvements at the top of the frame rate range. Check draw calls, triangles and long frames too.
+
+## Rebuilding the garden lighting
+
+The shipping assets are already packed. To reproduce the lighting after a geometry edit, start with a fresh build, Blender with Cycles, Python with NumPy and Pillow, and the same capture runner.
+
+```powershell
+$env:H = '900'
+$env:Q = '2'
+$env:LOOK = 'photo'
+node test/rebirth.cjs build/photoreal webgl test tools/photoreal/export_section.cjs
+blender --background --factory-startup --python-exit-code 2 --python tools/photoreal/bake.py -- --dir build/photoreal --samples 2048
+python tools/photoreal/pack.py --dir build/photoreal --out build/packed --sky 1 --local 1.6
+```
+
+Compare the layout in the packed manifest with the exported section. This version uses layout `9bd74655`, 6,813 lightmap charts and two ambient probe grids. Inspect the packed lightmap and the probe ranges. Replace the three files under `baked/garden` together and rerun `python build.py` so the cache keys also change. Run the daylight test on both renderers and check that the lighting reports ready with no fallback warning.
+
+```powershell
+$env:FRAMES = '0'
+foreach ($api in 'webgpu','webgl') {
+  node test/rebirth.cjs "../qa/$api-light" $api test test/photoreal-check.cjs
+}
+Remove-Item Env:FRAMES
+```

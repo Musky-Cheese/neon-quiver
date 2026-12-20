@@ -6,7 +6,7 @@
 <title>Neon Quiver</title>
 <meta name="description" content="Neon Quiver: a first-person archery survival game. Roam a quarantined cyberpunk city and hold off endless zombie waves, right in your browser.">
 <script type="importmap">{"imports":{"three":"./vendor/three.webgpu.js?v=59dc7698c4","three/webgpu":"./vendor/three.webgpu.js?v=59dc7698c4","three/tsl":"./vendor/three.tsl.js","three/addons/":"./vendor/addons/"}}</script>
-<link rel="modulepreload" href="game.js?v=980bb381db">
+<link rel="modulepreload" href="game.js?v=ccd5f44dcc">
 <link rel="modulepreload" href="vendor/three.webgpu.js?v=59dc7698c4">
 <link rel="modulepreload" href="vendor/three.core.js">
 <link rel="canonical" href="https://musky-cheese.github.io/neon-quiver/">
@@ -570,6 +570,12 @@ button, select, input { font-family: var(--f); }
 .device,#controlsPanel p { color:var(--fog); font-size:clamp(14px,1.7vh,20px); }
 .device { margin-top:1.2em; gap:.5em; }
 .device b { font-weight:600; color:var(--paper); }
+.render-info { display:flex; flex-wrap:wrap; align-items:center; gap:.2em .7em; }
+.render-scale { font:600 .84em var(--mono); color:var(--ice); white-space:nowrap; font-variant-numeric:tabular-nums; }
+.render-scale[data-reduced] { color:#ffc779; }
+.render-scale:empty { display:none; }
+.device { container-type:inline-size; }
+.render-info,.device b { font-size:clamp(13px,4.6cqi,1em); }
 .advice { justify-content:start; }
 .dispatch kbd { font:500 .87em/1.3 var(--mono); padding:.15em .45em; border:1px solid #b8c5d160; color:var(--paper); white-space:nowrap; }
 .key-list { row-gap:0; }
@@ -817,11 +823,11 @@ button, select, input { font-family: var(--f); }
         <fieldset><legend>Display</legend>
 
           <label for="quality">Quality<select id="quality"><option value="1">Performance</option><option value="2" selected>High</option><option value="3">Ultra</option></select></label>
-          <label for="res">Resolution<select id="res"><option value="auto" selected>Auto</option><option value="100">100%</option><option value="85">85%</option><option value="75">75%</option><option value="67">67%</option><option value="50">50%</option></select></label>
+          <label for="res">Resolution<select id="res" aria-describedby="renderInfo"><option value="auto" selected>Auto</option><option value="100">100%</option><option value="85">85%</option><option value="75">75%</option><option value="67">67%</option><option value="50">50%</option></select></label>
           <label for="sharpness">Sharpness<span class="level"><input id="sharpness" type="range" min="0" max="1" step="0.05" value="0.65"><output for="sharpness" id="sharpnessValue">65%</output></span></label>
           <label for="camera">Camera<select id="camera"><option value="body">Body camera</option><option value="steady">Stabilized</option><option value="classic">Classic</option></select></label>
           <label for="readout">HUD<select id="readout"><option value="field">Compact</option><option value="full">Full</option><option value="minimal">Minimal</option></select></label>
-          <span class="device"><span id="pixels" title="Internal render size">Preparing scene</span> <b id="backend">…</b></span>
+          <span class="device"><span id="renderInfo" class="render-info"><span id="pixels">Preparing scene</span> <span id="renderScale" class="render-scale"></span></span> <b id="backend">…</b></span>
         </fieldset>
         <fieldset><legend>Mouse &amp; audio</legend>
           <label for="sens">Sensitivity<span class="level"><input id="sens" type="range" min="0.3" max="2.5" step="0.05" value="1"><output for="sens" id="sensValue">1.00</output></span></label>
@@ -891,11 +897,11 @@ button, select, input { font-family: var(--f); }
         <fieldset><legend>Display</legend>
           <label for="look2">Look<select id="look2"></select></label>
           <label for="quality2">Quality<select id="quality2"><option value="1">Performance</option><option value="2" selected>High</option><option value="3">Ultra</option></select></label>
-          <label for="res2">Resolution<select id="res2"><option value="auto" selected>Auto</option><option value="100">100%</option><option value="85">85%</option><option value="75">75%</option><option value="67">67%</option><option value="50">50%</option></select></label>
+          <label for="res2">Resolution<select id="res2" aria-describedby="renderInfo2"><option value="auto" selected>Auto</option><option value="100">100%</option><option value="85">85%</option><option value="75">75%</option><option value="67">67%</option><option value="50">50%</option></select></label>
           <label for="sharpness2">Sharpness<span class="level"><input id="sharpness2" type="range" min="0" max="1" step="0.05" value="0.65"><output for="sharpness2" id="sharpness2Value">65%</output></span></label>
           <label for="camera2">Camera<select id="camera2"><option value="body">Body camera</option><option value="steady">Stabilized</option><option value="classic">Classic</option></select></label>
           <label for="readout2">HUD<select id="readout2"><option value="field">Compact</option><option value="full">Full</option><option value="minimal">Minimal</option></select></label>
-          <span class="device"><span id="pixels2" title="Internal render size">Preparing scene</span> <b id="backend2">…</b></span>
+          <span class="device"><span id="renderInfo2" class="render-info"><span id="pixels2">Preparing scene</span> <span id="renderScale2" class="render-scale"></span></span> <b id="backend2">…</b></span>
         </fieldset>
         <fieldset><legend>Mouse &amp; audio</legend>
           <label for="sens2">Sensitivity<span class="level"><input id="sens2" type="range" min="0.3" max="2.5" step="0.05" value="1"><output for="sens2" id="sens2Value">1.00</output></span></label>
@@ -1023,7 +1029,7 @@ button, select, input { font-family: var(--f); }
    ?gpu=webgl forces the WebGL2 backend (tests, and checking the fallback); ?gpu=webgpu skips the probe.
    ============================================================ */
 (function () {
-  var GAME_JS = "game.js?v=980bb381db";   // build.py: 'game.js?v=…'
+  var GAME_JS = "game.js?v=ccd5f44dcc";   // build.py: 'game.js?v=…'
   var q = new URLSearchParams(location.search), forced = q.get('gpu');
   var B = window.NQ_BOOT = { forceWebGL: false, why: '', backend: null };   // backend: set by engine.js once the renderer is up
 

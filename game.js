@@ -27356,6 +27356,7 @@ function drawMinimap(hx, W, H, time, compact=false) {
   const cx=24+R, cy=(compact?70:98)+R, scale=compact?.75:.9, s=MINI.scale*scale;
   hx.save();
   hx.beginPath(); hx.arc(cx, cy, R, 0, TAU); hx.fillStyle = 'rgba(6,8,14,0.72)'; hx.fill(); hx.clip();
+  hx.save();
   hx.translate(cx, cy); hx.rotate(PLAYER.yaw); hx.scale(s / MINI.scale, s / MINI.scale);
   { // only the part of the map that can show inside the ring (the clip hides the rest): a crop with a wide margin, not the whole city
     const ms = MINI.scale, cv = MINI.cv, half = Math.ceil(R / scale) + 16, mx = (PLAYER.x - NAV.x0) * ms, mz = (PLAYER.z - NAV.z0) * ms;
@@ -27364,7 +27365,7 @@ function drawMinimap(hx, W, H, time, compact=false) {
   }
   mapGlassBays(hx,MINI.scale);
   drawUpperMap(hx,MINI.scale);
-  hx.setTransform(1, 0, 0, 1, 0, 0); const dpr = Math.min(2, devicePixelRatio || 1); hx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  hx.restore(); // Return to the HUD transform for icons and the player marker.
   const cy_ = Math.cos(PLAYER.yaw), sy_ = Math.sin(PLAYER.yaw);
   const map = (x, z) => { const dx = (x - PLAYER.x) * s, dz = (z - PLAYER.z) * s; return [cx + dx * cy_ - dz * sy_, cy + dx * sy_ + dz * cy_]; };
   hx.beginPath(); hx.arc(cx, cy, R, 0, TAU); hx.clip();
@@ -38134,14 +38135,29 @@ function colourStreetAir(x, z, T) {
   NQU.uFogCol.value.setRGB(T.fog[0]*lerp(1,a[0],k), T.fog[1]*lerp(1,a[1],k), T.fog[2]*lerp(1,a[2],k));
   NQU.uFogDen.value = T.fogDen * lerp(1,a[3],k);
 }
-function render3(time, W, H, fov, cam) {
-  if (R3.quality !== SETTINGS.quality) { R3.primeBatches=true; applyQuality3(SETTINGS.quality); R3.quality = SETTINGS.quality; }
-  if (R3.W !== W || R3.H !== H) {
-    R3.W = W; R3.H = H;
-    for(const id of ['pixels','pixels2']) {
-      const label=$(id);
-      if(label) label.textContent='Rendering at '+W+' × '+H;
+function reportRenderSize(W,H,viewW,viewH){
+  const native=Math.abs(W-viewW)<=1&&Math.abs(H-viewH)<=1;
+  const reduced=!native&&(W<viewW||H<viewH);
+  const scale=Math.round(100*Math.min(W/Math.max(1,viewW),H/Math.max(1,viewH)));
+  const caption=native?'Native':(scale===100?(reduced?'<100':'>100'):scale)+'% scale';
+  const tip='Window at '+viewW+' × '+viewH+'. '+(native?'Rendered at the window’s full resolution.':
+    reduced?'The scene is enlarged. For sharper detail, try High at 100% resolution. The game renders up to 4K.':
+    'The scene is rendered larger, then reduced for smoother edges.');
+  for(const tail of ['','2']){
+    const label=$('pixels'+tail),info=$('renderInfo'+tail),ratio=$('renderScale'+tail);
+    if(label)label.textContent='Rendering at '+W+' × '+H;
+    if(info)info.title=tip;
+    if(ratio){
+      ratio.textContent=caption;
+      ratio.toggleAttribute('data-reduced',reduced);
     }
+  }
+}
+function render3(time,W,H,fov,cam,viewW,viewH) {
+  if (R3.quality !== SETTINGS.quality) { R3.primeBatches=true; applyQuality3(SETTINGS.quality); R3.quality = SETTINGS.quality; }
+  if(R3.W!==W||R3.H!==H||R3.viewW!==viewW||R3.viewH!==viewH){
+    R3.W=W;R3.H=H;R3.viewW=viewW;R3.viewH=viewH;
+    reportRenderSize(W,H,viewW,viewH);
   }
   if(canvas.width!==R3.outW||canvas.height!==R3.outH)renderer.setSize(R3.outW,R3.outH,false);
   // cameras
@@ -40663,9 +40679,16 @@ function toScreen(x, y, z, W, H, distort=true) {
   const s=distort?lensProject(cx/cw,cy/cw):1;
   return [(cx / cw * s + 1) * W * .5, (1 - cy / cw * s) * H * .5, cw];
 }
+// Apply the pixel budget to window area, not desktop scale. A 1536 × 864
+// window on a 250% display needs 3840 × 2160 pixels, even at 1:1 resolution.
+function sceneDensityLimit(w,h){
+  return Math.min(Math.sqrt((3840*2160)/Math.max(1,w*h)),8192/Math.max(1,w,h));
+}
 function drawHUD2D(time) {
-  const dpr = Math.min(2, devicePixelRatio || 1);
   const W = hud.clientWidth, H = hud.clientHeight;
+  // Match high-density desktops up through 4K without reducing the HUD
+  // resolution on larger monitors already using 1× or 2× scaling.
+  const dpr=Math.min(devicePixelRatio||1,Math.max(2,sceneDensityLimit(W,H)),8192/Math.max(1,W,H));
   if (hud.width !== Math.round(W * dpr) || hud.height !== Math.round(H * dpr)) { hud.width = Math.round(W * dpr); hud.height = Math.round(H * dpr); }
   hx.setTransform(dpr, 0, 0, dpr, 0, 0); hx.clearRect(0, 0, W, H);
   if (GAME.state === 'title' || !HUDVIS.on) return;
@@ -41139,17 +41162,17 @@ function setCamera(time) {
   return [x, y, z];
 }
 function render(time) {
-  // resolution: up to native 4K (fixed Ultra supersamples at 1.5x), times the Resolution setting: Auto scales the pixel
+  // resolution: up to native 4K (fixed Ultra supersamples by up to 1.5x), times the Resolution setting: Auto scales the pixel
   // count down when frames run slow and back up when they don't; a fixed percentage scales width and height.
   // Auto scales this screen's own pixel count: scaling the 4K cap instead only ever bit on screens near 4K, so a slow
   // laptop's 1-2 MP window never got a pixel fewer however far PERF.scale fell
   const q = SETTINGS.quality, auto = SETTINGS.res === 'auto';
   const cw = canvas.clientWidth || 1, ch = canvas.clientHeight || 1;
-  const density=Math.min(2,devicePixelRatio||1);
-  const cap=Math.sqrt(8.3e6/(cw*ch));
-  const native=Math.min(cap,density);
+  const dpr=devicePixelRatio||1;
+  const cap=sceneDensityLimit(cw,ch);
+  const native=Math.min(cap,dpr);
   const base=q===1&&auto?Math.min(native,Math.sqrt(921600/(cw*ch))):
-    q>=3&&!auto?Math.min(cap,2.25,density*1.5):native;
+    q>=3&&!auto?Math.min(cap,Math.max(dpr,2.25),dpr*1.5):native;
   const pixels=cw*ch*native*native;
   if(auto&&PERF.viewport&&Math.abs(pixels/PERF.viewport-1)>.28)resetBudget();
   PERF.viewport=pixels;PERF.basePixels=cw*ch*base*base;
@@ -41177,7 +41200,9 @@ function render(time) {
   drawProjectiles(); drawArcs(); drawZProj(); drawSlamWarning(); drawCoreWarning(); drawPickups(time); drawSupplies(time); drawObjectives(time); drawHazards(time); drawHook();
   if (GAME.state === 'playing' || GAME.state === 'paused' || GAME.state === 'shop' || (GAME.state === 'over' && PLAYER.deathT < 0.6) || GAME.showBowInTitle) drawBowViewmodel(camM, time, PLAYER);
   drawArcher();
-  render3(time, W, H, cameraFov(fov), cam);
+  // Measure against physical window pixels, even if Performance or the
+  // resolution cap has made the final canvas itself smaller.
+  render3(time,W,H,cameraFov(fov),cam,Math.round(cw*dpr),Math.round(ch*dpr));
 }
 /* ---------------- UI wiring ---------------- */
 // quality (Performance / High / Ultra) and resolution (Auto / fixed %) dropdowns, on the title screen and in the pause menu

@@ -146,6 +146,12 @@
 .device,#controlsPanel p { color:var(--fog); font-size:clamp(14px,1.7vh,20px); }
 .device { margin-top:1.2em; gap:.5em; }
 .device b { font-weight:600; color:var(--paper); }
+.render-info { display:flex; flex-wrap:wrap; align-items:center; gap:.2em .7em; }
+.render-scale { font:600 .84em var(--mono); color:var(--ice); white-space:nowrap; font-variant-numeric:tabular-nums; }
+.render-scale[data-reduced] { color:#ffc779; }
+.render-scale:empty { display:none; }
+.device { container-type:inline-size; }
+.render-info,.device b { font-size:clamp(13px,4.6cqi,1em); }
 .advice { justify-content:start; }
 .dispatch kbd { font:500 .87em/1.3 var(--mono); padding:.15em .45em; border:1px solid #b8c5d160; color:var(--paper); white-space:nowrap; }
 .key-list { row-gap:0; }
