@@ -36,6 +36,7 @@ The links open a preview. Changing a Look in the game saves the choice.
 | --- | --- | --- | --- |
 | Sun shadow map, pixels per side | 1,024 | 3,072 on WebGPU, 2,048 on WebGL2 | 4,096 |
 | Local shadow maps | 1 × 512 | 4 × 1,024 | 4 to 6 × 2,048 |
+| Sunlight through mist | Analytical fog | 9 steps up to 0.92 million pixels | 15 steps up to 2.07 million pixels |
 | Ground cover distance | 19 m | 33 m | 52 m |
 | Base reflection width relative to the main frame | 50% | 81% | 100% |
 | World antialiasing | Single sample | 4× MSAA | Temporal on WebGPU, 4× MSAA on WebGL2 |

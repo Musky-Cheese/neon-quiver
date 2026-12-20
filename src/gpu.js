@@ -2680,8 +2680,18 @@ function buildPostGPU(q) {
       const motion=world.getTexture('velocity');
       motion.minFilter=motion.magFilter=THREE.NearestFilter;
       pn=motionNormals(world.getTextureNode('velocity'));
+    }else if(NQ_BACKEND==='webgl2'&&!useTAA){
+      // The MSAA resolve on WebGL2 already supplies scene depth for
+      // atmospheric scattering. Reconstruct once per pixel and share
+      // that normal between ambient occlusion and its denoiser.
+      pd=world.getTextureNode('depth');
+      const v=THREE.TSL.getNormalFromDepth(screenUV,pd.value,SHAFT.inverse);
+      pre=convertToTexture(vec4(v.mul(.5).add(.5),1),null,null,{depthBuffer:false});
+      pre.name='Surface from depth';
+      pre.renderTarget.texture.type=THREE.UnsignedByteType;
+      pn=THREE.TSL.sample(uv=>pre.sample(uv).rgb.mul(2).sub(1));
     }else{
-      // MSAA depth is multisampled. Keep a single-sample opaque pass for it.
+      // Antialiasing overrides without a matching depth or motion path.
       pre=pass(scene,camera);pre.name='aoPrepass';pre.transparent=false;
       const nm=new THREE.NodeMaterial();
       nm.fragmentNode=vec4(normalView,1);nm.side=THREE.DoubleSide;pre.overrideMaterial=nm;
@@ -2692,7 +2702,12 @@ function buildPostGPU(q) {
     aoN.radius.value = 1.1; aoN.distanceExponent.value = 1.4; aoN.thickness.value = 1.2; aoN.scale.value = 1.1; aoN.samples.value = 16; aoN.distanceFallOff.value = 1;
     const aoT = aoFilter = denoise(aoN.getTextureNode(), pd, pn, camera);
     aoT.lumaPhi.value = 10; aoT.depthPhi.value = 2; aoT.normalPhi.value = 3; aoT.radius.value = 6;
-    col = col.mul(mix(1, aoT.r, 0.85));
+    // The world colour already includes air between the surface and
+    // camera. Contact shadows belong on the surface contribution.
+    const dist=sceneViewDepth(pd,screenUV);
+    const opacity=dist.mul(NQN.uFogDen).negate().exp().oneMinus();
+    const air=NQN.uFogCol.mul(opacity);
+    col=col.sub(max(col.sub(air),vec3(0)).mul(aoT.r.oneMinus().mul(.85)));
   }
   const contact=q===2 ? contactShadow(world) : null;
   if(contact){
@@ -2715,7 +2730,7 @@ function buildPostGPU(q) {
     taaN.sceneSize=GRADE_U.uRes.value;
     col = taaN.getTextureNode().sample(fxHeatUV()).rgb;
   }
-  const shaft=q>=2 && NQ_BACKEND==='webgpu' ? buildShafts(world,q) : null;
+  const shaft=q>=2 ? buildShafts(world,q) : null;
   if(shaft)col=col.add(shaft.composite);
   const meter=makeMeter(world);
   const vm = vmP.getTextureNode('output');

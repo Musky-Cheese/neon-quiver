@@ -108,7 +108,12 @@ function adaptPasses(){
   }
   const shaft=GPOST.shaft?.light;
   if(shaft){
-    const scale=k*(PERF.reduced?.33:SETTINGS.quality===3?.625:.5);
+    // Bound scattering independently of the scene. At 4K this saves
+    // samples on the broad haze without softening the view or the bow.
+    const ultra=SETTINGS.quality===3;
+    const pixels=PERF.reduced?960*540:ultra?1920*1080:1280*720;
+    const cap=Math.sqrt(pixels/(R3.outW*R3.outH));
+    const scale=Math.min(k*(PERF.reduced?.33:ultra?.625:.5),cap);
     if(shaft.nqScale!==scale){shaft.setResolutionScale(scale);shaft.nqScale=scale}
   }
 }

@@ -1,6 +1,6 @@
 // High: one depth-only, half-resolution ambient obscurance pass. Use the existing
-// resolved world depth, with no additional city draw. Ultra has a full GTAO
-// prepass, while Performance relies on the static occlusion field.
+// resolved world depth, with no additional city draw. Ultra uses GTAO
+// and a denoiser. Performance relies on the static occlusion field.
 const CONTACT={strength:uniform(1)};
 // The first-person lens has a different near plane and field of view.
 // Re-use its resolved coverage and depth. A pair of equal and opposite
@@ -26,9 +26,15 @@ function gloveShadow(passNode,coverage){
     return factor;
   })();
 }
+// Shadows and scattering must agree at depth discontinuities. These
+// are the main camera's fixed clipping planes, separate from the bow.
+function sceneViewDepth(source,pt){
+  const k=camera.near/camera.far;
+  return float(camera.near).div(max(float(1).sub(source.sample(pt).r.mul(1-k)),k));
+}
 function contactShadow(world){
   const source=world.getTextureNode('depth'), res=GRADE_U.uRes;
-  const depthAt=pt=>float(.03).div(max(.00002143,float(1).sub(source.sample(pt).r.mul(1-.03/1400))));
+  const depthAt=pt=>sceneViewDepth(source,pt);
   const ratio=uniform(new THREE.Vector2(1,1)).onRenderUpdate(()=>{
     const tangent=Math.tan(camera.fov*Math.PI/360);
     return ratio.value.set(tangent*camera.aspect,tangent);

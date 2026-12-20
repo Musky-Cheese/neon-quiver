@@ -4066,8 +4066,18 @@ function buildPostGPU(q) {
       const motion=world.getTexture('velocity');
       motion.minFilter=motion.magFilter=THREE.NearestFilter;
       pn=motionNormals(world.getTextureNode('velocity'));
+    }else if(NQ_BACKEND==='webgl2'&&!useTAA){
+      // The MSAA resolve on WebGL2 already supplies scene depth for
+      // atmospheric scattering. Reconstruct once per pixel and share
+      // that normal between ambient occlusion and its denoiser.
+      pd=world.getTextureNode('depth');
+      const v=THREE.TSL.getNormalFromDepth(screenUV,pd.value,SHAFT.inverse);
+      pre=convertToTexture(vec4(v.mul(.5).add(.5),1),null,null,{depthBuffer:false});
+      pre.name='Surface from depth';
+      pre.renderTarget.texture.type=THREE.UnsignedByteType;
+      pn=THREE.TSL.sample(uv=>pre.sample(uv).rgb.mul(2).sub(1));
     }else{
-      // MSAA depth is multisampled. Keep a single-sample opaque pass for it.
+      // Antialiasing overrides without a matching depth or motion path.
       pre=pass(scene,camera);pre.name='aoPrepass';pre.transparent=false;
       const nm=new THREE.NodeMaterial();
       nm.fragmentNode=vec4(normalView,1);nm.side=THREE.DoubleSide;pre.overrideMaterial=nm;
@@ -4078,7 +4088,12 @@ function buildPostGPU(q) {
     aoN.radius.value = 1.1; aoN.distanceExponent.value = 1.4; aoN.thickness.value = 1.2; aoN.scale.value = 1.1; aoN.samples.value = 16; aoN.distanceFallOff.value = 1;
     const aoT = aoFilter = denoise(aoN.getTextureNode(), pd, pn, camera);
     aoT.lumaPhi.value = 10; aoT.depthPhi.value = 2; aoT.normalPhi.value = 3; aoT.radius.value = 6;
-    col = col.mul(mix(1, aoT.r, 0.85));
+    // The world colour already includes air between the surface and
+    // camera. Contact shadows belong on the surface contribution.
+    const dist=sceneViewDepth(pd,screenUV);
+    const opacity=dist.mul(NQN.uFogDen).negate().exp().oneMinus();
+    const air=NQN.uFogCol.mul(opacity);
+    col=col.sub(max(col.sub(air),vec3(0)).mul(aoT.r.oneMinus().mul(.85)));
   }
   const contact=q===2 ? contactShadow(world) : null;
   if(contact){
@@ -4101,7 +4116,7 @@ function buildPostGPU(q) {
     taaN.sceneSize=GRADE_U.uRes.value;
     col = taaN.getTextureNode().sample(fxHeatUV()).rgb;
   }
-  const shaft=q>=2 && NQ_BACKEND==='webgpu' ? buildShafts(world,q) : null;
+  const shaft=q>=2 ? buildShafts(world,q) : null;
   if(shaft)col=col.add(shaft.composite);
   const meter=makeMeter(world);
   const vm = vmP.getTextureNode('output');
@@ -4720,7 +4735,7 @@ function buildShafts(world,q) {
   const fallback=new THREE.DepthTexture(1,1);fallback.compareFunction=THREE.LessEqualCompare;
   const map=texture(sun.shadow.map?.depthTexture||fallback);
   const matrix=uniform(sun.shadow.matrix,'mat4').onRenderUpdate(()=>sun.shadow.matrix);
-  const viewDistance=()=>float(.03).div(max(float(1).sub(depth.sample(screenUV).r.mul(1-.03/1400)),.00002));
+  const viewDistance=()=>sceneViewDepth(depth,screenUV);
   const light=convertToTexture(Fn(()=>{
     const st=screenUV,ndc=st.mul(vec2(2,-2)).add(vec2(-1,1));
     const v=SHAFT.inverse.mul(vec4(ndc,1,1)).xyz;
@@ -4729,7 +4744,7 @@ function buildShafts(world,q) {
     const D=viewDistance(),travel=min(length(dir).mul(D),42).toVar();
     const ray=normalize(dir).toVar(),seg=ray.mul(travel);
     const a=matrix.mul(vec4(eye,1)).xyz.toVar(),b=matrix.mul(vec4(seg,0)).xyz.toVar();
-    const jitter=fract(fract(dot(floor(st.mul(GRADE_U.uRes).mul(.5)),vec2(.06711056,.00583715))).mul(52.982));
+    const jitter=fract(fract(dot(floor(THREE.TSL.screenCoordinate.xy),vec2(.06711056,.00583715))).mul(52.982));
     const sum=float(0).toVar();
     Loop(steps,({i})=>{
       const t=float(i).add(jitter).div(steps);
@@ -4739,14 +4754,19 @@ function buildShafts(world,q) {
       const height=max(0,eye.y.add(seg.y.mul(t)));
       sum.addAssign(lit.mul(smoothstep(.45,.5,edge).oneMinus()).div(height.mul(.131).add(1)));
     });
-    const phase=pow(max(dot(ray,SHAFT.direction),0),5).mul(2.9).add(.36);
-    const scattering=travel.mul(-.038).exp().oneMinus().mul(sum.div(steps)).mul(phase);
+    const phase=pow(max(dot(ray,SHAFT.direction),0),5).mul(2.64).add(0.32);
+    // Keep the short path to a face clear while longer sightlines
+    // still pick up the sun through gaps in buildings and foliage.
+    const amount=smoothstep(1.2,23,travel).mul(.24).add(.59);
+    const scattering=travel.mul(-.031).exp().oneMinus().mul(sum.div(steps)).mul(phase).mul(amount);
     return vec4(SHAFT.colour.mul(scattering),min(D,100));
   })(),null,null,{depthBuffer:false,resolutionScale:.5});
   light.name='Sun shafts';
   const composite=Fn(()=>{
     // Reject across-depth samples instead of blurring through a post or hand.
-    const z=min(viewDistance(),100),px=vec2(1).div(GRADE_U.uRes);
+    // A half-texel tap follows the actual light target. Its ratio to
+    // the scene can change as Auto adapts and on large displays.
+    const z=min(viewDistance(),100),px=vec2(.5).div(vec2(THREE.TSL.textureSize(light,0)));
     const accum=vec3(0).toVar(),total=float(0).toVar();
     for(const [x,y] of [[-1,-1],[1,-1],[-1,1],[1,1]]){
       const s=light.sample(screenUV.add(px.mul(vec2(x,y)))).toVar();
@@ -4845,8 +4865,8 @@ function lensUV(st) {
 }
 
 // High: one depth-only, half-resolution ambient obscurance pass. Use the existing
-// resolved world depth, with no additional city draw. Ultra has a full GTAO
-// prepass, while Performance relies on the static occlusion field.
+// resolved world depth, with no additional city draw. Ultra uses GTAO
+// and a denoiser. Performance relies on the static occlusion field.
 const CONTACT={strength:uniform(1)};
 // The first-person lens has a different near plane and field of view.
 // Re-use its resolved coverage and depth. A pair of equal and opposite
@@ -4872,9 +4892,15 @@ function gloveShadow(passNode,coverage){
     return factor;
   })();
 }
+// Shadows and scattering must agree at depth discontinuities. These
+// are the main camera's fixed clipping planes, separate from the bow.
+function sceneViewDepth(source,pt){
+  const k=camera.near/camera.far;
+  return float(camera.near).div(max(float(1).sub(source.sample(pt).r.mul(1-k)),k));
+}
 function contactShadow(world){
   const source=world.getTextureNode('depth'), res=GRADE_U.uRes;
-  const depthAt=pt=>float(.03).div(max(.00002143,float(1).sub(source.sample(pt).r.mul(1-.03/1400))));
+  const depthAt=pt=>sceneViewDepth(source,pt);
   const ratio=uniform(new THREE.Vector2(1,1)).onRenderUpdate(()=>{
     const tangent=Math.tan(camera.fov*Math.PI/360);
     return ratio.value.set(tangent*camera.aspect,tangent);
@@ -35616,7 +35642,12 @@ function adaptPasses(){
   }
   const shaft=GPOST.shaft?.light;
   if(shaft){
-    const scale=k*(PERF.reduced?.33:SETTINGS.quality===3?.625:.5);
+    // Bound scattering independently of the scene. At 4K this saves
+    // samples on the broad haze without softening the view or the bow.
+    const ultra=SETTINGS.quality===3;
+    const pixels=PERF.reduced?960*540:ultra?1920*1080:1280*720;
+    const cap=Math.sqrt(pixels/(R3.outW*R3.outH));
+    const scale=Math.min(k*(PERF.reduced?.33:ultra?.625:.5),cap);
     if(shaft.nqScale!==scale){shaft.setResolutionScale(scale);shaft.nqScale=scale}
   }
 }

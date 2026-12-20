@@ -13,11 +13,17 @@ This percentage can differ from the menu setting. Auto adjusts the pixel budget 
 
 ## Rendering choices
 
+Sunlight now passes through the same shadowed air in the WebGPU and WebGL2 views on High and Ultra. The lighting changes gradually with distance. This preserves faces and other close detail when you aim into the sun. Performance uses the existing atmospheric fog.
+
+Scattering uses nine shadow samples on High and 15 on Ultra. Its buffer follows the scene size up to a separate pixel budget. A 4K High scene gets a 1,280 × 720 light buffer. Under pressure the budget drops to 960 × 540 before Auto reduces the scene. The sample jitter uses the actual light-buffer pixels. The composite reads the attachment dimensions and rejects samples separated in depth, keeping light behind edges.
+
 The WebGPU renderer combines consecutive, identical draw ranges in a batch. It retains the instance offset for each run. A change in the starting index or element count begins a new run. No visibility sort is added. The change to `vendor/three.webgpu.js` is local to this project. Recheck it and rerun `test/batched-ranges.cjs` when updating Three.js.
 
 Clustered lights are read two at a time on WebGPU. The light capacity and ordering stay the same. A planar water reflection hides some small objects. The main camera now drives steady lamp shadow refreshes so those temporary visibility changes cannot remove a shadow caster from the next normal view. Unused shadow maps are released on quality changes.
 
-Ultra with WebGPU temporal antialiasing stores two components of an octahedrally encoded view normal in the spare channels of the half-float motion buffer. The ambient occlusion and denoise stages sample those channels without bilinear filtering. Other paths keep their separate normal pass. The reference test deliberately adds a full normal target and a readback. Keep it off during timing runs.
+Ultra with WebGPU temporal antialiasing stores two components of an octahedrally encoded view normal in the spare channels of the half-float motion buffer. The ambient occlusion and denoise stages sample those channels without bilinear filtering. WebGL2 with multisampling reuses the resolved depth to estimate the normal from neighbouring pixels. One colour-only RGBA8 target supplies both contact shadows and denoising. It replaces the second render of the opaque geometry. Uncommon antialiasing overrides retain the separate geometry pass. The reference test deliberately adds a full normal target and a readback. Keep it off during timing runs.
+
+On Ultra the surface receives contact shading after the world pass has added atmospheric fog. The renderer estimates how much of the pixel colour comes from the air in front of that surface and excludes it from contact shading. This keeps distant tree silhouettes from turning black against a bright sky.
 
 The clipped privet uses one shared model. Its 22,380-triangle near mesh has nine main stems and 2,352 folded leaves. The far mesh uses 2,220 triangles. Small offsets and hysteresis spread changes over distance and avoid toggling on every step. Cherry sprays use nine arrangements on a single 768 × 768 atlas generated in the browser. Their base positions are also used when building the petal density field.
 
@@ -40,7 +46,7 @@ foreach ($api in 'webgpu','webgl') {
   $env:H = '1080'
   $env:Q = '2'
   $env:LOOK = 'photo'
-  foreach ($case in 'breach','lens-resolution','signals','nightfall-modes') {
+  foreach ($case in 'breach','lens-resolution','signals','nightfall-modes','light-scatter') {
     node test/rebirth.cjs "../qa/$api-$case" $api test "test/$case.cjs"
   }
   $env:H = '900'
@@ -52,6 +58,14 @@ foreach ($api in 'webgpu','webgl') {
 }
 
 $env:H = '1080'
+$env:LOOK = 'photo'
+node test/rebirth.cjs ../qa/occlusion webgl test test/occlusion-depth.cjs
+$env:AA = 'msaa'
+node test/rebirth.cjs ../qa/alternate-gpu webgpu test test/light-scatter.cjs
+$env:AA = 'taa'
+node test/rebirth.cjs ../qa/alternate-gl webgl test test/light-scatter.cjs
+Remove-Item Env:AA
+$env:LOOK = 'neon'
 $env:NORMAL_REFERENCE = '1'
 node test/rebirth.cjs ../qa/normals webgpu test test/normal-packing.cjs
 Remove-Item Env:NORMAL_REFERENCE

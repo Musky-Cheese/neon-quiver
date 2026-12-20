@@ -98,7 +98,7 @@ function buildShafts(world,q) {
   const fallback=new THREE.DepthTexture(1,1);fallback.compareFunction=THREE.LessEqualCompare;
   const map=texture(sun.shadow.map?.depthTexture||fallback);
   const matrix=uniform(sun.shadow.matrix,'mat4').onRenderUpdate(()=>sun.shadow.matrix);
-  const viewDistance=()=>float(.03).div(max(float(1).sub(depth.sample(screenUV).r.mul(1-.03/1400)),.00002));
+  const viewDistance=()=>sceneViewDepth(depth,screenUV);
   const light=convertToTexture(Fn(()=>{
     const st=screenUV,ndc=st.mul(vec2(2,-2)).add(vec2(-1,1));
     const v=SHAFT.inverse.mul(vec4(ndc,1,1)).xyz;
@@ -107,7 +107,7 @@ function buildShafts(world,q) {
     const D=viewDistance(),travel=min(length(dir).mul(D),42).toVar();
     const ray=normalize(dir).toVar(),seg=ray.mul(travel);
     const a=matrix.mul(vec4(eye,1)).xyz.toVar(),b=matrix.mul(vec4(seg,0)).xyz.toVar();
-    const jitter=fract(fract(dot(floor(st.mul(GRADE_U.uRes).mul(.5)),vec2(.06711056,.00583715))).mul(52.982));
+    const jitter=fract(fract(dot(floor(THREE.TSL.screenCoordinate.xy),vec2(.06711056,.00583715))).mul(52.982));
     const sum=float(0).toVar();
     Loop(steps,({i})=>{
       const t=float(i).add(jitter).div(steps);
@@ -117,14 +117,19 @@ function buildShafts(world,q) {
       const height=max(0,eye.y.add(seg.y.mul(t)));
       sum.addAssign(lit.mul(smoothstep(.45,.5,edge).oneMinus()).div(height.mul(.131).add(1)));
     });
-    const phase=pow(max(dot(ray,SHAFT.direction),0),5).mul(2.9).add(.36);
-    const scattering=travel.mul(-.038).exp().oneMinus().mul(sum.div(steps)).mul(phase);
+    const phase=pow(max(dot(ray,SHAFT.direction),0),5).mul(2.64).add(0.32);
+    // Keep the short path to a face clear while longer sightlines
+    // still pick up the sun through gaps in buildings and foliage.
+    const amount=smoothstep(1.2,23,travel).mul(.24).add(.59);
+    const scattering=travel.mul(-.031).exp().oneMinus().mul(sum.div(steps)).mul(phase).mul(amount);
     return vec4(SHAFT.colour.mul(scattering),min(D,100));
   })(),null,null,{depthBuffer:false,resolutionScale:.5});
   light.name='Sun shafts';
   const composite=Fn(()=>{
     // Reject across-depth samples instead of blurring through a post or hand.
-    const z=min(viewDistance(),100),px=vec2(1).div(GRADE_U.uRes);
+    // A half-texel tap follows the actual light target. Its ratio to
+    // the scene can change as Auto adapts and on large displays.
+    const z=min(viewDistance(),100),px=vec2(.5).div(vec2(THREE.TSL.textureSize(light,0)));
     const accum=vec3(0).toVar(),total=float(0).toVar();
     for(const [x,y] of [[-1,-1],[1,-1],[-1,1],[1,1]]){
       const s=light.sample(screenUV.add(px.mul(vec2(x,y)))).toVar();
