@@ -36042,7 +36042,7 @@ const PL = [];
 for (let i = 0; i < MAX_PL; i++) { const l = new THREE.PointLight(0xffffff, 0, 10, 1); l.userData.nqPool=true; l.layers.enableAll(); scene.add(l); PL.push(l); }
 const SPOTS = [];      // pool of spot lights parked on the nearest street lamps / floodlights
 const N_SPOTS = 6, N_SHADOW_SPOTS = 4;
-const SHADOW_CACHE = { sunX: Infinity, sunZ: Infinity, frame: -1, high: false };
+const SHADOW_CACHE = { sunX: Infinity, sunZ: Infinity, frame: -1, high: false, lamps: 0 };
 const PL_K = Math.PI * 0.142;   // matches the old (1-d/r)^2 falloff with decay=1 lights
 function setPL(l, p, c, r) { l.position.set(p[0], p[1], p[2]); l.color.setRGB(c[0], c[1], c[2]); l.distance = r; l.intensity = PL_K * r; }
 function buildLights() {
@@ -36115,6 +36115,7 @@ function updateLights3(cam) {
   if (SHADOW_CACHE.sunX !== ox || SHADOW_CACHE.sunZ !== oz || R3.tick - SHADOW_CACHE.frame >= sunCadence) {
     sun.shadow.needsUpdate = true; SHADOW_CACHE.sunX = ox; SHADOW_CACHE.sunZ = oz; SHADOW_CACHE.frame = R3.tick;
   }
+  SHADOW_CACHE.lamps = 0;
   for (let i = 0; i < SPOTS.length; i++) {
     const sp = SPOTS[i], s = sp.s, l = _lampsNear[i-(beam?1:0)];
     if(i===0){
@@ -36131,7 +36132,10 @@ function updateLights3(cam) {
     // Ultra keeps shadows fresh (half the lamps refresh on each frame) without forcing every shadow map to redraw
     // in the same frame every frame — that all-at-once cost was compounding with heavy single-frame spikes (e.g. a
     // multi-kill AOE hit) into visible stalls. High refreshes each lamp every third frame (every fourth under load).
-    else { const cadence = SETTINGS.quality >= 3 ? (PERF.reduced ? 4 : 2) : PERF.pressure > 0.55 ? 4 : 3; if ((i + R3.tick) % cadence === 0) s.shadow.needsUpdate = true; }
+    else if (l && s.castShadow) {
+      const cadence = SETTINGS.quality >= 3 ? (PERF.reduced ? 4 : 2) : PERF.pressure > .55 ? 4 : 3;
+      if ((i + R3.tick) % cadence === 0) SHADOW_CACHE.lamps |= 1 << i;
+    }
     if (!l) { s.intensity = 0; continue; }
     s.position.set(l.p[0], l.p[1], l.p[2]); s.target.position.set(l.p[0] + 0.01, 0, l.p[2] + 0.01);
     s.color.setRGB(T.lamp[0], T.lamp[1], T.lamp[2]); const fault=Math.sin(l.p[0]*5+l.p[2]*3);
@@ -37705,7 +37709,18 @@ function renderGPU(T, W, H, time) {
     if (THEME.wet > 0.2 && !enclosed && (!closedHall||R3.warming||R3.primeBatches)) renderReflection(renderer); else { NQU.uReflOn.value = 0; TEXN.refl.value = GPU_MIRROR; }
     GPU_PROF.tag = null; renderer.setRenderTarget(null);
     const f = T.fog; renderer.setClearColor(_clr.setRGB(f[0], f[1], f[2]), 0);   // alpha 0: the bow pass lays over the world by its alpha
-    if (R3.prime !== 'mirror') { GPOST.pipe.render(); GPOST.meter.update(T,ADAPT.last); }
+    if (R3.prime !== 'mirror') {
+      // A shadow node consumes its update in the first camera that uses it.
+      // The mirror hides some casters. Refresh steady lamps in the world pass
+      // so the reflection reads a consistent map on every frame. New lamps,
+      // changed shadow sizes and the hand beam still refresh immediately.
+      const lamps = SHADOW_CACHE.lamps;
+      if (lamps) for (let i = 0; i < SPOTS.length; i++) {
+        if (lamps & (1 << i)) SPOTS[i].s.shadow.needsUpdate = true;
+      }
+      GPOST.pipe.render();
+      GPOST.meter.update(T,ADAPT.last);
+    }
   } finally { restoreShopView(); scene.matrixWorldAutoUpdate = true; }
   if (PROF.ts) gpuProfPoll();
 }
