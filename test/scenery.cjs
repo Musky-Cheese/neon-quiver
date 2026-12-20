@@ -47,4 +47,47 @@ module.exports=async (p,save)=>{
    return stats;
  });
  save('scenery',report);console.log(report);
+ // Verify emitted geometry too. A misplaced UV can leave a visible gap
+ // even if the generated spray and twig have identical positions.
+ const blossom=await p.evaluate(()=>{
+   const N=NQ, source=N.WORLD.blossoms, cards=source.length/12;
+   const batches=N.scene.children.filter(m=>m.name==='blossoms');
+   if(!cards||!batches.length)throw Error('No blossom cards');
+   const tex=batches[0].material.map, canvas=tex.image;
+   if(canvas.width!==768||canvas.height!==768||!tex.flipY)throw Error('Blossom atlas');
+   const pixels=canvas.getContext('2d').getImageData(0,0,768,768).data;
+   const cells=new Map(), leaves=new Set();
+   for(let i=0;i<source.length;i+=12){
+     const cell=Math.floor(source[i]/64)+','+Math.floor(source[i+2]/64);
+     if(!cells.has(cell))cells.set(cell,[]);
+     cells.get(cell).push(i);
+   }
+   const grouped=[...cells.values()];
+   if(batches.length!==grouped.length)throw Error('Blossom culling cells');
+   let seen=0,maxGap=0;
+   for(let i=0;i<batches.length;i++){
+     const g=batches[i].geometry, ids=grouped[i];
+     const {position:v,nqm:q,uv:u,normal:n}=g.attributes;
+     if(ids.length*4!==v.count||ids.length*6!==g.index.count)throw Error('Card count');
+     for(let j=0;j<ids.length;j++){
+       const a=j*4, k=ids[j];
+       const x=(v.getX(a)+v.getX(a+1))*.5, y=(v.getY(a)+v.getY(a+1))*.5, z=(v.getZ(a)+v.getZ(a+1))*.5;
+       const gap=Math.hypot(x-source[k],y-source[k+1],z-source[k+2]);
+       if(!(gap<.00005))throw Error('Detached blossom base');
+       maxGap=Math.max(maxGap,gap);
+       const sx=Math.round((u.getX(a)+u.getX(a+1))*384),sy=Math.round((1-u.getY(a))*768);
+       if(sx%256!==128||sy%256!==246||pixels[(sy*768+sx)*4+3]<192)throw Error('Transparent stem');
+       leaves.add(sy*768+sx);
+       for(let r=0;r<4;r++){
+         const id=a+r;
+         if(q.getY(id)!==(r<2?0:-1))throw Error('Branch attachment in wind');
+         if(!(Math.abs(Math.hypot(n.getX(id),n.getY(id),n.getZ(id))-1)<.00001))throw Error('Card normal');
+       }
+       seen++;
+     }
+   }
+   if(seen!==cards||leaves.size!==9)throw Error('Missing flower variation');
+   return {cards,groups:batches.length,variants:leaves.size,maxGap};
+ });
+ save('blossoms',blossom);console.log(blossom);
 };

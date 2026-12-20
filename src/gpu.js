@@ -291,7 +291,11 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
     else if (!inst) this.positionNode = Fn(() => {   // foliage (and the blossom cards): a slow lean downwind plus a quick leaf flutter
       const p = positionLocal.toVar(), nqm = attribute('nqm', 'vec2');
       const D0 = this.defines, on = D0.NQ_CARDS ? float(1) : D0.NQ_TREE ? nqm.x : stepT(13.5, nqm.y).mul(stepT(nqm.y, 14.5));   // NQ_TREE: nqm.x is the leaf mask
-      const t = NQN.uTime, hk = smoothstep(1.2, 4.5, p.y).mul(on);
+      const t=NQN.uTime;
+      // The lower edge of a cherry spray is on the twig. Only the outer
+      // edge can flex. Preserve the separate wind weighting of lake trees.
+      const flex=D0.NQ_CARDS?select(nqm.y.greaterThan(35.5),float(1),nqm.y.mul(-.249)):on;
+      const hk=smoothstep(1.2,4.5,p.y).mul(flex);
       if(D0.NQ_TREE) {
         // Give the entire connected branch the same bend. Faster flutter
         // is weighted from the stem outwards so every leaf stays attached.
@@ -773,6 +777,34 @@ function nqSurface(material, builder) {
     const moss = smoothstep(1.6, 0.4, W.y).mul(vn(W.xz.mul(5).add(W.y.mul(4))));
     base.assign(mix(base.mul(rid.mul(0.6).add(0.55)), vec3(0.05, 0.09, 0.03), moss.mul(0.7)));
     bumpH.assign(rid.mul(0.012)); rough.assign(0.92); rimK.assign(0.4);
+    // Cherry bark has horizontal lenticels across the longer longitudinal
+    // cracks. The UV follows each tube so it also turns around bent limbs.
+    If(mx.lessThan(-.04),()=>{
+      emis.assign(vec3(0));
+      const q=vec2(mat.sub(12.019).div(.403),mx.add(.051).div(-.39)).toVar();
+      const p=q.mul(vec2(9.8,4.86)),wet=wet1.mul(.68);
+      const knot=vn(p).toVar(),twist=vn(p.mul(1.67).add(.312)).toVar();
+      const warp=vec2(knot.mul(.034).add(twist.mul(.015)),knot.mul(.023));
+      const ripple=grainValue(q.mul(vec2(99,84))).toVar();
+      const coord=q.add(warp).add(ripple.mul(.00415)).toVar();
+      const ribs=grainValue(coord.mul(vec2(67,16))).toVar();
+      const small=grainValue(coord.mul(vec2(154,47))).toVar();
+      const splits=smoothstep(.577,.763,ribs.mul(.78).add(small.mul(.22)));
+      const stripe=grainValue(coord.mul(vec2(38,216))).toVar();
+      const speck=grainValue(coord.mul(vec2(374,291))).toVar();
+      const pores=smoothstep(.713,.872,stripe.mul(.863).add(speck.mul(.137)));
+      const resol=smoothstep(.005,.022,fwidth(q.x).add(fwidth(q.y))).oneMinus();
+      const silver=smoothstep(.57,.864,knot.mul(.61).add(small.mul(.39)));
+      const growth=smoothstep(.97,.079,W.y).mul(smoothstep(.149,.64,twist.mul(.45).add(speck.mul(.55))));
+      const dyed=base.mul(mix(vec3(.619,.409,.396),vec3(1.55,1.04,.911),knot));
+      const flakes=pores.mul(.081).add(silver.mul(.069)).mul(resol);
+      base.assign(mix(dyed.mul(splits.mul(resol).mul(-.76).add(1)).add(vec3(1,.897,.789).mul(flakes)),vec3(.065,.097,.022),growth.mul(.682)));
+      base.mulAssign(mix(1,twist.mul(.452).add(speck.mul(.576)).add(.511),resol).mul(wet.mul(-.32).add(1)));
+      bumpH.assign(speck.mul(.00036).add(ribs.mul(.00192)).add(stripe.mul(.00041))
+        .sub(splits.mul(.00272)).add(pores.mul(.00065)).mul(resol));
+      If(NQN.uTexOn.greaterThan(1.5),()=>{nqTL.assign(15);nqTS.assign(.497)});
+      rough.assign(wet.mul(-.421).add(.852));rimK.assign(.11);
+    });
   });
   surface(12.5, 13.5, () => {    // wood slats: grain, darker and slicker when wet
     if (!city) return;
@@ -1363,8 +1395,9 @@ function nqSurface(material, builder) {
       const sunlit = smoothstep(.21,.84,crown.add(N0.y.mul(.09)));
       base.mulAssign(mix(vec3(.59,.53,.62),vec3(1.16,1.10,1.03),sunlit));
       emis.mulAssign(sunlit.mul(.61).add(.39));
-      rimK.assign(select(foliage, float(.035), float(1)));
-      rough.assign(select(foliage, float(.94), float(.72)));
+      rimK.assign(select(foliage,float(.035),float(0.19)));
+      emis.addAssign(base.mul(select(foliage,float(0),float(0.118))).mul(PRU.day));
+      rough.assign(select(foliage,float(.94),float(0.855)));
     } else rimK.assign(1);
   }
   if(branches)branches.Else(uncoated);
@@ -1758,7 +1791,7 @@ function nqSurface(material, builder) {
       nqTL.assign(16);nqTS.assign(shade.mul(-.647).add(.88));
     });
   // petals and leaves on whatever ground lies under the trees (lawns, moss, paths, tiles, road), never on water
-  if (city) If(W.y.lessThan(0.4).and(M(22.5, 23.5).not()).and(M(4.5, 5.5).not()), () => { litter(select(M(16.5, 17.5), float(0.06), float(0))); });
+  if (city) If(W.y.lessThan(.4).and(M(11.5,12.5).not().or(N0.y.greaterThan(.884).and(W.y.lessThan(.171)))).and(M(22.5, 23.5).not()).and(M(4.5, 5.5).not()), () => { litter(select(M(16.5, 17.5), float(0.06), float(0))); });
   const texN = NQP.texN, texK = NQP.texK; texN.assign(N0); texK.assign(0);
   if (city) {
     // High and Ultra: CC0 photo detail, triplanar. Never compiled into the textured Meshy models (trees, bushes, lanterns): none
