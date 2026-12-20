@@ -2452,7 +2452,25 @@ function temporalAA(q){
 // the game leaves untouched), so rain, glass, halos and signs keep the motion of the surface behind them. Moving things
 // with no depth of their own (rain, snow, sparks: taaReactive) mark the reactive mask instead, by how bright they
 // are, so TAA takes them from the current frame and they neither smear nor fade.
-const taaVelocity = Fn((_, b) => (b.material && b.material.transparent) ? vec4(0) : vec4(velocity, 0, 1))();
+// Ultra temporal AA consumes only XY of its RGBA16F motion target.
+// Octahedral coordinates store the geometric normal in ZW. The opaque
+// fragment therefore supplies GTAO exactly the same wind, skinning,
+// depth and foliage cutouts as the visible surface.
+const foldOct = p => abs(p.yx).oneMinus().mul(vec2(select(p.x.lessThan(0),-1,1),select(p.y.lessThan(0),-1,1)));
+const taaVelocity = Fn((_, b) => {
+  if (b.material?.transparent) return vec4(0);
+  if (NQ_BACKEND!=='webgpu') return vec4(velocity,0,1);
+  const n=THREE.TSL.normalViewGeometry.mul(THREE.TSL.faceDirection).toVar();
+  const p=n.xy.div(max(.0001,dot(abs(n),vec3(1)))).toVar();
+  return vec4(velocity,select(n.z.lessThan(0),foldOct(p),p));
+})();
+function motionNormals(motion) {
+  return THREE.TSL.sample(uv=>{
+    const p=motion.sample(uv).zw.toVar();
+    const z=abs(p.x).add(abs(p.y)).oneMinus().toVar();
+    return vec3(select(z.lessThan(0),foldOct(p),p),z);
+  });
+}
 // They write all three targets themselves (fragmentNode as an MRT; rain and snow never draw in the mirror or the env cube,
 // and the MSAA world pass simply has no targets for the other two). Not outputNode: their vertex-stage indoor lookup
 // leaks a half-declared texture into the fragment stage on that path and the pipeline fails.
@@ -2524,11 +2542,22 @@ function buildPostGPU(q) {
   let col = q > 1 && !useTAA ? worldColour.sample(fxHeatUV()).rgb : worldColour.rgb;
   let aoN = null, pre = null, aoFilter = null;
   if (q >= 3) {   // Ultra: real-time GTAO for contact shadows at feet, corners, under cars and between bodies
-    // from its own depth + view-normal prepass of the opaque city, without MSAA (GTAO can't read a multisampled depth
-    // buffer), as three's GTAOPass does; glass, glows and cones are left out, so they cast no fake occlusion
-    pre = pass(scene, camera); pre.name = 'aoPrepass'; pre.transparent = false;
-    const nm = new THREE.NodeMaterial(); nm.fragmentNode = vec4(normalView, 1); nm.side = THREE.DoubleSide; pre.overrideMaterial = nm;
-    const pd = pre.getTextureNode('depth'), pn = pre.getTextureNode('output');
+    let pd,pn;
+    if(useTAA&&NQ_BACKEND==='webgpu'){
+      pd=world.getTextureNode('depth');
+      // Interpolating across the fold can point an edge normal into
+      // the opposite hemisphere. Match the point-sampled depth. TRAA
+      // already reads exact texels from the XY channels.
+      const motion=world.getTexture('velocity');
+      motion.minFilter=motion.magFilter=THREE.NearestFilter;
+      pn=motionNormals(world.getTextureNode('velocity'));
+    }else{
+      // MSAA depth is multisampled. Keep a single-sample opaque pass for it.
+      pre=pass(scene,camera);pre.name='aoPrepass';pre.transparent=false;
+      const nm=new THREE.NodeMaterial();
+      nm.fragmentNode=vec4(normalView,1);nm.side=THREE.DoubleSide;pre.overrideMaterial=nm;
+      pd=pre.getTextureNode('depth');pn=pre.getTextureNode('output');
+    }
     aoN = ao(pd, pn, camera);
     aoN.sceneSize=GRADE_U.uRes.value;
     aoN.radius.value = 1.1; aoN.distanceExponent.value = 1.4; aoN.thickness.value = 1.2; aoN.scale.value = 1.1; aoN.samples.value = 16; aoN.distanceFallOff.value = 1;
