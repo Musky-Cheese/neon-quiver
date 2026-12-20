@@ -26,6 +26,7 @@ The Tuning tab includes Quick Nock. Release within the first 250 ms of full draw
 
 | Cue | Action | Consequence |
 | --- | --- | --- |
+| Supply lamps | Follow the blue light to an Armory terminal between waves. Amber marks a stocked cache. | The light fades as you reach the lamp. A spent cache has a five-segment gauge that refills in 70 seconds. |
 | Rescue light bar | Hit the roof unit within sight. Shock extends the initial alarm. Cryo stops an active alarm. | Ordinary walkers and runners within 24 m can investigate for 7 s, or 10 s with Shock. A charge, wound or close pursuit keeps their attention on you. The reset takes 24 s. |
 | Last Call | During the 55 s objective, trigger the marked van and hold E at a side recorder for 1.12 s while it sounds. | Recover up to 20 HP and 40 scrap plus 6 per wave. The van must be reachable when the objective is selected. |
 | Double amber stripe | A second arrow after a crack, a shot at 86% draw or more, a Piercer or a Blast opens the safety pane. | A Piercer continues. A standard shaft drops nearby. Both sides can use the shortcut, and a crash attracts attention. |
@@ -85,6 +86,7 @@ $env:LOOK = 'noir'
 foreach ($api in 'webgpu','webgl') {
   node test/rebirth.cjs "../qa/$api-exposure" $api test test/pass-contract.cjs
   node test/rebirth.cjs "../qa/$api-first-armory" $api test test/first-armory.cjs
+  node test/rebirth.cjs "../qa/$api-supplies" $api test test/signals.cjs
   node test/rebirth.cjs "../qa/$api-helmet" $api test test/breach.cjs
 }
 node test/breach-physics.cjs

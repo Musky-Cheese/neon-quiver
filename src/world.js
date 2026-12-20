@@ -255,7 +255,6 @@ function drawSupplies(time) {
                      on ? amber : KIT.coal,[2*intensity,1.1*intensity,.20*intensity]);
         }
       }
-      if (on && d2>36) drawItem(MESH.cyl,M4.trs(poolM(),s.x,6,s.z,0,0,0,.054,10,.054),amber,[1.25*k,.68*k,.15*k]);
     } else {
       const on = GAME.intermission, k = on ? 0.7 + 0.3 * Math.sin(time * 5) : 0.2;
       const d2 = (s.x-PLAYER.x)**2 + (s.z-PLAYER.z)**2;
@@ -267,7 +266,7 @@ function drawSupplies(time) {
       }
       if (on) {
         drawItem(MESH.ring,M4.trs(poolM(),s.x,2.86+.055*Math.sin(time*2),s.z,0,time,0,.569,.225,.569),NEON.cyan,[.18*k,1.35*k,1.92*k]);
-        if (d2>36) drawItem(MESH.cyl,M4.trs(poolM(),s.x,14,s.z,0,0,0,.067,22,.067),[.06,.31,.4],[.1,1.03,1.48]);
+        drawItem(MESH.cyl,M4.trs(poolM(),s.x,2.435,s.z,0,0,0,.133,.039,.133),NEON.cyan,[.18*k,1.35*k,1.92*k]);
       }
     }
   }

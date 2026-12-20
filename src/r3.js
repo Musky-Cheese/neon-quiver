@@ -1405,6 +1405,7 @@ function updateEnv(cam) {
 // One camera-facing sheet per distant supply lamp. The narrow core
 // disperses into the rain and fades away vertically. The view transform
 // follows a world-space vertical line even when the camera is banked.
+const PICKUP_LAMPS=96;
 let caseLamps;
 function buildCaseLamps() {
   const mat = basicGPU({transparent:true,depthWrite:false,...ADD});
@@ -1427,17 +1428,32 @@ function buildCaseLamps() {
   geo.index=plane.index;
   for (const k of ['position','uv']) geo.setAttribute(k,plane.attributes[k]);
   for (const k of ['supplySite','supplyGlow'])
-    geo.setAttribute(k,new THREE.InstancedBufferAttribute(new Float32Array(4*96),4).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute(k,new THREE.InstancedBufferAttribute(new Float32Array(4*(PICKUP_LAMPS+WORLD.supplies.length)),4).setUsage(THREE.DynamicDrawUsage));
   const mesh=caseLamps=new THREE.Mesh(geo,mat);
   mesh.name='case-lamps'; mesh.renderOrder=9; mesh.matrixAutoUpdate=false; mesh.frustumCulled=false;
   mesh.visible=false; scene.add(mesh);
+}
+// Static lamps need one ceiling query per world. Include shelters that
+// only stop rain as well as solid floors, bridges and shop awnings.
+function supplyBeamHeight(x,y,z,limit){
+  let top=y+limit;
+  const near=(a)=>x>a.x0&&x<a.x1&&z>a.z0&&z<a.z1;
+  for(const b of weatherRoofs()){
+    const h=b.y0??b.y1;
+    if(h>y&&h<top&&near(b))top=h;
+  }
+  const [walls]=worldCandidates(x,x,z,z);
+  for(const b of walls)if(b.y0>y&&b.y0<top&&near(b))top=b.y0;
+  // The lamp strip ends at 91.5% of the plane. Leave room for its
+  // soft tail below the cover and skip lamps wedged under a low lip.
+  return top-y<.25?0:top-y;
 }
 function syncCaseLamps() {
   const m=caseLamps, g=m.geometry, {supplySite:site,supplyGlow:glow}=g.attributes;
   const mode=readoutMode();
   let n=0;
   for (const p of PICKUPS) {
-    if(n===site.count)break;
+    if(n===PICKUP_LAMPS)break;
     if(!p.beacon || mode==='minimal')continue;
     const d=Math.hypot(p.x-PLAYER.x,p.z-PLAYER.z);
     if(d>83)continue;
@@ -1447,6 +1463,26 @@ function syncCaseLamps() {
     const col=p.kind==='health'?MED_GLOW:ARROWS[p.at].glow;
     site.setXYZW(n,p.x,p.sourceY,p.z,mode==='full'?2.51:1.28+away);
     glow.setXYZW(n++,col[0]*strength,col[1]*strength,col[2]*strength,.423+Math.min(.49,d*.014));
+  }
+  // Reserve the previous 96 pickup slots. Static signals share the
+  // transparent draw, with their feet on the actual amber or cyan lamp.
+  for(const s of WORLD.supplies){
+    if(n===site.count)break;
+    const terminal=s.kind==='terminal';
+    if(terminal ? !GAME.intermission : s.cd)continue;
+    const dx=s.x-PLAYER.x,dz=s.z-PLAYER.z,far=Math.max(Math.abs(dx),Math.abs(dz));
+    if(far>=90)continue;
+    const d=Math.hypot(dx,dz);
+    const fade=(1-smooth((far-76)/14))*smooth((d-4.5)/5);
+    if(!fade)continue;
+    const x=terminal?s.x:s.x+.555,z=terminal?s.z:s.z-.31,y=terminal?2.447:1.802;
+    const height=s.beamHeight??=supplyBeamHeight(x,y,z,terminal?20.4:9.1);
+    if(!height)continue;
+    const gain=(THEME.pr?1.39:.93)*fade*(.92+.08*Math.sin(GAME.time*(terminal?5:3)+s.x));
+    const w=.65+Math.min(.91,d*.019);
+    site.setXYZW(n,x,y,z,height);
+    if(terminal)glow.setXYZW(n++,.125*gain,1.16*gain,1.71*gain,w);
+    else glow.setXYZW(n++,1.33*gain,.637*gain,.096*gain,w*.87);
   }
   if((R3.warming||R3.primeBatches)&&!n) {
     site.setXYZW(0,0,-40,0,.01);
