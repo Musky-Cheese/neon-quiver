@@ -67,8 +67,13 @@ module.exports=async(page,save)=>{
         assert.ok(r.label.includes(x+' × '+y));
         const ratio=Math.round(100*Math.min(x/width,y/height));
         assert.deepEqual(r.badges[0],r.badges[1]);
-        assert.equal(r.badges[0].scale,ratio===100?'Native':ratio+'% scale');
-        assert.equal(r.badges[0].reduced,ratio<100);
+        // Ultra at 67% starts from 1.5×. A factor of 1.005 rounds to
+        // 100% on these windows even though the canvas is supersampled.
+        const nearNative=r.q===3&&r.res===67;
+        if(nearNative)assert.ok(x>width+1&&y>height+1);
+        const exact=x===width&&y===height;
+        assert.equal(r.badges[0].scale,exact?'Native':nearNative?'>100% scale':ratio+'% scale');
+        assert.equal(r.badges[0].reduced,x<width||y<height);
         assert.ok(r.badges[0].tip.includes(width+' × '+height));
         assert.ok(Math.hypot(centre[0]-r.camera[0],centre[1]-r.camera[1])<.25,'aim shifted');
       }

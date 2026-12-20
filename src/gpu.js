@@ -1814,7 +1814,11 @@ function nqSurface(material, builder) {
         const px=fwidth(W).toVar();
         const clear=smoothstep(.00124,.0106,max(px.y,max(px.x,px.z))).oneMinus();
         If(clear.greaterThan(.001),()=>{
-          const fine=nqTri(int(15),W,N0,select(flagstone,3.73,5.716));
+          // Assign the repeat rate before nqTri's three conditional reads.
+          // Otherwise a face skipping the X projection can sample the Y
+          // and Z textures at zero frequency in the generated shader.
+          const grainScale=select(flagstone,3.73,5.716).toVar();
+          const fine=nqTri(int(15),W,N0,grainScale);
           const shell=clampT(fine.a.g.div(max(.1,pow(mean.g,.455))),.47,1.67);
           const contrast=shell.sub(1).mul(0.958).add(fine.ro.x.sub(.82).mul(0.5)).add(1);
           const grit=clear.toVar();
