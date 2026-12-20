@@ -58,6 +58,7 @@ module.exports=async(page,save)=>{
   console.log('Charted meshes',report.draws.length,'new graphs',report.builds.length,'new pipelines',report.pipeline.length);
   assert.ok(report.draws.some(k=>k.startsWith('garden-')),'No lightmapped garden geometry was drawn');
   assert.deepEqual(report.builds.filter(e=>e.chart&&e.world&&e.main),[],'Garden material built during movement');
+  assert.deepEqual(report.pipeline.filter(p=>/^garden-\d+$/.test(p.name)&&p.material==='ShadowMaterial'),[],'Garden shadow pipeline created during movement');
   assert.equal(report.lost,false);
   assert.equal(report.error,0);
 };

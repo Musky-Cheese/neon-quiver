@@ -34889,6 +34889,27 @@ function buildAnatomy(name,geo,close,skel,logical){
     const downturn=name==='screamer'?2:name==='runner'?2.9:name==='alpha'?1.2:4.6;
     const mid=x=>my+skew*x/width-downturn*(x/width)**2+.57*Math.sin(x*.21+skew)
       +2.6*Math.exp(-(((x/width-.58*Math.sign(skew))/.31)**2));
+
+    // Corner pinch, lift over the left and right canines and central
+    // lower-lip drop. Heights are fractions of each scan's aperture.
+    const [pinch,left,right,drop]={
+      walker:        [.42, .08, .43, -.11],
+      walker_dock:   [.47, .09,-.12, -.04],
+      walker_vendor: [.40,-.09, .24, -.14],
+      runner:        [.37, .36, .09,  .06],
+      spitter:       [.47, .09,-.14, -.02],
+      climber:       [.32,-.13, .49, -.23],
+      screamer:      [.27, .11, .08,  .16],
+      alpha:         [.27, .47,-.10,  .03],
+      boss:          [.43, .06, .34,  .09],
+    }[name];
+    const peak=(s,w)=>Math.exp(-((s/w)**2));
+    const span=(s,upper)=>{
+      const sculpt=upper ? left*peak(s+.39,.29)+right*peak(s-.39,.29)
+        -.123*peak(s,.18)+.055*peak(Math.abs(s)-.22,.11)
+        : drop*peak(s,.51)-.09*peak(Math.abs(s)-.74,.27);
+      return height*clamp(1+(sculpt-pinch*s*s),.34,1.41);
+    };
     // The Screamer's chin recedes under the open mouth. Carry the
     // mandibular margin out to the front of the lower teeth, then
     // ease it back into the original profile at the throat.
@@ -34897,14 +34918,15 @@ function buildAnatomy(name,geo,close,skel,logical){
     for(let i=0;i<p.count;i++){
       const x=X(i),y=Y(i)-mid(x),z=Z(i)-mz;
       if(Math.abs(x)>width+29||Math.abs(y)>height+25||z< -72||z>28)continue;
-      const r=(Math.abs(x/width)**2.5+Math.abs(y/height)**2.5)**.4;
+      const h=span(x/width,y>=0);
+      const r=(Math.abs(x/width)**2.5+Math.abs(y/h)**2.5)**.4;
       dist[i]=r-1;
       const blend=(1-zEase(r,1,1.84))*zEase(z+recess*(x/width)**2,y<0?jawDepth:upperDepth,-12);
       const target=mz-recess*(x/width)**2+1.25-1.3*Math.cos(x*.28);
       p.setZ(i,lerp(p.getZ(i),oz+target*.001,blend*.83));
       let weight=0;
       for(let j=0;j<4;j++)if(id.getComponent(i,j)===jaw)weight+=wt.getComponent(i,j);
-      const a=lerp(weight,clamp(.5-y/(2*height),0,1),blend);
+      const a=lerp(weight,clamp(.5-y/(2*h),0,1),blend);
       if(blend>.001&&Math.abs(x)<width+16){id.setXYZW(i,neck,jaw,0,0);wt.setXYZW(i,1-a,a,0,0)}
     }
     function edge(a,b){
@@ -34914,7 +34936,8 @@ function buildAnatomy(name,geo,close,skel,logical){
       const t=dist[a]/(dist[a]-dist[b]);
       const read=(attr,k)=>lerp(attr.getComponent(a,k),attr.getComponent(b,k),t);
       const x=lerp(X(a),X(b),t),y=lerp(Y(a),Y(b),t),z=lerp(Z(a),Z(b),t);
-      const s=x/width,q=(y-mid(x))/height,w=clamp(.5-.59*q,0,1);
+      const s=x/width,offset=y-mid(x),q=offset/span(s,offset>=0);
+      const w=clamp(.5-.59*q,0,1);
       const tissue=vertex(x,y,z,read(n,0),read(n,1),read(n,2),[read(col,0),read(col,1),read(col,2)],1,w,5,read(uv,0),read(uv,1));
       // Some scans include a second surface deep inside the mouth.
       // A cut through that layer is not another lip. Keep the skin cut
@@ -34925,10 +34948,10 @@ function buildAnatomy(name,geo,close,skel,logical){
       // Smooth the inside of the lip onto the analytic cut. Preserve the
       // outside seam verbatim even if the scan has very uneven triangles.
       const radial=clamp((Math.abs(s)**2.5+Math.abs(q)**2.5)**.4,.74,1.26);
-      const widthAt=x/radial,dy=(y-u)/radial;
+      const widthAt=x/radial,dy=q/radial*span(widthAt/width,q>=0);
       const depth=mz-recess*s*s+.94-.76*Math.cos(x*.28);
       // Two receding lip rolls, buccal wall, then soft palate.
-      const vermilion=1.32+.84*Math.cos(s*8.8)*Math.max(0,q)-.49*q;
+      const vermilion=(1.51+.75*peak(Math.abs(s)-.22,.17)-.54*q)*(1-.34*s*s);
       const rows=[[1,1,z,.15,1,.55],[.983,.922,z+vermilion*.86,.22,1,1.12],
         [.94,.817,z+vermilion,.67,.79,1.28],[.895,.72,mz-recess*s*s-1.8,.93,.23,.86],
         [.92,.84,mz-recess*s*s-9,1,-.06,.44],[.85,.95,mz-33,.76,.46,.18],
@@ -34939,7 +34962,7 @@ function buildAnatomy(name,geo,close,skel,logical){
         const pY=mid(pX)+lerp(y-u,dy,smooth)*sy;
         const pZ=d+(lip.length<4?(depth-z)*smooth:0);
         lip.push(vertex(sx*pX,sx?pY:my,pZ,-s*k,-q*k,nz,
-          tone([.102,.021,.018],dark*value),2,sx?w:.45,w>.84?6:5,s,-lip.length/8));
+          tone([.117,.034,.028],dark*value),2,sx?w:.45,w>.84?6:5,s,-lip.length/8));
       }
       corners.set(key,lip);return lip;
     }
@@ -35028,7 +35051,7 @@ function buildAnatomy(name,geo,close,skel,logical){
         grid(4,6,(u,v)=>{
           const a=u*TAU,rx=Math.sin(a),rz=Math.cos(a),t=Math.sin(v*Math.PI);
           const r=radius*(1.85-1.24*t);
-          return vertex(x+rx*r-1.74*t,mid(x)+height*(1-2*v)*.84,z+rz*r-3.9*v,
+          return vertex(x+rx*r-1.74*t,mid(x)+lerp(span(x/width,true),-span(x/width,false),v)*.84,z+rz*r-3.9*v,
             rx,.11,rz,[.235,.155,.124],2,v,6,u,-.16);
         },true);
       }
@@ -38098,12 +38121,15 @@ function warmShaders() {
   // Match the exact attribute set of the lightmapped garden chunks.
   // Three includes unused attributes in its node cache key. Extra instance
   // attributes here would rebuild the graph on the first turn toward the garden.
-  g.setIndex([0, 1, 2]);   // the real meshes are indexed, and the index is part of the program key: an unindexed stand-in warms a program nothing else uses
-  // A second stand-in primes the UV chart path without fetching the
+  g.setIndex(new THREE.BufferAttribute(new Uint32Array([0,1,2]),1));   // match the garden index type
+  // Prime the UV chart path without fetching the
   // daylight texture for players who never select that Look.
   g.setAttribute('uv1',new THREE.BufferAttribute(new Float32Array(6).fill(-1),2));
-  const stand=[new THREE.Mesh(g,MAT.park),new THREE.Mesh(g,prChartMaterial())];
-  for(const m of stand){m.receiveShadow=true;m.frustumCulled=false;scene.add(m)}
+  // The outer park uses the same material but has no lightmap chart.
+  // Match its vertex layout in the shadow pass before the first approach.
+  const park=g.clone();park.deleteAttribute('uv1');
+  const stand=[new THREE.Mesh(g,MAT.park),new THREE.Mesh(g,prChartMaterial()),new THREE.Mesh(park,MAT.park)];
+  for(const m of stand){m.receiveShadow=m.castShadow=true;m.frustumCulled=false;scene.add(m)}
   // Every instanced batch the game can ever draw exists from here on, sized for a busy wave, and flushList draws each one as a
   // single invisible instance during the warm-up. Uploading even the rare batches here avoids first-use buffer allocation
   // during a fight. The bow's batches are built the same way by drawing it once now.
@@ -38132,7 +38158,7 @@ function warmShaders() {
     emit(0, -60, 0, 0, 0, 0, 0.05, [0, 0, 0], 0.1); emit(0, -60, 0, 0, 0, 0, 0.05, [0, 0, 0], -0.1); updateParticles(0.001);
     R3.warming = true; warmShadows(); render(GAME.time);
   } catch (e) { console.warn('shader warm-up', e); }
-  finally { R3.warming = false; GAME.showBowInTitle = showBow; renderer.setRenderTarget(prev); for (const m of stand) scene.remove(m); g.dispose(); if (wz) { wz.rig.mesh.frustumCulled = true; releaseRig(wz); } for (const [i,b] of batches.entries()) { b.visible = visibility[i]; b.frustumCulled = true; b.perObjectFrustumCulled = true; } }
+  finally { R3.warming = false; GAME.showBowInTitle = showBow; renderer.setRenderTarget(prev); for (const m of stand) scene.remove(m); park.dispose(); g.dispose(); if (wz) { wz.rig.mesh.frustumCulled = true; releaseRig(wz); } for (const [i,b] of batches.entries()) { b.visible = visibility[i]; b.frustumCulled = true; b.perObjectFrustumCulled = true; } }
   warmMeshyZombies();   // every breed and outfit that has landed so far
   R3.warm = { programs: progs() - before, ms: Math.round(performance.now() - t0) };
 }
@@ -38968,7 +38994,7 @@ function aqModule(d, detail = false) {
   const core = band(181,16,87,dark) + band(187,18,61,light) + band(180,21,11,steel) + band(251,23,13,steel)
     + mirror(path('M189-18L203-25H243L254-17V-6H236L228-11H202L189-6Z') + foil(218,-17))
     + path('M197-2H240L246 0 240 2H197Z','#fff');
-  return `<svg class="aq-plate" viewBox="0 0 440 164" aria-hidden="true"><defs>
+  return `<svg class="aq-plate" viewBox="-15 -6 470 176" aria-hidden="true"><defs>
     ${gradient('edge',[[0,'#617184'],[11,'#f8ffff'],[28,'#9cacc1'],[46,'#5f7388'],[51,'#374859'],[74,'#162630'],[100,'#8597ae']])}
     ${gradient('dark',[[0,'#243141'],[19,'#586676'],[37,'#202c39'],[74,'#080c14'],[100,'#546175']])}
     ${gradient('light',[[0,'#2c4653'],[17,'currentColor'],[34,'#ffffff'],[50,'currentColor'],[85,'currentColor'],[100,'#28404d']])}

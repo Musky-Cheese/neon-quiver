@@ -162,7 +162,7 @@ function aqModule(d, detail = false) {
   const core = band(181,16,87,dark) + band(187,18,61,light) + band(180,21,11,steel) + band(251,23,13,steel)
     + mirror(path('M189-18L203-25H243L254-17V-6H236L228-11H202L189-6Z') + foil(218,-17))
     + path('M197-2H240L246 0 240 2H197Z','#fff');
-  return `<svg class="aq-plate" viewBox="0 0 440 164" aria-hidden="true"><defs>
+  return `<svg class="aq-plate" viewBox="-15 -6 470 176" aria-hidden="true"><defs>
     ${gradient('edge',[[0,'#617184'],[11,'#f8ffff'],[28,'#9cacc1'],[46,'#5f7388'],[51,'#374859'],[74,'#162630'],[100,'#8597ae']])}
     ${gradient('dark',[[0,'#243141'],[19,'#586676'],[37,'#202c39'],[74,'#080c14'],[100,'#546175']])}
     ${gradient('light',[[0,'#2c4653'],[17,'currentColor'],[34,'#ffffff'],[50,'currentColor'],[85,'currentColor'],[100,'#28404d']])}

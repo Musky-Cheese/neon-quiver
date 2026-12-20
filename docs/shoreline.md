@@ -7,6 +7,8 @@ To check image clarity, choose High, set Resolution to 100% and start at 65% Sha
 This percentage can differ from the menu setting. Auto adjusts the pixel budget as frame times change. Fixed Ultra can start at up to 1.5 times the window dimensions. The scene budget is 3,840 × 2,160 pixels with an 8,192 pixel limit on either dimension. At 250% display scaling a 1,536 × 864 CSS window can now reach 4K. The HUD and minimap use the same transform. Browser zoom and operating system scaling affect the physical size of a CSS pixel. Your saved resolution and sharpness preferences are preserved.
 
 * **Brute armor.** Draw fully and land a Standard arrow or Piercer on a Brute's head. Watch the helmet separate from the neck as the head recoils. Listen for the landing. If the Brute survives, the next direct head hit and any later head hits deal 35% more damage. This bonus does not apply to the body or area damage. The Field guide shows the sequence.
+* **Expressions.** Watch the Runner turn to bite or the Screamer lift her chin. Each exposed mouth has its own corner tension, canine exposure and lower lip shape. The same profile drives the skin cut, lip lining, jaw weights and wet strands. The profiles are fitted once per character model.
+* **Armory.** Select Shock and click Inspect. Follow the tail and tip as the module separates, check that the rear edge remains visible and click Close. The outer frame already clips the drawing. Removing a second animated clip lets both pieces slide past the original SVG bounds as the whole module shrinks. The entrance animation keeps its scale change at full opacity.
 * **Supply cases.** Follow a signal into a building and look up. The light starts at the case lamp and stops under a ceiling. Check a case outdoors too.
 * **Sakura Gardens.** Look along the edge of the pond in daylight. Follow the dark band and water ripples around individual rocks. Walk up to a clipped hedge from the other side of the path. Crouch to see the stems, then step back until the cheaper mesh takes over. Compare the same route under Full Neon.
 * **Cherry trees.** Look up through a canopy with the sun behind it. The twigs reach the bases of the flower sprays. The tips move in the wind. The grain wraps around the trunk and the flared roots follow its lean.
@@ -18,6 +20,8 @@ Sunlight now passes through the same shadowed air in the WebGPU and WebGL2 views
 Scattering uses nine shadow samples on High and 15 on Ultra. Its buffer follows the scene size up to a separate pixel budget. A 4K High scene gets a 1,280 × 720 light buffer. Under pressure the budget drops to 960 × 540 before Auto reduces the scene. The sample jitter uses the actual light-buffer pixels. The composite reads the attachment dimensions and rejects samples separated in depth, keeping light behind edges.
 
 The WebGPU renderer combines consecutive, identical draw ranges in a batch. It retains the instance offset for each run. A change in the starting index or element count begins a new run. No visibility sort is added. The change to `vendor/three.webgpu.js` is local to this project. Recheck it and rerun `test/batched-ranges.cjs` when updating Three.js.
+
+Two garden mesh layouts share the same park material. Only the inner garden has a UV chart. Loading draws a zero-area triangle with each layout in both the colour and shadow passes. This prepares the garden shadow programs even if the first view faces away from the park. The throwaway meshes and geometry are removed after loading.
 
 Clustered lights are read two at a time on WebGPU. The light capacity and ordering stay the same. A planar water reflection hides some small objects. The main camera now drives steady lamp shadow refreshes so those temporary visibility changes cannot remove a shadow caster from the next normal view. Unused shadow maps are released on quality changes.
 
@@ -46,7 +50,7 @@ foreach ($api in 'webgpu','webgl') {
   $env:H = '1080'
   $env:Q = '2'
   $env:LOOK = 'photo'
-  foreach ($case in 'breach','lens-resolution','signals','nightfall-modes','light-scatter') {
+  foreach ($case in 'breach','rig-attributes','material-turns','lens-resolution','signals','nightfall-modes','light-scatter','first-armory','armory-motion') {
     node test/rebirth.cjs "../qa/$api-$case" $api test "test/$case.cjs"
   }
   $env:H = '900'

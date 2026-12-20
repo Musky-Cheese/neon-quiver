@@ -1779,12 +1779,15 @@ function warmShaders() {
   // Match the exact attribute set of the lightmapped garden chunks.
   // Three includes unused attributes in its node cache key. Extra instance
   // attributes here would rebuild the graph on the first turn toward the garden.
-  g.setIndex([0, 1, 2]);   // the real meshes are indexed, and the index is part of the program key: an unindexed stand-in warms a program nothing else uses
-  // A second stand-in primes the UV chart path without fetching the
+  g.setIndex(new THREE.BufferAttribute(new Uint32Array([0,1,2]),1));   // match the garden index type
+  // Prime the UV chart path without fetching the
   // daylight texture for players who never select that Look.
   g.setAttribute('uv1',new THREE.BufferAttribute(new Float32Array(6).fill(-1),2));
-  const stand=[new THREE.Mesh(g,MAT.park),new THREE.Mesh(g,prChartMaterial())];
-  for(const m of stand){m.receiveShadow=true;m.frustumCulled=false;scene.add(m)}
+  // The outer park uses the same material but has no lightmap chart.
+  // Match its vertex layout in the shadow pass before the first approach.
+  const park=g.clone();park.deleteAttribute('uv1');
+  const stand=[new THREE.Mesh(g,MAT.park),new THREE.Mesh(g,prChartMaterial()),new THREE.Mesh(park,MAT.park)];
+  for(const m of stand){m.receiveShadow=m.castShadow=true;m.frustumCulled=false;scene.add(m)}
   // Every instanced batch the game can ever draw exists from here on, sized for a busy wave, and flushList draws each one as a
   // single invisible instance during the warm-up. Uploading even the rare batches here avoids first-use buffer allocation
   // during a fight. The bow's batches are built the same way by drawing it once now.
@@ -1813,7 +1816,7 @@ function warmShaders() {
     emit(0, -60, 0, 0, 0, 0, 0.05, [0, 0, 0], 0.1); emit(0, -60, 0, 0, 0, 0, 0.05, [0, 0, 0], -0.1); updateParticles(0.001);
     R3.warming = true; warmShadows(); render(GAME.time);
   } catch (e) { console.warn('shader warm-up', e); }
-  finally { R3.warming = false; GAME.showBowInTitle = showBow; renderer.setRenderTarget(prev); for (const m of stand) scene.remove(m); g.dispose(); if (wz) { wz.rig.mesh.frustumCulled = true; releaseRig(wz); } for (const [i,b] of batches.entries()) { b.visible = visibility[i]; b.frustumCulled = true; b.perObjectFrustumCulled = true; } }
+  finally { R3.warming = false; GAME.showBowInTitle = showBow; renderer.setRenderTarget(prev); for (const m of stand) scene.remove(m); park.dispose(); g.dispose(); if (wz) { wz.rig.mesh.frustumCulled = true; releaseRig(wz); } for (const [i,b] of batches.entries()) { b.visible = visibility[i]; b.frustumCulled = true; b.perObjectFrustumCulled = true; } }
   warmMeshyZombies();   // every breed and outfit that has landed so far
   R3.warm = { programs: progs() - before, ms: Math.round(performance.now() - t0) };
 }

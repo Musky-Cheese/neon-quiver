@@ -248,7 +248,10 @@ button, select, input { font-family: var(--f); }
     linear-gradient(#8db3c011 1px,transparent 1px) center/24px 24px, linear-gradient(90deg,#8db3c011 1px,transparent 1px) center/24px 24px, #09111b;
   border:1px solid #2d4352; box-sizing:border-box; overflow:hidden;
 }
-.aq-preview .aq-plate { position:absolute; inset:0; animation:aq-intro .25s ease-out; }
+/* The preview button clips to the panel. During inspection the shaft and
+   tip can pass the SVG's original view box while the whole drawing scales
+   down. A second moving clip cuts off the parts and can stall GPU raster. */
+.aq-preview .aq-plate { position:absolute; inset:0; overflow:visible; animation:aq-intro .25s ease-out; }
 .aq-preview :is(.aq-plate,.aq-shaft,.aq-tip) { transition:transform .38s cubic-bezier(.2,.8,.2,1); }
 .aq-preview[aria-pressed=true] .aq-plate { transform:scale(.86); }
 .aq-preview[aria-pressed=true] .aq-shaft { transform:translateX(-35px); }
@@ -264,7 +267,8 @@ button, select, input { font-family: var(--f); }
 .aq-actions { gap:.5em; }
 .aq-msg { font-size:.95em; color:var(--cyan); animation:aq-intro .24s ease-out; }
 .aq-detail:has(.aq-msg) .aq-dpip.on { animation:aq-confirm .45s ease-out; }
-@keyframes aq-intro { from { opacity:.2; transform:scale(.96); } }
+/* Keep the entrance motion without compositing a translucent SVG layer. */
+@keyframes aq-intro { from { transform:scale(.96); } }
 @keyframes aq-confirm { from { background:white; transform:scaleY(1.8); } }
 #scr-shop .aq-actions button { min-height:2.8em; text-align:center; font-weight:700; border:1px solid #46616f; background:transparent; }
 #scr-shop .aq-actions .aq-buy { font-size:1.1em; border-color:transparent; color:#07111b; background:var(--cyan); }
