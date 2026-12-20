@@ -16,9 +16,8 @@ const clamp=(x,m=0,n=1)=>max(m,min(n,x));
 function random(seed){
   return (a=0,b=1)=>a+(b-a)*((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
 }
-function crown(){
-  const r=random(902461),curl=random(191015),pos=[],nor=[],uv=[],mask=[],fine=[],coarse=[];
-  let blades=0;
+function plantMesh(r){
+  const pos=[],nor=[],uv=[],mask=[],fine=[],coarse=[];
   function vertex(p,n,u,v,w=0,ambient=1,bend=0){
     const i=pos.length/3;
     pos.push(...p);nor.push(...n,0);uv.push(u,v);
@@ -57,6 +56,12 @@ function crown(){
     };
     mesh(fine,sides);mesh(coarse,farSides);
   }
+  return {vertex,branch,pos,nor,uv,mask,fine,coarse};
+}
+function crown(){
+  const r=random(902461),curl=random(191015);
+  const {vertex,branch,pos,nor,uv,mask,fine,coarse}=plantMesh(r);
+  let blades=0;
   const axis=[V(),V(.006,.109,0),V(-.022,.385,.04),V(.031,.82,.084),V(.014,1.14,.016),
     V(-.034,1.482,.066),V(-.023,1.838,.037),V(-.116,2.181,.087),V(-.069,2.554,.117),
     V(-.189,2.976,.16),V(-.118,3.422,.221),V(-.029,3.765,.25),V(.015,4.064,.288)];
@@ -188,7 +193,7 @@ async function atlas(dir){
   return [await jpg(paint,85),await jpg(bump,81)];
 }
 
-function pack(data,images){
+function pack(data,images,species='Deciduous',name='Avenue tree'){
   const ext='KHR_meshopt_compression',extensionsUsed=[ext,'KHR_mesh_quantization'];
   const views=[],buffers=[{byteLength:0},{byteLength:0,extensions:{[ext]:{fallback:true}}}];
   const accessors=[],chunks=[];
@@ -223,9 +228,9 @@ function pack(data,images){
   const indices=attr(Uint16Array.from(data.fine),data.fine.length,2,'SCALAR',5123);
   const imageViews=images.map(bytes=>({mimeType:'image/jpeg',
     bufferView:views.push({buffer:0,byteOffset:append(bytes),byteLength:bytes.length})-1}));
-  const glb={asset:{version:'2.0',generator:'Neon Quiver / Deciduous',copyright:'Bark texture CC0 Rob Tuytel, Poly Haven'},
+  const glb={asset:{version:'2.0',generator:'Neon Quiver / '+species,copyright:'Bark texture CC0 Rob Tuytel, Poly Haven'},
     extensionsUsed,extensionsRequired:extensionsUsed,buffers,bufferViews:views,accessors,
-    meshes:[{name:'Avenue tree',primitives:[{attributes,indices,material:0}]}],
+    meshes:[{name,primitives:[{attributes,indices,material:0}]}],
     nodes:[{mesh:0}],scenes:[{nodes:[0]}],scene:0,
     images:imageViews,textures:[{source:0},{source:1}],
     materials:[{doubleSided:false,normalTexture:{index:1},pbrMetallicRoughness:{
@@ -252,5 +257,5 @@ async function generate(){
   fs.writeFileSync(levels,JSON.stringify(table)+'\n');
   console.log({id,verts:model.pos.length/3,leaves:model.blades,near:model.fine.length/3,far:far.length/3,bytes:blob.length});
 }
-module.exports={crown};
+module.exports={crown,plantMesh,pack,V,random,between,clamp};
 if(require.main===module)generate().catch(e=>{console.error(e);process.exitCode=1});

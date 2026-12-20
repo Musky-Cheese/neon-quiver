@@ -62,6 +62,19 @@ const vn = Fn(([p]) => {
   const i = floor(p).toVar(), f = fract(p).toVar(); f.assign(f.mul(f).mul(f.mul(-2).add(3)));
   return mix(mix(h21(i), h21(i.add(vec2(1, 0))), f.x), mix(h21(i.add(vec2(0, 1))), h21(i.add(vec2(1, 1))), f.x), f.y);
 }).setLayout({ name: 'nqVN', type: 'float', inputs: [{ name: 'p', type: 'vec2' }] });
+// Fine world-space grain can land tens of thousands of cells from
+// the origin. Large products then round to integers in the GPU's floats.
+// Evaluate every corner independently so shared edges always agree.
+const stoneCell = Fn(([q])=>{
+  const k=vec2(.33961,.21036);
+  const h=fract(q.mul(k)).toVar();
+  h.addAssign(dot(h,h.add(45.32)));
+  return fract(h.x.mul(h.y));
+}).setLayout({name:'nqStoneCell',type:'float',inputs:[{name:'q',type:'vec2'}]});
+const grainValue = Fn(([p]) => {
+  const i = floor(p).toVar(), f = fract(p).toVar(); f.assign(f.mul(f).mul(f.mul(-2).add(3)));
+  return mix(mix(stoneCell(i), stoneCell(i.add(vec2(1, 0))), f.x), mix(stoneCell(i.add(vec2(0, 1))), stoneCell(i.add(vec2(1, 1))), f.x), f.y);
+}).setLayout({ name: 'nqGrainValue', type: 'float', inputs: [{ name: 'p', type: 'vec2' }] });
 const gmod = (x, y) => x.sub(floor(x.div(y)).mul(y));   // GLSL mod (WGSL % truncates toward zero)
 // Fallen litter under the trees: every petal or leaf drawn on its own, not noise blobs. Two offset layers of jittered cells,
 // at most one piece per cell, each turned and sized at random. A cherry petal is narrow at the stalk with a notched round
@@ -278,7 +291,11 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
     else if (!inst) this.positionNode = Fn(() => {   // foliage (and the blossom cards): a slow lean downwind plus a quick leaf flutter
       const p = positionLocal.toVar(), nqm = attribute('nqm', 'vec2');
       const D0 = this.defines, on = D0.NQ_CARDS ? float(1) : D0.NQ_TREE ? nqm.x : stepT(13.5, nqm.y).mul(stepT(nqm.y, 14.5));   // NQ_TREE: nqm.x is the leaf mask
-      const t = NQN.uTime, hk = smoothstep(1.2, 4.5, p.y).mul(on);
+      const t=NQN.uTime;
+      // The lower edge of a cherry spray is on the twig. Only the outer
+      // edge can flex. Preserve the separate wind weighting of lake trees.
+      const flex=D0.NQ_CARDS?select(nqm.y.greaterThan(35.5),float(1),nqm.y.mul(-.249)):on;
+      const hk=smoothstep(1.2,4.5,p.y).mul(flex);
       if(D0.NQ_TREE) {
         // Give the entire connected branch the same bend. Faster flutter
         // is weighted from the stem outwards so every leaf stays attached.
@@ -314,6 +331,8 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
         .mul(0.014).mul(NQN.uWind.add(0.35)).mul(hk));
     })();
     this.normalNode = Fn(() => {   // derivative bump from the procedural height (view space), then the Ultra photo normals
+      // Grass lighting uses the same authored canopy normal on either side.
+      if(kind==='turf')return THREE.TSL.normalViewGeometry;
       const n = materialNormal.toVar(), sp = positionView, dpx = dFdx(sp), dpy = dFdy(sp), dhx = dFdx(NQP.bump), dhy = dFdy(NQP.bump);
       const r1 = cross(dpy, n), r2 = cross(n, dpx), det = dot(dpx, r1);
       If(abs(det).greaterThan(1e-9), () => { n.assign(normalize(abs(det).mul(n).sub(sign(det).mul(dhx.mul(r1).add(dhy.mul(r2)))))); });
@@ -758,6 +777,34 @@ function nqSurface(material, builder) {
     const moss = smoothstep(1.6, 0.4, W.y).mul(vn(W.xz.mul(5).add(W.y.mul(4))));
     base.assign(mix(base.mul(rid.mul(0.6).add(0.55)), vec3(0.05, 0.09, 0.03), moss.mul(0.7)));
     bumpH.assign(rid.mul(0.012)); rough.assign(0.92); rimK.assign(0.4);
+    // Cherry bark has horizontal lenticels across the longer longitudinal
+    // cracks. The UV follows each tube so it also turns around bent limbs.
+    If(mx.lessThan(-.04),()=>{
+      emis.assign(vec3(0));
+      const q=vec2(mat.sub(12.019).div(.403),mx.add(.051).div(-.39)).toVar();
+      const p=q.mul(vec2(9.8,4.86)),wet=wet1.mul(.68);
+      const knot=vn(p).toVar(),twist=vn(p.mul(1.67).add(.312)).toVar();
+      const warp=vec2(knot.mul(.034).add(twist.mul(.015)),knot.mul(.023));
+      const ripple=grainValue(q.mul(vec2(99,84))).toVar();
+      const coord=q.add(warp).add(ripple.mul(.00415)).toVar();
+      const ribs=grainValue(coord.mul(vec2(67,16))).toVar();
+      const small=grainValue(coord.mul(vec2(154,47))).toVar();
+      const splits=smoothstep(.577,.763,ribs.mul(.78).add(small.mul(.22)));
+      const stripe=grainValue(coord.mul(vec2(38,216))).toVar();
+      const speck=grainValue(coord.mul(vec2(374,291))).toVar();
+      const pores=smoothstep(.713,.872,stripe.mul(.863).add(speck.mul(.137)));
+      const resol=smoothstep(.005,.022,fwidth(q.x).add(fwidth(q.y))).oneMinus();
+      const silver=smoothstep(.57,.864,knot.mul(.61).add(small.mul(.39)));
+      const growth=smoothstep(.97,.079,W.y).mul(smoothstep(.149,.64,twist.mul(.45).add(speck.mul(.55))));
+      const dyed=base.mul(mix(vec3(.619,.409,.396),vec3(1.55,1.04,.911),knot));
+      const flakes=pores.mul(.081).add(silver.mul(.069)).mul(resol);
+      base.assign(mix(dyed.mul(splits.mul(resol).mul(-.76).add(1)).add(vec3(1,.897,.789).mul(flakes)),vec3(.065,.097,.022),growth.mul(.682)));
+      base.mulAssign(mix(1,twist.mul(.452).add(speck.mul(.576)).add(.511),resol).mul(wet.mul(-.32).add(1)));
+      bumpH.assign(speck.mul(.00036).add(ribs.mul(.00192)).add(stripe.mul(.00041))
+        .sub(splits.mul(.00272)).add(pores.mul(.00065)).mul(resol));
+      If(NQN.uTexOn.greaterThan(1.5),()=>{nqTL.assign(15);nqTS.assign(.497)});
+      rough.assign(wet.mul(-.421).add(.852));rimK.assign(.11);
+    });
   });
   surface(12.5, 13.5, () => {    // wood slats: grain, darker and slicker when wet
     if (!city) return;
@@ -1348,8 +1395,9 @@ function nqSurface(material, builder) {
       const sunlit = smoothstep(.21,.84,crown.add(N0.y.mul(.09)));
       base.mulAssign(mix(vec3(.59,.53,.62),vec3(1.16,1.10,1.03),sunlit));
       emis.mulAssign(sunlit.mul(.61).add(.39));
-      rimK.assign(select(foliage, float(.035), float(1)));
-      rough.assign(select(foliage, float(.94), float(.72)));
+      rimK.assign(select(foliage,float(.035),float(0.19)));
+      emis.addAssign(base.mul(select(foliage,float(0),float(0.118))).mul(PRU.day));
+      rough.assign(select(foliage,float(.94),float(0.855)));
     } else rimK.assign(1);
   }
   if(branches)branches.Else(uncoated);
@@ -1594,8 +1642,31 @@ function nqSurface(material, builder) {
     // Exposed sheet metal keeps its original colour under corrugation and oxidation.
     If(M(7.5,8.5),()=>{nqTL.assign(4);nqTS.assign(.37)});
     If(M(3.5,4.5).and(mx.lessThan(.02)),()=>{nqTL.assign(3);nqTS.assign(.163)});
-    const garden = W.z.greaterThan(159).and(W.z.lessThan(315)).and(abs(W.x).lessThan(64));
+    // The garden starts south of the channel. Include the retaining
+    // blocks, talus and soil on the residential side as well.
+    const river=W.z.greaterThan(155.49).and(W.z.lessThan(161.77)).and(abs(W.x).lessThan(62.4));
+    const garden=W.z.greaterThan(159).and(W.z.lessThan(315)).and(abs(W.x).lessThan(64))
+      .or(river.and(M(15.5,17.5)));
     const surfaces = NQN.uTexOn.greaterThan(1.5).toVar();
+    If(M(.31,.395),()=>{
+      // The two coordinates belong to the blade. Midrib, fine veins
+      // and dry margins travel with its twist and taper.
+      const t=clampT(mat.sub(.318).div(.069),0,1);
+      const cross=mx.sub(.5).mul(2);
+      const pitch=abs(cross);
+      const aa=max(.006,fwidth(cross)).toVar();
+      const rib=smoothstep(0,aa.add(.118),pitch).oneMinus().mul(smoothstep(.06,.48,aa).oneMinus());
+      const warp=cross.mul(19.2).add(t.mul(1.19)).add(sin(t.mul(7)).mul(.134));
+      const thread=smoothstep(.014,.077,aa).oneMinus().mul(sin(warp.mul(3.14159)).mul(.541)
+        .add(sin(warp.mul(5.79)).mul(.36)));
+      const dry=smoothstep(.794,1,pitch).mul(.73).add(smoothstep(.888,1,t).mul(.61));
+      base.mulAssign(vec3(1,.979,.931).add(vec3(.119,.032,-.093).mul(dry))
+        .mul(thread.mul(0.141).add(rib.mul(0.246)).add(1)));
+      // Light passing through a leaf is tinted, even on its shaded side.
+      const sky=mix(vec3(.022,.026,.034),vec3(.419,.461,.27),PRU.day);
+      emis.assign(base.mul(sky).mul(t.mul(.88).add(0.493)).mul(nqOcc.mul(.69).add(.31)));
+      rough.assign(wet1.mul(-.24).add(.755));rimK.assign(.132);
+    });
     If(M(.24,.26), () => {
       const fibres = vn(fcW.mul(vec2(31,78))).mul(.12).add(.94);
       const sunward = smoothstep(0,1,abs(N0.x)).mul(.55).add(.77);
@@ -1630,7 +1701,26 @@ function nqSurface(material, builder) {
         If(surfaces, () => { nqTL.assign(10); nqTS.assign(.84); });
       }).ElseIf(M(27.5,28.5).and(surfaces), () => { nqTL.assign(11); nqTS.assign(.44); })
       .ElseIf(M(16.5,17.5).and(surfaces), () => {
-        nqTL.assign(select(C.g.greaterThan(C.r),float(14),float(13))); nqTS.assign(.73);
+        If(mat.greaterThan(17.047).and(mat.lessThan(17.409)),()=>{
+          // Eroded silt, aggregate and grass. The lateral gradient follows
+          // the bank vertices and is broken by metre-scale drainage and grit.
+          const edge=mat.sub(17.064).div(.328);
+          const uv=W.xz.add(W.y.mul(.73));
+          const roll=vn(uv.mul(2.23)).mul(.58).add(grainValue(uv.mul(15.7)).mul(.269))
+            .add(grainValue(uv.mul(57.33)).mul(.151));
+          const mask=edge.add(roll.sub(.49).mul(1.65));
+          const green=smoothstep(0.47,0.821,mask).toVar();
+          const stone=grainValue(uv.mul(87.62)).toVar();
+          const low=smoothstep(.05,.142,W.y.add(roll.sub(.5).mul(.069))).oneMinus();
+          const tint=mix(vec3(.938,.868,.786),vec3(.599,1.264,.593),green);
+          const wet=max(wet1.mul(.59),low);
+          const distance=max(fwidth(uv).x,fwidth(uv).y);
+          const fine=smoothstep(.002,.017,distance).oneMinus().mul(stone.sub(.5));
+          base.mulAssign(tint.mul(fine.mul(.6).add(roll.mul(.77)).add(.638)).mul(wet.mul(-.432).add(1.064)));
+          rough.assign(wet.mul(-.361).add(.913));
+          bumpH.assign(roll.mul(.0032).add(fine.mul(.00109)));
+          nqTL.assign(13);nqTS.assign(0.824);
+        }).Else(()=>{nqTL.assign(select(C.g.greaterThan(C.r),float(14),float(13))); nqTS.assign(.73);});
       }).ElseIf(M(15.5,16.5), () => {
         const path = mat.greaterThan(16.1);
         const quarried=mat.greaterThan(16.03).and(mat.lessThan(16.1));
@@ -1638,32 +1728,50 @@ function nqSurface(material, builder) {
         // faces from solid stone instead of projecting mortar over a joint.
         If(surfaces,()=>{
           nqTL.assign(select(path.or(quarried),float(15),float(14)));
-          nqTS.assign(select(path,float(.574),select(quarried,float(.923),float(.812))));
+          nqTS.assign(select(path,float(0.796),select(quarried,float(0.889),float(.812))));
         });
         If(path, () => {
           const centre=sin(W.z.mul(.29)).mul(.21);
           const worn=smoothstep(.21,1.07,abs(W.x.sub(centre))).oneMinus();
           base.mulAssign(worn.mul(-.232).add(.903));
           const cut=vec2(W.x.add(W.z.mul(.67)),W.z.sub(W.x.mul(.67)));
-          const jag=vn(cut.mul(34.8)).toVar();
+          // Resolve the tool marks only across a few nearby pixels. At a
+          // distance the unresolved pits contribute their mean pigment.
+          const uv=cut.mul(53.8);
+          const detail=smoothstep(.23,.94,max(fwidth(uv).x,fwidth(uv).y)).oneMinus();
+          const jag=grainValue(uv).toVar();
           const vein=vn(cut.mul(vec2(.9,4.2)).add(vn(cut.mul(4)).mul(.436))).toVar();
           base.mulAssign(mix(vec3(.647,.697,.742),vec3(1.083,1.12,1.069),vein));
-          const fleck=smoothstep(.621,.838,jag).mul(smoothstep(.14,.62,vein));
+          const fleck=mix(.183,smoothstep(.547,.931,jag),detail).mul(smoothstep(.14,.62,vein));
           base.mulAssign(fleck.mul(-.233).add(1));
-          bumpH.assign(vein.mul(.0026).add(jag.mul(.0018)).sub(fleck.mul(.0031)));
+          bumpH.assign(vein.mul(.0022).add(jag.sub(.5).mul(detail).mul(0.0007938)).sub(fleck.mul(0.00039)));
         }).Else(() => {
           const shade=clampT(nqOcc.oneMinus().add(N0.z.mul(-.32)).add(.32),0,1);
           const pool=length(W.xz.sub(vec2(-11,192)).div(vec2(11.14,7.81)));
-          const near=smoothstep(.9,1.11,pool).oneMinus();
+          const near=select(river,float(1),smoothstep(.9,1.11,pool).oneMinus());
           const foot=vn(W.xz.mul(9.6).add(W.y.mul(16))).toVar();
           const tide=smoothstep(.056,.146,W.y.sub(foot.mul(.033))).oneMinus().mul(near);
           const moss=smoothstep(.394,.824,vn(W.xz.mul(2.9).add(W.y.mul(4))).add(shade.mul(.2)).add(foot.mul(.133)))
             .mul(smoothstep(.03,.68,W.y).oneMinus()).mul(shade.add(tide.mul(.33)));
-          const grit=vn(vec2(W.x.add(W.z),W.y.add(W.z.mul(.671))).mul(132));
-          const salt=smoothstep(.668,.85,grit).mul(foot);
+          // A wet mineral speck is a subtle colour change and a fraction of
+          // a millimetre of relief. Fade the relief before a cell is subpixel.
+          const uv=vec2(W.x.add(W.z.mul(.72)),W.y.add(W.z.mul(.817)).sub(W.x.mul(.42))).mul(183.28);
+          const detail=smoothstep(.24,1,max(fwidth(uv).x,fwidth(uv).y)).oneMinus();
+          const grit=grainValue(uv);
+          const salt=mix(.108,smoothstep(.612,.927,grit),detail).mul(foot);
           base.assign(mix(base,vec3(.044,.068,.022),clampT(moss.mul(.793),0,1)));
-          base.mulAssign(tide.mul(-.535).add(.914).add(salt.mul(.31)));
-          rough.assign(mix(rough,.455,tide));bumpH.addAssign(salt.mul(.00167));
+          base.mulAssign(tide.mul(-.535).add(.914).add(salt.mul(.397)));
+          // Only the rim near the waterline takes a thin clear film.
+          // Distance variation breaks the line where capillary action
+          // climbs the face of the damper stone.
+          const lip=W.y.sub(foot.mul(.0048)).sub(.035);
+          const aa=fwidth(W.y).add(.001);
+          const glaze=smoothstep(.0007,aa.add(.0042),lip).oneMinus().mul(near)
+            .mul(smoothstep(.006,.041,aa).oneMinus());
+          base.mulAssign(glaze.mul(-.13).add(1));
+          rough.assign(mix(mix(rough,.447,tide),.216,glaze));
+          rimK.assign(glaze.mul(.26).add(.27));
+          bumpH.addAssign(salt.mul(0.000106));
         });
       });
     });
@@ -1683,7 +1791,7 @@ function nqSurface(material, builder) {
       nqTL.assign(16);nqTS.assign(shade.mul(-.647).add(.88));
     });
   // petals and leaves on whatever ground lies under the trees (lawns, moss, paths, tiles, road), never on water
-  if (city) If(W.y.lessThan(0.4).and(M(22.5, 23.5).not()).and(M(4.5, 5.5).not()), () => { litter(select(M(16.5, 17.5), float(0.06), float(0))); });
+  if (city) If(W.y.lessThan(.4).and(M(11.5,12.5).not().or(N0.y.greaterThan(.884).and(W.y.lessThan(.171)))).and(M(22.5, 23.5).not()).and(M(4.5, 5.5).not()), () => { litter(select(M(16.5, 17.5), float(0.06), float(0))); });
   const texN = NQP.texN, texK = NQP.texK; texN.assign(N0); texK.assign(0);
   if (city) {
     // High and Ultra: CC0 photo detail, triplanar. Never compiled into the textured Meshy models (trees, bushes, lanterns): none
@@ -1692,7 +1800,7 @@ function nqSurface(material, builder) {
     if (!hasMap && fixed===null && !D.NQ_CAR) If(NQN.uTexOn.greaterThan(0.5).and(nqTL.greaterThan(-0.5)).and(nqTS.greaterThan(0.01)), () => {
       const li = int(nqTL.add(0.5)), sc = NQN.uTexS.element(li), mean = NQN.uTexM.element(li);
       const flagstone=nqTL.equal(15).and(mat.greaterThan(16.1)).and(mat.lessThan(16.32)).toVar();
-      const frequency=facadeOn?sc.x.mul(select(flagstone,1.462,1)).toVar():sc.x;
+      const frequency=facadeOn?sc.x.mul(select(flagstone,2.057,select(nqTL.equal(15),2.78,1))).toVar():sc.x;
       const tr=nqTri(li,W,N0,frequency);
       const det = pow(tr.a, vec3(2.2)).div(max(mean.rgb, vec3(0.02)));          // photo detail relative to the layer's average colour
       base.mulAssign(mix(vec3(1), clampT(det, 0, 3), nqTS));
@@ -1700,6 +1808,25 @@ function nqSurface(material, builder) {
       base.mulAssign(mix(1, tr.ro.x, nqTS.mul(0.59)));                              // baked cavity occlusion
       rough.assign(clampT(mix(rough, rough.mul(tr.ro.y).div(max(mean.a, 0.05)), nqTS.mul(0.7)), 0.03, 1));
       texN.assign(tr.n); texK.assign(nqTS.mul(sc.y));
+      if(facadeOn) If(nqTL.equal(15).and(mat.greaterThan(16.03)).and(mat.lessThan(16.32)),()=>{
+        // Keep the broad fracture map on the rock. Its smaller grains
+        // scatter the sun at the shoreline, down to the texture mip.
+        const px=fwidth(W).toVar();
+        const clear=smoothstep(.00124,.0106,max(px.y,max(px.x,px.z))).oneMinus();
+        If(clear.greaterThan(.001),()=>{
+          // Assign the repeat rate before nqTri's three conditional reads.
+          // Otherwise a face skipping the X projection can sample the Y
+          // and Z textures at zero frequency in the generated shader.
+          const grainScale=select(flagstone,3.73,5.716).toVar();
+          const fine=nqTri(int(15),W,N0,grainScale);
+          const shell=clampT(fine.a.g.div(max(.1,pow(mean.g,.455))),.47,1.67);
+          const contrast=shell.sub(1).mul(0.958).add(fine.ro.x.sub(.82).mul(0.5)).add(1);
+          const grit=clear.toVar();
+          base.mulAssign(mix(1,contrast,grit));
+          rough.assign(clampT(rough.add(fine.ro.y.sub(mean.a).mul(grit).mul(0.643)),.18,.991));
+          texN.assign(normalize(tr.n.add(fine.n.sub(N0).mul(grit).mul(0.796))));
+        });
+      });
       if (facadeOn) If(flagstone, () => {
         // Low areas collect rain. Read the original slate displacement
         // separately so the cracks in the cobbles stay out of the albedo.
@@ -1895,6 +2022,8 @@ function nqFog(material, out) {
 function gpuCutout(m, at) { m.nqAlphaTest = at; m.maskShadowNode = texture(m.map).a.greaterThan(at); }
 function nqMaterial(kind) {   // kind: 'static' | 'inst' | 'vm' | 'zombie'
   const m = new NQMaterial(kind); m.vertexColors = true;
+  // Tufts share vertices and a single index buffer for both faces.
+  if(kind==='turf')m.side=THREE.DoubleSide;
   // Clear the coarse arm proxy in the sunlight before testing the receiver.
   if(kind==='vm')m.receivedShadowPositionNode=positionWorld.add(KIT_BIAS);
   m.userData.u = kind === 'zombie' ? { uPT: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uPS: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uPE: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uHide: { value: new Array(ZPARTS).fill(0) }, uFlash: { value: 0 }, uSeed: { value: 0 }, uDye: { value: new THREE.Vector3(1,1,1) }, uDamp: { value: 0 }, uFrost: { value: 0 } } : {};
@@ -2452,7 +2581,25 @@ function temporalAA(q){
 // the game leaves untouched), so rain, glass, halos and signs keep the motion of the surface behind them. Moving things
 // with no depth of their own (rain, snow, sparks: taaReactive) mark the reactive mask instead, by how bright they
 // are, so TAA takes them from the current frame and they neither smear nor fade.
-const taaVelocity = Fn((_, b) => (b.material && b.material.transparent) ? vec4(0) : vec4(velocity, 0, 1))();
+// Ultra temporal AA consumes only XY of its RGBA16F motion target.
+// Octahedral coordinates store the geometric normal in ZW. The opaque
+// fragment therefore supplies GTAO exactly the same wind, skinning,
+// depth and foliage cutouts as the visible surface.
+const foldOct = p => abs(p.yx).oneMinus().mul(vec2(select(p.x.lessThan(0),-1,1),select(p.y.lessThan(0),-1,1)));
+const taaVelocity = Fn((_, b) => {
+  if (b.material?.transparent) return vec4(0);
+  if (NQ_BACKEND!=='webgpu') return vec4(velocity,0,1);
+  const n=THREE.TSL.normalViewGeometry.mul(THREE.TSL.faceDirection).toVar();
+  const p=n.xy.div(max(.0001,dot(abs(n),vec3(1)))).toVar();
+  return vec4(velocity,select(n.z.lessThan(0),foldOct(p),p));
+})();
+function motionNormals(motion) {
+  return THREE.TSL.sample(uv=>{
+    const p=motion.sample(uv).zw.toVar();
+    const z=abs(p.x).add(abs(p.y)).oneMinus().toVar();
+    return vec3(select(z.lessThan(0),foldOct(p),p),z);
+  });
+}
 // They write all three targets themselves (fragmentNode as an MRT; rain and snow never draw in the mirror or the env cube,
 // and the MSAA world pass simply has no targets for the other two). Not outputNode: their vertex-stage indoor lookup
 // leaks a half-declared texture into the fragment stage on that path and the pipeline fails.
@@ -2524,17 +2671,43 @@ function buildPostGPU(q) {
   let col = q > 1 && !useTAA ? worldColour.sample(fxHeatUV()).rgb : worldColour.rgb;
   let aoN = null, pre = null, aoFilter = null;
   if (q >= 3) {   // Ultra: real-time GTAO for contact shadows at feet, corners, under cars and between bodies
-    // from its own depth + view-normal prepass of the opaque city, without MSAA (GTAO can't read a multisampled depth
-    // buffer), as three's GTAOPass does; glass, glows and cones are left out, so they cast no fake occlusion
-    pre = pass(scene, camera); pre.name = 'aoPrepass'; pre.transparent = false;
-    const nm = new THREE.NodeMaterial(); nm.fragmentNode = vec4(normalView, 1); nm.side = THREE.DoubleSide; pre.overrideMaterial = nm;
-    const pd = pre.getTextureNode('depth'), pn = pre.getTextureNode('output');
+    let pd,pn;
+    if(useTAA&&NQ_BACKEND==='webgpu'){
+      pd=world.getTextureNode('depth');
+      // Interpolating across the fold can point an edge normal into
+      // the opposite hemisphere. Match the point-sampled depth. TRAA
+      // already reads exact texels from the XY channels.
+      const motion=world.getTexture('velocity');
+      motion.minFilter=motion.magFilter=THREE.NearestFilter;
+      pn=motionNormals(world.getTextureNode('velocity'));
+    }else if(NQ_BACKEND==='webgl2'&&!useTAA){
+      // The MSAA resolve on WebGL2 already supplies scene depth for
+      // atmospheric scattering. Reconstruct once per pixel and share
+      // that normal between ambient occlusion and its denoiser.
+      pd=world.getTextureNode('depth');
+      const v=THREE.TSL.getNormalFromDepth(screenUV,pd.value,SHAFT.inverse);
+      pre=convertToTexture(vec4(v.mul(.5).add(.5),1),null,null,{depthBuffer:false});
+      pre.name='Surface from depth';
+      pre.renderTarget.texture.type=THREE.UnsignedByteType;
+      pn=THREE.TSL.sample(uv=>pre.sample(uv).rgb.mul(2).sub(1));
+    }else{
+      // Antialiasing overrides without a matching depth or motion path.
+      pre=pass(scene,camera);pre.name='aoPrepass';pre.transparent=false;
+      const nm=new THREE.NodeMaterial();
+      nm.fragmentNode=vec4(normalView,1);nm.side=THREE.DoubleSide;pre.overrideMaterial=nm;
+      pd=pre.getTextureNode('depth');pn=pre.getTextureNode('output');
+    }
     aoN = ao(pd, pn, camera);
     aoN.sceneSize=GRADE_U.uRes.value;
     aoN.radius.value = 1.1; aoN.distanceExponent.value = 1.4; aoN.thickness.value = 1.2; aoN.scale.value = 1.1; aoN.samples.value = 16; aoN.distanceFallOff.value = 1;
     const aoT = aoFilter = denoise(aoN.getTextureNode(), pd, pn, camera);
     aoT.lumaPhi.value = 10; aoT.depthPhi.value = 2; aoT.normalPhi.value = 3; aoT.radius.value = 6;
-    col = col.mul(mix(1, aoT.r, 0.85));
+    // The world colour already includes air between the surface and
+    // camera. Contact shadows belong on the surface contribution.
+    const dist=sceneViewDepth(pd,screenUV);
+    const opacity=dist.mul(NQN.uFogDen).negate().exp().oneMinus();
+    const air=NQN.uFogCol.mul(opacity);
+    col=col.sub(max(col.sub(air),vec3(0)).mul(aoT.r.oneMinus().mul(.85)));
   }
   const contact=q===2 ? contactShadow(world) : null;
   if(contact){
@@ -2557,7 +2730,7 @@ function buildPostGPU(q) {
     taaN.sceneSize=GRADE_U.uRes.value;
     col = taaN.getTextureNode().sample(fxHeatUV()).rgb;
   }
-  const shaft=q>=2 && NQ_BACKEND==='webgpu' ? buildShafts(world,q) : null;
+  const shaft=q>=2 ? buildShafts(world,q) : null;
   if(shaft)col=col.add(shaft.composite);
   const meter=makeMeter(world);
   const vm = vmP.getTextureNode('output');

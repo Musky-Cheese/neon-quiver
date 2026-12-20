@@ -35,9 +35,11 @@ async function streamBodyLOD(t,geo,indices){
   if(!buf)return null;
   const n=new DataView(buf).getUint32(0,true);
   if(n%3||n>geo.index.count||!n)throw Error('invalid LOD '+t);
-  const dst=new Uint16Array(n);
+  const outline=geo.userData.shell;
+  const dst=new Uint16Array(n+(outline?.length||0));
+  if(outline)dst.set(outline,n);
   await MeshoptDecoder.ready;
-  MeshoptDecoder.decodeIndexBuffer(new Uint8Array(dst.buffer),n,2,new Uint8Array(buf,4));
+  MeshoptDecoder.decodeIndexBuffer(new Uint8Array(dst.buffer,0,n*2),n,2,new Uint8Array(buf,4));
   const far=new THREE.BufferGeometry();
   for(const k in geo.attributes)far.setAttribute(k,geo.attributes[k]);
   far.setIndex(new THREE.BufferAttribute(dst,1));
@@ -106,7 +108,12 @@ function adaptPasses(){
   }
   const shaft=GPOST.shaft?.light;
   if(shaft){
-    const scale=k*(PERF.reduced?.33:SETTINGS.quality===3?.625:.5);
+    // Bound scattering independently of the scene. At 4K this saves
+    // samples on the broad haze without softening the view or the bow.
+    const ultra=SETTINGS.quality===3;
+    const pixels=PERF.reduced?960*540:ultra?1920*1080:1280*720;
+    const cap=Math.sqrt(pixels/(R3.outW*R3.outH));
+    const scale=Math.min(k*(PERF.reduced?.33:ultra?.625:.5),cap);
     if(shaft.nqScale!==scale){shaft.setResolutionScale(scale);shaft.nqScale=scale}
   }
 }

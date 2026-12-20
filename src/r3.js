@@ -212,7 +212,7 @@ const PL = [];
 for (let i = 0; i < MAX_PL; i++) { const l = new THREE.PointLight(0xffffff, 0, 10, 1); l.userData.nqPool=true; l.layers.enableAll(); scene.add(l); PL.push(l); }
 const SPOTS = [];      // pool of spot lights parked on the nearest street lamps / floodlights
 const N_SPOTS = 6, N_SHADOW_SPOTS = 4;
-const SHADOW_CACHE = { sunX: Infinity, sunZ: Infinity, frame: -1, high: false };
+const SHADOW_CACHE = { sunX: Infinity, sunZ: Infinity, frame: -1, high: false, lamps: 0 };
 const PL_K = Math.PI * 0.142;   // matches the old (1-d/r)^2 falloff with decay=1 lights
 function setPL(l, p, c, r) { l.position.set(p[0], p[1], p[2]); l.color.setRGB(c[0], c[1], c[2]); l.distance = r; l.intensity = PL_K * r; }
 function buildLights() {
@@ -285,6 +285,7 @@ function updateLights3(cam) {
   if (SHADOW_CACHE.sunX !== ox || SHADOW_CACHE.sunZ !== oz || R3.tick - SHADOW_CACHE.frame >= sunCadence) {
     sun.shadow.needsUpdate = true; SHADOW_CACHE.sunX = ox; SHADOW_CACHE.sunZ = oz; SHADOW_CACHE.frame = R3.tick;
   }
+  SHADOW_CACHE.lamps = 0;
   for (let i = 0; i < SPOTS.length; i++) {
     const sp = SPOTS[i], s = sp.s, l = _lampsNear[i-(beam?1:0)];
     if(i===0){
@@ -292,14 +293,19 @@ function updateLights3(cam) {
       s.angle=1.2;s.penumbra=.55;s.decay=1;
       s.shadow.camera.near=.5;s.shadow.normalBias=.03;s.shadow.bias=-.0008;
     }
-    if (sp.idle) s.shadow.needsUpdate = false;
+    // Resizing is deferred until a shadow update. Issue a single
+    // small pass on downgrade to release the large backing textures.
+    if (sp.idle) s.shadow.needsUpdate = (s.shadow.map?.width||4)>4;
     if (T.pr) { sp.lamp = null; s.intensity = 0; continue; }   // Photorealism: daylight, the lamps are off and their shadow maps idle
     if (sp.idle) sp.lamp = l;
     else if (sp.lamp !== l) { sp.lamp = l; s.shadow.needsUpdate = true; }
     // Ultra keeps shadows fresh (half the lamps refresh on each frame) without forcing every shadow map to redraw
     // in the same frame every frame — that all-at-once cost was compounding with heavy single-frame spikes (e.g. a
     // multi-kill AOE hit) into visible stalls. High refreshes each lamp every third frame (every fourth under load).
-    else { const cadence = SETTINGS.quality >= 3 ? (PERF.reduced ? 4 : 2) : PERF.pressure > 0.55 ? 4 : 3; if ((i + R3.tick) % cadence === 0) s.shadow.needsUpdate = true; }
+    else if (l && s.castShadow) {
+      const cadence = SETTINGS.quality >= 3 ? (PERF.reduced ? 4 : 2) : PERF.pressure > .55 ? 4 : 3;
+      if ((i + R3.tick) % cadence === 0) SHADOW_CACHE.lamps |= 1 << i;
+    }
     if (!l) { s.intensity = 0; continue; }
     s.position.set(l.p[0], l.p[1], l.p[2]); s.target.position.set(l.p[0] + 0.01, 0, l.p[2] + 0.01);
     s.color.setRGB(T.lamp[0], T.lamp[1], T.lamp[2]); const fault=Math.sin(l.p[0]*5+l.p[2]*3);
@@ -688,42 +694,98 @@ function addWorldChunks(geo, castShadow, receiveShadow, name) {
 
 /* ---------------- sakura flower cards ----------------
    The canopies are thousands of small alpha-tested cards, each painted with a little bunch of five-petal flowers
-   (a canvas atlas of four variants drawn at load), lit by the world shader with the blossom's own soft glow and
+   (a canvas atlas of nine variants drawn at load), lit by the world shader with the blossom's own soft glow and
    swaying with the foliage wind. Shadows come out flower-shaped too (three.js alpha-tests the shadow pass). */
-function blossomAtlas() {
-  const S = 512, H = S / 2, cv = document.createElement('canvas'); cv.width = cv.height = S;
-  const c = cv.getContext('2d'); let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let v = 0; v < 4; v++) {
-    const ox = (v % 2) * H, oy = (v >> 1) * H, n = 7 + (v % 2) * 3;
-    c.save(); c.beginPath(); c.rect(ox + 2, oy + 2, H - 4, H - 4); c.clip();
-    // a few twig strokes behind the flowers
-    c.strokeStyle = 'rgb(46,26,24)'; c.lineCap = 'round';
-    for (let t = 0; t < 2; t++) { c.lineWidth = 3 + rnd() * 3; c.beginPath(); c.moveTo(ox + H * (0.15 + rnd() * 0.2), oy + H * (0.8 + rnd() * 0.15)); c.quadraticCurveTo(ox + H * (0.3 + rnd() * 0.4), oy + H * (0.45 + rnd() * 0.2), ox + H * (0.6 + rnd() * 0.3), oy + H * (0.12 + rnd() * 0.2)); c.stroke(); }
-    for (let f = 0; f < n; f++) {
-      const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * H * 0.3, fx = ox + H / 2 + Math.cos(a) * d, fy = oy + H / 2 + Math.sin(a) * d;
-      const R0 = H * (0.1 + rnd() * 0.06), rot = rnd() * Math.PI, pale = rnd();
-      const outer = pale < 0.25 ? [255, 238, 244] : pale > 0.85 ? [236, 120, 168] : [255, 183, 208], inner = [214, 92, 140];
-      if (rnd() < 0.18) {   // a closed bud
-        c.fillStyle = `rgb(${inner})`; c.beginPath(); c.ellipse(fx, fy, R0 * 0.32, R0 * 0.48, rot, 0, Math.PI * 2); c.fill(); continue;
-      }
-      for (let p = 0; p < 5; p++) {
-        const pa = rot + p / 5 * Math.PI * 2, px = fx + Math.cos(pa) * R0 * 0.52, py = fy + Math.sin(pa) * R0 * 0.52;
-        const g = c.createRadialGradient(fx, fy, R0 * 0.05, fx, fy, R0 * 1.05);
-        g.addColorStop(0, `rgb(${inner})`); g.addColorStop(0.45, `rgb(${outer.map((x, i) => (x + inner[i]) / 2 | 0)})`); g.addColorStop(1, `rgb(${outer})`);
-        c.fillStyle = g; c.save(); c.translate(px, py); c.rotate(pa);
-        c.beginPath(); c.moveTo(-R0 * 0.5, 0);   // petal with the cherry's notched tip
-        c.bezierCurveTo(-R0 * 0.45, -R0 * 0.55, R0 * 0.35, -R0 * 0.55, R0 * 0.55, -R0 * 0.12);
-        c.lineTo(R0 * 0.42, 0); c.lineTo(R0 * 0.55, R0 * 0.12);
-        c.bezierCurveTo(R0 * 0.35, R0 * 0.55, -R0 * 0.45, R0 * 0.55, -R0 * 0.5, 0); c.fill(); c.restore();
-      }
-      c.fillStyle = 'rgb(150,40,80)'; c.beginPath(); c.arc(fx, fy, R0 * 0.16, 0, Math.PI * 2); c.fill();
-      c.fillStyle = 'rgb(255,226,150)';
-      for (let k = 0; k < 7; k++) { const sa = k / 7 * Math.PI * 2 + rot; c.beginPath(); c.arc(fx + Math.cos(sa) * R0 * 0.27, fy + Math.sin(sa) * R0 * 0.27, R0 * 0.045, 0, Math.PI * 2); c.fill(); }
+function blossomAtlas(){
+  const S=768,H=S/3,canvas=document.createElement('canvas');
+  canvas.width=canvas.height=S;
+  const c=canvas.getContext('2d'),random=mulberry(68931),r=(a,b)=>a+(b-a)*random();
+  const point=(p,a,d)=>[p[0]+Math.cos(a)*d,p[1]+Math.sin(a)*d];
+  const tint=(v,m)=>'rgb('+v.map(t=>Math.max(0,Math.min(255,t*m|0))).join(',')+')';
+  c.lineCap='round';c.lineJoin='round';
+  function line(a,b,w,col,curl=0){
+    c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.moveTo(...a);
+    c.quadraticCurveTo(.47*a[0]+.53*b[0]+curl,.53*a[1]+.47*b[1]-curl*.7,...b);
+    c.stroke();
+  }
+  function oval(x,y,a,b,rot,col){
+    c.fillStyle=col;c.beginPath();c.ellipse(x,y,a,b,rot,0,TAU);c.fill();
+  }
+  // A cluster starts just above the bud scales on last year's wood.
+  function flower({p,a,size,slant,brightness,pale,bud}){
+    c.save();c.translate(...p);c.rotate(a);c.scale(size,size);
+    if(bud){
+      oval(0,-.21,.217,.356,.02,'#793337');
+      oval(.01,-.29,.191,.327,-.08,'#c05975');
+      oval(.067,-.348,.108,.261,.2,'#f7a2be');
+      oval(.116,-.466,.048,.082,.2,'#ffede7');
+      c.restore();return;
     }
+    c.scale(1,slant);
+    const spin=r(0,TAU),warm=pale<.184?[253,183,202]:pale<.495?[255,220,227]:[255,232,242];
+    // Petal plates overlap in a shallow bowl. The base is coloured by
+    // anthocyanin and the outer part catches the sky through a thin rim.
+    for(let j=0;j<5;j++){
+      const angle=spin+TAU*j/5+r(-.082,.082);
+      c.save();c.rotate(angle);c.scale(r(.876,1.074),r(.83,1.111));
+      const key=brightness*(.951+.116*Math.cos(angle+a+.4)+r(-.062,.064));
+      c.beginPath();c.moveTo(0,.011);
+      c.bezierCurveTo(.216,-.244,.374,-.497,.674,-.432);
+      c.bezierCurveTo(.891,-.385,1.127,-.22,.987,-.066);
+      c.lineTo(.887,.018);c.lineTo(.993,.082);
+      c.bezierCurveTo(1.078,.171,.986,.381,.774,.419);
+      c.bezierCurveTo(.467,.507,.331,.227,0,.011);
+      const tone=c.createRadialGradient(0,-.023,.02,.146,.057,.91);
+      tone.addColorStop(0,tint([125,33,55],key));
+      tone.addColorStop(.27,tint([237,122,157],key));
+      tone.addColorStop(.566,tint(warm,key*.954));
+      tone.addColorStop(.897,tint(warm,key*1.092));
+      tone.addColorStop(1,tint(warm,key*.876));
+      c.fillStyle=tone;c.fill();
+      c.strokeStyle='rgba(103,41,49,.416)';c.lineWidth=.014;c.stroke();
+      // Fold and branching veins follow the arc, tapering into the tip.
+      for(let k=-1;k<=1;k++){
+        const v=k*r(.163,.259);
+        line([.169,v*.26],[.822,v],.021,'rgba(163,36,85,.164)',v*.424);
+      }
+      line([.318,.113],[.884,.057],.043,'rgba(255,243,221,.294)',.053);
+      c.restore();
+    }
+    oval(0,0,.155,.141,0,'#9b4040');
+    for(let j=0;j<12;j++){
+      const angle=spin+TAU*j/12+r(-.157,.157);
+      const d=r(.237,.402),u=Math.cos(angle),w=Math.sin(angle);
+      line([u*.052,w*.052],[u*d,w*d],.022,'rgba(255,219,188,.805)',r(-.026,.026));
+      oval(u*d,w*d,.039,.027,angle,'#ffcd74');
+    }
+    oval(.01,0,.076,.077,0,'#e4c28b');
     c.restore();
   }
-  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.generateMipmaps = true;
-  tex.minFilter = THREE.LinearMipmapLinearFilter; return tex;
+  for(let k=0;k<9;k++){
+    c.save();c.translate((k%3)*H,Math.floor(k/3)*H);
+    const arch=r(-9,9),edge=r(-2,1),trunk=[128,246],crotch=[r(101,156),r(97,146)];
+    line(trunk,crotch,9.2,'#4d3028',arch);
+    line([128+edge,246],crotch,2.9,'#936050',arch);
+    const flowers=[],spin=r(0,TAU);
+    for(let j=0;j<4;j++){
+      const angle=spin+j*TAU/4+r(-.326,.326);
+      const end=point([128+(k%2?21:-20),128+(k%3?27:-32)],angle,r(27,53));
+      line(crotch,end,4.7,'#653a30',-3);
+      for(let n=0;n<6;n++){
+        const a=spin+j+n*2.405+r(-.39,.39),size=r(16.9,29.2);
+        const p=point(end,a,n===0?0:r(16,37));
+        const bound=Math.max(Math.abs(p[0]-128),Math.abs(p[1]-128));
+        const bud=bound+size*1.19>116||random()<.121;
+        line(end,p,2.95,bud?'#b46c5d':'#923c37',3);
+        flowers.push({p,a:a+1.57,size,brightness:r(.836,1.126),slant:r(.512,1.031),pale:random(),bud});
+      }
+    }
+    flowers.sort((a,b)=>a.brightness-b.brightness);
+    for(const f of flowers)flower(f);
+    c.restore();
+  }
+  const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;
+  tex.minFilter=THREE.LinearMipmapLinearFilter;return tex;
 }
 function canopyMaterial(atlas) {
   const mat = nqMaterial('static'); mat.map = atlas; gpuCutout(mat, 0.42); mat.alphaToCoverage = true; mat.side = THREE.DoubleSide;
@@ -739,20 +801,35 @@ function buildBlossoms() {
   for (const list of cells.values()) {
     const m = list.length, P = new Float32Array(m * 12), Nn = new Float32Array(m * 12), UV = new Float32Array(m * 8), C = new Float32Array(m * 12), Q = new Float32Array(m * 8), I = new Uint32Array(m * 6);
     list.forEach((ci, j) => {
-      const o = ci * 12; n.set(B[o + 3], B[o + 4], B[o + 5]);
-      up.set(0, 1, 0); if (Math.abs(n.y) > 0.9) up.set(1, 0, 0);
-      t.crossVectors(up, n).normalize(); b.crossVectors(n, t);
-      const ang = (B[o] * 12.9898 + B[o + 2] * 78.233) % 6.283, ca = Math.cos(ang), sa = Math.sin(ang), h = B[o + 6] / 2;
-      const v = B[o + 11], u0 = (v % 2) * 0.5, v0 = (v >> 1) * 0.5;
-      const corners = [[-1, -1, 0, 0], [1, -1, 1, 0], [1, 1, 1, 1], [-1, 1, 0, 1]];
-      corners.forEach(([cx, cy, uu, vv], k) => {
-        const rx = (cx * ca - cy * sa) * h, ry = (cx * sa + cy * ca) * h, q = (j * 4 + k);
-        P[q * 3] = B[o] + t.x * rx + b.x * ry; P[q * 3 + 1] = B[o + 1] + t.y * rx + b.y * ry; P[q * 3 + 2] = B[o + 2] + t.z * rx + b.z * ry;
-        Nn[q * 3] = n.x; Nn[q * 3 + 1] = n.y; Nn[q * 3 + 2] = n.z;
-        UV[q * 2] = u0 + 0.01 + uu * 0.48; UV[q * 2 + 1] = v0 + 0.01 + vv * 0.48;
-        C[q * 3] = Math.min(1, B[o + 7] * 1.05); C[q * 3 + 1] = Math.min(1, B[o + 8] * 1.05); C[q * 3 + 2] = Math.min(1, B[o + 9] * 1.05);
-        Q[q * 2] = B[o + 10] * 0.55; Q[q * 2 + 1] = 0;
-      });
+      // The base of every atlas stem sits at (128,246) in its own 256
+      // pixel square. The two bottom corners straddle the branch centre.
+      const o=ci*12,h=B[o+6];
+      b.set(B[o+3],B[o+4],B[o+5]);
+      up.set(0,1,0);if(Math.abs(b.y)>.96)up.set(0,0,1);
+      t.crossVectors(b,up).normalize();
+      const angle=B[o]*12.9898+B[o+2]*78.233+ci*1.433;
+      t.applyAxisAngle(b,Math.sin(angle)*1.351);
+      n.crossVectors(t,b);
+      const v=(B[o+11]+ci*7)%9,u0=v%3,v0=Math.floor(v/3);
+      for(let k=0;k<4;k++){
+        const side=(k===0||k===3)?-1:1,len=k<2?0:1,q=j*4+k;
+        const span=h*side*(len?0.64496:0.46704);
+        const roll=span*len*Math.sin(angle*3.87)*0.357;
+        const tip=h*len*(1+side*0.084*Math.sin(angle));
+        P[q*3]=B[o]+t.x*span+b.x*tip+n.x*roll;
+        P[q*3+1]=B[o+1]+t.y*span+b.y*tip+n.y*roll;
+        P[q*3+2]=B[o+2]+t.z*span+b.z*tip+n.z*roll;
+        const nx=n.x+t.x*side*.227,nz=n.z+t.z*side*.227,ny=n.y+t.y*side*.227+0.436;
+        const norm=1/Math.hypot(nx,ny,nz);
+        Nn[q*3]=nx*norm;Nn[q*3+1]=ny*norm;Nn[q*3+2]=nz*norm;
+        UV[q*2]=(u0+.5+side*.48)/3;
+        UV[q*2+1]=(v0+(len?.98:10/256))/3;
+        const light=len?1.08:.672;
+        C[q*3]=Math.min(1,B[o+7]*light);C[q*3+1]=Math.min(1,B[o+8]*light);
+        C[q*3+2]=Math.min(1,B[o+9]*light);
+        // y carries the wind weight. Lake foliage uses the positive material slot.
+        Q[q*2]=B[o+10]*.55*light;Q[q*2+1]=-len;
+      }
       I.set([j * 4, j * 4 + 1, j * 4 + 2, j * 4, j * 4 + 2, j * 4 + 3], j * 6);
     });
     const geo = new THREE.BufferGeometry();
@@ -909,15 +986,23 @@ function sceneryBatch(geo, mat, spots, version, range) {
   }
   return {batch,gid};
 }
-function updateSceneryLODs(x,z) {
+// A 12 m streaming step is long enough to walk past a low hedge before
+// its individual leaves appear. Check the hedge row every ~1.4 m, staggering
+// neighbours slightly so a whole sightline cannot change in the same frame.
+const hedgeStream={x:Infinity,z:Infinity};
+function updateSceneryLODs(x,z,hedgeOnly=false) {
+  hedgeStream.x=x;hedgeStream.z=z;
+  const quality=SETTINGS.quality,ultra=quality>=3;
   for (const {batch,spots,gid,far,range,state} of sceneryBatches) {
+    const hedge=batch.name==='meshy-hedge',tree=batch.name==='meshy-trees';
+    if(hedgeOnly&&!hedge)continue;
+    const band=hedge?2:7;
+    const base=range+(hedge?(ultra?14:quality===1?-7:0):tree&&ultra?41:0);
     for (let i=0; i<spots.length; i++) {
-      const s=spots[i], d2=(s.x-x)**2+(s.z-z)**2;
-      // Revisit only after streaming moves 12 m. Leave a band to avoid toggling.
-      const limit = range + (state[i] ? -7 : 7);
-      const tree=batch.name==='meshy-trees',ultra=SETTINGS.quality>=3;
-      const reach=limit+(tree&&ultra?41:0);
-      const next=(!ultra||tree)&&d2>reach*reach?1:0;
+      const s=spots[i],d2=(s.x-x)**2+(s.z-z)**2;
+      const offset=hedge?((i*7%13)-6)*.18:0;
+      const reach=base+(state[i]?-band:band)+offset;
+      const next=(!ultra||tree||hedge)&&d2>reach*reach?1:0;
       if (next !== state[i]) { batch.setGeometryIdAt(i,next ? far : gid); state[i]=next; }
     }
   }
@@ -971,9 +1056,9 @@ async function loadMeshyTrees() {
   } catch (e) { console.warn('tree load failed', e); }
 }
 
-/* ---------------- Meshy props: bushes, hedges, stone lanterns ----------------
-   WORLD.propSpots (props.js propSpot: kind, x, z, yaw, height h, hedge length len, tint), one textured Meshy model per kind
-   (models/prop_<kind>.glb from tools/meshy_prop.py: colour and normal maps, COLOR_0.r the mask) and one BatchedMesh per
+/* ---------------- Garden props: bushes, hedges, stone lanterns ---------------
+   WORLD.propSpots (props.js propSpot: kind, x, z, yaw, height h, hedge length len, tint), one textured model per kind
+   (tools/photoreal/privet.cjs or tools/meshy_prop.py: colour and normal maps, COLOR_0.r the mask) and one BatchedMesh per
    model, culled spot by spot. Bushes shade like the trees' leaves (mat 26, NQ_TREE: the mask marks the foliage over the
    stems), each a shade lighter or darker; lanterns are mat 27, the mask lighting their paper fire boxes. */
 const PROP_MAT = { kasuga: 27, yukimi: 27, onigawara: 27, komainu: 27, tsukubai: 27 };
@@ -992,7 +1077,12 @@ async function loadMeshyProps() {
       if (!geo.attributes.normal) geo.computeVertexNormals();
       const pos = geo.attributes.position, n = pos.count, ca = geo.attributes.color, mid = PROP_MAT[kind] || 26;
       const nqm = new Float32Array(n * 2), col = new Float32Array(n * 3).fill(1);
-      for (let i = 0; i < n; i++) { nqm[i * 2] = ca ? ca.getX(i) : (mid === 26 ? 1 : 0); nqm[i * 2 + 1] = mid; }
+      const hedge=gltf.parser.json.asset.generator==='Neon Quiver / Privet'&&ca;
+      for (let i = 0; i < n; i++) {
+        nqm[i * 2] = ca ? ca.getX(i) : (mid === 26 ? 1 : 0);
+        nqm[i * 2 + 1] = hedge ? 26.08+.234*ca.getZ(i) : mid;
+        if(hedge)col[i*3]=col[i*3+1]=col[i*3+2]=ca.getY(i);
+      }
       geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setAttribute('nqm', new THREE.BufferAttribute(nqm, 2));
       for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv', 'color', 'nqm'].includes(k)) geo.deleteAttribute(k);
       geo.computeBoundingBox(); let bb = geo.boundingBox;
@@ -1007,16 +1097,22 @@ async function loadMeshyProps() {
       const sm = srcMesh.material || {}, tex = sm.map || null, mat = nqMaterial('static');
       if (tex) { mat.map = tex; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; }
       if (sm.normalMap) { mat.normalMap = sm.normalMap; mat.normalScale.set(1, 1); }
+      if(hedge)mat.side=THREE.DoubleSide;
       if (mid === 26) mat.defines.NQ_TREE = 1;
       else mat.defines.NQ_STONE = 1;
       mat.needsUpdate = true;
       const list = spots.filter(s => s.kind === kind);
-      const {batch,gid} = sceneryBatch(geo,mat,list,MODEL_VER['prop_' + kind],mid === 26 ? 39 : 48);
+      const {batch,gid} = sceneryBatch(geo,mat,list,MODEL_VER['prop_' + kind],hedge ? 20 : mid === 26 ? 39 : 48);
       const m = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
       for (const s of list) {
         const id = batch.addInstance(gid);
-        m.compose(new THREE.Vector3(s.x, (s.y || 0) - 0.02, s.z), q.setFromAxisAngle(Y, s.ry), new THREE.Vector3(s.len ? s.len / xLen : s.h, s.h, s.h)); batch.setMatrixAt(id, m);
-        batch.setColorAt(id, c.setRGB(s.tint, s.tint, s.tint));
+        const yaw=hedge?s.ry+.057*(pHash(s.x,s.z,88)-.5):s.ry;
+        const depth=hedge?s.h*(.86+.113*pHash(s.x,s.z,89)):s.h;
+        const tone=hedge?.233*(pHash(s.x,s.z,90)-.5):0;
+        m.compose(new THREE.Vector3(s.x,(s.y||0)-.02,s.z),q.setFromAxisAngle(Y,yaw),
+          new THREE.Vector3(s.len?s.len/xLen:s.h,s.h,depth));
+        batch.setMatrixAt(id,m);
+        batch.setColorAt(id,c.setRGB(s.tint*(1+tone),s.tint,s.tint*(1-tone)));
       }
       batch.computeBoundingSphere();
       batch.name = 'meshy-' + kind; batch.castShadow = true; batch.receiveShadow = true; batch.userData.streamRadius = 1e5; batch.matrixAutoUpdate = false;
@@ -1028,7 +1124,10 @@ async function loadMeshyProps() {
 
 function updateWorldStreaming(cam, force = false) {
   const x = cam[0], z = cam[2];
-  if (!force && WORLD_STREAM.quality === SETTINGS.quality && (x - WORLD_STREAM.x) ** 2 + (z - WORLD_STREAM.z) ** 2 < 12 * 12) return;
+  if (!force && WORLD_STREAM.quality === SETTINGS.quality && (x - WORLD_STREAM.x) ** 2 + (z - WORLD_STREAM.z) ** 2 < 12 * 12) {
+    if((x-hedgeStream.x)**2+(z-hedgeStream.z)**2>=1.96)updateSceneryLODs(x,z,true);
+    return;
+  }
   WORLD_STREAM.quality = SETTINGS.quality; updateSceneryLODs(x,z);
   WORLD_STREAM.x = x; WORLD_STREAM.z = z; let active = 0;
   for (const m of WORLD_MESHES) {
@@ -1403,6 +1502,7 @@ function updateEnv(cam) {
 // One camera-facing sheet per distant supply lamp. The narrow core
 // disperses into the rain and fades away vertically. The view transform
 // follows a world-space vertical line even when the camera is banked.
+const PICKUP_LAMPS=96;
 let caseLamps;
 function buildCaseLamps() {
   const mat = basicGPU({transparent:true,depthWrite:false,...ADD});
@@ -1425,17 +1525,32 @@ function buildCaseLamps() {
   geo.index=plane.index;
   for (const k of ['position','uv']) geo.setAttribute(k,plane.attributes[k]);
   for (const k of ['supplySite','supplyGlow'])
-    geo.setAttribute(k,new THREE.InstancedBufferAttribute(new Float32Array(4*96),4).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute(k,new THREE.InstancedBufferAttribute(new Float32Array(4*(PICKUP_LAMPS+WORLD.supplies.length)),4).setUsage(THREE.DynamicDrawUsage));
   const mesh=caseLamps=new THREE.Mesh(geo,mat);
   mesh.name='case-lamps'; mesh.renderOrder=9; mesh.matrixAutoUpdate=false; mesh.frustumCulled=false;
   mesh.visible=false; scene.add(mesh);
+}
+// Static lamps need one ceiling query per world. Include shelters that
+// only stop rain as well as solid floors, bridges and shop awnings.
+function supplyBeamHeight(x,y,z,limit){
+  let top=y+limit;
+  const near=(a)=>x>a.x0&&x<a.x1&&z>a.z0&&z<a.z1;
+  for(const b of weatherRoofs()){
+    const h=b.y0??b.y1;
+    if(h>y&&h<top&&near(b))top=h;
+  }
+  const [walls]=worldCandidates(x,x,z,z);
+  for(const b of walls)if(b.y0>y&&b.y0<top&&near(b))top=b.y0;
+  // The lamp strip ends at 91.5% of the plane. Leave room for its
+  // soft tail below the cover and skip lamps wedged under a low lip.
+  return top-y<.25?0:top-y;
 }
 function syncCaseLamps() {
   const m=caseLamps, g=m.geometry, {supplySite:site,supplyGlow:glow}=g.attributes;
   const mode=readoutMode();
   let n=0;
   for (const p of PICKUPS) {
-    if(n===site.count)break;
+    if(n===PICKUP_LAMPS)break;
     if(!p.beacon || mode==='minimal')continue;
     const d=Math.hypot(p.x-PLAYER.x,p.z-PLAYER.z);
     if(d>83)continue;
@@ -1445,6 +1560,26 @@ function syncCaseLamps() {
     const col=p.kind==='health'?MED_GLOW:ARROWS[p.at].glow;
     site.setXYZW(n,p.x,p.sourceY,p.z,mode==='full'?2.51:1.28+away);
     glow.setXYZW(n++,col[0]*strength,col[1]*strength,col[2]*strength,.423+Math.min(.49,d*.014));
+  }
+  // Reserve the previous 96 pickup slots. Static signals share the
+  // transparent draw, with their feet on the actual amber or cyan lamp.
+  for(const s of WORLD.supplies){
+    if(n===site.count)break;
+    const terminal=s.kind==='terminal';
+    if(terminal ? !GAME.intermission : s.cd)continue;
+    const dx=s.x-PLAYER.x,dz=s.z-PLAYER.z,far=Math.max(Math.abs(dx),Math.abs(dz));
+    if(far>=90)continue;
+    const d=Math.hypot(dx,dz);
+    const fade=(1-smooth((far-76)/14))*smooth((d-4.5)/5);
+    if(!fade)continue;
+    const x=terminal?s.x:s.x+.555,z=terminal?s.z:s.z-.31,y=terminal?2.447:1.802;
+    const height=s.beamHeight??=supplyBeamHeight(x,y,z,terminal?20.4:9.1);
+    if(!height)continue;
+    const gain=(THEME.pr?1.39:.93)*fade*(.92+.08*Math.sin(GAME.time*(terminal?5:3)+s.x));
+    const w=.65+Math.min(.91,d*.019);
+    site.setXYZW(n,x,y,z,height);
+    if(terminal)glow.setXYZW(n++,.125*gain,1.16*gain,1.71*gain,w);
+    else glow.setXYZW(n++,1.33*gain,.637*gain,.096*gain,w*.87);
   }
   if((R3.warming||R3.primeBatches)&&!n) {
     site.setXYZW(0,0,-40,0,.01);
@@ -1610,18 +1745,20 @@ function selectSpotLights(q) {
   // Keep the High shader there and increase map resolution on Ultra.
   const gpu=NQ_BACKEND==='webgpu';
   const compact=gpu && renderer.backend.device.limits.maxSampledTexturesPerShaderStage<17;
-  // Rebuilding every lit material to remove three shadow maps costs up
-  // to a minute on ANGLE. Keep the High program once it has been built.
-  // A session that starts on Performance still compiles just one shadow.
+  // A change in the number of shadow lights rebuilds every lit material.
+  // Keep the same light graph for High and Ultra. A Performance session
+  // only pays for one shadow until the first upgrade.
   if (q > 1) SHADOW_CACHE.high = true;
-  const count = U && gpu ? N_SPOTS - (compact ? 1 : 0) : SHADOW_CACHE.high ? N_SHADOW_SPOTS : 1;
+  const full=gpu ? N_SPOTS - (compact ? 1 : 0) : N_SHADOW_SPOTS;
+  const count=SHADOW_CACHE.high ? full : 1;
+  const visible=U ? full : q===1 ? 1 : N_SHADOW_SPOTS;
   const ms = U ? 2048 : q === 1 ? 512 : 1024;
   SPOTS.forEach((sp, i) => {
     const active = i < count ? sp.caster : sp.fill;
     if (sp.s !== active) {
       scene.remove(sp.s); scene.add(active); sp.s = active; sp.lamp = null;
     }
-    sp.idle = q === 1 && i > 0 && i < count;
+    sp.idle = i>=visible && i<count;
     const shadow = sp.caster.shadow, size = sp.idle ? 4 : ms;
     shadow.intensity = sp.idle ? 0 : 1;
     shadow.mapSize.set(size, size);
@@ -1642,17 +1779,20 @@ function warmShaders() {
   // Match the exact attribute set of the lightmapped garden chunks.
   // Three includes unused attributes in its node cache key. Extra instance
   // attributes here would rebuild the graph on the first turn toward the garden.
-  g.setIndex([0, 1, 2]);   // the real meshes are indexed, and the index is part of the program key: an unindexed stand-in warms a program nothing else uses
-  // A second stand-in primes the UV chart path without fetching the
+  g.setIndex(new THREE.BufferAttribute(new Uint32Array([0,1,2]),1));   // match the garden index type
+  // Prime the UV chart path without fetching the
   // daylight texture for players who never select that Look.
   g.setAttribute('uv1',new THREE.BufferAttribute(new Float32Array(6).fill(-1),2));
-  const stand=[new THREE.Mesh(g,MAT.park),new THREE.Mesh(g,prChartMaterial())];
-  for(const m of stand){m.receiveShadow=true;m.frustumCulled=false;scene.add(m)}
+  // The outer park uses the same material but has no lightmap chart.
+  // Match its vertex layout in the shadow pass before the first approach.
+  const park=g.clone();park.deleteAttribute('uv1');
+  const stand=[new THREE.Mesh(g,MAT.park),new THREE.Mesh(g,prChartMaterial()),new THREE.Mesh(park,MAT.park)];
+  for(const m of stand){m.receiveShadow=m.castShadow=true;m.frustumCulled=false;scene.add(m)}
   // Every instanced batch the game can ever draw exists from here on, sized for a busy wave, and flushList draws each one as a
   // single invisible instance during the warm-up. Uploading even the rare batches here avoids first-use buffer allocation
   // during a fight. The bow's batches are built the same way by drawing it once now.
   // Reserve busy-wave capacity so a resize cannot invalidate the warmed passes.
-  for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MESH.nqShaft, 128], [MESH.windForm, 32], [MESH.windLeaf, 80], [MESH.medPouch, 24], [MESH.quiverBag, 40], [MESH.chargeCage, 24], [MESH.tankDial,20], [MESH.tankWreck,10], [MESH.tankScrap,80], [MESH.broodRoot,1], [MESH.broodPort,5], [MESH.broodSac,10], [MESH.broodLeaf,10], [MESH.holoRing, 3], [MESH.holoCore,1], [MESH.holoFan,1], [MODEL.jaw, 16], [MODEL.brute_helmet, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
+  for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MESH.nqShaft, 128], [MESH.windForm, 32], [MESH.windLeaf, 80], [MESH.medPouch, 24], [MESH.quiverBag, 40], [MESH.chargeCage, 24], [MESH.tankDial,20], [MESH.tankWreck,10], [MESH.tankScrap,80], [MESH.broodRoot,1], [MESH.broodPort,5], [MESH.broodSac,10], [MESH.broodLeaf,10], [MESH.holoRing, 3], [MESH.holoCore,1], [MESH.holoFan,1], [MODEL.jaw, 16], [MODEL.brute_helmet, 16], [MESH.breachShell, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
   // Reserve for the most detailed special and the charge panel before the first swap.
   for (const [geo, cap] of [[MESH.box,96], [MESH.metal,80], [MESH.cyl,64], [MESH.cone,12], [MESH.ring,12], [MESH.sphere,8]]) growBatch(batchFor(geo, true), cap);
   growBatch(batchFor(MESH.nqFieldRiser,true),1);
@@ -1676,7 +1816,7 @@ function warmShaders() {
     emit(0, -60, 0, 0, 0, 0, 0.05, [0, 0, 0], 0.1); emit(0, -60, 0, 0, 0, 0, 0.05, [0, 0, 0], -0.1); updateParticles(0.001);
     R3.warming = true; warmShadows(); render(GAME.time);
   } catch (e) { console.warn('shader warm-up', e); }
-  finally { R3.warming = false; GAME.showBowInTitle = showBow; renderer.setRenderTarget(prev); for (const m of stand) scene.remove(m); g.dispose(); if (wz) { wz.rig.mesh.frustumCulled = true; releaseRig(wz); } for (const [i,b] of batches.entries()) { b.visible = visibility[i]; b.frustumCulled = true; b.perObjectFrustumCulled = true; } }
+  finally { R3.warming = false; GAME.showBowInTitle = showBow; renderer.setRenderTarget(prev); for (const m of stand) scene.remove(m); park.dispose(); g.dispose(); if (wz) { wz.rig.mesh.frustumCulled = true; releaseRig(wz); } for (const [i,b] of batches.entries()) { b.visible = visibility[i]; b.frustumCulled = true; b.perObjectFrustumCulled = true; } }
   warmMeshyZombies();   // every breed and outfit that has landed so far
   R3.warm = { programs: progs() - before, ms: Math.round(performance.now() - t0) };
 }
@@ -1714,14 +1854,29 @@ function colourStreetAir(x, z, T) {
   NQU.uFogCol.value.setRGB(T.fog[0]*lerp(1,a[0],k), T.fog[1]*lerp(1,a[1],k), T.fog[2]*lerp(1,a[2],k));
   NQU.uFogDen.value = T.fogDen * lerp(1,a[3],k);
 }
-function render3(time, W, H, fov, cam) {
-  if (R3.quality !== SETTINGS.quality) { R3.primeBatches=true; applyQuality3(SETTINGS.quality); R3.quality = SETTINGS.quality; }
-  if (R3.W !== W || R3.H !== H) {
-    R3.W = W; R3.H = H;
-    for(const id of ['pixels','pixels2']) {
-      const label=$(id);
-      if(label) label.textContent='Rendering at '+W+' × '+H;
+function reportRenderSize(W,H,viewW,viewH){
+  const native=Math.abs(W-viewW)<=1&&Math.abs(H-viewH)<=1;
+  const reduced=!native&&(W<viewW||H<viewH);
+  const scale=Math.round(100*Math.min(W/Math.max(1,viewW),H/Math.max(1,viewH)));
+  const caption=native?'Native':(scale===100?(reduced?'<100':'>100'):scale)+'% scale';
+  const tip='Window at '+viewW+' × '+viewH+'. '+(native?'Rendered at the window’s full resolution.':
+    reduced?'The scene is enlarged. For sharper detail, try High at 100% resolution. The game renders up to 4K.':
+    'The scene is rendered larger, then reduced for smoother edges.');
+  for(const tail of ['','2']){
+    const label=$('pixels'+tail),info=$('renderInfo'+tail),ratio=$('renderScale'+tail);
+    if(label)label.textContent='Rendering at '+W+' × '+H;
+    if(info)info.title=tip;
+    if(ratio){
+      ratio.textContent=caption;
+      ratio.toggleAttribute('data-reduced',reduced);
     }
+  }
+}
+function render3(time,W,H,fov,cam,viewW,viewH) {
+  if (R3.quality !== SETTINGS.quality) { R3.primeBatches=true; applyQuality3(SETTINGS.quality); R3.quality = SETTINGS.quality; }
+  if(R3.W!==W||R3.H!==H||R3.viewW!==viewW||R3.viewH!==viewH){
+    R3.W=W;R3.H=H;R3.viewW=viewW;R3.viewH=viewH;
+    reportRenderSize(W,H,viewW,viewH);
   }
   if(canvas.width!==R3.outW||canvas.height!==R3.outH)renderer.setSize(R3.outW,R3.outH,false);
   // cameras
@@ -1835,7 +1990,18 @@ function renderGPU(T, W, H, time) {
     if (THEME.wet > 0.2 && !enclosed && (!closedHall||R3.warming||R3.primeBatches)) renderReflection(renderer); else { NQU.uReflOn.value = 0; TEXN.refl.value = GPU_MIRROR; }
     GPU_PROF.tag = null; renderer.setRenderTarget(null);
     const f = T.fog; renderer.setClearColor(_clr.setRGB(f[0], f[1], f[2]), 0);   // alpha 0: the bow pass lays over the world by its alpha
-    if (R3.prime !== 'mirror') { GPOST.pipe.render(); GPOST.meter.update(T,ADAPT.last); }
+    if (R3.prime !== 'mirror') {
+      // A shadow node consumes its update in the first camera that uses it.
+      // The mirror hides some casters. Refresh steady lamps in the world pass
+      // so the reflection reads a consistent map on every frame. New lamps,
+      // changed shadow sizes and the hand beam still refresh immediately.
+      const lamps = SHADOW_CACHE.lamps;
+      if (lamps) for (let i = 0; i < SPOTS.length; i++) {
+        if (lamps & (1 << i)) SPOTS[i].s.shadow.needsUpdate = true;
+      }
+      GPOST.pipe.render();
+      GPOST.meter.update(T,ADAPT.last);
+    }
   } finally { restoreShopView(); scene.matrixWorldAutoUpdate = true; }
   if (PROF.ts) gpuProfPoll();
 }

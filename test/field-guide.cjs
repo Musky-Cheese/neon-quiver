@@ -26,7 +26,7 @@ module.exports=async(p,shot)=>{
  await button('openGuide').click();
  await wait('draw');assert.equal(await focus(),'guide-draw');
  assert.equal(await count(),1,'More than the selected page was fetched');
- const pages=['draw','recurve','siren','window','pressure','nest','warden'];
+ const pages=['draw','recurve','siren','window','pressure','helmet','nest','warden'];
  for(const [i,name] of pages.entries()){
    if(i)await key('ArrowDown');
    await wait(name);assert.equal(await focus(),'guide-'+name);
@@ -43,13 +43,13 @@ module.exports=async(p,shot)=>{
    await p.setViewportSize({width,height});
    await screen('scr-title');
    await button('openGuide').click();await wait('warden');
-   if(await button('guideIndex').isVisible())await button('guideIndex').selectOption('2');
+   if(await button('guideIndex').isVisible())await button('guideIndex').selectOption(String(pages.indexOf('siren')));
    else await button('guide-siren').click();
    await wait('siren');
    const b=await screen('details');
    heights[width]=b.y;
    if([390,844,1280].includes(width))await shot('field-'+width);
-   if(await button('guideIndex').isVisible())await button('guideIndex').selectOption('6');
+   if(await button('guideIndex').isVisible())await button('guideIndex').selectOption(String(pages.indexOf('warden')));
    else await key('End');
    await wait('warden');await button('closeDetails').click();
  }

@@ -39,6 +39,10 @@ module.exports=async(page,save)=>{
           results.push({
             q,res,scale,level,sharp,stored:[saved.sharpness,saved.res],menu:['sharpnessValue','sharpness2Value'].map(id=>document.getElementById(id).value),
             w,h,display:size(canvas),world:size(b.world.renderTarget),label:document.getElementById('pixels2').textContent,
+            badges:['','2'].map(id=>{
+              const el=document.getElementById('renderScale'+id);
+              return {scale:el.textContent,reduced:el.hasAttribute('data-reduced'),tip:el.parentElement.title};
+            }),
             camera:n.reticlePosition(w,h),composite:size(b.comb.renderTarget),vm:size(b.vm.renderTarget),
             scene:[r.W,r.H],want:[w*pixels*f,h*pixels*f],applied:n.GRADE_U.uSharp.value,
             ao:b.ao&&size(b.ao._aoRenderTarget),pre:b.pre&&size(b.pre.renderTarget),
@@ -61,11 +65,62 @@ module.exports=async(page,save)=>{
         assert.deepEqual(r.menu,Array(2).fill(Math.round(r.sharp*100)+'%'));
         assert.equal(r.applied,r.sharp);
         assert.ok(r.label.includes(x+' × '+y));
+        const ratio=Math.round(100*Math.min(x/width,y/height));
+        assert.deepEqual(r.badges[0],r.badges[1]);
+        // Ultra at 67% starts from 1.5×. A factor of 1.005 rounds to
+        // 100% on these windows even though the canvas is supersampled.
+        const nearNative=r.q===3&&r.res===67;
+        if(nearNative)assert.ok(x>width+1&&y>height+1);
+        const exact=x===width&&y===height;
+        assert.equal(r.badges[0].scale,exact?'Native':nearNative?'>100% scale':ratio+'% scale');
+        assert.equal(r.badges[0].reduced,x<width||y<height);
+        assert.ok(r.badges[0].tip.includes(width+' × '+height));
         assert.ok(Math.hypot(centre[0]-r.camera[0],centre[1]-r.camera[1])<.25,'aim shifted');
       }
       assert.ok(result.at(-1).textures<=result[0].textures+2,'resizing leaks');
       console.log(width,height,q,result.length,'scene, lens and history checks passed');
     }
+  }
+  // Repeat with desktop scaling. A 1440p display at 175% has a CSS
+  // window only 1,463 px wide. Stored values, HUD and scene refer to
+  // different coordinate spaces. Check the real canvas and HDR targets.
+  const client=await page.context().newCDPSession(page),scaled=[];
+  try{
+    for(const [width,height,density,w,h] of [
+      [1536,864,1.25,1920,1080],[1463,823,1.75,2560,1440],
+      [2560,1440,1.5,3840,2160],[1920,1080,2,3840,2160],
+      [1536,864,2.5,3840,2160],[2304,1296,2,3840,2160],
+    ]){
+      await client.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:density,mobile:false});
+      const capture=await page.evaluate(()=>{
+        const n=NQ,cv=document.getElementById('gl'),el=document.getElementById('res2');
+        n.SETTINGS.quality=2;
+        return [100,85,100].map(res=>{
+          el.value=String(res);el.dispatchEvent(new Event('change',{bubbles:true}));
+          n.renderOnce();n.renderOnce();
+          const hud=document.getElementById('hud2d');
+          const t=n.GPOST.world.renderTarget,ratio=document.getElementById('renderScale2');
+          return {res,dpr:devicePixelRatio,css:[cv.clientWidth,cv.clientHeight],buffer:[cv.width,cv.height],
+            hud:[hud.width,hud.height],scene:[n.R3.W,n.R3.H],target:[t.width,t.height],badge:ratio.textContent,tip:ratio.parentElement.title,
+            saved:JSON.parse(localStorage.nq_settings).res,lost:n.GPU.lost,error:n.renderer.backend.gl?.getError()||0};
+        });
+      });
+      const windowSize=[Math.round(width*density),Math.round(height*density)];
+      for(const r of capture){
+        assert.ok(!r.lost&&!r.error);
+        assert.equal(r.saved,r.res);assert.equal(r.dpr,density);
+        assert.deepEqual(r.css,[width,height]);assert.deepEqual(r.buffer,[w,h]);
+        assert.deepEqual(r.scene,r.target);assert.deepEqual(r.hud,windowSize);
+        assert.ok(r.scene.every((v,i)=>Math.abs(v-r.buffer[i]*r.res/100)<=1));
+        const expected=Math.round(100*Math.min(r.scene[0]/windowSize[0],r.scene[1]/windowSize[1]));
+        assert.equal(r.badge,expected===100?'Native':expected+'% scale');
+        assert.ok(r.tip.includes(windowSize.join(' × ')));
+      }
+      scaled.push(...capture);save('scaled-windows',scaled);
+    }
+  }finally{
+    await client.send('Emulation.clearDeviceMetricsOverride');
+    await client.detach();
   }
   await page.setViewportSize(old);
   await page.evaluate(()=>{

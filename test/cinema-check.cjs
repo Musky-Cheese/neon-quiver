@@ -75,6 +75,7 @@ module.exports=async(p,save)=>{
   });
   fs.writeFileSync(path.join(process.argv[2],item.replace(':','-')+'.jpg'),Buffer.from(result.jpg,'base64'));delete result.jpg;
   console.log(result);seq.push(result);save('modes',{seq,warnings});
+  if(result.volume!==(result.q>=2))throw Error('Shaft pass did not follow the quality switch');
   if(result.gl||warnings.length)throw Error(JSON.stringify(warnings.slice(0,3)));
  }
 };

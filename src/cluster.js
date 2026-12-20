@@ -13,7 +13,9 @@
    (which would rebuild every material). Shadow-casting lights stay on three's own path.
    ============================================================ */
 const CL = { NX: 40, NY: 22, NZ: 36, PER: 96, MAX: 1024, ZN: 2.1, ZF: 120 };
-CL.CHUNKS = CL.PER / 4;
+// Keep the 96 entries in light order. Two lights per group shorten the
+// fragment program without changing the grid size or the compute budget.
+CL.CHUNKS = CL.PER / 2;
 const _clV = new THREE.Vector3(), _clSize = new THREE.Vector2();
 class NQClusterNode extends THREE.LightsNode {
   static get type() { return 'NQClusterNode'; }
@@ -92,9 +94,9 @@ class NQClusterNode extends THREE.LightsNode {
   _build() {
     const T = THREE.TSL, { Fn, If, Loop, Break, int, float, vec3, ivec2, min, max, log, clamp, dot, instanceIndex } = T;
     const { NX, NY, NZ, CHUNKS, PER } = CL, count = NX * NY * NZ;
-    const idx = T.attributeArray(new Int32Array(count * CHUNKS * 4), 'ivec4').setName('nqClusterLights');
+    const idx = T.attributeArray(new Int32Array(count * PER), 'ivec2').setName('nqClusterLights');
     this._grid=idx.value;
-    const slot = (base, s) => { s = int(s); return idx.element(base.mul(CHUNKS).add(s.div(4))).element(s.mod(4)); };
+    const slot = (base, s) => { s = int(s); return idx.element(base.mul(CHUNKS).add(s.div(2))).element(s.mod(2)); };
     const lnZ = log(float(CL.ZF / CL.ZN));
     this._compute = Fn(() => {
       const ifx = float(1).div(this._proj.element(0).element(0)), ify = float(1).div(this._proj.element(1).element(1));
@@ -138,7 +140,7 @@ class NQClusterNode extends THREE.LightsNode {
       const zs = clamp(T.floor(log(max(T.positionView.z.negate(), CL.ZN).div(this._zn)).div(lnZ).mul(NZ)), 0, NZ - 1);
       return int(tx).add(int(ty).mul(NX)).add(int(zs).mul(NX * NY));
     })().toVar();
-    this._quad = i => idx.element(i);
+    this._pair = i => idx.element(i);
   }
   setupLights(builder, lightNodes) {
     const T = THREE.TSL, { Fn, If, Loop, Break, int, float, max, dot } = T;
@@ -148,13 +150,12 @@ class NQClusterNode extends THREE.LightsNode {
     Fn(() => {
       const base=this._cluster.mul(CL.CHUNKS).toVar();
       Loop(CL.CHUNKS, ({ i }) => {
-        const chunk=this._quad(base.add(i)).toVar();
+        const chunk=this._pair(base.add(i)).toVar();
         If(chunk.x.equal(int(0)),()=>{Break()});
-        // One grid read covers four lights. Fetch both records together
-        // before the range/normal branches. A partial last group can
-        // contain a zero followed by stale IDs. Never index below zero,
-        // and stop in lane order before any of those entries add light.
-        const group=[...'xyzw'].map(swizzle=>{
+        // Fetch the pair together. The last valid light can share a pair
+        // with the terminator. Clamp the unused address and stop before
+        // accumulating its colour, including after a crowded frame.
+        const group=['x','y'].map(swizzle=>{
           const li=chunk[swizzle],index=max(li.sub(1),int(0));
           const a=T.textureLoad(this._lightsTexture,T.ivec2(index,0)).toVar();
           const b=T.textureLoad(this._lightsTexture,T.ivec2(index,1)).toVar();

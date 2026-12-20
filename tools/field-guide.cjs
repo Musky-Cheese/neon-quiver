@@ -1,9 +1,9 @@
 // Capture the actual current HUD-free renderer. From the repo root run
 // H=648 LOOK=noir Q=3 node test/rebirth.cjs ../field webgpu test tools/field-guide.cjs
-// Review the seven files before placing the WebPs in textures/field/.
+// Review the files before placing the WebPs in textures/field/.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 module.exports=async(page,save)=>{
-  const scenes={draw:'noir',recurve:'photo',siren:'noir',window:'amber',pressure:'photo',nest:'neon',warden:'noir'};
+  const scenes={draw:'noir',recurve:'photo',siren:'noir',window:'amber',pressure:'photo',helmet:'photo',nest:'neon',warden:'noir'};
   const log=[];
   for(const [name,look] of Object.entries(scenes)){
     if(process.env.VIEWS&&!process.env.VIEWS.split(',').includes(name))continue;
@@ -63,6 +63,16 @@ module.exports=async(page,save)=>{
             x=q.x+d*Math.sin(k+a),z=q.z+d*Math.cos(k+a);
           const dx=q.x+1.66*Math.sin(k)-x,dz=q.z+1.66*Math.cos(k)-z;
           view(x,z,Math.atan2(-dx,-dz),.073,45);
+        }
+        if(name==='helmet'){
+          view(0,185,0,.1,53);
+          const z=n.spawnZombie('brute',0,179,4);
+          Object.assign(z,{scale:1.55,speed:0,yaw:0,seed:.41,los:true,losT:2});
+          n.run(7);
+          if(!n.wearsHelmet(z))throw Error('Missing helmet');
+          const angle=.68,d=1.046;
+          Object.assign(home,{x:z.head[0]+Math.sin(angle)*d,z:z.head[2]+Math.cos(angle)*d,
+            y:z.head[1]+.14-home.eyeH,yaw:angle-.074,pitch:-.131,fov:49});
         }
         if(name==='nest'){
           const d=3.51,k=-.27,x=0,z=25;

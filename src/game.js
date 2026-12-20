@@ -356,10 +356,11 @@ function flyShaft(a,remaining){
       countShot(a);quickHit(a);
       const dmgBase = arrowDamage(a, A);
       const mult = hitPart === 'head' ? (z.type === 'boss' ? 1.8 : 2.6) : hitPart === 'core' ? 2.2 : 1;
-      const dmg = dmgBase * mult;
+      const exposed=z.type==='brute'&&z.helmetGone&&hitPart==='head';
+      const dmg = dmgBase * mult * (exposed?1.35:1);
       const dir = a.dir.slice();
       const wasAlive = !z.dead;
-      const armor = z.type==='brute' && (hitPart==='body' || hitPart==='head' && !z.helmetGone);
+      const armor = z.type==='brute' && (hitPart==='body' || hitPart==='head' && wearsHelmet(z));
       if (hitPart === 'head' || hitPart === 'core') GAME.hitMarker(true);
       else GAME.hitMarker(false);
       GAME.hits++;
@@ -367,7 +368,9 @@ function flyShaft(a,remaining){
       arrowContact(z,hitPart,[hx,hy,hz],dir,a,sl);
       if (a.tok) { a.tok.proj = null; a.tok.z = z; z.quiver++; (z.toks || (z.toks = [])).push(a.tok); a.tok = null; }   // carried until it drops
       const killed = damageZombie(z, dmg, hitPart, [hx, hy, hz], dir, a.type, a.power);
-      floatText(hx, hy + 0.2, hz, Math.round(dmg).toString(), hitPart !== 'body' ? '#ffd23a' : '#ffffff', hitPart !== 'body' ? 1.3 : 1);
+      const stripped=armor&&hitPart==='head'&&z.helmetGone&&!killed;
+      const number=stripped?Math.round(dmg)+' · HELMET OFF':Math.round(dmg).toString();
+      floatText(hx, hy + 0.2, hz, number, hitPart !== 'body' ? '#ffd23a' : '#ffffff', hitPart !== 'body' ? 1.3 : 1);
       if (armor) fxSurfaceHit(hx,hy,hz,dir,'metal');
       if (z.chill>0 && a.type!==AT.FROST) fxCrystalBurst(hx,hy,hz,9);
       if (a.type===AT.PIERCE) fxPierce(hx,hy,hz,dir,a.pierce>0);
@@ -931,9 +934,16 @@ function toScreen(x, y, z, W, H, distort=true) {
   const s=distort?lensProject(cx/cw,cy/cw):1;
   return [(cx / cw * s + 1) * W * .5, (1 - cy / cw * s) * H * .5, cw];
 }
+// Apply the pixel budget to window area, not desktop scale. A 1536 × 864
+// window on a 250% display needs 3840 × 2160 pixels, even at 1:1 resolution.
+function sceneDensityLimit(w,h){
+  return Math.min(Math.sqrt((3840*2160)/Math.max(1,w*h)),8192/Math.max(1,w,h));
+}
 function drawHUD2D(time) {
-  const dpr = Math.min(2, devicePixelRatio || 1);
   const W = hud.clientWidth, H = hud.clientHeight;
+  // Match high-density desktops up through 4K without reducing the HUD
+  // resolution on larger monitors already using 1× or 2× scaling.
+  const dpr=Math.min(devicePixelRatio||1,Math.max(2,sceneDensityLimit(W,H)),8192/Math.max(1,W,H));
   if (hud.width !== Math.round(W * dpr) || hud.height !== Math.round(H * dpr)) { hud.width = Math.round(W * dpr); hud.height = Math.round(H * dpr); }
   hx.setTransform(dpr, 0, 0, dpr, 0, 0); hx.clearRect(0, 0, W, H);
   if (GAME.state === 'title' || !HUDVIS.on) return;
@@ -1407,17 +1417,17 @@ function setCamera(time) {
   return [x, y, z];
 }
 function render(time) {
-  // resolution: up to native 4K (fixed Ultra supersamples at 1.5x), times the Resolution setting: Auto scales the pixel
+  // resolution: up to native 4K (fixed Ultra supersamples by up to 1.5x), times the Resolution setting: Auto scales the pixel
   // count down when frames run slow and back up when they don't; a fixed percentage scales width and height.
   // Auto scales this screen's own pixel count: scaling the 4K cap instead only ever bit on screens near 4K, so a slow
   // laptop's 1-2 MP window never got a pixel fewer however far PERF.scale fell
   const q = SETTINGS.quality, auto = SETTINGS.res === 'auto';
   const cw = canvas.clientWidth || 1, ch = canvas.clientHeight || 1;
-  const density=Math.min(2,devicePixelRatio||1);
-  const cap=Math.sqrt(8.3e6/(cw*ch));
-  const native=Math.min(cap,density);
+  const dpr=devicePixelRatio||1;
+  const cap=sceneDensityLimit(cw,ch);
+  const native=Math.min(cap,dpr);
   const base=q===1&&auto?Math.min(native,Math.sqrt(921600/(cw*ch))):
-    q>=3&&!auto?Math.min(cap,2.25,density*1.5):native;
+    q>=3&&!auto?Math.min(cap,Math.max(dpr,2.25),dpr*1.5):native;
   const pixels=cw*ch*native*native;
   if(auto&&PERF.viewport&&Math.abs(pixels/PERF.viewport-1)>.28)resetBudget();
   PERF.viewport=pixels;PERF.basePixels=cw*ch*base*base;
@@ -1445,7 +1455,9 @@ function render(time) {
   drawProjectiles(); drawArcs(); drawZProj(); drawSlamWarning(); drawCoreWarning(); drawPickups(time); drawSupplies(time); drawObjectives(time); drawHazards(time); drawHook();
   if (GAME.state === 'playing' || GAME.state === 'paused' || GAME.state === 'shop' || (GAME.state === 'over' && PLAYER.deathT < 0.6) || GAME.showBowInTitle) drawBowViewmodel(camM, time, PLAYER);
   drawArcher();
-  render3(time, W, H, cameraFov(fov), cam);
+  // Measure against physical window pixels, even if Performance or the
+  // resolution cap has made the final canvas itself smaller.
+  render3(time,W,H,cameraFov(fov),cam,Math.round(cw*dpr),Math.round(ch*dpr));
 }
 /* ---------------- UI wiring ---------------- */
 // quality (Performance / High / Ultra) and resolution (Auto / fixed %) dropdowns, on the title screen and in the pause menu
@@ -1669,6 +1681,7 @@ window.NQ = {
   bow(state, draw, type) { Object.assign(BOW, { state, draw, type, nextType: -1, t: 0, hold: 0 }); },
   GPOST, GRADE_U, NEON_L, CL, EYE:ADAPT, REFLECT, TEXN, NQP, NQN, GPU_PROF, TSL: THREE.TSL, buildPostGPU, BLACK_TEX: () => GPU_BLACK,
   clear() { GAME.breach=null; ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; },
+  DEBRIS, wearsHelmet, shellBottom,
   shootAt(x, y, z, type = 0, power = 1) { const d = [x - PLAYER.x, y - (PLAYER.y + PLAYER.eyeH), z - PLAYER.z]; const L = Math.hypot(...d); const spd = (40 + 64 * power) * ARROWS[type].speed; PROJ.push({ x: PLAYER.x + d[0] / L * 2, y: PLAYER.y + 1.5 + d[1] / L * 2, z: PLAYER.z + d[2] / L * 2, vx: d[0] / L * spd, vy: d[1] / L * spd, vz: d[2] / L * spd, type, power, pierce: 5, hits: [], age: 0, stuck: false, stuckT: 0, dir: [d[0] / L, d[1] / L, d[2] / L] }); },
 };
 if (new URLSearchParams(location.search).get('animlab')==='1') launchAnimLab().catch(e=>{console.error(e);window.NQ_FATAL?.(e)});

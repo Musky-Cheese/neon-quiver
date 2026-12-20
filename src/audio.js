@@ -426,6 +426,14 @@ const AUD = {
       this.tone('sine',2475,2450,.13,.046,o,t+.016);
     }
   },
+  helmet(pan) {
+    if(!this.ctx)return;
+    const o=this.out(pan),t=this.now();
+    this.burst('bandpass',1850,530,1.7,.087,.13,o,t,.001);
+    this.tone('sine',389,358,.128,.11,o,t,.002);
+    this.tone('sine',934,917,.31,.052,o,t+.002);
+    this.tone('triangle',1496,1414,.093,.033,o,t+.003);
+  },
   // One spatial destination per contact. Keep the recorded wood/target set off glass and water.
   thunk(pan, surface = 'wood') {
     if (!this.ctx) return;

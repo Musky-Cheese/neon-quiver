@@ -16,7 +16,7 @@ const fixture = [
   // The isolated district has no lake. Load the same navigation helpers as build.py.
   'const SAKURA_DEEP=[];', source('sakura-nav'),
   slice(engine, "'use strict';", '/* ---------------- renderer'),
-  slice(engine, 'let GEO_EMIT', '  build() {') + 'build() { return this; }}',
+  slice(engine, 'let GEO_EMIT', '/* ---------------- Unit meshes'),
   source('props'), source('market-stock'), source('rebirth-market'), source('harbour'), source('rebirth-port'), source('rebirth-nav'),
   slice(world, 'const NAV =', '// shortest-path distances'),
   slice(world, 'function navNearestFree(', 'function navDistAt'),
@@ -46,22 +46,37 @@ const fixture = [
    buildNav();
    return {WORLD, NAV, navIdx, g, COMMERCE, pushOutCircle, groundAt, clampPortEdge};`,
 ].join('\n');
-const {WORLD, NAV, navIdx, g, COMMERCE, pushOutCircle, groundAt, clampPortEdge} = new Function(fixture)();
+const {WORLD, NAV, navIdx, g, COMMERCE, pushOutCircle, groundAt, clampPortEdge} =
+  new Function('THREE', fixture)(require('../vendor/three.core.js'));
 const prototypes = [...COMMERCE.recipes.values()].flat();
-for (const geo of [g, ...prototypes]) {
-  assert.ok(geo.n > 0 && geo.v.every(Number.isFinite));
-  assert.ok(geo.i.every(i => i >= 0 && i < geo.n));
+for (const geo of [g.build(), ...prototypes]) {
+  const n = geo.attributes.position.count;
+  assert.ok(n > 0 && Object.values(geo.attributes).every(a => a.count === n && a.array.every(Number.isFinite)));
+  assert.ok(geo.index.array.every(i => i >= 0 && i < n));
 }
+
+// A topology change to even one fruit or bowl can shift later vertices in
+// the shared visibility stream. Exercise the runtime guard before opening a browser.
+const stalls = new Function('window', 'uniform', 'COMMERCE', `
+  const ROOM_LIGHT = {plots:[0], layers:4}, STREET_LIGHT = {layers:4}, PUBLIC_LIGHT = {layers:5};
+  ${source('stalls')}
+  prepareStalls(COMMERCE);
+  return STALL_LIGHT;
+`)({}, () => ({}), COMMERCE);
+assert.equal(stalls.layout, stalls.baked, 'Re-export and bake the updated market geometry');
+assert.equal(stalls.stock.length, 26);
+assert.equal(stalls.surfaces.length, 32);
+assert.ok(stalls.vertices <= (stalls.height - stalls.firstRow) * stalls.width * 3);
+assert.ok(fs.statSync(path.join(__dirname, '../baked/market', stalls.baked + '-0.webp')).size > 0);
 for (const b of WORLD.boxes) assert.ok(b.x1>b.x0 && b.y1>b.y0 && b.z1>b.z0);
 for (const kind of ['hauler', 'stacker', 'forklift']) {
   // Wheels must touch down on both sides at both axles. Ignore isolated
   // triangle vertices, which would pass a bounding-box-only height check.
-  const [v] = COMMERCE.recipes.get(kind);
+  const v = COMMERCE.recipes.get(kind)[0].attributes.position;
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     let n = 0;
-    for (let i = 0; i < v.n; i++) {
-      const j = i * 11;
-      if (v.v[j] * sx > 0.24 && v.v[j+1] < 0.071 && v.v[j+2] * sz > 0.19) n++;
+    for (let i = 0; i < v.count; i++) {
+      if (v.getX(i) * sx > 0.24 && v.getY(i) < 0.071 && v.getZ(i) * sz > 0.19) n++;
     }
     assert.ok(n >= 4, kind + ' wheel missing at ' + [sx, sz]);
   }

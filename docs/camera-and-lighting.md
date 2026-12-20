@@ -36,6 +36,7 @@ The links open a preview. Changing a Look in the game saves the choice.
 | --- | --- | --- | --- |
 | Sun shadow map, pixels per side | 1,024 | 3,072 on WebGPU, 2,048 on WebGL2 | 4,096 |
 | Local shadow maps | 1 × 512 | 4 × 1,024 | 4 to 6 × 2,048 |
+| Sunlight through mist | Analytical fog | 9 steps up to 0.92 million pixels | 15 steps up to 2.07 million pixels |
 | Ground cover distance | 19 m | 33 m | 52 m |
 | Base reflection width relative to the main frame | 50% | 81% | 100% |
 | World antialiasing | Single sample | 4× MSAA | Temporal on WebGPU, 4× MSAA on WebGL2 |
@@ -48,7 +49,7 @@ High targets a 60 Hz display on a capable desktop. Ultra adds ground-truth ambie
 
 **Sharpness** controls local contrast on the final image. The default is 65%. The internal pixel readout describes the scene before the lens pass. High and Ultra map the scene directly onto the output grid before adding film grain. This preserves detail when scaling and keeps grain tied to the display. Performance can run that last pass at scene resolution to save work on a large or overloaded screen.
 
-The browser prepares shaders at launch and when a new graphics preset needs them. The first switch can take tens of seconds on some drivers. The game holds the menu open and keeps the previous view visible until the first new frame finishes. Performance uses 512-pixel texture layers. High and Ultra use 1,024-pixel layers. Switching updates the texture budget in the same session.
+The browser prepares shaders at launch and when a new graphics preset needs them. The first switch can take tens of seconds on some drivers. The game holds the menu open and keeps the previous view visible until the first new frame finishes. Performance uses 512-pixel texture layers. High and Ultra use 1,024-pixel layers. Switching updates the texture budget in the same session. High and Ultra now reuse the same set of shadow lights on each backend. When switching down, any unused spot map shrinks to 4 × 4 with zero shadow strength. Starting on Performance still builds a single local shadow.
 
 ## How the scene is built
 
@@ -102,3 +103,49 @@ $env:WX = 'rain'
 $env:PROFILE = '1'
 node test/rebirth.cjs ../review/timing webgpu test test/rebirth-perf.cjs
 ```
+
+## Water, stone and contact shadows
+
+In Sakura Gardens, follow the flagstones to the pond. At the edge, look for a narrow wet line that bends around tilted rocks. In **Photorealism**, the dry faces catch sunlight and the low edges keep a glint. Switch to **Full Neon** for the reflections of the lanterns. A Brute can leave a piece of its armor here. Land a full draw to the head with a standard arrow or a Piercer, then follow up on the exposed head for 35% more damage.
+
+- [The banks](../src/sakura-banks.js) interpolate the actual triangles on either side of each bend. Loose stones, iris roots and the soil share that surface. The pond contact field follows the intersection between stone triangles and the water plane. A second scale of mineral detail fades as the grains become too small to resolve. Grass near the path follows the uneven [slab footprints](../src/garden-stone.js).
+- [Rounded meshes](../src/engine.js) share one vertex per pole and wrap their last meridian into the first. [Ground cover](../src/undergrowth.js) uses one set of triangles for both sides and keeps the same canopy normals. Both renderers use these meshes.
+- WebGPU groups consecutive instances of the same draw range in the [local Three.js backend](../vendor/three.webgpu.js). The first instance index still addresses the original visibility and sort order. Each material and pass keeps its own draw list. WebGL2 continues to use the existing multi-draw path where available.
+- With temporal antialiasing, Ultra on WebGPU writes motion into the first two channels of the motion texture. The other two hold an octahedral encoding of the geometric normal. Contact shading and denoising read that normal and the same depth used for the scene. Rain, glass and glows preserve the opaque surface behind them. The MSAA path keeps its separate single-sample pass. A lamp update scheduled during a reflection now waits for the full caster list in the same frame.
+
+The [clipped hedge](../tools/photoreal/privet.cjs) shares the avenue tree’s bark and leaf atlas. Both levels of detail use the same vertex buffer layout. The distant version reuses leaf tips to preserve gaps between sprays. The renderer checks the hedge row after roughly 1.4 metres of travel. The switching distance is 13 metres on Performance, 20 on High and 34 on Ultra. Adjacent plants vary a little. Walking back across the boundary takes an additional two metres on each side so the leaves stay stable.
+
+### Reproduce the shoreline checks
+
+Use PowerShell from the repository root with Node.js, Playwright and Chrome. Set the environment variables in a fresh session.
+
+```powershell
+node test/avenue.cjs
+node test/rounded-forms.cjs
+node test/shoreline.cjs
+node test/batched-ranges.cjs
+$env:H = '1080'
+$env:Q = '3'
+$env:LOOK = 'neon'
+$env:NORMAL_REFERENCE = '1'
+node test/rebirth.cjs build/normals webgpu test test/normal-packing.cjs
+Remove-Item Env:NORMAL_REFERENCE
+$env:SHORELINE = '1'
+foreach ($api in 'webgpu','webgl') {
+  node test/rebirth.cjs "build/shore-$api" $api test test/rebirth-perf.cjs
+}
+Remove-Item Env:SHORELINE
+foreach ($api in 'webgpu','webgl') {
+  node test/rebirth.cjs "build/scenery-$api" $api test test/scenery.cjs
+}
+$env:H = '900'
+$env:Q = '2'
+$env:LOOK = 'blackout'
+foreach ($api in 'webgpu','webgl') {
+  node test/rebirth.cjs "build/mirror-$api" $api test test/mirror-shadow.cjs
+}
+```
+
+The normal test temporarily adds a reference attachment. It reads both images back and checks the angular error in seven views, including moving bodies and wet glass. Run timings separately. Each of the eight shoreline routes records 240 browser intervals, with 36 infected in the first one. `drawCalls` counts geometry submissions across all passes. `draw` counts render passes. The harness takes a fixed simulation step per browser callback, so a missed interval stretches real time. Compare identical camera paths at the same quality, resolution and refresh rate.
+
+The garden lighting uses a 2,048-sample Cycles bake with local light gain 1.6 and sky scale 1. Export and bake again if the chart layout or nearby shadow casters change. Check that `NQ.PR.note` is empty in Photorealism and the layout and manifest hashes agree.

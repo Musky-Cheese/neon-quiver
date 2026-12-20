@@ -231,11 +231,11 @@ function propFoodCart(g, R, x, z, awningCol, solid) {
 // detail: 3 is the full tree (the garden's big sakuras and the plaza planters); 2, 1 and 0 grow the same limbs and
 // the same loose sprays of flowers with fewer clusters, cards and tube sides, for the forest round the grove (2 by
 // the lawn, 0 at the back) and the suburbs' yards (1). solidTree: trunk collision (not for a treeline you can't reach).
-const SAKURA_LOD = [   // clusters per tip, cards per cluster, cluster/card size make-up, dark-core blob segments/rings, twig every n clusters, roots, tube sides by depth
-  { cl: 4, cards: 5, clK: 1.35, cardK: 1.5, bs: 4, br: 3, twig: 0, roots: 0, sides: [4, 3, 3], mound: false },
-  { cl: 6, cards: 6, clK: 1.2, cardK: 1.3, bs: 5, br: 3, twig: 0, roots: 3, sides: [5, 4, 3], mound: true },
-  { cl: 9, cards: 7, clK: 1.1, cardK: 1.15, bs: 5, br: 4, twig: 7, roots: 5, sides: [6, 5, 4], mound: true },
-  { cl: 14, cards: 9, clK: 1, cardK: 1, bs: 6, br: 4, twig: 5, roots: 5, sides: [8, 6, 4], mound: true },
+const SAKURA_LOD = [   // clusters per tip, cards per cluster, cluster/card size make-up, roots, tube sides by depth
+  { cl: 4, cards: 5, clK: 1.35, cardK: 1.5, roots: 0, sides: [4, 3, 3], mound: false },
+  { cl: 6, cards: 6, clK: 1.2, cardK: 1.3, roots: 3, sides: [5, 4, 3], mound: true },
+  { cl: 9, cards: 7, clK: 1.1, cardK: 1.15, roots: 5, sides: [6, 5, 4], mound: true },
+  { cl: 14, cards: 9, clK: 1, cardK: 1, roots: 5, sides: [8, 6, 4], mound: true },
 ];
 function propSakura(g, R, x, z, s = 1, planter = false, ringCol = null, detail = 3, solidTree = true) {
   const r = (a, b) => a + (b - a) * R(), L = SAKURA_LOD[detail] || SAKURA_LOD[3];
@@ -249,14 +249,81 @@ function propSakura(g, R, x, z, s = 1, planter = false, ringCol = null, detail =
   }
   const bark = [0.075, 0.05, 0.05], tips = [];
   const blossom = [0.95, 0.5 + r(-0.06, 0.06), 0.68 + r(-0.06, 0.06)];
-  for (let i = 0; i < L.roots; i++) { const a = i / L.roots * TAU + r(0, 0.6); g.tube([[x, base + 0.35 * s, z], [x + Math.cos(a) * 0.4 * s, base + 0.06, z + Math.sin(a) * 0.4 * s], [x + Math.cos(a) * 0.8 * s, base - 0.02, z + Math.sin(a) * 0.8 * s]], [0.16 * s, 0.08 * s, 0.03 * s], bark, 0, 12, 5); }
+  // Rings on the trunk and exposed roots share a grain coordinate. Arc
+  // length increases along the grain, and wraps once around the cross section.
+  function limb(wood,widths,sides,cap=false){
+    const off=g.v.length;
+    g.tube(wood,widths,bark,0,12,sides,cap);
+    let arcLength=.091+.192*Math.sin(wood[0][0]*1.07+wood[0][2]*.76+wood[0][1]*2.11)+.208;
+    for(let j=0;j<wood.length;j++){
+      const p=wood[j];
+      if(j)arcLength+=Math.hypot(p[0]-wood[j-1][0],p[1]-wood[j-1][1],p[2]-wood[j-1][2]);
+      for(let k=0;k<=sides;k++){
+        const h=off+(j*(sides+1)+k)*11,f=k/sides,a=f*TAU+p[0]*.25;
+        const furrow=Math.cos(a*5-.32*j)*.074+Math.sin(a*3+.38*j)*.054+Math.cos(a*2+j*.85)*.046;
+        for(let d=0;d<3;d++){
+          g.v[h+d]+=(g.v[h+d]-p[d])*furrow;
+          g.v[h+d+6]*=1+1.832*furrow;
+        }
+        // Two continuous coordinates within the existing stem material.
+        g.v[h+9]=-.051-arcLength*.39;
+        g.v[h+10]=12.019+.403*f;
+      }
+    }
+    if(cap&&widths[widths.length-1]>.004){
+      const k=g.v.length-11;
+      g.v[k+9]=-.051-arcLength*.39;
+      g.v[k+10]=12.22;
+    }
+  }
+  // Draw these angles before the trunk to preserve the city's seed.
+  const flares=Array.from({length:L.roots},(_,i)=>i/L.roots*TAU+r(0,.6));
+  function buttress(stem){
+    // A leaning trunk can move farther than a root radius. Begin on its
+    // centreline, then carry that offset down into the root flare.
+    const d=detail>=2?2:1,p=stem[d],dx=p[0]-x,dz=p[2]-z;
+    for(const a of flares){
+      const sweep=Math.sin(a*3.27+x-z)*.136,drop=planter?.082:.14;
+      const at=(dist,y,side=0)=>{
+        const lean=Math.max(0,1-dist*2.06);
+        return [x+lean*dx+s*(Math.cos(a)*dist-Math.sin(a)*side),base+y*s,
+          z+lean*dz+s*(Math.sin(a)*dist+Math.cos(a)*side)];
+      };
+      const shoulder=at(.215,.219,sweep*.27);
+      const foot=at(.394,.09+.024*Math.sin(a*3.97),sweep*.72);
+      const toe=at(.576,.032+.028*Math.cos(a*3.88),sweep*.38);
+      limb([p,shoulder,foot,toe,at(.79,-drop,sweep*.94)],
+        [.106*s,.128*s,.089*s,.045*s,.016*s],detail>1?10:6);
+      if(detail>=2){
+        const side=Math.sign(Math.cos(a*2.43))*.212;
+        limb([foot,at(.489,.041,sweep*.633+side*.62),at(.615,-.087,sweep*.84+side)],
+          [.049*s,.037*s,.011*s],6);
+      }
+    }
+  }
   function grow(p, d, len, rad, depth) {
     const pts = [p], rr = [rad]; let q = p, dir = d.slice();
     for (let k = 1; k <= 4; k++) {   // kinked, slightly drooping limbs
       dir = [dir[0] + r(-0.3, 0.3), dir[1] + (depth >= 2 ? 0.05 : -0.06) + r(-0.12, 0.12), dir[2] + r(-0.3, 0.3)]; const dl = Math.hypot(...dir); dir = dir.map(v => v / dl);
       q = [q[0] + dir[0] * len / 4, q[1] + dir[1] * len / 4, q[2] + dir[2] * len / 4]; pts.push(q); rr.push(rad * (1 - k * 0.1));
     }
-    g.tube(pts, rr, bark, 0, 12, depth >= 2 ? L.sides[0] : depth === 1 ? L.sides[1] : L.sides[2], depth === 0);
+    // Subdivide the accessible trunks only. The original forks and the
+    // ground contact stay fixed. Extra rings round off the elbows.
+    const wood=[],widths=[];
+    for(let j=0;j<pts.length;j++){
+      if(j&&depth>0&&detail>=2){
+        const a=pts[j-1],b=pts[j],back=pts[Math.max(j-2,0)],next=pts[Math.min(j+1,pts.length-1)];
+        const avg=k=>(9*(a[k]+b[k])-back[k]-next[k])/16;
+        wood.push([avg(0),avg(1),avg(2)]);
+        widths.push((rr[j-1]+rr[j])*.5);
+      }
+      const v=pts[j];
+      wood.push(depth===2&&j===0&&!planter?[v[0],base-.12*s,v[2]]:v);
+      widths.push(rr[j]*(depth===0?1-.19*j:depth===1?1-.122*j:j===0?1.27:1));
+    }
+    const sides=depth===0?L.sides[2]:depth===1?L.sides[1]+(detail>=2?2:0):L.sides[0]+(detail>=2?6:0);
+    limb(wood,widths,sides,depth===0);
+    if(depth===2&&flares.length)buttress(wood);
     if (depth === 0) { tips.push(q); return; }
     const n = depth === 2 ? 4 : 2 + (R() < 0.5 ? 1 : 0), a0 = r(0, TAU);
     for (let i = 0; i < n; i++) {
@@ -276,22 +343,31 @@ function propSakura(g, R, x, z, s = 1, planter = false, ringCol = null, detail =
   for (const t of tips) {
     let ox = t[0] - x, oy = 0.35, oz = t[2] - z; const oL = Math.hypot(ox, oy, oz) || 1; ox /= oL; oy /= oL; oz /= oL;   // outward from the trunk, a little upward
     for (let i = 0; i < L.cl; i++) {
-      const u = R(), reach = (0.15 + 0.85 * u) * 1.05 * s, a = r(0, TAU), rr = r(0.15, 0.55) * s * (0.5 + 0.6 * u);
+      const u = R(), reach = (0.15 + 0.85 * u) * 0.646 * s, a = r(0, TAU), rr = r(.119,.427) * s * (.53 + .51 * u);
       const px = t[0] + ox * reach + Math.cos(a) * rr, pz = t[2] + oz * reach + Math.sin(a) * rr;
-      const py = t[1] + oy * reach + r(-0.18, 0.32) * s - u * u * 0.45 * s;                     // the far ends droop under their own weight
+      const py = t[1] + oy * reach + r(-.14,.25) * s - u * u * .343 * s;                     // the far ends droop under their own weight
       const inner = Math.min(1, Math.hypot(px - cx, pz - cz) / (1.9 * s)), hk = (py - bot) / Math.max(0.5, top - bot + 0.8);
       const sh = 0.62 + 0.28 * inner + 0.2 * hk, tint = R();
       const c = tint < 0.14 ? [1.0 * sh, 0.8 * sh, 0.88 * sh] : tint > 0.9 ? [0.84 * sh, 0.34 * sh, 0.5 * sh] : [blossom[0] * sh, blossom[1] * sh, blossom[2] * sh];
       const sz = r(0.2, 0.36) * s * (1.05 - 0.35 * u) * L.clK;
-      // a small dark core keeps the canopy from reading hollow; the flowers themselves are alpha cards round it
-      g.blob(pT(PM.a, px, py, pz, r(0, TAU)), sz * 0.48, sz * 0.36, sz * 0.48, 0.5, r(0, 99), [c[0] * 0.2, c[1] * 0.14, c[2] * 0.17], 0.08, 14, L.bs, L.br, 1);
-      for (let k = 0; k < L.cards; k++) {
-        const ux = r(-1, 1), uy = r(-0.7, 0.9), uz = r(-1, 1);
-        let nx = (px - cx) * 0.5 + ux, ny = 0.7 + uy, nz = (pz - cz) * 0.5 + uz; const nl = Math.hypot(nx, ny, nz) || 1;
-        WORLD.blossoms.push(px + ux * sz * 0.95, py + uy * sz * 0.7, pz + uz * sz * 0.95, nx / nl, ny / nl, nz / nl,
-          sz * r(0.95, 1.45) * L.cardK, c[0], c[1], c[2], 0.75 + 0.75 * inner, (R() * 4) | 0);
+      // A branch carries each spray right to its base. Use the two original
+      // cluster rolls for the bend so this tree never shifts later props.
+      const twist=r(0,TAU),bend=r(.044,.137)*s;
+      const joint=[t[0]+.52*(px-t[0])+Math.cos(twist)*bend,(t[1]+py)*.5+.047*s,
+        t[2]+.52*(pz-t[2])+Math.sin(twist)*bend];
+      g.tube([t,joint,[px,py,pz]],[.016*s,.009*s,.0041*s],bark,0,12,3,false);
+      for(let k=0;k<L.cards;k++){
+        const ux=r(-1,1),uy=r(-.7,.9),uz=r(-1,1);
+        const nx=(px-t[0])*.386+ux,ny=uy+.094,nz=(pz-t[2])*.386+uz;
+        const l=Math.hypot(nx,ny,nz)||1,distance=0.31+(1-0.31)*k/(L.cards-1);
+        const from=distance<.5?t:joint,to=distance<.5?joint:[px,py,pz],q=distance<.5?distance*2:distance*2-1;
+        const root=[from[0]+(to[0]-from[0])*q,from[1]+(to[1]-from[1])*q,from[2]+(to[2]-from[2])*q];
+        if(detail>=2&&k>=L.cards-2){
+          // A short lateral shoot on the otherwise thin outer tip.
+          WORLD.blossoms.push(...root,nz/l,-ny/l,-nx/l,sz*1.24,c[0],c[1],c[2],.645+.67*inner,(i+k)%4);
+        }
+        WORLD.blossoms.push(...root,nx/l,ny/l,nz/l,sz*r(.95,1.45)*L.cardK*1.142,c[0],c[1],c[2],.75+.75*inner,(R()*4)|0);
       }
-      if (L.twig && i % L.twig === 0) g.tube([t, [(t[0] + px) / 2, (t[1] + py) / 2 + 0.06, (t[2] + pz) / 2], [px, py, pz]], [0.02 * s, 0.013 * s, 0.008 * s], bark, 0, 12, 3);   // twigs through the gaps
     }
   }
   if (detail >= 2) {   // the soft pink haze and the drifting petals: the trees you can stand under

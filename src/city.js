@@ -12,7 +12,7 @@ const WORLD = {
   carSpots: [], // wrecked cars {x, z, ry, kind: 'sedan'|'van', paint, roll} drawn from the Meshy models (r3.js loadMeshyCars)
   propSpots: [], // Meshy props {kind, x, z, ry, h, len, tint}: bushes, hedges, stone lanterns (r3.js loadMeshyProps)
   treeSpots: [], // plain trees {x, z, h, ry, tint}: one textured avenue tree, batched (r3.js loadMeshyTrees)
-  blossoms: [], // flat list, 12 floats per flower card: x, y, z, nx, ny, nz, size, r, g, b, glow, variant (r3.js buildBlossoms)
+  blossoms: [], // flat list, 12 floats per flower card: twig xyz, growth axis xyz, size, r, g, b, glow, variant (r3.js buildBlossoms)
   ponds: [],    // {x, z, rx, rz} shallow water you wade through
   navBlocks: [],   // {x0,x1,z0,z1} ground zombies never path through
   glass: [],       // {m, c} see-through shopfront panes (r3.js draws them blended)

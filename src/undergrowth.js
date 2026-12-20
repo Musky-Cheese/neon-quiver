@@ -6,7 +6,7 @@ function groundPlant(form,seed){
   const R=mulberry(seed),g=new Geo(),r=(a,b)=>a+R()*(b-a);
   const tint=(c,k)=>[c[0]*k,c[1]*k,c[2]*k];
   const vert=(p,n,c,k)=>g._vert(null,...p,...n,tint(c,k),Math.max(0,p[1]),40);
-  const tri=(a,b,c)=>g.i.push(a,b,c,c,b,a);
+  const tri=(a,b,c)=>g.i.push(a,b,c);
   // Root to tip. Each shade group darkens towards the dense crown and
   // receives progressively more sky as it curls over its neighbours.
   function leaf(x,y,z,angle,h,reach,width,dye,twist,droop=0){
@@ -257,7 +257,24 @@ function growTerrain(){
     for(let i=list.length-1;i>=0;i--){
       const j=Math.floor(R()*(i+1));
       [list[i],list[j]]=[list[j],list[i]];
-      const {x,z,w,h,a}=list[i];
+      let {x,z,w,h,a}=list[i];
+      if(x>-26&&x<3&&z>163&&z<214){
+        // Keep the root and the leeward leaf tips off flagstone. Ease
+        // plants into the verge before narrowing the footprint. Changing
+        // their transform preserves the site count and seeded draw order.
+        const grass=type==='grass',r=grass?.442:.603,wind=grass?.098:type==='sedge'?.335:.289;
+        const radius=w*r+wind;
+        let gap=gardenPavingGap(x,z);
+        if(gap<radius){
+          const dx=gardenPavingGap(x+.007,z)-gardenPavingGap(x-.007,z);
+          const dz=gardenPavingGap(x,z+.007)-gardenPavingGap(x,z-.007);
+          const n=Math.hypot(dx,dz);
+          const t=Math.min(.48,(radius-gap)*0.47)/Math.max(n,1e-6);
+          x+=dx*t;z+=dz*t;
+          gap=gardenPavingGap(x,z);
+          w=Math.min(w,Math.max(.16,(gap-wind)/r));
+        }
+      }
       E.makeRotationY(a).multiply(I.makeScale(w,h,w)).setPosition(x,.009,z).toArray(matrices,i*16);
       xmin=Math.min(x,xmin);xmax=Math.max(x,xmax);
       zmin=Math.min(z,zmin);zmax=Math.max(z,zmax);

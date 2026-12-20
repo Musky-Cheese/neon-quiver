@@ -89084,19 +89084,27 @@ class WebGPUBackend extends Backend {
 			const drawCount = object._multiDrawCount;
 			const bytesPerElement = object._multiDrawBytesPerElement;
 
-			for ( let i = 0; i < drawCount; i ++ ) {
+			for ( let i = 0; i < drawCount; ) {
+
+				// Neon Quiver: WebGPU's instance_index includes firstInstance.
+				// Consecutive identical ranges can share a draw without reordering
+				// the indirect texture, including sorted and culled instances.
+				let end = i + 1;
+				while ( end < drawCount && starts[ end ] === starts[ i ] && counts[ end ] === counts[ i ] ) end ++;
+				const instances = end - i;
 
 				if ( hasIndex === true ) {
 
-					passEncoderGPU.drawIndexed( counts[ i ], 1, starts[ i ] / bytesPerElement, 0, i );
+					passEncoderGPU.drawIndexed( counts[ i ], instances, starts[ i ] / bytesPerElement, 0, i );
 
 				} else {
 
-					passEncoderGPU.draw( counts[ i ], 1, starts[ i ], i );
+					passEncoderGPU.draw( counts[ i ], instances, starts[ i ], i );
 
 				}
 
-				info.update( object, counts[ i ], 1 );
+				info.update( object, counts[ i ], instances );
+				i = end;
 
 			}
 

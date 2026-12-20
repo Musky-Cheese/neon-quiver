@@ -26,10 +26,12 @@ The Tuning tab includes Quick Nock. Release within the first 250 ms of full draw
 
 | Cue | Action | Consequence |
 | --- | --- | --- |
+| Supply lamps | Follow the blue light to an Armory terminal between waves. Amber marks a stocked cache. | The light fades as you reach the lamp. A spent cache has a five-segment gauge that refills in 70 seconds. |
 | Rescue light bar | Hit the roof unit within sight. Shock extends the initial alarm. Cryo stops an active alarm. | Ordinary walkers and runners within 24 m can investigate for 7 s, or 10 s with Shock. A charge, wound or close pursuit keeps their attention on you. The reset takes 24 s. |
 | Last Call | During the 55 s objective, trigger the marked van and hold E at a side recorder for 1.12 s while it sounds. | Recover up to 20 HP and 40 scrap plus 6 per wave. The van must be reachable when the objective is selected. |
 | Double amber stripe | A second arrow after a crack, a shot at 86% draw or more, a Piercer or a Blast opens the safety pane. | A Piercer continues. A standard shaft drops nearby. Both sides can use the shortcut, and a crash attracts attention. |
 | Refinery gauge | Hit either dial at 94% draw or more with a standard arrow or Piercer. | You have 2.8 s to clear 9 m, take cover or use Cryo. Heat and explosions can set a tank off sooner. Watch for neighbours. |
+| Brute helmet | Hit the head at 94% draw or more with a standard arrow or Piercer. | If the brute survives and the helmet comes off, further direct headshots deal 35% more damage. Chest hits and splash damage are unchanged. |
 | Gold hive vent | At the pulse, hit the open membrane with a full draw. Cryo forces it open. | Triple damage and a skipped hatch. Five vents have their own contact volumes. Arrows still strike the shell between openings. |
 | Warden's ring | Leave the marked area, find cover or jump when the ring turns gold. | The slam is committed to its original point. The boss has a separate 1.55 s death warning. Leave the 3.2 m ring until the core bursts. |
 
@@ -84,7 +86,10 @@ $env:LOOK = 'noir'
 foreach ($api in 'webgpu','webgl') {
   node test/rebirth.cjs "../qa/$api-exposure" $api test test/pass-contract.cjs
   node test/rebirth.cjs "../qa/$api-first-armory" $api test test/first-armory.cjs
+  node test/rebirth.cjs "../qa/$api-supplies" $api test test/signals.cjs
+  node test/rebirth.cjs "../qa/$api-helmet" $api test test/breach.cjs
 }
+node test/breach-physics.cjs
 node test/rebirth.cjs ../qa/grid webgpu test test/cluster-coverage.cjs
 node test/rebirth.cjs ../qa/siren webgpu test test/last-call.cjs
 node test/rebirth.cjs ../qa/landing webgpu test test/landing.cjs
@@ -95,6 +100,8 @@ $env:FRAME = 'recurve'
 node test/rebirth.cjs ../qa/recurve webgpu test test/sector-run.cjs
 Remove-Item Env:FRAME
 ```
+
+The helmet tests check real arrow releases from 20 to 240 Hz, damage, retention, a single positional landing sound and arrow recovery. The separate physics test uses both helmet meshes for 360 drops around ledges, walls, posts and low ceilings.
 
 The Armory test records the first two visits in a fresh session. It measures both the handler and the next 32 browser intervals so late raster work is visible. Set `ARMORY_MS` to enforce a maximum interval on a calibrated machine. Check the first opening in real gameplay separately.
 

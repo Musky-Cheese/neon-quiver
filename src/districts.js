@@ -415,7 +415,7 @@ function buildDistricts(C) {
     else plant(C.getForest());
   }
   // hedge line between the last houses and the grove, with a gap for the path
-  for (let x = -60; x <= 60; x += 2.4) if (Math.abs(x) > 6) {   // clipped Meshy hedge sections (the two rolls the old blobs took), flowering bushes tucked along both faces
+  for (let x = -60; x <= 60; x += 2.4) if (Math.abs(x) > 6) {   // clipped privet sections (the two rolls the old blobs took), flowering bushes tucked along both faces
     R(); R();
     propHedge(x, 163.5, (pHash(x, 163.5, 2) - 0.5) * 0.05, 2.62, 1.28 + pHash(x, 163.5, 4) * 0.16, 6);
     for (const [fz, k] of [[161.85, 10], [165.15, 20]]) if (pHash(x, fz, k) < (Math.abs(x) < 16 ? 0.75 : 0.4)) propBush(x + (pHash(x, fz, k + 1) - 0.5) * 1.6, fz + (pHash(x, fz, k + 2) - 0.5) * 0.3, 0.8, k + 3, 0.55);

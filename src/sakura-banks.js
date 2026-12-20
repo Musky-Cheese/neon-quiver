@@ -8,12 +8,94 @@ function sakuraStrip(kind,a,b) {
     sakuraWaterTri(kind,b[j],b[j-1],a[j-1]);
   }
 }
+// Flatten the same triangles that quad() emits. Sample both halves of
+// each bank strip because the top edge changes elevation between sections.
+function sakuraBed(rows,closed) {
+  const n=rows.length;
+  const face=(x,z,a,b,c)=>{
+    const u=b[0]-a[0],v=b[2]-a[2],s=c[0]-a[0],t=c[2]-a[2];
+    const den=u*t-v*s;
+    if(Math.abs(den)<1e-10)return 0;
+    const dx=x-a[0],dz=z-a[2],j=(dx*t-dz*s)/den,k=(dz*u-dx*v)/den;
+    return j>=0&&k>=0&&j+k<=1?a[1]+(b[1]-a[1])*j+(c[1]-a[1])*k:0;
+  };
+  return (index,x,z)=>{
+    let h=closed?.012:z>=160?.013:0;
+    // Offsets are local. Include both sides of a bend and wrap at the pond seam.
+    for(let i=index-3;i<=index+2;i++){
+      if(!closed&&(i<0||i>=n-1))continue;
+      const a=rows[(i+n)%n],b=rows[(i+1+n)%n];
+      for(let j=0;j<3;j++){
+        const p=a[j],q=b[j],r=b[j+1],s=a[j+1];
+        const up=(q[2]-p[2])*(s[0]-p[0])>(q[0]-p[0])*(s[2]-p[2]);
+        h=Math.max(h,face(x,z,p,q,up?r:s),face(x,z,r,s,up?p:q));
+      }
+    }
+    return h;
+  };
+}
+// Subdivide the original bank triangles along their actual diagonals.
+// A shared crest normal softens the transition from bare silt to the turf.
+// Shade the gravel directly under each stone in the vertex colours.
+function sakuraSoil(g,rows,closed,stones){
+  const sections=rows.length-(closed?0:1),cuts=closed?5:2;
+  const length=sections*cuts,step=cuts*3+1,start=g.n;
+  const v=g.v,first=g.i.length;
+  function tri(a,b,c){
+    const i=a*11,j=b*11,k=c*11;
+    const x=v[j]-v[i],y=v[j+1]-v[i+1],z=v[j+2]-v[i+2];
+    const u=v[k]-v[i],h=v[k+1]-v[i+1],w=v[k+2]-v[i+2];
+    const nx=y*w-z*h,ny=z*u-x*w,nz=x*h-y*u;
+    for(const n of [i,j,k]){v[n+3]+=nx;v[n+4]+=ny;v[n+5]+=nz}
+  }
+  const near=[];
+  for(let i=0;i<sections;i++){
+    const a=rows[i],b=rows[(i+1)%rows.length];
+    near.length=0;
+    for(let j=i-4;j<=i+4;j++){
+      if(!closed&&(j<0||j>=rows.length))continue;
+      near.push(...stones[(j+rows.length)%rows.length]);
+    }
+    const end=!closed&&i===sections-1?cuts:cuts-1;
+    for(let u=0;u<=end;u++)for(let t=0;t<step;t++){
+      const j=t?Math.floor((t-1)/cuts):0;
+      const p=a[j],q=b[j],r=b[j+1],s=a[j+1];
+      const h=u/cuts,k=t/cuts-j;
+      const up=(q[2]-p[2])*(s[0]-p[0])>(q[0]-p[0])*(s[2]-p[2]);
+      const cross=up?Math.min(h,k):Math.max(0,h+k-1);
+      const at=d=>p[d]*(1-h-k+cross)+q[d]*(h-cross)+s[d]*(k-cross)+r[d]*cross;
+      const x=at(0),z=at(2);
+      let cover=0;
+      for(const rock of near){
+        const d=((x-rock.x)**2+(z-rock.z)**2)*rock.inv;
+        if(d<1)cover=Math.max(cover,(1-d)**2);
+      }
+      const f=t/(step-1),shade=(.973+.121*pHash(x,z,47))*(1-.864*cover);
+      const pigment=[.126*shade,.102*shade,.073*shade];
+      const id=g._vert(null,x,at(1),z,0,0,0,pigment,0,17.064+.328*f);
+      if(t===0||u===cuts)continue;
+      const back=i*cuts+u+1===length&&closed?start+t:id+step;
+      const l=id-1,m=back-1;
+      if(up)g.i.push(l,m,back,l,back,id);
+      else g.i.push(id,back,m,id,m,l);
+    }
+  }
+  for(let i=first;i<g.i.length;i+=3)tri(g.i[i],g.i[i+1],g.i[i+2]);
+  for(let i=start*11+3;i<v.length;i+=11){
+    const size=Math.hypot(v[i],v[i+1],v[i+2])||1;
+    v[i]/=size;v[i+1]/=size;v[i+2]/=size;
+  }
+}
 function sakuraBank(g,line,closed) {
   const n=line.length, last=closed?n:n-1;
   const rows=line.map(([x,z,dx,dz,w,h])=>[
     [x-.073*dx,.003,z-.073*dz], [x+.047*dx,.072,z+.047*dz],
     [x+w*.51*dx,h,z+w*.51*dz], [x+w*dx,.007,z+w*dz]
   ]);
+  const bed=sakuraBed(rows,closed);
+  const stones=rows.map(()=>[]);
+  bed.rock=(i,x,z,r)=>stones[i].push({x,z,inv:1/(r*1.49+.061)**2});
+  bed.finish=()=>sakuraSoil(g,rows,closed,stones);
   for(let i=0;i<last;i++){
     const [x,z,dx,dz,w,h]=line[i], noise=j=>pHash(x,z,j+201);
     // Tiny talus follows the water line where the larger outcrops part.
@@ -22,66 +104,104 @@ function sakuraBank(g,line,closed) {
       for(let j=0;j<density;j++){
         const t=noise(j*7)-.5, d=w*(noise(j*7+1)*.58-.1);
         const s=.043+.108*noise(j*7+2), k=.15+.129*noise(j*7+3);
-        const y=d<.045?.033:lerp(.066,h,clamp(d/(w*.51),0,1));
-        g.blob(pT(PM.a,x+dx*d+dz*t*.53,y,z+dz*d-dx*t*.53,t*6),
-          s,s*(.41+.28*noise(j*7+4)),s*.71,.24,noise(j*7+5)*49,[k,k*.91,k*.79],0,16,6,4);
+        const px=x+dx*d+dz*t*.53,pz=z+dz*d-dx*t*.53,ry=s*(.41+.28*noise(j*7+4));
+        const floor=bed(i,px,pz),y=floor+ry*(.51*noise(j*7+6)-.19);
+        const start=g.i.length;
+        g.blob(pT(PM.a,px,y,pz,t*6),
+          s,ry,s*.71,.24,noise(j*7+5)*49,[k,k*.91,k*.79],0,16.056,8,5);
+        bed.rock(i,px,pz,s);
+        if(closed)pondRock(g,start);
       }
       if(noise(40)<.57 && Math.sin(i*.61)+.76*Math.sin(i*.171)>-.31) {
         const rx=x+dx*w*.66,rz=z+dz*w*.66;
         const density=closed?13:9;
         for(let j=0;j<density;j++){
           const a=noise(64+j)*TAU,u=Math.cos(a),v=Math.sin(a),off=noise(96+j)*.277;
-          const px=rx+u*off,pz=rz+v*off,y=.008,s=.111+.197*noise(149+j);
-          const b=[px-.011*v,y,pz+.011*u],c=[px+.011*v,y,pz-.011*u];
-          const e=[px+u*s*.9,y+s,pz+v*s*.9];
-          const col=[.037,.063+noise(171+j)*.082,.022];
-          g.quad(null,b,c,e,e,[-u*.924,.38,-v*.924],col,0,0);
-          g.quad(null,c,b,e,e,[u*.924,.38,v*.924],col,0,0);
+          const px=rx+u*off,pz=rz+v*off,s=.111+.197*noise(149+j);
+          const floor=bed(i,px,pz),col=[.042,.079+noise(171+j)*.107,.023];
+          sakuraBlade(g,px,floor-.016,pz,a,s,s*(.39+.542*noise(202+j)),
+            .007+.008*noise(234+j),.27+.496*noise(264+j),.63*noise(281+j)-.315,col,true);
         }
       }
     }
-    const a=rows[i],b=rows[(i+1)%n],k=.75+pHash(a[0][0],a[0][2])*.32;
-    for(let j=0;j<3;j++){
-      const v=a[j],u=b[j],w=a[j+1],s=b[j+1];
-      const ax=u[0]-v[0],az=u[2]-v[2],bx=w[0]-v[0],bz=w[2]-v[2];
-      const ny=az*bx-ax*bz,dy=w[1]-v[1],nx=-az*dy,nz=ax*dy;
-      const l=(ny<0?-1:1)/Math.hypot(nx,ny,nz);
-      const c=[[.08,.071,.062],[.164,.131,.098],[.135,.18,.079]][j].map(x=>x*k);
-      const p=ny>0?[v,u,s,w]:[w,s,u,v];
-      g.quad(null,...p,[nx*l,ny*l,nz*l],c,0,j===2?17:16);
+  }
+  return bed;
+}
+// A creased iris blade. The width axis twists around the centreline.
+// Its derivative turns the leaf normal as the tip curls into the water.
+function sakuraBlade(g,x,y,z,angle,height,reach,width,bend,twist,c,tuft=false){
+  const u=Math.cos(angle),v=Math.sin(angle),fold=.203+.204*bend;
+  // Short grass needs a bend and a pointed tip, without the central ridge.
+  const levels=tuft?[0,.498,1]:[0,.284,.58,.813,1];
+  const across=tuft?[-1,1]:[-1,0,1];
+  const add=(a,b,d)=>g.i.push(a,b,d);
+  for(const side of [1,-1]){
+    let last;
+    for(const t of levels){
+      const d=reach*t*(.35+.65*t),a=angle+twist*t*(1.64-.64*t);
+      const h=height*(t+.241*Math.sin(t*Math.PI)-.337*bend*t*t*t);
+      const dr=reach*(.35+1.3*t),dy=height*(1+.241*Math.PI*Math.cos(t*Math.PI)-1.011*bend*t*t);
+      const sa=Math.sin(a),ca=Math.cos(a),slope=dr*Math.cos(angle-a);
+      const length=Math.hypot(dy,slope);
+      const nx=-ca*dy/length,ny=slope/length,nz=-sa*dy/length;
+      const px=x+u*d,py=y+h,pz=z+v*d;
+      const w=width*(1-t*t)*(.75+.32*Math.sin(t*Math.PI));
+      const gain=(.409+.939*t)*(side>0?1:.875);
+      const root=g.n;
+      for(const edge of t===1?[0]:across){
+        const rise=edge?0:w*fold*.808;
+        const roll=edge*fold*(1-.38*t);
+        const dx=nx+sa*roll,dz=nz-ca*roll;
+        const r=side/Math.hypot(dx,ny,dz),k=gain*(edge?(.93+edge*.036):1.091);
+        const tint=[c[0]*k,c[1]*k,c[2]*k];
+        g._vert(null,px+sa*edge*w+rise*nx,py+rise*ny,pz-ca*edge*w+rise*nz,
+          dx*r,ny*r,dz*r,tint,.5+edge*.5,.318+.069*t);
+      }
+      if(last!==undefined){
+        for(let j=0;j<across.length-1;j++){
+          const a=last+j,b=t===1?root:root+j;
+          if(t!==1)side>0?add(a,b,b+1):add(a,b+1,b);
+          const tip=t===1?root:b+1;
+          side>0?add(a,tip,a+1):add(a,a+1,tip);
+        }
+      }
+      last=root;
     }
   }
 }
 // Interleaved fans of iris blades, a few brown seed heads and broken
 // outcrops. Use position hashes so these details never reseed the city.
-function sakuraRush(g,x,z,size) {
+function sakuraRush(g,bed,index,x,z,size) {
   const r=i=>pHash(x,z,i);
   for(let i=0;i<17;i++){
     const a=i*2.4+r(i),u=Math.cos(a),v=Math.sin(a),s=size*(.6+r(i+29)*.67);
     const h=s*(.25+.39*r(i+72)),d=s*(.09+.31*r(i+110)),w=.011*s;
     const px=x+u*s*.103,pz=z+v*s*.103;
-    const blade=(t,b,y)=>[px+u*d*t-v*b*w,y,pz+v*d*t+u*b*w];
-    const l=blade(0,-1,.018),b=blade(0,1,.018),q=blade(.31,1.1,h*.76),m=blade(.31,-1.1,h*.76),tip=blade(1,0,h);
-    const col=[.074+r(i)*.071,.172+r(i+3)*.15,.051+r(i+4)*.07];
-    for(const dir of [1,-1]){
-      const normal=[-u*.64*dir,.77,-v*.64*dir];
-      g.quad(null,...dir>0?[l,b,q,m]:[m,q,b,l],normal,col,0,0);
-      g.quad(null,...dir>0?[m,q,tip,tip]:[tip,tip,q,m],normal,col.map(c=>c*1.46),0,0);
-    }
+    const col=[.058+r(i)*.067,.153+r(i+3)*.137,.036+r(i+4)*.041];
+    const floor=bed(index,px,pz);
+    sakuraBlade(g,px,floor-.022,pz,a,h,d,w*(.837+.315*r(i+99)),.176+.591*r(i+41),r(i+58)*.97-.485,col);
   }
   if(r(200)<.45){
-    const a=[x,.68*size,z+.08],b=[x+.012,.802*size,z+.1];
-    g.tube([[x,0,z],a],[.008,.006],[.21,.24,.077],0,0,4);
+    const y=bed(index,x,z)-.018;
+    const a=[x,y+.68*size,z+.08],b=[x+.012,y+.802*size,z+.1];
+    g.tube([[x,y,z],a],[.008,.006],[.21,.24,.077],0,0,4);
     g.tube([a,b],[.018,.015],[.306,.162,.079],0,0,6);
   }
 }
-function sakuraOutcrop(g,x,z,s,angle) {
+function sakuraOutcrop(g,bed,index,x,z,s,angle) {
   const r=i=>pHash(x,z,i),u=Math.cos(angle),v=Math.sin(angle);
   for(let i=0;i<7;i++){
     const size=s*(i===0?1:.14+.55*r(i+23)), t=i===0?0:s*(.5+r(i+44))*(i%2?1:-1), d=i===0?0:s*(r(i+66)-.55);
     const px=x+t*v+d*u,pz=z-t*u+d*v,y=.027+size*(r(i)-.4)*.23,k=.103+r(i+56)*.172;
     const h=Math.min(.26,size*(.39+.29*r(i+81)));
-    g.blob(pT(PM.a,px,y,pz,angle+r(i)*.77,.08,r(i+5)*.17),size*.89,h,size*.76,.23,97*r(i+37),[k*.91,k,k*1.037],0,16,8,5);
+    const start=g.i.length;
+    // Keep the climbable rocks at their authored elevations. Their loose
+    // neighbours settle into the bank within part of their own radius.
+    const floor=bed(index,px,pz);
+    const seat=size>.295?y:clamp(y,floor-0.34*h,floor+0.38*h);
+    g.blob(pT(PM.a,px,seat,pz,angle+r(i)*.77,.08,r(i+5)*.17),size*.89,h,size*.76,.23,97*r(i+37),[k*.91,k,k*1.037],0,16.056,10,6);
+    bed.rock(index,px,pz,size*.91);
+    if(pz>182&&pz<202)pondRock(g,start);
     if(size>.295){
       const r=size*.51;
       WORLD.boxes.push({x0:px-r,x1:px+r,z0:pz-r,z1:pz+r,y0:0,y1:Math.min(.302,y+h*.94),walkable:true});
@@ -136,7 +256,7 @@ function sakuraLilies(g,x,z,seed){
 function propPond(g,R,cx,cz,rx,rz){
   // Consume the original forty stone rolls to keep following landmarks fixed.
   for(let i=0;i<40;i++)if(R()>=.35){R();R();R();}
-  const n=112,bank=[],grid=[],center=[cx,cz,1.28,0];
+  const n=112,bank=[],outcrops=[],rushes=[],grid=[],center=[cx,cz,1.28,0];
   for(let i=0;i<n;i++){
     const a=i/n*TAU,u=Math.cos(a),v=Math.sin(a);
     const k=1+.104*Math.sin(a*3+1.3)+.068*Math.sin(a*5+.4)+.026*Math.sin(a*11)+.009*Math.cos(21*a);
@@ -147,14 +267,16 @@ function propPond(g,R,cx,cz,rx,rz){
     grid.push([center,...[.38,.63,.78,.88,.945,1].map(t=>[cx+(x-cx)*t,cz+(z-cz)*t,
       lip+1.27*(1-t*t)*(1+.109*Math.sin(a*3+t*7)),0])]);
     const outcrop=Math.sin(a*7+.4)+.55*Math.cos(a*4);
-    if(Math.abs(z-cz)>1 && outcrop>.04 && i%2===0)sakuraOutcrop(g,x+u*.14,z+v*.14,.294+.32*h,a);
-    if(outcrop<-.47&&h<.59)sakuraRush(g,x+u*.227,z+v*.227,.66+h*.67);
-    if(h<.17)sakuraOutcrop(g,x-u*.31,z-v*.31,.117+h*.74,a);
+    if(Math.abs(z-cz)>1 && outcrop>.04 && i%2===0)outcrops.push([i,x+u*.14,z+v*.14,.294+.32*h,a]);
+    if(outcrop<-.47&&h<.59)rushes.push([i,x+u*.227,z+v*.227,.66+h*.67]);
+    if(h<.17)outcrops.push([i,x-u*.31,z-v*.31,.117+h*.74,a]);
   }
-  sakuraBank(g,bank,true);
-  pondMargin(g);
+  const bed=sakuraBank(g,bank,true);
+  for(const args of rushes)sakuraRush(g,bed,...args);
+  for(const args of outcrops)sakuraOutcrop(g,bed,...args);
+  pondMargin(g,bed);bed.finish();
   for(const [x,z] of [[-19,195.13],[-16.53,197.07],[-14.55,185.91],[-6.02,197.29]])
-    sakuraRush(g,x,z,.78);
+    sakuraRush(g,bed,Math.round(Math.atan2((z-cz)/rz,(x-cx)/rx)*n/TAU+n)%n,x,z,.78);
   for(let i=0;i<n;i++)sakuraStrip('pond',grid[i],grid[(i+1)%n]);
   for(const [x,z,s] of [[-5.62,194.4,2],[-15.1,187.45,9],[-17.4,193.9,4],[-9.08,196.7,3],[-6.22,194.65,6]])
     sakuraLilies(g,x,z,s);
@@ -164,7 +286,7 @@ function buildSakuraRiver(g,R){
   // The residential lots end at z=155.6. The hedge begins at 162.6.
   // Pin the channel at the abutments, let both margins wander elsewhere.
   for(let i=0;i<40;i++)if(Math.abs(-60+i*3+(R()-.5)*2)>=3){R();R();R();R();R();}
-  const north=[],south=[],grid=[],n=248;
+  const north=[],south=[],grid=[],outcrops=[],rushes=[],n=248;
   for(let i=0;i<=n;i++){
     const x=i*.5-62,k=clamp((Math.abs(x)-2.15)/4,0,1);
     const z0=156.61+k*(.15*Math.sin(.42*x)+.09*Math.cos(1.15*x)+.043*Math.sin(2.61*x));
@@ -173,9 +295,9 @@ function buildSakuraRiver(g,R){
       const z=side<0?z0:z1,r=pHash(x,z),cover=Math.cos(x*.63+side)+Math.sin(x*.34+side*.71);
       (side<0?north:south).push([x,z,0,side,.653+.122*r,.124+.125*r]);
       if(Math.abs(x)<2.42||Math.abs(x)>60)continue;
-      if(cover>.27&&i%2===0)sakuraOutcrop(g,x,z+(side<0?.259:.145),.31+.25*r,side*1.57);
-      if(side===1&&cover<-.45&&r>.41)sakuraRush(g,x,z+side*.186,r*.59+.385);
-      if(cover<-.97&&i%3===0)sakuraOutcrop(g,x,z-side*.105,.16+r*.16,side);
+      if(cover>.27&&i%2===0)outcrops.push([side,i,x,z+(side<0?.259:.145),.31+.25*r,side*1.57]);
+      if(side===1&&cover<-.45&&r>.41)rushes.push([i,x,z+side*.186,r*.59+.385]);
+      if(cover<-.97&&i%3===0)outcrops.push([side,i,x,z-side*.105,.16+r*.16,side]);
       if(side===1&&i%6===0&&r<.48)propBush(x,z+.77,.64,221,.37);
     }
     grid.push([0,.07,.16,.31,.53,.71,.85,.94,1].map(t=>{
@@ -185,7 +307,10 @@ function buildSakuraRiver(g,R){
     }));
   }
   for(let i=0;i<n;i++)sakuraStrip('river',grid[i],grid[i+1]);
-  sakuraBank(g,north,false);sakuraBank(g,south,false);
+  const aBed=sakuraBank(g,north,false),bBed=sakuraBank(g,south,false);
+  for(const [side,...args] of outcrops)sakuraOutcrop(g,side<0?aBed:bBed,...args);
+  for(const args of rushes)sakuraRush(g,bBed,...args);
+  aBed.finish();bBed.finish();
   // Split granite on the built-up bank. The opposite side stays a reed bed.
   for(const side of [-1,1]){
     for(let i=0;i<56;i++){
