@@ -137,6 +137,11 @@ button, select, input { font-family: var(--f); }
   font: 500 clamp(14px,1.05vw,20px)/1.28 var(--type); color: #eff7ff;
   scrollbar-color: #455969 #070e17;
 }
+/* Compact first paint behind the loading screen, before controls are wired. */
+#scr-shop[inert] {
+  width:1080px; height:680px; overflow:hidden; pointer-events:none;
+  transform-origin:top left; transform:scale(.3); opacity:.006;
+}
 #scr-shop button { appearance:none; font:inherit; cursor:pointer; color:inherit; margin:0; text-align:inherit; }
 #scr-shop button:disabled { cursor:not-allowed; }
 #scr-shop :is(button,a):focus-visible { outline:2px solid #fff; outline-offset:3px; }

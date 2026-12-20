@@ -37913,6 +37913,23 @@ function aqModule(d, detail = false) {
 }
 
 
+// Prime the browser's SVG and gradient raster paths under the opaque loading
+// screen. Use the existing model-loading interval, with no additional wait.
+// Never open the shop, focus a control or run its countdown during boot.
+function prepareArmoryArt() {
+  if (document.hidden || $('loading').hidden) return;
+  const shop = $('scr-shop');
+  shop.inert = true;
+  armoryRender();
+  shop.hidden = false;
+  return () => {
+    shop.hidden = true;
+    shop.inert = false;
+    // Discard the diagrams. Opening the shop builds fresh cards from the player's loadout.
+    for (const id of ['aqTabs', 'aqGrid', 'aqSlots', 'aqDetail']) $(id).replaceChildren();
+  };
+}
+
 function armoryRender() {
   const s = AQ, $a = id => document.getElementById(id);
   const focusAct = document.activeElement?.dataset?.act;
@@ -40262,13 +40279,14 @@ async function boot() {
   // Deriving the chart coordinates changes the garden vertex buffers.
   // Do it before the renderer sees them, including for later Look swaps.
   const daylight=prepareDaylight();
+  const releaseArt = prepareArmoryArt();
   await bootStep('Loading models', 0.44, 1.5);
   await Promise.all([
     walkers, daylight, ROOM_LIGHT.job, STREET_LIGHT.job, PUBLIC_LIGHT.job, STALL_LIGHT.job, COURT_LIGHT.job, SKY_VOLUME.job, REFLECT.job,
     loadMeshyCars(),
     loadMeshyTrees(),
     loadMeshyProps(),
-  ]);
+  ]).finally(releaseArt);
   buildStreetAssets();
   indexContacts();seedWindfall();indexShopViews();
   const breeds=loadMeshyZombies();
