@@ -567,6 +567,10 @@ function spatialChunks(geo, size, splitLeaves) {
     // opaque city shader so the GPU can reject covered walls early.
     let key = (Math.floor(cx / size) << 16) | (Math.floor(cz / size) & 65535);
     if(leaf&&leaf[2*a+1]===14)key+=4294967296;
+    // Four large triangles span both paved squares. Collect them into
+    // one draw outside the signed grid and foliage key ranges. Never
+    // assign a mixed triangle to a single-finish material.
+    else if(leaf&&leaf[2*a+1]===2&&leaf[2*b+1]===2&&leaf[2*c+1]===2)key=2**33;
     let out = buckets.get(key); if (!out) { out = []; buckets.set(key, out); }
     out.push(a, b, c);
   }
@@ -619,7 +623,8 @@ function unpackWorldCell({attributes,index,key,bounds,radius}){
   g.boundingBox=new THREE.Box3(new THREE.Vector3().fromArray(bounds),new THREE.Vector3().fromArray(bounds,3));
   g.boundingSphere=new THREE.Sphere(g.boundingBox.getCenter(new THREE.Vector3()),radius);
   g.userData.cullBox=g.boundingBox;
-  g.userData.leaves=key>2147483647;
+  g.userData.pavers=key===2**33;
+  g.userData.leaves=!g.userData.pavers&&key>2147483647;
   g.userData.chunkX=key>>16; g.userData.chunkZ=(key<<16)>>16;
   return g;
 }
@@ -757,7 +762,7 @@ const streetDepthMaterial=new THREE.MeshBasicNodeMaterial({colorWrite:false,fog:
 streetDepthMaterial.positionNode=MAT.static.positionNode;
 function fillStreetDepth(mesh){
   const count=mesh.userData.coarseCount;
-  if(!count||mesh.material!==MAT.static)return;
+  if(!count||(mesh.material!==MAT.static&&mesh.material!==MAT.pavers))return;
   const src=mesh.geometry,g=new THREE.BufferGeometry();
   for(const key of ['position','nqm','normal'])g.setAttribute(key,src.getAttribute(key));
   g.setIndex(src.index);g.setDrawRange(0,count);
@@ -788,7 +793,8 @@ function addWorldChunks(geo, castShadow, receiveShadow, name, packed) {
     for (const k of Object.keys(geo.attributes))geo.deleteAttribute(k);
   }
   for (let i = 0; i < chunks.length; i++) {
-    const mesh = new THREE.Mesh(chunks[i], park||chunks[i].userData.leaves ? MAT.park : MAT.static);
+    const g=chunks[i],{leaves,pavers}=g.userData;
+    const mesh=new THREE.Mesh(g,park||leaves?MAT.park:pavers?MAT.pavers:MAT.static);
     // As with the streamed instances, all positions are already in
     // world space. A material override must still get its own bindings.
     if(receiveShadow)mesh.nqView=mesh.material;

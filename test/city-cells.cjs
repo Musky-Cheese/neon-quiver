@@ -38,7 +38,7 @@ const load=worker=>new Function('THREE','Worker','navigator',[
   for(let j=0;j<440;j++){
     const m=M4.trs(M4.create(),(j%21-11)*9,1,-Math.floor(j/21)*7,.12,.3,-.29,3,4,5);
     for(const g of [a,b]){
-      g.box(m,[.124,.236,.765],0,j%5===0?14:4);
+      g.box(m,[.124,.236,.765],0,j%5===0?14:j%61===1?2:4);
       // Mark up the authored buffer in place before the next growth.
       const v=g.v;v[v.length-2]=j/29;
       assert.equal(v.length,11*g.n);
@@ -53,11 +53,20 @@ const load=worker=>new Function('THREE','Worker','navigator',[
   for(const [name,g] of Object.entries(source)){
     const group=result.get(g);
     assert.deepEqual(group,spatialChunks(g,56,name==='near'));
-    assert.equal(group.some(c=>c.key>2147483647),name==='near');
+    const paved=group.filter(c=>unpackWorldCell(c).userData.pavers);
+    assert.equal(paved.length,name==='near'?1:0);
+    assert.equal(group.some(c=>unpackWorldCell(c).userData.leaves),name==='near');
     assert.equal(group.reduce((a,c)=>a+c.index.length,0),one.index.count);
     for(const c of group){
       const mesh=unpackWorldCell(c),pos=mesh.attributes.position;
       assert.equal(mesh.userData.cullBox,mesh.boundingBox);
+      if(name==='near'){
+        const a=mesh.attributes.nqm;
+        for(let j=0;j<a.count;j++){
+          assert.equal(a.getY(j)===2,mesh.userData.pavers);
+          assert.equal(a.getY(j)===14,mesh.userData.leaves);
+        }
+      }
       assert(mesh.index.array instanceof Uint16Array);
       for(let i=0;i<pos.count;i++){
         const p=new T.Vector3().fromBufferAttribute(pos,i);

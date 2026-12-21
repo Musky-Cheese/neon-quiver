@@ -349,7 +349,7 @@ function buildWarrens(C) {
     flank.strut([entry-1.51,.91,.358],[entry+1.53,1.67,.358],.129,wood);
     flank.strut([entry-1.48,1.52,.401],[entry+1.54,.67,.401],.134,wood);
     flank.box(entry,2.94,.482,4.673,.19,1.12,iron);
-    flank.box(entry,2.803,.67,2.752,.088,.188,strip,1.71);
+    flank.box(entry,2.803,.67,2.752,.088,.188,strip,4.1875,1.71);
     light(...flank.world(entry,2.56,1.05),6.42,id%2?[1.6,.894,.376]:[.268,.966,1.26]);
     wall(.01,6.4,0,3.07,10.3,17.5,plaster);
     const entryCode = ['07 A','07 B','18 C','18 D'][id];

@@ -688,7 +688,7 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
       return tot;
     })();
   }
-  customProgramCacheKey() { const d = this.defines; return 'nqg-' + this.nqKind + (d.NQ_STREET ? '-street' : '') + (d.NQ_TRANSIT ? '-atlas' : '') + (d.NQ_ZTEX ? '-tex' : '') + (d.NQ_CARDS ? '-cards' : '') + (d.NQ_TREE ? '-tree' : '') + (d.NQ_STONE ? '-stone' : '') + (d.NQ_CAR ? '-car' : '') + (d.NQ_MAPGLOW ? '-glow' + d.NQ_MAPGLOW : '') + (d.NQ_LM ? '-lm' : d.NQ_PARK ? '-park' : ''); }
+  customProgramCacheKey() { const d = this.defines; return 'nqg-' + this.nqKind + (d.NQ_PAVERS ? '-pavers' : d.NQ_STREET ? '-street' : '') + (d.NQ_TRANSIT ? '-atlas' : '') + (d.NQ_ZTEX ? '-tex' : '') + (d.NQ_CARDS ? '-cards' : '') + (d.NQ_TREE ? '-tree' : '') + (d.NQ_STONE ? '-stone' : '') + (d.NQ_CAR ? '-car' : '') + (d.NQ_MAPGLOW ? '-glow' + d.NQ_MAPGLOW : '') + (d.NQ_LM ? '-lm' : d.NQ_PARK ? '-park' : ''); }
   setupLightingModel() { return new NQLighting(); }
   setupDiffuseColor(builder) { nqSurface(this, builder); }
   setupOutput(builder, out) { return super.setupOutput(builder, nqFog(this, out)); }
@@ -698,15 +698,17 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
 // A set is shared by the renderer and the geometry audit. The direct
 // finish controls for bows and pickups live outside the city switch.
 const SURFACE_IDS={
+  pavers:[2],
   wreck:[4,10,15,25],
   park:[0,4,8,11,12,13,14,15,16,17,19,20,28,30],
   stalls:[0,4,8,10,11,13,15,30,35,43,46,47,48,49,50,51],
-  city:[0,1,2,3,4,8,9,10,11,12,13,15,16,17,19,20,21,22,23,24,28,29,30,35,36,37,38,39,41,42,43,44,45,49,52,54],
+  city:[0,1,3,4,8,9,10,11,12,13,15,16,17,19,20,21,22,23,24,28,29,30,35,36,37,38,39,41,42,43,44,45,49,52,54],
   inst:[0,4,6,7,47,48,49,57,58,59],
   vm:[0,4,7,40,41,42,43,44,45,46,50,51,53,54,55,56]
 };
 function surfaceIDs(material,object){
   const D=material.defines;
+  if(D.NQ_PAVERS)return SURFACE_IDS.pavers;
   if(D.NQ_CAR)return SURFACE_IDS.wreck;
   if(D.NQ_LM||D.NQ_PARK)return SURFACE_IDS.park;
   if(material.nqKind==='vm'||material.nqKind==='inst')return SURFACE_IDS[material.nqKind];
@@ -2628,6 +2630,12 @@ function nqMaterial(kind) {   // kind: 'static' | 'inst' | 'vm' | 'zombie'
 }
 const MAT = { static: nqMaterial('static'), park:nqMaterial('static'), turf: nqMaterial('turf'), inst: nqMaterial('inst'), vm: nqMaterial('vm') };
 MAT.park.defines.NQ_PARK=1;
+// The paving can cover most of the view. Keep the full street finish,
+// including its texture array, and prune unrelated city branches.
+// The depth fill uses the same vertex shader as the rest of the block.
+MAT.pavers=nqMaterial('static');
+MAT.pavers.defines.NQ_PAVERS=1;
+MAT.pavers.positionNode=MAT.static.positionNode;
 /* ---------------- sky dome (r3.js SKY_U drives it) ---------------- */
 function skyMaterialGPU(U) {
   const R = (u, t) => reference('value', t, u);

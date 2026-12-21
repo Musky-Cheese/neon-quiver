@@ -653,7 +653,7 @@ function primeWorld(temporal){
     }else{
       // Leave the rest of High to the usual full-scene pass.
       renderer.setRenderObjectFunction(function(...args){
-        if(args[4]===MAT.static)this.renderObject(...args);
+        if(args[4]===MAT.static||args[4]===MAT.pavers)this.renderObject(...args);
       });
     }
     preview.setResolutionScale(1/128);
@@ -2286,7 +2286,7 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
       return tot;
     })();
   }
-  customProgramCacheKey() { const d = this.defines; return 'nqg-' + this.nqKind + (d.NQ_STREET ? '-street' : '') + (d.NQ_TRANSIT ? '-atlas' : '') + (d.NQ_ZTEX ? '-tex' : '') + (d.NQ_CARDS ? '-cards' : '') + (d.NQ_TREE ? '-tree' : '') + (d.NQ_STONE ? '-stone' : '') + (d.NQ_CAR ? '-car' : '') + (d.NQ_MAPGLOW ? '-glow' + d.NQ_MAPGLOW : '') + (d.NQ_LM ? '-lm' : d.NQ_PARK ? '-park' : ''); }
+  customProgramCacheKey() { const d = this.defines; return 'nqg-' + this.nqKind + (d.NQ_PAVERS ? '-pavers' : d.NQ_STREET ? '-street' : '') + (d.NQ_TRANSIT ? '-atlas' : '') + (d.NQ_ZTEX ? '-tex' : '') + (d.NQ_CARDS ? '-cards' : '') + (d.NQ_TREE ? '-tree' : '') + (d.NQ_STONE ? '-stone' : '') + (d.NQ_CAR ? '-car' : '') + (d.NQ_MAPGLOW ? '-glow' + d.NQ_MAPGLOW : '') + (d.NQ_LM ? '-lm' : d.NQ_PARK ? '-park' : ''); }
   setupLightingModel() { return new NQLighting(); }
   setupDiffuseColor(builder) { nqSurface(this, builder); }
   setupOutput(builder, out) { return super.setupOutput(builder, nqFog(this, out)); }
@@ -2296,15 +2296,17 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
 // A set is shared by the renderer and the geometry audit. The direct
 // finish controls for bows and pickups live outside the city switch.
 const SURFACE_IDS={
+  pavers:[2],
   wreck:[4,10,15,25],
   park:[0,4,8,11,12,13,14,15,16,17,19,20,28,30],
   stalls:[0,4,8,10,11,13,15,30,35,43,46,47,48,49,50,51],
-  city:[0,1,2,3,4,8,9,10,11,12,13,15,16,17,19,20,21,22,23,24,28,29,30,35,36,37,38,39,41,42,43,44,45,49,52,54],
+  city:[0,1,3,4,8,9,10,11,12,13,15,16,17,19,20,21,22,23,24,28,29,30,35,36,37,38,39,41,42,43,44,45,49,52,54],
   inst:[0,4,6,7,47,48,49,57,58,59],
   vm:[0,4,7,40,41,42,43,44,45,46,50,51,53,54,55,56]
 };
 function surfaceIDs(material,object){
   const D=material.defines;
+  if(D.NQ_PAVERS)return SURFACE_IDS.pavers;
   if(D.NQ_CAR)return SURFACE_IDS.wreck;
   if(D.NQ_LM||D.NQ_PARK)return SURFACE_IDS.park;
   if(material.nqKind==='vm'||material.nqKind==='inst')return SURFACE_IDS[material.nqKind];
@@ -4226,6 +4228,12 @@ function nqMaterial(kind) {   // kind: 'static' | 'inst' | 'vm' | 'zombie'
 }
 const MAT = { static: nqMaterial('static'), park:nqMaterial('static'), turf: nqMaterial('turf'), inst: nqMaterial('inst'), vm: nqMaterial('vm') };
 MAT.park.defines.NQ_PARK=1;
+// The paving can cover most of the view. Keep the full street finish,
+// including its texture array, and prune unrelated city branches.
+// The depth fill uses the same vertex shader as the rest of the block.
+MAT.pavers=nqMaterial('static');
+MAT.pavers.defines.NQ_PAVERS=1;
+MAT.pavers.positionNode=MAT.static.positionNode;
 /* ---------------- sky dome (r3.js SKY_U drives it) ---------------- */
 function skyMaterialGPU(U) {
   const R = (u, t) => reference('value', t, u);
@@ -25701,7 +25709,7 @@ function buildWarrens(C) {
     flank.strut([entry-1.51,.91,.358],[entry+1.53,1.67,.358],.129,wood);
     flank.strut([entry-1.48,1.52,.401],[entry+1.54,.67,.401],.134,wood);
     flank.box(entry,2.94,.482,4.673,.19,1.12,iron);
-    flank.box(entry,2.803,.67,2.752,.088,.188,strip,1.71);
+    flank.box(entry,2.803,.67,2.752,.088,.188,strip,4.1875,1.71);
     light(...flank.world(entry,2.56,1.05),6.42,id%2?[1.6,.894,.376]:[.268,.966,1.26]);
     wall(.01,6.4,0,3.07,10.3,17.5,plaster);
     const entryCode = ['07 A','07 B','18 C','18 D'][id];
@@ -42073,6 +42081,10 @@ function spatialChunks(geo, size, splitLeaves) {
     // opaque city shader so the GPU can reject covered walls early.
     let key = (Math.floor(cx / size) << 16) | (Math.floor(cz / size) & 65535);
     if(leaf&&leaf[2*a+1]===14)key+=4294967296;
+    // Four large triangles span both paved squares. Collect them into
+    // one draw outside the signed grid and foliage key ranges. Never
+    // assign a mixed triangle to a single-finish material.
+    else if(leaf&&leaf[2*a+1]===2&&leaf[2*b+1]===2&&leaf[2*c+1]===2)key=2**33;
     let out = buckets.get(key); if (!out) { out = []; buckets.set(key, out); }
     out.push(a, b, c);
   }
@@ -42125,7 +42137,8 @@ function unpackWorldCell({attributes,index,key,bounds,radius}){
   g.boundingBox=new THREE.Box3(new THREE.Vector3().fromArray(bounds),new THREE.Vector3().fromArray(bounds,3));
   g.boundingSphere=new THREE.Sphere(g.boundingBox.getCenter(new THREE.Vector3()),radius);
   g.userData.cullBox=g.boundingBox;
-  g.userData.leaves=key>2147483647;
+  g.userData.pavers=key===2**33;
+  g.userData.leaves=!g.userData.pavers&&key>2147483647;
   g.userData.chunkX=key>>16; g.userData.chunkZ=(key<<16)>>16;
   return g;
 }
@@ -42263,7 +42276,7 @@ const streetDepthMaterial=new THREE.MeshBasicNodeMaterial({colorWrite:false,fog:
 streetDepthMaterial.positionNode=MAT.static.positionNode;
 function fillStreetDepth(mesh){
   const count=mesh.userData.coarseCount;
-  if(!count||mesh.material!==MAT.static)return;
+  if(!count||(mesh.material!==MAT.static&&mesh.material!==MAT.pavers))return;
   const src=mesh.geometry,g=new THREE.BufferGeometry();
   for(const key of ['position','nqm','normal'])g.setAttribute(key,src.getAttribute(key));
   g.setIndex(src.index);g.setDrawRange(0,count);
@@ -42294,7 +42307,8 @@ function addWorldChunks(geo, castShadow, receiveShadow, name, packed) {
     for (const k of Object.keys(geo.attributes))geo.deleteAttribute(k);
   }
   for (let i = 0; i < chunks.length; i++) {
-    const mesh = new THREE.Mesh(chunks[i], park||chunks[i].userData.leaves ? MAT.park : MAT.static);
+    const g=chunks[i],{leaves,pavers}=g.userData;
+    const mesh=new THREE.Mesh(g,park||leaves?MAT.park:pavers?MAT.pavers:MAT.static);
     // As with the streamed instances, all positions are already in
     // world space. A material override must still get its own bindings.
     if(receiveShadow)mesh.nqView=mesh.material;

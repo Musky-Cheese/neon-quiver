@@ -117,7 +117,7 @@ function primeWorld(temporal){
     }else{
       // Leave the rest of High to the usual full-scene pass.
       renderer.setRenderObjectFunction(function(...args){
-        if(args[4]===MAT.static)this.renderObject(...args);
+        if(args[4]===MAT.static||args[4]===MAT.pavers)this.renderObject(...args);
       });
     }
     preview.setResolutionScale(1/128);
