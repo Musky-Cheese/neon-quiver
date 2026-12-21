@@ -26,7 +26,7 @@ if (SAVED_SETTINGS.v !== 2) {   // from the Fast/Laptop/Balanced/Sharp/Ultra + A
 if (![1, 2, 3].includes(SETTINGS.quality)) SETTINGS.quality = 2;
 if (SETTINGS.res !== 'auto' && !RES_STEPS.includes(SETTINGS.res)) SETTINGS.res = 'auto';
 if (!['body','steady','classic'].includes(SETTINGS.camera)) SETTINGS.camera='steady';
-if (!Object.hasOwn(ENCOUNTER,SETTINGS.difficulty)) SETTINGS.difficulty='standard';
+if (typeof SETTINGS.difficulty!=='string'||!Object.hasOwn(ENCOUNTER,SETTINGS.difficulty)) SETTINGS.difficulty='standard';
 if (!['field','full','minimal'].includes(SETTINGS.readout)) SETTINGS.readout='field';
 if (!Number.isFinite(SETTINGS.sharpness) || SETTINGS.sharpness < 0 || SETTINGS.sharpness > 1) SETTINGS.sharpness=.65;
 if (!THEME_ORDER.includes(SETTINGS.look)) SETTINGS.look = 'noir';
@@ -1555,14 +1555,22 @@ function wireUI() {
     });
   }
   for (const id of ['look', 'look2']) { const s = $(id); s.innerHTML = THEME_ORDER.map(k => `<option value="${k}">${THEMES[k].name}</option>`).join(''); s.value = initialLook; s.addEventListener('change', () => { SETTINGS.look = s.value; setTheme(s.value); $('look').value = $('look2').value = s.value; saveLS('nq_settings', SETTINGS); }); }
+  function difficultyInfo(){
+    const rule=encounterRules();
+    const message=Math.round(rule.damage*100)+'% damage taken · Brute stagger '+rule.brace.toFixed(2)+' s';
+    for(const suffix of ['', '2']){
+      $('difficulty'+suffix).value=SETTINGS.difficulty;
+      $('damageInfo'+suffix).textContent=message;
+    }
+  }
+  difficultyInfo();
   for(const id of ['difficulty','difficulty2']){
     const picker=$(id);
-    picker.value=SETTINGS.difficulty;
-    picker.onchange=()=>{
+    picker.addEventListener('change',()=>{
       SETTINGS.difficulty=picker.value;
-      $('difficulty').value=$('difficulty2').value=picker.value;
+      difficultyInfo();
       saveLS('nq_settings',SETTINGS);
-    };
+    });
   }
   for (const id of ['camera','camera2']) {
     const select=$(id); select.value=SETTINGS.camera;

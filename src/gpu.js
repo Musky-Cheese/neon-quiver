@@ -2826,7 +2826,7 @@ const BOW_TARGETS=mrt({output}).setClearColor('output',0x000000,0);
 let temporalTargets=null;
 function motionTargets(){
   if(temporalTargets)return temporalTargets;
-  const m=mrt({output,velocity:taaVelocity,reactive:vec4(0)});
+  const m = mrt({ output, velocity: taaVelocity, reactive: vec4(0) });
   m.setBlendMode('velocity',new THREE.BlendMode(THREE.MaterialBlending));
   const add=new THREE.BlendMode(THREE.CustomBlending);
   Object.assign(add,{blendSrc:THREE.OneFactor,blendDst:THREE.OneFactor,

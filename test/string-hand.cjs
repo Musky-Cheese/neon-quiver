@@ -45,12 +45,11 @@ const results=new Function('assert',[
         const load=bowPull(B.draw),sign=i?-1:1;
         let ty=.211,tz=.011;
         for(let j=0;j<LIMB_L.length;j++){
-          const a=LIMB_REST[j]+LIMB_BEND[j]*load;
+          const a=LIMB_REST[j]+LIMB_BEND[j]*load*load;
           ty+=LIMB_L[j]*Math.cos(a);tz+=LIMB_L[j]*Math.sin(a);
         }
-        const nz=BRACE+load*DRAWLEN,angle=Math.atan2(nz-tz,Math.abs(sign*ty-.02));
-        const height=Math.abs(sign*(ty+.037*Math.sin(angle))-.02);
-        const slope=(tz+.037*Math.cos(angle)-nz)/height;
+        const nz=BRACE+load*DRAWLEN,{tip}=camPayout([0,sign*ty,tz],sign,nz);
+        const height=Math.abs(tip[1]-.02),slope=(tip[2]-nz)/height;
         const pts=contact(slope,i,g);
         if(i===3)continue;
         // Minimum distance to the V in a cross section through this hook.

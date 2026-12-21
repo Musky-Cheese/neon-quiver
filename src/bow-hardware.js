@@ -39,7 +39,7 @@ function buildBowHardware(){
     // A buried seat, chamfered washer and a genuinely recessed hex socket.
     const axis=mat(x,y,z,half,0,0,r,r,r);
     g.lathe(axis,[[1.34,-.26,black],[1.34,.01,black],[1.24,.11,oxide],[1,.14,c],[.89,.08,black],
-      [.88,.16,black],[.85,.31,c],[.72,.43,titanium],[.39,.43,c],[.32,.36,oxide]],c,0,alloy,12,false);
+      [.88,.16,black],[.85,.31,c],[.72,.43,titanium],[.39,.43,c],[.32,.36,oxide]],c,0,alloy,r<=4?10:12,false);
     g.lathe(axis,[[.44,.437,oxide],[.37,.403,black],[.35,.20,black]],black,0,rubber,6);
   }
   function lead(pts,r,c,m=paint,e=0){
@@ -111,31 +111,44 @@ function buildBowHardware(){
   box(-44,86,4.3,6,66,1,.25,black);
   for(let j=0;j<17;j++)box(-44.5,56+3.78*j,5,j%4?2:5,.83,.45,0,j%4?steel:ivory,ink);
   for(const y of [52,118])bolt(-42,y,5,3);
-  box(-52,84,3,23,13,14,1.7,grey);
+  // Keep the optical window outside the cable path. Anchor the pins in
+  // the inside edge of the bezel, and the turret in its upper rim.
+  const sx=-101;
+  box(-63,84,3,43,12,13,1.73,grey);
   bolt(-50,84,10,4.6,brass);
-  rod([-74,94,-2],[-74,115,-2],4.5,black,alloy);
-  for(let y=111;y<=117;y+=2)rod([-74,y,-2],[-74,y+1.42,-2],7.1,y===115?brass:grey,alloy,14);
-  // Baffled rear aperture. Concentric faces instead of an opaque reticle.
-  const sight=mat(-79,84,-2,half);
+  rod([sx+5,108,-2],[sx+5,118,-2],4.5,black,alloy);
+  for(let y=113;y<=119;y+=2)rod([sx+5,y,-2],[sx+5,y+1.42,-2],7.1,y===117?brass:grey,alloy,14);
+  const sight=mat(sx,84,-2,half);
   g.lathe(sight,[[26,-15],[29,-13],[29,-8],[27,-5,grey],[27,5],[29,7],[29,11],[28,12,steel],[25,12,grey],
     [24,10,black],[23,9,black],[23,6,warm],[24,5,warm],[24,3,black],[24,-12,black],[26,-15]],oxide,0,paint,40,false);
   for(let j=0;j<12;j++){
     const a=j*TAU/12,l=j%3?1.6:3.5;
-    box(-79+26*Math.sin(a),84+26*Math.cos(a),10.2,1.2,l,.64,0,ivory,ink,0,0,-a);
+    box(sx+26*Math.sin(a),84+26*Math.cos(a),10.2,1.2,l,.64,0,ivory,ink,0,0,-a);
   }
   for(const i of [-1,0,1]){
-    const y=84+i*6,x=-79+Math.abs(i)*4;
-    rod([-99,y,-2],[x,y,-2],.85,black,paint,6);
+    const y=84+i*6,x=sx+Math.abs(i)*4;
+    rod([sx-25,y,-2],[x,y,-2],.85,black,paint,6);
     rod([x,y,-3],[x,y,2],i?1:1.48,ivory,ink,9,i?.37:2.3);
   }
-  lead([[-88,57,-8],[-89,51,-6],[-77,46,-6],[-56,42,-4],[-32,45,-3],[-22,55,-2]],1.5,black,rubber);
-  // Damped long rod and slide. The crossed cables pass through two eyes.
+  lead([[sx-9,58,-8],[sx-10,52,-6],[sx+2,44,-6],[-68,39,-4],[-32,45,-3],[-22,55,-2]],1.5,black,rubber);
+  // Damped long rod and slide. The bus cables pass through two eyes.
   rod([0,-94,8],[0,-94,-315],6.6,carbon,fibre,12);
   g.lathe(mat(0,-94,-290,-half),[[7,-12],[14,-9],[15,-7],[15,-4],[13,-2,brass],[13,1,brass],[14.5,3],[14.5,31],[13,34],[10,36]],oxide,0,paint,20);
   for(let i=0;i<5;i++)rod([0,-94,-294-5*i],[0,-94,-296-5*i],15.1,grey,alloy,16);
-  rod([0,-96,-13],[-35,-80,91],3.5,carbon,fibre);
-  box(-35,-80,91,23,16,16,3.4,black);
-  for(const side of [-1,1])bolt(-35+side*5,-80,98,3.2,steel);
+  const bridge=[-63,-127,1],heel=[-18,-122,-7];
+  const [gx,gy,gz]=cableGuide(0).map(x=>x*1000);
+  bar(heel,bridge,12,15,2.8,oxide);
+  bar([-21,-149,-8],bridge,8,9,1.9,grey);
+  bolt(-61,-127,9,3.87,steel);
+  rod(bridge,[gx,gy,gz],4.13,carbon,fibre,12);
+  box(gx,gy,gz,23,14,16,3.4,black,rubber);
+  box(gx,gy,gz+7,19,10,3.15,1.5,oxide,paint);
+  for(const side of [-1,1]){
+    const [x,y,z]=cableGuide(side).map(v=>v*1000);
+    bolt(x,y,z+8,3.2,steel);
+    for(const s of [-1,1])g.lathe(mat(x,y+s*6,z),
+      [[2.75,-1,black],[3.2,-.2,brass],[3.2,.2,brass],[2.75,1,black]],grey,0,alloy,12);
+  }
   finish('nqRiser');
 
   // Four pairs of continuous, tapered carbon leaf sections. Each segment
@@ -172,8 +185,11 @@ function buildBowHardware(){
     }
     finish('nqLeaf'+i);
   }
-  // Eccentric axle, six spokes, string track and two bus cable grooves.
-  g.lathe(null,[[34,-7],[39,-7],[40,-5],[37,-4],[37,-2],[40,-1],[40,1],[37,2],[37,4],[40,5],[39,7],[34,7],[33,6],[33,-6],[34,-7]],grey,0,alloy,40,false);
+  // Split flanges, separate bus cable grooves and a centre string track.
+  g.lathe(null,[[34,-7],[39,-7],[40,-6.5],[40,-6.04],[36.91,-5.68,black],
+    [36.91,-3.32,black],[40,-2.87],[40,-1.76],[36.93,-1.3,black],
+    [36.93,1.3,black],[40,1.76],[40,2.87],[36.91,3.32,black],[36.91,5.68,black],
+    [40,6.04],[40,6.5],[39,7],[34,7],[33,6],[33,-6],[34,-7]],grey,0,alloy,40,false);
   for(let i=0;i<6;i++){
     const a=TAU*i/6,b=a+.35;
     bar([7*Math.sin(a),0,7*Math.cos(a)],[35*Math.sin(b),0,35*Math.cos(b)],5,8,1.25,i?oxide:brass,alloy);

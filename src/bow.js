@@ -29,6 +29,8 @@ const LIMB_L = [.100,.095,.090,.085];
 const LIMB_REST = [.109,.191,.266,.352];
 const LIMB_BEND = [.129,.214,.314,.428];
 
+// Both rims and cable segments meet the same guide on the riser.
+function cableGuide(side){return [-.072+side*.005,-.124,.035]}
 // The cams pick up quickly and slow as the limbs load. Keep the last
 // third of the stroke visible. Only the viewmodel uses this curve.
 function bowPull(d){return d*(1.33-.33*d);}
@@ -295,12 +297,37 @@ function carryShaft(t,from,stow){
   return {pos,dir};
 }
 
+// All three strings leave a tangent to their own groove. Work in the
+// plane of the wheel. The centre serving also crosses 14 mm in X.
+const CAM_R=.038;
+function camTrack(p,y,z,side){
+  const h=Math.abs(y-p[1]),dz=z-p[2];
+  return Math.atan2(dz,h)-Math.asin(side*CAM_R/Math.hypot(h,dz));
+}
+function camPayout(p,sign,nockZ){
+  const a=camTrack(p,.02,nockZ,1);
+  const tip=[0,p[1]+sign*CAM_R*Math.sin(a),p[2]+CAM_R*Math.cos(a)];
+  // Subtract what the moving point of tangency peels off the spool.
+  const span=Math.hypot(.014,tip[1]-.02,tip[2]-nockZ);
+  return {tip,turn:span/CAM_R-a};
+}
+function camRest(sign){
+  const p=[0,sign*.211,.011];
+  for(let i=0;i<LIMB_L.length;i++){
+    p[1]+=sign*LIMB_L[i]*Math.cos(LIMB_REST[i]);
+    p[2]+=LIMB_L[i]*Math.sin(LIMB_REST[i]);
+  }
+  return camPayout(p,sign,BRACE).turn;
+}
+const CAM_REST_TOP=camRest(1),CAM_REST_BOTTOM=camRest(-1);
 function compoundLimbs(tips,nockZ,bend,led,limbGlow){
   vmBox(0,0,0,1,1,1,UNPAINTED,led,0,0,0,MESH.nqRiser);
   for(const s of [1,-1]){
     let p=[0,s*.211,.011];
     for(let i=0;i<LIMB_L.length;i++){
-      const th=LIMB_REST[i]+LIMB_BEND[i]*bend;
+      // Load builds progressively. Early flex would shorten the limbs
+      // faster than the string pays out and reverse both cam rotations.
+      const th=LIMB_REST[i]+LIMB_BEND[i]*bend*Math.abs(bend);
       const q=[0,p[1]+s*LIMB_L[i]*Math.cos(th),p[2]+LIMB_L[i]*Math.sin(th)];
       const frame=M4.align(_lm,...p,...q,1,1);
       // align normally stretches the unit Y axis. These meshes have
@@ -309,13 +336,13 @@ function compoundLimbs(tips,nockZ,bend,led,limbGlow){
       vm(MESH['nqLeaf'+i],frame,UNPAINTED,limbGlow);
       p=q;
     }
-    const spin=s*(bend*2.87+.31);
+    const track=camPayout(p,s,nockZ),rest=s>0?CAM_REST_TOP:CAM_REST_BOTTOM;
+    const spin=s*(.31+track.turn-rest);
     vmBox(...p,1,1,1,UNPAINTED,null,spin,0,Math.PI/2,MESH.nqCam);
-    const tangent=Math.atan2(nockZ-p[2],Math.abs(p[1]-.02));
-    tips.push([0,p[1]+s*.037*Math.sin(tangent),p[2]+.037*Math.cos(tangent)]);
+    tips.push(track.tip);
     for(const u of [-1,1]){
-      const eye=[-.035+u*.005,-.08,.091];
-      const end=[.01*u*s,p[1]+s*.006,p[2]-.029+u*.004];
+      const eye=cableGuide(u),a=camTrack(p,eye[1],eye[2],-1);
+      const end=[u*.0045,p[1]-s*CAM_R*Math.sin(a),p[2]-CAM_R*Math.cos(a)];
       vmSeg(end,eye,.0022,.0022,u<0?KIT.coal:KIT.slate,null,MESH.cyl);
     }
   }

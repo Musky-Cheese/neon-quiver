@@ -113,7 +113,9 @@ function drawGripHand(B,led,dE,settle){
   }
   const thumb=[[6,-47,57],[23,-21,44],[30,-6,24],[30+snap*3,-4-2*pressure,5]];
   gloveDigit(pose,thumb,12.41,-1,.67);
-  const wrist=[-.011,-.084,.079],elbow=[-.16,-.34,.5];
+  // Seat the wrist under the palm heel. Rotating the leading elbow out
+  // clears the braced string, including the first oscillation after release.
+  const wrist=[-.024,-.084,.082],elbow=[-.21,-.318,.493];
   drawSleeve(wrist,elbow,.086,.08,led,-1,pressure*.71+snap*.22);
 }
 function drawHand(pos,carrying,led,tips,nock,dir) {

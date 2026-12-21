@@ -106,13 +106,13 @@
           <span class="device"><span id="renderInfo" class="render-info"><span id="pixels">Preparing scene</span> <span id="renderScale" class="render-scale"></span></span> <b id="backend">…</b></span>
         </fieldset>
         <fieldset><legend>Gameplay &amp; audio</legend>
-          <label for="difficulty">Difficulty<select id="difficulty" title="Incoming damage and Brute recovery time"><option value="assisted">Assisted · 75%</option><option value="standard" selected>Standard · 100%</option><option value="veteran">Veteran · 125%</option></select></label>
+          <label for="difficulty">Difficulty<select id="difficulty" aria-describedby="damageInfo"><option value="assisted">Assisted</option><option value="standard" selected>Standard</option><option value="veteran">Veteran</option></select></label>
+          <span id="damageInfo" class="device advice" aria-live="polite"></span>
           <label for="sens">Sensitivity<span class="level"><input id="sens" type="range" min="0.3" max="2.5" step="0.05" value="1"><output for="sens" id="sensValue">1.00</output></span></label>
           <label for="volMaster">Master<span class="level"><input id="volMaster" type="range" min="0" max="1" step="0.05" value="1"><output for="volMaster" id="volMasterValue">100%</output></span></label>
           <label for="volSfx">Effects<span class="level"><input id="volSfx" type="range" min="0" max="1" step="0.05" value="1"><output for="volSfx" id="volSfxValue">100%</output></span></label>
           <label for="volMusic">Music<span class="level"><input id="volMusic" type="range" min="0" max="1" step="0.05" value="1"><output for="volMusic" id="volMusicValue">100%</output></span></label>
           <label for="volAmb">Ambience<span class="level"><input id="volAmb" type="range" min="0" max="1" step="0.05" value="1"><output for="volAmb" id="volAmbValue">100%</output></span></label>
-          <span class="device advice">Hold <kbd>M</kbd> for the full HUD.</span>
         </fieldset>
       </div>
       </section>
@@ -181,13 +181,13 @@
           <span class="device"><span id="renderInfo2" class="render-info"><span id="pixels2">Preparing scene</span> <span id="renderScale2" class="render-scale"></span></span> <b id="backend2">…</b></span>
         </fieldset>
         <fieldset><legend>Gameplay &amp; audio</legend>
-          <label for="difficulty2">Difficulty<select id="difficulty2" title="Incoming damage and Brute recovery time"><option value="assisted">Assisted · 75%</option><option value="standard" selected>Standard · 100%</option><option value="veteran">Veteran · 125%</option></select></label>
+          <label for="difficulty2">Difficulty<select id="difficulty2" aria-describedby="damageInfo2"><option value="assisted">Assisted</option><option value="standard" selected>Standard</option><option value="veteran">Veteran</option></select></label>
+          <span id="damageInfo2" class="device advice" aria-live="polite"></span>
           <label for="sens2">Sensitivity<span class="level"><input id="sens2" type="range" min="0.3" max="2.5" step="0.05" value="1"><output for="sens2" id="sens2Value">1.00</output></span></label>
           <label for="volMaster2">Master<span class="level"><input id="volMaster2" type="range" min="0" max="1" step="0.05" value="1"><output for="volMaster2" id="volMaster2Value">100%</output></span></label>
           <label for="volSfx2">Effects<span class="level"><input id="volSfx2" type="range" min="0" max="1" step="0.05" value="1"><output for="volSfx2" id="volSfx2Value">100%</output></span></label>
           <label for="volMusic2">Music<span class="level"><input id="volMusic2" type="range" min="0" max="1" step="0.05" value="1"><output for="volMusic2" id="volMusic2Value">100%</output></span></label>
           <label for="volAmb2">Ambience<span class="level"><input id="volAmb2" type="range" min="0" max="1" step="0.05" value="1"><output for="volAmb2" id="volAmb2Value">100%</output></span></label>
-          <span class="device advice">Hold <kbd>M</kbd> for the full HUD.</span>
         </fieldset>
       </div>
       <div class="launch-row actions">
