@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js?v=fcf3118e5f';
 import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
-import { traa } from 'three/addons/tsl/display/TRAANode.js?v=efee3e63bc';
+import { traa } from 'three/addons/tsl/display/TRAANode.js?v=c6d9332c09';
 const RIG_VER = "022d61ecc2";   // content hash: a new model always busts the browser cache
 const TREE_VER = "0cb8844f20";   // Meshy tree model cache key
 const MODEL_VER = {"car_sedan": "0e9bc6a2db", "car_van": "f512e336b8", "prop_azalea": "eb6d8826af", "prop_boxwood": "a5c9e2479d", "prop_hedge": "6c473192e7", "prop_hydrangea": "70d3437940", "prop_kasuga": "72dbace22f", "prop_shrub": "5c77b1f0f1", "prop_yukimi": "346cd219c0", "mz_alpha": "843a39ee17", "mz_boss": "ac90a22418", "mz_brute": "58c7adc5eb", "mz_climber": "9470c1c702", "mz_runner": "6756387ec3", "mz_screamer": "38b33c76b5", "mz_spitter": "b511ca4b18", "mz_walker": "dcb20406b0", "mz_walker_dock": "809ca22381", "mz_walker_vendor": "a739d66bcb", "street_ambulance": "4a024e1b60", "street_cart": "e8540bd4e6", "street_chair": "cbb13c10c6", "street_forklift": "11a7fcdfa2", "street_gurney": "0a76b73448", "street_police": "a835773354", "street_pump": "462b7003c6", "street_scanner": "6cb685ddb8", "street_scooter": "67a870cfb0", "street_vending": "9a7a59883d"};   // Meshy cars, props and zombies: cache key per file
@@ -5018,7 +5018,7 @@ function buildPostGPU(q) {
     // screen units one frame tall (p), so drops keep their shape at any aspect; none of it runs when the lens is dry.
     const lOff = vec2(0).toVar(), lM = float(0).toVar(), lSh = float(0).toVar(), lFr = float(0).toVar(), lClr = float(0).toVar();
     If(U.uLensDrop.add(U.uLensFrost).greaterThan(0.002), () => {
-      const asp = U.uRes.x.div(U.uRes.y), p = vec2(u0.x.mul(asp), u0.y).toVar(), T = U.uTime;
+      const asp = OPTICS.lens.y.div(OPTICS.lens.z).sqrt(), p = vec2(u0.x.mul(asp), u0.y).toVar(), T = U.uTime;
       const ctr = smoothstep(.008,.12,r2);
       const drop = (d,r,mask) => {
         // Blend overlapping slopes. A raised contact line bends the image
@@ -5112,7 +5112,7 @@ function buildPostGPU(q) {
         bl.mulAssign(0.125);
         c.assign(mix(c, bl, lFr.mul(.85)));
         {   // frost: pale ice that catches the light behind it, feathered with crystal ridges
-          const asp = U.uRes.x.div(U.uRes.y), p = vec2(u0.x.mul(asp), u0.y);
+          const asp = OPTICS.lens.y.div(OPTICS.lens.z).sqrt(), p = vec2(u0.x.mul(asp), u0.y);
           const facet = (q) => {   // ice crystals: cellular facets, each catching the light its own way, bright along the seams
             const qi = floor(q).toVar(), qf = fract(q).toVar(), F1 = float(9).toVar(), F2 = float(9).toVar(), id = qi.toVar();
             for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
@@ -43886,10 +43886,10 @@ function render3(time,W,H,fov,cam,viewW,viewH) {
   if(canvas.width!==R3.outW||canvas.height!==R3.outH)renderer.setSize(R3.outW,R3.outH,false);
   // cameras
   camera.matrixWorld.fromArray(camM); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
-  camera.fov = fov; camera.aspect = W / H; camera.updateProjectionMatrix();
+  camera.fov = fov; camera.aspect = FIELD_CAM.aspect; camera.updateProjectionMatrix();
   updateWorldStreaming(cam); streamGroundCover(cam); updateStreetLODs(cam); updateCommerceLODs(cam); syncTankModels();
   vmCamera.matrixWorld.copy(camera.matrixWorld); vmCamera.matrixWorldInverse.copy(camera.matrixWorldInverse);
-  vmCamera.fov = cameraFov(VM_FOV); vmCamera.aspect = W / H; vmCamera.updateProjectionMatrix();
+  vmCamera.fov = cameraFov(VM_FOV); vmCamera.aspect = FIELD_CAM.aspect; vmCamera.updateProjectionMatrix();
   M4.mul(_vp, camera.projectionMatrix.elements, camera.matrixWorldInverse.elements);
   skyMesh.position.set(cam[0], cam[1], cam[2]);
   // theme + shared uniforms
@@ -43922,7 +43922,7 @@ function render3(time,W,H,fov,cam,viewW,viewH) {
   syncProbes(); updateLights3(cam);
   // dynamic geometry
   flushList(WORLD_ITEMS, false); flushList(VM_ITEMS, true);
-  const count = shelterRunoff(cam,time,fuelRunoff(cam,time,fxCombustion(time,cam,fov,W/H)));
+  const count = shelterRunoff(cam,time,fuelRunoff(cam,time,fxCombustion(time,cam,fov,FIELD_CAM.aspect)));
   partBuf.needsUpdate = true; partBuf.updateRanges.length = 0; partBuf.addUpdateRange(0, Math.max(1, count) * FX_STRIDE);
   partGeo.instanceCount = count;   // 0 skips the draw
   partMat.uniforms.uH.value = H / (2 * Math.tan(fov * Math.PI / 360));
@@ -47127,7 +47127,10 @@ function render(time) {
   R3.inputScale=k;
   const W=Math.max(1,Math.floor(R3.outW*k)),H=Math.max(1,Math.floor(R3.outH*k));
   mpi = 0; WORLD_ITEMS.n = 0; VM_ITEMS.n = 0;
-  setOptics(W,H);
+  // The displayed rectangle determines the ray through a pixel. A
+  // fractional scene scale can round each axis in a different direction.
+  // Let the render targets resize without widening the field of view.
+  setOptics(cw,ch);
   const cam = setCamera(time);
   const fov = GAME.state === 'title' ? OPENING.fov : PLAYER.fov;
   // ---- collect draws (rigs of zombies that left the list were released in step's syncRigs)

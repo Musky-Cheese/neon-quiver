@@ -3414,7 +3414,7 @@ function buildPostGPU(q) {
     // screen units one frame tall (p), so drops keep their shape at any aspect; none of it runs when the lens is dry.
     const lOff = vec2(0).toVar(), lM = float(0).toVar(), lSh = float(0).toVar(), lFr = float(0).toVar(), lClr = float(0).toVar();
     If(U.uLensDrop.add(U.uLensFrost).greaterThan(0.002), () => {
-      const asp = U.uRes.x.div(U.uRes.y), p = vec2(u0.x.mul(asp), u0.y).toVar(), T = U.uTime;
+      const asp = OPTICS.lens.y.div(OPTICS.lens.z).sqrt(), p = vec2(u0.x.mul(asp), u0.y).toVar(), T = U.uTime;
       const ctr = smoothstep(.008,.12,r2);
       const drop = (d,r,mask) => {
         // Blend overlapping slopes. A raised contact line bends the image
@@ -3508,7 +3508,7 @@ function buildPostGPU(q) {
         bl.mulAssign(0.125);
         c.assign(mix(c, bl, lFr.mul(.85)));
         {   // frost: pale ice that catches the light behind it, feathered with crystal ridges
-          const asp = U.uRes.x.div(U.uRes.y), p = vec2(u0.x.mul(asp), u0.y);
+          const asp = OPTICS.lens.y.div(OPTICS.lens.z).sqrt(), p = vec2(u0.x.mul(asp), u0.y);
           const facet = (q) => {   // ice crystals: cellular facets, each catching the light its own way, bright along the seams
             const qi = floor(q).toVar(), qf = fract(q).toVar(), F1 = float(9).toVar(), F2 = float(9).toVar(), id = qi.toVar();
             for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {

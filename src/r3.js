@@ -2055,10 +2055,10 @@ function render3(time,W,H,fov,cam,viewW,viewH) {
   if(canvas.width!==R3.outW||canvas.height!==R3.outH)renderer.setSize(R3.outW,R3.outH,false);
   // cameras
   camera.matrixWorld.fromArray(camM); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
-  camera.fov = fov; camera.aspect = W / H; camera.updateProjectionMatrix();
+  camera.fov = fov; camera.aspect = FIELD_CAM.aspect; camera.updateProjectionMatrix();
   updateWorldStreaming(cam); streamGroundCover(cam); updateStreetLODs(cam); updateCommerceLODs(cam); syncTankModels();
   vmCamera.matrixWorld.copy(camera.matrixWorld); vmCamera.matrixWorldInverse.copy(camera.matrixWorldInverse);
-  vmCamera.fov = cameraFov(VM_FOV); vmCamera.aspect = W / H; vmCamera.updateProjectionMatrix();
+  vmCamera.fov = cameraFov(VM_FOV); vmCamera.aspect = FIELD_CAM.aspect; vmCamera.updateProjectionMatrix();
   M4.mul(_vp, camera.projectionMatrix.elements, camera.matrixWorldInverse.elements);
   skyMesh.position.set(cam[0], cam[1], cam[2]);
   // theme + shared uniforms
@@ -2091,7 +2091,7 @@ function render3(time,W,H,fov,cam,viewW,viewH) {
   syncProbes(); updateLights3(cam);
   // dynamic geometry
   flushList(WORLD_ITEMS, false); flushList(VM_ITEMS, true);
-  const count = shelterRunoff(cam,time,fuelRunoff(cam,time,fxCombustion(time,cam,fov,W/H)));
+  const count = shelterRunoff(cam,time,fuelRunoff(cam,time,fxCombustion(time,cam,fov,FIELD_CAM.aspect)));
   partBuf.needsUpdate = true; partBuf.updateRanges.length = 0; partBuf.addUpdateRange(0, Math.max(1, count) * FX_STRIDE);
   partGeo.instanceCount = count;   // 0 skips the draw
   partMat.uniforms.uH.value = H / (2 * Math.tan(fov * Math.PI / 360));

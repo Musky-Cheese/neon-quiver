@@ -318,6 +318,7 @@ class TRAANode extends TempNode {
 
 		const jitterOffset = _haltonOffsets[ this._jitterIndex ];
 
+		const aspect = this.camera.aspect;
 		this.camera.setViewOffset(
 
 			viewOffset.fullWidth, viewOffset.fullHeight,
@@ -327,6 +328,16 @@ class TRAANode extends TempNode {
 			viewOffset.width, viewOffset.height
 
 		);
+
+		// Jitter lives in scene pixels. The lens and the unjittered
+		// velocity pass cover the displayed aspect even when scaling
+		// rounds one of the scene dimensions down by a fraction.
+		if ( this.sceneSize && this.camera.aspect !== aspect ) {
+
+			this.camera.aspect = aspect;
+			this.camera.updateProjectionMatrix();
+
+		}
 
 	}
 

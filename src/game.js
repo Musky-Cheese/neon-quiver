@@ -1581,7 +1581,10 @@ function render(time) {
   R3.inputScale=k;
   const W=Math.max(1,Math.floor(R3.outW*k)),H=Math.max(1,Math.floor(R3.outH*k));
   mpi = 0; WORLD_ITEMS.n = 0; VM_ITEMS.n = 0;
-  setOptics(W,H);
+  // The displayed rectangle determines the ray through a pixel. A
+  // fractional scene scale can round each axis in a different direction.
+  // Let the render targets resize without widening the field of view.
+  setOptics(cw,ch);
   const cam = setCamera(time);
   const fov = GAME.state === 'title' ? OPENING.fov : PLAYER.fov;
   // ---- collect draws (rigs of zombies that left the list were released in step's syncRigs)
