@@ -182,7 +182,7 @@ function fireArrow(power) {
   }
   if (type === 0) a.tok = recToken(a);   // standard arrows can be picked up again
   PROJ.push(a);
-  AUD.release(power,type,BOW.recurve);shake((.04+power*.05)*(BOW.recurve?.78:1));
+  AUD.release(power,type,BOW.recurve,a);shake((.04+power*.05)*(BOW.recurve?.78:1));
   zNoise(PLAYER.x,PLAYER.z,BOW.recurve?FIELD_BOW.noise:11);
   GAME.shots++;
   if (PLAYER.ammo[type] <= 0) { const nx = firstLoaded(); if (nx !== type && PLAYER.ammo[nx] > 0) BOW.nextType = nx; }
@@ -258,7 +258,9 @@ function updateProjectiles(dt) {
   for (let i = PROJ.length - 1; i >= 0; i--) {
     const a = PROJ[i];
     if (a.stuck) { a.stuckT += dt; if(a.drop&&!a.drop.done){if(a.drop.bay)updatePaneArrow(a);else updateAlarmArrow(a)} if (a.stuckT > (a.tok ? 40 : 14) || (a.stuckZ && a.stuckZ.dead && a.stuckZ.dieT > 4)) PROJ.splice(i, 1); continue; }
-    if(!flyShaft(a,dt))PROJ.splice(i,1);
+    const active=flyShaft(a,dt);
+    if(AUD.flight?.a===a)AUD.followShaft(!active||a.stuck);
+    if(!active)PROJ.splice(i,1);
     else if(a.stuck){
       const trimmed=trimShafts(a);
       if(trimmed>=0&&trimmed<i)i--;

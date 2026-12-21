@@ -41,7 +41,13 @@ TEX_VER = hashlib.sha1(b''.join(open(os.path.join(root, 'textures', f), 'rb').re
 SND_DIR = os.path.join(root, 'sounds')
 SND_FILES = sorted(f for f in os.listdir(SND_DIR) if f.endswith('.ogg')) if os.path.isdir(SND_DIR) else []
 SND_SETS = {}
-for f in SND_FILES: k = f[:-4].rsplit('_', 1)[0]; SND_SETS[k] = SND_SETS.get(k, 0) + 1
+for f in SND_FILES:
+    k, take = f[:-4].rsplit('_', 1)
+    # Four compound recordings contain flight or both ends of a shot.
+    # Use their individual components via the reel, never as a fallback hit.
+    if k == 'thunk' and int(take) >= 9:
+        continue
+    SND_SETS[k] = SND_SETS.get(k, 0) + 1
 SND_VER = hashlib.sha1(b''.join(open(os.path.join(SND_DIR, f), 'rb').read() for f in SND_FILES)).hexdigest()[:10]
 SRC = ['models.js', 'engine.js', 'startup.js', 'surfaces.js', 'gpu.js', 'rig-light.js', 'blackout.js', 'reflections.js', 'atmosphere.js', 'camera.js', 'contact.js', 'clouds.js', 'cluster.js', 'street-assets.js', 'vehicle-trim.js', 'glazing.js', 'props.js', 'garden-stone.js', 'architecture.js', 'high-rise.js', 'dressing.js', 'street-detail.js', 'civic.js', 'platform.js', 'commuters.js', 'windfall.js', 'transit-detail.js', 'hospital.js', 'residential.js', 'forecourt.js', 'undergrowth.js', 'meal.js', 'retail.js', 'room-light.js', 'shop-visibility.js', 'indirect.js', 'stalls.js', 'market-stock.js', 'sakura-house.js', 'sakura-water.js', 'sakura-banks.js', 'sakura-trees.js', 'sakura-lake.js', 'sakura-nav.js', 'interiors.js', 'shopfronts.js', 'shop-art.js', 'lettering.js', 'fascia.js', 'theme.js', 'seg.js', 'audio.js', 'acoustics.js', 'infected-audio.js', 'weather.js', 'fx.js', 'traces.js', 'imprints.js', 'projector.js', 'cascade.js', 'city.js', 'aftermath.js', 'rescue.js', 'alarms.js', 'crossings.js', 'streets.js', 'rebirth-homes.js', 'rebirth-rail.js', 'courts.js', 'rebirth-warrens.js', 'rebirth-market.js', 'harbour.js', 'rebirth-port.js', 'rebirth-nav.js', 'rebirth-nexus.js', 'rebirth-petrochem.js', 'districts.js', 'world.js', 'bow.js', 'bow-hardware.js', 'fingers.js', 'recovery.js', 'supply-cases.js', 'hive.js', 'boots.js', 'archer.js', 'hook.js', 'pursuit.js', 'wall-contact.js', 'zombies.js', 'strikes.js', 'threats.js', 'vault.js', 'stride.js', 'instinct.js', 'hunt.js', 'breakwater.js', 'objectives.js', 'hazards.js', 'tank-dials.js', 'captured.js', 'gait.js', 'footing.js', 'crawl.js', 'collapse.js', 'action-pose.js', 'wardrobe.js', 'breach-shell.js', 'anatomy.js', 'faces.js', 'infected-lod.js', 'rig.js', 'r3.js', 'surface-pack.js', 'photoreal.js', 'armory.js', 'frames.js', 'screens.js', 'ads.js', 'lab-entry.js', 'field-guide.js', 'launch.js', 'game.js']
 CONSTS = 'const RIG_VER = "%s";   // content hash: a new model always busts the browser cache\n' % RIG_VER + 'const TREE_VER = "%s";   // Meshy tree model cache key\n' % TREE_VER + 'const MODEL_VER = %s;   // Meshy cars, props and zombies: cache key per file\n' % json.dumps(MODEL_VER) + 'const PROP_MODELS = %s;\n' % json.dumps([f[5:-4] for f in PROP_FILES]) + 'const MZ_TYPES = %s;\n' % json.dumps([f[3:-4] for f in MZ_FILES]) + 'const TEX_VER = "%s";   // same for the Ultra texture strips\n' % TEX_VER
@@ -61,6 +67,8 @@ with open(os.path.join(ref_dir, 'sites.json'), encoding='utf8') as f:
 assert len(ref_sites)==240
 CONSTS += 'const REF_SITES = %s;\n' % json.dumps(ref_sites, separators=(',', ':'))
 CONSTS += 'const REF_VER = "%s";\n' % ref_id
+with open(os.path.join(SND_DIR, 'foley.json'), encoding='utf8') as f:
+    CONSTS += 'const FOLEY_TAKES = ' + json.dumps(json.load(f), separators=(',', ':')) + ';\n'
 with open(os.path.join(SND_DIR, 'infected.json'), encoding='utf8') as f:
     CONSTS += 'const INFECTED_TAKES = ' + json.dumps(json.load(f)) + ';\n'
 CONSTS += 'const CLOUD_VER = "' + hashlib.sha1(b''.join(open(os.path.join(root, 'textures', 'cloud-'+key+'.webp'), 'rb').read() for key in ('field','front','high'))).hexdigest()[:10] + '";\n'

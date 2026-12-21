@@ -6,7 +6,8 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const out=process.argv[2];
 const sounds=Object.fromEntries(['flesh','thunk'].map(k=>[k,fs.readFileSync('sounds/'+k+'_1.ogg').toString('base64')]));
-const code='const WORLD_INDEX={ready:false};\n'+['acoustics','audio'].map(k=>fs.readFileSync('src/'+k+'.js','utf8')).join('\n');
+const reel=Object.fromEntries(['ogg','mp3'].map(ext=>[ext,{foley:fs.readFileSync('sounds/foley_1.'+ext).toString('base64')}]));
+const code='const FOLEY_TAKES='+fs.readFileSync('sounds/foley.json','utf8')+';\nconst WORLD_INDEX={ready:false};\n'+['acoustics','audio'].map(k=>fs.readFileSync('src/'+k+'.js','utf8')).join('\n');
 function wav(base64,rate){
   const pcm=Buffer.from(base64,'base64'),h=Buffer.alloc(44);
   h.write('RIFF');h.writeUInt32LE(pcm.length+36,4);h.write('WAVEfmt ',8);h.writeUInt32LE(16,16);
@@ -17,7 +18,7 @@ function wav(base64,rate){
 (async()=>{
   const browser=await chromium.launch({channel:'chrome'});
   try{
-    for(const mode of ['samples','synth']){
+    for(const mode of ['samples','synth','ogg','mp3']){
       const p=await browser.newPage();
       await p.addScriptTag({content:code});
       const {rows,peak,encoded,rate}=await p.evaluate(async({files,save})=>{
@@ -44,7 +45,8 @@ function wav(base64,rate){
         for(const [name,play] of Object.entries(cues)){
           for(const sign of [-1,1]){
             // Identical take, gain, pitch and random noise offsets on both sides.
-            seed=7531;
+            seed=soundSeed=7531;
+            if(a.smp.foley)delete a.smp.foley.voices;
             const t=.18+rows.length*step;
             a.now=()=>t;
             play({x:sign*4.1,y:1.25,z:-2.35});
@@ -82,7 +84,7 @@ function wav(base64,rate){
           encoded=btoa(encoded);
         }
         return {rows,peak,encoded,rate};
-      },{files:mode==='samples'?sounds:{},save:!!out});
+      },{files:mode==='samples'?sounds:reel[mode]||{},save:!!out});
       await p.close();
       if(out){
         fs.mkdirSync(out,{recursive:true});
