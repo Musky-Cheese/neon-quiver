@@ -32,7 +32,7 @@ function zStrike(z, dt, p, reach) {
   }
   if (
     z.state === 'walk' &&
-    z.atkCd <= 0 &&
+    z.atkCd <= 0 && z.detour?.active!==DETOUR.OVER &&
     (!MELEE_TYPES[z.type] || z.tok || z.crawl) &&
     (!z.crawl || z.crawlT > 0.82)
   ) {

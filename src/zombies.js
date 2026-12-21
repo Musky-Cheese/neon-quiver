@@ -68,7 +68,7 @@ function spawnZombie(type, x, z, wave) {
     slamCd: 4, summonCd: 10, roarT: 0, jaw: 0, vx: 0, vz: 0,
     // locomotion (zLocomote): forward speed, carried velocity, a lane to walk in, a side to flank from, the melee token
     sp: 0, mvx: 0, mvz: 0, lane: rand(-1, 1), flank: Math.random() < 0.35 ? (Math.random() < 0.5 ? -1 : 1) : 0,
-    los: false, losT: rand(0, 0.3), tok: false, tokCd: 0, atkN: 0, slotA: 0, holdR: rand(0, 0.8),
+    overCover: false, detour: null, los: false, losT: rand(0, 0.3), tok: false, tokCd: 0, atkN: 0, slotA: 0, holdR: rand(0, 0.8),
     // spitter/screamer/climber state
     spitCd: rand(2.5, 4.5), screamCd: rand(5, 9), buffT: 0, climbState: 'ground', climbCd: rand(3, 6), climbT: 0, perchT: 0, pounceT: 0,
     // hit reactions (damped springs): head pitch, torso pitch, torso yaw, leg buckle
@@ -341,7 +341,8 @@ function updateZombies(dt, time) {
           z.lastCallAt=GAME.playT+6.2+z.holdR;
         }
       }
-      const formation=z.escort||z.braceEnd>GAME.playT?escortApproach(z,P,dist,dt):null;
+      const formation=followEdge(z,P,dist,dt,reach)?1:
+        z.escort||z.braceEnd>GAME.playT?escortApproach(z,P,dist,dt):null;
       if(formation===null){
         spd*=huntApproach(z,P,dist,reach,dt);
         if(z.type!=='boss')spd*=packApproach(z,dt,dist);
@@ -428,6 +429,7 @@ function zRoute(z, dt, P, dist, reach, melee) {
     z.losT = dist>36 ? .64+.3*z.holdR : dist<6 ? .11 : rand(.18,.3);
     const oy = z.y + 0.9, dx = P.x - z.x, dy = (P.y || 0) + 0.9 - oy, dz = P.z - z.z, L = Math.hypot(dx, dy, dz) || 1e-3;
     z.los = dist < 34 && Math.abs(dy) < 1.4 && (() => { const t = rayWorld(z.x, oy, z.z, dx, dy, dz, L); return t === null || t > L - 0.4; })();
+    z.overCover=melee && !z.los && seesOver(z,P,dist);
   }
   if(z.type!=='boss'){
     const k=zSense(z,P,dt,dist);
@@ -443,7 +445,9 @@ function zRoute(z, dt, P, dist, reach, melee) {
       const lx = _nc[0] + fz / fl * o, lz = _nc[1] - fx / fl * o;
       if (navOpen(lx, lz)) { _rt[0] = lx; _rt[1] = lz; } else { _rt[0] = _nc[0]; _rt[1] = _nc[1]; }
     }
-    return there && Math.abs(z.y-P.y)<1.4 ? 0 : 1;
+    // Proximity across a wall is not arrival. Keep following the
+    // route until a clear slot or an actual strike is available.
+    return 1;
   }
   const ux = (P.x - z.x) / dist, uz = (P.z - z.z) / dist;
   if (melee && !z.crawl && z.type !== 'boss' && dist < 7.5 && (z.tok || MELEE_TYPES[z.type])) {
@@ -518,9 +522,9 @@ function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
       if(OBJ.cur?.type==='nest')avoidHive(z,dx,dz);
       z.steerX=_sep[0];z.steerZ=_sep[1];
     }
-    const steerGain = z.pathMetres != null ? .38 : 1;
+    const steerGain = z.detour?.active ? .27 : z.pathMetres != null ? .38 : 1;
     dx+=z.steerX*steerGain;dz+=z.steerZ*steerGain;
-    if (z.stuckT > 0.5) { const px = dz * z.side * 0.9, pz = -dx * z.side * 0.9; dx += px; dz += pz; }
+    if (!z.detour?.active && z.stuckT > 0.5) { const px = dz * z.side * 0.9, pz = -dx * z.side * 0.9; dx += px; dz += pz; }
     const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
   }
   if (zSlowK(z) <= 0) { z.sp = 0; z.mvx = 0; z.mvz = 0; }   // frozen solid / stunned: no sliding
@@ -580,12 +584,17 @@ function zStallCheck(z, dt, dist, engaged) {
   }
   if(engaged||z.progressX===undefined||pd<(z.bestD??1e9)-1){
     z.progressX=z.x;z.progressZ=z.z;
+    z.extraTurn=false;
+  } else if(!z.extraTurn && z.progT>9 && (z.x-z.progressX)**2+(z.z-z.progressZ)**2 > 8*8 && z.stuckT<.3){
+    // On a long walk around a fence the quantized street distance can
+    // increase for a while. Grant a single extension for real travel.
+    z.progT=0;z.extraTurn=true;
   }
   if (engaged || pd < (z.bestD ?? 1e9) - 1) { z.bestD = pd; z.progT = 0; } else z.progT = (z.progT || 0) + dt;
   if ((z.progT > (z.crawl ? 30 : 12) && dist > 5) || !isFinite(z.x + z.z)) {
     const s = navSpawnPoint();
     z.floor = z.y = groundAt(s[0],s[1],.15,.2);
-    z.x = s[0]; z.z = s[1]; z.lastX = z.x; z.lastZ = z.z; z.bestD = 1e9; z.progT = 0; z.progressX=z.x; z.progressZ=z.z; z.stuckT = 0; z.vx = z.vz = 0; z.sp = z.mvx = z.mvz = 0; z.tok = false;
+    z.x = s[0]; z.z = s[1]; z.lastX = z.x; z.lastZ = z.z; z.bestD = 1e9; z.progT = 0; z.progressX=z.x; z.progressZ=z.z; z.detour=null; z.stuckT = 0; z.vx = z.vz = 0; z.sp = z.mvx = z.mvz = 0; z.tok = false;
     if (z.type === 'climber') { z.climbState = 'ground'; z.y = 0; z.climbCd = rand(2, 4); }
   }
 }

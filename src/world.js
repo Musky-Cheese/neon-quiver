@@ -110,9 +110,63 @@ function buildNav() {
 // Dijkstra with a binary heap settles every cell once; the old label-correcting FIFO re-expanded cells many times
 // and gave the same field. Cells at or past maxCost are never expanded, so the field is identical either way.
 const NB_DI = new Int32Array([1, -1, 0, 0, 1, 1, -1, -1]), NB_DJ = new Int32Array([0, 0, 1, -1, 1, -1, 1, -1]), NB_C = new Int32Array([10, 10, 10, 10, 14, 14, 14, 14]);
+// Sight lines can clear a bench or bollard the shoulders
+// cannot. Sweep a body over the walkable step, including its width.
+function walkLane(x,z,y,tx,tz,r) {
+  const dx=tx-x,dz=tz-z,l2=dx*dx+dz*dz;
+  if(l2<.0001)return true;
+  const x0=Math.min(x,tx)-r,x1=Math.max(x,tx)+r;
+  const z0=Math.min(z,tz)-r,z1=Math.max(z,tz)+r;
+  const [boxes,circles]=worldCandidates(x0,x1,z0,z1);
+  for(const b of boxes){
+    if(b.y1-y<.45||b.y0>y+2.2||x1<=b.x0||x0>=b.x1||z1<=b.z0||z0>=b.z1)continue;
+    let lo=0,hi=1;
+    if(dx){
+      const t=(b.x0-r-x)/dx,u=(b.x1+r-x)/dx;
+      lo=Math.max(lo,Math.min(t,u));hi=Math.min(hi,Math.max(t,u));
+    }
+    if(dz){
+      const t=(b.z0-r-z)/dz,u=(b.z1+r-z)/dz;
+      lo=Math.max(lo,Math.min(t,u));hi=Math.min(hi,Math.max(t,u));
+    }
+    if(hi>lo+.00001)return false;
+  }
+  for(const b of circles){
+    if(y>b.h-.02)continue;
+    const ox=b.x-x,oz=b.z-z;
+    const t=clamp((ox*dx+oz*dz)/l2,0,1);
+    if((ox-t*dx)**2+(oz-t*dz)**2<(b.r+r)**2)return false;
+  }
+  return true;
+}
+// A nearest cell picked in scan order can be on the far side of a
+// fence. End the shared street route on the accessible side.
+function approachCell(x,z,y) {
+  const k=navIdx(x,z);
+  const saved=navSource(x,z);
+  if(k<0||!NAV.block[k]||y>.46||z>220)return saved;
+  if(saved>=0){
+    const px=NAV.halls.get(saved)??NAV.x0+(saved%NAV.w+.5)*NAV.cell;
+    const pz=NAV.z0+(Math.floor(saved/NAV.w)+.5)*NAV.cell;
+    if(walkLane(x,z,y,px,pz,.29))return saved;
+  }
+  const col=k%NAV.w,row=Math.floor(k/NAV.w);
+  let best=-1,cost=8*8;
+  for(let j=Math.max(0,row-5);j<=Math.min(NAV.h-1,row+5);j++){
+    for(let i=Math.max(0,col-5);i<=Math.min(NAV.w-1,col+5);i++){
+      const u=j*NAV.w+i;
+      if(NAV.block[u])continue;
+      const px=NAV.halls.get(u)??NAV.x0+(i+.5)*NAV.cell,pz=NAV.z0+(j+.5)*NAV.cell;
+      const d=(px-x)**2+(pz-z)**2;
+      if(d<cost&&walkLane(x,z,y,px,pz,.301)){best=u;cost=d}
+    }
+  }
+  return best<0?saved:best;
+}
+
 // Some rooftops and interior pockets are wider than the five-cell
 // steering search. Anchor a flood to the closest reachable street in
-// those rare cases. This path runs once per flood, never per pursuer.
+// those rare cases. Local turns normally use the precomputed lookup.
 function navSource(px,pz){
   const k=navIdx(px,pz);
   if(k>=0&&NAV.free[k]>=0&&!NAV.block[NAV.free[k]])return NAV.free[k];
@@ -124,10 +178,10 @@ function navSource(px,pz){
   }
   return nearest;
 }
-function navUpdate(px, pz) {
+function navUpdate(px, pz, py=0) {
   updateFloorNav(px,pz);
   const D = NAV.dist, B = NAV.block, W = NAV.w, H = NAV.h, touched = NAV.touched;
-  const s=navSource(px,pz);
+  const s=approachCell(px,pz,py);
   if (s === NAV.lastS && s >= 0) return;   // same start cell as the last flood over a static grid: the field is unchanged
   for (let i = 0; i < touched.length; i++) D[touched[i]] = NAV_INF;
   touched.length = 0; NAV.lastS = s; NAV.gen++;
@@ -164,8 +218,9 @@ function navDistAt(x, z) { const k = navIdx(x, z); if (k < 0) return 1e9; const 
 // steering target for a zombie: a point two cells down the distance field. It depends only on the zombie's cell and
 // the current field, so each cell's answer is kept until the next flood (zombies share cells and stay in one for a while)
 const _nc = [0, 0, 0];
-function navTarget(x, z, out) {
-  const k0 = navIdx(x, z); if (k0 < 0) return false;
+function navTarget(x, z, out, sameSide=false) {
+  const k0 = sameSide ? approachCell(x,z,0) : navIdx(x,z);
+  if (k0 < 0) return false;
   const D = NAV.dist; let k;
   if (NAV.tgtGen[k0] === NAV.gen) k = NAV.tgt[k0];
   else {

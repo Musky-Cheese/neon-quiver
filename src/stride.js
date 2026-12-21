@@ -26,23 +26,27 @@ function zImpulse(z, part, hit, dir, power, blast) {
 // Mantle onto waist-high solids. Rise first, advance only above the lip,
 // leave collision resolution active during the entire step.
 function zMantle(z, p, dt, d) {
+  const a=z.detour?.active===DETOUR.OVER?z.detour:null;
+  const approach=a&&(a.x-z.x)*a.dx+(a.z-z.z)*a.dz;
+  const ready=a&&approach<.475*z.scale&&Math.sin(z.yaw)*a.dx+Math.cos(z.yaw)*a.dz>.84;
   if (
-    !z.vault && !z.balance &&
+    !z.vault && !z.balance && !(z.braceEnd>GAME.playT) &&
     d < 13 &&
     d > 2 &&
-    z.stuckT > 0.26 &&
+    (a ? ready : z.stuckT > 0.26) &&
     !z.crawl &&
     !z.down &&
     !z.moveName &&
     zSlowK(z) > 0 &&
-    (z.type === 'runner' || z.type === 'walker') &&
+    (z.type === 'runner' || z.type === 'walker' || (ready && z.type === 'brute')) &&
     z.vaultCd <= 0
   ) {
     z.vaultCd = 0.45;
-    const dx = (p.x - z.x) / d,
-      dz = (p.z - z.z) / d;
-    const x = z.x + dx * 0.83,
-      y = z.z + dz * 0.83;
+    const dx = ready?a.dx:(p.x - z.x) / d,
+      dz = ready?a.dz:(p.z - z.z) / d;
+    const probe=ready?Math.max(.79,approach+.19):.83;
+    const x = z.x + dx * probe,
+      y = z.z + dz * probe;
     const top = groundAt(x, y, z.y + 1.15, 0.09);
     if (
       top - z.y > 0.45 &&
@@ -70,6 +74,7 @@ function zMantle(z, p, dt, d) {
               rayWorld(sx, top + 0.04, sz, 0, 1, 0, 1.95) !== null) return false;
         }
       }
+      if(a)a.active=0;
       z.vault = {
         t: 0, dx, dz, from: z.y, top, gripY: top - (data?.drop ?? 0),
         x: z.x + dx * grip, z: z.z + dz * grip, startX: z.x, startZ: z.z,
@@ -80,7 +85,7 @@ function zMantle(z, p, dt, d) {
   }
   const v = z.vault;
   if (!v) return false;
-  if (z.down || z.crawl || zSlowK(z) <= 0 || z.flinch > 0.35) {
+  if (z.down || z.crawl || z.balance || z.braceEnd>GAME.playT || zSlowK(z) <= 0 || z.flinch > 0.35) {
     z.vault = null;
     z.vaultCd = 1;
     return false;

@@ -28005,9 +28005,63 @@ function buildNav() {
 // Dijkstra with a binary heap settles every cell once; the old label-correcting FIFO re-expanded cells many times
 // and gave the same field. Cells at or past maxCost are never expanded, so the field is identical either way.
 const NB_DI = new Int32Array([1, -1, 0, 0, 1, 1, -1, -1]), NB_DJ = new Int32Array([0, 0, 1, -1, 1, -1, 1, -1]), NB_C = new Int32Array([10, 10, 10, 10, 14, 14, 14, 14]);
+// Sight lines can clear a bench or bollard the shoulders
+// cannot. Sweep a body over the walkable step, including its width.
+function walkLane(x,z,y,tx,tz,r) {
+  const dx=tx-x,dz=tz-z,l2=dx*dx+dz*dz;
+  if(l2<.0001)return true;
+  const x0=Math.min(x,tx)-r,x1=Math.max(x,tx)+r;
+  const z0=Math.min(z,tz)-r,z1=Math.max(z,tz)+r;
+  const [boxes,circles]=worldCandidates(x0,x1,z0,z1);
+  for(const b of boxes){
+    if(b.y1-y<.45||b.y0>y+2.2||x1<=b.x0||x0>=b.x1||z1<=b.z0||z0>=b.z1)continue;
+    let lo=0,hi=1;
+    if(dx){
+      const t=(b.x0-r-x)/dx,u=(b.x1+r-x)/dx;
+      lo=Math.max(lo,Math.min(t,u));hi=Math.min(hi,Math.max(t,u));
+    }
+    if(dz){
+      const t=(b.z0-r-z)/dz,u=(b.z1+r-z)/dz;
+      lo=Math.max(lo,Math.min(t,u));hi=Math.min(hi,Math.max(t,u));
+    }
+    if(hi>lo+.00001)return false;
+  }
+  for(const b of circles){
+    if(y>b.h-.02)continue;
+    const ox=b.x-x,oz=b.z-z;
+    const t=clamp((ox*dx+oz*dz)/l2,0,1);
+    if((ox-t*dx)**2+(oz-t*dz)**2<(b.r+r)**2)return false;
+  }
+  return true;
+}
+// A nearest cell picked in scan order can be on the far side of a
+// fence. End the shared street route on the accessible side.
+function approachCell(x,z,y) {
+  const k=navIdx(x,z);
+  const saved=navSource(x,z);
+  if(k<0||!NAV.block[k]||y>.46||z>220)return saved;
+  if(saved>=0){
+    const px=NAV.halls.get(saved)??NAV.x0+(saved%NAV.w+.5)*NAV.cell;
+    const pz=NAV.z0+(Math.floor(saved/NAV.w)+.5)*NAV.cell;
+    if(walkLane(x,z,y,px,pz,.29))return saved;
+  }
+  const col=k%NAV.w,row=Math.floor(k/NAV.w);
+  let best=-1,cost=8*8;
+  for(let j=Math.max(0,row-5);j<=Math.min(NAV.h-1,row+5);j++){
+    for(let i=Math.max(0,col-5);i<=Math.min(NAV.w-1,col+5);i++){
+      const u=j*NAV.w+i;
+      if(NAV.block[u])continue;
+      const px=NAV.halls.get(u)??NAV.x0+(i+.5)*NAV.cell,pz=NAV.z0+(j+.5)*NAV.cell;
+      const d=(px-x)**2+(pz-z)**2;
+      if(d<cost&&walkLane(x,z,y,px,pz,.301)){best=u;cost=d}
+    }
+  }
+  return best<0?saved:best;
+}
+
 // Some rooftops and interior pockets are wider than the five-cell
 // steering search. Anchor a flood to the closest reachable street in
-// those rare cases. This path runs once per flood, never per pursuer.
+// those rare cases. Local turns normally use the precomputed lookup.
 function navSource(px,pz){
   const k=navIdx(px,pz);
   if(k>=0&&NAV.free[k]>=0&&!NAV.block[NAV.free[k]])return NAV.free[k];
@@ -28019,10 +28073,10 @@ function navSource(px,pz){
   }
   return nearest;
 }
-function navUpdate(px, pz) {
+function navUpdate(px, pz, py=0) {
   updateFloorNav(px,pz);
   const D = NAV.dist, B = NAV.block, W = NAV.w, H = NAV.h, touched = NAV.touched;
-  const s=navSource(px,pz);
+  const s=approachCell(px,pz,py);
   if (s === NAV.lastS && s >= 0) return;   // same start cell as the last flood over a static grid: the field is unchanged
   for (let i = 0; i < touched.length; i++) D[touched[i]] = NAV_INF;
   touched.length = 0; NAV.lastS = s; NAV.gen++;
@@ -28059,8 +28113,9 @@ function navDistAt(x, z) { const k = navIdx(x, z); if (k < 0) return 1e9; const 
 // steering target for a zombie: a point two cells down the distance field. It depends only on the zombie's cell and
 // the current field, so each cell's answer is kept until the next flood (zombies share cells and stay in one for a while)
 const _nc = [0, 0, 0];
-function navTarget(x, z, out) {
-  const k0 = navIdx(x, z); if (k0 < 0) return false;
+function navTarget(x, z, out, sameSide=false) {
+  const k0 = sameSide ? approachCell(x,z,0) : navIdx(x,z);
+  if (k0 < 0) return false;
   const D = NAV.dist; let k;
   if (NAV.tgtGen[k0] === NAV.gen) k = NAV.tgt[k0];
   else {
@@ -30765,6 +30820,201 @@ function drawHookHUD(hx, cx, cy, W, H) {
   if (cdK > 0) { hx.strokeStyle = '#bff6ff'; hx.globalAlpha = 0.55; hx.lineWidth = 2; hx.beginPath(); hx.arc(cx, cy, 44, Math.PI * 0.62, Math.PI * 0.62 + Math.PI * 0.76 * (1 - cdK)); hx.stroke(); hx.globalAlpha = 1; }
 }
 
+// The coarse shared street field gets the pack to the right block.
+// Near a counter, car or hedge, guide one body to the next clear bend.
+// Keep one scratch grid. No persistent mesh or per-frame path arrays.
+const DETOUR={CORNER:1,FIELD:2,OVER:3};
+const BEND={steps:new Int16Array(4096),q:new Uint16Array(4096),cross:[]};
+
+// Clip entire rows against the lake. Testing the polygon once per
+// sample used to cost more than all nearby bodies' steering combined.
+function cutShore(steps,x0,z0,W,H,step) {
+  const line=SAKURA_DEEP, xs=BEND.cross;
+  for(let j=0;j<H;j++){
+    const z=z0+step*j;
+    if(z<=227)continue;
+    xs.length=0;
+    for(let i=0,k=line.length-1;i<line.length;k=i++){
+      const a=line[i],b=line[k];
+      if((a[1]>z)===(b[1]>z))continue;
+      const x=(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0];
+      let n=xs.length;
+      while(n>0&&xs[n-1]>x){xs[n]=xs[n-1];n--}
+      xs[n]=x;
+    }
+    for(let i=1;i<xs.length;i+=2){
+      const lo=Math.max(0,Math.ceil((xs[i-1]-x0)/step));
+      const hi=Math.min(W,Math.ceil((xs[i]-x0)/step));
+      if(hi>lo)steps.fill(-2,j*W+lo,j*W+hi);
+    }
+  }
+}
+
+function bendSample(steps,x0,z0,W,H,step,x,z,y,r,maxDist) {
+  const u=Math.round((x-x0)/step),v=Math.round((z-z0)/step);
+  let best=-1,d2=maxDist;
+  // Search one small ring at a time. A free nearest cell is common.
+  for(let ring=0;((ring-.5)*step)**2<d2;ring++){
+    for(let j=Math.max(0,v-ring);j<=Math.min(v+ring,H-1);j++){
+      for(let i=Math.max(0,u-ring);i<=Math.min(u+ring,W-1);i++){
+        const k=j*W+i;
+        if(steps[k]===-2||Math.max(Math.abs(i-u),Math.abs(j-v))<ring)continue;
+        const px=x0+step*i,pz=z0+step*j;
+        const d=(px-x)**2+(pz-z)**2;
+        if((d<d2||(d===d2&&k<best))&&walkLane(x,z,y,px,pz,r)){best=k;d2=d}
+      }
+    }
+  }
+  return best;
+}
+
+function shortTurn(z,a,tx,tz) {
+  const step=.425, r=.32*z.scale, pad=4.15, floor=Math.min(z.y,.038);
+  const x0=Math.floor((Math.min(z.x,tx)-pad)/step)*step,z0=Math.floor((Math.min(z.z,tz)-pad)/step)*step;
+  const W=Math.ceil((Math.max(z.x,tx)+pad-x0)/step),H=Math.ceil((Math.max(z.z,tz)+pad-z0)/step);
+  if(W*H>BEND.steps.length)return false;
+  const {steps,q}=BEND, n=W*H;
+  // -2 is obstructed, -1 is unvisited. Each reached cell stores
+  // its predecessor so a successful search can walk back to start.
+  steps.fill(-1,0,n);
+  const R=r+.08;
+  const [boxes,round]=worldCandidates(x0-R,x0+W*step+R,z0-R,z0+H*step+R);
+  for(const b of boxes) {
+    if(b.y1-floor<.45||b.y0>z.y+2.2)continue;
+    const left=Math.max(0,Math.ceil((b.x0-R-x0)/step)),right=Math.min(W-1,Math.floor((b.x1+R-x0)/step));
+    if(right<left)continue;
+    const j0=Math.max(0,Math.ceil((b.z0-R-z0)/step)),j1=Math.min(H-1,Math.floor((b.z1+R-z0)/step));
+    for(let j=j0;j<=j1;j++)steps.fill(-2,j*W+left,j*W+right+1);
+  }
+  for(const b of round) {
+    if(floor>b.h-.02)continue;
+    const rad=b.r+R+.03;
+    const j0=Math.max(0,Math.ceil((b.z-rad-z0)/step)),j1=Math.min(H-1,Math.floor((b.z+rad-z0)/step));
+    for(let j=j0;j<=j1;j++){
+      const dx=Math.sqrt(Math.max(0,rad*rad-(z0+step*j-b.z)**2));
+      const i=Math.max(0,Math.ceil((b.x-dx-x0)/step)),v=Math.min(W-1,Math.floor((b.x+dx-x0)/step));
+      if(v>=i)steps.fill(-2,j*W+i,j*W+v+1);
+    }
+  }
+
+  // The actor and its goal can be touching a wall. Admit the nearest
+  // visible sample on each side, never a point across a thin panel.
+  if(z0+H*step>227)cutShore(steps,x0,z0,W,H,step);
+  const start=bendSample(steps,x0,z0,W,H,step,z.x,z.z,floor,r*.68,2);
+  const goal=bendSample(steps,x0,z0,W,H,step,tx,tz,floor,.211,4);
+  if(start<0||goal<0||start===goal)return false;
+
+  q[0]=start;steps[start]=start;
+  for(let i=0,tail=1;i<tail&&steps[goal]<0;i++){
+    const k=q[i],u=k%W;
+    for(let h=0;h<8;h++){
+      const l=u+NB_DI[h],m=k+NB_DI[h]+NB_DJ[h]*W;
+      if(l<0||l>=W||m<0||m>=n||steps[m]!==-1)continue;
+      if(h>=4&&(steps[k+NB_DI[h]]===-2||steps[k+NB_DJ[h]*W]===-2))continue;
+      steps[m]=k;q[tail++]=m;
+    }
+  }
+  if(steps[goal]<0)return false;
+  // Cut across the free space to the furthest point a body can
+  // reach directly. Following every grid node would cause a zigzag.
+  for(let k=goal;k!==start;k=steps[k]){
+    const u=x0+(k%W)*step,v=z0+Math.floor(k/W)*step;
+    if(!walkLane(z.x,z.z,floor,u,v,.90*r)) continue;
+    if((u-z.x)**2+(v-z.z)**2<.09||sakuraCrosses(z.x,z.z,u,v))continue;
+    a.x=u;a.z=v;
+    return true;
+  }
+  return false;
+}
+
+// The eye ray can clear a railing which still blocks a blow. A sighting
+// buys a short memory, never permission to strike through cover.
+function seesOver(z,p,d) {
+  if(d>13.4 || z.crawl)return false;
+  const y=z.y+1.39*z.scale, dy=p.y+p.eyeH*.91-y;
+  return rayWorld(z.x,y,z.z,p.x-z.x,dy,p.z-z.z,Math.hypot(d,dy))===null;
+}
+
+// Decide before running into the counter. Require a straight approach,
+// wide support, a clear top and a legal exit on the far side.
+const gripLook={};
+function crossCounter(z,p,d,a) {
+  if(z.vaultCd>0 || d>12.8 || d<2.9 || z.legDmg>z.maxHp*.36 || z.stumble || z.flinch>.25)return false;
+  const vx=(p.x-z.x)/d, vz=(p.z-z.z)/d;
+  const hit=rayWorld(z.x,z.y+.5,z.z,vx,0,vz,Math.min(d-1.67,6.25),gripLook);
+  const b=gripLook.body;
+  if(!b || b.x1==null || b.y1-z.y>Math.max(1.1,1.1*z.scale) || b.y1-z.y<.61 || b.y0>z.y+.11)return false;
+
+  const across=b.x1-b.x0>b.z1-b.z0;
+  const dx=across?0:Math.sign(vx), dz=across?Math.sign(vz):0;
+  if(dx*vx+dz*vz<.87)return false;
+  const gx=z.x+vx*hit,gz=z.z+vz*hit;
+  const inset=across?Math.min(gx-b.x0,b.x1-gx):Math.min(gz-b.z0,b.z1-gz);
+  const depth=across?b.z1-b.z0:b.x1-b.x0;
+  if(z.type==='brute' && (b.y1-z.y>1.14 || depth>1.25 || depth<.57))return false;
+  if(inset<.51*z.scale || depth<.42 || depth>2.2)return false;
+  const drop=depth+.66*z.scale;
+  const ex=gx+dx*drop,ez=gz+dz*drop;
+  if(Math.abs(groundAt(ex,ez,b.y1-.25,.25)-z.y)>.37)return false;
+  if(!walkLane(gx,gz,b.y1,ex,ez,.33*z.scale))return false;
+  if(!walkLane(z.x,z.z,z.y,gx-dx*.38*z.scale,gz-dz*.38*z.scale,.29*z.scale))return false;
+  a.x=gx;a.z=gz;a.dx=dx;a.dz=dz;
+  return true;
+}
+
+function followEdge(z,p,d,dt,reach) {
+  if(z.moveName||z.balance||z.signal||z.escort||z.type==='boss'||d>22||z.y>.45||Math.abs(z.y-p.y)>.55||
+     z.state!=='walk'||z.crawl||z.down||z.sleep>0||z.braceEnd>GAME.playT||z.wakeBlend||z.stun||_rt[2]||
+     (z.los&&d<reach&&zClear(z,p,z.y+.87))||(z.z>201&&sakuraCrosses(z.x,z.z,p.x,p.z))) {
+    if(z.detour){z.detour.active=0;z.detour.wait=0}
+    return false;
+  }
+  const visible=z.los||z.overCover;
+  const a=z.detour||(z.detour={wait:0,active:0});
+  const arrived=a.active===DETOUR.CORNER&&(a.x-z.x)**2+(a.z-z.z)**2<.48**2;
+  a.wait-=dt;
+  if(a.wait<=0 || a.sight!==visible || (arrived&&a.wait<.1)) {
+    a.sight=visible;
+    a.wait=.172+.065*z.holdR;
+    // Use the sighting or a recent sound. With neither, route only to
+    // the next street waypoint selected by the ordinary pursuit logic.
+    // The far bank can be visible across the lake. The street field
+    // knows the full shape of the shore beyond the local search.
+    const last=!visible&&(d<13.4||z.z<222)&&z.focus>0&&(z.mode==='lastSeen'||z.mode==='investigate');
+    const known=visible||last, stuck=z.stuckT>.32||a.active;
+    if(!stuck&&!known&&z.pathMetres!=null&&d>12.8)return false;
+    const tx=visible?p.x:last?z.mx:_rt[0],tz=visible?p.z:last?z.mz:_rt[1];
+    const r=stuck?Math.min(.357,.258*z.scale):.056;
+    if(visible&&crossCounter(z,p,d,a))a.active=DETOUR.OVER;
+    else if(walkLane(z.x,z.z,Math.min(.038,z.y),tx,tz,r)){
+      a.active=0;
+      if(!z.los&&known&&stuck){a.x=tx;a.z=tz;a.active=DETOUR.CORNER}
+    }
+    else if(shortTurn(z,a,tx,tz))a.active=DETOUR.CORNER;
+    else if(known&&(stuck||z.type==='brute'))a.active=DETOUR.FIELD;
+    else a.active=0;
+  }
+  if(!a.active)return false;
+  if(a.active===DETOUR.OVER||a.active===DETOUR.CORNER){
+    _rt[0]=a.x;_rt[1]=a.z;
+    const gap=Math.hypot(a.x-z.x,a.z-z.z);
+    _rt[3]=a.active===DETOUR.OVER ? Math.max(.05,gap-.33*z.scale) : gap+.074;
+  }else if(FLOOR_NAV.active?.steer(z,_rt)){
+    _rt[3]=Infinity;
+  }else if(NAV.ready&&navTarget(z.x,z.z,_nc,true)){
+    _rt[0]=_nc[0];_rt[1]=_nc[1];_rt[3]=Infinity;
+  }else{
+    a.active=0;
+    return false;
+  }
+  // A sudden bend interrupts a shoulder feint or pack pass. Do not
+  // carry an old lunge impulse or leaning pose through that bend.
+  const h=z.hunt;
+  h.time=h.load=h.bank=h.push=h.bankStep=h.pass=h.passT=h.avoid=h.yield=0;
+  h.rest=Math.max(0,h.rest-dt);
+  return true;
+}
+
 /* ============================================================
    The infected: walkers, runners, brutes and the Warden
    Sculpted in Blender (tools/make_models.py), animated procedurally here.
@@ -30835,7 +31085,7 @@ function spawnZombie(type, x, z, wave) {
     slamCd: 4, summonCd: 10, roarT: 0, jaw: 0, vx: 0, vz: 0,
     // locomotion (zLocomote): forward speed, carried velocity, a lane to walk in, a side to flank from, the melee token
     sp: 0, mvx: 0, mvz: 0, lane: rand(-1, 1), flank: Math.random() < 0.35 ? (Math.random() < 0.5 ? -1 : 1) : 0,
-    los: false, losT: rand(0, 0.3), tok: false, tokCd: 0, atkN: 0, slotA: 0, holdR: rand(0, 0.8),
+    overCover: false, detour: null, los: false, losT: rand(0, 0.3), tok: false, tokCd: 0, atkN: 0, slotA: 0, holdR: rand(0, 0.8),
     // spitter/screamer/climber state
     spitCd: rand(2.5, 4.5), screamCd: rand(5, 9), buffT: 0, climbState: 'ground', climbCd: rand(3, 6), climbT: 0, perchT: 0, pounceT: 0,
     // hit reactions (damped springs): head pitch, torso pitch, torso yaw, leg buckle
@@ -31108,7 +31358,8 @@ function updateZombies(dt, time) {
           z.lastCallAt=GAME.playT+6.2+z.holdR;
         }
       }
-      const formation=z.escort||z.braceEnd>GAME.playT?escortApproach(z,P,dist,dt):null;
+      const formation=followEdge(z,P,dist,dt,reach)?1:
+        z.escort||z.braceEnd>GAME.playT?escortApproach(z,P,dist,dt):null;
       if(formation===null){
         spd*=huntApproach(z,P,dist,reach,dt);
         if(z.type!=='boss')spd*=packApproach(z,dt,dist);
@@ -31195,6 +31446,7 @@ function zRoute(z, dt, P, dist, reach, melee) {
     z.losT = dist>36 ? .64+.3*z.holdR : dist<6 ? .11 : rand(.18,.3);
     const oy = z.y + 0.9, dx = P.x - z.x, dy = (P.y || 0) + 0.9 - oy, dz = P.z - z.z, L = Math.hypot(dx, dy, dz) || 1e-3;
     z.los = dist < 34 && Math.abs(dy) < 1.4 && (() => { const t = rayWorld(z.x, oy, z.z, dx, dy, dz, L); return t === null || t > L - 0.4; })();
+    z.overCover=melee && !z.los && seesOver(z,P,dist);
   }
   if(z.type!=='boss'){
     const k=zSense(z,P,dt,dist);
@@ -31210,7 +31462,9 @@ function zRoute(z, dt, P, dist, reach, melee) {
       const lx = _nc[0] + fz / fl * o, lz = _nc[1] - fx / fl * o;
       if (navOpen(lx, lz)) { _rt[0] = lx; _rt[1] = lz; } else { _rt[0] = _nc[0]; _rt[1] = _nc[1]; }
     }
-    return there && Math.abs(z.y-P.y)<1.4 ? 0 : 1;
+    // Proximity across a wall is not arrival. Keep following the
+    // route until a clear slot or an actual strike is available.
+    return 1;
   }
   const ux = (P.x - z.x) / dist, uz = (P.z - z.z) / dist;
   if (melee && !z.crawl && z.type !== 'boss' && dist < 7.5 && (z.tok || MELEE_TYPES[z.type])) {
@@ -31285,9 +31539,9 @@ function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
       if(OBJ.cur?.type==='nest')avoidHive(z,dx,dz);
       z.steerX=_sep[0];z.steerZ=_sep[1];
     }
-    const steerGain = z.pathMetres != null ? .38 : 1;
+    const steerGain = z.detour?.active ? .27 : z.pathMetres != null ? .38 : 1;
     dx+=z.steerX*steerGain;dz+=z.steerZ*steerGain;
-    if (z.stuckT > 0.5) { const px = dz * z.side * 0.9, pz = -dx * z.side * 0.9; dx += px; dz += pz; }
+    if (!z.detour?.active && z.stuckT > 0.5) { const px = dz * z.side * 0.9, pz = -dx * z.side * 0.9; dx += px; dz += pz; }
     const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
   }
   if (zSlowK(z) <= 0) { z.sp = 0; z.mvx = 0; z.mvz = 0; }   // frozen solid / stunned: no sliding
@@ -31347,12 +31601,17 @@ function zStallCheck(z, dt, dist, engaged) {
   }
   if(engaged||z.progressX===undefined||pd<(z.bestD??1e9)-1){
     z.progressX=z.x;z.progressZ=z.z;
+    z.extraTurn=false;
+  } else if(!z.extraTurn && z.progT>9 && (z.x-z.progressX)**2+(z.z-z.progressZ)**2 > 8*8 && z.stuckT<.3){
+    // On a long walk around a fence the quantized street distance can
+    // increase for a while. Grant a single extension for real travel.
+    z.progT=0;z.extraTurn=true;
   }
   if (engaged || pd < (z.bestD ?? 1e9) - 1) { z.bestD = pd; z.progT = 0; } else z.progT = (z.progT || 0) + dt;
   if ((z.progT > (z.crawl ? 30 : 12) && dist > 5) || !isFinite(z.x + z.z)) {
     const s = navSpawnPoint();
     z.floor = z.y = groundAt(s[0],s[1],.15,.2);
-    z.x = s[0]; z.z = s[1]; z.lastX = z.x; z.lastZ = z.z; z.bestD = 1e9; z.progT = 0; z.progressX=z.x; z.progressZ=z.z; z.stuckT = 0; z.vx = z.vz = 0; z.sp = z.mvx = z.mvz = 0; z.tok = false;
+    z.x = s[0]; z.z = s[1]; z.lastX = z.x; z.lastZ = z.z; z.bestD = 1e9; z.progT = 0; z.progressX=z.x; z.progressZ=z.z; z.detour=null; z.stuckT = 0; z.vx = z.vz = 0; z.sp = z.mvx = z.mvz = 0; z.tok = false;
     if (z.type === 'climber') { z.climbState = 'ground'; z.y = 0; z.climbCd = rand(2, 4); }
   }
 }
@@ -31877,7 +32136,7 @@ function zStrike(z, dt, p, reach) {
   }
   if (
     z.state === 'walk' &&
-    z.atkCd <= 0 &&
+    z.atkCd <= 0 && z.detour?.active!==DETOUR.OVER &&
     (!MELEE_TYPES[z.type] || z.tok || z.crawl) &&
     (!z.crawl || z.crawlT > 0.82)
   ) {
@@ -32308,23 +32567,27 @@ function zImpulse(z, part, hit, dir, power, blast) {
 // Mantle onto waist-high solids. Rise first, advance only above the lip,
 // leave collision resolution active during the entire step.
 function zMantle(z, p, dt, d) {
+  const a=z.detour?.active===DETOUR.OVER?z.detour:null;
+  const approach=a&&(a.x-z.x)*a.dx+(a.z-z.z)*a.dz;
+  const ready=a&&approach<.475*z.scale&&Math.sin(z.yaw)*a.dx+Math.cos(z.yaw)*a.dz>.84;
   if (
-    !z.vault && !z.balance &&
+    !z.vault && !z.balance && !(z.braceEnd>GAME.playT) &&
     d < 13 &&
     d > 2 &&
-    z.stuckT > 0.26 &&
+    (a ? ready : z.stuckT > 0.26) &&
     !z.crawl &&
     !z.down &&
     !z.moveName &&
     zSlowK(z) > 0 &&
-    (z.type === 'runner' || z.type === 'walker') &&
+    (z.type === 'runner' || z.type === 'walker' || (ready && z.type === 'brute')) &&
     z.vaultCd <= 0
   ) {
     z.vaultCd = 0.45;
-    const dx = (p.x - z.x) / d,
-      dz = (p.z - z.z) / d;
-    const x = z.x + dx * 0.83,
-      y = z.z + dz * 0.83;
+    const dx = ready?a.dx:(p.x - z.x) / d,
+      dz = ready?a.dz:(p.z - z.z) / d;
+    const probe=ready?Math.max(.79,approach+.19):.83;
+    const x = z.x + dx * probe,
+      y = z.z + dz * probe;
     const top = groundAt(x, y, z.y + 1.15, 0.09);
     if (
       top - z.y > 0.45 &&
@@ -32352,6 +32615,7 @@ function zMantle(z, p, dt, d) {
               rayWorld(sx, top + 0.04, sz, 0, 1, 0, 1.95) !== null) return false;
         }
       }
+      if(a)a.active=0;
       z.vault = {
         t: 0, dx, dz, from: z.y, top, gripY: top - (data?.drop ?? 0),
         x: z.x + dx * grip, z: z.z + dz * grip, startX: z.x, startZ: z.z,
@@ -32362,7 +32626,7 @@ function zMantle(z, p, dt, d) {
   }
   const v = z.vault;
   if (!v) return false;
-  if (z.down || z.crawl || zSlowK(z) <= 0 || z.flinch > 0.35) {
+  if (z.down || z.crawl || z.balance || z.braceEnd>GAME.playT || zSlowK(z) <= 0 || z.flinch > 0.35) {
     z.vault = null;
     z.vaultCd = 1;
     return false;
@@ -32494,13 +32758,13 @@ function zSense(z, p, dt, dist) {
     z.sleep -= dt;
     if (dist < 6 * z.nerve || z.hp < z.maxHp) z.sleep = 0;
     else {
-      z.los = false;
+      z.los = z.overCover = false;
       _rt[0] = z.x;
       _rt[1] = z.z;
       return 0;
     }
   }
-  if (z.los) {
+  if (z.los||z.overCover) {
     if (z.mode !== 'pursue' && z.alertCd <= 0) {
       z.alertCd = 4;
       if (dist < 16 && !z.moveName && z.type !== 'brute' && z.hunt?.style !== 'watch')
@@ -32515,7 +32779,7 @@ function zSense(z, p, dt, dist) {
   }
   if (z.focus > 0) {
     if (z.mode === 'pursue') z.mode = 'lastSeen';
-    const d = Math.hypot(z.mx - z.x, z.mz - z.z);
+    let d = Math.hypot(z.mx - z.x, z.mz - z.z);
     if (d < 1.15 && z.mode !== 'search') {
       z.mode = 'search';
       z.focus = 1.65 * z.nerve;
@@ -32525,6 +32789,7 @@ function zSense(z, p, dt, dist) {
       if (navOpen(x, y)) {
         z.mx = x;
         z.mz = y;
+        d = Math.hypot(z.mx - z.x, z.mz - z.z);
       }
     }
     if (z.stuckT < 0.45 && rayWorld(z.x, z.y + 0.8, z.z, z.mx - z.x, 0, z.mz - z.z, d) === null) {
@@ -43105,7 +43370,7 @@ function step(dt) {
     updateWindfall(dt);
   }
   if (GAME.state !== 'paused') { updateParticles(dt); updateLights(dt); updateFloats(dt); updateDecals(dt); }
-  if (NAV.ready) { NAV.t -= dt; if (NAV.t <= 0 && GAME.state !== 'title') { NAV.t = 0.3; navUpdate(PLAYER.x, PLAYER.z); } }
+  if (NAV.ready) { NAV.t -= dt; if (NAV.t <= 0 && GAME.state !== 'title') { NAV.t = 0.3; navUpdate(PLAYER.x, PLAYER.z, PLAYER.y); } }
   if (GAME.state !== 'paused' && GAME.state !== 'shop') { updateSupplies(dt); updateAmbient(dt); updateObjectives(dt); updateWeather(dt); blackoutFrame(dt); updateHazards(dt); }
   const dnow = districtAt(PLAYER.x, PLAYER.z); if (dnow !== PLAYER.district) { const first = !PLAYER.district; PLAYER.district = dnow; if (!first && GAME.state === 'playing') GAME.toast(dnow.name, '#bff6ff'); }
   GAME.update(dt);
