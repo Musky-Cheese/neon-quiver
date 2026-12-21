@@ -4,6 +4,39 @@
 function wearSample(uv,layer){
   return TEXN.texA.sample(uv).depth(int(layer)).a;
 }
+function streetRain(p,time,water,coat,exposed){
+  const ax=dFdx(p).toVar(),ay=dFdy(p).toVar();
+  const amount=exposed.mul(NQN.uRain).mul(water.mul(.86).add(coat.mul(.14))).toVar();
+  If(amount.greaterThan(.033).and(length(cameraPosition.sub(positionWorld)).lessThan(17)),()=>{
+    const a=streetDrop(p.mul(1.93),time,ax.mul(1.93),ay.mul(1.93));
+    const b=streetDrop(p.mul(2.61).add(7.12),time.mul(1.293),ax.mul(2.61),ay.mul(2.61));
+    const pattern=a.add(b.mul(.787)).mul(amount).toVar();
+    NQP.filmSlope.assign(vec2(dot(pattern.xy,ax),dot(pattern.xy,ay)));
+    NQP.emis.addAssign(NQN.uUpCol.mul(.27).add(vec3(.107,.156,.19)).mul(pattern.z));
+  });
+}
+// Reflected light and colour from the two canopy diffusers. As well
+// as the reflected shelter itself the wet blocks carry a wider, broken
+// lobe. An overhead strip subtends a much larger angle than a point.
+function canopyLight(tot,W,N,R,water,weight){
+  const p=W.xz,area=max(abs(p.x),abs(abs(p.y).sub(12.5)));
+  If(area.lessThan(12).and(weight.greaterThan(.002)),()=>{
+    const south=smoothstep(-2,2,p.y),z=south.mul(2).sub(1).mul(13.47);
+    const amber=mix(vec3(.393,.748,1),vec3(1,.426,.124),south);
+    const blue=vec3(.415,.784,1);
+    const rough=mix(.425,.17,water);
+    const tube=(x,col)=>{
+      const e=vec3(x,2.74,z).sub(W);
+      const k=nqStrip(e,float(1.415),N,R,rough).toVar();
+      const edge=float(1).div(dot(e,e).mul(.019).add(1));
+      return col.mul(k.y.mul(.61).add(k.x.mul(.029))).mul(edge);
+    };
+    const pool=tube(-3.4,amber).add(tube(3.4,blue));
+    const neon=min(1.44,NQN.uNeon.mul(4.42));
+    tot.addAssign(pool.mul(smoothstep(8,12,area).oneMinus()).mul(weight)
+      .mul(neon).mul(smoothstep(.09,.8,NQP.occ)));
+  });
+}
 function streetMaterial(mat,W,N,foot,exposed,time,layer,strength,snowWear) {
   const paving=mat.lessThan(2.5),yard=mat.greaterThan(3.18),haul=mat.greaterThan(3.03).and(mat.lessThan(3.1));
   const {base,emis,occ,rough,bump,envK,wetRefl}=NQP;
@@ -44,7 +77,27 @@ function streetMaterial(mat,W,N,foot,exposed,time,layer,strength,snowWear) {
     .add(close.mul(.081)).add(tread.mul(.067)).add(occ.oneMinus().mul(.061)).sub(wall.mul(.09)).toVar();
   // Wind blows water past the drip line. Two darker wheel paths carry
   // moisture further under the viaduct without receiving fresh rain rings.
-  const wet=float(exposed).toVar();
+  const wet=float(exposed).toVar(),fall=float(exposed).toVar();
+  const spill=float(0).toVar();
+  // High-resolution drip line for the four shelter footprints. Let
+  // the gutter run beneath the roof and through the broken panel at A3.
+  // The half-metre roof grid otherwise cuts a dry rectangle in a puddle.
+  const local=abs(p).sub(vec2(3.4,12.5)).toVar();
+  If(paving.and(abs(local.x).lessThan(2.86)).and(abs(local.y).lessThan(2.51)),()=>{
+    const roof=max(abs(local.x).sub(1.54),abs(local.y).sub(1.024));
+    const hole=stepT(p.x,0).mul(stepT(0,p.y)).mul(smoothstep(.31,.615,abs(p.x.add(3.74))).oneMinus());
+    const gap=roof.add(sand.sub(.5).mul(.398)).add(slow.mul(.111));
+    const struck=max(smoothstep(-.065,.218,gap),hole);
+    const carried=max(smoothstep(-.715,.453,gap),hole);
+    const path=local.x.add(.941).add(erosion.sub(.5).mul(.237)).add(local.y.mul(.013));
+    const fan=length(vec2(path,local.y.sub(.81).mul(.621)));
+    const tongue=smoothstep(.06,.446,fan.add(sand.sub(.5).mul(.167))).oneMinus();
+    const k=min(NQN.uWet,1);
+    spill.assign(tongue.mul(k));
+    wet.assign(max(carried.mul(.675).add(.325),tongue).mul(k));
+    fall.assign(struck.mul(k));
+    depth.addAssign(spill.mul(.248));
+  });
   const edge=abs(p.y.sub(80));
   If(W.y.lessThan(.23).and(edge.lessThan(8)).and(abs(p.x).lessThan(68)),()=>{
     const road=abs(p.x.add(slow.sub(.51).mul(.46)));
@@ -56,11 +109,11 @@ function streetMaterial(mat,W,N,foot,exposed,time,layer,strength,snowWear) {
     base.mulAssign(rubber.mul(-.208).add(1));
     tread.assign(max(tread,rubber.mul(.61)));
   });
-  const level=depth.add(wet.mul(.195)).toVar();
+  const level=depth.add(wet.mul(.226)).toVar();
   snowWear.assign(tread.mul(.93).add(smoothstep(.57,.741,level).mul(.286)).add(breaks.mul(.28)));
   const film=smoothstep(.45,.693,level).mul(wet).mul(up).toVar();
-  const water=smoothstep(.656,.716,level).mul(wet).mul(up).toVar();
-  const mark=float(0).toVar(),deposit=float(0).toVar(),rubber=float(0).toVar();
+  const water=smoothstep(.638,.727,level).mul(wet).mul(up).toVar();
+  const mark=float(0).toVar(),chevron=float(0).toVar(),deposit=float(0).toVar(),rubber=float(0).toVar();
   const chips=smoothstep(.34,.557,sand.add(film.mul(.042))).mul(breaks.oneMinus()).toVar();
   If(paving,()=>{
     // The stock interlocking blocks already have their own mortar and bevels.
@@ -81,6 +134,18 @@ function streetMaterial(mat,W,N,foot,exposed,time,layer,strength,snowWear) {
     const stripe=smoothstep(.061,.081,abs(axis.sub(3.1))).oneMinus()
       .mul(smoothstep(16.3,16.45,radius)).mul(smoothstep(38,40,radius).oneMinus());
     mark.assign(max(ring,stripe).mul(chips));
+    // The stripe follows the interlocking stone even at a grazing angle.
+    // Use the screen footprint along the diagonal, clipped to three rows.
+    const route=max(abs(p.x),abs(p.y)).sub(17.756).sub(axis.mul(.542));
+    const row=clampT(floor(route.div(.26).add(.5)),0,2);
+    const aa=clampT(width.mul(.63),.003,.172);
+    const edge=abs(route.sub(row.mul(.26))).add(sand.sub(.5).mul(.026));
+    const paint=smoothstep(float(.052).sub(aa),aa.add(.052),edge).oneMinus()
+      .mul(smoothstep(float(.485).sub(aa),aa.add(.485),axis).oneMinus())
+      .mul(min(1,float(.052).div(aa))).mul(smoothstep(.89,1,up));
+    const fleck=vn(p.mul(125)).sub(.5).mul(smoothstep(.004,.02,width).oneMinus());
+    const wear=clampT(chips.mul(.599).add(.39).sub(deposit.mul(.28)).add(fleck.mul(.569)),0,.942);
+    chevron.assign(paint.mul(wear));
     const slot=smoothstep(.011,.027,abs(radius.sub(15.69))).oneMinus().mul(smoothstep(.022,.09,width).oneMinus());
     const bounce=exp(abs(radius.sub(16)).mul(-1.72)).mul(erosion.mul(.49).add(.35));
     const core=exp(max(radius.sub(4),0).mul(-.63));
@@ -88,6 +153,10 @@ function streetMaterial(mat,W,N,foot,exposed,time,layer,strength,snowWear) {
     emis.addAssign(vec3(.81,.41,.115).mul(mark).mul(NQN.uGrid).mul(.28));
     base.mulAssign(vec3(1.915,1.936,1.685).mul(slot.mul(-.69).add(1)));
     base.assign(mix(base,vec3(.689,.412,.103),mark));
+    const enamel=mix(vec3(.665,.681,.63),vec3(.812,.477,.094),stepT(.5,row));
+    base.assign(mix(base,enamel,chevron));
+    emis.addAssign(enamel.mul(chevron).mul(min(.081,NQN.uNeon.mul(.258))).mul(erosion.mul(.463).add(.712)));
+    mark.assign(max(mark,chevron.mul(.51)));
     breaks.addAssign(slot.mul(.87));
   }).ElseIf(yard,()=>{
     // The expansion gaps under the stencil are continuous with bare
@@ -192,13 +261,20 @@ function streetMaterial(mat,W,N,foot,exposed,time,layer,strength,snowWear) {
     .mul(fissure.mul(-.87).add(1)).mul(close.mul(-.37).add(1)));
   bump.assign(grain.mul(.00194).add(dirt.mul(.0036)).add(erosion.mul(.0031)).add(mark.mul(.0007))
     .add(deposit.mul(.0027)).sub(rubber.mul(.0007))
-    .sub(fissure.mul(.0072)).mul(water.mul(-.96).add(1))
-    .add(nqRipple(p.mul(2.08),time).mul(water).mul(exposed).mul(.0026).mul(NQN.uRain)));
+    .sub(fissure.mul(.0072)).mul(water.mul(-.956).add(1)));
+  NQP.streetPool.assign(water);
+  streetRain(p,time,water,film,fall);
+  If(spill.greaterThan(.001),()=>{
+    const u=local.sub(vec2(-.941,.787));
+    const dist=length(u.mul(vec2(1,.837)));
+    const push=NQN.uRain.mul(spill).mul(smoothstep(.015,.046,width).oneMinus());
+    bump.addAssign(sin(dist.mul(91).sub(time.mul(32.3))).mul(push).mul(.00157));
+  });
   rough.assign(mix(mix(select(paving,float(.715),float(.845)),.492,film),.328,water).add(silt.mul(.087))
     .add(deposit.mul(.148)).sub(rubber.mul(.197))
     .sub(tread.mul(.092)).add(sand.sub(.5).mul(.137)));
   envK.assign(NQN.uEnvK.mul(film.mul(.14).add(.96)).mul(close.mul(-.47).add(1)));
-  wetRefl.assign(clampT(film.mul(.167).add(water.mul(.879)).mul(silt.mul(-.58).add(1)).mul(deposit.mul(-.56).add(1)),0,.99));
+  wetRefl.assign(clampT(film.mul(.296).add(water.mul(.779)).mul(silt.mul(-.58).add(1)).mul(deposit.mul(-.56).add(1)),0,.99));
   layer.assign(select(yard,float(1),select(paving,float(5),float(0))));
   strength.assign(water.mul(-.818).add(1).mul(mark.mul(-.39).add(1)).mul(select(paving,float(.91),float(.98))));
 }

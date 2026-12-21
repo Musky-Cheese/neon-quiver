@@ -7,7 +7,7 @@ const FIELD_CAM = {
   roll: 0, held: false
 };
 const OPTICS = {
-  lens:uniform(new THREE.Vector4()), travel:uniform(new THREE.Vector2()),
+  lens:uniform(new THREE.Vector4()),
   sensor:uniform(new THREE.Vector4())
 };
 function resetCameraRig(){
@@ -24,7 +24,7 @@ function cameraMotion(dt,dx,dy){
   const t=Math.min(.05,dt), rate=1-Math.exp(-t*17), inv=1/Math.max(dt,.004);
   c.angular.x=lerp(c.angular.x,clamp(dx*inv,-5,5),rate);
   c.angular.y=lerp(c.angular.y,clamp(dy*inv,-4,4),rate);
-  const aim=BOW.state==='drawing'?easeOut(BOW.draw):0, free=1-.9*aim;
+  const aim=sightWeight(BOW), free=1-.9*aim;
   const run=clamp(BOW.sprintAmt,0,1), weight=BOW.walkAmt*free*(1-p.crouch*.62);
   const pace=clamp(Math.hypot(p.vx,p.vz)/6,0,1.5);
   c.drive=lerp(c.drive,clamp((pace-c.speed)*inv,-3,3),1-Math.exp(-t*9));
@@ -50,13 +50,10 @@ function cameraFov(degrees){
 }
 function setOptics(W,H) {
   const c=FIELD_CAM,active=SETTINGS.camera==='body', steady=SETTINGS.camera==='steady';
-  const aim=BOW.state==='drawing'?easeOut(BOW.draw):0;
   c.k=active?.105:steady?.048:0;
   c.aspect=W/H;
   const ax=W*W/(W*W+H*H);
   OPTICS.lens.value.set(c.k,4*ax,4*(1-ax),active?1:steady?.52:0);
-  const smear=active&&GAME.state==='playing'?(.00128-.00104*aim):0;
-  OPTICS.travel.value.set(c.angular.x*smear/c.aspect,c.angular.y*smear);
 }
 function lensProject(x,y){
   const k=FIELD_CAM.k;

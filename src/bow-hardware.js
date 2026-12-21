@@ -55,9 +55,9 @@ function buildBowHardware(){
   // Injection moulded grip, flared palm stop and split fingers on the rest.
   g.lathe(mat(0,-33,12,0,0,0,.76,1,1),[[23,-58],[32,-52],[33,-46],[27,-41],[23,26],[18,37],[18,49]],black,0,rubber,18,true,true);
   for(let i=0;i<12;i++)g.lathe(mat(0,-71+5.1*i,12,0,0,0,.78,1,1),[[26.5-.32*i,-2],[27-.32*i,0],[26.5-.32*i,2]],oxide,0,webbing,16,false);
-  box(-7,4,-10,26,67,38,6,oxide);
+  box(-7,19,-10,26,37,38,6,oxide);
   box(12,12,-4,30,6,22,1.4,grey);
-  for(const s of [-1,1])rod([14+s*1.2,13,0],[14+s*8.5,22,0],1.15,steel,alloy);
+  for(const s of [-1,1])rod([14+s*1.76,13,0],[14+s*9.55,22,0],1.15,steel,alloy);
   // Pocketed riser. The forward fork and the web face have different
   // setbacks so the openings show parallax when the bow turns sideways.
   for(const s of [-1,1]){
@@ -130,9 +130,9 @@ function buildBowHardware(){
   }
   lead([[-88,57,-8],[-89,51,-6],[-77,46,-6],[-56,42,-4],[-32,45,-3],[-22,55,-2]],1.5,black,rubber);
   // Damped long rod and slide. The crossed cables pass through two eyes.
-  rod([0,-73,8],[0,-73,-315],6.6,carbon,fibre,12);
-  g.lathe(mat(0,-73,-290,-half),[[7,-12],[14,-9],[15,-7],[15,-4],[13,-2,brass],[13,1,brass],[14.5,3],[14.5,31],[13,34],[10,36]],oxide,0,paint,20);
-  for(let i=0;i<5;i++)rod([0,-73,-294-5*i],[0,-73,-296-5*i],15.1,grey,alloy,16);
+  rod([0,-94,8],[0,-94,-315],6.6,carbon,fibre,12);
+  g.lathe(mat(0,-94,-290,-half),[[7,-12],[14,-9],[15,-7],[15,-4],[13,-2,brass],[13,1,brass],[14.5,3],[14.5,31],[13,34],[10,36]],oxide,0,paint,20);
+  for(let i=0;i<5;i++)rod([0,-94,-294-5*i],[0,-94,-296-5*i],15.1,grey,alloy,16);
   rod([0,-96,-13],[-35,-80,91],3.5,carbon,fibre);
   box(-35,-80,91,23,16,16,3.4,black);
   for(const side of [-1,1])bolt(-35+side*5,-80,98,3.2,steel);
@@ -190,9 +190,9 @@ function buildBowHardware(){
     [23,26],[18,37],[18,49]],wine,0,webbing,20,true,true);
   for(let i=0;i<13;i++)g.lathe(mat(0,-72+5.02*i,12,.076,0,.107,.79,1,1),
     [[26.4-.32*i,-2.55],[27.4-.32*i,0],[26.4-.32*i,2.61]],i%4?wine:heart,0,webbing,19,false);
-  g.rbox(mat(-9,7,-9,0,0,-.124),25,65,37,8,wine,0,paint,2);
+  g.rbox(mat(-9,20,-9,0,0,-.124),25,36,37,8,wine,0,paint,2);
   box(12,12,-4,30,6,22,1.4,black,rubber);
-  for(const s of [-1,1])rod([14+s*1.2,13,0],[14+s*8.5,22,0],1.15,brass,alloy);
+  for(const s of [-1,1])rod([14+s*1.76,13,0],[14+s*9.55,22,0],1.15,brass,alloy);
   for(const s of [-1,1]){
     const f=(x,y,z)=>[x,y*s,z],neck=s>0?[-13,27,-5]:[0,-78,2];
     // The central web has laminated wood all the way through its bend.
@@ -497,9 +497,9 @@ function buildBowHardware(){
       g.tube(pts,[.6,1.1,1.3,1.3,1.15,.81,.42],t>1?piping:hem,0,thread,6);
     }
     for(let i=0;i<4;i++){
-      const y=left?-12-i*20:-17+(1.5-i)*21.4;
+      const y=left?-12-i*19.2:-17+(1.5-i)*21.4;
       const x=left?-27:36;
-      const path=left?[[x,y,34],[x*.86,y*.83-16,52],[-13,y*.38-49,72]]:
+      const path=left?[[x,y,i===3?25:34],[x*.86,y*.83-16,52],[-13,y*.38-49,72]]:
         [[x,y,25],[43,y*.86-5,47],[48,y*.54-13,73]];
       g.tube(path,[10.63-i*.53,12.2-i*.67,10.8],duck,0,webbing,16);
     }
@@ -564,7 +564,7 @@ function buildBowHardware(){
     for(const z of [-1,1])box(4.2*s,-339,4.87*z,1.8,10.54,.49,0,oxide,ink,0,0,0,.093);
   }
   for(let i=0;i<3;i++){
-    const vane=mat(0,-298,0,0,TAU*i/3-.47,0);
+    const vane=mat(0,-266,0,0,TAU*i/3-.47,0);
     const colour=i===0?warm:i===1?grey:oxide;
     g.extrude(vane,[[4.3,-31],[14.7,-30],[17.6,-24],[17.8,-10],[15.2,8],[10.6,32],[5,65],[4.3,65]],1.22,colour,0,rubber);
     for(const s of [-1,1]){

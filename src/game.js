@@ -13,7 +13,7 @@ function drawItem(mesh, m, col, emit, flash = 0, list = WORLD_ITEMS, skin) { if 
 
 /* ---------------- settings (per-viewer) ---------------- */
 // quality: 1 = Performance, 2 = High, 3 = Ultra. res: 'auto' (resolution scales itself when frames run slow) or a fixed percentage
-const SETTINGS = { sens: 1, sharpness: .65, music: true, volMaster: 1, volSfx: 1, volMusic: 1, volAmb: 1, quality: 2, res: 'auto', look: 'noir', readout: 'field', camera: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'steady' : 'body', v: 2 };
+const SETTINGS = { sens: 1, sharpness: .65, music: true, volMaster: 1, volSfx: 1, volMusic: 1, volAmb: 1, quality: 2, res: 'auto', look: 'noir', difficulty:'standard', readout: 'field', camera: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'steady' : 'body', v: 2 };
 const QUALITY_NAMES = { 1: 'Performance', 2: 'High', 3: 'Ultra' }, RES_STEPS = [100, 85, 75, 67, 50];
 function loadLS(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
 function saveLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
@@ -26,6 +26,7 @@ if (SAVED_SETTINGS.v !== 2) {   // from the Fast/Laptop/Balanced/Sharp/Ultra + A
 if (![1, 2, 3].includes(SETTINGS.quality)) SETTINGS.quality = 2;
 if (SETTINGS.res !== 'auto' && !RES_STEPS.includes(SETTINGS.res)) SETTINGS.res = 'auto';
 if (!['body','steady','classic'].includes(SETTINGS.camera)) SETTINGS.camera='steady';
+if (!Object.hasOwn(ENCOUNTER,SETTINGS.difficulty)) SETTINGS.difficulty='standard';
 if (!['field','full','minimal'].includes(SETTINGS.readout)) SETTINGS.readout='field';
 if (!Number.isFinite(SETTINGS.sharpness) || SETTINGS.sharpness < 0 || SETTINGS.sharpness > 1) SETTINGS.sharpness=.65;
 if (!THEME_ORDER.includes(SETTINGS.look)) SETTINGS.look = 'noir';
@@ -51,7 +52,7 @@ const PLAYER = {
   at(x, z, y) { return { x, y: y === undefined ? this.y + 1.4 : y, z }; },
   hurt(d, fx, fz, cause='Infected') {
     if (this.dead || GAME.state !== 'playing') return;
-    d *= 1 - this.armor;   // Armor Plating
+    d *= (1-this.armor)*encounterRules().damage;   // Armor Plating
     this.lastHit={cause,damage:Math.ceil(d),t:GAME.playT};
     this.hp -= d; this.lastHurt = GAME.playT; this.dmgFlash = Math.min(1, this.dmgFlash + 0.35 + d / 60); shake(0.25 + d / 80); AUD.hurt();
     const ang = Math.atan2(fx - this.x, fz - this.z); this.hurtDirs.push({ ang, t: 1.2 });
@@ -175,7 +176,10 @@ function fireArrow(power) {
     split: type === AT.SCATTER ? UPG.split[upLv('splitter')] : 0, tok: null,
   };
   a.flight={counted:false,impact:BOW.recurve?FIELD_BOW.impact:1};
-  if(BOW.state==='release'&&power===1&&BOW.quick)a.quick=BOW.quick;
+  if(BOW.state==='release'){
+    a.depart=stringStroke(power,type,BOW.recurve);
+    if(power===1&&BOW.quick)a.quick=BOW.quick;
+  }
   if (type === 0) a.tok = recToken(a);   // standard arrows can be picked up again
   PROJ.push(a);
   AUD.release(power,type,BOW.recurve);shake((.04+power*.05)*(BOW.recurve?.78:1));
@@ -360,22 +364,24 @@ function flyShaft(a,remaining){
       const dmg = dmgBase * mult * (exposed?1.35:1);
       const dir = a.dir.slice();
       const wasAlive = !z.dead;
-      const armor = z.type==='brute' && (hitPart==='body' || hitPart==='head' && wearsHelmet(z));
+      const medium=impactMedium(z,hitPart),armor=medium==='plate';
       if (hitPart === 'head' || hitPart === 'core') GAME.hitMarker(true);
       else GAME.hitMarker(false);
       GAME.hits++;
       // stick arrow into zombie (not rail)
-      arrowContact(z,hitPart,[hx,hy,hz],dir,a,sl);
+      const entry=arrowContact(z,hitPart,[hx,hy,hz],dir,a,sl,medium)||[hx,hy,hz];
       if (a.tok) { a.tok.proj = null; a.tok.z = z; z.quiver++; (z.toks || (z.toks = [])).push(a.tok); a.tok = null; }   // carried until it drops
       const killed = damageZombie(z, dmg, hitPart, [hx, hy, hz], dir, a.type, a.power);
       const stripped=armor&&hitPart==='head'&&z.helmetGone&&!killed;
-      const number=stripped?Math.round(dmg)+' · HELMET OFF':Math.round(dmg).toString();
-      floatText(hx, hy + 0.2, hz, number, hitPart !== 'body' ? '#ffd23a' : '#ffffff', hitPart !== 'body' ? 1.3 : 1);
-      if (armor) fxSurfaceHit(hx,hy,hz,dir,'metal');
+      if(!stripped){
+        const number=Math.round(dmg)+(exposed?'  +35%':'');
+        floatText(hx,hy+(exposed?.46:.2),hz,number,hitPart!=='body'?'#ffd23a':'#ffffff',hitPart!=='body'?1.3:1);
+      }
+      if(armor||medium==='cloth')fxStrike(entry,dir,medium,a.power,stripped);
       if (z.chill>0 && a.type!==AT.FROST) fxCrystalBurst(hx,hy,hz,9);
       if (a.type===AT.PIERCE) fxPierce(hx,hy,hz,dir,a.pierce>0);
       if (a.type===AT.SCATTER) fxChip(hx,hy,hz,-dir[0]*2,1,-dir[2]*2,A.glow,.098,.28);
-      AUD.hit(hitPart !== 'body', PLAYER.at(hx, hz, hy), armor);
+      AUD.hit(hitPart!=='body'&&hitPart!=='legs',PLAYER.at(entry[0],entry[2],entry[1]),armor,medium==='cloth',a.power);
       if (killed) { GAME.hitMarker(true, true); } else if (wasAlive && !z.dead && Math.random() < 0.6) infectedCall(z, z.type === 'brute' || z.type === 'boss' ? 'bellow' : 'choke', 2);
       if (a.type === AT.FROST) { cryoAt(hx, hy, hz, z); return false; }
       if (a.type === AT.SHOCK) { shockAt(hx, hy, hz, z, dmg); return false; }
@@ -399,7 +405,8 @@ function flyShaft(a,remaining){
       if(dial)tripDial(dial,a,hx,hy,hz);
       if(signal){countShot(a);hitAlarm(signal,a,hx,hy,hz)}
       a.embed=material==='wood'?.115:material==='metal'?.031:.058;
-      fxSurfaceHit(spot?.x??hx,spot?.y??hy,spot?.z??hz,a.dir,spot?.kind==='glass'?'glass':material);
+      const response=groundResponse(spot,hx,hy,hz,material);
+      fxSurfaceHit(spot?.x??hx,spot?.y??hy,spot?.z??hz,a.dir,response);
       if (a.type===AT.PIERCE) fxPierce(hx,hy,hz,a.dir,false);
       if (a.type===AT.SCATTER) fxChip(hx,hy,hz,-a.dir[0]*2,1,-a.dir[2]*2,A.glow,.098,.29);
       if (a.type === AT.BLAST) { blastAt(a.x,Math.max(.12,a.y),a.z); return false; }
@@ -408,7 +415,7 @@ function flyShaft(a,remaining){
       if (a.type === AT.TRACER) tracerAt(hx, hz, null);
       if (a.type === AT.SCATTER) { return false; }   // shards shatter on walls
       zNoise(hx,hz,14);
-      AUD.thunk(PLAYER.at(hx, hz, hy), material);
+      AUD.thunk(PLAYER.at(spot?.x??hx,spot?.z??hz,spot?.y??hy),response);
       return true;
     }
   }
@@ -652,7 +659,9 @@ function drawPickups(time) {
       drawItem(mesh,M4.trs(poolM(),p.x,y+high*.5,p.z,0,yaw,0,.312,high,.223),type<0?MED_CASE:KIT.slate);
       drawItem(mesh,M4.trs(poolM(),p.x,y+high*.73,p.z,0,yaw,0,.321,.066,.234),c,light);
     }
-    p.beacon = reach;
+    // The finder comes on as the case hits the street. Lighting it on
+    // spawn would send a vertical beam through the collapsing torso.
+    p.beacon=reach*smooth((p.t-.46)/.31);
     p.sourceY = y + high;
   }
 }
@@ -678,6 +687,7 @@ function drawShaft(x,y,z,d,type,age,depth=0){
 function drawProjectiles() {
   for(const a of PROJ){
     const d=a.dir;
+    if(!a.stuck&&a.age<a.depart)continue;
     if(!a.stuck||a.drop){drawShaft(a.x,a.y,a.z,d,a.type,0);continue}
     const h=a.contact;
     drawShaft(h?.x??a.x+d[0]*.05,h?.y??a.y+d[1]*.05,h?.z??a.z+d[2]*.05,d,a.type,a.stuckT,a.embed||.048);
@@ -695,7 +705,7 @@ const GAME = {
     AUD.setMusicScreen(false);
     for (const k of ['wave', 'score', 'scrap', 'kills', 'headshots', 'shots', 'hits', 'onTarget', 'combo', 'comboT', 'bossCount']) this[k] = 0;
     PLAYER.lastHit=null;PLAYER.captor=null;this.front=this.previousFront=null;this.breach=null;
-    this.finishPursuit=false;this.lastKillAt=this.playT;
+    this.finishPursuit=false;this.lastKillAt=this.playT;this.offerEscort=false;
     loadoutReset(); RECQ.length = 0; ARCS.length = 0; this.lastType = 0;
     ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; DECALS.length = 0; resetImprints(); DEBRIS.length = 0; this.boss = null; this.intermission = false; this.interT = 0; for (const sp of WORLD.supplies) sp.cd = 0; this.clearedShown = false; this.bossPending = 0; this.toasts = []; this.bannerT = 0; this.toSpawn = 0; document.getElementById('bossbar').hidden = true;
     Object.assign(PLAYER, { x: 0, y: 0, z: 14, vx: 0, vz: 0, vy: 0, yaw: 0, pitch: 0.02, dead: false, deathT: 0, dmgFlash: 0, vmIn: 0, hurtDirs: [] });
@@ -727,15 +737,17 @@ const GAME = {
     const n = Math.round((10 + this.wave * 5) * (boss ? (this.wave >= 10 ? 0.75 : 0.55) : 1) * (M ? M.count : 1));
     Object.assign(PACE,{rest:0,lastPeak:-99,stamp:this.playT,shots:this.shots,heat:0});
     this.front=chooseFront(this,M);
+    this.offerEscort=!boss&&!M&&(this.wave===1||this.wave%3===0);
     this.lastKillAt=this.playT; this.finishPursuit=false;
     this.toSpawn = n; this.spawnT = 1.2; this.clearT = 0;
-    this.showBanner(`WAVE ${this.wave}`, boss ? 'THE WARDEN IS COMING' : M ? `SECTOR ALERT · ${M.name} · ${M.sub}` : this.wave === 1 ? 'SURVIVE THE NIGHT' : this.front ? `${this.front.name} · ${n} INFECTED` : `${n} INFECTED INBOUND`, boss ? '#ff3df0' : M ? M.col : '#ff2e88');
+    this.showBanner(`WAVE ${this.wave}`, boss ? 'THE WARDEN IS COMING' : M ? `SECTOR ALERT · ${M.name} · ${M.sub}` : this.wave === 1 ? 'AIM FOR THE HEAD  ·  HOLD TO DRAW' : this.front ? `${this.front.name} · ${n} INFECTED` : `${n} INFECTED INBOUND`, boss ? '#ff3df0' : M ? M.col : '#ff2e88');
     AUD.waveHorn(boss); AUD.intensity = boss ? 1 : Math.min(0.9, 0.55 + this.wave * 0.05);
     if (boss) this.bossPending = 4;
     objWaveStart(this.wave);
     hudWave();
   },
   spawnOne() {
+    if(this.offerEscort&&openEscort(this))return;
     const w = this.wave;
     const r = Math.random();
     // the mix keeps shifting toward runners and brutes well past wave 10, and elites start showing up from wave 8
@@ -818,8 +830,12 @@ const GAME = {
     const scrap = z.T.scrap * (z.elite ? 2 : 1) + (head ? 2 : 0);   // scrap per kill: see ZTYPES in zombies.js
     this.score += pts; this.scrap += scrap; this.kills++; if (head) this.headshots++;
     AUD.kill(); objOnKill(z); mutOnKill(z);
-    floatText(z.x, (z.y + 2.1) * 1, z.z, `+${pts}`, head ? '#ffd23a' : '#29e7ff', head ? 1.2 : 1, 1.2);
-    if (head) this.toast(`HEADSHOT  +${pts}`, '#ffd23a'); else if (z.elite) this.toast(`ELITE DOWN  +${pts}`, '#f4f0ff'); else if (z.type === 'brute') this.toast(`BRUTE DOWN  +${pts}`, '#ff2e88');
+    // Move kill confirmations up to the scrap readout, leaving room
+    // for the damage amount and a second pursuer at the point of aim.
+    if(head)this.toast(`HEADSHOT  +${pts}`,'#ffd23a',true);
+    else if(z.elite)this.toast(`ELITE DOWN  +${pts}`,'#f4f0ff',true);
+    else if(z.type==='brute')this.toast(`BRUTE DOWN  +${pts}`,'#ff8ca4',true);
+    else floatText(z.x,z.y+2.1,z.z,`+${pts}`,'#29e7ff',1,1.2);
     // drops
     const r = Math.random();
     if (z.type === 'boss') {
@@ -832,7 +848,7 @@ const GAME = {
     hudScore();
   },
   hitMarker(head, kill) { this.hm.t = 0.18; this.hm.head = !!head; this.hm.kill = !!kill; },
-  toast(text, color) { this.toasts.unshift({ text, color, t: 1.6 }); if (this.toasts.length > 4) this.toasts.pop(); },
+  toast(text, color, score=false) { this.toasts.unshift({ text, color, score, t: 1.6 }); if (this.toasts.length > 4) this.toasts.pop(); },
   showBanner(title, sub, color) { this.banner = { title, sub, color }; this.bannerT = 3; },
   openShop() {
     if (this.state !== 'playing') return;
@@ -939,6 +955,64 @@ function toScreen(x, y, z, W, H, distort=true) {
 function sceneDensityLimit(w,h){
   return Math.min(Math.sqrt((3840*2160)/Math.max(1,w*h)),8192/Math.max(1,w,h));
 }
+// Put the tension indicator below the flight line. A full circle can cover
+// the brim of a helmet and the next target at the same time.
+function tensionSight(cx,cy,col,full,minimal){
+  const b=BOW, draw=b.state==='drawing'?b.draw:0, d=easeOut(draw);
+  const gap=lerp(full?17:12,full?6:5,d), len=full?6:4;
+  hx.save();
+  hx.shadowBlur=0;
+  if(!minimal){
+    hx.beginPath();
+    for(const side of [-1,1]){
+      hx.moveTo(cx+side*gap,cy);hx.lineTo(cx+side*(gap+len),cy);
+    }
+    hx.moveTo(cx,cy+gap);hx.lineTo(cx,cy+gap+len);
+    hx.strokeStyle='#020a11bb';hx.lineWidth=3.36;hx.stroke();
+    hx.strokeStyle=col;hx.lineWidth=full?1.8:1.38;hx.stroke();
+  }
+  hx.beginPath();hx.arc(cx,cy,minimal?1.76:1.43,0,TAU);
+  hx.strokeStyle='#01090dc7';hx.lineWidth=1.95;hx.stroke();
+  hx.fillStyle='#fff';hx.fill();
+  const r=full?37:minimal?20:29;
+  if(draw>0){
+    const span=minimal?.665:.992,mid=Math.PI*.5;
+    const angle=k=>mid+span*(1-2*k);
+    const arc=(k,width,ink)=>{
+      hx.beginPath();hx.arc(cx,cy,r,angle(0),angle(k),true);
+      hx.lineWidth=width;hx.strokeStyle=ink;hx.stroke();
+    };
+    const notch=(k,h,ink)=>{
+      const a=angle(k),x=Math.cos(a),y=Math.sin(a);
+      hx.beginPath();hx.moveTo(cx+x*(r-h),cy+y*(r-h));hx.lineTo(cx+x*(r+h),cy+y*(r+h));
+      hx.strokeStyle=ink;hx.lineWidth=1.46;hx.stroke();
+    };
+    const fatigued=b.hold>2.2, tone=fatigued?'#ffc78d':col;
+    const width=full?2.42:1.83;
+    hx.globalAlpha=draw<1?1:lerp(1,full?.83:.61,smooth(clamp((b.hold-.126)*4,0,1)));
+    arc(1,width+2,'#00080db5');arc(1,width,'#eeeefa46');
+    arc(draw,width,tone);
+    if(draw<1)notch(.2,2.65,draw<.2?'#fffa':'#e8fcff');
+    if(draw===1&&!minimal){
+      const height=2.45+2.45*(1-clamp(b.hold/.22,0,1));
+      notch(0,height,tone);notch(1,height,tone);
+    }
+    if(inQuickWindow(b)&&upLv('quick'))arc(1-b.hold*4,width+.4,'#ffb752');
+    if(full||fatigued&&!minimal){
+      const message=draw<1?'':fatigued?'STEADY…':'FULL DRAW';
+      if(message){
+        hx.font='700 11px "Quiver Cn", sans-serif';hx.fillStyle=tone;
+        hx.shadowBlur=3;hx.shadowColor='#020609';hx.globalAlpha=.94;
+        hx.fillText(message,cx,cy+r+13);
+      }
+    }
+  }
+  if(b.quick?.rate>1&&!minimal){
+    hx.fillStyle='#ffc175';hx.font='700 11px "Quiver Cn", sans-serif';
+    hx.fillText('QUICK NOCK',cx,cy+r+13);
+  }
+  hx.restore();
+}
 function drawHUD2D(time) {
   const W = hud.clientWidth, H = hud.clientHeight;
   // Match high-density desktops up through 4K without reducing the HUD
@@ -953,9 +1027,24 @@ function drawHUD2D(time) {
   // hp bars over damaged zombies
   if(!minimal) for (const z of ZOMBIES) {
     if (z.dead || z.hpBarT <= 0 || z.type === 'boss') continue;
-    const p = toScreen(z.x, z.y + 2.15 * z.scale, z.z, W, H); if (!p) continue;
-    const w = clamp(600 / p[2], 18, 70), k = z.hp / z.maxHp; hx.globalAlpha = Math.min(1, z.hpBarT);
-    hx.fillStyle = 'rgba(8,6,16,0.7)'; hx.fillRect(p[0] - w / 2 - 1, p[1] - 1, w + 2, 5); hx.fillStyle = k > 0.5 ? '#a6ff3a' : k > 0.25 ? '#ffb52e' : '#ff3040'; hx.fillRect(p[0] - w / 2, p[1], w * k, 3);
+    const brace=z.braceEnd>GAME.playT&&z.los;
+    const p=toScreen(z.x,z.y+2.15*z.scale,z.z,W,H);
+    if(!p)continue;
+    const w=clamp(600/p[2],brace?50:18,70), k=clamp(z.hp/z.maxHp,0,1);
+    const x=Math.round(p[0]-w*.5),y=Math.round(p[1]);
+    hx.globalAlpha=brace?1:Math.min(1,z.hpBarT);
+    hx.fillStyle='rgba(8,6,16,0.76)';hx.fillRect(x-1,y-1,w+2,brace?9:5);
+    hx.fillStyle=k>.5?'#a6ff3a':k>.25?'#ffb52e':'#ff3040';hx.fillRect(x,y,w*k,3);
+    if(brace){
+      // The brace runs out. Extra head damage lasts for the rest of its life.
+      const remaining=z.braceEnd-GAME.playT;
+      const text=z.braceTime-remaining<.84?'HELMET OFF':'HEAD  +35%';
+      hx.fillStyle='#ffc570';hx.fillRect(x,y+5,w*remaining/z.braceTime,2);
+      hx.font='700 12px "Quiver Cn", sans-serif';
+      hx.fillStyle='#071019de';hx.fillRect(x+w*.5-36,y-18,72,17);
+      hx.textAlign='center';hx.textBaseline='middle';
+      hx.fillStyle='#ffd38e';hx.fillText(text,x+w*.5,y-9);
+    }
   }
   hx.globalAlpha = 1;
   let actionHint=false;
@@ -978,38 +1067,7 @@ function drawHUD2D(time) {
   if (GAME.state === 'playing') {
     // the crosshair rides the aim sway, so what you see is where the arrow goes
     const [cx,cy] = reticlePosition(W,H);
-    const d = BOW.state === 'drawing' ? easeOut(BOW.draw) : 0;
-    const gap=full?lerp(22,5,d):lerp(12,4,d), len=full?lerp(9,7,d):lerp(6,4,d), ring=full?34:minimal?15:22;
-    hx.strokeStyle=col; hx.lineWidth=full?2:1.4; hx.shadowColor=full?col:'#020609'; hx.shadowBlur=full?8*d:3;
-    hx.beginPath();
-    hx.moveTo(cx - gap - len, cy); hx.lineTo(cx - gap, cy); hx.moveTo(cx + gap, cy); hx.lineTo(cx + gap + len, cy);
-    hx.moveTo(cx, cy + gap); hx.lineTo(cx, cy + gap + len); hx.moveTo(cx, cy - gap - len * 0.6); hx.lineTo(cx, cy - gap);
-    if(!minimal)hx.stroke();
-    hx.fillStyle='#fff'; hx.beginPath(); hx.arc(cx,cy,minimal?1.7:1.45,0,TAU); hx.fill();
-    // Arc follows projectile energy input. The contracted sight still
-    // follows the eye, so zoom and launch direction stay independent.
-    if (d > 0) { hx.lineWidth = full?3:1.7; hx.globalAlpha = 0.9; hx.beginPath(); hx.arc(cx, cy, ring, -Math.PI / 2, -Math.PI / 2 + TAU * BOW.draw); hx.stroke();
-      hx.globalAlpha = 0.18; hx.beginPath(); hx.arc(cx, cy, ring, 0, TAU); hx.stroke(); hx.globalAlpha = 1;
-      if(BOW.draw<1){
-        // First notch marks minimum release power.
-        const a=TAU*.2-Math.PI*.5, ux=Math.cos(a),uy=Math.sin(a);
-        hx.lineWidth=1.6;hx.globalAlpha=BOW.draw>=.2?.79:.52;
-        hx.beginPath();hx.moveTo(cx+ux*(ring-2.3),cy+uy*(ring-2.3));hx.lineTo(cx+ux*(ring+2.3),cy+uy*(ring+2.3));hx.stroke();hx.globalAlpha=1;
-      }else if(BOW.hold<.22){
-        const k=BOW.hold/.22;
-        hx.lineWidth=1.3;hx.globalAlpha=(1-k)*.78;
-        hx.beginPath();hx.arc(cx,cy,ring+3.4+3*k,0,TAU);hx.stroke();hx.globalAlpha=1;
-      }
-      if(inQuickWindow(BOW)&&upLv('quick')){
-        hx.lineWidth=2.45; hx.strokeStyle='#ffc175'; hx.beginPath();
-        hx.arc(cx,cy,ring,-Math.PI/2,-Math.PI/2+TAU*(1-BOW.hold*4)); hx.stroke();
-      }
-      if (BOW.draw >= 1 && (full || BOW.hold>2.2)) { hx.font = '700 11px "Quiver Cn", sans-serif'; hx.fillStyle = col; hx.fillText(BOW.hold > 2.2 ? 'STEADY…' : 'FULL DRAW', cx, cy + ring + 16); } }
-    hx.shadowBlur = 0;
-    if(BOW.quick?.rate>1&&!minimal){
-      hx.fillStyle='#ffc175';hx.font='700 11px "Quiver Cn", sans-serif';
-      hx.fillText('QUICK NOCK',cx,cy+ring+15);
-    }
+    tensionSight(cx,cy,col,full,minimal);
     // hit marker
     if (GAME.hm.t > 0) { const k = GAME.hm.t / 0.18, r0 = 8 + (1 - k) * 4, r1 = r0 + 7; hx.strokeStyle = GAME.hm.kill ? '#ff3040' : GAME.hm.head ? '#ffd23a' : '#ffffff'; hx.lineWidth = GAME.hm.kill ? 3 : 2; hx.globalAlpha = k;
       hx.beginPath(); for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { hx.moveTo(cx + sx * r0, cy + sy * r0); hx.lineTo(cx + sx * r1, cy + sy * r1); } hx.stroke(); hx.globalAlpha = 1; }
@@ -1027,12 +1085,19 @@ function drawHUD2D(time) {
     drawHookHUD(hx, W / 2, H / 2, W, H);
     // toasts
     hx.font = '600 13px "IBM Plex Mono", monospace';
-    GAME.toasts.forEach((t,i) => {
-      const w = Math.min(W*.78, hx.measureText(t.text).width + 22);
-      const y = H / 2 + (actionHint?101:84) + i * 25 + Math.max(0,t.t-1.45)*30;
-      hx.globalAlpha = Math.min(1,t.t*3) * (1-i*.12);
-      hx.fillStyle = '#071220d9'; hx.fillRect(cx-w/2,y-11,w,22);
-      hx.fillStyle = t.color; hx.fillRect(cx-w/2,y-11,2,22); hx.fillText(t.text,cx,y,w-14);
+    let points=0,hints=0;
+    GAME.toasts.forEach(t=>{
+      if(minimal&&t.score)return;
+      const side=t.score&&W>=650;
+      const i=side?points++:hints++;
+      const w=Math.min(side?W*.285:W*.78,hx.measureText(t.text).width+22);
+      const x=side?W-24-w/2:cx;
+      const top=side?(full||W<=800?94:66):H/2+Math.max(actionHint?101:84,Math.min(H*.18,H/2-171));
+      const y=top+i*25+Math.max(0,t.t-1.45)*30;
+      hx.globalAlpha=Math.min(1,t.t*3)*(1-i*.12);
+      hx.fillStyle='#071220d9';hx.fillRect(x-w/2,y-11,w,22);
+      hx.fillStyle=t.color;hx.fillRect(x+(side?w/2-2:-w/2),y-11,2,22);
+      hx.fillText(t.text,x,y,w-14);
     });
     hx.globalAlpha = 1;
   }
@@ -1201,7 +1266,7 @@ function updatePlayer(dt) {
   if (P.grounded && hs > 1.5 && Math.floor(ph0 / Math.PI) !== Math.floor(BOW.walkPhase / Math.PI)) { AUD.step(0.5 + BOW.sprintAmt * 0.7); P.stepSide=Math.floor(BOW.walkPhase/Math.PI)%2?1:-1; }   // footsteps
   cameraMotion(dt,turnX,turnY);
   P.roll = lerp(P.roll, -fx * 0.012 + Math.sin(BOW.walkPhase) * 0.014 * BOW.sprintAmt, Math.min(1, dt * 6));
-  P.fov = lerp(P.fov, 78 - (BOW.state === 'drawing' ? easeOut(BOW.draw) * 14 : 0) + BOW.sprintAmt * 6, Math.min(1, dt * 10));
+  P.fov = lerp(P.fov, 78 - sightWeight(BOW)*14 + BOW.sprintAmt * 6, Math.min(1, dt * 10));
   P.dmgFlash = Math.max(0, P.dmgFlash - dt * 1.4);
   for (let i = P.hurtDirs.length - 1; i >= 0; i--) { P.hurtDirs[i].t -= dt; if (P.hurtDirs[i].t <= 0) P.hurtDirs.splice(i, 1); }
   P.vmIn = Math.min(1, P.vmIn + dt * 2.5);
@@ -1490,6 +1555,15 @@ function wireUI() {
     });
   }
   for (const id of ['look', 'look2']) { const s = $(id); s.innerHTML = THEME_ORDER.map(k => `<option value="${k}">${THEMES[k].name}</option>`).join(''); s.value = initialLook; s.addEventListener('change', () => { SETTINGS.look = s.value; setTheme(s.value); $('look').value = $('look2').value = s.value; saveLS('nq_settings', SETTINGS); }); }
+  for(const id of ['difficulty','difficulty2']){
+    const picker=$(id);
+    picker.value=SETTINGS.difficulty;
+    picker.onchange=()=>{
+      SETTINGS.difficulty=picker.value;
+      $('difficulty').value=$('difficulty2').value=picker.value;
+      saveLS('nq_settings',SETTINGS);
+    };
+  }
   for (const id of ['camera','camera2']) {
     const select=$(id); select.value=SETTINGS.camera;
     select.addEventListener('change',()=>{

@@ -103,7 +103,12 @@ function entryPosition(z,w,out){
   }
   return out;
 }
-function arrowContact(z,part,hit,dir,a,speed){
+function impactMedium(z,part){
+  if(z.type==='brute'&&(part==='body'||part==='head'&&wearsHelmet(z)))return 'plate';
+  if((part==='body'&&(!z.bare||z.rig?.mz)||part==='legs')&&(z.type==='walker'||z.type==='runner'))return 'cloth';
+  return 'flesh';
+}
+function arrowContact(z,part,hit,dir,a,speed,medium=impactMedium(z,part)){
   const side=(hit[0]-z.x)*Math.cos(z.yaw)-(hit[2]-z.z)*Math.sin(z.yaw);
   const k=clamp(speed/104,.35,1.5)*(z.type==='boss'?.18:z.type==='brute'?.5:1);
   const height=clamp((hit[1]-z.y)/z.scale,.1,1.95);
@@ -111,8 +116,10 @@ function arrowContact(z,part,hit,dir,a,speed){
   z.R.yv+=clamp(side*dir[2]*6,-2,2)*k;
   if(part==='head')z.R.hv-=k*dir[1]*3;
   z.snapAt=GAME.time;z.snapForce=k;z.snapSide=Math.sign(side)||1;
-  z.bleedUntil=GAME.time+6;
-  sprayWall(hit,dir,.23+.31*k);
+  if(medium!=='plate'){
+    z.bleedUntil=GAME.time+6;
+    sprayWall(hit,dir,(.23+.31*k)*(medium==='cloth'?.63:1));
+  }
   let bone=part==='head'?'head':'body';
   if(part==='legs'&&z.rig){
     let best=Infinity;
@@ -130,11 +137,12 @@ function arrowContact(z,part,hit,dir,a,speed){
   if(!loc)return;
   const surface=surfaceEntry(z,hit,dir);
   if(surface)surface.rig=z.rig.mz;
-  const wound={surface,part:bone,lp:loc.lp,ld:loc.ld,type:a.type,since:GAME.time};
+  const wound={surface,part:bone,lp:loc.lp,ld:loc.ld,type:a.type,since:GAME.time,medium};
   const cuts=z.cuts||(z.cuts=[]);
   if(cuts.length===3)cuts.shift();
   cuts.push(wound);
   if(a.type!==3&&a.type!==2&&a.type!==AT.SCATTER&&a.type!==AT.FROST&&z.stuck.length<8)z.stuck.push(wound);
+  return entryPosition(z,wound,[]);
 }
 const woundPos=[0,0,0];
 function syncWounds(z,r) {
@@ -142,9 +150,12 @@ function syncWounds(z,r) {
   // vectors for entry positions instead of binding another skeleton block.
   for(let i=0;i<3;i++){
     const w=z.cuts?.[i],out=r.u.uPE.value[i];
-    if(!w||(z.headless&&w.part==='head')){out.set(0,-200,0);continue}
+    if(!w||w.part==='head'&&(z.headless||w.medium==='plate'&&z.helmetGone)){out.set(0,-200,0);continue}
     entryPosition(z,w,woundPos);
-    r.u.uPE.value[7].setComponent(i,Math.max(0,GAME.time-w.since));
+    // The sign of the age selects a chipped plate in the same three
+    // uniform slots as tissue. A removed helmet takes its mark with it.
+    const age=Math.max(0,GAME.time-w.since);
+    r.u.uPE.value[7].setComponent(i,w.medium==='plate'?-age-1:age);
     out.set(...woundPos);
   }
   r.u.uDamp.value=z.damp??WX.wet;

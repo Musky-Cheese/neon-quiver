@@ -329,7 +329,51 @@ function fxSurface(hit,x,y,z) {
 }
 const FX_CHIPS = {asphalt:[.051,.054,.061], concrete:[.34,.32,.29], wood:[.52,.29,.13],
   glass:[.51,1.22,1.48], metal:[.19,.21,.24], ice:[.86,1.46,1.77]};
+// Use the same confirmed contact for the visible reaction and the spatial
+// source. Rain on the road still carries a short strike against the stone.
+function groundResponse(spot,x,y,z,material){
+  if(spot?.kind==='glass')return 'glass';
+  if(material!=='asphalt'&&material!=='concrete')return material;
+  const deck=spot?spot.ny>.76&&spot.y<.43:y<.09;
+  if(!deck||WX.cover>.15||WX.wet<.53||THEME.rain<.18||shelteredAt(x,y,z))return material;
+  return 'wet';
+}
+function fxStrike([x,y,z],dir,medium,power,stripped){
+  const steel=medium==='plate',force=.47+.53*power;
+  const count=(steel?stripped?19:12:9)*fxBudget();
+  for(let i=0;i<count;i++){
+    const v=force*(steel?fxRange(1.54,5.6):fxRange(.46,1.82));
+    const s=fxRange(-1,1),a=fxRange(.19,.64);
+    const dx=v*(s*dir[2]-dir[0]*a),dz=v*(-s*dir[0]-dir[2]*a);
+    const dy=v*(fxRange(-.31,.91)-dir[1]*.43);
+    if(steel&&i%3!==1){
+      // A very short fan beyond the entry point. Clear the head before
+      // the wearer plants his feet, even with a piercing arrow.
+      const white=i%4===0?[4.36,3.87,2.61]:FX_SPARK;
+      fxBeam(x,y,z,dx*.038,dy*.038,dz*.038,.013,.071,white,.89);
+      fxEmber(x,y,z,dx,dy,dz,fxRange(.12,.29),fxRange(.017,.035),10,white);
+    }else{
+      const c=steel?i%2?[.41,.372,.31]:[.08,.09,.11]:i%3?[.039,.041,.045]:[.414,.371,.304];
+      const p=fxChip(x,y,z,dx,dy,dz,c,fxRange(.012,.039),fxRange(.19,.45));
+      if(!steel){p.drag=4.12;p.grav=3.41;p.a=.89}
+    }
+  }
+  if(stripped)flashLight(x,y,z,[1.62,.893,.319],1.27,.058);
+}
 function fxSurfaceHit(x,y,z,dir,material) {
+  if(material==='wet'){
+    stepRings[stepIndex++%3].value.set(x,z,GAME.time,y);
+    const n=23*fxBudget();
+    for(let i=0;i<n;i++){
+      const a=i*2.4,r=fxRange(.25,1.5);
+      const dx=Math.sin(a)*r+dir[0]*1.11,dz=Math.cos(a)*r+dir[2]*1.11;
+      const dy=fxRange(.34,1.68)-dir[1]*.68;
+      emit(x,y+.019,z,dx,dy,dz,Math.min(.41,dy*.187),i%3?[.31,.482,.623]:[.82,1.19,1.28],
+        fxRange(.013,.042),9.81,.57,0,.74);
+      if(i%4===0)fxChip(x,y,z,dx*.47,dy*.69,dz*.47,FX_CHIPS.asphalt,fxRange(.015,.042),.22);
+    }
+    return;
+  }
   const wet=material==='water', metal=material==='metal', wood=material==='wood', glass=material==='glass'||material==='ice';
   const k=fxBudget(), tint=FX_CHIPS[material];
   if (wet) fxWave(x,.084,z,.81,.56,[.24,.46,.61]);

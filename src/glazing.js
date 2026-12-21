@@ -268,8 +268,17 @@ function strikeBay(b,a,x,y,z){
   }else{
     shatterBay(b,x,y,z,v);
   }
-  fxSurfaceHit(x,y,z,a.dir,'glass');
-  if(!broken)AUD.thunk(PLAYER.at(x,z,y),'glass');
+  if(broken)fxSurfaceHit(x,y,z,a.dir,'glass');
+  else{
+    // Lamination catches most fragments until the second strike.
+    for(let i=0;i<5*fxBudget();i++){
+      const d=fxRange(.14,.73),r=fxRange(-.97,.97);
+      const p=fxChip(x,y,z,b.c*r-b.s*d*v,fxRange(-.5,1.05),-b.s*r-b.c*d*v,
+        FX_CHIPS.glass,fxRange(.014,.047),fxRange(.13,.43));
+      p.mode=FX_GLASS;p.a=.68;
+    }
+    AUD.thunk(PLAYER.at(x,z,y),'glass');
+  }
   zNoise(x,z,broken?27:14);
   if(a.type===AT.PIERCE){
     fxPierce(x,y,z,a.dir,true);

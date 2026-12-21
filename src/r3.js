@@ -1050,7 +1050,7 @@ async function loadMeshyTrees() {
       batch.setColorAt(id, c.setRGB(s.tint, s.tint, s.tint));
     }
     batch.computeBoundingSphere();
-    batch.name = 'meshy-trees'; batch.castShadow = true; batch.receiveShadow = true; batch.userData.streamRadius = 1e5; batch.matrixAutoUpdate = false;
+    batch.nqFixedBatch = true; batch.name = 'meshy-trees'; batch.castShadow = true; batch.receiveShadow = true; batch.userData.streamRadius = 1e5; batch.matrixAutoUpdate = false;
     scene.add(batch); WORLD_MESHES.push(batch);
     updateWorldStreaming([PLAYER.x, PLAYER.y, PLAYER.z], true); REFL_CACHE.valid = false;
   } catch (e) { console.warn('tree load failed', e); }
@@ -1115,7 +1115,7 @@ async function loadMeshyProps() {
         batch.setColorAt(id,c.setRGB(s.tint*(1+tone),s.tint,s.tint*(1-tone)));
       }
       batch.computeBoundingSphere();
-      batch.name = 'meshy-' + kind; batch.castShadow = true; batch.receiveShadow = true; batch.userData.streamRadius = 1e5; batch.matrixAutoUpdate = false;
+      batch.nqFixedBatch = true; batch.name = 'meshy-' + kind; batch.castShadow = true; batch.receiveShadow = true; batch.userData.streamRadius = 1e5; batch.matrixAutoUpdate = false;
       scene.add(batch); WORLD_MESHES.push(batch);
     } catch (e) { console.warn('prop load failed', kind, e); }
   }));
@@ -1786,7 +1786,7 @@ function warmShaders() {
   // The outer park uses the same material but has no lightmap chart.
   // Match its vertex layout in the shadow pass before the first approach.
   const park=g.clone();park.deleteAttribute('uv1');
-  const stand=[new THREE.Mesh(g,MAT.park),new THREE.Mesh(g,prChartMaterial()),new THREE.Mesh(park,MAT.park)];
+  const stand=[new THREE.Mesh(g,prChartMaterial()),new THREE.Mesh(park,MAT.park)];
   for(const m of stand){m.receiveShadow=m.castShadow=true;m.frustumCulled=false;scene.add(m)}
   // Every instanced batch the game can ever draw exists from here on, sized for a busy wave, and flushList draws each one as a
   // single invisible instance during the warm-up. Uploading even the rare batches here avoids first-use buffer allocation
@@ -1915,7 +1915,7 @@ function render3(time,W,H,fov,cam,viewW,viewH) {
   syncProbes(); updateLights3(cam);
   // dynamic geometry
   flushList(WORLD_ITEMS, false); flushList(VM_ITEMS, true);
-  const count = fuelRunoff(cam,time,fxCombustion(time,cam,fov,W/H));
+  const count = shelterRunoff(cam,time,fuelRunoff(cam,time,fxCombustion(time,cam,fov,W/H)));
   partBuf.needsUpdate = true; partBuf.updateRanges.length = 0; partBuf.addUpdateRange(0, Math.max(1, count) * FX_STRIDE);
   partGeo.instanceCount = count;   // 0 skips the draw
   partMat.uniforms.uH.value = H / (2 * Math.tan(fov * Math.PI / 360));
@@ -1974,7 +1974,8 @@ function renderGPU(T, W, H, time) {
   U.uExpo.value = T.expo * updateEye(T) * (1 + WX.flash * .64);
   adaptPasses();
   if(GPOST.shaft && sun.shadow.map)GPOST.shaft.map.value=sun.shadow.map.depthTexture;
-  U.uSat.value = T.sat; U.uGrade.value.set(...T.grade); U.uLift.value.set(...T.lift); U.uAberr.value = 0; U.uFocus.value = GAME.state === 'playing' && BOW.state === 'drawing' ? easeOut(BOW.draw) : 0; U.uRes.value.set(W, H); U.uSharp.value = SETTINGS.sharpness;
+  U.uSat.value = T.sat; U.uGrade.value.set(...T.grade); U.uLift.value.set(...T.lift);
+  U.uRes.value.set(W, H); U.uSharp.value = SETTINGS.sharpness;
   U.uStreak.value = T.streak; U.uStreakThr.value = T.streakThr;
   U.uHal.value = T.halation; U.uWhite.value = T.white;
   updateLens(T, time);

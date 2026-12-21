@@ -127,7 +127,10 @@ function prLayout() {
       const at = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
       for (let k = p.t; k < p.t + p.n; k++) { const j = p.q.indexOf(I[k]); uv[nI[k] * 2] = at[j][0]; uv[nI[k] * 2 + 1] = at[j][1]; }
     }
-    ng.setAttribute('uv1', new THREE.BufferAttribute(uv, 2));
+    // Keep the data on the chunk, but only bind it with its reader.
+    // Leaving uv1 attached at night creates a duplicate park shader
+    // in every pass. Three keys on the entire attribute layout.
+    m.nqChartUV = new THREE.BufferAttribute(uv, 2);
     ng.setIndex(new THREE.BufferAttribute(nI, 1));
     ng.boundingSphere = g.boundingSphere; ng.boundingBox = g.boundingBox; Object.assign(ng.userData, g.userData); ng.name = g.name;
     m.geometry = ng; g.dispose();
@@ -146,7 +149,13 @@ function prApply() {
   // All Looks share the same shadow casters and material programs. An
   // inactive street lamp has zero energy and never refreshes its shadow.
   PR.on=on; PRU.day.value=on?1:0;
-  if (!on) { for (const m of PR.meshes) m.material = MAT.park; PRU.on.value = PR.k = 0; }
+  if (!on) {
+    for (const m of PR.meshes) {
+      m.material = MAT.park;
+      m.geometry.deleteAttribute('uv1');
+    }
+    PRU.on.value = PR.k = 0;
+  }
   else if (PR.state === 'ready' && PR.layout && PR.manifest?.layout === PR.layout.hash) prUseCharts();
 }
 function prChartMaterial(){
@@ -155,7 +164,10 @@ function prChartMaterial(){
 }
 function prUseCharts() {
   prChartMaterial();
-  for (const m of PR.meshes) m.material = PR.mat;
+  for (const m of PR.meshes) {
+    m.geometry.setAttribute('uv1', m.nqChartUV);
+    m.material = PR.mat;
+  }
 }
 function prSetLightmap(tex, range) { PRT.lm.value = tex; PRU.lmRange.value = range; }
 function prSetProbes(tex, range) {
@@ -248,5 +260,5 @@ function prExportMesh(i) {
   for (let k = 0; k < pos.length; k += 3) { const x = pos[k], y = pos[k + 1], z = pos[k + 2]; pos[k] = e[0] * x + e[4] * y + e[8] * z + e[12]; pos[k + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; pos[k + 2] = e[2] * x + e[6] * y + e[10] * z + e[14]; }
   const col = !transform && g.attributes.color && g.attributes.color.itemSize === 3 && g.attributes.color.array instanceof Float32Array ? g.attributes.color.array : null;
   return { name: m.name, role, count: g.attributes.position.count, position: b64(pos), normal: nor && b64(nor), color: col && b64(col),
-    emit: g.attributes.nqm ? b64(g.attributes.nqm.array) : null, uv1: g.attributes.uv1 ? b64(g.attributes.uv1.array) : null, index: b64(new Uint32Array(g.index.array)) };
+    emit: g.attributes.nqm ? b64(g.attributes.nqm.array) : null, uv1: m.nqChartUV ? b64(m.nqChartUV.array) : null, index: b64(new Uint32Array(g.index.array)) };
 }

@@ -28,9 +28,12 @@ function dressStreets(g, B) {
     const key = code + title + sub;
     if (!panels.has(key)) {
       const cv = document.createElement('canvas');
-      cv.width = 512;
-      cv.height = 128;
-      const ctx = cv.getContext('2d');
+      const near=code==='A3'||title==='SHELTER';
+      const density=near?2:1;
+      cv.width=512*density;
+      cv.height=128*density;
+      const ctx=cv.getContext('2d');
+      ctx.scale(density,density);
       ctx.fillStyle = '#08131b';
       ctx.fillRect(0, 0, 512, 128);
       ctx.fillStyle = ink;
@@ -43,10 +46,12 @@ function dressStreets(g, B) {
       ctx.textAlign = 'left';
       ctx.fillStyle = '#efffff';
       ctx.font = '700 55px "Quiver Cn",sans-serif';
+      if(near)ctx.font='700 59px "Quiver Cn",sans-serif';
       ctx.fillText(title, 129, 65, 361);
       ctx.fillStyle = ink;
       ctx.font = '700 26px "Quiver Cn",sans-serif';
-      ctx.fillText(sub, 131, 105, 350);
+      if(near)ctx.font='700 30px "Quiver Cn",sans-serif';
+      ctx.fillText(sub.replace('02  17','02:17'), 131, 105, 315);
       for (let i = 0; i < 7; i++) ctx.fillRect(505 - i * 6, 92, 3, 21);
       // Condensation trails, worn corners, slotted fasteners and a cracked cover.
       const wear = mulberry(576 + title.charCodeAt(0) * 29 + code.charCodeAt(1));
@@ -73,6 +78,42 @@ function dressStreets(g, B) {
           ctx.lineTo(449 + dx * 0.4 + 5, 19 + dz * 0.4);
           ctx.lineTo(449 + dx, 19 + dz);
           ctx.stroke();
+        }
+      }
+      if(near){
+        // Raised gasket, a shallow rebate, four recessed screws. Shadows
+        // from the upper lip fall across the print and dirt on the glazing.
+        ctx.globalAlpha=1;
+        const strip=ctx.createLinearGradient(0,0,0,128);
+        for(const [p,c] of [[0,'#000f'],[.053,'#02061686'],[.18,'#050b1609'],
+          [.69,'#0000'],[.94,'#0104102d'],[1,'#000c']])strip.addColorStop(p,c);
+        ctx.fillStyle=strip;ctx.fillRect(0,0,512,128);
+        ctx.strokeStyle='#8d9f9845';ctx.lineWidth=1;
+        ctx.strokeRect(2.5,2.5,507,123);
+        for(const u of [8,504])for(const v of [10,118]){
+          ctx.save();ctx.translate(u,v);ctx.rotate(wear()*4);
+          ctx.fillStyle='#282728';
+          ctx.beginPath();ctx.arc(0,0,3.1,0,TAU);ctx.fill();
+          ctx.strokeStyle='#c6c0aa';ctx.lineWidth=.75;
+          ctx.beginPath();ctx.arc(0,0,2.4,3.22,5.57);ctx.stroke();
+          ctx.fillStyle='#05080a';ctx.fillRect(-2.7,-.63,5.4,1.26);ctx.restore();
+        }
+        // Rain trails start at the seam, then gather in beads. Break up
+        // the dark portions without putting an overlay over the lettering.
+        for(let i=0;i<156;i++){
+          const x=wear()*512,y=wear()**2*119,w=.34+wear()**3*1.24;
+          ctx.fillStyle='#03080e44';ctx.fillRect(x,y*.2,w*.64,y*.8);
+          ctx.beginPath();ctx.ellipse(x,y,w,w*1.49,0,0,TAU);ctx.fill();
+          ctx.fillStyle='#a6dfee59';ctx.fillRect(x-w*.64,y,w,w*.64);
+        }
+        if(code==='07'){
+          // Keep the exit arrow clear of the last letter and the fracture.
+          ctx.save();ctx.translate(27,1);
+          ctx.fillStyle='#f4fbeb';
+          ctx.beginPath();ctx.moveTo(350,33);ctx.lineTo(368,33);
+          ctx.lineTo(368,25);ctx.lineTo(387,42);ctx.lineTo(368,59);
+          ctx.lineTo(368,51);ctx.lineTo(350,51);ctx.closePath();ctx.fill();
+          ctx.fillStyle=ink;ctx.fillRect(392,21,4,42);ctx.restore();
         }
       }
       panels.set(key, canvasTex(cv));

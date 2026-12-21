@@ -165,13 +165,20 @@ function damageZombie(z, dmg, part, hitPos, dir, arrowType, power = 1, explosive
   }
   if (dir && z.type !== 'boss') { const kb = z.type === 'brute' ? 0.15 : 0.45; z.vx += dir[0] * kb * 6 * power; z.vz += dir[2] * kb * 6 * power; }
   if (dir) z.sp *= 1 - 0.45 * k;   // a hit knocks the stride out of it: it has to build its speed back up
-  if (hitPos && dmg > 3) bloodBurst(hitPos[0], hitPos[1], hitPos[2], dir, part === 'head' ? 26 : 14, 1, z.type === 'boss' ? 2 : 1);
+  if(hitPos&&dmg>3){
+    const medium=explosive?'flesh':impactMedium(z,part);
+    if(medium!=='plate')bloodBurst(...hitPos,dir,part==='head'?26:medium==='cloth'?8:14,
+      medium==='cloth'?.72:1,z.type==='boss'?2:1);
+  }
   // enough damage to the legs drops walkers and runners to a crawl
   if (!z.crawl && part === 'legs' && (z.type === 'walker' || z.type === 'runner') && z.legDmg >= 0.4 * z.maxHp && z.hp > 0) {
     z.down=0; zBreak(z); z.crawl = true; z.crawlT = 0; z.state = 'walk'; z.speed *= 0.34; bloodBurst(z.hipL[0], z.hipL[1], z.hipL[2], null, 16);
   }
   if(z.hp>0&&part==='head'&&dir&&power>=.94&&(arrowType===AT.STD||arrowType===AT.PIERCE)){
-    releaseHelmet(z,dir);
+    if(wearsHelmet(z)){
+      releaseHelmet(z,dir);
+      unseatBrute(z);
+    }
   }
   if (z.hp <= 0) { killZombie(z, part, dir, arrowType, hitPos, power, explosive); return true; }
   return false;
@@ -334,8 +341,11 @@ function updateZombies(dt, time) {
           z.lastCallAt=GAME.playT+6.2+z.holdR;
         }
       }
-      spd *= huntApproach(z, P, dist, reach, dt);
-      if(z.type!=='boss')spd*=packApproach(z,dt,dist);
+      const formation=z.escort||z.braceEnd>GAME.playT?escortApproach(z,P,dist,dt):null;
+      if(formation===null){
+        spd*=huntApproach(z,P,dist,reach,dt);
+        if(z.type!=='boss')spd*=packApproach(z,dt,dist);
+      }else spd*=formation;
       if(z.balance>0)spd*=1-zEase(z.balance/z.balanceTime,.06,.91);
       if(z.down)spd=0;
       else if(!z.crawl)spd*=(1-.68*z.legDmg/z.maxHp)*(z.fury>0?1.16:1);

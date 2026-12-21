@@ -720,6 +720,39 @@ async function changeQuality(value) {
 function wearSample(uv,layer){
   return TEXN.texA.sample(uv).depth(int(layer)).a;
 }
+function streetRain(p,time,water,coat,exposed){
+  const ax=dFdx(p).toVar(),ay=dFdy(p).toVar();
+  const amount=exposed.mul(NQN.uRain).mul(water.mul(.86).add(coat.mul(.14))).toVar();
+  If(amount.greaterThan(.033).and(length(cameraPosition.sub(positionWorld)).lessThan(17)),()=>{
+    const a=streetDrop(p.mul(1.93),time,ax.mul(1.93),ay.mul(1.93));
+    const b=streetDrop(p.mul(2.61).add(7.12),time.mul(1.293),ax.mul(2.61),ay.mul(2.61));
+    const pattern=a.add(b.mul(.787)).mul(amount).toVar();
+    NQP.filmSlope.assign(vec2(dot(pattern.xy,ax),dot(pattern.xy,ay)));
+    NQP.emis.addAssign(NQN.uUpCol.mul(.27).add(vec3(.107,.156,.19)).mul(pattern.z));
+  });
+}
+// Reflected light and colour from the two canopy diffusers. As well
+// as the reflected shelter itself the wet blocks carry a wider, broken
+// lobe. An overhead strip subtends a much larger angle than a point.
+function canopyLight(tot,W,N,R,water,weight){
+  const p=W.xz,area=max(abs(p.x),abs(abs(p.y).sub(12.5)));
+  If(area.lessThan(12).and(weight.greaterThan(.002)),()=>{
+    const south=smoothstep(-2,2,p.y),z=south.mul(2).sub(1).mul(13.47);
+    const amber=mix(vec3(.393,.748,1),vec3(1,.426,.124),south);
+    const blue=vec3(.415,.784,1);
+    const rough=mix(.425,.17,water);
+    const tube=(x,col)=>{
+      const e=vec3(x,2.74,z).sub(W);
+      const k=nqStrip(e,float(1.415),N,R,rough).toVar();
+      const edge=float(1).div(dot(e,e).mul(.019).add(1));
+      return col.mul(k.y.mul(.61).add(k.x.mul(.029))).mul(edge);
+    };
+    const pool=tube(-3.4,amber).add(tube(3.4,blue));
+    const neon=min(1.44,NQN.uNeon.mul(4.42));
+    tot.addAssign(pool.mul(smoothstep(8,12,area).oneMinus()).mul(weight)
+      .mul(neon).mul(smoothstep(.09,.8,NQP.occ)));
+  });
+}
 function streetMaterial(mat,W,N,foot,exposed,time,layer,strength,snowWear) {
   const paving=mat.lessThan(2.5),yard=mat.greaterThan(3.18),haul=mat.greaterThan(3.03).and(mat.lessThan(3.1));
   const {base,emis,occ,rough,bump,envK,wetRefl}=NQP;
@@ -760,7 +793,27 @@ function streetMaterial(mat,W,N,foot,exposed,time,layer,strength,snowWear) {
     .add(close.mul(.081)).add(tread.mul(.067)).add(occ.oneMinus().mul(.061)).sub(wall.mul(.09)).toVar();
   // Wind blows water past the drip line. Two darker wheel paths carry
   // moisture further under the viaduct without receiving fresh rain rings.
-  const wet=float(exposed).toVar();
+  const wet=float(exposed).toVar(),fall=float(exposed).toVar();
+  const spill=float(0).toVar();
+  // High-resolution drip line for the four shelter footprints. Let
+  // the gutter run beneath the roof and through the broken panel at A3.
+  // The half-metre roof grid otherwise cuts a dry rectangle in a puddle.
+  const local=abs(p).sub(vec2(3.4,12.5)).toVar();
+  If(paving.and(abs(local.x).lessThan(2.86)).and(abs(local.y).lessThan(2.51)),()=>{
+    const roof=max(abs(local.x).sub(1.54),abs(local.y).sub(1.024));
+    const hole=stepT(p.x,0).mul(stepT(0,p.y)).mul(smoothstep(.31,.615,abs(p.x.add(3.74))).oneMinus());
+    const gap=roof.add(sand.sub(.5).mul(.398)).add(slow.mul(.111));
+    const struck=max(smoothstep(-.065,.218,gap),hole);
+    const carried=max(smoothstep(-.715,.453,gap),hole);
+    const path=local.x.add(.941).add(erosion.sub(.5).mul(.237)).add(local.y.mul(.013));
+    const fan=length(vec2(path,local.y.sub(.81).mul(.621)));
+    const tongue=smoothstep(.06,.446,fan.add(sand.sub(.5).mul(.167))).oneMinus();
+    const k=min(NQN.uWet,1);
+    spill.assign(tongue.mul(k));
+    wet.assign(max(carried.mul(.675).add(.325),tongue).mul(k));
+    fall.assign(struck.mul(k));
+    depth.addAssign(spill.mul(.248));
+  });
   const edge=abs(p.y.sub(80));
   If(W.y.lessThan(.23).and(edge.lessThan(8)).and(abs(p.x).lessThan(68)),()=>{
     const road=abs(p.x.add(slow.sub(.51).mul(.46)));
@@ -772,11 +825,11 @@ function streetMaterial(mat,W,N,foot,exposed,time,layer,strength,snowWear) {
     base.mulAssign(rubber.mul(-.208).add(1));
     tread.assign(max(tread,rubber.mul(.61)));
   });
-  const level=depth.add(wet.mul(.195)).toVar();
+  const level=depth.add(wet.mul(.226)).toVar();
   snowWear.assign(tread.mul(.93).add(smoothstep(.57,.741,level).mul(.286)).add(breaks.mul(.28)));
   const film=smoothstep(.45,.693,level).mul(wet).mul(up).toVar();
-  const water=smoothstep(.656,.716,level).mul(wet).mul(up).toVar();
-  const mark=float(0).toVar(),deposit=float(0).toVar(),rubber=float(0).toVar();
+  const water=smoothstep(.638,.727,level).mul(wet).mul(up).toVar();
+  const mark=float(0).toVar(),chevron=float(0).toVar(),deposit=float(0).toVar(),rubber=float(0).toVar();
   const chips=smoothstep(.34,.557,sand.add(film.mul(.042))).mul(breaks.oneMinus()).toVar();
   If(paving,()=>{
     // The stock interlocking blocks already have their own mortar and bevels.
@@ -797,6 +850,18 @@ function streetMaterial(mat,W,N,foot,exposed,time,layer,strength,snowWear) {
     const stripe=smoothstep(.061,.081,abs(axis.sub(3.1))).oneMinus()
       .mul(smoothstep(16.3,16.45,radius)).mul(smoothstep(38,40,radius).oneMinus());
     mark.assign(max(ring,stripe).mul(chips));
+    // The stripe follows the interlocking stone even at a grazing angle.
+    // Use the screen footprint along the diagonal, clipped to three rows.
+    const route=max(abs(p.x),abs(p.y)).sub(17.756).sub(axis.mul(.542));
+    const row=clampT(floor(route.div(.26).add(.5)),0,2);
+    const aa=clampT(width.mul(.63),.003,.172);
+    const edge=abs(route.sub(row.mul(.26))).add(sand.sub(.5).mul(.026));
+    const paint=smoothstep(float(.052).sub(aa),aa.add(.052),edge).oneMinus()
+      .mul(smoothstep(float(.485).sub(aa),aa.add(.485),axis).oneMinus())
+      .mul(min(1,float(.052).div(aa))).mul(smoothstep(.89,1,up));
+    const fleck=vn(p.mul(125)).sub(.5).mul(smoothstep(.004,.02,width).oneMinus());
+    const wear=clampT(chips.mul(.599).add(.39).sub(deposit.mul(.28)).add(fleck.mul(.569)),0,.942);
+    chevron.assign(paint.mul(wear));
     const slot=smoothstep(.011,.027,abs(radius.sub(15.69))).oneMinus().mul(smoothstep(.022,.09,width).oneMinus());
     const bounce=exp(abs(radius.sub(16)).mul(-1.72)).mul(erosion.mul(.49).add(.35));
     const core=exp(max(radius.sub(4),0).mul(-.63));
@@ -804,6 +869,10 @@ function streetMaterial(mat,W,N,foot,exposed,time,layer,strength,snowWear) {
     emis.addAssign(vec3(.81,.41,.115).mul(mark).mul(NQN.uGrid).mul(.28));
     base.mulAssign(vec3(1.915,1.936,1.685).mul(slot.mul(-.69).add(1)));
     base.assign(mix(base,vec3(.689,.412,.103),mark));
+    const enamel=mix(vec3(.665,.681,.63),vec3(.812,.477,.094),stepT(.5,row));
+    base.assign(mix(base,enamel,chevron));
+    emis.addAssign(enamel.mul(chevron).mul(min(.081,NQN.uNeon.mul(.258))).mul(erosion.mul(.463).add(.712)));
+    mark.assign(max(mark,chevron.mul(.51)));
     breaks.addAssign(slot.mul(.87));
   }).ElseIf(yard,()=>{
     // The expansion gaps under the stencil are continuous with bare
@@ -908,13 +977,20 @@ function streetMaterial(mat,W,N,foot,exposed,time,layer,strength,snowWear) {
     .mul(fissure.mul(-.87).add(1)).mul(close.mul(-.37).add(1)));
   bump.assign(grain.mul(.00194).add(dirt.mul(.0036)).add(erosion.mul(.0031)).add(mark.mul(.0007))
     .add(deposit.mul(.0027)).sub(rubber.mul(.0007))
-    .sub(fissure.mul(.0072)).mul(water.mul(-.96).add(1))
-    .add(nqRipple(p.mul(2.08),time).mul(water).mul(exposed).mul(.0026).mul(NQN.uRain)));
+    .sub(fissure.mul(.0072)).mul(water.mul(-.956).add(1)));
+  NQP.streetPool.assign(water);
+  streetRain(p,time,water,film,fall);
+  If(spill.greaterThan(.001),()=>{
+    const u=local.sub(vec2(-.941,.787));
+    const dist=length(u.mul(vec2(1,.837)));
+    const push=NQN.uRain.mul(spill).mul(smoothstep(.015,.046,width).oneMinus());
+    bump.addAssign(sin(dist.mul(91).sub(time.mul(32.3))).mul(push).mul(.00157));
+  });
   rough.assign(mix(mix(select(paving,float(.715),float(.845)),.492,film),.328,water).add(silt.mul(.087))
     .add(deposit.mul(.148)).sub(rubber.mul(.197))
     .sub(tread.mul(.092)).add(sand.sub(.5).mul(.137)));
   envK.assign(NQN.uEnvK.mul(film.mul(.14).add(.96)).mul(close.mul(-.47).add(1)));
-  wetRefl.assign(clampT(film.mul(.167).add(water.mul(.879)).mul(silt.mul(-.58).add(1)).mul(deposit.mul(-.56).add(1)),0,.99));
+  wetRefl.assign(clampT(film.mul(.296).add(water.mul(.779)).mul(silt.mul(-.58).add(1)).mul(deposit.mul(-.56).add(1)),0,.99));
   layer.assign(select(yard,float(1),select(paving,float(5),float(0))));
   strength.assign(water.mul(-.818).add(1).mul(mark.mul(-.39).add(1)).mul(select(paving,float(.91),float(.98))));
 }
@@ -1505,6 +1581,31 @@ const nqRipple = Fn(([p, t]) => {
   }
   return h;
 }).setLayout({ name: 'nqRipple', type: 'float', inputs: [{ name: 'p', type: 'vec2' }, { name: 't', type: 'float' }] });
+// Profile of a raindrop on shallow water. Return a physical slope
+// and the short upward burst at impact, not a colour painted on the
+// ground. Project each pixel onto the radial direction before filtering
+// the two waves. This keeps the near edge of an ellipse even when
+// the far edge has already shrunk below a pixel.
+const streetDrop=Fn(([p,t,dx,dy])=>{
+  const cell=floor(p).toVar(),uv=fract(p).sub(.5).toVar();
+  const site=vec2(h21(cell.add(34.91)),h21(cell.add(91.3))).sub(.5);
+  const delta=uv.sub(site.mul(.296)).toVar();
+  const d=max(.0008,length(delta)).toVar(),dir=delta.div(d).toVar();
+  const rate=h21(cell.add(19.75)).mul(.67).add(.92);
+  const age=fract(t.mul(rate).add(h21(cell.mul(1.63).add(7.39)))).toVar();
+  const radius=sqrt(age.add(.002)).mul(.362);
+  const pix=abs(dot(dir,dx)).add(abs(dot(dir,dy))).toVar();
+  const span=pix.mul(.72).add(.029).toVar();
+  const u=d.sub(radius).div(span).toVar();
+  const decay=age.oneMinus().pow2().mul(smoothstep(0,.048,age))
+    .mul(smoothstep(.055,.215,pix).oneMinus()).mul(float(.029).div(span));
+  const wall=v=>v.mul(max(0,v.pow2().mul(-.25).add(1)).pow2());
+  const ridge=wall(u).sub(wall(u.add(1.86)).mul(.52));
+  const crown=smoothstep(.024,.084,d).oneMinus().mul(smoothstep(.006,.114,age).oneMinus());
+  return vec3(dir.mul(ridge).mul(decay).mul(.189),crown);
+}).setLayout({name:'streetDrop',type:'vec3',inputs:[
+  {name:'p',type:'vec2'},{name:'time',type:'float'},{name:'dx',type:'vec2'},{name:'dy',type:'vec2'}
+]});
 // bricks in facade space: colour variation + mortar mask
 const nqBrick = Fn(([fc]) => {
   const b = fc.div(vec2(0.62, 0.24)).toVar(); b.x.addAssign(stepT(1, gmod(floor(b.y), float(2))).mul(0.5));
@@ -1532,6 +1633,7 @@ const nqTri = (L, W, N, sc) => {
    Values the surface code works out and the later stages need (bump height, emission, rim, wet mirror, sky
    visibility...) travel as shader-wide properties. */
 const NQP = {
+  filmSlope: property('vec2','nqFilmSlope'), streetPool: property('float','nqStreetPool'),
   nap: property('float', 'nqNap'),skyGain:property('float','nqSkyGain'),
   base: property('vec3', 'nqBase'), emis: property('vec3', 'nqEmis'), rough: property('float', 'nqRough'), metal: property('float', 'nqMetal'),
   rimK: property('float', 'nqRimK'), envK: property('float', 'nqEnvK'), bump: property('float', 'nqBump'), wetRefl: property('float', 'nqWetRefl'),
@@ -1564,6 +1666,88 @@ const prCube = (P, N, inK) => {
   return face(select(N.x.greaterThanEqual(0), float(0), float(1))).mul(n2.x).add(face(select(N.y.greaterThanEqual(0), float(2), float(3))).mul(n2.y))
     .add(face(select(N.z.greaterThanEqual(0), float(4), float(5))).mul(n2.z)).mul(PRU.pRange);
 };
+// A short luminous strip can reflect at one end while its centre is still
+// outside the specular lobe. Project the reflection ray onto the emitter,
+// clamp it to the actual span and integrate the broad diffuse term at its
+// centre. Output is diffuse and specular weight, in linear light.
+const nqStrip=Fn(([delta,halfSpan,N,R,rough])=>{
+  const d2=dot(delta,delta).toVar();
+  const along=clampT(dot(delta,R),0,100);
+  const offset=clampT(R.x.mul(along).sub(delta.x),halfSpan.negate(),halfSpan);
+  const point=delta.add(vec3(offset,0,0)).toVar();
+  const NL=dot(N,delta).mul(THREE.TSL.inverseSqrt(d2.add(.04)));
+  const width=rough.mul(rough).mul(.49).add(float(.52).div(d2.add(5))).add(.014);
+  const lobe=dot(R,point).mul(THREE.TSL.inverseSqrt(dot(point,point).add(.001)));
+  const wedge=max(lobe.oneMinus(),0).div(width);
+  const spec=float(1).div(wedge.add(1).pow2()).mul(smoothstep(-.26,.14,NL));
+  const wrap=max(NL.mul(.765).add(.235),0);
+  return vec2(wrap,spec).mul(float(1).div(d2.mul(.087).add(1)));
+}).setLayout({name:'nqStrip',type:'vec2',inputs:[
+  {name:'delta',type:'vec3'},{name:'halfSpan',type:'float'},{name:'N',type:'vec3'},
+  {name:'R',type:'vec3'},{name:'rough',type:'float'}
+]});
+function streetReturn(tot,N,ndv,vm,inner){
+  const W=positionWorld,q=NQP.rough,skin=NQP.base;
+  const nw=normalize(cameraWorldMatrix.mul(vec4(N,0)).xyz).toVar();
+  const R=normalize(cameraWorldMatrix.mul(vec4(THREE.TSL.reflect(positionViewDirection.negate(),N),0)).xyz).toVar();
+  const opening=clampT(NQP.skyGain,0,1).mul(.72).add(.28);
+  const wet=clampT(vm?KIT_WEATHER.x:zRef('uDamp','float'),0,1);
+  const occlusion=NQP.occ.mul(inner).mul(opening);
+  const fres=ndv.oneMinus().pow2().toVar();
+  const cloth=smoothstep(.48,.803,q).mul(NQP.metal.oneMinus());
+  // Grazing coat on damp fibres, broad dry response on cloth. The return
+  // follows the sky opening, so the wrist rolls out of light under a roof.
+  const sky=R.y.mul(.68).add(.32).clamp().pow2();
+  const nap=cloth.mul(fres).mul(.31).add(sky.mul(wet.mul(.226).add(.068)));
+  const diffuse=smoothstep(-.55,.82,nw.y).mul(vm?.97:.43);
+  tot.addAssign(PRU.ambHi.mul(occlusion).mul(PRU.day.mul(-.73).add(1))
+    .mul(skin.mul(diffuse).add(nap.mul(.49))));
+  const district=smoothstep(26,41,max(abs(W.x),abs(W.z))).oneMinus()
+    .mul(smoothstep(6,12,W.y).oneMinus()).mul(clampT(NQN.uNeon.mul(3.6),0,1.3));
+  If(district.greaterThan(.002),()=>{
+    // A3 and 07 shelter soffits, the cyan fountain and the long row of
+    // suspended lamps at each approach. No screen-space highlight follows
+    // the player when they turn away.
+    const south=smoothstep(-3,3,W.z),signZ=south.mul(2).sub(1);
+    const warm=mix(vec3(.397,.785,1),vec3(1,.446,.182),south);
+    const cool=vec3(.327,.74,1);
+    const lacquer=q.oneMinus().pow2().mul(.57).add(.022)
+      .mul(wet.mul(.88).add(.8)).add(NQP.metal.mul(.14)).add(fres.mul(.139));
+    const albedo=skin.mul(NQP.metal.mul(-.45).add(1)).mul(vm?.91:.64);
+    const sample=(p,span,colour)=>{
+      const w=nqStrip(p.sub(W),float(span),nw,R,q).toVar();
+      return albedo.mul(w.x).add(w.y.mul(lacquer)).mul(colour);
+    };
+    const canopy=signZ.mul(13.38);
+    const key=sample(vec3(-3.4,2.74,canopy),1.43,warm);
+    const fill=sample(vec3(3.4,2.74,canopy),1.43,cool);
+    const back=sample(vec3(0,3.65,0),2.17,vec3(.223,.734,1.17));
+    const top=sample(vec3(0,9.65,signZ.mul(17)),13.7,vec3(1.55,1.516,1.394));
+    let returnLight=key.add(fill).add(back).add(top);
+    if(!vm){
+      // Broad shop fronts at the four boundaries of the square. Include
+      // their solid angle in the falloff. A thin film on damp canvas and
+      // leather has a tighter lobe than the substrate. East/west rows
+      // run along Z so evaluate them in a frame with X and Z exchanged.
+      const absorb=smoothstep(.473,.792,q).mul(NQP.metal.oneMinus());
+      const coating=mix(q,q.mul(.57),wet.mul(absorb.mul(-.56).add(1)));
+      const sheen=wet.mul(.076).add(lacquer.mul(.66)).mul(absorb.mul(-.49).add(1));
+      const shop=(p,c,side=false)=>{
+        const v=p.sub(W).mul(.265);
+        const sample=side?nqStrip(v.zyx,float(4.4),nw.zyx,R.zyx,coating)
+          :nqStrip(v,float(4.4),nw,R,coating);
+        const w=sample.toVar();
+        return albedo.mul(w.x).add(sheen.mul(w.y)).mul(c);
+      };
+      const fronts=shop(vec3(-6,6.2,42),vec3(1.252,.969,.748))
+        .add(shop(vec3(-7,5.5,-42),vec3(.483,1.05,1.47)))
+        .add(shop(vec3(-42,7.1,6),vec3(.458,.845,1.25),true))
+        .add(shop(vec3(42,5.4,4),vec3(1.395,.531,.342),true));
+      returnLight=returnLight.add(fronts.mul(1.257));
+    }
+    tot.addAssign(returnLight.mul(district).mul(occlusion));
+  });
+}
 class NQLighting extends THREE.PhysicalLightingModel {
   direct(data,builder) {
     // The active light list is fixed so cameras and presets can share
@@ -1630,6 +1814,10 @@ const batchPosition=Fn(()=>{
   return m.mul(vec4(positionLocal,1)).xyz;
 })();
 let ZOMBIE_POSITION = null;
+function roadProgram(m){
+  const d=m.defines;
+  return m.nqKind==='static'&&!m.map&&!d.NQ_TREE&&!d.NQ_CARDS&&!d.NQ_STONE&&!d.NQ_STREET&&!d.NQ_CAR&&!d.NQ_LM&&!d.NQ_PARK;
+}
 class NQMaterial extends THREE.MeshStandardNodeMaterial {
   constructor(kind) {
     super({ roughness: 0.7, metalness: 0 });
@@ -1719,7 +1907,10 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
     this.normalNode = Fn(() => {   // derivative bump from the procedural height (view space), then the Ultra photo normals
       // Grass lighting uses the same authored canopy normal on either side.
       if(kind==='turf')return THREE.TSL.normalViewGeometry;
-      const n = materialNormal.toVar(), sp = positionView, dpx = dFdx(sp), dpy = dFdy(sp), dhx = dFdx(NQP.bump), dhy = dFdy(NQP.bump);
+      const n=materialNormal.toVar(),sp=positionView,dpx=dFdx(sp),dpy=dFdy(sp);
+      const coated=kind==='vm'||zp&&this.defines.NQ_ZTEX||roadProgram(this);
+      const dhx=coated?dFdx(NQP.bump).add(NQP.filmSlope.x):dFdx(NQP.bump);
+      const dhy=coated?dFdy(NQP.bump).add(NQP.filmSlope.y):dFdy(NQP.bump);
       const r1 = cross(dpy, n), r2 = cross(n, dpx), det = dot(dpx, r1);
       If(abs(det).greaterThan(1e-9), () => { n.assign(normalize(abs(det).mul(n).sub(sign(det).mul(dhx.mul(r1).add(dhy.mul(r2)))))); });
       if (zp && this.defines.NQ_ZTEX) {
@@ -1734,6 +1925,7 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
       const rim = pow(ndv.oneMinus(), 3).mul(kind === 'vm' ? 0.25 : 1);
       const inner=zp&&this.defines.NQ_ZTEX?select(abs(attribute('color','vec4').w.sub(2.5)).lessThan(.65),float(.12),float(1)):float(1);
       const tot = NQP.emis.add(NQN.uRimCol.mul(rim).mul(inner).mul(0.35).add(NQP.base.mul(NQN.uRimCol).mul(1.6).mul(rim).mul(0.6)).mul(NQP.rimK)).toVar();
+      if(kind==='vm'||zp)streetReturn(tot,N,ndv,kind==='vm',inner);
       if(kind==='vm'){
         // Light returned by the chest and the open side of the weapon.
         // Bias rough cloth at grazing angles, keeping the metalwork dark
@@ -1771,11 +1963,27 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
         const clip = REFLECT.mirror.mul(vec4(positionWorld.x,0,positionWorld.z,1));
         const basin=stepT(228.1,positionWorld.x).mul(stepT(positionWorld.y,-.68));
         const distortion=mix(vec2(.012,.021),vec2(.074,.129),basin);
-        const suv = clip.xy.div(max(clip.w,.01)).mul(vec2(.5,-.5)).add(.5).add(wn.xz.mul(distortion)).toVar();
+        const uv=clip.xy.div(max(clip.w,.01)).mul(vec2(.5,-.5)).add(.5).toVar();
+        const suv=uv.add(wn.xz.mul(distortion)).toVar();
+        const coat=float(0).toVar();
+        if(roadProgram(this))If(NQP.streetPool.greaterThanEqual(0),()=>{
+          const water=NQP.streetPool;
+          // Both the old and new ray must use the last rendered mirror
+          // pose. World-axis UV offsets made the ripples turn with us.
+          const eye=normalize(positionWorld.sub(cameraPosition));
+          const R=THREE.TSL.reflect(eye,wn).toVar();
+          const flat=vec3(eye.x,eye.y.negate(),eye.z);
+          const bend=REFLECT.mirror.mul(vec4(R.sub(flat),0)).toVar();
+          const shift=bend.xy.sub(bend.w.mul(uv.sub(.5)).mul(vec2(2,-2))).mul(vec2(.5,-.5));
+          const slope=shift.div(length(shift).mul(5.7).add(1));
+          suv.assign(uv.add(slope.mul(water.mul(.189).add(.057))));
+          coat.assign(smoothstep(.048,.81,NQP.wetRefl));
+          canopyLight(tot,positionWorld,wn,R,water,NQP.wetRefl);
+        });
         const border=min(suv,suv.oneMinus());
         const visible=smoothstep(.003,.046,min(border.x,border.y)).mul(stepT(.01,clip.w));
         const fres = pow(ndv.oneMinus(), 5).mul(0.96).add(0.04);
-        const str = clampT(NQP.wetRefl, 0, 1).oneMinus().mul(0.026).add(0.003);   // wet asphalt stretches lights into streaks
+        const str = clampT(NQP.wetRefl, 0, 1).oneMinus().mul(0.026).add(0.003).mul(coat.mul(-.44).add(1));   // wet asphalt stretches lights into streaks
         const tap = at => TEXN.refl.sample(at).setUpdateMatrix(false).rgb;
         const rc = tap(suv).mul(0.34).add(tap(suv.sub(vec2(0, str))).mul(0.26))
           .add(tap(suv.sub(vec2(0, str.mul(2.2)))).mul(0.22)).add(tap(suv.add(vec2(0, str))).mul(0.18));
@@ -1783,7 +1991,8 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
         // on it, not lay a second row of lamps across the floor
         const shoulder=rc.div(max(max(rc.r,max(rc.g,rc.b)).sub(.48),0).mul(.62).add(1));
         const contact=smoothstep(.02,.58,NQP.occ).mul(.78).add(.22);
-        tot.addAssign(shoulder.mul(visible).mul(contact).mul(NQP.wetRefl).mul(mix(.135,.61,fres)));
+        const energy=mix(mix(.135,.61,fres),mix(.233,.824,fres),coat);
+        tot.addAssign(shoulder.mul(visible).mul(contact).mul(NQP.wetRefl).mul(energy));
       });
       return tot;
     })();
@@ -1858,6 +2067,9 @@ function nqSurface(material, builder) {
   }
   const rough = NQP.rough, metal = NQP.metal, rimK = NQP.rimK, envK = NQP.envK, bumpH = NQP.bump, wetRefl = NQP.wetRefl, nqOcc = NQP.occ;
   rough.assign(0.72); metal.assign(0); rimK.assign(0); envK.assign(NQN.uEnvK); bumpH.assign(0); wetRefl.assign(0); nqOcc.assign(1);
+  if(roadProgram(material)){
+    NQP.filmSlope.assign(vec2(0));NQP.streetPool.assign(-1);
+  }
   const nqTL = float(-1).toVar(), nqTS = float(0).toVar(), nqIn = float(0).toVar();
   const footprints=vec2(0).toVar(),snowWear=float(0).toVar();
   const lit = vec4(0).toVar();   // fallen litter density here: x cherry petals, y leaves (r3.js buildOcclusion bakes it)
@@ -2333,7 +2545,13 @@ function nqSurface(material, builder) {
       NQP.gi.mulAssign(skyFill.add(1));
       const stain=tissue.b, cavity=clampT(tissue.r.mul(1.35).sub(.23),.23,1);
       const weave=vec2(L.x.add(L.z.mul(.61)),L.y).mul(1540);
-      const span=fwidth(weave), visible=smoothstep(1.25,3,max(span.x,span.y)).oneMinus();
+      // Resolve both diagonal frequencies of the product. Use an
+      // analytic gradient for the weave so the specular lobe moves with
+      // the cloth instead of the screen's finite-difference grid.
+      const wx=dFdx(weave).toVar(),wy=dFdy(weave).toVar();
+      const span=max(abs(wx.x).add(abs(wx.y)),abs(wy.x).add(abs(wy.y)));
+      const visible=smoothstep(.712,2.04,span).oneMinus();
+      NQP.filmSlope.assign(vec2(0));
       // Same pipeline and texture bindings across a transition. A draw-
       // uniform branch drops the subpixel layers on distant silhouettes.
       If(bodyTint.element(int(9)).y.greaterThan(.5),()=>{
@@ -2354,7 +2572,11 @@ function nqSurface(material, builder) {
         const fleck=micro.mul(close);
         const mud=smoothstep(.05,.75,L.y).oneMinus().mul(vn(q.xz.add(2.7))).mul(.35);
         const cloth=smoothstep(.64,.79,tissue.g).mul(face.oneMinus());
-        const thread=sin(weave.x).mul(sin(weave.y)).mul(visible).mul(cloth);
+        const fibre=visible.mul(cloth).toVar();
+        const thread=sin(weave.x).mul(sin(weave.y)).mul(fibre);
+        const slope=vec2(cos(weave.x).mul(sin(weave.y)),cos(weave.y).mul(sin(weave.x)))
+          .mul(fibre).mul(.000071);
+        NQP.filmSlope.assign(vec2(dot(slope,wx),dot(slope,wy)));
         // A little capillary colour on exposed cheeks. Desaturate the cold
         // cast of the lights in deep tissue without colouring teeth or cloth.
         const tissueTint=mix(vec3(.96,1.015,1.04),vec3(1.085,.98,.921),skin.z);
@@ -2368,7 +2590,9 @@ function nqSurface(material, builder) {
         const cut=i=>length(W.sub(signals.element(int(i))));
         const d0=cut(0),d1=cut(1),d2=cut(2),age=signals.element(int(7));
         const nearest=min(d0,min(d1,d2));
-        const seconds=select(d0.lessThanEqual(min(d1,d2)),age.x,select(d1.lessThan(d2),age.y,age.z));
+        const stamp=select(d0.lessThanEqual(min(d1,d2)),age.x,select(d1.lessThan(d2),age.y,age.z));
+        const plate=stamp.lessThan(0);
+        const seconds=select(plate,stamp.negate().sub(1),stamp);
         // Confine the momentary highlight to the entry point and the
         // fabric it disturbs. Multiple hits keep their individual ages.
         const pulse=smoothstep(.031,.128,seconds).oneMinus()
@@ -2377,7 +2601,7 @@ function nqSurface(material, builder) {
         const dry=smoothstep(2.5,23,seconds);
         const spread=smoothstep(0,2.3,seconds);
         const hit=nearest.add(pigment.mul(.023)).add(fleck.mul(.012)).sub(spread.mul(.014));
-        const blood=smoothstep(.012,.059,hit).oneMinus(), puncture=smoothstep(.002,.018,hit).oneMinus();
+        const blood=select(plate,float(0),smoothstep(.012,.059,hit).oneMinus()), puncture=smoothstep(.002,.018,hit).oneMinus();
         const red=mix(vec3(.246,.012,.007),vec3(.061,.012,.008),dry).mul(lum.mul(1.6).add(.32)).mul(pigment.add(.73));
         base.assign(mix(base,red,blood.mul(.92)));
         base.mulAssign(puncture.mul(-.79).add(1));
@@ -2389,16 +2613,26 @@ function nqSurface(material, builder) {
         const beads=smoothstep(.77,.94,vn(vec2(q.x.mul(16).add(q.z.mul(11)),q.y.mul(4).add(T.mul(1.55)))))
           .mul(rain).mul(close).mul(cloth.oneMinus());
         const wetCut=max(blood.mul(dry.mul(-.85).add(1)),stain.mul(.59));
+        // Damp cloth scatters between the raised threads. A soft return
+        // keeps the folds in the near-black vest visible under the gantry.
+        const nap=smoothstep(.006,.054,lum).mul(smoothstep(.054,.25,lum).oneMinus()).mul(cloth);
+        base.addAssign(vec3(.021,.024,.028).mul(nap).mul(cavity));
         const fray=smoothstep(.002,.009,abs(hit.sub(.015))).oneMinus().mul(cloth);
         base.mulAssign(fray.mul(thread.mul(.38).sub(.25)).add(1));
-        const slick=smoothstep(.35,.71,lum.add(.16).add(mottled.mul(.34))).mul(face).mul(rain);
+        const slick=smoothstep(.295,.67,lum.add(.16).add(mottled.mul(.34))).mul(face).mul(rain);
+        const seam=vn(q.xy.mul(5.9).add(q.z.mul(3))).mul(.63).add(pigment.mul(.33));
+        const dark=smoothstep(.19,.57,seam).mul(cloth).mul(rain);
+        base.mulAssign(dark.mul(-.218).add(1));
         rough.assign(clampT(tissue.g.sub(rain.mul(mix(.147,.071,cloth))).add(fleck.mul(.092))
-          .sub(beads.mul(.118)).sub(wetCut.mul(.215)).sub(slick.mul(.137)),.228,.93));
+          .sub(beads.mul(.153)).sub(wetCut.mul(.215)).sub(slick.mul(.163)).sub(dark.mul(.187)),.204,.93));
         base.mulAssign(rain.mul(cloth.mul(-.105).sub(.049)).add(1));
         bumpH.assign(pigment.mul(.00059).add(fleck.mul(.00034)).add(beads.mul(.00051))
-          .add(thread.mul(.000093)).sub(puncture.mul(.0033)).sub(stain.mul(.00083))
+          .add(seam.mul(.00058)).sub(puncture.mul(.0033)).sub(stain.mul(.00083))
           .add(tissue.r.mul(.00215)));
-        metal.assign(0);rimK.assign(.105);
+        const chip=select(plate,smoothstep(.006,.024,abs(hit.sub(.027))).oneMinus(),float(0));
+        base.assign(mix(base,vec3(.387,.342,.287),chip.mul(.72)));
+        metal.assign(chip.mul(.83));rimK.assign(.105);
+        rough.assign(mix(rough,.268,chip));
         nqOcc.assign(cavity);
         // Shade the eyes in continuous head space, constrained by each painted
         // eyelid. Iris, cloudy cornea and catchlight have different angular sizes.
@@ -2491,6 +2725,7 @@ function nqSurface(material, builder) {
           rough.assign(clampT(rough.add(zone.mul(dotPore.mul(.049).add(nostril.mul(.21)).sub(bag.mul(.075)))),.224,.93));
         });
         If(C.w.greaterThan(1.5),()=>{
+          NQP.filmSlope.assign(vec2(0));
           const tag=C.w,enamel=abs(tag.sub(3)).lessThan(.25),organic=tag.lessThan(3.5);
           const hard=abs(tag.sub(8)).lessThan(.25),matte=tag.greaterThan(5.5);
           base.assign(C.rgb.mul(tint).mul(fleck.mul(.21).add(pigment.mul(.25)).add(1)));
@@ -2536,7 +2771,10 @@ function nqSurface(material, builder) {
             const backscatter=pow(returnLight,6).mul(beam).mul(2.67);
             const highlight=smoothstep(-.12,.48,R.y).mul(.237).add(key.mul(.621)).add(side.mul(.28));
             const scuff=smoothstep(-.31,.197,pigment.add(fleck.mul(.23)));
-            rough.assign(select(glint,float(.16),rough.add(scuff.mul(.078))));
+            const rivulet=smoothstep(.37,.84,vn(q.xz.mul(vec2(17,4.2)).add(q.y.mul(.47)).add(pigment.mul(.19))));
+            const coat=rain.mul(rivulet);
+            rough.assign(select(glint,float(.16),rough.add(scuff.mul(.078)).sub(coat.mul(.137))));
+            base.mulAssign(coat.mul(-.129).add(1));
             emis.assign(select(tape,C.rgb.mul(backscatter),vec3(.228,.248,.27).mul(highlight)
               .mul(select(glint,float(1),float(.307))).mul(scuff.mul(-.52).add(1))
               .mul(PRU.day.mul(.654).add(.384))));
@@ -2970,7 +3208,7 @@ function nqSurface(material, builder) {
       });
       If(finish.lessThan(41.5),()=>{
         const nick=smoothstep(.79,.95,vn(vec2(patch.x.add(patch.y.mul(.62)).mul(880),patch.y.mul(60))));
-        const mark=nick.mul(resolved).mul(smoothstep(.29,.65,smooth));
+        const mark=nick.mul(resolved).mul(smoothstep(.23,.613,smooth));
         base.addAssign(vec3(.16,.146,.13).mul(mark));
         rough.subAssign(mark.mul(.14));
       });
@@ -2987,6 +3225,8 @@ function nqSurface(material, builder) {
     const coord=varying(p.mul(vec3(scale('iX'),scale('iY'),scale('iZ'))),'kitMetric');
     const at=vec2(coord.x.add(coord.z.mul(.713)),coord.y.sub(coord.z.mul(.634)));
     const aa=max(fwidth(at).x,fwidth(at).y).toVar();
+    const ax=dFdx(at).toVar(),ay=dFdy(at).toVar();
+    NQP.filmSlope.assign(vec2(0));
     If(KIT_WEATHER.x.add(KIT_WEATHER.y).greaterThan(.003),()=>{
       const top=smoothstep(-.49,.86,N0.y),upper=smoothstep(.13,.88,N0.y);
       const nylon=select(M(5.5,7.5).or(finish.greaterThan(44.5)),float(1),float(0));
@@ -3000,13 +3240,18 @@ function nqSurface(material, builder) {
       const cell=at.mul(vec2(129,111)),id=floor(cell),jitter=vec2(h21(id),h21(id.add(3.718)));
       const r=fract(cell).sub(.5).sub(jitter.sub(.5).mul(.42));
       const seed=h21(id.sub(7.312));
-      const size=seed.mul(seed).mul(.191).add(.072);
+      const size=seed.mul(seed).mul(.207).add(.091);
       const beaded=smoothstep(.432,.584,seed.add(patchy.mul(.365)));
       const k=dot(r,r).div(size.mul(size));
-      const bead=smoothstep(.13,1,k).oneMinus().mul(beaded)
-        .mul(smoothstep(.00067,.00245,aa).oneMinus()).mul(patchy).mul(nylon.mul(-.63).add(1));
-      rough.assign(mix(rough,.116,bead));
-      bumpH.addAssign(bead.mul(.00069));
+      // Use the analytic derivative of the lens profile. Adjacent fragments
+      // in a 2×2 quad may straddle a droplet, in which case dFdx(height)
+      // creates a square, blinking highlight on both sides of the boundary.
+      const coverage=beaded.mul(smoothstep(.00069,.00224,aa).oneMinus())
+        .mul(patchy).mul(nylon.mul(-.39).add(1)).toVar();
+      const t=clampT(k,0,1).toVar(), bead=t.oneMinus().pow2().mul(coverage);
+      const slope=r.mul(vec2(129,111)).mul(t.oneMinus()).mul(coverage).mul(-.00214).div(size.pow2());
+      NQP.filmSlope.assign(vec2(dot(slope,ax),dot(slope,ay)));
+      rough.assign(mix(rough,.107,max(bead,coverage.mul(t.oneMinus()).mul(.84))));
       metal.mulAssign(bead.mul(-.58).add(1));
       // Break up the leading edge with sub-centimetre granules. Filter the
       // finest layer across the limbs and keep faceted panels under the snow.
@@ -3630,7 +3875,10 @@ function signMaterialGPU(arr, add) {
         flick.assign(h21(cell.add(S.x)).mul(.088).add(.893).sub(scan.mul(.081)).sub(max(seam.x,seam.y).mul(.48)));
       });
     }
-    const t = texture(arr, u).depth(int(S.z.add(0.5)));
+    // Preserve printed strokes near mip transitions. Scale both derivatives
+    // together to retain the anisotropic footprint on edge-on shop fronts.
+    const grad=add?.88:.72;
+    const t = texture(arr, u).grad(dFdx(u).mul(grad),dFdy(u).mul(grad)).depth(int(S.z.add(0.5)));
     const pulse=pow(max(0,sin(T.mul(.49).add(S.x.mul(46)))),92);
     // Paper maps and physical labels are independent of the power grid.
     flick.mulAssign(select(S.y.lessThan(-.5),float(1),circuitNode(positionWorld).mul(pulse.mul(-.21).add(1))));
@@ -3944,8 +4192,8 @@ function glassMaterialGPU() {
 
 /* ---------------- post: world (MSAA) -> GTAO (Ultra) -> bow -> bloom -> grade, one RenderPipeline ----------------
    The bow is its own pass over a transparent clear; its alpha lays it over the world (the sky writes alpha 1 there). */
-const GRADE_U = { uVig:uniform(.835),uTime: uniform(0), uDmg: uniform(0), uLow: uniform(0), uExpo: uniform(1), uAberr: uniform(0), uSharp: uniform(0.3), uSat: uniform(1), uGrade: uniform(new THREE.Vector3(1, 1, 1)),
-  uLift: uniform(new THREE.Vector3()), uDisplay:uniform(new THREE.Vector2(1,1)), uRes: uniform(new THREE.Vector2(1, 1)), uFocus: uniform(0),
+const GRADE_U = { uVig:uniform(.835),uTime: uniform(0), uDmg: uniform(0), uLow: uniform(0), uExpo: uniform(1), uSharp: uniform(0.3), uSat: uniform(1), uGrade: uniform(new THREE.Vector3(1, 1, 1)),
+  uLift: uniform(new THREE.Vector3()), uDisplay:uniform(new THREE.Vector2(1,1)), uRes: uniform(new THREE.Vector2(1, 1)),
   uStreak: uniform(0), uStreakThr: uniform(1.8), uHal: uniform(0), uWhite: uniform(0) };   // the lens and film: anamorphic streaks, halation, highlights burning to white
 // weather on the lens (r3.js updateLens): beads of water, drops running down, a damp film, frost creeping in from the edges
 Object.assign(GRADE_U, { uLensDrop: uniform(0), uLensRun: uniform(0), uLensFog: uniform(0), uLensFrost: uniform(0), uLensWind:uniform(0) });
@@ -4008,20 +4256,22 @@ const fxHeatUV = Fn(() => {
   });
   return coord;
 });
-// A horizontal streak needs one convolution. The generic separable filter
-// ran a second 45-tap vertical pass at zero radius for each of three bands.
-// Use the same normalized weights and HDR precision. Share one shader and
-// explicitly own the threshold buffer, including across quality changes.
+// Resolve the emitter before reducing the footprint. A lone hot pixel
+// must survive downsampling at every phase. The first band uses adjacent
+// Gaussian taps folded into hardware-linear reads. Each subsequent band
+// starts with a low-pass signal so its integration step can grow with sigma.
 function streakBand(input,spacing) {
+  const initial=spacing===1;
   const scale=uniform(spacing);
   const band=Fn(()=>{
     const step=vec2(scale.div(THREE.TSL.screenSize.x),0).toVar();
     const tap=p=>input.sample(p).setUpdateMatrix(false).rgb;
     const sigma=23/3,sum=tap(screenUV).toVar();
+    const kernel=k=>Math.exp(-.5*(k/sigma)**2);
     let norm=1;
-    for(let i=1;i<23;i++){
-      const weight=Math.exp(-.5*(i/sigma)**2);
-      const offset=step.mul(i);
+    for(let i=initial?1:2.75;i<23;i+=initial?2:2.75){
+      const a=kernel(i),b=initial?kernel(i+1):0;
+      const weight=a+b, offset=step.mul(i+b/weight);
       sum.addAssign(tap(screenUV.add(offset)).add(tap(screenUV.sub(offset))).mul(weight));
       norm+=2*weight;
     }
@@ -4031,6 +4281,23 @@ function streakBand(input,spacing) {
 }
 // Only quality changes require a new post graph. Each Look drives the same grade uniforms.
 const postKey = q => q;
+// Three keys each render context (and its object / shader caches) by the
+// identity of the MRT layout. Own the two layouts for the renderer's
+// lifetime. The much larger attachments and history still retire on swap.
+const BOW_TARGETS=mrt({output}).setClearColor('output',0x000000,0);
+let temporalTargets=null;
+function motionTargets(){
+  if(temporalTargets)return temporalTargets;
+  const m=mrt({output,velocity:taaVelocity,reactive:vec4(0)});
+  m.setBlendMode('velocity',new THREE.BlendMode(THREE.MaterialBlending));
+  const add=new THREE.BlendMode(THREE.CustomBlending);
+  Object.assign(add,{blendSrc:THREE.OneFactor,blendDst:THREE.OneFactor,
+    blendSrcAlpha:THREE.OneFactor,blendDstAlpha:THREE.OneFactor});
+  m.setBlendMode('reactive',add);
+  m.setClearColor('velocity',0x000000,0);
+  m.setClearColor('reactive',0x000000,0);
+  return temporalTargets=m;
+}
 function buildPostGPU(q) {
   // A resolve leaves the previous MSAA source in WebGL's separate read cache.
   // Release it before retiring those targets or the next copy restores a dead FBO.
@@ -4045,14 +4312,10 @@ function buildPostGPU(q) {
   const world = pass(scene, camera, { samples: useTAA || q === 1 ? 0 : 4 }), vmP = pass(scene, vmCamera, { samples: 4 });
   world.name = 'world'; vmP.name = 'bow';
   if (useTAA) {
-    const m = mrt({ output, velocity: taaVelocity, reactive: vec4(0) });
-    m.setBlendMode('velocity', new THREE.BlendMode(THREE.MaterialBlending));
-    const add = new THREE.BlendMode(THREE.CustomBlending); Object.assign(add, { blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor });
-    m.setBlendMode('reactive', add); m.setClearColor('velocity', 0x000000, 0); m.setClearColor('reactive', 0x000000, 0);
-    world.setMRT(m);
+    world.setMRT(motionTargets());
     world.getTexture('reactive').type = THREE.UnsignedByteType;
   }
-  vmP.setMRT(mrt({ output }).setClearColor('output', 0x000000, 0));   // transparent wherever the bow isn't, whoever triggers the pass
+  vmP.setMRT(BOW_TARGETS);   // transparent wherever the bow isn't, whoever triggers the pass
   const worldColour = world.getTextureNode('output');
   let col = q > 1 && !useTAA ? worldColour.sample(fxHeatUV()).rgb : worldColour.rgb;
   let aoN = null, pre = null, aoFilter = null;
@@ -4143,14 +4406,22 @@ function buildPostGPU(q) {
   const blT = bl.getTextureNode();
   const S = (u) => comb.sample(u).rgb.add(blT.sample(u).rgb);
   const U = GRADE_U;
-  // Anamorphic streaks: the hottest pixels (neon tubes, lamps, headlights) smeared sideways into the long thin flares a
-  // cinema lens draws. Thresholded at full resolution, then three widening horizontal blurs at half resolution; the first
-  // samples between four pixels, an exact 2x2 average, so a one-pixel light never shimmers as the camera moves.
-  const sSrc = Fn(() => { const c = comb.sample(screenUV).rgb, l = max(max(c.r, c.g), c.b); return vec4(c.mul(smoothstep(U.uStreakThr, U.uStreakThr.mul(4), l)), 1); })();
-  const hotStreak=convertToTexture(sSrc,null,null,{depthBuffer:false});
+  // Apply the threshold to all four HDR samples before pooling so that
+  // narrow tubes give the same response as the original full-size pass.
+  const sSrc=Fn(()=>{
+    const step=vec2(.5).div(U.uRes);
+    const hot=(x,y)=>{
+      const c=comb.sample(screenUV.add(step.mul(vec2(x,y)))).rgb.toVar();
+      return c.mul(smoothstep(U.uStreakThr,U.uStreakThr.mul(4),max(c.r,max(c.g,c.b))));
+    };
+    return vec4(hot(-1,-1).add(hot(1,-1)).add(hot(-1,1)).add(hot(1,1)).mul(.25),1);
+  })();
+  const hotStreak=convertToTexture(sSrc,null,null,{resolutionScale:.5,depthBuffer:false});
   const st1T=streakBand(hotStreak,1), st2T=streakBand(st1T,4), stT=streakBand(st2T,16);
   const grade = Fn(() => {
-    const u0 = screenUV, cc = u0.sub(0.5), r2 = dot(cc, cc);
+    // Damage, rain and the always-on edge falloff all use radius².
+    // Emit it outside all three branches, including a clear, dry lens.
+    const u0=screenUV,cc=u0.sub(.5).toVar(),r2=dot(cc,cc).toVar();
     // Water on the lens. Beads land, sit and slowly evaporate; in steady rain some grow heavy and run down the glass, leaving
     // a trail of tiny beads. Each drop is a little lens: it shows the scene behind it upside down and shrunk, dark at the rim
     // with a glint on top. In snow, frost grows in from the frame's edges and flakes melt into small beads. Worked out in
@@ -4238,21 +4509,27 @@ function buildPostGPU(q) {
       const delta=clampT(detail.mul(gain),bound.negate(),bound);
       c.mulAssign(delta.div(max(.0002,a)).add(1));
     }
-    // The optical centre stays free of lateral dispersion at all times.
-    const ab = U.uDmg.mul(.006).mul(r2).mul(4).add(U.uAberr)
-      .add(lens.w.mul(.64).div(U.uRes.x).mul(radius));
-    const fringe=cc.mul(ab);
-    c.addAssign(vec3(image(u.add(fringe)).r.sub(comb.sample(u).r),0,
-      image(u.sub(fringe)).b.sub(comb.sample(u).b)).mul(.49));
-    c.assign(max(c,vec3(0)).add(blT.sample(u).rgb));
-    If(lM.add(lFr).add(U.uLensFog).greaterThan(0.002), () => {   // the lens's damp film and frost soften what's behind them; drops stay sharp
-      const fogK = clampT(U.uLensFog.mul(lM.oneMinus()).mul(lClr.oneMinus()).add(lFr.mul(0.85)), 0, 1);
-      If(fogK.greaterThan(0.002), () => {
+    // A clean lens during turns and releases. Dispersion is a brief
+    // damage cue only. There is no offset copy of a moving target.
+    If(U.uDmg.greaterThan(.002),()=>{
+      const fringe=cc.mul(U.uDmg.mul(.024).mul(r2));
+      const centre=image(u);
+      c.addAssign(vec3(image(u.add(fringe)).r.sub(centre.r),0,
+        image(u.sub(fringe)).b.sub(centre.b)).mul(.49));
+    });
+    const glow=blT.sample(u).rgb.toVar();
+    c.assign(max(c,vec3(0)).add(glow));
+    If(lM.add(lFr).add(U.uLensFog).greaterThan(0.002), () => {
+      // Scatter the lamp image in the thin water film. Only ice needs
+      // a diffuse disc. Rain formerly cost 16 reads across the screen.
+      const film=U.uLensFog.mul(lM.oneMinus()).mul(lClr.oneMinus()).mul(smoothstep(.02,.42,radius));
+      c.addAssign(glow.mul(film.mul(4)));
+      If(lFr.greaterThan(.002), () => {
         const o = vec2(1).div(U.uRes).mul(mix(2.5, 5, lFr)), bl = vec3(0).toVar();
         for (let k = 0; k < 8; k++) { const a = k * 0.785 + 0.39, rr = k % 2 ? 1 : 1.9; bl.addAssign(S(u.add(o.mul(vec2(Math.cos(a) * rr, Math.sin(a) * rr))))); }   // a soft disc, not a doubled image
         bl.mulAssign(0.125);
-        c.assign(mix(c, bl, fogK));
-        If(lFr.greaterThan(0.001), () => {   // frost: pale ice that catches the light behind it, feathered with crystal ridges
+        c.assign(mix(c, bl, lFr.mul(.85)));
+        {   // frost: pale ice that catches the light behind it, feathered with crystal ridges
           const asp = U.uRes.x.div(U.uRes.y), p = vec2(u0.x.mul(asp), u0.y);
           const facet = (q) => {   // ice crystals: cellular facets, each catching the light its own way, bright along the seams
             const qi = floor(q).toVar(), qf = fract(q).toVar(), F1 = float(9).toVar(), F2 = float(9).toVar(), id = qi.toVar();
@@ -4266,27 +4543,16 @@ function buildPostGPU(q) {
           const lum = dot(bl, vec3(0.3, 0.59, 0.11));
           const ice = bl.mul(0.62).add(vec3(0.62, 0.7, 0.8).mul(lum.mul(0.55).add(0.05))).add(vec3(0.75, 0.82, 0.92).mul(fea).mul(lum.mul(0.5).add(0.025)));
           c.assign(mix(c, ice, lFr.mul(0.85)));
-        });
+        }
       });
       c.mulAssign(lSh.add(1));
     });
-    // Short exposure only while turning. Neither a stationary camera nor
-    // drawing the bow defocuses the street, glove or incoming threats.
-    if(q>1){
-      const travel=OPTICS.travel;
-      If(dot(travel,travel).greaterThan(.00000004),()=>{
-        const periphery=smoothstep(.065,.72,radius);
-        const turn=travel.mul(periphery).mul(.37).toVar();
-        const taps=S(u.add(turn)).add(S(u.sub(turn))).mul(.5);
-        c.assign(mix(c,taps,min(.26,length(turn).mul(143)).mul(U.uFocus.mul(-.71).add(1))));
-      });
-    }
     {   // the lens: streaks (a long faint tail over a short bright core, cooled the way anamorphic coatings tint them) and film
       // halation, the red-orange fringe light scatters into round bright things off the film base
       // a short bright core and a tail that fades out well before the frame edge: every lamp head used to draw a line across the whole screen
       const sk = st1T.sample(u).rgb.mul(1.5).add(st2T.sample(u).rgb).add(stT.sample(u).rgb.mul(0.45)), sl = dot(sk, vec3(0.3, 0.59, 0.11));
       c.addAssign(mix(sk, vec3(sl).mul(vec3(0.55, 0.8, 1.3)), 0.45).mul(U.uStreak));
-      c.addAssign(blT.sample(u).rgb.mul(vec3(1.0, 0.38, 0.16)).mul(U.uHal));
+      c.addAssign(glow.mul(vec3(1.0, 0.38, 0.16)).mul(U.uHal));
     }
     // Gradual falloff from the entrance pupil occurs *before* exposure.
     // A specular glint remains white even near the edge of the sensor.
@@ -4325,7 +4591,7 @@ function buildPostGPU(q) {
     {   // Sensor noise stays with the image plane through pan, tilt and refraction.
       const gp=floor(u0.mul(U.uDisplay)).add(fract(U.uTime).mul(137)), gl=dot(c,vec3(.2126,.7152,.0722));
       const readNoise=h21(gp).add(h21(gp.add(vec2(17.31,5.73)))).sub(1);
-      c.addAssign(readNoise.mul(gl.mul(gl.oneMinus()).mul(1.62).add(.54)).mul(sensor.w));
+      c.addAssign(readNoise.mul(gl.mul(gl.oneMinus()).mul(.88).add(.29)).mul(sensor.w));
     }
     return vec4(c, 1);
   });
@@ -4787,7 +5053,7 @@ const FIELD_CAM = {
   roll: 0, held: false
 };
 const OPTICS = {
-  lens:uniform(new THREE.Vector4()), travel:uniform(new THREE.Vector2()),
+  lens:uniform(new THREE.Vector4()),
   sensor:uniform(new THREE.Vector4())
 };
 function resetCameraRig(){
@@ -4804,7 +5070,7 @@ function cameraMotion(dt,dx,dy){
   const t=Math.min(.05,dt), rate=1-Math.exp(-t*17), inv=1/Math.max(dt,.004);
   c.angular.x=lerp(c.angular.x,clamp(dx*inv,-5,5),rate);
   c.angular.y=lerp(c.angular.y,clamp(dy*inv,-4,4),rate);
-  const aim=BOW.state==='drawing'?easeOut(BOW.draw):0, free=1-.9*aim;
+  const aim=sightWeight(BOW), free=1-.9*aim;
   const run=clamp(BOW.sprintAmt,0,1), weight=BOW.walkAmt*free*(1-p.crouch*.62);
   const pace=clamp(Math.hypot(p.vx,p.vz)/6,0,1.5);
   c.drive=lerp(c.drive,clamp((pace-c.speed)*inv,-3,3),1-Math.exp(-t*9));
@@ -4830,13 +5096,10 @@ function cameraFov(degrees){
 }
 function setOptics(W,H) {
   const c=FIELD_CAM,active=SETTINGS.camera==='body', steady=SETTINGS.camera==='steady';
-  const aim=BOW.state==='drawing'?easeOut(BOW.draw):0;
   c.k=active?.105:steady?.048:0;
   c.aspect=W/H;
   const ax=W*W/(W*W+H*H);
   OPTICS.lens.value.set(c.k,4*ax,4*(1-ax),active?1:steady?.52:0);
-  const smear=active&&GAME.state==='playing'?(.00128-.00104*aim):0;
-  OPTICS.travel.value.set(c.angular.x*smear/c.aspect,c.angular.y*smear);
 }
 function lensProject(x,y){
   const k=FIELD_CAM.k;
@@ -5477,6 +5740,7 @@ function buildStreetAssets() {
       model.batch = batch;
       model.geos = null; // BatchedMesh owns copies of the attributes now.
     }
+    batch.nqFixedBatch = true;
     batch.name = 'street-asset-' + kind;
     batch.matrixAutoUpdate = false; batch.castShadow = true; batch.receiveShadow = true;
     batch.computeBoundingSphere(); batch.userData.streamRadius = 1e5;
@@ -5948,8 +6212,17 @@ function strikeBay(b,a,x,y,z){
   }else{
     shatterBay(b,x,y,z,v);
   }
-  fxSurfaceHit(x,y,z,a.dir,'glass');
-  if(!broken)AUD.thunk(PLAYER.at(x,z,y),'glass');
+  if(broken)fxSurfaceHit(x,y,z,a.dir,'glass');
+  else{
+    // Lamination catches most fragments until the second strike.
+    for(let i=0;i<5*fxBudget();i++){
+      const d=fxRange(.14,.73),r=fxRange(-.97,.97);
+      const p=fxChip(x,y,z,b.c*r-b.s*d*v,fxRange(-.5,1.05),-b.s*r-b.c*d*v,
+        FX_CHIPS.glass,fxRange(.014,.047),fxRange(.13,.43));
+      p.mode=FX_GLASS;p.a=.68;
+    }
+    AUD.thunk(PLAYER.at(x,z,y),'glass');
+  }
   zNoise(x,z,broken?27:14);
   if(a.type===AT.PIERCE){
     fxPierce(x,y,z,a.dir,true);
@@ -8161,12 +8434,23 @@ function civicDetail(){
         }
       }
     }
-    for(const side of [-1,1]){
-      const p=lane.at(0,0,0);
-      for(let j=0;j<3;j++){
-        p.box(.235*side,.025,17.884+j*.26,.554,.007,.093,j===0?C.chalk:C.gold,0,-side*.496);
-      }
+    // The chipped chevrons are ink on the blocks in streetMaterial.
+    // Only the access hardware should lift off the face of the paving.
+  }
+  // Recess and fasten the existing amber lenses. Dark partitions break
+  // up a rectangular emitter without adding more lights to the grid.
+  for(let i=0;i<16;i++){
+    const a=i*TAU/16;
+    const p=new Site(16*Math.sin(a),0,16*Math.cos(a),a);
+    p.box(0,.023,0,1.463,.009,.29,C.black,15);
+    p.box(0,.029,0,1.412,.008,.237,C.hull,4);
+    p.box(0,.035,0,1.273,.005,.189,[.179,.073,.027],4);
+    for(const s of [-1,1]){
+      p.box(0,.034,s*.105,1.339,.005,.019,C.zinc,4);
+      p.box(.653*s,.036,0,.055,.011,.196,C.grey,4);
+      for(const v of [-1,1])p.post(.659*s,.043,.068*v,.014,.006,C.tin,4,6);
     }
+    for(let j=-3;j<=3;j++)p.box(j*.167,.042,0,j%2?.014:.009,.007,.179,C.dark,4);
   }
   const shelters=[[-3.4,12.5],[3.4,12.5],[-3.4,-12.5],[3.4,-12.5]];
   for(let i=0;i<shelters.length;i++){
@@ -8187,6 +8471,64 @@ function civicDetail(){
     discardedForms(p,.022,random);
   }
 }
+// Collect water from the four shelter roofs. The launch points are
+// the mouths modelled in civicShelter. Each nozzle is turned toward the
+// outside platform. Splash and sheet share one trajectory and phase.
+// Use the remainder of the foreground ribbon buffer after combat and fire.
+function shelterRunoff(cam,time,n){
+  const rate=wxRainK()*Math.min(1,THEME.rain*2.5),limit=MAXP+FX_RESERVE;
+  if(rate<.042||THEME.pr||WORLD.labGround||Math.abs(cam[0])>19||
+     Math.abs(Math.abs(cam[2])-12.5)>18||n>=limit)return n;
+  const d=PART.data,budget=fxBudget(),flow=clamp(rate*1.46,0,1);
+  const fade=clamp((rate-.042)*5,0,1);
+  function ribbon(x,y,z,size,a,dx,dy,dz,hot,mode=FX_DROP){
+    if(n>=limit||a<.002)return;
+    const i=n++*FX_STRIDE;
+    d[i]=x;d[i+1]=y;d[i+2]=z;
+    d[i+3]=hot?.94:.48;d[i+4]=hot?.579:.792;d[i+5]=hot?.32:.956;d[i+6]=a;
+    d[i+7]=size;d[i+8]=mode;d[i+9]=dx;d[i+10]=dy;d[i+11]=dz;
+  }
+  for(let i=0;i<4;i++){
+    const side=i%2?1:-1,s=i<2?1:-1,bx=side*2.459,bz=s*13.108;
+    const dist=Math.hypot(cam[0]-bx,cam[2]-bz),hot=!i;
+    if(dist>=16)continue;
+    const k=fade*clamp((16-dist)*.125,0,1);
+    const count=Math.ceil(budget*(9+21*flow)*(dist<8?1:.53));
+    for(let j=0;j<count;j++){
+      const seed=i*11.12+j*8.87,noise=.5+.5*Math.sin(seed*1.47);
+      // A few long falls off the gutter lip. The fractured canopy
+      // drips at the torn seam as well as its surviving outer edge.
+      const edge=j%5===0;
+      const x=edge?3.4*side+(j%10?1.481:hot?-.857:-1.479):bx+.024*Math.sin(seed);
+      const z=edge?s*13.578:bz;
+      const y=edge?3.004:.095+.009*Math.cos(seed);
+      const vx=edge?WX.flowX*.277+.052*Math.sin(seed):.117*Math.sin(seed);
+      const vz=edge?.081*s+WX.flowZ*.249:s*(.862+flow*.61+.19*noise);
+      const vy=edge?.415+noise:.094+noise*.128;
+      const flight=(Math.sqrt(vy*vy+19.62*(y-.026))-vy)/9.81;
+      const period=flight+(edge?.81:.212)+noise*.129;
+      const t=(time+seed*.76+1.77)%period,opacity=k*(.087+.276*flow)*(.64+.67*noise);
+      if(t<flight){
+        const span=Math.min(flight-t,edge?.013:.066);
+        ribbon(x+t*vx,y-t*(vy+4.905*t),z+t*vz,edge?.006:.013+noise*.009,
+          opacity,span*vx,-span*(vy+4.905*(2*t+span)),span*vz,hot);
+      }else{
+        const age=t-flight,tx=x+flight*vx,tz=z+flight*vz;
+        if(age<.38&&j%5===0){
+          const u=age/.38;
+          ribbon(tx,.029,tz,.041+.414*Math.sqrt(u),opacity*.186*(1-u),0,u,1,hot,FX_WAVE);
+        }
+        const up=(edge?.766:.282)+noise*.53;
+        if(age*9.81>=2*up)continue;
+        const ax=Math.sin(seed)*(.39+noise*.56),az=Math.cos(seed)*.572+vz*.264;
+        ribbon(tx+age*ax,.03+age*(up-4.905*age),tz+age*az,.012+.007*noise,
+          opacity,.021*ax,.021*(up-age*9.81),.021*az,hot,FX_BEAM);
+      }
+    }
+  }
+  return n;
+}
+
 // A cast frame set slightly below the block face, with a rolled lip,
 // recessed lifting slots and two foundry patterns. One seeded roll per lid.
 function manhole(site,y,R){
@@ -16848,21 +17190,39 @@ const AUD = {
     this.tone('sine',type?2140:1780,1450,.047,.067,o,t+.012,.001);
   },
   quiver() { if (!this.ctx) return; this.burst('bandpass', 1800, 900, 2, 0.18, 0.08); },
-  hit(head, pan, armor = false) {
-    if (!this.ctx) return;
-    const o = this.out(pan), t = this.now();
-    if (armor) {
-      this.burst('bandpass',3100,950,1.4,.09,.22,o,t,.001);
-      this.tone('triangle',580,360,.13,.1,o,t+.008);
-      this.tone('sine',1770,1540,.19,.045,o,t+.01);
-    } else if (!this.sample('flesh',head ? .54 : .46,o,head ? .92 : 1)) {
-      this.burst('lowpass',900,200,1,.14,.45,o);
+  hit(head, pan, armor=false, cloth=false, power=1) {
+    if(!this.ctx)return;
+    const o=this.out(pan,armor?9:7),t=this.now(),k=.59+.41*power;
+    if(armor){
+      // Ceramic strike, suspension strap and the much lower plate mode.
+      this.burst('bandpass',3910,1050,1.6,.068,.261*k,o,t,.001);
+      this.tone('triangle',head?708:423,head?451:269,.14,.132*k,o,t+.003,.001);
+      this.tone('sine',1842,1731,.19,.052*k,o,t+.009,.001);
+      this.burst('bandpass',680,217,1.8,.139,.139*k,o,t+.017,.003);
+    }else{
+      if(cloth){
+        // Two very short events straddling the quieter body of the hit.
+        this.burst('highpass',5240,1410,.9,.049,.193*k,o,t,.0008);
+        this.burst('bandpass',2540,581,1.4,.087,.181*k,o,t+.018,.002);
+      }
+      if(!this.sample('flesh',(head?.52:cloth?.27:.44)*k,o,head?.92:cloth?.84:1))
+        this.burst('lowpass',cloth?622:921,211,1,.123,(cloth?.31:.44)*k,o,t,.001);
+      if(!cloth)this.burst('bandpass',1830,477,1.1,.107,.132*k,o,t+.011,.002);
     }
-    this.tone('sine',120,50,.12,armor ? .21 : .32,o);
-    if (head) {
-      this.tone('sine',1650,1600,.19,.11,o);
-      this.tone('sine',2475,2450,.13,.046,o,t+.016);
+    this.tone('sine',120,50,.12,(armor?.21:.31)*k,o,t,.002);
+    if(head){
+      this.tone('sine',1650,1600,.19,.103,o,t+.006);
+      this.tone('sine',2475,2450,.13,.046,o,t+.022);
     }
+  },
+  unseat(pan){
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(pan,11);
+    // A short shearing clasp, then two resonances as the shell separates.
+    this.burst('highpass',4100,1611,1.2,.06,.182,o,t+.012,.001);
+    this.tone('sine',921,814,.179,.091,o,t+.038,.002);
+    this.tone('triangle',655,607,.172,.074,o,t+.094,.001);
+    this.duck(2,.18,.31);
   },
   helmet(pan) {
     if(!this.ctx)return;
@@ -16882,6 +17242,13 @@ const AUD = {
         this.tone('triangle',488,374,.16,.11,o,t,.002);
         this.tone('sine',1544,1510,.36,.075,o,t+.004);
         this.tone('sine',2711,2694,.23,.033,o,t+.011);
+        break;
+      case 'wet':
+        this.burst('bandpass',1920,478,1.61,.091,.232,o,t,.001);
+        this.tone('triangle',162,74,.106,.167,o,t,.002);
+        this.burst('highpass',4760,1170,.81,.194,.154,o,t+.003,.002);
+        for(const [f,lag] of [[790,.041],[1246,.096],[873,.162]])
+          this.tone('sine',f,f*1.61,.064,.045/(1+lag*5),o,t+lag,.002);
         break;
       case 'water':
         this.burst('bandpass',850,230,1.1,.31,.2,o,t,.006);
@@ -17945,7 +18312,51 @@ function fxSurface(hit,x,y,z) {
 }
 const FX_CHIPS = {asphalt:[.051,.054,.061], concrete:[.34,.32,.29], wood:[.52,.29,.13],
   glass:[.51,1.22,1.48], metal:[.19,.21,.24], ice:[.86,1.46,1.77]};
+// Use the same confirmed contact for the visible reaction and the spatial
+// source. Rain on the road still carries a short strike against the stone.
+function groundResponse(spot,x,y,z,material){
+  if(spot?.kind==='glass')return 'glass';
+  if(material!=='asphalt'&&material!=='concrete')return material;
+  const deck=spot?spot.ny>.76&&spot.y<.43:y<.09;
+  if(!deck||WX.cover>.15||WX.wet<.53||THEME.rain<.18||shelteredAt(x,y,z))return material;
+  return 'wet';
+}
+function fxStrike([x,y,z],dir,medium,power,stripped){
+  const steel=medium==='plate',force=.47+.53*power;
+  const count=(steel?stripped?19:12:9)*fxBudget();
+  for(let i=0;i<count;i++){
+    const v=force*(steel?fxRange(1.54,5.6):fxRange(.46,1.82));
+    const s=fxRange(-1,1),a=fxRange(.19,.64);
+    const dx=v*(s*dir[2]-dir[0]*a),dz=v*(-s*dir[0]-dir[2]*a);
+    const dy=v*(fxRange(-.31,.91)-dir[1]*.43);
+    if(steel&&i%3!==1){
+      // A very short fan beyond the entry point. Clear the head before
+      // the wearer plants his feet, even with a piercing arrow.
+      const white=i%4===0?[4.36,3.87,2.61]:FX_SPARK;
+      fxBeam(x,y,z,dx*.038,dy*.038,dz*.038,.013,.071,white,.89);
+      fxEmber(x,y,z,dx,dy,dz,fxRange(.12,.29),fxRange(.017,.035),10,white);
+    }else{
+      const c=steel?i%2?[.41,.372,.31]:[.08,.09,.11]:i%3?[.039,.041,.045]:[.414,.371,.304];
+      const p=fxChip(x,y,z,dx,dy,dz,c,fxRange(.012,.039),fxRange(.19,.45));
+      if(!steel){p.drag=4.12;p.grav=3.41;p.a=.89}
+    }
+  }
+  if(stripped)flashLight(x,y,z,[1.62,.893,.319],1.27,.058);
+}
 function fxSurfaceHit(x,y,z,dir,material) {
+  if(material==='wet'){
+    stepRings[stepIndex++%3].value.set(x,z,GAME.time,y);
+    const n=23*fxBudget();
+    for(let i=0;i<n;i++){
+      const a=i*2.4,r=fxRange(.25,1.5);
+      const dx=Math.sin(a)*r+dir[0]*1.11,dz=Math.cos(a)*r+dir[2]*1.11;
+      const dy=fxRange(.34,1.68)-dir[1]*.68;
+      emit(x,y+.019,z,dx,dy,dz,Math.min(.41,dy*.187),i%3?[.31,.482,.623]:[.82,1.19,1.28],
+        fxRange(.013,.042),9.81,.57,0,.74);
+      if(i%4===0)fxChip(x,y,z,dx*.47,dy*.69,dz*.47,FX_CHIPS.asphalt,fxRange(.015,.042),.22);
+    }
+    return;
+  }
   const wet=material==='water', metal=material==='metal', wood=material==='wood', glass=material==='glass'||material==='ice';
   const k=fxBudget(), tint=FX_CHIPS[material];
   if (wet) fxWave(x,.084,z,.81,.56,[.24,.46,.61]);
@@ -18214,7 +18625,12 @@ function entryPosition(z,w,out){
   }
   return out;
 }
-function arrowContact(z,part,hit,dir,a,speed){
+function impactMedium(z,part){
+  if(z.type==='brute'&&(part==='body'||part==='head'&&wearsHelmet(z)))return 'plate';
+  if((part==='body'&&(!z.bare||z.rig?.mz)||part==='legs')&&(z.type==='walker'||z.type==='runner'))return 'cloth';
+  return 'flesh';
+}
+function arrowContact(z,part,hit,dir,a,speed,medium=impactMedium(z,part)){
   const side=(hit[0]-z.x)*Math.cos(z.yaw)-(hit[2]-z.z)*Math.sin(z.yaw);
   const k=clamp(speed/104,.35,1.5)*(z.type==='boss'?.18:z.type==='brute'?.5:1);
   const height=clamp((hit[1]-z.y)/z.scale,.1,1.95);
@@ -18222,8 +18638,10 @@ function arrowContact(z,part,hit,dir,a,speed){
   z.R.yv+=clamp(side*dir[2]*6,-2,2)*k;
   if(part==='head')z.R.hv-=k*dir[1]*3;
   z.snapAt=GAME.time;z.snapForce=k;z.snapSide=Math.sign(side)||1;
-  z.bleedUntil=GAME.time+6;
-  sprayWall(hit,dir,.23+.31*k);
+  if(medium!=='plate'){
+    z.bleedUntil=GAME.time+6;
+    sprayWall(hit,dir,(.23+.31*k)*(medium==='cloth'?.63:1));
+  }
   let bone=part==='head'?'head':'body';
   if(part==='legs'&&z.rig){
     let best=Infinity;
@@ -18241,11 +18659,12 @@ function arrowContact(z,part,hit,dir,a,speed){
   if(!loc)return;
   const surface=surfaceEntry(z,hit,dir);
   if(surface)surface.rig=z.rig.mz;
-  const wound={surface,part:bone,lp:loc.lp,ld:loc.ld,type:a.type,since:GAME.time};
+  const wound={surface,part:bone,lp:loc.lp,ld:loc.ld,type:a.type,since:GAME.time,medium};
   const cuts=z.cuts||(z.cuts=[]);
   if(cuts.length===3)cuts.shift();
   cuts.push(wound);
   if(a.type!==3&&a.type!==2&&a.type!==AT.SCATTER&&a.type!==AT.FROST&&z.stuck.length<8)z.stuck.push(wound);
+  return entryPosition(z,wound,[]);
 }
 const woundPos=[0,0,0];
 function syncWounds(z,r) {
@@ -18253,9 +18672,12 @@ function syncWounds(z,r) {
   // vectors for entry positions instead of binding another skeleton block.
   for(let i=0;i<3;i++){
     const w=z.cuts?.[i],out=r.u.uPE.value[i];
-    if(!w||(z.headless&&w.part==='head')){out.set(0,-200,0);continue}
+    if(!w||w.part==='head'&&(z.headless||w.medium==='plate'&&z.helmetGone)){out.set(0,-200,0);continue}
     entryPosition(z,w,woundPos);
-    r.u.uPE.value[7].setComponent(i,Math.max(0,GAME.time-w.since));
+    // The sign of the age selects a chipped plate in the same three
+    // uniform slots as tissue. A removed helmet takes its mark with it.
+    const age=Math.max(0,GAME.time-w.since);
+    r.u.uPE.value[7].setComponent(i,w.medium==='plate'?-age-1:age);
     out.set(...woundPos);
   }
   r.u.uDamp.value=z.damp??WX.wet;
@@ -20139,9 +20561,12 @@ function dressStreets(g, B) {
     const key = code + title + sub;
     if (!panels.has(key)) {
       const cv = document.createElement('canvas');
-      cv.width = 512;
-      cv.height = 128;
-      const ctx = cv.getContext('2d');
+      const near=code==='A3'||title==='SHELTER';
+      const density=near?2:1;
+      cv.width=512*density;
+      cv.height=128*density;
+      const ctx=cv.getContext('2d');
+      ctx.scale(density,density);
       ctx.fillStyle = '#08131b';
       ctx.fillRect(0, 0, 512, 128);
       ctx.fillStyle = ink;
@@ -20154,10 +20579,12 @@ function dressStreets(g, B) {
       ctx.textAlign = 'left';
       ctx.fillStyle = '#efffff';
       ctx.font = '700 55px "Quiver Cn",sans-serif';
+      if(near)ctx.font='700 59px "Quiver Cn",sans-serif';
       ctx.fillText(title, 129, 65, 361);
       ctx.fillStyle = ink;
       ctx.font = '700 26px "Quiver Cn",sans-serif';
-      ctx.fillText(sub, 131, 105, 350);
+      if(near)ctx.font='700 30px "Quiver Cn",sans-serif';
+      ctx.fillText(sub.replace('02  17','02:17'), 131, 105, 315);
       for (let i = 0; i < 7; i++) ctx.fillRect(505 - i * 6, 92, 3, 21);
       // Condensation trails, worn corners, slotted fasteners and a cracked cover.
       const wear = mulberry(576 + title.charCodeAt(0) * 29 + code.charCodeAt(1));
@@ -20184,6 +20611,42 @@ function dressStreets(g, B) {
           ctx.lineTo(449 + dx * 0.4 + 5, 19 + dz * 0.4);
           ctx.lineTo(449 + dx, 19 + dz);
           ctx.stroke();
+        }
+      }
+      if(near){
+        // Raised gasket, a shallow rebate, four recessed screws. Shadows
+        // from the upper lip fall across the print and dirt on the glazing.
+        ctx.globalAlpha=1;
+        const strip=ctx.createLinearGradient(0,0,0,128);
+        for(const [p,c] of [[0,'#000f'],[.053,'#02061686'],[.18,'#050b1609'],
+          [.69,'#0000'],[.94,'#0104102d'],[1,'#000c']])strip.addColorStop(p,c);
+        ctx.fillStyle=strip;ctx.fillRect(0,0,512,128);
+        ctx.strokeStyle='#8d9f9845';ctx.lineWidth=1;
+        ctx.strokeRect(2.5,2.5,507,123);
+        for(const u of [8,504])for(const v of [10,118]){
+          ctx.save();ctx.translate(u,v);ctx.rotate(wear()*4);
+          ctx.fillStyle='#282728';
+          ctx.beginPath();ctx.arc(0,0,3.1,0,TAU);ctx.fill();
+          ctx.strokeStyle='#c6c0aa';ctx.lineWidth=.75;
+          ctx.beginPath();ctx.arc(0,0,2.4,3.22,5.57);ctx.stroke();
+          ctx.fillStyle='#05080a';ctx.fillRect(-2.7,-.63,5.4,1.26);ctx.restore();
+        }
+        // Rain trails start at the seam, then gather in beads. Break up
+        // the dark portions without putting an overlay over the lettering.
+        for(let i=0;i<156;i++){
+          const x=wear()*512,y=wear()**2*119,w=.34+wear()**3*1.24;
+          ctx.fillStyle='#03080e44';ctx.fillRect(x,y*.2,w*.64,y*.8);
+          ctx.beginPath();ctx.ellipse(x,y,w,w*1.49,0,0,TAU);ctx.fill();
+          ctx.fillStyle='#a6dfee59';ctx.fillRect(x-w*.64,y,w,w*.64);
+        }
+        if(code==='07'){
+          // Keep the exit arrow clear of the last letter and the fracture.
+          ctx.save();ctx.translate(27,1);
+          ctx.fillStyle='#f4fbeb';
+          ctx.beginPath();ctx.moveTo(350,33);ctx.lineTo(368,33);
+          ctx.lineTo(368,25);ctx.lineTo(387,42);ctx.lineTo(368,59);
+          ctx.lineTo(368,51);ctx.lineTo(350,51);ctx.closePath();ctx.fill();
+          ctx.fillStyle=ink;ctx.fillRect(392,21,4,42);ctx.restore();
         }
       }
       panels.set(key, canvasTex(cv));
@@ -27548,7 +28011,7 @@ function bowCancel() {
 function bowSwap(type) {
   if (type === BOW.type && BOW.nextType < 0) return;
   if (BOW.state === 'ready' || BOW.state === 'drawing' || BOW.state === 'letdown') {
-    BOW.swapFrom=BOW.draw; BOW.quick=null; BOW.hold=0; BOW.redrawing=false;
+    BOW.swapFrom=BOW.draw; BOW.relFrom=0; BOW.quick=null; BOW.hold=0; BOW.redrawing=false;
     if(BOW.draw)AUD.letDown(BOW.draw); else AUD.drawStop();
     BOW.nextType = type; BOW.state = 'reload'; BOW.t = 0; BOW.carryOld = true; BOW.draw = 0; AUD.swap();
   } else { BOW.nextType = type; }
@@ -27579,7 +28042,7 @@ function updateBow(dt, input) {
     if (B.carryOld && B.t >= 0.45) { B.carryOld = false; if (B.nextType >= 0) { B.type = B.nextType; B.nextType = -1; } AUD.quiver(); }
     if (!B.carryOld && B.nextType >= 0 && B.t < 0.45) { B.type = B.nextType; B.nextType = -1; }
     if (B.t >= 1) {
-      if (B.nextType >= 0 && B.nextType !== B.type) { B.t = 0; B.carryOld = true; B.swapFrom=0; B.quick=null; return; }
+      if (B.nextType >= 0 && B.nextType !== B.type) { B.t = 0; B.carryOld = true; B.swapFrom=0; B.relFrom=0; B.quick=null; return; }
       B.nextType = -1;
       B.state = 'ready'; B.t = 0; B.quick=null; AUD.nock(B.type);
       if (PLAYER.ammo[B.type] <= 0 || !arrowAvailable(B.type)) { B.type = firstLoaded(); }
@@ -27726,14 +28189,54 @@ function drawSleeve(a,b,w,h,led,side,squeeze) {
   }
 }
 
-// A quick impulse into the bow hand, then a damped return. Visual only.
+// Keep the sight picture through impact. The world projection and the
+// harness use the same weight. Neither input nor launch waits for the rig.
+function sightWeight(B){
+  if(B.state==='drawing'||B.state==='letdown')return easeOut(B.draw);
+  if(B.state==='release')return easeOut(B.relFrom);
+  if(B.state!=='reload')return 0;
+  if(B.carryOld)return easeOut(B.swapFrom)*(1-fingerEase(B.t,0,.31));
+  return easeOut(B.relFrom)*(1-fingerEase(B.t,.122,.655));
+}
 function bowFollow(B){
   const elapsed=B.state==='release'?B.t:B.state==='reload'&&!B.carryOld?.14+B.t*PLAYER.reloadTime:1;
   const pull=bowPull(B.relFrom);
   const strength=pull*(SETTINGS.camera==='steady'?.31:1);
-  const wave=strength*Math.exp(-elapsed*12.6)*Math.sin(elapsed*39);
-  const lift=elapsed<.41?pull*(1-fingerEase(elapsed,.044,.41)):handLoad(B);
+  const wave=strength*Math.exp(-elapsed*(B.recurve?15:12.6))*Math.sin(elapsed*(B.recurve?48:39));
+  const lift=elapsed<.46?pull*(1-fingerEase(elapsed,.096,.46)):handLoad(B);
   return [wave,lift];
+}
+// A quarter cycle up to separation, followed by the free response of the
+// string. A shorter pull stores less energy. The simulation ray is live
+// immediately, even on a display fast enough to show an intermediate pose.
+function stringStroke(power,type,recurve){
+  return Math.PI*.5*DRAWLEN*bowPull(power)/((40+64*power)*ARROWS[type].speed*(recurve?FIELD_BOW.speed:1));
+}
+function servingDepth(B,load){
+  if(B.state!=='release')return BRACE+load*DRAWLEN;
+  const dt=stringStroke(B.relFrom,B.type,B.recurve), pull=bowPull(B.relFrom);
+  if(B.t<dt)return BRACE+pull*DRAWLEN*Math.cos(B.t/dt*Math.PI*.5);
+  const t=B.t-dt;
+  return BRACE-.021*pull*Math.exp(-t*25)*Math.sin(t*(B.recurve?139:165));
+}
+function looseHand(B,t){
+  const k=1-(1-clamp(t/.136,0,1))**3,pull=bowPull(B.relFrom);
+  // The fingers clear past the cheek, along the extension of the shaft.
+  return [.014+.016*k,.02-(.018+.017*pull)*k,BRACE+pull*DRAWLEN+(.036+.021*pull)*k];
+}
+// One continuous path to and from the right hip. Both swap and reload use
+// the same off-screen pose. The tip levels first, the nock settles last.
+function carryShaft(t,from,stow){
+  const q=[.337,-.365,.31];
+  const k=stow?1-fingerEase(t,.038,.45):fingerEase(t,.45,.913);
+  const a=stow?1-fingerEase(t,.14,.45):fingerEase(t,.453,.85);
+  const lift=stow?fingerEase(t,.008,.096):1-fingerEase(t,.909,.979);
+  const curve=Math.sin(k*Math.PI);
+  const pos=[lerp(q[0],from[0],k)+.02*curve,
+    lerp(q[1],from[1],k)+curve*(.083+.076*k)+.019*lift*fingerEase(k,.69,1),
+    lerp(q[2],from[2],k)+.019*curve+.01*lift*fingerEase(k,.71,1)];
+  const dir=norm3([.362*(1-a)-.094*curve,.484*(1-a)+.026*curve,-.798-.202*a]);
+  return {pos,dir};
 }
 
 function compoundLimbs(tips,nockZ,bend,led,limbGlow){
@@ -27819,7 +28322,12 @@ function drawBowViewmodel(camM, time, player) {
   const breath = Math.sin(time * 1.3) * 0.004;
   const walk = B.walkAmt, spr = B.sprintAmt;
   const bobX = Math.sin(B.walkPhase) * 0.014 * walk * (1 + spr * 2.2), bobY = -Math.abs(Math.cos(B.walkPhase)) * 0.014 * walk * (1 + spr * 2.6);
-  let tremX = 0, tremY = 0; if (B.hold > 2.2) { const k = Math.min(1, (B.hold - 2.2) / 2) * 0.004; tremX = (Math.random() - 0.5) * k; tremY = (Math.random() - 0.5) * k; }
+  let tremX=0,tremY=0;
+  if(B.hold>2.2){
+    const k=fingerEase(B.hold,2.2,4.2)*(SETTINGS.camera==='steady'?.0004:.0016);
+    tremX=k*(.6*Math.sin(time*45.6)+.4*Math.sin(time*19.1));
+    tremY=k*(.68*Math.sin(time*48.3)+.32*Math.sin(time*21.2));
+  }
   let gx = lerp(-0.12, -0.095, dE) + bobX + B.lagX * 0.6 + tremX, gy = lerp(-0.15, -0.101, dE) + bobY + breath + B.lagY * 0.6 + tremY - spr * 0.17, gz = -0.62 - dE*.045 - settle*.023 + spr * 0.08;
   gx -= spr * 0.07;   // sprinting: bow swung low and out to the side
   let rx = 0.02 + spr * -0.95 + B.lagY * 1.2 + settle * 0.052, ry = 0.0 + B.lagX * -1.2 + spr * 0.55, rz = 0.4 - dE * 0.08 + .046*settle + spr * 0.85 + Math.sin(B.walkPhase) * 0.12 * spr;
@@ -27852,8 +28360,7 @@ function drawBowViewmodel(camM, time, player) {
   M4.mul(_bm, camM, _bc);
 
   // ---- string / nock point
-  let nockZ = BRACE + load * DRAWLEN;
-  if (B.state === 'release') { const t = B.t; nockZ = BRACE + bowPull(B.relFrom) * DRAWLEN * (1-fingerEase(t,0,.019)) + 0.033 * Math.exp(-t * 16) * Math.sin(t * 95); }
+  const nockZ=servingDepth(B,load);
   const bend = clamp((nockZ - BRACE) / DRAWLEN, -0.2, 1.1);
   // ---- limbs
   const tips = [];
@@ -27867,32 +28374,21 @@ function drawBowViewmodel(camM, time, player) {
   // ---- arrow + right hand
   const nock = [0.014, 0.02, nockZ];
   let handPos = nock.slice(); let arrowNock = null, arrowDir = [0, 0, -1], arrowUp = [0, 1, 0]; let carrying = false;
-  const Q = [0.3, -0.36, 0.34];
-  if (B.state === 'ready' || B.state === 'drawing' || B.state === 'letdown') { arrowNock = nock; }
-  else if (B.state === 'release') {
-    const k = easeOut(B.t / 0.14);
-    handPos = [nock[0]+.047*k, nock[1]-.025*k, BRACE+bowPull(B.relFrom)*DRAWLEN+.019*k];
-  } else if (B.state === 'reload') {
-    const t = clamp(B.t, 0, 1);
-    const start = B.carryOld ? nock : [nock[0]+.047, nock[1]-.025, BRACE+bowPull(B.relFrom)*DRAWLEN+.019];
-    if (t < 0.45) {
-      const k = B.carryOld?fingerEase(t,.055,.45):fingerEase(t,0,.45);
-      const arc=k*(1-k);
-      handPos = [lerp(start[0],Q[0],k)+.178*arc,lerp(start[1],Q[1],k)+.073*arc,lerp(start[2],Q[2],k)+.053*arc];
-      if (B.carryOld) { arrowNock = handPos; const dk = k; arrowDir = norm3([lerp(0, 0.25, dk), lerp(0, 0.75, dk), lerp(-1, -0.6, dk)]); carrying = true; }
-    } else {
-      const k = fingerEase(t,.45,.978);
-      handPos = [lerp(Q[0], nock[0], k), lerp(Q[1], nock[1], k), lerp(Q[2], nock[2], k)];
-      // The broadhead clears the grip and turns forward first. Bring
-      // the nock across the final centimetres just above the rest.
-      const rise=Math.sin(k*Math.PI);
-      handPos[1] += rise*(.105+.067*k);
-      handPos[0] += rise*.047;
-      handPos[2] += rise*.045;
-      arrowNock = handPos; carrying = true;
-      const a=fingerEase(t,.455,.909);
-      arrowDir = norm3([.3-.3*a-rise*.166,.85-.85*a-rise*.047,-.45-.55*a]);
-      arrowUp = norm3([0, lerp(.4,1,a), lerp(.9,0,a)]);
+  if (B.state === 'ready' || B.state === 'drawing' || B.state === 'letdown') arrowNock=nock;
+  else if(B.state==='release'){
+    handPos=looseHand(B,B.t);
+    if(B.t<stringStroke(B.relFrom,B.type,B.recurve))arrowNock=nock;
+  }else if(B.state==='reload'){
+    const t=clamp(B.t,0,1);
+    if(B.carryOld||t>=.45){
+      const shaft=carryShaft(t,nock,B.carryOld);
+      handPos=arrowNock=shaft.pos;
+      arrowDir=shaft.dir;
+      carrying=true;
+    }else{
+      const start=looseHand(B,.14),q=carryShaft(.45,nock,false).pos;
+      const k=fingerEase(t,0,.45),arc=k*(1-k);
+      handPos=[lerp(start[0],q[0],k)+.094*arc,lerp(start[1],q[1],k)-.219*arc,lerp(start[2],q[2],k)+.061*arc];
     }
   }
   // String contact is independent of the hand while reloading.
@@ -27901,7 +28397,7 @@ function drawBowViewmodel(camM, time, player) {
   const sp = nock;
   const strCol=[.134,.119,.089];
   for(const tip of tips){
-    const flutter=B.state==='release'?(B.recurve?.011:.009)*Math.sin(B.t*(B.recurve?148:168))*Math.exp(-B.t*24):0;
+    const flutter=B.state==='release'?bowPull(B.relFrom)*(B.recurve?.009:.007)*Math.sin(B.t*(B.recurve?133:154))*Math.exp(-B.t*26):0;
     const mid=[(sp[0]+tip[0])*.5+flutter,(sp[1]+tip[1])*.5,(sp[2]+tip[2])*.5];
     // Keep the serving and the nocking points fixed as the limbs bend.
     const k=.088/Math.hypot(mid[0]-sp[0],mid[1]-sp[1],mid[2]-sp[2]);
@@ -27913,7 +28409,7 @@ function drawBowViewmodel(camM, time, player) {
     vm(MESH.nqServing,binding,UNPAINTED,led);
   }
   if (arrowNock) {
-    const tip = drawArrowModel(arrowNock, arrowDir, B.type, arrowUp, 1, carrying ? 0.7 : 1 + d);
+    const tip = drawArrowModel(arrowNock, arrowDir, B.type, arrowUp, 1, carrying ? .7+.3*fingerEase(B.t,.88,.985) : 1 + d);
     vmToWorld(camM, tip, B.tipWorld);
     B.hasVisibleArrow = true;
   } else B.hasVisibleArrow = false;
@@ -27989,9 +28485,9 @@ function buildBowHardware(){
   // Injection moulded grip, flared palm stop and split fingers on the rest.
   g.lathe(mat(0,-33,12,0,0,0,.76,1,1),[[23,-58],[32,-52],[33,-46],[27,-41],[23,26],[18,37],[18,49]],black,0,rubber,18,true,true);
   for(let i=0;i<12;i++)g.lathe(mat(0,-71+5.1*i,12,0,0,0,.78,1,1),[[26.5-.32*i,-2],[27-.32*i,0],[26.5-.32*i,2]],oxide,0,webbing,16,false);
-  box(-7,4,-10,26,67,38,6,oxide);
+  box(-7,19,-10,26,37,38,6,oxide);
   box(12,12,-4,30,6,22,1.4,grey);
-  for(const s of [-1,1])rod([14+s*1.2,13,0],[14+s*8.5,22,0],1.15,steel,alloy);
+  for(const s of [-1,1])rod([14+s*1.76,13,0],[14+s*9.55,22,0],1.15,steel,alloy);
   // Pocketed riser. The forward fork and the web face have different
   // setbacks so the openings show parallax when the bow turns sideways.
   for(const s of [-1,1]){
@@ -28064,9 +28560,9 @@ function buildBowHardware(){
   }
   lead([[-88,57,-8],[-89,51,-6],[-77,46,-6],[-56,42,-4],[-32,45,-3],[-22,55,-2]],1.5,black,rubber);
   // Damped long rod and slide. The crossed cables pass through two eyes.
-  rod([0,-73,8],[0,-73,-315],6.6,carbon,fibre,12);
-  g.lathe(mat(0,-73,-290,-half),[[7,-12],[14,-9],[15,-7],[15,-4],[13,-2,brass],[13,1,brass],[14.5,3],[14.5,31],[13,34],[10,36]],oxide,0,paint,20);
-  for(let i=0;i<5;i++)rod([0,-73,-294-5*i],[0,-73,-296-5*i],15.1,grey,alloy,16);
+  rod([0,-94,8],[0,-94,-315],6.6,carbon,fibre,12);
+  g.lathe(mat(0,-94,-290,-half),[[7,-12],[14,-9],[15,-7],[15,-4],[13,-2,brass],[13,1,brass],[14.5,3],[14.5,31],[13,34],[10,36]],oxide,0,paint,20);
+  for(let i=0;i<5;i++)rod([0,-94,-294-5*i],[0,-94,-296-5*i],15.1,grey,alloy,16);
   rod([0,-96,-13],[-35,-80,91],3.5,carbon,fibre);
   box(-35,-80,91,23,16,16,3.4,black);
   for(const side of [-1,1])bolt(-35+side*5,-80,98,3.2,steel);
@@ -28124,9 +28620,9 @@ function buildBowHardware(){
     [23,26],[18,37],[18,49]],wine,0,webbing,20,true,true);
   for(let i=0;i<13;i++)g.lathe(mat(0,-72+5.02*i,12,.076,0,.107,.79,1,1),
     [[26.4-.32*i,-2.55],[27.4-.32*i,0],[26.4-.32*i,2.61]],i%4?wine:heart,0,webbing,19,false);
-  g.rbox(mat(-9,7,-9,0,0,-.124),25,65,37,8,wine,0,paint,2);
+  g.rbox(mat(-9,20,-9,0,0,-.124),25,36,37,8,wine,0,paint,2);
   box(12,12,-4,30,6,22,1.4,black,rubber);
-  for(const s of [-1,1])rod([14+s*1.2,13,0],[14+s*8.5,22,0],1.15,brass,alloy);
+  for(const s of [-1,1])rod([14+s*1.76,13,0],[14+s*9.55,22,0],1.15,brass,alloy);
   for(const s of [-1,1]){
     const f=(x,y,z)=>[x,y*s,z],neck=s>0?[-13,27,-5]:[0,-78,2];
     // The central web has laminated wood all the way through its bend.
@@ -28431,9 +28927,9 @@ function buildBowHardware(){
       g.tube(pts,[.6,1.1,1.3,1.3,1.15,.81,.42],t>1?piping:hem,0,thread,6);
     }
     for(let i=0;i<4;i++){
-      const y=left?-12-i*20:-17+(1.5-i)*21.4;
+      const y=left?-12-i*19.2:-17+(1.5-i)*21.4;
       const x=left?-27:36;
-      const path=left?[[x,y,34],[x*.86,y*.83-16,52],[-13,y*.38-49,72]]:
+      const path=left?[[x,y,i===3?25:34],[x*.86,y*.83-16,52],[-13,y*.38-49,72]]:
         [[x,y,25],[43,y*.86-5,47],[48,y*.54-13,73]];
       g.tube(path,[10.63-i*.53,12.2-i*.67,10.8],duck,0,webbing,16);
     }
@@ -28498,7 +28994,7 @@ function buildBowHardware(){
     for(const z of [-1,1])box(4.2*s,-339,4.87*z,1.8,10.54,.49,0,oxide,ink,0,0,0,.093);
   }
   for(let i=0;i<3;i++){
-    const vane=mat(0,-298,0,0,TAU*i/3-.47,0);
+    const vane=mat(0,-266,0,0,TAU*i/3-.47,0);
     const colour=i===0?warm:i===1?grey:oxide;
     g.extrude(vane,[[4.3,-31],[14.7,-30],[17.6,-24],[17.8,-10],[15.2,8],[10.6,32],[5,65],[4.3,65]],1.22,colour,0,rubber);
     for(const s of [-1,1]){
@@ -28553,9 +29049,9 @@ function handLoad(B){
 function drawGrip(B){
   const release=B.state==='release', reload=B.state==='reload';
   const draw=release?bowPull(B.relFrom):handLoad(B);
-  const reach=reload&&!B.carryOld?fingerEase(B.t,.28,.50):1;
-  const drop=reload&&B.carryOld?fingerEase(B.t,0,.4):0;
-  const lock=reload?(B.carryOld?1-drop:fingerEase(B.t,.7,1)):release?1-fingerEase(B.t,0,.06):1;
+  const reach=reload&&!B.carryOld?fingerEase(B.t,.21,.432):1;
+  const drop=reload&&B.carryOld?fingerEase(B.t,.007,.246):0;
+  const lock=reload?(B.carryOld?1-drop:fingerEase(B.t,.835,.987)):release?1-fingerEase(B.t,0,.06):1;
   const press=lock*(.28+.72*draw);
   return {release,reload,draw,reach,drop,lock,press};
 }
@@ -28566,13 +29062,13 @@ function hookFinger(B,g,i,slope){
   const lengths=DIGITS[i], little=i===3;
   const y=[16.6,-15.3,-36,-54.3][i];
   const spread=little?-4.5:i===0?3.4:i===1?-.86:-2;
-  const relax=g.release?fingerEase(B.t,.004+i*.006,.068+i*.01):
-    g.reload?(B.carryOld?g.drop:1-fingerEase(B.t,.74+i*.036,.955+i*.014)):0;
+  const relax=g.release?fingerEase(B.t,.004+i*.004,.06+i*.007):
+    g.reload?(B.carryOld?g.drop:1-fingerEase(B.t,.802+i*.024,.951+i*.012)):0;
   const carry=g.reload?(B.carryOld?g.drop:g.reach*(1-g.lock)):0;
   const tension=g.press, tilt=clamp(slope,-.8,.22)*g.lock;
   const root=[[32,12,35],[34,-11.4,34],[32,-34,36],[33,-52,41]][i];
   root[2]+=tilt*[17,18,30,26][i];
-  const drift=y-root[1]+relax*spread*(1-carry) + carry*(i===0?-3.25:i===1?1.41:-1.7);
+  const drift=y-root[1]+relax*spread*(1-carry) + carry*(i===0?-1.24:i===1?-.38:-1.7);
   if(little) {
     const curl=.63 + tension*.28 + carry*.28 - relax*.42;
     return fingerArc(root,lengths,[.22*curl,1.37*curl,2.68*curl],drift,1);
@@ -28596,21 +29092,22 @@ function hookFinger(B,g,i,slope){
   const open=g.release?fingerEase(B.t,.024+.006*i,.106+.01*i):relax;
   const tip=g.release?fingerEase(B.t,.002+.005*i,.053+.007*i):relax;
   const rest=[.05+.095*i,.34+.174*i,.61+.248*i];
-  const pinch=i===0?1:i===1?.965:.44;
-  const k=carry*pinch;
+  // Oppose the curled index and middle pads above and below the nock.
+  // Keep the same grip through the handoff as a swapped shaft leaves view.
+  const k=carry*(i===2?.44:1);
   return fingerArc(root,lengths,[
-    lerp(a,lerp(rest[0],.44,k),open),
-    lerp(b,lerp(rest[1],1.31,k),relax),
+    lerp(a,lerp(rest[0],i===1?.492:.447,k),open),
+    lerp(b,lerp(rest[1],i===1?1.418:1.332,k),relax),
     lerp(hook,lerp(rest[2],2.17,k),tip)
   ],drift,1);
 }
 function bowFinger(i,pressure,recoil){
-  const y=-11.9-20.4*i;
-  // The pivot is borne by the thenar pad. Unload the last two fingers
-  // at anchor, allowing the bow to rock forward into the relaxed sling.
-  const loose=pressure*(.053+i*.067)+recoil*(.052+.048*i);
-  const root=[-27.4-i*.32,y,33+i*.4];
-  return fingerArc(root,DIGITS[i],[-.13-loose*.42,.857-loose,1.72-loose*1.28],-2.81+i*.4,-1);
+  // The fingertips wrap a tapered, elliptical grip. The pinky starts
+  // farther forward and can't reach around it as far as the index.
+  const loose=pressure*(.035+i*.036)+recoil*(.051+.044*i);
+  const root=[-28.1-i*.62,-11.9-19.2*i,[32,34,31,23.4][i]];
+  return fingerArc(root,DIGITS[i],[-.108-loose*.27,[.77,.858,.75,.591][i]-loose,
+    [1.53,1.68,1.49,1.33][i]-loose*1.24],-2.5+i*.55,-1);
 }
 function glovePart(pose,a,b,radius,j,side,compression){
   const m=poolM(),r=radius/10,scale=[.038,.024,.017][j];
@@ -28640,16 +29137,19 @@ function drawGripHand(B,led,dE,settle){
   for(let i=0;i<4;i++){
     gloveDigit(pose,bowFinger(i,pressure,snap),DIGITS[i][3]*.969,-1,.39+.52*pressure);
   }
-  const thumb=[[6,-47,57],[23,-21,44],[29,-3,24],[27+snap*3,2-2*pressure,5]];
+  const thumb=[[6,-47,57],[23,-21,44],[30,-6,24],[30+snap*3,-4-2*pressure,5]];
   gloveDigit(pose,thumb,12.41,-1,.67);
   const wrist=[-.011,-.084,.079],elbow=[-.16,-.34,.5];
   drawSleeve(wrist,elbow,.086,.08,led,-1,pressure*.71+snap*.22);
 }
 function drawHand(pos,carrying,led,tips,nock,dir) {
   const B=BOW,g=drawGrip(B);
-  const roll=(g.reload?.31*Math.sin(B.t*Math.PI):0)-.086*B.kick;
-  const pitch=carrying?clamp(Math.asin(dir[1]),-.1,.77):0;
-  const pose=M4.trs(poolM(),...pos,pitch,.082*(1-g.lock)-.74*dir[0],roll,1,1,1);
+  // Pitch and yaw carry the hand's -Z onto the shaft axis exactly.
+  // Pronation rotates around that axis and cannot slide the pads off it.
+  const roll=g.reload?.245*Math.sin(Math.PI*B.t)*(1-g.lock):g.release?-.094*(1-g.lock)*B.kick:0;
+  const pitch=carrying?Math.asin(clamp(dir[1],-1,1)):0;
+  const yaw=carrying?Math.atan2(-dir[0],-dir[2]):0;
+  const pose=M4.trs(poolM(),...pos,pitch,yaw,roll,1,1,1);
   // Tilt the palm forward behind the knuckles while the loaded fingers
   // follow the string angle. The wrist drives the sleeve in the same frame.
   const depth=g.draw*g.lock;
@@ -28662,11 +29162,11 @@ function drawHand(pos,carrying,led,tips,nock,dir) {
     const pts=hookFinger(B,g,i,angle);
     gloveDigit(pose,pts,DIGITS[i][3],1,i===3?0:g.press);
   }
-  const pinch=g.reload?g.reach*(1-g.lock)+g.drop:0;
-  const release=g.release?1-g.lock:0;
+  const pinch=g.reload?(B.carryOld?g.drop:g.reach*(1-g.lock)):0;
+  const release=g.release?1-g.lock:g.reload&&!B.carryOld?1-fingerEase(B.t,0,.26):0;
   const thumb=[[48,-9-3*depth,60-10*depth],[56,13-2*depth,38-9*depth],
     [46+6*release-11*pinch,23-6*pinch,15-6*depth],
-    [29+9*release-18*pinch,24-17*pinch-3*g.press,-1-5*depth]];
+    [29+9*release-11*pinch,24-19*pinch-3*g.press,2-6*depth+6*pinch]];
   gloveDigit(pose,thumb,12.15,1,pinch*.9);
   const wrist=M4.pt(palm,.049,-.026,.092,[]);
   const elbow=[pos[0]+.24,pos[1]-.22,pos[2]+.50];
@@ -29938,13 +30438,20 @@ function damageZombie(z, dmg, part, hitPos, dir, arrowType, power = 1, explosive
   }
   if (dir && z.type !== 'boss') { const kb = z.type === 'brute' ? 0.15 : 0.45; z.vx += dir[0] * kb * 6 * power; z.vz += dir[2] * kb * 6 * power; }
   if (dir) z.sp *= 1 - 0.45 * k;   // a hit knocks the stride out of it: it has to build its speed back up
-  if (hitPos && dmg > 3) bloodBurst(hitPos[0], hitPos[1], hitPos[2], dir, part === 'head' ? 26 : 14, 1, z.type === 'boss' ? 2 : 1);
+  if(hitPos&&dmg>3){
+    const medium=explosive?'flesh':impactMedium(z,part);
+    if(medium!=='plate')bloodBurst(...hitPos,dir,part==='head'?26:medium==='cloth'?8:14,
+      medium==='cloth'?.72:1,z.type==='boss'?2:1);
+  }
   // enough damage to the legs drops walkers and runners to a crawl
   if (!z.crawl && part === 'legs' && (z.type === 'walker' || z.type === 'runner') && z.legDmg >= 0.4 * z.maxHp && z.hp > 0) {
     z.down=0; zBreak(z); z.crawl = true; z.crawlT = 0; z.state = 'walk'; z.speed *= 0.34; bloodBurst(z.hipL[0], z.hipL[1], z.hipL[2], null, 16);
   }
   if(z.hp>0&&part==='head'&&dir&&power>=.94&&(arrowType===AT.STD||arrowType===AT.PIERCE)){
-    releaseHelmet(z,dir);
+    if(wearsHelmet(z)){
+      releaseHelmet(z,dir);
+      unseatBrute(z);
+    }
   }
   if (z.hp <= 0) { killZombie(z, part, dir, arrowType, hitPos, power, explosive); return true; }
   return false;
@@ -30107,8 +30614,11 @@ function updateZombies(dt, time) {
           z.lastCallAt=GAME.playT+6.2+z.holdR;
         }
       }
-      spd *= huntApproach(z, P, dist, reach, dt);
-      if(z.type!=='boss')spd*=packApproach(z,dt,dist);
+      const formation=z.escort||z.braceEnd>GAME.playT?escortApproach(z,P,dist,dt):null;
+      if(formation===null){
+        spd*=huntApproach(z,P,dist,reach,dt);
+        if(z.type!=='boss')spd*=packApproach(z,dt,dist);
+      }else spd*=formation;
       if(z.balance>0)spd*=1-zEase(z.balance/z.balanceTime,.06,.91);
       if(z.down)spd=0;
       else if(!z.crawl)spd*=(1-.68*z.legDmg/z.maxHp)*(z.fury>0?1.16:1);
@@ -30866,7 +31376,7 @@ function zBreak(z) {
 }
 function zStrike(z, dt, p, reach) {
   if (GAME.state !== 'playing') return;
-  if (z.wakeBlend > 0 || z.sleep > 0 || zSlowK(z) <= 0 || z.down > 0 || z.stumble > 0.42) {
+  if (z.braceEnd>GAME.playT || z.wakeBlend > 0 || z.sleep > 0 || zSlowK(z) <= 0 || z.down > 0 || z.stumble > 0.42) {
     zBreak(z);
     return;
   }
@@ -31126,16 +31636,17 @@ function warnOffscreen(hx,cx,cy,W,H){
     if(z.dead)continue;
     const slam=z.state==='slam'&&!z.hitDone,spit=z.type==='spitter'&&z.state==='attack'&&!z.hitDone;
     const perch=z.climbState==='perch',dive=z.climbState==='pounce'&&!z.pounceHit;
-    if(!slam&&!spit&&!perch&&!dive&&(!z.moveName||z.hitDone||z.atkT>.745))continue;
+    const escort=z.warnUntil>GAME.playT&&!z.signal&&z.los&&!z.moveName;
+    if(!escort&&!slam&&!spit&&!perch&&!dive&&(!z.moveName||z.hitDone||z.atkT>.745))continue;
     const dx=z.x-p.x,dz=z.z-p.z;
     const dist=Math.hypot(dx,dz);
-    if(!slam&&!spit&&!perch&&!dive&&dist>4.25||dist>21)continue;
+    if(!escort&&!slam&&!spit&&!perch&&!dive&&dist>4.25||dist>24)continue;
     const at=toScreen(z.x,z.y+z.scale*(z.crawl?.29:1.21),z.z,W,H);
     if(at&&at[0]>.024*W&&at[0]<.976*W&&at[1]>H*.032&&at[1]<H*.97)continue;
     const u=dx*cyaw-dz*syaw,v=dx*syaw+dz*cyaw;
     const a=Math.atan2(v,u);
-    const k=clamp(perch?z.perchT/.7:dive?1:z.atkT/(slam?.62:spit?.5:.46),0,1);
-    const color=slam?'#ff8ee6':spit?'#aff56b':'#ffbe78';
+    const k=clamp(escort?(z.warnUntil-GAME.playT)*.69:perch?z.perchT/.7:dive?1:z.atkT/(slam?.62:spit?.5:.46),0,1);
+    const color=escort?'#ffc570':slam?'#ff8ee6':spit?'#aff56b':'#ffbe78';
     if(!saved){hx.save();hx.translate(cx,cy);saved=true}
     hx.save();hx.rotate(a);hx.globalAlpha=.47+.53*k;
     const r=radius-12*k;
@@ -31802,6 +32313,274 @@ function packApproach(z,dt,d){
     _rt[0]+=dz*offset;_rt[1]-=dx*offset;
   }
   return 1-h.yield;
+}
+
+// Breakwater. A runner screens behind the same Brute until the helmet
+// comes off or the two lose contact. Neither actor owns the other's route.
+// Only ordinary, non-alert waves offer these two slots to the formation.
+const ENCOUNTER={
+  assisted:{damage:.75,brace:2.91,read:.83},
+  standard:{damage:1,brace:2.37,read:.63},
+  veteran:{damage:1.25,brace:2.02,read:.46}
+};
+function encounterRules(){return ENCOUNTER[SETTINGS.difficulty]||ENCOUNTER.standard}
+function escortSite(p){
+  if(!NAV.ready||!NAV.touched.length)return null;
+  const fx=-Math.sin(p.yaw),fz=-Math.cos(p.yaw),eye=p.y+p.eyeH;
+  const point=[0,0],prefer=GAME.wave%4<2?1:-1;
+  // Never introduce a standing pair in clear view. Check both occupied
+  // cells from the current eye, including the top of the taller silhouette.
+  function hidden(x,z,height){
+    const dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz);
+    if(d<16.7||!navOpen(x,z)||navDistAt(x,z)>37||
+        (z>225&&sakuraInside(SAKURA_DEEP,x,z)))return false;
+    if((fx*dx+fz*dz)/d<.24)return true;
+    const dy=height-eye,L=Math.hypot(dx,dy,dz);
+    const t=rayWorld(p.x,eye,p.z,dx,dy,dz,L);
+    return t!==null&&t<L-.92;
+  }
+  let best=null,score=-Infinity;
+  for(const k of NAV.touched){
+    const walk=NAV.dist[k]*NAV.cell*.1;
+    if(walk<18||walk>31||NAV.halls.has(k))continue;
+    navCenter(k,point);
+    const x=point[0],z=point[1],d=Math.hypot(p.x-x,p.z-z);
+    if(d<17.4||d>27.5||walk>d+7.8)continue;
+    const dx=(p.x-x)/d,dz=(p.z-z)/d;
+    const side=dz*fx-dx*fz>0?1:-1;
+    const value=-fx*dx-fz*dz-.057*Math.abs(walk-22)-.036*Math.abs(d-20)+.078*prefer*side;
+    if(value<=score||!hidden(x,z,2.73)||!hidden(x,z,1.25))continue;
+    if(!navOpen(x-.56,z)||!navOpen(x+.56,z)||!navOpen(x,z+.56)||!navOpen(x,z-.56))continue;
+    if(ZOMBIES.some(a=>!a.dead&&(a.x-x)**2+(a.z-z)**2<12))continue;
+    for(const flank of [side,-side]){
+      const rx=x+dz*1.29*flank-dx*1.24,rz=z-dx*1.29*flank-dz*1.24;
+      if(!hidden(rx,rz,1.69)||rayWorld(x,.66,z,rx-x,0,rz-z,1.89)!==null)continue;
+      best={x,z,rx,rz,flank};score=value;
+      break;
+    }
+  }
+  return best;
+}
+function openEscort(g){
+  g.offerEscort=false;
+  if(g.toSpawn<2||g.maxAlive()-g.aliveCount()<2)return false;
+  const q=escortSite(PLAYER);
+  if(!q)return false; // A tight interior keeps the conventional route.
+  if(g.wave===1&&g.bannerT>0&&g.banner?.title==='WAVE 1')
+    g.banner.sub='BRUTE & RUNNER  ·  AIM FOR THE HELMET';
+  const cover=spawnZombie('brute',q.x,q.z,g.wave);
+  const wing=spawnZombie('runner',q.rx,q.rz,g.wave);
+  const pair={cover,wing,born:g.playT,side:q.flank,breakAt:null,seen:null,call:false,load:0,bank:0};
+  cover.escort=wing.escort=pair;
+  cover.flank=wing.flank=0;
+  cover.lane=0;wing.lane=q.flank*.74;
+  for(const z of [cover,wing]){
+    z.yaw=Math.atan2(PLAYER.x-z.x,PLAYER.z-z.z);
+    mutSpawned(z);
+  }
+  if(g.front)g.front.n+=2;
+  g.toSpawn--; // GAME.update spends the other slot.
+  return true;
+}
+function leaveEscort(pair){
+  pair.wing.escort=pair.cover.escort=null;
+  pair.wing.warnUntil=pair.cover.warnUntil=0;
+  return null;
+}
+function breakCover(pair){
+  if(!pair||pair.breakAt!==null)return;
+  if(pair.wing.dead||pair.wing.crawl||pair.wing.signal)return leaveEscort(pair);
+  const z=pair.wing;
+  pair.breakAt=GAME.playT;
+  pair.read=encounterRules().read;
+  pair.probe=0;
+  // The kiosk or another pursuer may have split the original formation.
+  // Dart out from the shoulder actually reached, keeping the sightline
+  // clear instead of crossing in front of the exposed head.
+  const ax=PLAYER.x-z.x,az=PLAYER.z-z.z;
+  const offset=((z.x-pair.cover.x)*az-(z.z-pair.cover.z)*ax)/Math.max(.01,Math.hypot(ax,az));
+  if(Math.abs(offset)>.61)pair.side=Math.sign(offset);
+  pair.separated=Math.abs(offset)>1.04;
+  z.atkCd=Math.max(z.atkCd,pair.read+.34);
+  z.hunt.time=0;z.hunt.rest=3.35;
+}
+function unseatBrute(z){
+  zBreak(z);
+  const duration=encounterRules().brace;
+  z.braceTime=duration;
+  z.braceEnd=GAME.playT+duration;
+  z.atkCd=Math.max(z.atkCd,duration+.11);
+  z.sp*=.17;z.mvx*=.24;z.mvz*=.24;
+  z.hunt.time=0;z.hunt.rest=duration+1.2;
+  z.hpBarT=Math.max(z.hpBarT,duration+.23);
+  AUD.unseat(PLAYER.at(z.x,z.z,z.head[1]));
+  breakCover(z.escort);
+}
+// The centre ray can clear a terminal while the Brute's shoulder
+// still clips it. Look a few paces ahead on each side, commit to the
+// open side and feed the correction into normal weighted locomotion.
+function leadEscort(z,p,d,pair,dt){
+  if(!z.los||d<8.2||pair.breakAt!==null||z.mode!=='pursue'||z.moveName||
+     z.down||z.crawl||z.stun||z.signal||z.vault||z.stumble||z.pathMetres!=null||
+     z.state!=='walk'||Math.abs(p.y-z.y)>.46)return null;
+  const dx=(p.x-z.x)/d,dz=(p.z-z.z)/d;
+  if(!(pair.scan>0)){
+    pair.scan=.148;
+    const span=.51*z.scale,ahead=Math.min(7.34,d-1);
+    const clear=side=>{
+      const x=z.x+side*dz*span,y=z.z-side*dx*span;
+      return rayWorld(x,z.y+.89,y,dx,0,dz,ahead)===null;
+    };
+    const left=clear(-1),right=clear(1);
+    if(left!==right){
+      const side=right?1:-1;
+      pair.lane=packStep(z,dx,dz,side,true)?side:0;
+    }else{
+      pair.lane=0;
+      if(!left){pair.scan=0;pair.turn=0;return null}
+    }
+  }
+  pair.scan-=dt;
+  pair.turn=lerp(pair.turn||0,pair.lane||0,1-Math.exp(-dt*8.7));
+  const bias=.476*pair.turn*d;
+  _rt[0]=p.x+dz*bias;_rt[1]=p.z-dx*bias;
+  return 1-.071*Math.abs(pair.turn);
+}
+// Control approach speed and lateral position relative to the Brute.
+// Think in metres per second so a late wave can still hold formation.
+function matchStride(z,cover,p,gap,pair,dt){
+  const pace=cover.speed;
+  // A shout from the leader updates the runner's memory. Keep pace
+  // through that turn instead of sprinting past the leader and doubling
+  // back. A distant noise still gets the usual investigation.
+  if(z.mode==='investigate'&&Math.hypot(z.mx-p.x,z.mz-p.z)>2.5)return null;
+  if(gap>5||Math.abs(cover.y-z.y)>.42||!zClear(z,cover,z.y+.71))
+    return Math.min(1,(pace+.72+.64*Math.max(0,gap-3))/z.speed);
+  const length=Math.max(.1,Math.hypot(p.x-cover.x,p.z-cover.z));
+  const dx=cover.los?(p.x-cover.x)/length:Math.sin(cover.yaw);
+  const dz=cover.los?(p.z-cover.z)/length:Math.cos(cover.yaw);
+  const rx=z.x-cover.x,rz=z.z-cover.z;
+  const along=rx*dx+rz*dz,cross=rx*dz-rz*dx;
+  if(cover.los&&(pair.watch=(pair.watch||0)-dt)<=0){
+    pair.watch=.219;
+    const lane=side=>{
+      const x=cover.x+dz*1.48*side,y=cover.z-dx*1.48*side;
+      return navOpen(x,y)&&navOpen(x+dx*2.15,y+dz*2.15)&&
+        rayWorld(x,z.y+.65,y,dx,0,dz,5.4)===null;
+    };
+    if(!lane(pair.side)&&lane(-pair.side)&&along<.28)pair.side*=-1;
+  }
+  // Steer along a moving line with a short look-ahead. No sprints to a
+  // point one metre behind us. Wait for the leader instead and settle
+  // onto the free side as the corner opens.
+  const trail=cover.los?.64:1.31;
+  const lead=Math.max(along+.86,.93-trail);
+  const target=pair.side*(cover.los?1.48:.76);
+  const x=cover.x+dx*lead+dz*target,y=cover.z+dz*lead-dx*target;
+  const l=Math.hypot(x-z.x,y-z.z);
+  if(navOpen(x,y)&&rayWorld(z.x,z.y+.61,z.z,x-z.x,0,y-z.z,l+.17)===null){
+    _rt[0]=x;_rt[1]=y;_rt[3]=l;
+  }
+  const curve=Math.min(.49,.285*Math.abs(target-cross));
+  const speed=pace+curve-(along+trail)*1.48;
+  return clamp(speed/z.speed,.045,.68);
+}
+function escortApproach(z,p,d,dt){
+  const pair=z.escort,now=GAME.playT;
+  if(z.braceEnd>now)return .92*zEase(now,z.braceEnd-.26,z.braceEnd);
+  if(!pair)return null;
+  const {wing,cover}=pair;
+  if(wing.dead||wing.crawl||wing.signal||cover.signal||now-pair.born>20)return leaveEscort(pair);
+  if(!pair.call&&cover.los&&!cover.signal&&!cover.dead&&d<23&&z===cover){
+    pair.call=true;
+    infectedCall(cover,'bellow',3);
+    cover.warnUntil=now+1.62;
+  }
+  if(z!==wing)return leadEscort(z,p,d,pair,dt);
+  const gap=Math.hypot(cover.x-z.x,cover.z-z.z);
+  if(pair.breakAt===null){
+    if(cover.dead||cover.helmetGone||gap>7.4||d<7.62||
+        z.hp<z.maxHp||now-pair.born>14)breakCover(pair);
+    else if(z.los&&cover.los){
+      pair.seen??=now;
+      if(now-pair.seen>6.4)breakCover(pair);
+    }
+  }
+  const since=pair.breakAt===null?0:now-pair.breakAt;
+  if(pair.breakAt!==null){
+    if(since>pair.read+1.56||z.moveName||z.down||z.vault||z.pathMetres!=null||
+       z.stun||z.chill||z.stumble||z.burn>0||z.state!=='walk')return leaveEscort(pair);
+    // A cue is a fair warning only with time left to plant the foot.
+    // Never reveal a flank retroactively after the runner rounds a wall.
+    if(!z.los||z.mode!=='pursue'||_rt[2]||d<3.82){
+      if(pair.cried||since>pair.read*.22)return leaveEscort(pair);
+      return null;
+    }
+  }
+  if(z.moveName||z.balance||z.down||z.vault||z.wakeBlend||z.chill||z.stun||z.signal||
+     z.burn>0||z.stumble||z.state!=='walk'||z.pathMetres!=null||z.mode==='search')return null;
+  if(pair.breakAt===null)return matchStride(z,cover,p,gap,pair,dt);
+  const phase=since-pair.read;
+  if(!pair.cried){
+    infectedCall(z,'shriek',3);pair.cried=true;z.warnUntil=now+pair.read+1.05;
+  }
+  const dx=(p.x-z.x)/d,dz=(p.z-z.z)/d;
+  if((pair.probe-=dt)<=0){
+    pair.probe=.127;
+    let flank=pair.side;
+    // Read the actual clear lane. A bank is committed once the outside
+    // foot leaves the ground. Brake back into the main route if it closes.
+    if(!packStep(z,dx,dz,flank,false)){
+      if(phase<-.16&&!pair.separated&&packStep(z,dx,dz,-flank,false))pair.side=flank=-flank;
+      else flank=0;
+    }
+    pair.clear=flank;
+  }
+  const load=zEase(since,0,pair.read*.63)*(1-zEase(phase,-.07,.28));
+  const cut=zEase(phase,-.089,.254)*(1-zEase(phase,.69,1.33));
+  pair.load=load;
+  pair.bank=lerp(pair.bank,pair.clear*cut,Math.min(1,dt*13));
+  if(pair.clear&&Math.abs(pair.bank)>.003){
+    const offset=pair.bank*Math.min(.743*d,9.82);
+    _rt[0]+=dz*offset;_rt[1]-=dx*offset;
+  }
+  return 1-.89*load;
+}
+function breakwaterPose(z,B){
+  const now=GAME.playT;
+  if(z.braceEnd>now){
+    const t=now-z.braceEnd+z.braceTime,s=z.snapSide||1;
+    const sit=zEase(t,.056,.374)*(1-zEase(now,z.braceEnd-.514,z.braceEnd));
+    const collapse=zEase(t,.094,.264)*(1-zEase(t,.266,.62));
+    const arms=zEase(t,.028,.193)*(1-zEase(now,z.braceEnd-.48,z.braceEnd));
+    const recoil=zEase(t,.02,.123)*(1-zEase(t,.173,.465));
+    const reach=zEase(t,.19,.553)*(1-zEase(t,.57,1.12));
+    const inhale=Math.sin((t-.33)*4.41)*sit;
+    const tilt=.215*sit+.143*collapse-.078*recoil+.025*inhale;
+    // Shock travels through the shoulders, hips take the load, the far
+    // arm counterbalances. Do this before both contact solves. Leave the
+    // mask clear as the gaze lifts just ahead of the chest.
+    B.pelvis.position.y-=.129*sit+.052*collapse+.011*inhale;
+    B.pelvis.position.z-=.053*sit;
+    B.pelvis.position.x-=s*(.029*sit+.031*collapse);
+    addRot(B.spine,tilt,s*(.223*recoil+.12*sit),-s*(.104*sit+.129*collapse));
+    addRot(B.neck,-.89*tilt+.105*collapse,-s*(.203*recoil+.08*sit),s*(.082*sit+.074*collapse));
+    for(const k of LEG_SIDES){
+      const a=k==='L'?-1:1,near=a===s;
+      const swing=near?-.514-.693*reach+.18*collapse:-.465+.35*collapse-.11*inhale;
+      const spread=near?.318+.49*recoil+.179*collapse:.449+.512*recoil+.157*collapse;
+      const bend=near?-.522-.697*reach-.082*inhale:-.297-.205*recoil-.092*collapse;
+      blendRot(B['shoulder'+k],.934*arms,swing,near?-a*(.164+.416*reach):a*.061,a*spread);
+      blendRot(B['elbow'+k],.91*arms,bend,-a*.179,-a*.071);
+    }
+  }
+  const a=z.escort;
+  if(!a||z!==a.wing||!a.cried||!z.los||z.signal||z.stun||z.chill||z.moveName||z.stumble)return;
+  const load=a.load,side=a.side;
+  B.pelvis.position.y-=.084*load;
+  addRot(B.spine,.32*load,.29*side*load,-.23*side*load-.23*a.bank);
+  addRot(B.neck,-.175*load,-.23*side*load,.12*side*load+.165*a.bank);
+  blendRot(side>0?B.shoulderR:B.shoulderL,.68*load,-1.27,side*.33,side*.45);
 }
 
 /* ============================================================
@@ -34198,11 +34977,11 @@ function fitWardrobe(name,geo,X,Y,Z,extra,vertex,primary,detail){
     for(const e of joints)e[1]/=total;
     return {x,y,z:best,nx,ny,joints};
   }
-  function point(x,y,d,col,tag,sx=0,sy=0){
+  function point(x,y,d,col,tag,sx=0,sy=0,flex=0){
     const f=frame||sample(x,y);
     if(!f)return -1;
     const z=f.z+d-(frame?(x-f.x)*f.nx+(y-f.y)*f.ny:0);
-    const a=vertex(x,y,z*face,f.nx+sx,f.ny+sy,face,col,tag,0,part);
+    const a=vertex(x,y,z*face,f.nx+sx,f.ny+sy,face,col,tag,0,part,0,flex);
     const j=extra.skinWeight.length-4;
     for(let i=0;i<4;i++){
       const b=f.joints[i];
@@ -34374,6 +35153,34 @@ function fitWardrobe(name,geo,X,Y,Z,extra,vertex,primary,detail){
       for(let i=0;i<3;i++)plate(149+i*9,-122-i,4,21,8.5,[.464,.306,.086],9,-.423);
     });
   }
+  if(name==='runner'){
+    // Uneven lengths and a missing aglet. Both drawcords share the
+    // hood's bind weights at the eyelet and gain inertia toward the tip.
+    for(const k of [-1,1]){
+      const x=k*74,y=-21,len=k===1?82:124;
+      fixed(x,y,k*.37,.08,()=>{
+        lathe(x,y,[[8,0,oil,7],[7,4,steel,8],[5.5,5,aluminium,8],[4.5,4,rubber,7],[0,4,rubber,7]],10);
+      });
+      const at=t=>[x-k*(7*t+Math.sin(t*2.84)*5),y-len*t];
+      const cord=(i,j,radius,c,n)=>{
+        patch(n,3,(u,v,a,b)=>{
+          const t=lerp(i,j,u),[xx,yy]=at(t),e=[-1,-.55,.55,1][b];
+          const d=6.3+Math.sin(t*2.017)*7.69+radius*Math.sqrt(1-e*e);
+          return point(xx+e*radius,yy,d,tint(c,b===0||b===3?.49:1),7,e*1.1,0,t*.79);
+        });
+      };
+      cord(0,.93,2.85,[.073,.061,.054],12);
+      if(k===1)cord(.93,1,3.25,tint(ivory,.63),2);
+      else cord(.93,.993,2.17,oil,2);
+      idx=detail;
+      for(let i=1;i<16;i++)cord(i*.056,i*.056+.011,2.97,steel,1);
+      idx=primary;
+      // Reflective seam at the shoulder gives the banking silhouette
+      // a readable lateral cue as it crosses a lit shop front.
+      strip([[k*92,14],[k*136,-8],[k*152,-26],[k*149,-58],[k*142,-95]],6,3,oil);
+      strip([[k*95,13],[k*132,-7],[k*148,-26],[k*145,-52]],2.7,5,tint(ivory,.45),9);
+    }
+  }
   if(name==='brute'){
     part=5;
     // Rolled respirator rims and recessed aluminium intake grids.
@@ -34399,6 +35206,79 @@ function fitWardrobe(name,geo,X,Y,Z,extra,vertex,primary,detail){
       });
       part=5;
     }
+    part=0;
+    // Civil response carrier. Let the webbing drape across the scan, with
+    // each bar-tack and the elastic edge following the local skin weights.
+    // Only the mic and the buckle hardware use a rigid tangent frame.
+    const web=[.037,.043,.042],edge=[.085,.083,.067],body=[.021,.026,.028];
+    for(const side of [-1,1]){
+      const x=125*side;
+      const route=[[x+side*9,46],[x,-6],[x-side*11,-70],[x-side*19,-132],[x-side*9,-206]];
+      strip(route,34,4.5,web);
+      strip(route,26,6.4,body);
+      for(const h of [-1,1])strip(route.map(([u,v])=>[u+h*13,v]),1.85,8.1,edge);
+      // Orange tear tabs, folded back under the keeper.
+      fixed(x-side*7,-58,side*.153,-.137,()=>{
+        const turn=-side*.172;
+        plate(x-side*7,-58,28,28,10,oil,7,turn,1.04);
+        plate(x-side*7,-59,23,10,11.8,bloodOrange,9,turn,.4);
+        plate(x-side*6,-53,27,4,12,steel,8,turn,.51);
+      });
+    }
+    // Three rows of stitched loops, worn edges, soft folds between tacks.
+    for(let j=0;j<3;j++){
+      const y=-169-j*35;
+      const line=[[-124,y+7],[-76,y+2],[-38,y],[0,y-1],[38,y],[76,y+2],[124,y+7]];
+      strip(line,23,3.2,web);
+      idx=detail;
+      strip(line.map(([x,y])=>[x,y+8]),1.1,5.12,edge);
+      for(let i=-3;i<=3;i++){
+        const x=37*i,a=y-1+i*i*.75;
+        strip([[x,a-10],[x,a+10]],4.6,5.14,body);
+        strip([[x+.8,a-7],[x+.8,a+7]],.96,6,edge);
+      }
+      idx=primary;
+    }
+    // Weathered unit patch with cloth piping, a stencil and a torn bar
+    // of retroreflective tape. Its stitching only enters the close mesh.
+    const path=[[-53,-87],[-18,-89],[19,-89],[54,-87]];
+    strip(path,46,4.62,body);
+    strip(path,38,6.17,[.053,.052,.041]);
+    strip([[-46,-87],[-30,-88]],27,8.1,umber);
+    strip([[-45,-86],[-32,-87]],19,9.68,bloodOrange,9);
+    const mark=tint(ivory,.576);
+    // Negative space in the two numerals is cut out in geometry.
+    for(const s of [-1,1]){
+      strip([[-8+s*8,-99],[-8+s*8,-77]],4.4,8.95,mark);
+      strip([[-16,-88+11*s],[0,-88+11*s]],4.1,8.95,mark);
+    }
+    strip([[8,-77],[26,-77]],4.1,8.96,mark);
+    strip([[25,-77],[13,-99]],4.44,9.05,mark);
+    strip([[33,-98],[39,-76]],2.37,9.2,umber);
+    idx=detail;
+    for(let i=-7;i<=7;i++)for(const s of [-1,1]){
+      const y=-89+s*17.7+i*i*.039;
+      strip([[i*6.4-2,y],[i*6.4+2,y]],.82,8.25,edge);
+    }
+    idx=primary;
+    // Push-to-talk microphone. A flexible lead seated in the shoulder
+    // turns down inside the carrier. Leave the throat and filters clear.
+    const lead=[[153,39],[166,22],[174,1],[176,-26],[178,-63],[171,-81],[143,-102]];
+    strip(lead,9,6.6,rubber);
+    strip(lead,2.3,8.81,steel);
+    fixed(128,-109,.306,.026,()=>{
+      const u=(x,y,w,h,d,c,t=7,b=.7)=>plate(128+x+.119*y,-109+y-.119*x,w,h,d,c,t,-.119,b);
+      u(0,0,57,73,10,rubber);u(0,1,52,68,15,oil);
+      u(-27,8,6,26,16,steel,8);
+      u(14,37,11,12,14,oil);
+      u(-12,34,14,6,15,bloodOrange);
+      u(0,4,38,32,16,rubber);
+      u(0,-22,23,4,16.6,tint(ivory,.48));
+      idx=detail;
+      for(let j=-2;j<=2;j++)u(0,j*5.4+4,38,2.74,17,steel,8,.59);
+      for(const k of [-1,1])stud(125+18*k,-134-2*k,16,2.2,steel);
+    });
+    idx=primary;
   }
   if(name==='screamer'){
     // A plated chain and small keepsake caught on the neckline.
@@ -35661,7 +36541,7 @@ function adaptPasses(){
     GPOST.comb.setResolutionScale(k);
     GPOST.bloom.setResolutionScale(k*.5);
     GPOST.contact?.raw.setResolutionScale(k*.5);
-    GPOST.streak.forEach((n,i)=>n.setResolutionScale(i?k*.5:k));
+    for(const band of GPOST.streak)band.setResolutionScale(k*.5);
   }
   const shaft=GPOST.shaft?.light;
   if(shaft){
@@ -36112,6 +36992,7 @@ function poseZombieRig(z, dt, time) {
     if (z.moveName && !dying) zStrikePose(z, B);
     if (!dying&&!z.crawl&&!z.down&&!z.vault&&(z.balance>0||z.moveName&&z.overreach))
       missPose(z,B);
+    if(!dying&&!z.crawl&&!z.vault&&!z.down&&(z.escort||z.braceEnd>GAME.playT))breakwaterPose(z,B);
     if (motion.air) dropLegs(r);
     else if (driven) solveSupport(z, r, motion, dt);
     else if (z.climbState==='pounce'&&z.dvy<0) prepareLanding(z,r);
@@ -37392,7 +38273,7 @@ async function loadMeshyTrees() {
       batch.setColorAt(id, c.setRGB(s.tint, s.tint, s.tint));
     }
     batch.computeBoundingSphere();
-    batch.name = 'meshy-trees'; batch.castShadow = true; batch.receiveShadow = true; batch.userData.streamRadius = 1e5; batch.matrixAutoUpdate = false;
+    batch.nqFixedBatch = true; batch.name = 'meshy-trees'; batch.castShadow = true; batch.receiveShadow = true; batch.userData.streamRadius = 1e5; batch.matrixAutoUpdate = false;
     scene.add(batch); WORLD_MESHES.push(batch);
     updateWorldStreaming([PLAYER.x, PLAYER.y, PLAYER.z], true); REFL_CACHE.valid = false;
   } catch (e) { console.warn('tree load failed', e); }
@@ -37457,7 +38338,7 @@ async function loadMeshyProps() {
         batch.setColorAt(id,c.setRGB(s.tint*(1+tone),s.tint,s.tint*(1-tone)));
       }
       batch.computeBoundingSphere();
-      batch.name = 'meshy-' + kind; batch.castShadow = true; batch.receiveShadow = true; batch.userData.streamRadius = 1e5; batch.matrixAutoUpdate = false;
+      batch.nqFixedBatch = true; batch.name = 'meshy-' + kind; batch.castShadow = true; batch.receiveShadow = true; batch.userData.streamRadius = 1e5; batch.matrixAutoUpdate = false;
       scene.add(batch); WORLD_MESHES.push(batch);
     } catch (e) { console.warn('prop load failed', kind, e); }
   }));
@@ -38128,7 +39009,7 @@ function warmShaders() {
   // The outer park uses the same material but has no lightmap chart.
   // Match its vertex layout in the shadow pass before the first approach.
   const park=g.clone();park.deleteAttribute('uv1');
-  const stand=[new THREE.Mesh(g,MAT.park),new THREE.Mesh(g,prChartMaterial()),new THREE.Mesh(park,MAT.park)];
+  const stand=[new THREE.Mesh(g,prChartMaterial()),new THREE.Mesh(park,MAT.park)];
   for(const m of stand){m.receiveShadow=m.castShadow=true;m.frustumCulled=false;scene.add(m)}
   // Every instanced batch the game can ever draw exists from here on, sized for a busy wave, and flushList draws each one as a
   // single invisible instance during the warm-up. Uploading even the rare batches here avoids first-use buffer allocation
@@ -38257,7 +39138,7 @@ function render3(time,W,H,fov,cam,viewW,viewH) {
   syncProbes(); updateLights3(cam);
   // dynamic geometry
   flushList(WORLD_ITEMS, false); flushList(VM_ITEMS, true);
-  const count = fuelRunoff(cam,time,fxCombustion(time,cam,fov,W/H));
+  const count = shelterRunoff(cam,time,fuelRunoff(cam,time,fxCombustion(time,cam,fov,W/H)));
   partBuf.needsUpdate = true; partBuf.updateRanges.length = 0; partBuf.addUpdateRange(0, Math.max(1, count) * FX_STRIDE);
   partGeo.instanceCount = count;   // 0 skips the draw
   partMat.uniforms.uH.value = H / (2 * Math.tan(fov * Math.PI / 360));
@@ -38316,7 +39197,8 @@ function renderGPU(T, W, H, time) {
   U.uExpo.value = T.expo * updateEye(T) * (1 + WX.flash * .64);
   adaptPasses();
   if(GPOST.shaft && sun.shadow.map)GPOST.shaft.map.value=sun.shadow.map.depthTexture;
-  U.uSat.value = T.sat; U.uGrade.value.set(...T.grade); U.uLift.value.set(...T.lift); U.uAberr.value = 0; U.uFocus.value = GAME.state === 'playing' && BOW.state === 'drawing' ? easeOut(BOW.draw) : 0; U.uRes.value.set(W, H); U.uSharp.value = SETTINGS.sharpness;
+  U.uSat.value = T.sat; U.uGrade.value.set(...T.grade); U.uLift.value.set(...T.lift);
+  U.uRes.value.set(W, H); U.uSharp.value = SETTINGS.sharpness;
   U.uStreak.value = T.streak; U.uStreakThr.value = T.streakThr;
   U.uHal.value = T.halation; U.uWhite.value = T.white;
   updateLens(T, time);
@@ -38706,7 +39588,10 @@ function prLayout() {
       const at = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
       for (let k = p.t; k < p.t + p.n; k++) { const j = p.q.indexOf(I[k]); uv[nI[k] * 2] = at[j][0]; uv[nI[k] * 2 + 1] = at[j][1]; }
     }
-    ng.setAttribute('uv1', new THREE.BufferAttribute(uv, 2));
+    // Keep the data on the chunk, but only bind it with its reader.
+    // Leaving uv1 attached at night creates a duplicate park shader
+    // in every pass. Three keys on the entire attribute layout.
+    m.nqChartUV = new THREE.BufferAttribute(uv, 2);
     ng.setIndex(new THREE.BufferAttribute(nI, 1));
     ng.boundingSphere = g.boundingSphere; ng.boundingBox = g.boundingBox; Object.assign(ng.userData, g.userData); ng.name = g.name;
     m.geometry = ng; g.dispose();
@@ -38725,7 +39610,13 @@ function prApply() {
   // All Looks share the same shadow casters and material programs. An
   // inactive street lamp has zero energy and never refreshes its shadow.
   PR.on=on; PRU.day.value=on?1:0;
-  if (!on) { for (const m of PR.meshes) m.material = MAT.park; PRU.on.value = PR.k = 0; }
+  if (!on) {
+    for (const m of PR.meshes) {
+      m.material = MAT.park;
+      m.geometry.deleteAttribute('uv1');
+    }
+    PRU.on.value = PR.k = 0;
+  }
   else if (PR.state === 'ready' && PR.layout && PR.manifest?.layout === PR.layout.hash) prUseCharts();
 }
 function prChartMaterial(){
@@ -38734,7 +39625,10 @@ function prChartMaterial(){
 }
 function prUseCharts() {
   prChartMaterial();
-  for (const m of PR.meshes) m.material = PR.mat;
+  for (const m of PR.meshes) {
+    m.geometry.setAttribute('uv1', m.nqChartUV);
+    m.material = PR.mat;
+  }
 }
 function prSetLightmap(tex, range) { PRT.lm.value = tex; PRU.lmRange.value = range; }
 function prSetProbes(tex, range) {
@@ -38827,7 +39721,7 @@ function prExportMesh(i) {
   for (let k = 0; k < pos.length; k += 3) { const x = pos[k], y = pos[k + 1], z = pos[k + 2]; pos[k] = e[0] * x + e[4] * y + e[8] * z + e[12]; pos[k + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; pos[k + 2] = e[2] * x + e[6] * y + e[10] * z + e[14]; }
   const col = !transform && g.attributes.color && g.attributes.color.itemSize === 3 && g.attributes.color.array instanceof Float32Array ? g.attributes.color.array : null;
   return { name: m.name, role, count: g.attributes.position.count, position: b64(pos), normal: nor && b64(nor), color: col && b64(col),
-    emit: g.attributes.nqm ? b64(g.attributes.nqm.array) : null, uv1: g.attributes.uv1 ? b64(g.attributes.uv1.array) : null, index: b64(new Uint32Array(g.index.array)) };
+    emit: g.attributes.nqm ? b64(g.attributes.nqm.array) : null, uv1: m.nqChartUV ? b64(m.nqChartUV.array) : null, index: b64(new Uint32Array(g.index.array)) };
 }
 
 /* ============================================================
@@ -39629,8 +40523,8 @@ const FIELD_GUIDE=[
     id:'helmet',name:'Brute helmets',location:'Sakura Gardens',
     alt:'An armored brute with an orange stripe across the side of its helmet.',
     title:'Knock the helmet off',
-    text:'Draw a standard arrow or Piercer all the way and hit the head. Watch for the helmet to come off. Each headshot after that deals 35% more damage.',
-    tip:'If the brute closes in, back away as you nock. Its chest armor still holds.'
+    text:'Fully draw a standard arrow or Piercer. A headshot knocks the helmet loose and staggers the Brute. All later headshots deal 35% more damage.',
+    tip:'If a Runner follows the Brute, it breaks wide when the helmet cracks. Pick it off first or step back as you nock.'
   },{
     id:'nest',name:'Hives',location:'Field objective',
     alt:'The armored plates of a hive open to expose two bright golden vents.',
@@ -39819,7 +40713,7 @@ function drawItem(mesh, m, col, emit, flash = 0, list = WORLD_ITEMS, skin) { if 
 
 /* ---------------- settings (per-viewer) ---------------- */
 // quality: 1 = Performance, 2 = High, 3 = Ultra. res: 'auto' (resolution scales itself when frames run slow) or a fixed percentage
-const SETTINGS = { sens: 1, sharpness: .65, music: true, volMaster: 1, volSfx: 1, volMusic: 1, volAmb: 1, quality: 2, res: 'auto', look: 'noir', readout: 'field', camera: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'steady' : 'body', v: 2 };
+const SETTINGS = { sens: 1, sharpness: .65, music: true, volMaster: 1, volSfx: 1, volMusic: 1, volAmb: 1, quality: 2, res: 'auto', look: 'noir', difficulty:'standard', readout: 'field', camera: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'steady' : 'body', v: 2 };
 const QUALITY_NAMES = { 1: 'Performance', 2: 'High', 3: 'Ultra' }, RES_STEPS = [100, 85, 75, 67, 50];
 function loadLS(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
 function saveLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
@@ -39832,6 +40726,7 @@ if (SAVED_SETTINGS.v !== 2) {   // from the Fast/Laptop/Balanced/Sharp/Ultra + A
 if (![1, 2, 3].includes(SETTINGS.quality)) SETTINGS.quality = 2;
 if (SETTINGS.res !== 'auto' && !RES_STEPS.includes(SETTINGS.res)) SETTINGS.res = 'auto';
 if (!['body','steady','classic'].includes(SETTINGS.camera)) SETTINGS.camera='steady';
+if (!Object.hasOwn(ENCOUNTER,SETTINGS.difficulty)) SETTINGS.difficulty='standard';
 if (!['field','full','minimal'].includes(SETTINGS.readout)) SETTINGS.readout='field';
 if (!Number.isFinite(SETTINGS.sharpness) || SETTINGS.sharpness < 0 || SETTINGS.sharpness > 1) SETTINGS.sharpness=.65;
 if (!THEME_ORDER.includes(SETTINGS.look)) SETTINGS.look = 'noir';
@@ -39857,7 +40752,7 @@ const PLAYER = {
   at(x, z, y) { return { x, y: y === undefined ? this.y + 1.4 : y, z }; },
   hurt(d, fx, fz, cause='Infected') {
     if (this.dead || GAME.state !== 'playing') return;
-    d *= 1 - this.armor;   // Armor Plating
+    d *= (1-this.armor)*encounterRules().damage;   // Armor Plating
     this.lastHit={cause,damage:Math.ceil(d),t:GAME.playT};
     this.hp -= d; this.lastHurt = GAME.playT; this.dmgFlash = Math.min(1, this.dmgFlash + 0.35 + d / 60); shake(0.25 + d / 80); AUD.hurt();
     const ang = Math.atan2(fx - this.x, fz - this.z); this.hurtDirs.push({ ang, t: 1.2 });
@@ -39981,7 +40876,10 @@ function fireArrow(power) {
     split: type === AT.SCATTER ? UPG.split[upLv('splitter')] : 0, tok: null,
   };
   a.flight={counted:false,impact:BOW.recurve?FIELD_BOW.impact:1};
-  if(BOW.state==='release'&&power===1&&BOW.quick)a.quick=BOW.quick;
+  if(BOW.state==='release'){
+    a.depart=stringStroke(power,type,BOW.recurve);
+    if(power===1&&BOW.quick)a.quick=BOW.quick;
+  }
   if (type === 0) a.tok = recToken(a);   // standard arrows can be picked up again
   PROJ.push(a);
   AUD.release(power,type,BOW.recurve);shake((.04+power*.05)*(BOW.recurve?.78:1));
@@ -40166,22 +41064,24 @@ function flyShaft(a,remaining){
       const dmg = dmgBase * mult * (exposed?1.35:1);
       const dir = a.dir.slice();
       const wasAlive = !z.dead;
-      const armor = z.type==='brute' && (hitPart==='body' || hitPart==='head' && wearsHelmet(z));
+      const medium=impactMedium(z,hitPart),armor=medium==='plate';
       if (hitPart === 'head' || hitPart === 'core') GAME.hitMarker(true);
       else GAME.hitMarker(false);
       GAME.hits++;
       // stick arrow into zombie (not rail)
-      arrowContact(z,hitPart,[hx,hy,hz],dir,a,sl);
+      const entry=arrowContact(z,hitPart,[hx,hy,hz],dir,a,sl,medium)||[hx,hy,hz];
       if (a.tok) { a.tok.proj = null; a.tok.z = z; z.quiver++; (z.toks || (z.toks = [])).push(a.tok); a.tok = null; }   // carried until it drops
       const killed = damageZombie(z, dmg, hitPart, [hx, hy, hz], dir, a.type, a.power);
       const stripped=armor&&hitPart==='head'&&z.helmetGone&&!killed;
-      const number=stripped?Math.round(dmg)+' · HELMET OFF':Math.round(dmg).toString();
-      floatText(hx, hy + 0.2, hz, number, hitPart !== 'body' ? '#ffd23a' : '#ffffff', hitPart !== 'body' ? 1.3 : 1);
-      if (armor) fxSurfaceHit(hx,hy,hz,dir,'metal');
+      if(!stripped){
+        const number=Math.round(dmg)+(exposed?'  +35%':'');
+        floatText(hx,hy+(exposed?.46:.2),hz,number,hitPart!=='body'?'#ffd23a':'#ffffff',hitPart!=='body'?1.3:1);
+      }
+      if(armor||medium==='cloth')fxStrike(entry,dir,medium,a.power,stripped);
       if (z.chill>0 && a.type!==AT.FROST) fxCrystalBurst(hx,hy,hz,9);
       if (a.type===AT.PIERCE) fxPierce(hx,hy,hz,dir,a.pierce>0);
       if (a.type===AT.SCATTER) fxChip(hx,hy,hz,-dir[0]*2,1,-dir[2]*2,A.glow,.098,.28);
-      AUD.hit(hitPart !== 'body', PLAYER.at(hx, hz, hy), armor);
+      AUD.hit(hitPart!=='body'&&hitPart!=='legs',PLAYER.at(entry[0],entry[2],entry[1]),armor,medium==='cloth',a.power);
       if (killed) { GAME.hitMarker(true, true); } else if (wasAlive && !z.dead && Math.random() < 0.6) infectedCall(z, z.type === 'brute' || z.type === 'boss' ? 'bellow' : 'choke', 2);
       if (a.type === AT.FROST) { cryoAt(hx, hy, hz, z); return false; }
       if (a.type === AT.SHOCK) { shockAt(hx, hy, hz, z, dmg); return false; }
@@ -40205,7 +41105,8 @@ function flyShaft(a,remaining){
       if(dial)tripDial(dial,a,hx,hy,hz);
       if(signal){countShot(a);hitAlarm(signal,a,hx,hy,hz)}
       a.embed=material==='wood'?.115:material==='metal'?.031:.058;
-      fxSurfaceHit(spot?.x??hx,spot?.y??hy,spot?.z??hz,a.dir,spot?.kind==='glass'?'glass':material);
+      const response=groundResponse(spot,hx,hy,hz,material);
+      fxSurfaceHit(spot?.x??hx,spot?.y??hy,spot?.z??hz,a.dir,response);
       if (a.type===AT.PIERCE) fxPierce(hx,hy,hz,a.dir,false);
       if (a.type===AT.SCATTER) fxChip(hx,hy,hz,-a.dir[0]*2,1,-a.dir[2]*2,A.glow,.098,.29);
       if (a.type === AT.BLAST) { blastAt(a.x,Math.max(.12,a.y),a.z); return false; }
@@ -40214,7 +41115,7 @@ function flyShaft(a,remaining){
       if (a.type === AT.TRACER) tracerAt(hx, hz, null);
       if (a.type === AT.SCATTER) { return false; }   // shards shatter on walls
       zNoise(hx,hz,14);
-      AUD.thunk(PLAYER.at(hx, hz, hy), material);
+      AUD.thunk(PLAYER.at(spot?.x??hx,spot?.z??hz,spot?.y??hy),response);
       return true;
     }
   }
@@ -40458,7 +41359,9 @@ function drawPickups(time) {
       drawItem(mesh,M4.trs(poolM(),p.x,y+high*.5,p.z,0,yaw,0,.312,high,.223),type<0?MED_CASE:KIT.slate);
       drawItem(mesh,M4.trs(poolM(),p.x,y+high*.73,p.z,0,yaw,0,.321,.066,.234),c,light);
     }
-    p.beacon = reach;
+    // The finder comes on as the case hits the street. Lighting it on
+    // spawn would send a vertical beam through the collapsing torso.
+    p.beacon=reach*smooth((p.t-.46)/.31);
     p.sourceY = y + high;
   }
 }
@@ -40484,6 +41387,7 @@ function drawShaft(x,y,z,d,type,age,depth=0){
 function drawProjectiles() {
   for(const a of PROJ){
     const d=a.dir;
+    if(!a.stuck&&a.age<a.depart)continue;
     if(!a.stuck||a.drop){drawShaft(a.x,a.y,a.z,d,a.type,0);continue}
     const h=a.contact;
     drawShaft(h?.x??a.x+d[0]*.05,h?.y??a.y+d[1]*.05,h?.z??a.z+d[2]*.05,d,a.type,a.stuckT,a.embed||.048);
@@ -40501,7 +41405,7 @@ const GAME = {
     AUD.setMusicScreen(false);
     for (const k of ['wave', 'score', 'scrap', 'kills', 'headshots', 'shots', 'hits', 'onTarget', 'combo', 'comboT', 'bossCount']) this[k] = 0;
     PLAYER.lastHit=null;PLAYER.captor=null;this.front=this.previousFront=null;this.breach=null;
-    this.finishPursuit=false;this.lastKillAt=this.playT;
+    this.finishPursuit=false;this.lastKillAt=this.playT;this.offerEscort=false;
     loadoutReset(); RECQ.length = 0; ARCS.length = 0; this.lastType = 0;
     ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; DECALS.length = 0; resetImprints(); DEBRIS.length = 0; this.boss = null; this.intermission = false; this.interT = 0; for (const sp of WORLD.supplies) sp.cd = 0; this.clearedShown = false; this.bossPending = 0; this.toasts = []; this.bannerT = 0; this.toSpawn = 0; document.getElementById('bossbar').hidden = true;
     Object.assign(PLAYER, { x: 0, y: 0, z: 14, vx: 0, vz: 0, vy: 0, yaw: 0, pitch: 0.02, dead: false, deathT: 0, dmgFlash: 0, vmIn: 0, hurtDirs: [] });
@@ -40533,15 +41437,17 @@ const GAME = {
     const n = Math.round((10 + this.wave * 5) * (boss ? (this.wave >= 10 ? 0.75 : 0.55) : 1) * (M ? M.count : 1));
     Object.assign(PACE,{rest:0,lastPeak:-99,stamp:this.playT,shots:this.shots,heat:0});
     this.front=chooseFront(this,M);
+    this.offerEscort=!boss&&!M&&(this.wave===1||this.wave%3===0);
     this.lastKillAt=this.playT; this.finishPursuit=false;
     this.toSpawn = n; this.spawnT = 1.2; this.clearT = 0;
-    this.showBanner(`WAVE ${this.wave}`, boss ? 'THE WARDEN IS COMING' : M ? `SECTOR ALERT · ${M.name} · ${M.sub}` : this.wave === 1 ? 'SURVIVE THE NIGHT' : this.front ? `${this.front.name} · ${n} INFECTED` : `${n} INFECTED INBOUND`, boss ? '#ff3df0' : M ? M.col : '#ff2e88');
+    this.showBanner(`WAVE ${this.wave}`, boss ? 'THE WARDEN IS COMING' : M ? `SECTOR ALERT · ${M.name} · ${M.sub}` : this.wave === 1 ? 'AIM FOR THE HEAD  ·  HOLD TO DRAW' : this.front ? `${this.front.name} · ${n} INFECTED` : `${n} INFECTED INBOUND`, boss ? '#ff3df0' : M ? M.col : '#ff2e88');
     AUD.waveHorn(boss); AUD.intensity = boss ? 1 : Math.min(0.9, 0.55 + this.wave * 0.05);
     if (boss) this.bossPending = 4;
     objWaveStart(this.wave);
     hudWave();
   },
   spawnOne() {
+    if(this.offerEscort&&openEscort(this))return;
     const w = this.wave;
     const r = Math.random();
     // the mix keeps shifting toward runners and brutes well past wave 10, and elites start showing up from wave 8
@@ -40624,8 +41530,12 @@ const GAME = {
     const scrap = z.T.scrap * (z.elite ? 2 : 1) + (head ? 2 : 0);   // scrap per kill: see ZTYPES in zombies.js
     this.score += pts; this.scrap += scrap; this.kills++; if (head) this.headshots++;
     AUD.kill(); objOnKill(z); mutOnKill(z);
-    floatText(z.x, (z.y + 2.1) * 1, z.z, `+${pts}`, head ? '#ffd23a' : '#29e7ff', head ? 1.2 : 1, 1.2);
-    if (head) this.toast(`HEADSHOT  +${pts}`, '#ffd23a'); else if (z.elite) this.toast(`ELITE DOWN  +${pts}`, '#f4f0ff'); else if (z.type === 'brute') this.toast(`BRUTE DOWN  +${pts}`, '#ff2e88');
+    // Move kill confirmations up to the scrap readout, leaving room
+    // for the damage amount and a second pursuer at the point of aim.
+    if(head)this.toast(`HEADSHOT  +${pts}`,'#ffd23a',true);
+    else if(z.elite)this.toast(`ELITE DOWN  +${pts}`,'#f4f0ff',true);
+    else if(z.type==='brute')this.toast(`BRUTE DOWN  +${pts}`,'#ff8ca4',true);
+    else floatText(z.x,z.y+2.1,z.z,`+${pts}`,'#29e7ff',1,1.2);
     // drops
     const r = Math.random();
     if (z.type === 'boss') {
@@ -40638,7 +41548,7 @@ const GAME = {
     hudScore();
   },
   hitMarker(head, kill) { this.hm.t = 0.18; this.hm.head = !!head; this.hm.kill = !!kill; },
-  toast(text, color) { this.toasts.unshift({ text, color, t: 1.6 }); if (this.toasts.length > 4) this.toasts.pop(); },
+  toast(text, color, score=false) { this.toasts.unshift({ text, color, score, t: 1.6 }); if (this.toasts.length > 4) this.toasts.pop(); },
   showBanner(title, sub, color) { this.banner = { title, sub, color }; this.bannerT = 3; },
   openShop() {
     if (this.state !== 'playing') return;
@@ -40745,6 +41655,64 @@ function toScreen(x, y, z, W, H, distort=true) {
 function sceneDensityLimit(w,h){
   return Math.min(Math.sqrt((3840*2160)/Math.max(1,w*h)),8192/Math.max(1,w,h));
 }
+// Put the tension indicator below the flight line. A full circle can cover
+// the brim of a helmet and the next target at the same time.
+function tensionSight(cx,cy,col,full,minimal){
+  const b=BOW, draw=b.state==='drawing'?b.draw:0, d=easeOut(draw);
+  const gap=lerp(full?17:12,full?6:5,d), len=full?6:4;
+  hx.save();
+  hx.shadowBlur=0;
+  if(!minimal){
+    hx.beginPath();
+    for(const side of [-1,1]){
+      hx.moveTo(cx+side*gap,cy);hx.lineTo(cx+side*(gap+len),cy);
+    }
+    hx.moveTo(cx,cy+gap);hx.lineTo(cx,cy+gap+len);
+    hx.strokeStyle='#020a11bb';hx.lineWidth=3.36;hx.stroke();
+    hx.strokeStyle=col;hx.lineWidth=full?1.8:1.38;hx.stroke();
+  }
+  hx.beginPath();hx.arc(cx,cy,minimal?1.76:1.43,0,TAU);
+  hx.strokeStyle='#01090dc7';hx.lineWidth=1.95;hx.stroke();
+  hx.fillStyle='#fff';hx.fill();
+  const r=full?37:minimal?20:29;
+  if(draw>0){
+    const span=minimal?.665:.992,mid=Math.PI*.5;
+    const angle=k=>mid+span*(1-2*k);
+    const arc=(k,width,ink)=>{
+      hx.beginPath();hx.arc(cx,cy,r,angle(0),angle(k),true);
+      hx.lineWidth=width;hx.strokeStyle=ink;hx.stroke();
+    };
+    const notch=(k,h,ink)=>{
+      const a=angle(k),x=Math.cos(a),y=Math.sin(a);
+      hx.beginPath();hx.moveTo(cx+x*(r-h),cy+y*(r-h));hx.lineTo(cx+x*(r+h),cy+y*(r+h));
+      hx.strokeStyle=ink;hx.lineWidth=1.46;hx.stroke();
+    };
+    const fatigued=b.hold>2.2, tone=fatigued?'#ffc78d':col;
+    const width=full?2.42:1.83;
+    hx.globalAlpha=draw<1?1:lerp(1,full?.83:.61,smooth(clamp((b.hold-.126)*4,0,1)));
+    arc(1,width+2,'#00080db5');arc(1,width,'#eeeefa46');
+    arc(draw,width,tone);
+    if(draw<1)notch(.2,2.65,draw<.2?'#fffa':'#e8fcff');
+    if(draw===1&&!minimal){
+      const height=2.45+2.45*(1-clamp(b.hold/.22,0,1));
+      notch(0,height,tone);notch(1,height,tone);
+    }
+    if(inQuickWindow(b)&&upLv('quick'))arc(1-b.hold*4,width+.4,'#ffb752');
+    if(full||fatigued&&!minimal){
+      const message=draw<1?'':fatigued?'STEADY…':'FULL DRAW';
+      if(message){
+        hx.font='700 11px "Quiver Cn", sans-serif';hx.fillStyle=tone;
+        hx.shadowBlur=3;hx.shadowColor='#020609';hx.globalAlpha=.94;
+        hx.fillText(message,cx,cy+r+13);
+      }
+    }
+  }
+  if(b.quick?.rate>1&&!minimal){
+    hx.fillStyle='#ffc175';hx.font='700 11px "Quiver Cn", sans-serif';
+    hx.fillText('QUICK NOCK',cx,cy+r+13);
+  }
+  hx.restore();
+}
 function drawHUD2D(time) {
   const W = hud.clientWidth, H = hud.clientHeight;
   // Match high-density desktops up through 4K without reducing the HUD
@@ -40759,9 +41727,24 @@ function drawHUD2D(time) {
   // hp bars over damaged zombies
   if(!minimal) for (const z of ZOMBIES) {
     if (z.dead || z.hpBarT <= 0 || z.type === 'boss') continue;
-    const p = toScreen(z.x, z.y + 2.15 * z.scale, z.z, W, H); if (!p) continue;
-    const w = clamp(600 / p[2], 18, 70), k = z.hp / z.maxHp; hx.globalAlpha = Math.min(1, z.hpBarT);
-    hx.fillStyle = 'rgba(8,6,16,0.7)'; hx.fillRect(p[0] - w / 2 - 1, p[1] - 1, w + 2, 5); hx.fillStyle = k > 0.5 ? '#a6ff3a' : k > 0.25 ? '#ffb52e' : '#ff3040'; hx.fillRect(p[0] - w / 2, p[1], w * k, 3);
+    const brace=z.braceEnd>GAME.playT&&z.los;
+    const p=toScreen(z.x,z.y+2.15*z.scale,z.z,W,H);
+    if(!p)continue;
+    const w=clamp(600/p[2],brace?50:18,70), k=clamp(z.hp/z.maxHp,0,1);
+    const x=Math.round(p[0]-w*.5),y=Math.round(p[1]);
+    hx.globalAlpha=brace?1:Math.min(1,z.hpBarT);
+    hx.fillStyle='rgba(8,6,16,0.76)';hx.fillRect(x-1,y-1,w+2,brace?9:5);
+    hx.fillStyle=k>.5?'#a6ff3a':k>.25?'#ffb52e':'#ff3040';hx.fillRect(x,y,w*k,3);
+    if(brace){
+      // The brace runs out. Extra head damage lasts for the rest of its life.
+      const remaining=z.braceEnd-GAME.playT;
+      const text=z.braceTime-remaining<.84?'HELMET OFF':'HEAD  +35%';
+      hx.fillStyle='#ffc570';hx.fillRect(x,y+5,w*remaining/z.braceTime,2);
+      hx.font='700 12px "Quiver Cn", sans-serif';
+      hx.fillStyle='#071019de';hx.fillRect(x+w*.5-36,y-18,72,17);
+      hx.textAlign='center';hx.textBaseline='middle';
+      hx.fillStyle='#ffd38e';hx.fillText(text,x+w*.5,y-9);
+    }
   }
   hx.globalAlpha = 1;
   let actionHint=false;
@@ -40784,38 +41767,7 @@ function drawHUD2D(time) {
   if (GAME.state === 'playing') {
     // the crosshair rides the aim sway, so what you see is where the arrow goes
     const [cx,cy] = reticlePosition(W,H);
-    const d = BOW.state === 'drawing' ? easeOut(BOW.draw) : 0;
-    const gap=full?lerp(22,5,d):lerp(12,4,d), len=full?lerp(9,7,d):lerp(6,4,d), ring=full?34:minimal?15:22;
-    hx.strokeStyle=col; hx.lineWidth=full?2:1.4; hx.shadowColor=full?col:'#020609'; hx.shadowBlur=full?8*d:3;
-    hx.beginPath();
-    hx.moveTo(cx - gap - len, cy); hx.lineTo(cx - gap, cy); hx.moveTo(cx + gap, cy); hx.lineTo(cx + gap + len, cy);
-    hx.moveTo(cx, cy + gap); hx.lineTo(cx, cy + gap + len); hx.moveTo(cx, cy - gap - len * 0.6); hx.lineTo(cx, cy - gap);
-    if(!minimal)hx.stroke();
-    hx.fillStyle='#fff'; hx.beginPath(); hx.arc(cx,cy,minimal?1.7:1.45,0,TAU); hx.fill();
-    // Arc follows projectile energy input. The contracted sight still
-    // follows the eye, so zoom and launch direction stay independent.
-    if (d > 0) { hx.lineWidth = full?3:1.7; hx.globalAlpha = 0.9; hx.beginPath(); hx.arc(cx, cy, ring, -Math.PI / 2, -Math.PI / 2 + TAU * BOW.draw); hx.stroke();
-      hx.globalAlpha = 0.18; hx.beginPath(); hx.arc(cx, cy, ring, 0, TAU); hx.stroke(); hx.globalAlpha = 1;
-      if(BOW.draw<1){
-        // First notch marks minimum release power.
-        const a=TAU*.2-Math.PI*.5, ux=Math.cos(a),uy=Math.sin(a);
-        hx.lineWidth=1.6;hx.globalAlpha=BOW.draw>=.2?.79:.52;
-        hx.beginPath();hx.moveTo(cx+ux*(ring-2.3),cy+uy*(ring-2.3));hx.lineTo(cx+ux*(ring+2.3),cy+uy*(ring+2.3));hx.stroke();hx.globalAlpha=1;
-      }else if(BOW.hold<.22){
-        const k=BOW.hold/.22;
-        hx.lineWidth=1.3;hx.globalAlpha=(1-k)*.78;
-        hx.beginPath();hx.arc(cx,cy,ring+3.4+3*k,0,TAU);hx.stroke();hx.globalAlpha=1;
-      }
-      if(inQuickWindow(BOW)&&upLv('quick')){
-        hx.lineWidth=2.45; hx.strokeStyle='#ffc175'; hx.beginPath();
-        hx.arc(cx,cy,ring,-Math.PI/2,-Math.PI/2+TAU*(1-BOW.hold*4)); hx.stroke();
-      }
-      if (BOW.draw >= 1 && (full || BOW.hold>2.2)) { hx.font = '700 11px "Quiver Cn", sans-serif'; hx.fillStyle = col; hx.fillText(BOW.hold > 2.2 ? 'STEADY…' : 'FULL DRAW', cx, cy + ring + 16); } }
-    hx.shadowBlur = 0;
-    if(BOW.quick?.rate>1&&!minimal){
-      hx.fillStyle='#ffc175';hx.font='700 11px "Quiver Cn", sans-serif';
-      hx.fillText('QUICK NOCK',cx,cy+ring+15);
-    }
+    tensionSight(cx,cy,col,full,minimal);
     // hit marker
     if (GAME.hm.t > 0) { const k = GAME.hm.t / 0.18, r0 = 8 + (1 - k) * 4, r1 = r0 + 7; hx.strokeStyle = GAME.hm.kill ? '#ff3040' : GAME.hm.head ? '#ffd23a' : '#ffffff'; hx.lineWidth = GAME.hm.kill ? 3 : 2; hx.globalAlpha = k;
       hx.beginPath(); for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { hx.moveTo(cx + sx * r0, cy + sy * r0); hx.lineTo(cx + sx * r1, cy + sy * r1); } hx.stroke(); hx.globalAlpha = 1; }
@@ -40833,12 +41785,19 @@ function drawHUD2D(time) {
     drawHookHUD(hx, W / 2, H / 2, W, H);
     // toasts
     hx.font = '600 13px "IBM Plex Mono", monospace';
-    GAME.toasts.forEach((t,i) => {
-      const w = Math.min(W*.78, hx.measureText(t.text).width + 22);
-      const y = H / 2 + (actionHint?101:84) + i * 25 + Math.max(0,t.t-1.45)*30;
-      hx.globalAlpha = Math.min(1,t.t*3) * (1-i*.12);
-      hx.fillStyle = '#071220d9'; hx.fillRect(cx-w/2,y-11,w,22);
-      hx.fillStyle = t.color; hx.fillRect(cx-w/2,y-11,2,22); hx.fillText(t.text,cx,y,w-14);
+    let points=0,hints=0;
+    GAME.toasts.forEach(t=>{
+      if(minimal&&t.score)return;
+      const side=t.score&&W>=650;
+      const i=side?points++:hints++;
+      const w=Math.min(side?W*.285:W*.78,hx.measureText(t.text).width+22);
+      const x=side?W-24-w/2:cx;
+      const top=side?(full||W<=800?94:66):H/2+Math.max(actionHint?101:84,Math.min(H*.18,H/2-171));
+      const y=top+i*25+Math.max(0,t.t-1.45)*30;
+      hx.globalAlpha=Math.min(1,t.t*3)*(1-i*.12);
+      hx.fillStyle='#071220d9';hx.fillRect(x-w/2,y-11,w,22);
+      hx.fillStyle=t.color;hx.fillRect(x+(side?w/2-2:-w/2),y-11,2,22);
+      hx.fillText(t.text,x,y,w-14);
     });
     hx.globalAlpha = 1;
   }
@@ -41007,7 +41966,7 @@ function updatePlayer(dt) {
   if (P.grounded && hs > 1.5 && Math.floor(ph0 / Math.PI) !== Math.floor(BOW.walkPhase / Math.PI)) { AUD.step(0.5 + BOW.sprintAmt * 0.7); P.stepSide=Math.floor(BOW.walkPhase/Math.PI)%2?1:-1; }   // footsteps
   cameraMotion(dt,turnX,turnY);
   P.roll = lerp(P.roll, -fx * 0.012 + Math.sin(BOW.walkPhase) * 0.014 * BOW.sprintAmt, Math.min(1, dt * 6));
-  P.fov = lerp(P.fov, 78 - (BOW.state === 'drawing' ? easeOut(BOW.draw) * 14 : 0) + BOW.sprintAmt * 6, Math.min(1, dt * 10));
+  P.fov = lerp(P.fov, 78 - sightWeight(BOW)*14 + BOW.sprintAmt * 6, Math.min(1, dt * 10));
   P.dmgFlash = Math.max(0, P.dmgFlash - dt * 1.4);
   for (let i = P.hurtDirs.length - 1; i >= 0; i--) { P.hurtDirs[i].t -= dt; if (P.hurtDirs[i].t <= 0) P.hurtDirs.splice(i, 1); }
   P.vmIn = Math.min(1, P.vmIn + dt * 2.5);
@@ -41296,6 +42255,15 @@ function wireUI() {
     });
   }
   for (const id of ['look', 'look2']) { const s = $(id); s.innerHTML = THEME_ORDER.map(k => `<option value="${k}">${THEMES[k].name}</option>`).join(''); s.value = initialLook; s.addEventListener('change', () => { SETTINGS.look = s.value; setTheme(s.value); $('look').value = $('look2').value = s.value; saveLS('nq_settings', SETTINGS); }); }
+  for(const id of ['difficulty','difficulty2']){
+    const picker=$(id);
+    picker.value=SETTINGS.difficulty;
+    picker.onchange=()=>{
+      SETTINGS.difficulty=picker.value;
+      $('difficulty').value=$('difficulty2').value=picker.value;
+      saveLS('nq_settings',SETTINGS);
+    };
+  }
   for (const id of ['camera','camera2']) {
     const select=$(id); select.value=SETTINGS.camera;
     select.addEventListener('change',()=>{

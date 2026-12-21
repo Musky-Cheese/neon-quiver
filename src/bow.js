@@ -67,7 +67,7 @@ function bowCancel() {
 function bowSwap(type) {
   if (type === BOW.type && BOW.nextType < 0) return;
   if (BOW.state === 'ready' || BOW.state === 'drawing' || BOW.state === 'letdown') {
-    BOW.swapFrom=BOW.draw; BOW.quick=null; BOW.hold=0; BOW.redrawing=false;
+    BOW.swapFrom=BOW.draw; BOW.relFrom=0; BOW.quick=null; BOW.hold=0; BOW.redrawing=false;
     if(BOW.draw)AUD.letDown(BOW.draw); else AUD.drawStop();
     BOW.nextType = type; BOW.state = 'reload'; BOW.t = 0; BOW.carryOld = true; BOW.draw = 0; AUD.swap();
   } else { BOW.nextType = type; }
@@ -98,7 +98,7 @@ function updateBow(dt, input) {
     if (B.carryOld && B.t >= 0.45) { B.carryOld = false; if (B.nextType >= 0) { B.type = B.nextType; B.nextType = -1; } AUD.quiver(); }
     if (!B.carryOld && B.nextType >= 0 && B.t < 0.45) { B.type = B.nextType; B.nextType = -1; }
     if (B.t >= 1) {
-      if (B.nextType >= 0 && B.nextType !== B.type) { B.t = 0; B.carryOld = true; B.swapFrom=0; B.quick=null; return; }
+      if (B.nextType >= 0 && B.nextType !== B.type) { B.t = 0; B.carryOld = true; B.swapFrom=0; B.relFrom=0; B.quick=null; return; }
       B.nextType = -1;
       B.state = 'ready'; B.t = 0; B.quick=null; AUD.nock(B.type);
       if (PLAYER.ammo[B.type] <= 0 || !arrowAvailable(B.type)) { B.type = firstLoaded(); }
@@ -245,14 +245,54 @@ function drawSleeve(a,b,w,h,led,side,squeeze) {
   }
 }
 
-// A quick impulse into the bow hand, then a damped return. Visual only.
+// Keep the sight picture through impact. The world projection and the
+// harness use the same weight. Neither input nor launch waits for the rig.
+function sightWeight(B){
+  if(B.state==='drawing'||B.state==='letdown')return easeOut(B.draw);
+  if(B.state==='release')return easeOut(B.relFrom);
+  if(B.state!=='reload')return 0;
+  if(B.carryOld)return easeOut(B.swapFrom)*(1-fingerEase(B.t,0,.31));
+  return easeOut(B.relFrom)*(1-fingerEase(B.t,.122,.655));
+}
 function bowFollow(B){
   const elapsed=B.state==='release'?B.t:B.state==='reload'&&!B.carryOld?.14+B.t*PLAYER.reloadTime:1;
   const pull=bowPull(B.relFrom);
   const strength=pull*(SETTINGS.camera==='steady'?.31:1);
-  const wave=strength*Math.exp(-elapsed*12.6)*Math.sin(elapsed*39);
-  const lift=elapsed<.41?pull*(1-fingerEase(elapsed,.044,.41)):handLoad(B);
+  const wave=strength*Math.exp(-elapsed*(B.recurve?15:12.6))*Math.sin(elapsed*(B.recurve?48:39));
+  const lift=elapsed<.46?pull*(1-fingerEase(elapsed,.096,.46)):handLoad(B);
   return [wave,lift];
+}
+// A quarter cycle up to separation, followed by the free response of the
+// string. A shorter pull stores less energy. The simulation ray is live
+// immediately, even on a display fast enough to show an intermediate pose.
+function stringStroke(power,type,recurve){
+  return Math.PI*.5*DRAWLEN*bowPull(power)/((40+64*power)*ARROWS[type].speed*(recurve?FIELD_BOW.speed:1));
+}
+function servingDepth(B,load){
+  if(B.state!=='release')return BRACE+load*DRAWLEN;
+  const dt=stringStroke(B.relFrom,B.type,B.recurve), pull=bowPull(B.relFrom);
+  if(B.t<dt)return BRACE+pull*DRAWLEN*Math.cos(B.t/dt*Math.PI*.5);
+  const t=B.t-dt;
+  return BRACE-.021*pull*Math.exp(-t*25)*Math.sin(t*(B.recurve?139:165));
+}
+function looseHand(B,t){
+  const k=1-(1-clamp(t/.136,0,1))**3,pull=bowPull(B.relFrom);
+  // The fingers clear past the cheek, along the extension of the shaft.
+  return [.014+.016*k,.02-(.018+.017*pull)*k,BRACE+pull*DRAWLEN+(.036+.021*pull)*k];
+}
+// One continuous path to and from the right hip. Both swap and reload use
+// the same off-screen pose. The tip levels first, the nock settles last.
+function carryShaft(t,from,stow){
+  const q=[.337,-.365,.31];
+  const k=stow?1-fingerEase(t,.038,.45):fingerEase(t,.45,.913);
+  const a=stow?1-fingerEase(t,.14,.45):fingerEase(t,.453,.85);
+  const lift=stow?fingerEase(t,.008,.096):1-fingerEase(t,.909,.979);
+  const curve=Math.sin(k*Math.PI);
+  const pos=[lerp(q[0],from[0],k)+.02*curve,
+    lerp(q[1],from[1],k)+curve*(.083+.076*k)+.019*lift*fingerEase(k,.69,1),
+    lerp(q[2],from[2],k)+.019*curve+.01*lift*fingerEase(k,.71,1)];
+  const dir=norm3([.362*(1-a)-.094*curve,.484*(1-a)+.026*curve,-.798-.202*a]);
+  return {pos,dir};
 }
 
 function compoundLimbs(tips,nockZ,bend,led,limbGlow){
@@ -338,7 +378,12 @@ function drawBowViewmodel(camM, time, player) {
   const breath = Math.sin(time * 1.3) * 0.004;
   const walk = B.walkAmt, spr = B.sprintAmt;
   const bobX = Math.sin(B.walkPhase) * 0.014 * walk * (1 + spr * 2.2), bobY = -Math.abs(Math.cos(B.walkPhase)) * 0.014 * walk * (1 + spr * 2.6);
-  let tremX = 0, tremY = 0; if (B.hold > 2.2) { const k = Math.min(1, (B.hold - 2.2) / 2) * 0.004; tremX = (Math.random() - 0.5) * k; tremY = (Math.random() - 0.5) * k; }
+  let tremX=0,tremY=0;
+  if(B.hold>2.2){
+    const k=fingerEase(B.hold,2.2,4.2)*(SETTINGS.camera==='steady'?.0004:.0016);
+    tremX=k*(.6*Math.sin(time*45.6)+.4*Math.sin(time*19.1));
+    tremY=k*(.68*Math.sin(time*48.3)+.32*Math.sin(time*21.2));
+  }
   let gx = lerp(-0.12, -0.095, dE) + bobX + B.lagX * 0.6 + tremX, gy = lerp(-0.15, -0.101, dE) + bobY + breath + B.lagY * 0.6 + tremY - spr * 0.17, gz = -0.62 - dE*.045 - settle*.023 + spr * 0.08;
   gx -= spr * 0.07;   // sprinting: bow swung low and out to the side
   let rx = 0.02 + spr * -0.95 + B.lagY * 1.2 + settle * 0.052, ry = 0.0 + B.lagX * -1.2 + spr * 0.55, rz = 0.4 - dE * 0.08 + .046*settle + spr * 0.85 + Math.sin(B.walkPhase) * 0.12 * spr;
@@ -371,8 +416,7 @@ function drawBowViewmodel(camM, time, player) {
   M4.mul(_bm, camM, _bc);
 
   // ---- string / nock point
-  let nockZ = BRACE + load * DRAWLEN;
-  if (B.state === 'release') { const t = B.t; nockZ = BRACE + bowPull(B.relFrom) * DRAWLEN * (1-fingerEase(t,0,.019)) + 0.033 * Math.exp(-t * 16) * Math.sin(t * 95); }
+  const nockZ=servingDepth(B,load);
   const bend = clamp((nockZ - BRACE) / DRAWLEN, -0.2, 1.1);
   // ---- limbs
   const tips = [];
@@ -386,32 +430,21 @@ function drawBowViewmodel(camM, time, player) {
   // ---- arrow + right hand
   const nock = [0.014, 0.02, nockZ];
   let handPos = nock.slice(); let arrowNock = null, arrowDir = [0, 0, -1], arrowUp = [0, 1, 0]; let carrying = false;
-  const Q = [0.3, -0.36, 0.34];
-  if (B.state === 'ready' || B.state === 'drawing' || B.state === 'letdown') { arrowNock = nock; }
-  else if (B.state === 'release') {
-    const k = easeOut(B.t / 0.14);
-    handPos = [nock[0]+.047*k, nock[1]-.025*k, BRACE+bowPull(B.relFrom)*DRAWLEN+.019*k];
-  } else if (B.state === 'reload') {
-    const t = clamp(B.t, 0, 1);
-    const start = B.carryOld ? nock : [nock[0]+.047, nock[1]-.025, BRACE+bowPull(B.relFrom)*DRAWLEN+.019];
-    if (t < 0.45) {
-      const k = B.carryOld?fingerEase(t,.055,.45):fingerEase(t,0,.45);
-      const arc=k*(1-k);
-      handPos = [lerp(start[0],Q[0],k)+.178*arc,lerp(start[1],Q[1],k)+.073*arc,lerp(start[2],Q[2],k)+.053*arc];
-      if (B.carryOld) { arrowNock = handPos; const dk = k; arrowDir = norm3([lerp(0, 0.25, dk), lerp(0, 0.75, dk), lerp(-1, -0.6, dk)]); carrying = true; }
-    } else {
-      const k = fingerEase(t,.45,.978);
-      handPos = [lerp(Q[0], nock[0], k), lerp(Q[1], nock[1], k), lerp(Q[2], nock[2], k)];
-      // The broadhead clears the grip and turns forward first. Bring
-      // the nock across the final centimetres just above the rest.
-      const rise=Math.sin(k*Math.PI);
-      handPos[1] += rise*(.105+.067*k);
-      handPos[0] += rise*.047;
-      handPos[2] += rise*.045;
-      arrowNock = handPos; carrying = true;
-      const a=fingerEase(t,.455,.909);
-      arrowDir = norm3([.3-.3*a-rise*.166,.85-.85*a-rise*.047,-.45-.55*a]);
-      arrowUp = norm3([0, lerp(.4,1,a), lerp(.9,0,a)]);
+  if (B.state === 'ready' || B.state === 'drawing' || B.state === 'letdown') arrowNock=nock;
+  else if(B.state==='release'){
+    handPos=looseHand(B,B.t);
+    if(B.t<stringStroke(B.relFrom,B.type,B.recurve))arrowNock=nock;
+  }else if(B.state==='reload'){
+    const t=clamp(B.t,0,1);
+    if(B.carryOld||t>=.45){
+      const shaft=carryShaft(t,nock,B.carryOld);
+      handPos=arrowNock=shaft.pos;
+      arrowDir=shaft.dir;
+      carrying=true;
+    }else{
+      const start=looseHand(B,.14),q=carryShaft(.45,nock,false).pos;
+      const k=fingerEase(t,0,.45),arc=k*(1-k);
+      handPos=[lerp(start[0],q[0],k)+.094*arc,lerp(start[1],q[1],k)-.219*arc,lerp(start[2],q[2],k)+.061*arc];
     }
   }
   // String contact is independent of the hand while reloading.
@@ -420,7 +453,7 @@ function drawBowViewmodel(camM, time, player) {
   const sp = nock;
   const strCol=[.134,.119,.089];
   for(const tip of tips){
-    const flutter=B.state==='release'?(B.recurve?.011:.009)*Math.sin(B.t*(B.recurve?148:168))*Math.exp(-B.t*24):0;
+    const flutter=B.state==='release'?bowPull(B.relFrom)*(B.recurve?.009:.007)*Math.sin(B.t*(B.recurve?133:154))*Math.exp(-B.t*26):0;
     const mid=[(sp[0]+tip[0])*.5+flutter,(sp[1]+tip[1])*.5,(sp[2]+tip[2])*.5];
     // Keep the serving and the nocking points fixed as the limbs bend.
     const k=.088/Math.hypot(mid[0]-sp[0],mid[1]-sp[1],mid[2]-sp[2]);
@@ -432,7 +465,7 @@ function drawBowViewmodel(camM, time, player) {
     vm(MESH.nqServing,binding,UNPAINTED,led);
   }
   if (arrowNock) {
-    const tip = drawArrowModel(arrowNock, arrowDir, B.type, arrowUp, 1, carrying ? 0.7 : 1 + d);
+    const tip = drawArrowModel(arrowNock, arrowDir, B.type, arrowUp, 1, carrying ? .7+.3*fingerEase(B.t,.88,.985) : 1 + d);
     vmToWorld(camM, tip, B.tipWorld);
     B.hasVisibleArrow = true;
   } else B.hasVisibleArrow = false;

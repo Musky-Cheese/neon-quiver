@@ -155,6 +155,7 @@ function buildStreetAssets() {
       model.batch = batch;
       model.geos = null; // BatchedMesh owns copies of the attributes now.
     }
+    batch.nqFixedBatch = true;
     batch.name = 'street-asset-' + kind;
     batch.matrixAutoUpdate = false; batch.castShadow = true; batch.receiveShadow = true;
     batch.computeBoundingSphere(); batch.userData.streamRadius = 1e5;

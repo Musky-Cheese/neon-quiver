@@ -89,12 +89,23 @@ function civicDetail(){
         }
       }
     }
-    for(const side of [-1,1]){
-      const p=lane.at(0,0,0);
-      for(let j=0;j<3;j++){
-        p.box(.235*side,.025,17.884+j*.26,.554,.007,.093,j===0?C.chalk:C.gold,0,-side*.496);
-      }
+    // The chipped chevrons are ink on the blocks in streetMaterial.
+    // Only the access hardware should lift off the face of the paving.
+  }
+  // Recess and fasten the existing amber lenses. Dark partitions break
+  // up a rectangular emitter without adding more lights to the grid.
+  for(let i=0;i<16;i++){
+    const a=i*TAU/16;
+    const p=new Site(16*Math.sin(a),0,16*Math.cos(a),a);
+    p.box(0,.023,0,1.463,.009,.29,C.black,15);
+    p.box(0,.029,0,1.412,.008,.237,C.hull,4);
+    p.box(0,.035,0,1.273,.005,.189,[.179,.073,.027],4);
+    for(const s of [-1,1]){
+      p.box(0,.034,s*.105,1.339,.005,.019,C.zinc,4);
+      p.box(.653*s,.036,0,.055,.011,.196,C.grey,4);
+      for(const v of [-1,1])p.post(.659*s,.043,.068*v,.014,.006,C.tin,4,6);
     }
+    for(let j=-3;j<=3;j++)p.box(j*.167,.042,0,j%2?.014:.009,.007,.179,C.dark,4);
   }
   const shelters=[[-3.4,12.5],[3.4,12.5],[-3.4,-12.5],[3.4,-12.5]];
   for(let i=0;i<shelters.length;i++){
@@ -115,6 +126,64 @@ function civicDetail(){
     discardedForms(p,.022,random);
   }
 }
+// Collect water from the four shelter roofs. The launch points are
+// the mouths modelled in civicShelter. Each nozzle is turned toward the
+// outside platform. Splash and sheet share one trajectory and phase.
+// Use the remainder of the foreground ribbon buffer after combat and fire.
+function shelterRunoff(cam,time,n){
+  const rate=wxRainK()*Math.min(1,THEME.rain*2.5),limit=MAXP+FX_RESERVE;
+  if(rate<.042||THEME.pr||WORLD.labGround||Math.abs(cam[0])>19||
+     Math.abs(Math.abs(cam[2])-12.5)>18||n>=limit)return n;
+  const d=PART.data,budget=fxBudget(),flow=clamp(rate*1.46,0,1);
+  const fade=clamp((rate-.042)*5,0,1);
+  function ribbon(x,y,z,size,a,dx,dy,dz,hot,mode=FX_DROP){
+    if(n>=limit||a<.002)return;
+    const i=n++*FX_STRIDE;
+    d[i]=x;d[i+1]=y;d[i+2]=z;
+    d[i+3]=hot?.94:.48;d[i+4]=hot?.579:.792;d[i+5]=hot?.32:.956;d[i+6]=a;
+    d[i+7]=size;d[i+8]=mode;d[i+9]=dx;d[i+10]=dy;d[i+11]=dz;
+  }
+  for(let i=0;i<4;i++){
+    const side=i%2?1:-1,s=i<2?1:-1,bx=side*2.459,bz=s*13.108;
+    const dist=Math.hypot(cam[0]-bx,cam[2]-bz),hot=!i;
+    if(dist>=16)continue;
+    const k=fade*clamp((16-dist)*.125,0,1);
+    const count=Math.ceil(budget*(9+21*flow)*(dist<8?1:.53));
+    for(let j=0;j<count;j++){
+      const seed=i*11.12+j*8.87,noise=.5+.5*Math.sin(seed*1.47);
+      // A few long falls off the gutter lip. The fractured canopy
+      // drips at the torn seam as well as its surviving outer edge.
+      const edge=j%5===0;
+      const x=edge?3.4*side+(j%10?1.481:hot?-.857:-1.479):bx+.024*Math.sin(seed);
+      const z=edge?s*13.578:bz;
+      const y=edge?3.004:.095+.009*Math.cos(seed);
+      const vx=edge?WX.flowX*.277+.052*Math.sin(seed):.117*Math.sin(seed);
+      const vz=edge?.081*s+WX.flowZ*.249:s*(.862+flow*.61+.19*noise);
+      const vy=edge?.415+noise:.094+noise*.128;
+      const flight=(Math.sqrt(vy*vy+19.62*(y-.026))-vy)/9.81;
+      const period=flight+(edge?.81:.212)+noise*.129;
+      const t=(time+seed*.76+1.77)%period,opacity=k*(.087+.276*flow)*(.64+.67*noise);
+      if(t<flight){
+        const span=Math.min(flight-t,edge?.013:.066);
+        ribbon(x+t*vx,y-t*(vy+4.905*t),z+t*vz,edge?.006:.013+noise*.009,
+          opacity,span*vx,-span*(vy+4.905*(2*t+span)),span*vz,hot);
+      }else{
+        const age=t-flight,tx=x+flight*vx,tz=z+flight*vz;
+        if(age<.38&&j%5===0){
+          const u=age/.38;
+          ribbon(tx,.029,tz,.041+.414*Math.sqrt(u),opacity*.186*(1-u),0,u,1,hot,FX_WAVE);
+        }
+        const up=(edge?.766:.282)+noise*.53;
+        if(age*9.81>=2*up)continue;
+        const ax=Math.sin(seed)*(.39+noise*.56),az=Math.cos(seed)*.572+vz*.264;
+        ribbon(tx+age*ax,.03+age*(up-4.905*age),tz+age*az,.012+.007*noise,
+          opacity,.021*ax,.021*(up-age*9.81),.021*az,hot,FX_BEAM);
+      }
+    }
+  }
+  return n;
+}
+
 // A cast frame set slightly below the block face, with a rolled lip,
 // recessed lifting slots and two foundry patterns. One seeded roll per lid.
 function manhole(site,y,R){

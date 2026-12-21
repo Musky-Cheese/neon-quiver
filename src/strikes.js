@@ -26,7 +26,7 @@ function zBreak(z) {
 }
 function zStrike(z, dt, p, reach) {
   if (GAME.state !== 'playing') return;
-  if (z.wakeBlend > 0 || z.sleep > 0 || zSlowK(z) <= 0 || z.down > 0 || z.stumble > 0.42) {
+  if (z.braceEnd>GAME.playT || z.wakeBlend > 0 || z.sleep > 0 || zSlowK(z) <= 0 || z.down > 0 || z.stumble > 0.42) {
     zBreak(z);
     return;
   }

@@ -32,16 +32,17 @@ function warnOffscreen(hx,cx,cy,W,H){
     if(z.dead)continue;
     const slam=z.state==='slam'&&!z.hitDone,spit=z.type==='spitter'&&z.state==='attack'&&!z.hitDone;
     const perch=z.climbState==='perch',dive=z.climbState==='pounce'&&!z.pounceHit;
-    if(!slam&&!spit&&!perch&&!dive&&(!z.moveName||z.hitDone||z.atkT>.745))continue;
+    const escort=z.warnUntil>GAME.playT&&!z.signal&&z.los&&!z.moveName;
+    if(!escort&&!slam&&!spit&&!perch&&!dive&&(!z.moveName||z.hitDone||z.atkT>.745))continue;
     const dx=z.x-p.x,dz=z.z-p.z;
     const dist=Math.hypot(dx,dz);
-    if(!slam&&!spit&&!perch&&!dive&&dist>4.25||dist>21)continue;
+    if(!escort&&!slam&&!spit&&!perch&&!dive&&dist>4.25||dist>24)continue;
     const at=toScreen(z.x,z.y+z.scale*(z.crawl?.29:1.21),z.z,W,H);
     if(at&&at[0]>.024*W&&at[0]<.976*W&&at[1]>H*.032&&at[1]<H*.97)continue;
     const u=dx*cyaw-dz*syaw,v=dx*syaw+dz*cyaw;
     const a=Math.atan2(v,u);
-    const k=clamp(perch?z.perchT/.7:dive?1:z.atkT/(slam?.62:spit?.5:.46),0,1);
-    const color=slam?'#ff8ee6':spit?'#aff56b':'#ffbe78';
+    const k=clamp(escort?(z.warnUntil-GAME.playT)*.69:perch?z.perchT/.7:dive?1:z.atkT/(slam?.62:spit?.5:.46),0,1);
+    const color=escort?'#ffc570':slam?'#ff8ee6':spit?'#aff56b':'#ffbe78';
     if(!saved){hx.save();hx.translate(cx,cy);saved=true}
     hx.save();hx.rotate(a);hx.globalAlpha=.47+.53*k;
     const r=radius-12*k;

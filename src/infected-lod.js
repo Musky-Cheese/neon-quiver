@@ -104,7 +104,7 @@ function adaptPasses(){
     GPOST.comb.setResolutionScale(k);
     GPOST.bloom.setResolutionScale(k*.5);
     GPOST.contact?.raw.setResolutionScale(k*.5);
-    GPOST.streak.forEach((n,i)=>n.setResolutionScale(i?k*.5:k));
+    for(const band of GPOST.streak)band.setResolutionScale(k*.5);
   }
   const shaft=GPOST.shaft?.light;
   if(shaft){

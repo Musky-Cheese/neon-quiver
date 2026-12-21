@@ -410,21 +410,39 @@ const AUD = {
     this.tone('sine',type?2140:1780,1450,.047,.067,o,t+.012,.001);
   },
   quiver() { if (!this.ctx) return; this.burst('bandpass', 1800, 900, 2, 0.18, 0.08); },
-  hit(head, pan, armor = false) {
-    if (!this.ctx) return;
-    const o = this.out(pan), t = this.now();
-    if (armor) {
-      this.burst('bandpass',3100,950,1.4,.09,.22,o,t,.001);
-      this.tone('triangle',580,360,.13,.1,o,t+.008);
-      this.tone('sine',1770,1540,.19,.045,o,t+.01);
-    } else if (!this.sample('flesh',head ? .54 : .46,o,head ? .92 : 1)) {
-      this.burst('lowpass',900,200,1,.14,.45,o);
+  hit(head, pan, armor=false, cloth=false, power=1) {
+    if(!this.ctx)return;
+    const o=this.out(pan,armor?9:7),t=this.now(),k=.59+.41*power;
+    if(armor){
+      // Ceramic strike, suspension strap and the much lower plate mode.
+      this.burst('bandpass',3910,1050,1.6,.068,.261*k,o,t,.001);
+      this.tone('triangle',head?708:423,head?451:269,.14,.132*k,o,t+.003,.001);
+      this.tone('sine',1842,1731,.19,.052*k,o,t+.009,.001);
+      this.burst('bandpass',680,217,1.8,.139,.139*k,o,t+.017,.003);
+    }else{
+      if(cloth){
+        // Two very short events straddling the quieter body of the hit.
+        this.burst('highpass',5240,1410,.9,.049,.193*k,o,t,.0008);
+        this.burst('bandpass',2540,581,1.4,.087,.181*k,o,t+.018,.002);
+      }
+      if(!this.sample('flesh',(head?.52:cloth?.27:.44)*k,o,head?.92:cloth?.84:1))
+        this.burst('lowpass',cloth?622:921,211,1,.123,(cloth?.31:.44)*k,o,t,.001);
+      if(!cloth)this.burst('bandpass',1830,477,1.1,.107,.132*k,o,t+.011,.002);
     }
-    this.tone('sine',120,50,.12,armor ? .21 : .32,o);
-    if (head) {
-      this.tone('sine',1650,1600,.19,.11,o);
-      this.tone('sine',2475,2450,.13,.046,o,t+.016);
+    this.tone('sine',120,50,.12,(armor?.21:.31)*k,o,t,.002);
+    if(head){
+      this.tone('sine',1650,1600,.19,.103,o,t+.006);
+      this.tone('sine',2475,2450,.13,.046,o,t+.022);
     }
+  },
+  unseat(pan){
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(pan,11);
+    // A short shearing clasp, then two resonances as the shell separates.
+    this.burst('highpass',4100,1611,1.2,.06,.182,o,t+.012,.001);
+    this.tone('sine',921,814,.179,.091,o,t+.038,.002);
+    this.tone('triangle',655,607,.172,.074,o,t+.094,.001);
+    this.duck(2,.18,.31);
   },
   helmet(pan) {
     if(!this.ctx)return;
@@ -444,6 +462,13 @@ const AUD = {
         this.tone('triangle',488,374,.16,.11,o,t,.002);
         this.tone('sine',1544,1510,.36,.075,o,t+.004);
         this.tone('sine',2711,2694,.23,.033,o,t+.011);
+        break;
+      case 'wet':
+        this.burst('bandpass',1920,478,1.61,.091,.232,o,t,.001);
+        this.tone('triangle',162,74,.106,.167,o,t,.002);
+        this.burst('highpass',4760,1170,.81,.194,.154,o,t+.003,.002);
+        for(const [f,lag] of [[790,.041],[1246,.096],[873,.162]])
+          this.tone('sine',f,f*1.61,.064,.045/(1+lag*5),o,t+lag,.002);
         break;
       case 'water':
         this.burst('bandpass',850,230,1.1,.31,.2,o,t,.006);

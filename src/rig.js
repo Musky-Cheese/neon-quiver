@@ -435,6 +435,7 @@ function poseZombieRig(z, dt, time) {
     if (z.moveName && !dying) zStrikePose(z, B);
     if (!dying&&!z.crawl&&!z.down&&!z.vault&&(z.balance>0||z.moveName&&z.overreach))
       missPose(z,B);
+    if(!dying&&!z.crawl&&!z.vault&&!z.down&&(z.escort||z.braceEnd>GAME.playT))breakwaterPose(z,B);
     if (motion.air) dropLegs(r);
     else if (driven) solveSupport(z, r, motion, dt);
     else if (z.climbState==='pounce'&&z.dvy<0) prepareLanding(z,r);
