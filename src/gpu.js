@@ -1019,6 +1019,24 @@ function nqSurface(material, builder) {
       const shade=cur.mul(.48).add(blind.mul(.37));
       emis.addAssign(vec3(.061,.056,.049).mul(shade).mul(glass).mul(PRU.day.mul(.81).add(.143)));
       base.assign(mix(mix(wall, select(brk, vec3(0.13, 0.12, 0.105), vec3(0.075, 0.08, 0.09)), frame), mix(gcol, vec3(0.05, 0.04, 0.034).mul(gh.add(0.5)), cur.mul(0.7)), glass));
+      // Laminated panes carry a second, broader specular lobe.
+      const plateau=max(abs(W.x),abs(W.z));
+      If(REFLECT.gain.greaterThan(.001).and(NQN.uEnvK.greaterThan(0))
+        .and(plateau.greaterThan(40.91))
+        .and(plateau.lessThan(79)).and(W.y.greaterThan(6.47)).and(W.y.lessThan(137))
+        .and(glass.greaterThan(.017)),()=>{
+        const film=glassTilt.yz.mul(.471).negate();
+        const fp=max(fw.x.mul(2.4),fw.y.mul(3.3));
+        const polish=gh.mul(.058).add(.043);
+        const image=windowReturn(W,N0,film,fp,polish);
+        const clear=glass.mul(bevelShade).mul(mull.mul(-.931).add(1)).mul(lit.mul(-.37).add(1));
+        const coverage=smoothstep(6.47,9,W.y).mul(smoothstep(62,79,plateau).oneMinus())
+          .mul(smoothstep(97,137,W.y).oneMinus());
+        const wear=mix(.69,1.19,gh).mul(mix(.93,1.084,wing));
+        const strength=mix(1,1.36,spd).mul(coverage).mul(clear).mul(mix(1,wear,det));
+        const tint=mix(vec3(.792,.961,1.044),vec3(1.037,.988,.926),fabric);
+        emis.addAssign(image.mul(strength).mul(tint));
+      });
       // Differentiate the recess and the shallow bow in the reflector
       // before wrapping to a new window. A ribbon has no vertical jamb.
       const slope=outer.yz.mul(.011).add(pane.yz.mul(glassTilt.x.add(.017)))

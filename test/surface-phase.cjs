@@ -15,7 +15,7 @@ module.exports=async(page,save)=>{
       code[i]=255*Math.pow(Math.min(1,Math.max(0,linear)),1/2.2);
     }
     const views=[['shelter',0,19,.043,-.19],['avenue',1,34,2.785,-.02],
-      ['kitchen',91.5,-10.57,-1.22,-.157],['garden',-3.8,173,2.85,-.116]];
+      ['glass',-15,-5,1.7,.423],['kitchen',91.5,-10.57,-1.22,-.157],['garden',-3.8,173,2.85,-.116]];
     const rows=[];
     try{
       for(const [name,x,z,yaw,pitch] of views){

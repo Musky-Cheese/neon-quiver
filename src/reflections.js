@@ -149,6 +149,68 @@ function localRadiance(W,ray,rough,fallback){
   return result;
 }
 
+// Filtered captures of the four elevations share the unused lower
+// right 48x64 rectangle of each local probe. Every tile has its own
+// bilinear border, including the one beside a horizontal skyline.
+function elevationTile(face,uv,lod){
+  const m=pow(2,lod.negate());
+  const nx=m.mul(8),size=floor(vec2(352,300).mul(m).add(.001));
+  const p=clampT(uv.mul(size),vec2(.5),size.sub(.5)).toVar();
+  const tile=vec2(44,60),grid=floor(p.div(tile));
+  const skip=select(lod.lessThan(.5),float(0),select(lod.lessThan(1.5),float(40),select(lod.lessThan(2.5),float(52),float(56))));
+  const slot=face.mul(57).add(skip).add(grid.y.mul(nx)).add(grid.x).toVar();
+  const j=floor(slot.div(16)),i=slot.sub(j.mul(16));
+  const row=select(j.lessThan(12),j.mul(256).add(192),j.sub(12).mul(128).add(3136));
+  const origin=vec2(i.mul(96).add(48),row);
+  const at=origin.add(p.sub(grid.mul(tile))).add(2).div(vec2(REF_W,REF_H));
+  const v=REFLECT.tex.sample(at).level(0).rgb.toVar();
+  return v.mul(v).mul(v).mul(6);
+}
+function windowReturn(W,n,bend,footprint,polish){
+  // Reflect against the inside of the four actual building lines.
+  // Clamp the origin just behind the pane so it cannot hit itself.
+  const eye=W.sub(cameraPosition).toVar(),incoming=normalize(eye).toVar();
+  const turned=select(abs(n.x).greaterThan(.5),vec3(0,bend.y,bend.x),vec3(bend,0));
+  const normal=normalize(n.add(turned)).toVar();
+  const ray=THREE.TSL.reflect(incoming,normal).toVar();
+  const p=vec3(clampT(W.x,-42.493,42.493),W.y,clampT(W.z,-42.493,42.493));
+  const ext=select(ray.xz.greaterThanEqual(vec2(0)),vec2(42.5),vec2(-42.5));
+  const t=abs(ext.sub(p.xz)).div(max(abs(ray.xz),vec2(.0001))).toVar();
+  const travel=min(t.x,t.y),hit=p.add(ray.mul(travel)).toVar();
+  const side=t.x.lessThan(t.y);
+  const face=select(side,select(hit.x.greaterThan(0),float(1),float(3)),
+    select(hit.z.greaterThan(0),float(2),float(0)));
+  const across=select(side,hit.z.mul(sign(hit.x)),hit.x.mul(sign(hit.z).negate()));
+  const local=vec2(across.div(86).add(.5),hit.y.div(-121).add(1));
+  // Derivatives of an unwrapped bay remain continuous across mullions.
+  const span=footprint.mul(travel.div(max(length(eye),.03)).add(1));
+  const cone=polish.pow2().mul(travel).mul(.66);
+  const q=clampT(THREE.TSL.log2(max(1,max(cone,span).mul(3.42))),0,3);
+  const lo=floor(q).toVar();
+  const a=elevationTile(face,local,lo),b=elevationTile(face,local,min(lo.add(1),3));
+  const sample=mix(a,b,fract(q));
+  // The reflected ray can escape above the opposite roof, travel down
+  // a side street, or hit a distant setback. Continue into the same
+  // moving sky without reflecting the player's local cube back at them.
+  const high=smoothstep(.19,.77,ray.y);
+  const horizon=reference('value','color',SKY_U.uMid);
+  const zenith=reference('value','color',SKY_U.uZen);
+  const air=reference('value','color',SKY_U.uCloud);
+  const c=ray.xz.div(ray.y.add(.08).max(.13));
+  const vapor=vn(c.mul(2.3).sub(vec2(NQN.uTime.mul(.02),NQN.uTime.mul(.01))))
+    .mul(vn(c.mul(.9).add(vec2(NQN.uTime.mul(.01),0))));
+  const overcast=smoothstep(.159,.544,vapor).mul(.82);
+  const sky=mix(mix(horizon,zenith,high),air,overcast);
+  const roof=smoothstep(22,67,W.y.add(ray.y.mul(24)));
+  const distant=mix(NQN.uFogCol.mul(.315),sky,roof.mul(high.mul(.42).add(.58)));
+  const valid=smoothstep(.8,5,travel).mul(smoothstep(.3,4,hit.y))
+    .mul(smoothstep(101,120,hit.y).oneMinus()).mul(smoothstep(40,42.5,abs(across)).oneMinus())
+    .mul(smoothstep(42.6,47,max(abs(W.x),abs(W.z))).oneMinus());
+  const glancing=pow(clampT(dot(normal,incoming).negate(),0,1).oneMinus(),5);
+  const bright=smoothstep(.075,.433,max(horizon.r,horizon.g));
+  const fresnel=glancing.mul(.327).add(mix(.517,.16,bright));
+  return mix(distant,sample,valid).mul(fresnel).mul(REFLECT.gain);
+}
 // Ground and ledge contact between shadow refreshes. Pool soft
 // occlusion quads and submit them in a single transparent draw.
 const shadeSize=new THREE.Vector3();
