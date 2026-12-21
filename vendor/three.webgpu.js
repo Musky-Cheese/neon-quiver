@@ -72616,6 +72616,22 @@ class WebGLTextureUtils {
 
 			renderContextData.renderBufferStorageSetup = undefined;
 
+			// Neon Quiver: temporary multisample buffers can belong to two
+			// consecutive passes. The ordinary targets always remain private.
+			const pair = renderContextData.nqSamples;
+			if ( pair ) {
+
+				delete renderContextData.nqSamples;
+				if ( -- pair.users > 0 ) {
+
+					delete renderContextData.msaaFrameBuffer;
+					delete renderContextData.msaaRenderbuffers;
+					delete renderContextData.depthRenderbuffer;
+
+				}
+
+			}
+
 			if ( renderContextData.framebuffers ) {
 
 				for ( const cacheKey in renderContextData.framebuffers ) {
@@ -76581,6 +76597,22 @@ class WebGLBackend extends Backend {
 
 			if ( samples > 0 && useMultisampledRTT === false && ! renderTarget.multiview ) {
 
+				if ( msaaFb === undefined && renderTarget.nqSamples && descriptor.textures.length === 1 && depthBuffer && ! stencilBuffer && descriptor.depthTexture ) {
+
+					const format = this.get( descriptor.textures[ 0 ] ).glInternalFormat;
+					const pair = renderTarget.nqSamples( gl, descriptor.width, descriptor.height, samples, format, descriptor.depthTexture.type );
+					renderTargetContextData.nqSamples = pair;
+
+					if ( pair.framebuffer ) {
+
+						msaaFb = renderTargetContextData.msaaFrameBuffer = pair.framebuffer;
+						renderTargetContextData.msaaRenderbuffers = pair.color;
+						renderTargetContextData.depthRenderbuffer = pair.depth;
+
+					}
+
+				}
+
 				if ( msaaFb === undefined ) {
 
 					msaaFb = gl.createFramebuffer();
@@ -76617,6 +76649,15 @@ class WebGLBackend extends Backend {
 						this.textureUtils.setupRenderBufferStorage( depthRenderbuffer, descriptor, samples );
 
 						renderTargetContextData.depthRenderbuffer = depthRenderbuffer;
+
+					}
+
+					const pair = renderTargetContextData.nqSamples;
+					if ( pair ) {
+
+						pair.framebuffer = msaaFb;
+						pair.depth = depthRenderbuffer;
+						pair.color = msaaRenderbuffers;
 
 					}
 
@@ -79833,7 +79874,13 @@ class WebGPUTextureUtils {
 
 			} else {
 
-				textureData.msaaTexture = backend.device.createTexture( msaaTextureDescriptorGPU );
+				// Neon Quiver: only the discarded colour attachment can be
+				// shared. Each pass owns its resolve target and depth texture.
+				const pair = isMSAA && renderTarget.nqSamples && renderTarget.storeMultisampledColorBuffer === false ?
+					renderTarget.nqSamples( backend.device, width, height, samples, format, msaaTextureDescriptorGPU.usage ) : null;
+				textureData.nqSamples = pair;
+				textureData.msaaTexture = pair?.color || backend.device.createTexture( msaaTextureDescriptorGPU );
+				if ( pair ) pair.color = textureData.msaaTexture;
 
 			}
 
@@ -79858,7 +79905,7 @@ class WebGPUTextureUtils {
 
 		if ( textureData.texture !== undefined && isDefaultTexture === false && texture.isExternalTexture !== true && textureData.externalTexture !== true ) textureData.texture.destroy();
 
-		if ( textureData.msaaTexture !== undefined ) textureData.msaaTexture.destroy();
+		if ( textureData.msaaTexture !== undefined && ( ! textureData.nqSamples || -- textureData.nqSamples.users === 0 ) ) textureData.msaaTexture.destroy();
 
 		if ( textureData.msaaTextures !== undefined ) {
 

@@ -4908,6 +4908,26 @@ function motionTargets(){
   m.setClearColor('reactive',0x000000,0);
   return temporalTargets=m;
 }
+// The bow and city draw in separate, cleared passes at the same size.
+// Only resolved colour survives a pass. WebGL2 also resolves depth before
+// switching framebuffer. WebGPU retains two independent depth textures
+// for contact shadows. Let the two passes share the temporary 4x storage.
+// Resizing either target retires the old pair one owner at a time.
+function shareCameraSamples(world,vm){
+  const a=world.renderTarget,b=vm.renderTarget;
+  if(a.samples!==4||b.samples!==4)return;
+  let pool;
+  const claim=(owner,width,height,samples,format,usage)=>{
+    if(!pool||!pool.users||pool.width!==width||pool.height!==height||
+       pool.owner!==owner||pool.samples!==samples||pool.format!==format||pool.usage!==usage)
+      pool={owner,width,height,samples,format,usage,users:0};
+    pool.users++;
+    return pool;
+  };
+  a.storeMultisampledColorBuffer=b.storeMultisampledColorBuffer=false;
+  a.nqSamples=b.nqSamples=claim;
+}
+
 function buildPostGPU(q) {
   // A resolve leaves the previous MSAA source in WebGL's separate read cache.
   // Release it before retiring those targets or the next copy restores a dead FBO.
@@ -4921,6 +4941,7 @@ function buildPostGPU(q) {
   const useTAA = temporalAA(q);   // (GPOST.noTAA + GPOST.key = -1 swaps at runtime, for A/B)
   const world = pass(scene, camera, { samples: useTAA || q === 1 ? 0 : 4 }), vmP = pass(scene, vmCamera, { samples: 4 });
   world.name = 'world'; vmP.name = 'bow';
+  shareCameraSamples(world,vmP);
   if (useTAA) {
     world.setMRT(motionTargets());
     world.getTexture('reactive').type = THREE.UnsignedByteType;
