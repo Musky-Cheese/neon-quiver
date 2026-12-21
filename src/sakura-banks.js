@@ -40,7 +40,7 @@ function sakuraBed(rows,closed) {
 function sakuraSoil(g,rows,closed,stones){
   const sections=rows.length-(closed?0:1),cuts=closed?5:2;
   const length=sections*cuts,step=cuts*3+1,start=g.n;
-  const v=g.v,first=g.i.length;
+  const first=g.i.length;
   function tri(a,b,c){
     const i=a*11,j=b*11,k=c*11;
     const x=v[j]-v[i],y=v[j+1]-v[i+1],z=v[j+2]-v[i+2];
@@ -80,6 +80,8 @@ function sakuraSoil(g,rows,closed,stones){
       else g.i.push(id,back,m,id,m,l);
     }
   }
+  // Obtain the live vertex range after the final ring is appended.
+  const v=g.v;
   for(let i=first;i<g.i.length;i+=3)tri(g.i[i],g.i[i+1],g.i[i+2]);
   for(let i=start*11+3;i<v.length;i+=11){
     const size=Math.hypot(v[i],v[i+1],v[i+2])||1;

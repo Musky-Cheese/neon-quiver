@@ -93,7 +93,8 @@ function buildCity() {
   GEO_EMIT = [];   // engine.js Geo.box collects the glowing boxes from here to the end (WORLD.emit)
   const R = mulberry(7);
   const r = (a, b) => a + R() * (b - a);
-  const gNear = new Geo(), gFar = new Geo(), gProps = new Geo(), gGarden = new Geo(), gForest = new Geo(), gSub = new Geo(); let g = gNear;   // near: facades + ground (receive shadows); props: cast shadows too; far: skyline
+  const gNear=new Geo(1720000), gFar=new Geo(305000), gProps=new Geo(1220000),
+    gGarden=new Geo(425000), gForest=new Geo(250000), gSub=new Geo(265000); let g = gNear;   // near: facades + ground (receive shadows); props: cast shadows too; far: skyline
   const M = M4.create();
   const B = (x, y, z, sx, sy, sz, c, e = 0, mat = 0, ry = 0) => g.box(M4.trs(M, x, y, z, 0, ry, 0, sx, sy, sz), c, e, mat);
   const solid = (x0, x1, y0, y1, z0, z1, surface) => WORLD.boxes.push({ x0, x1, y0, y1, z0, z1, surface });
@@ -754,7 +755,9 @@ function buildCity() {
   adsBuildWorld(g);   // sponsor slots (ads.js): claim their billboards, hang a flyer by each terminal
 
   dressStreets(gProps, B);
-  WORLD.mesh = gNear.build(); WORLD.meshFar = gFar.build(); WORLD.meshProps = gProps.build(); WORLD.meshGarden = gGarden.build(); WORLD.meshForest = gForest.build(); WORLD.meshSub = gSub.build();
+  WORLD.mesh=gNear.finishGroup(); WORLD.meshFar=gFar.finishGroup();
+  WORLD.meshProps=gProps.finishGroup(); WORLD.meshGarden=gGarden.finishGroup();
+  WORLD.meshForest=gForest.finishGroup(); WORLD.meshSub=gSub.finishGroup();
 
   WORLD.train = { x: 34, wait: 0 };   // stalled over the plaza since the outbreak
   WORLD.emit = GEO_EMIT; GEO_EMIT = null;

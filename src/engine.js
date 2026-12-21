@@ -162,7 +162,19 @@ const ZPARTS = 10;
 let GEO_EMIT = null;   // while buildCity runs: every glowing box (world matrix, colour x emission), the neon that lights the street
 // vertex layout: pos3 nor3 col3 mat2 => 11 floats
 class Geo {
-  constructor() { this.v = []; this.i = []; this.n = 0; }
+  // Large city groups used to grow JS arrays by millions of words and
+  // keep each old allocation alive until GC. Reserve those in double
+  // precision so authoring, winding and chart math still round only at build().
+  constructor(reserve=0) {
+    this._v=reserve?new Float64Array(reserve*11):[];
+    this.i=[]; this.n=0; this.view=null;
+  }
+  get v(){
+    if(Array.isArray(this._v))return this._v;
+    const size=this.n*11;
+    if(this.view?.length!==size)this.view=this._v.subarray(0,size);
+    return this.view;
+  }
   _vert(m, x, y, z, nx, ny, nz, c, e, mat) {
     let px = x, py = y, pz = z, qx = nx, qy = ny, qz = nz;
     if (m) {
@@ -173,11 +185,27 @@ class Geo {
       qx = m[0] * ax + m[4] * ay + m[8] * az; qy = m[1] * ax + m[5] * ay + m[9] * az; qz = m[2] * ax + m[6] * ay + m[10] * az;
       const L = Math.hypot(qx, qy, qz) || 1; qx /= L; qy /= L; qz /= L;
     }
-    this.v.push(px, py, pz, qx, qy, qz, c[0], c[1], c[2], e, mat);
+    if(Array.isArray(this._v))this._v.push(px,py,pz,qx,qy,qz,c[0],c[1],c[2],e,mat);
+    else{
+      let v=this._v;
+      const p=this.n*11;
+      if(p===v.length){
+        const larger=new Float64Array(11*Math.max(this.n+4096,Math.ceil(this.n*1.25)));
+        larger.set(v);v=this._v=larger;
+      }
+      v[p]=px; v[p+1]=py; v[p+2]=pz;
+      v[p+3]=qx; v[p+4]=qy; v[p+5]=qz;
+      v[p+6]=c[0]; v[p+7]=c[1]; v[p+8]=c[2];
+      v[p+9]=e; v[p+10]=mat;
+    }
     return this.n++;
   }
   quad(m, p0, p1, p2, p3, nrm, c, e = 0, mat = 0) {
-    const a = this._vert(m, ...p0, ...nrm, c, e, mat), b = this._vert(m, ...p1, ...nrm, c, e, mat), cc = this._vert(m, ...p2, ...nrm, c, e, mat), d = this._vert(m, ...p3, ...nrm, c, e, mat);
+    const x=nrm[0],y=nrm[1],z=nrm[2];
+    const a=this._vert(m,p0[0],p0[1],p0[2],x,y,z,c,e,mat);
+    const b=this._vert(m,p1[0],p1[1],p1[2],x,y,z,c,e,mat);
+    const cc=this._vert(m,p2[0],p2[1],p2[2],x,y,z,c,e,mat);
+    const d=this._vert(m,p3[0],p3[1],p3[2],x,y,z,c,e,mat);
     this.i.push(a, b, cc, a, cc, d);
   }
   // unit box centered at origin (size 1) transformed by m
@@ -363,6 +391,14 @@ class Geo {
     }
     for (const sz of [-1, 1]) { const b0 = this.n; for (const p of prof) this._vert(m, p[0], p[1], sz * h, 0, 0, sz, c, e, mat); for (let k = 1; k < n - 1; k++) this.i.push(b0, b0 + k, b0 + k + 1); }
     this._fixWinding(i0);
+  }
+  // The reserved city groups are single-use. Hand off compact float
+  // attributes, freeing their double-precision backing before chunking.
+  finishGroup(){
+    const geometry=this.build();
+    this._v.buffer?.transfer?.(0);
+    this._v=this.view=null; this.i.length=0;
+    return geometry;
   }
   build() {
     const n = this.n, v = this.v;

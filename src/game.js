@@ -1650,15 +1650,20 @@ async function boot() {
   await bootStep('Building the city', 0.16, 1.5);
   buildCity();
   const skyline=prepareSkyline();
+  const districts=prepareWorldCells({
+    far:WORLD.meshFar,garden:WORLD.meshGarden,forest:WORLD.meshForest,suburbs:WORLD.meshSub
+  });
   await bootStep('Fitting the street lights',.26,.78);
   preparePublicLight();
   preparePublicLight(COURT_LIGHT);
+  // Lighting wrote the final chart coordinates for these two meshes.
+  const streets=prepareWorldCells({props:WORLD.meshProps,near:WORLD.mesh});
   // Sheltered lights and steam must be present when the tile lists are built.
   if (!WORLD.labGround) buildStreetDetail();
   lightCheckpoints(); buildWorldSpatialIndex(); buildNav(); prepareGlassBays(); prepareAlarms();
   const walkers=loadMeshyZombies(t => t.startsWith('walker'));
   await bootStep('Wiring the neon', 0.34, .85);
-  await buildWorld3(skyline);
+  await buildWorld3(skyline,new Map([...(await streets),...(await districts)]));
   // Deriving the chart coordinates changes the garden vertex buffers.
   // Do it before the renderer sees them, including for later Look swaps.
   const daylight=prepareDaylight();

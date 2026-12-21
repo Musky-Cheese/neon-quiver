@@ -193,7 +193,19 @@ const ZPARTS = 10;
 let GEO_EMIT = null;   // while buildCity runs: every glowing box (world matrix, colour x emission), the neon that lights the street
 // vertex layout: pos3 nor3 col3 mat2 => 11 floats
 class Geo {
-  constructor() { this.v = []; this.i = []; this.n = 0; }
+  // Large city groups used to grow JS arrays by millions of words and
+  // keep each old allocation alive until GC. Reserve those in double
+  // precision so authoring, winding and chart math still round only at build().
+  constructor(reserve=0) {
+    this._v=reserve?new Float64Array(reserve*11):[];
+    this.i=[]; this.n=0; this.view=null;
+  }
+  get v(){
+    if(Array.isArray(this._v))return this._v;
+    const size=this.n*11;
+    if(this.view?.length!==size)this.view=this._v.subarray(0,size);
+    return this.view;
+  }
   _vert(m, x, y, z, nx, ny, nz, c, e, mat) {
     let px = x, py = y, pz = z, qx = nx, qy = ny, qz = nz;
     if (m) {
@@ -204,11 +216,27 @@ class Geo {
       qx = m[0] * ax + m[4] * ay + m[8] * az; qy = m[1] * ax + m[5] * ay + m[9] * az; qz = m[2] * ax + m[6] * ay + m[10] * az;
       const L = Math.hypot(qx, qy, qz) || 1; qx /= L; qy /= L; qz /= L;
     }
-    this.v.push(px, py, pz, qx, qy, qz, c[0], c[1], c[2], e, mat);
+    if(Array.isArray(this._v))this._v.push(px,py,pz,qx,qy,qz,c[0],c[1],c[2],e,mat);
+    else{
+      let v=this._v;
+      const p=this.n*11;
+      if(p===v.length){
+        const larger=new Float64Array(11*Math.max(this.n+4096,Math.ceil(this.n*1.25)));
+        larger.set(v);v=this._v=larger;
+      }
+      v[p]=px; v[p+1]=py; v[p+2]=pz;
+      v[p+3]=qx; v[p+4]=qy; v[p+5]=qz;
+      v[p+6]=c[0]; v[p+7]=c[1]; v[p+8]=c[2];
+      v[p+9]=e; v[p+10]=mat;
+    }
     return this.n++;
   }
   quad(m, p0, p1, p2, p3, nrm, c, e = 0, mat = 0) {
-    const a = this._vert(m, ...p0, ...nrm, c, e, mat), b = this._vert(m, ...p1, ...nrm, c, e, mat), cc = this._vert(m, ...p2, ...nrm, c, e, mat), d = this._vert(m, ...p3, ...nrm, c, e, mat);
+    const x=nrm[0],y=nrm[1],z=nrm[2];
+    const a=this._vert(m,p0[0],p0[1],p0[2],x,y,z,c,e,mat);
+    const b=this._vert(m,p1[0],p1[1],p1[2],x,y,z,c,e,mat);
+    const cc=this._vert(m,p2[0],p2[1],p2[2],x,y,z,c,e,mat);
+    const d=this._vert(m,p3[0],p3[1],p3[2],x,y,z,c,e,mat);
     this.i.push(a, b, cc, a, cc, d);
   }
   // unit box centered at origin (size 1) transformed by m
@@ -394,6 +422,14 @@ class Geo {
     }
     for (const sz of [-1, 1]) { const b0 = this.n; for (const p of prof) this._vert(m, p[0], p[1], sz * h, 0, 0, sz, c, e, mat); for (let k = 1; k < n - 1; k++) this.i.push(b0, b0 + k, b0 + k + 1); }
     this._fixWinding(i0);
+  }
+  // The reserved city groups are single-use. Hand off compact float
+  // attributes, freeing their double-precision backing before chunking.
+  finishGroup(){
+    const geometry=this.build();
+    this._v.buffer?.transfer?.(0);
+    this._v=this.view=null; this.i.length=0;
+    return geometry;
   }
   build() {
     const n = this.n, v = this.v;
@@ -13606,7 +13642,7 @@ function sakuraBed(rows,closed) {
 function sakuraSoil(g,rows,closed,stones){
   const sections=rows.length-(closed?0:1),cuts=closed?5:2;
   const length=sections*cuts,step=cuts*3+1,start=g.n;
-  const v=g.v,first=g.i.length;
+  const first=g.i.length;
   function tri(a,b,c){
     const i=a*11,j=b*11,k=c*11;
     const x=v[j]-v[i],y=v[j+1]-v[i+1],z=v[j+2]-v[i+2];
@@ -13646,6 +13682,8 @@ function sakuraSoil(g,rows,closed,stones){
       else g.i.push(id,back,m,id,m,l);
     }
   }
+  // Obtain the live vertex range after the final ring is appended.
+  const v=g.v;
   for(let i=first;i<g.i.length;i+=3)tri(g.i[i],g.i[i+1],g.i[i+2]);
   for(let i=start*11+3;i<v.length;i+=11){
     const size=Math.hypot(v[i],v[i+1],v[i+2])||1;
@@ -19204,7 +19242,8 @@ function buildCity() {
   GEO_EMIT = [];   // engine.js Geo.box collects the glowing boxes from here to the end (WORLD.emit)
   const R = mulberry(7);
   const r = (a, b) => a + R() * (b - a);
-  const gNear = new Geo(), gFar = new Geo(), gProps = new Geo(), gGarden = new Geo(), gForest = new Geo(), gSub = new Geo(); let g = gNear;   // near: facades + ground (receive shadows); props: cast shadows too; far: skyline
+  const gNear=new Geo(1720000), gFar=new Geo(305000), gProps=new Geo(1220000),
+    gGarden=new Geo(425000), gForest=new Geo(250000), gSub=new Geo(265000); let g = gNear;   // near: facades + ground (receive shadows); props: cast shadows too; far: skyline
   const M = M4.create();
   const B = (x, y, z, sx, sy, sz, c, e = 0, mat = 0, ry = 0) => g.box(M4.trs(M, x, y, z, 0, ry, 0, sx, sy, sz), c, e, mat);
   const solid = (x0, x1, y0, y1, z0, z1, surface) => WORLD.boxes.push({ x0, x1, y0, y1, z0, z1, surface });
@@ -19865,7 +19904,9 @@ function buildCity() {
   adsBuildWorld(g);   // sponsor slots (ads.js): claim their billboards, hang a flyer by each terminal
 
   dressStreets(gProps, B);
-  WORLD.mesh = gNear.build(); WORLD.meshFar = gFar.build(); WORLD.meshProps = gProps.build(); WORLD.meshGarden = gGarden.build(); WORLD.meshForest = gForest.build(); WORLD.meshSub = gSub.build();
+  WORLD.mesh=gNear.finishGroup(); WORLD.meshFar=gFar.finishGroup();
+  WORLD.meshProps=gProps.finishGroup(); WORLD.meshGarden=gGarden.finishGroup();
+  WORLD.meshForest=gForest.finishGroup(); WORLD.meshSub=gSub.finishGroup();
 
   WORLD.train = { x: 34, wait: 0 };   // stalled over the plaza since the outbreak
   WORLD.emit = GEO_EMIT; GEO_EMIT = null;
@@ -37799,14 +37840,13 @@ function weldVerts(geo) {
   }
   return canon;
 }
-function spatialChunks(geo, size = WORLD_CHUNK_SIZE, splitLeaves = false) {
-  if (!geo || !geo.index || !geo.attributes.position) return geo ? [geo] : [];
+function spatialChunks(geo, size, splitLeaves) {
   for (const k in geo.attributes) { const a = geo.attributes[k].array; if (a.BYTES_PER_ELEMENT !== 4) throw new Error('spatialChunks: 32-bit attributes only'); }
-  const pos = geo.attributes.position, src = geo.index.array, buckets = new Map(), leaf = splitLeaves && geo.attributes.nqm.array;
+  const pos = geo.attributes.position, xyz=pos.array, src = geo.index.array, buckets = new Map(), leaf = splitLeaves && geo.attributes.nqm.array;
   for (let i = 0; i < src.length; i += 3) {
     const a = src[i], b = src[i + 1], c = src[i + 2];
-    const cx = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3;
-    const cz = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
+    const cx = (xyz[3*a] + xyz[3*b] + xyz[3*c]) / 3;
+    const cz = (xyz[3*a+2] + xyz[3*b+2] + xyz[3*c+2]) / 3;
     // Signed 16-bit grid coordinates. Avoid a string allocation per triangle.
     // Leaves cut holes at glancing angles. Keep discard out of every
     // opaque city shader so the GPU can reject covered walls early.
@@ -37822,15 +37862,15 @@ function spatialChunks(geo, size = WORLD_CHUNK_SIZE, splitLeaves = false) {
   for (const [key, I] of buckets) {
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < I.length; i++) {
-      const k = I[i], x = pos.getX(k), y = pos.getY(k), z = pos.getZ(k);
+      const k = I[i]*3, x = xyz[k], y = xyz[k+1], z = xyz[k+2];
       if (x < x0) x0 = x; if (x > x1) x1 = x;
       if (y < y0) y0 = y; if (y > y1) y1 = y;
       if (z < z0) z0 = z; if (z > z1) z1 = z;
     }
-    const center = new THREE.Vector3((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5);
+    const mx=(x0+x1)*.5,my=(y0+y1)*.5,mz=(z0+z1)*.5;
     let r2 = 0;
     for (let i = 0; i < I.length; i++) {
-      const k = I[i], dx = pos.getX(k) - center.x, dy = pos.getY(k) - center.y, dz = pos.getZ(k) - center.z;
+      const k = I[i]*3, dx = xyz[k]-mx, dy = xyz[k+1]-my, dz = xyz[k+2]-mz;
       r2 = Math.max(r2, dx * dx + dy * dy + dz * dz);
     }
     // welded, non-degenerate triangles in their original order, re-indexed into a compact local vertex list
@@ -37845,21 +37885,80 @@ function spatialChunks(geo, size = WORLD_CHUNK_SIZE, splitLeaves = false) {
     const verts = vertsAll.subarray(0, nv), tri = triAll.subarray(0, nt);
     for (const v of verts) local[v] = -1;
     if (!nt) continue;
-    const g = new THREE.BufferGeometry();
+    const attributes = {};
     for (const [name, attr] of attrs) {
       const s = attr.itemSize, from = attr.array, to = new from.constructor(verts.length * s);
       for (let j = 0; j < verts.length; j++) for (let q = 0, o = verts[j] * s; q < s; q++) to[j * s + q] = from[o + q];
-      g.setAttribute(name, new THREE.BufferAttribute(to, s, attr.normalized));
+      attributes[name]={array:to,itemSize:s,normalized:attr.normalized};
     }
-    g.setIndex(new THREE.BufferAttribute(nv < 65535 ? new Uint16Array(tri) : tri.slice(), 1));
-    g.boundingBox = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
-    g.boundingSphere = new THREE.Sphere(center, Math.sqrt(r2));
-    g.userData.cullBox = g.boundingBox;
-    g.userData.leaves = key>2147483647;
-    g.userData.chunkX = key >> 16; g.userData.chunkZ = (key << 16) >> 16;
-    chunks.push(g);
+    const index=nv<65535 ? new Uint16Array(tri) : tri.slice();
+    chunks.push({attributes,index,key,bounds:[x0,y0,z0,x1,y1,z1],radius:Math.sqrt(r2)});
   }
   return chunks;
+}
+function unpackWorldCell({attributes,index,key,bounds,radius}){
+  const g=new THREE.BufferGeometry();
+  for(const [name,a] of Object.entries(attributes))
+    g.setAttribute(name,new THREE.BufferAttribute(a.array,a.itemSize,a.normalized));
+  g.setIndex(new THREE.BufferAttribute(index,1));
+  g.boundingBox=new THREE.Box3(new THREE.Vector3().fromArray(bounds),new THREE.Vector3().fromArray(bounds,3));
+  g.boundingSphere=new THREE.Sphere(g.boundingBox.getCenter(new THREE.Vector3()),radius);
+  g.userData.cullBox=g.boundingBox;
+  g.userData.leaves=key>2147483647;
+  g.userData.chunkX=key>>16; g.userData.chunkZ=(key<<16)>>16;
+  return g;
+}
+function worldCellSize(name){
+  return name==='props'?36:name==='far'?WORLD_FAR_CHUNK:WORLD_CHUNK_SIZE;
+}
+// Keep this function and the two numerical kernels independent of Three.
+// The worker owns its compact outputs and transfers them without another copy.
+function packWorldJob({data}){
+  const cells=spatialChunks(...data), buffers=[];
+  for(const c of cells){
+    buffers.push(c.index.buffer);
+    for(const a of Object.values(c.attributes))buffers.push(a.array.buffer);
+  }
+  self.postMessage(cells,buffers);
+}
+// One queue per group. Keep the originals on the main thread until we
+// have compact buffers, so even a partial failure loses no triangles.
+// Restrict concurrent copies to desktop-class memory and core counts.
+async function prepareWorldCells(meshes){
+  const result=new Map();
+  if(typeof Worker!=='function'||navigator.hardwareConcurrency<6||navigator.deviceMemory<8)return result;
+  let worker,url,timer;
+  try{
+    const code=[weldVerts,spatialChunks,packWorldJob].map(fn=>fn.toString()).join('\n')+'\nself.onmessage=packWorldJob;';
+    url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+    worker=new Worker(url);
+    const packets=[];
+    for(const [name,g] of Object.entries(meshes)){
+      if(!g?.index||!g.attributes.position)continue;
+      const attributes={};
+      for(const [key,{array,count,itemSize,normalized}] of Object.entries(g.attributes))
+        attributes[key]={array,count,itemSize,normalized};
+      const packet={attributes,index:{array:g.index.array}};
+      packets.push({g,job:[packet,worldCellSize(name),name!=='garden'&&name!=='forest']});
+    }
+    if(packets.length)await new Promise(resolve=>{
+      let j=0;
+      worker.onmessage=({data})=>{
+        if(!Array.isArray(data))return resolve();
+        result.set(packets[j++].g,data);
+        if(j===packets.length)resolve();
+      };
+      worker.onerror=e=>{e.preventDefault();resolve()};
+      worker.onmessageerror=()=>resolve();
+      timer=setTimeout(resolve,4100);
+      for(const {job} of packets)worker.postMessage(job);
+    });
+  }catch{ /* The same kernel runs on the main thread for any missing groups. */ }
+  finally{
+    clearTimeout(timer); worker?.terminate();
+    if(url)URL.revokeObjectURL(url);
+  }
+  return result;
 }
 // The same lossless clean-up for a geometry that stays whole (the car models): bit-identical vertices welded, zero-area
 // triangles dropped, 16-bit indices when they fit. carParts gives every triangle its own corners so material ids never blend
@@ -37934,7 +38033,8 @@ function shadowStreetShell(mesh){
   proxy.castShadow=true;proxy.matrixAutoUpdate=false;
   scene.add(proxy);S.meshes.push(proxy);S.triangles+=I.length/3;
 }
-function addWorldChunks(geo, castShadow, receiveShadow, name) {
+function addWorldChunks(geo, castShadow, receiveShadow, name, packed) {
+  if(!geo)return;
   // Keep tower shells against the horizon. Dense ground details disappear
   // beyond the rain haze, with a whole chunk radius of overlap for streaming.
   const streamRadius = name === 'far' ? 900 : name === 'near' ? 420 :
@@ -37943,11 +38043,16 @@ function addWorldChunks(geo, castShadow, receiveShadow, name) {
   // reach the depth test in a different order, and where skyline faces overlap that moves a few distant pixels (0.03% of
   // the Sakura Gardens view). Use ?farchunk=56 to compare the previous grouping.
   const park=name==='garden'||name==='forest';
-  const chunks = spatialChunks(geo, name === 'props' ? 36 : name === 'far' ? WORLD_FAR_CHUNK : WORLD_CHUNK_SIZE,!park);
+  const chunks=geo.index && geo.attributes.position
+    ? (packed.get(geo)||spatialChunks(geo,worldCellSize(name),!park)).map(unpackWorldCell)
+    : [geo];
+  packed.delete(geo);
   // Chunks own compact copies. Keep the source count for build statistics,
   // not a second copy of every triangle in the city.
-  if(geo.index)geo.index.array=null;
-  for (const k of Object.keys(geo.attributes)) geo.deleteAttribute(k);
+  if(chunks[0]!==geo){
+    if(geo.index)geo.index.array=null;
+    for (const k of Object.keys(geo.attributes))geo.deleteAttribute(k);
+  }
   for (let i = 0; i < chunks.length; i++) {
     const mesh = new THREE.Mesh(chunks[i], park||chunks[i].userData.leaves ? MAT.park : MAT.static);
     if(name==='near')prepareStreetRange(mesh);
@@ -38430,15 +38535,16 @@ function updateWorldStreaming(cam, force = false) {
   REFL_CACHE.valid = false;   // newly resident geometry must appear in the next mirror refresh
 }
 
-async function buildWorld3(sky) {
+async function buildWorld3(sky,packed) {
+  R3.packed=packed.size;
   const t0 = performance.now();
-  addWorldChunks(WORLD.meshProps, true, true, 'props');
-  addWorldChunks(WORLD.mesh, false, true, 'near');
+  addWorldChunks(WORLD.meshProps, true, true, 'props', packed);
+  addWorldChunks(WORLD.mesh, false, true, 'near', packed);
   await bootStep('Assembling the districts',.378,.55);
-  addWorldChunks(WORLD.meshFar, false, true, 'far');
-  addWorldChunks(WORLD.meshGarden, true, true, 'garden');
-  addWorldChunks(WORLD.meshForest, false, true, 'forest');
-  addWorldChunks(WORLD.meshSub, true, true, 'suburbs');
+  addWorldChunks(WORLD.meshFar, false, true, 'far', packed);
+  addWorldChunks(WORLD.meshGarden, true, true, 'garden', packed);
+  addWorldChunks(WORLD.meshForest, false, true, 'forest', packed);
+  addWorldChunks(WORLD.meshSub, true, true, 'suburbs', packed);
   buildProjection();
   if (!WORLD.labGround) installDressing();
   installSakuraWater();
@@ -42395,15 +42501,20 @@ async function boot() {
   await bootStep('Building the city', 0.16, 1.5);
   buildCity();
   const skyline=prepareSkyline();
+  const districts=prepareWorldCells({
+    far:WORLD.meshFar,garden:WORLD.meshGarden,forest:WORLD.meshForest,suburbs:WORLD.meshSub
+  });
   await bootStep('Fitting the street lights',.26,.78);
   preparePublicLight();
   preparePublicLight(COURT_LIGHT);
+  // Lighting wrote the final chart coordinates for these two meshes.
+  const streets=prepareWorldCells({props:WORLD.meshProps,near:WORLD.mesh});
   // Sheltered lights and steam must be present when the tile lists are built.
   if (!WORLD.labGround) buildStreetDetail();
   lightCheckpoints(); buildWorldSpatialIndex(); buildNav(); prepareGlassBays(); prepareAlarms();
   const walkers=loadMeshyZombies(t => t.startsWith('walker'));
   await bootStep('Wiring the neon', 0.34, .85);
-  await buildWorld3(skyline);
+  await buildWorld3(skyline,new Map([...(await streets),...(await districts)]));
   // Deriving the chart coordinates changes the garden vertex buffers.
   // Do it before the renderer sees them, including for later Look swaps.
   const daylight=prepareDaylight();
