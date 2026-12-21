@@ -88,7 +88,12 @@ function drawRigLight(T){
     const fringe=z.warm?1:(1-zEase(side,.51,1.57))*(1-zEase(Math.sqrt(d2),8.4,14));
     if(fringe<.001)continue;
     const fallen=z.dead?zEase(z.dieT||0,.11,1.77):0;
-    const score=d2*(1+.64*(across*across+above*above)/(1+d2))*(1+1.45*fallen)/(s*s*fringe);
+    // Uniform skinning programs specialize on the bone count. Several
+    // outfits have identical palettes and used to take all three slots
+    // before the longer palette could prime its depth program.
+    if(z.warm&&slots.some(e=>e.warm&&
+      e.rig.mesh.skeleton.bones.length===r.mesh.skeleton.bones.length))continue;
+    const score=z.warm?-1:d2*(1+.64*(across*across+above*above)/(1+d2))*(1+1.45*fallen)/(s*s*fringe);
     r.castRank=score;r.castFade=fringe;
     let i=slots.length;
     while(i&&score<slots[i-1].rig.castRank){

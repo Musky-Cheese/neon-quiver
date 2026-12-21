@@ -17,7 +17,7 @@ const ARROWS = [
 ];
 const AT = { STD: 0, BLAST: 2, PIERCE: 3, FROST: 4, SCATTER: 6, SHOCK: 7, TRACER: 8 };
 const BOW = {
-  recurve:false,limbs:null,
+  recurve:false,limbs:null,transfer:null,pinWorld:[0,0,0],
   draw: 0, swapFrom:0, redrawing:false, quick:null, releaseSlope:[0,0], state: 'ready', t: 0, relFrom: 0, type: 0, nextType: -1, carryOld: false, hold: 0,
   swayT: 0, lagX: 0, lagY: 0, walkPhase: 0, walkAmt: 0, sprintAmt: 0, kick: 0, tipWorld: [0, 0, 0], handWorld: [0, 0, 0],
 };
@@ -92,7 +92,7 @@ function updateBow(dt, input) {
     }
   } else if (B.state === 'release') {
     B.t += dt; B.draw = 0; B.hold=0;
-    if (B.t > 0.14) { B.state = 'reload'; B.t = 0; B.carryOld = false; AUD.quiver(); }
+    if (B.t > 0.14) { B.state = 'reload'; B.t = 0; B.transfer=null; B.carryOld = false; AUD.quiver(); }
   } else if (B.state === 'reload') {
     const before = B.t;
     B.t += dt*(B.quick?.rate||1)/PLAYER.reloadTime;
@@ -255,6 +255,31 @@ function sightWeight(B){
   if(B.state!=='reload')return 0;
   if(B.carryOld)return easeOut(B.swapFrom)*(1-fingerEase(B.t,0,.31));
   return easeOut(B.relFrom)*(1-fingerEase(B.t,.122,.655));
+}
+// The HUD and the physical sight both converge on this point on the
+// launch ray. Trajectory and spread are still solved entirely by fireArrow.
+function sightPoint(p){
+  const y=p.yaw+p.swayX,a=p.pitch+p.swayY,l=16*Math.cos(a);
+  return [p.x-l*Math.sin(y),p.y+p.eyeH-(p.sink||0)+16*Math.sin(a),p.z-l*Math.cos(y)];
+}
+const COMPOUND_SIGHT=[.055,.084,-.002],FIELD_SIGHT=[.038,.088,.001];
+function anchorSight(B,camM,p,lift){
+  // Work in the camera's local frame first. Both passes see the same
+  // lens warp, so only their pinhole fields of view need conversion.
+  const dot=B.recurve?FIELD_SIGHT:COMPOUND_SIGHT;
+  const weight=fingerEase(lift,.15,.98)*p.vmIn;
+  if(weight>0){
+    const aim=sightPoint(p),x=aim[0]-camM[12],y=aim[1]-camM[13],z=aim[2]-camM[14];
+    const axis=i=>camM[i]*x+camM[i+1]*y+camM[i+2]*z;
+    const depth=axis(8);
+    if(depth<-.1){
+      M4.pt(_bc,...dot,_vc);
+      const k=_vc[2]*Math.tan(VM_FOV*Math.PI/360)/(depth*Math.tan(p.fov*Math.PI/360));
+      _bc[12]+=(k*axis(0)-_vc[0])*weight;
+      _bc[13]+=(k*axis(4)-_vc[1])*weight;
+    }
+  }
+  vmToWorld(camM,dot,B.pinWorld);
 }
 function bowFollow(B){
   const elapsed=B.state==='release'?B.t:B.state==='reload'&&!B.carryOld?.14+B.t*PLAYER.reloadTime:1;
@@ -450,7 +475,10 @@ function drawBowViewmodel(camM, time, player) {
   if (B.state === 'reload') { const k = Math.sin(clamp(B.t, 0, 1) * Math.PI); gy -= k * 0.02; rz -= k * 0.08; }
   // swap-in on game start / death anim
   gy -= (1 - player.vmIn) * 0.35; rx -= (1 - player.vmIn) * 0.6;
+  // Tremor rotates the rig around the pin when anchored.
+  ry-=tremX*1.96*dE;rx-=tremY*1.96*dE;
   M4.trs(_bc, gx, gy, gz, rx, ry, rz, VM_SCALE, VM_SCALE, VM_SCALE);
+  anchorSight(B,camM,player,dE);
   M4.mul(_bm, camM, _bc);
 
   // ---- string / nock point
@@ -473,7 +501,11 @@ function drawBowViewmodel(camM, time, player) {
   if (B.state === 'ready' || B.state === 'drawing' || B.state === 'letdown') arrowNock=nock;
   else if(B.state==='release'){
     handPos=looseHand(B,B.t);
-    if(B.t<stringStroke(B.relFrom,B.type,B.recurve)){
+    const a=B.transfer;
+    // At point-blank range the simulated arrow can strike before the
+    // end of the power stroke. The impact owns the shaft immediately.
+    if(B.t<stringStroke(B.relFrom,B.type,B.recurve)&&
+      (!a||!a.stuck&&!a.hits.length&&PROJ.includes(a))){
       arrowNock=nock;
       // Keep the carbon on the rest as the tail moves away from the tab.
       arrowDir=norm3([.014-nock[0],0,-nock[2]]);

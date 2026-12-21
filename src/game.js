@@ -154,6 +154,7 @@ function selectSlot(n) {
 /* ---------------- projectiles ---------------- */
 const PROJ = [];
 const GRAV = 9.5;
+function shaftGravity(type){return GRAV*(type===AT.PIERCE?.35:1)}
 const _cf = [0, 0, 0], _cr = [0, 0, 0], _cu = [0, 0, 0];
 function camBasis(swX = 0, swY = 0) {
   const yaw = PLAYER.yaw + swX, pitch = PLAYER.pitch + swY;
@@ -178,6 +179,7 @@ function fireArrow(power) {
   a.flight={counted:false,up:_cu.slice(),impact:BOW.recurve?FIELD_BOW.impact:1};
   if(BOW.state==='release'){
     a.depart=stringStroke(power,type,BOW.recurve);
+    BOW.transfer=a;
     if(power===1&&BOW.quick)a.quick=BOW.quick;
   }
   if (type === 0) a.tok = recToken(a);   // standard arrows can be picked up again
@@ -271,7 +273,7 @@ function updateProjectiles(dt) {
 // strike, a through-shot or a fan opening. Long frames trace short chords
 // of the ballistic arc. Velocity and drop use the exact constant-g step.
 function flyShaft(a,remaining){
-  const A=ARROWS[a.type],g=GRAV*(a.type===AT.PIERCE?.35:1);
+  const A=ARROWS[a.type],g=shaftGravity(a.type);
   if(a.age+remaining>(a.life||6))return false;
   while(remaining>1e-9){
     const dt=Math.min(remaining,1/60,a.split?Math.max(0,.04-a.age):Infinity);
@@ -671,6 +673,37 @@ function drawPickups(time) {
 }
 // The vanes spin up over the first metres. Anchor the phase to
 // flight time so a through-shot or a low refresh rate can't change it.
+// The near lens projects the serving at brace height and the tip at
+// the front of the shaft. Capture both just once at string separation,
+// even if the archer keeps turning. Positions in the simulation never
+// follow the camera, and a contact always wins over this correction.
+const REST_BLEND=1.92;
+function leaveRest(a,cam){
+  const t=a.age-a.depart;
+  if(t<0||a.exit||a.hits.length||a.stuck)return;
+  const g=shaftGravity(a.type),v=[a.vx,a.vy+g*t,a.vz],speed=Math.hypot(...v);
+  if(t*speed>=REST_BLEND)return;
+  const head=[],rear=[];
+  vmToWorld(cam,[.014,.02,BRACE-ARROW_LEN],head);
+  vmToWorld(cam,[.014,.02,BRACE],rear);
+  // Rewind the free flight to the instant of separation, not to the
+  // beginning of the current display frame.
+  const tip=[a.x-v[0]*t,a.y-v[1]*t+.5*g*t*t,a.z-v[2]*t];
+  const shift=head.map((x,i)=>x-tip[i]);
+  const end=rear.map((x,i)=>x-tip[i]+v[i]*ARROW_LEN/speed);
+  if(Math.hypot(...shift)>ARROW_LEN||Math.hypot(...end)>.92)return;
+  const width=VM_SCALE*Math.tan(PLAYER.fov*Math.PI/360)/Math.tan(VM_FOV*Math.PI/360);
+  a.exit={shift,end,speed,width,up:[_bm[4]/VM_SCALE,_bm[5]/VM_SCALE,_bm[6]/VM_SCALE]};
+}
+function clearRest(a){
+  const {shift,end,up,speed,width}=a.exit;
+  const k=1-fingerEase((a.age-a.depart)*speed,0,REST_BLEND);
+  if(!k||a.hits.length)return;
+  const d=a.dir.map((x,i)=>x+(shift[i]-end[i])*k/ARROW_LEN);
+  const basis=a.flight.up.map((x,i)=>lerp(x,up[i],k));
+  return {x:a.x+shift[0]*k,y:a.y+shift[1]*k,z:a.z+shift[2]*k,
+    d,up:basis,span:ARROW_LEN*Math.hypot(...d),width:lerp(1,width,k),spin:1-k};
+}
 function shaftSpin(a){
   const age=a.age||0;
   return (.312*Math.hypot(a.vx||0,a.vz||0,a.vy||0))*(age+.052*Math.expm1(-age/.052));
@@ -679,10 +712,10 @@ const SHAFT_UP=[0,1,0];
 // Keep the arrow's centreline and feather basis in the impacted
 // object's frame. Only the free part bends, including on moving bones.
 // The affine rows still put the contact exactly on the surface.
-function drawShaft(x,y,z,d,type,age,depth=0,spin=0,up=SHAFT_UP){
+function drawShaft(x,y,z,d,type,age,depth=0,spin=0,up=SHAFT_UP,length=ARROW_LEN,width=1){
   const k=1/(Math.hypot(...d)||1),dx=d[0]*k,dy=d[1]*k,dz=d[2]*k;
-  const len=.78-depth,bx=x-dx*len,by=y-dy*len,bz=z-dz*len;
-  const m=M4.align(poolM(),bx,by,bz,x+depth*dx,y+depth*dy,z+depth*dz,1,1,...up);
+  const len=length-depth,bx=x-dx*len,by=y-dy*len,bz=z-dz*len;
+  const m=M4.align(poolM(),bx,by,bz,x+depth*dx,y+depth*dy,z+depth*dz,width,width,...up);
   const s=Math.sin(spin),c=Math.cos(spin);
   for(let i=0;i<3;i++){
     const a=m[i],b=m[8+i];
@@ -707,8 +740,13 @@ function drawShaft(x,y,z,d,type,age,depth=0,spin=0,up=SHAFT_UP){
 function drawProjectiles() {
   for(const a of PROJ){
     const d=a.dir;
-    if(!a.stuck&&a.age<a.depart)continue;
+    if(!a.stuck&&a.age<a.depart&&!a.hits.length)continue;
     const spin=shaftSpin(a),up=a.flight?.up;
+    if(a===BOW.transfer&&!a.stuck){
+      leaveRest(a,camM);
+      const p=a.exit&&clearRest(a);
+      if(p){drawShaft(p.x,p.y,p.z,p.d,a.type,0,0,spin*p.spin,p.up,p.span,p.width);continue}
+    }
     if(!a.stuck||a.drop){drawShaft(a.x,a.y,a.z,d,a.type,0,0,spin,up);continue}
     const h=a.contact;
     drawShaft(h?.x??a.x+d[0]*.05,h?.y??a.y+d[1]*.05,h?.z??a.z+d[2]*.05,d,a.type,a.stuckT,a.embed||.048,spin,up);
@@ -743,7 +781,7 @@ const GAME = {
     }
     applyUpgrades(); PLAYER.hp = PLAYER.maxHp; PLAYER.lastHurt = -99; PLAYER.captor=null; PLAYER.fling = false; PLAYER.peakY = 0; HOOK.state = 'idle'; HOOK.cd = 0;
     PLAYER.ammo = newAmmo(); PLAYER.ammo[0] = PLAYER.quiverMax; Object.assign(PLAYER, { stam: PLAYER.stamMax, stamT: 0, winded: false, crouch: 0, eyeH: EYE, swayX: 0, swayY: 0 });
-    Object.assign(BOW, { draw: 0, redrawing:false, swapFrom:0, quick:null, carryOld:false, relFrom:0, state: 'ready', t: 0, type: 0, nextType: -1, hold: 0, walkPhase:0, walkAmt:0, sprintAmt:0, lagX:0,lagY:0,kick:0 });
+    Object.assign(BOW, { draw: 0, redrawing:false, swapFrom:0, quick:null, transfer:null, carryOld:false, relFrom:0, state: 'ready', t: 0, type: 0, nextType: -1, hold: 0, walkPhase:0, walkAmt:0, sprintAmt:0, lagX:0,lagY:0,kick:0 });
     PLAYER.fov=78; PLAYER.roll=0; resetArcher();
     this.state = 'playing'; this.startT = this.time; setScreen(null); updateQuiverHUD(); hudScore(); hudWave();
     objReset(); wxReset(); resetBlackout(); hazReset(); PLAYER.sink = 0;
@@ -1550,8 +1588,9 @@ function render(time) {
   drawCityDynamic(time);
   for (const z of ZOMBIES) if(bodyLOD(z,cam))drawZombie(z, time);
   drawDebris(); drawWindfall(cam);
-  drawProjectiles(); drawArcs(); drawZProj(); drawSlamWarning(); drawCoreWarning(); drawPickups(time); drawSupplies(time); drawObjectives(time); drawHazards(time); drawHook();
+  drawArcs(); drawZProj(); drawSlamWarning(); drawCoreWarning(); drawPickups(time); drawSupplies(time); drawObjectives(time); drawHazards(time); drawHook();
   if (GAME.state === 'playing' || GAME.state === 'paused' || GAME.state === 'shop' || (GAME.state === 'over' && PLAYER.deathT < 0.6) || GAME.showBowInTitle) drawBowViewmodel(camM, time, PLAYER);
+  drawProjectiles();
   drawArcher();
   // Measure against physical window pixels, even if Performance or the
   // resolution cap has made the final canvas itself smaller.

@@ -122,26 +122,31 @@ function buildBowHardware(){
   box(17.5,86,-19.7,6,66,1,.25,black);
   for(let j=0;j<17;j++)box(18,56+3.78*j,-19,j%4?2:5,.83,.45,0,j%4?steel:ivory,ink);
   for(const y of [52,118])bolt(16,y,-19,3);
-  // Keep the optical window outside the cable path. Anchor the pins in
-  // the inside edge of the bezel, and the turret in its upper rim.
-  const sx=51;
-  box(21,84,-13,14,12,26,1.73,grey);
+  // An open target ring. The recessed index marks reference the floating
+  // dot without running any bars across the far side of the window.
+  const sx=55;
+  box(21,84,-13,15,12,26,1.73,grey);
   bolt(18,84,1,4.6,brass);
-  rod([sx+5,108,-2],[sx+5,118,-2],4.5,black,alloy);
-  for(let y=113;y<=119;y+=2)rod([sx+5,y,-2],[sx+5,y+1.42,-2],7.1,y===117?brass:grey,alloy,14);
+  rod([24,84,-2],[24,105,-2],4.8,black,alloy);
+  for(let y=101;y<=107;y+=2)rod([24,y,-2],[24,y+1.42,-2],7.1,y===105?brass:grey,alloy,14);
   const sight=mat(sx,84,-2,half);
-  g.lathe(sight,[[26,-15],[29,-13],[29,-8],[27,-5,grey],[27,5],[29,7],[29,11],[28,12,steel],[25,12,grey],
-    [24,10,black],[23,9,black],[23,6,warm],[24,5,warm],[24,3,black],[24,-12,black],[26,-15]],oxide,0,paint,40,false);
-  for(let j=0;j<12;j++){
-    const a=j*TAU/12,l=j%3?1.6:3.5;
-    box(sx+26*Math.sin(a),84+26*Math.cos(a),10.2,1.2,l,.64,0,ivory,ink,0,0,-a);
+  const lo=.74,hi=3.56;
+  g.lathe(sight,[[29,-13],[31,-12],[31,-8],[30,-6,grey],[30,6],[31,7],[31,11],[30,12,steel],[28,12,grey],
+    [27,10,black],[27,8,black],[27,6,warm],[27,5,warm],[27,3,black],[27,-12,black],[29,-13]],oxide,0,paint,22,false,false,lo,hi);
+  for(let j=0;j<=12;j++){
+    const a=lerp(lo,hi,j/12),l=j%3?1.64:3.41;
+    const r=29.6-.38*l;
+    box(sx+r*Math.cos(a),84-r*Math.sin(a),10.52,l,j%3?.92:1.42,.67,0,j%3?ivory:brass,ink,0,0,-a,j%3?0:.42);
   }
-  for(const i of [-1,0,1]){
-    const y=84+i*6,x=sx+Math.abs(i)*4;
-    rod([sx-25,y,-2],[x,y,-2],.85,black,paint,6);
-    rod([x,y,-3],[x,y,2],i?1:1.48,ivory,ink,9,i?.37:2.3);
+  for(const a of [lo,hi]){
+    const x=sx+29*Math.cos(a),y=84-29*Math.sin(a);
+    box(x,y,-2,7.7,6.8,26.4,1.44,grey,paint,0,0,-a);
+    box(x,y,11.3,5.6,4,.85,0,black,rubber,0,0,-a);
+    rod([x,y,11],[x,y,12],1.32,ivory,ink,10,1.22);
   }
-  lead([[sx+9,58,-8],[sx+10,51,-6],[sx-2,43,-6],[36,39,-4],[22,45,-3],[18,55,-24]],1.5,black,rubber);
+  box(sx,54,-3,17,6,11,1.5,black);
+  diode(sx,54,2.65,7.23,1,.76);
+  lead([[sx+7,54,-8],[sx+9,49,-6],[sx-6,43,-6],[36,39,-4],[22,45,-3],[18,55,-24]],1.5,black,rubber);
   // Damped long rod and slide. The bus cables pass through two eyes.
   rod([0,-94,8],[0,-94,-315],6.6,carbon,fibre,12);
   g.lathe(mat(0,-94,-290,-half),[[7,-12],[14,-9],[15,-7],[15,-4],[13,-2,brass],[13,1,brass],[14.5,3],[14.5,31],[13,34],[10,36]],oxide,0,paint,20);
@@ -263,9 +268,9 @@ function buildBowHardware(){
   box(-42,68,-3.5,12,42,12,2.8,carbon);
   for(let j=0;j<8;j++)box(-42,57+3.49*j,2.9,j%3?4:7,.95,1.25,.34,j%3?ash:ivory,ink);
   bolt(-41,84,2.1,3.7,brass);
-  box(-7,76,-4,72,6,7,1.47,steel,alloy);
-  box(28,81,-4,2,13,3,.52,black);
-  rod([28,88,-6],[28,88,1],2.35,ivory,ink,12,1.34);
+  box(-2,69,-4,82,4,6.4,1.21,steel,alloy);
+  box(38,78,-4,1.45,19,2.8,.47,black);
+  rod([38,88,-6],[38,88,1],1.21,ivory,ink,12,1.21);
   const sling=[[-16,-76,6],[-25,-104,28],[-44,-116,22],[-57,-105,2],[-52,-79,-23],[-35,-59,-35],[-16,-48,-28],[0,-54,-18]];
   lead(sling,2.89,wine,webbing);
   lead(sling.map(([x,y,z])=>[x+.75,y+2,z+1.48]),.94,maple,thread);

@@ -324,7 +324,7 @@ class Geo {
     this._fixWinding(i0);
   }
   // surface of revolution around local Y. prof: [[r, y, color?, emissive?], ...] bottom to top; a repeated point makes a hard edge
-  lathe(m, prof, c, e = 0, mat = 0, seg = 16, capTop = true, capBot = false) {
+  lathe(m, prof, c, e = 0, mat = 0, seg = 16, capTop = true, capBot = false, start = 0, end = TAU) {
     const i0 = this.i.length, n = prof.length, NR = [];
     const segN = (a, b) => { const dr = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dr, dy) || 1; return [dy / L, -dr / L]; };
     for (let k = 0; k < n; k++) {
@@ -337,14 +337,14 @@ class Geo {
     const base = this.n;
     for (let k = 0; k < n; k++) {
       const [r, y] = prof[k], cc = prof[k][2] || c, ee = prof[k][3] !== undefined ? prof[k][3] : e;
-      for (let sI = 0; sI <= seg; sI++) { const a = sI / seg * TAU, ca = Math.cos(a), sa = Math.sin(a); this._vert(m, ca * r, y, sa * r, ca * NR[k][0], NR[k][1], sa * NR[k][0], cc, ee, mat); }
+      for (let sI = 0; sI <= seg; sI++) { const a = start + sI / seg * (end-start), ca = Math.cos(a), sa = Math.sin(a); this._vert(m, ca * r, y, sa * r, ca * NR[k][0], NR[k][1], sa * NR[k][0], cc, ee, mat); }
     }
     for (let k = 0; k < n - 1; k++) {
       if (prof[k][0] === prof[k + 1][0] && prof[k][1] === prof[k + 1][1]) continue;
       for (let sI = 0; sI < seg; sI++) { const a = base + k * (seg + 1) + sI, b = a + seg + 1; this.i.push(a, a + 1, b + 1, a, b + 1, b); }
     }
     const cap = (p, up) => { const cc = p[2] || c, ee = p[3] !== undefined ? p[3] : e; const ct = this._vert(m, 0, p[1], 0, 0, up, 0, cc, ee, mat), r0 = this.n;
-      for (let sI = 0; sI <= seg; sI++) { const a = sI / seg * TAU; this._vert(m, Math.cos(a) * p[0], p[1], Math.sin(a) * p[0], 0, up, 0, cc, ee, mat); }
+      for (let sI = 0; sI <= seg; sI++) { const a = start + sI / seg * (end-start); this._vert(m, Math.cos(a) * p[0], p[1], Math.sin(a) * p[0], 0, up, 0, cc, ee, mat); }
       for (let sI = 0; sI < seg; sI++) this.i.push(ct, r0 + sI, r0 + sI + 1); };
     if (capTop && prof[n - 1][0] > 0) cap(prof[n - 1], 1); if (capBot && prof[0][0] > 0) cap(prof[0], -1);
     this._fixWinding(i0);
@@ -5545,7 +5545,12 @@ function drawRigLight(T){
     const fringe=z.warm?1:(1-zEase(side,.51,1.57))*(1-zEase(Math.sqrt(d2),8.4,14));
     if(fringe<.001)continue;
     const fallen=z.dead?zEase(z.dieT||0,.11,1.77):0;
-    const score=d2*(1+.64*(across*across+above*above)/(1+d2))*(1+1.45*fallen)/(s*s*fringe);
+    // Uniform skinning programs specialize on the bone count. Several
+    // outfits have identical palettes and used to take all three slots
+    // before the longer palette could prime its depth program.
+    if(z.warm&&slots.some(e=>e.warm&&
+      e.rig.mesh.skeleton.bones.length===r.mesh.skeleton.bones.length))continue;
+    const score=z.warm?-1:d2*(1+.64*(across*across+above*above)/(1+d2))*(1+1.45*fallen)/(s*s*fringe);
     r.castRank=score;r.castFade=fringe;
     let i=slots.length;
     while(i&&score<slots[i-1].rig.castRank){
@@ -6469,8 +6474,7 @@ function lensProject(x,y){
 function reticlePosition(W,H){
   // Project the actual launch direction through this frame's pose. Roll and
   // the small body offset no longer separate the reticle from aim sway.
-  const p=PLAYER, y=p.yaw+p.swayX, a=p.pitch+p.swayY, l=16*Math.cos(a);
-  const pt=toScreen(p.x-l*Math.sin(y),p.y+p.eyeH-(p.sink||0)+16*Math.sin(a),p.z-l*Math.cos(y),W,H);
+  const pt=toScreen(...sightPoint(PLAYER),W,H);
   return pt||[W/2,H/2];
 }
 function lensUV(st) {
@@ -30568,7 +30572,7 @@ const ARROWS = [
 ];
 const AT = { STD: 0, BLAST: 2, PIERCE: 3, FROST: 4, SCATTER: 6, SHOCK: 7, TRACER: 8 };
 const BOW = {
-  recurve:false,limbs:null,
+  recurve:false,limbs:null,transfer:null,pinWorld:[0,0,0],
   draw: 0, swapFrom:0, redrawing:false, quick:null, releaseSlope:[0,0], state: 'ready', t: 0, relFrom: 0, type: 0, nextType: -1, carryOld: false, hold: 0,
   swayT: 0, lagX: 0, lagY: 0, walkPhase: 0, walkAmt: 0, sprintAmt: 0, kick: 0, tipWorld: [0, 0, 0], handWorld: [0, 0, 0],
 };
@@ -30643,7 +30647,7 @@ function updateBow(dt, input) {
     }
   } else if (B.state === 'release') {
     B.t += dt; B.draw = 0; B.hold=0;
-    if (B.t > 0.14) { B.state = 'reload'; B.t = 0; B.carryOld = false; AUD.quiver(); }
+    if (B.t > 0.14) { B.state = 'reload'; B.t = 0; B.transfer=null; B.carryOld = false; AUD.quiver(); }
   } else if (B.state === 'reload') {
     const before = B.t;
     B.t += dt*(B.quick?.rate||1)/PLAYER.reloadTime;
@@ -30806,6 +30810,31 @@ function sightWeight(B){
   if(B.state!=='reload')return 0;
   if(B.carryOld)return easeOut(B.swapFrom)*(1-fingerEase(B.t,0,.31));
   return easeOut(B.relFrom)*(1-fingerEase(B.t,.122,.655));
+}
+// The HUD and the physical sight both converge on this point on the
+// launch ray. Trajectory and spread are still solved entirely by fireArrow.
+function sightPoint(p){
+  const y=p.yaw+p.swayX,a=p.pitch+p.swayY,l=16*Math.cos(a);
+  return [p.x-l*Math.sin(y),p.y+p.eyeH-(p.sink||0)+16*Math.sin(a),p.z-l*Math.cos(y)];
+}
+const COMPOUND_SIGHT=[.055,.084,-.002],FIELD_SIGHT=[.038,.088,.001];
+function anchorSight(B,camM,p,lift){
+  // Work in the camera's local frame first. Both passes see the same
+  // lens warp, so only their pinhole fields of view need conversion.
+  const dot=B.recurve?FIELD_SIGHT:COMPOUND_SIGHT;
+  const weight=fingerEase(lift,.15,.98)*p.vmIn;
+  if(weight>0){
+    const aim=sightPoint(p),x=aim[0]-camM[12],y=aim[1]-camM[13],z=aim[2]-camM[14];
+    const axis=i=>camM[i]*x+camM[i+1]*y+camM[i+2]*z;
+    const depth=axis(8);
+    if(depth<-.1){
+      M4.pt(_bc,...dot,_vc);
+      const k=_vc[2]*Math.tan(VM_FOV*Math.PI/360)/(depth*Math.tan(p.fov*Math.PI/360));
+      _bc[12]+=(k*axis(0)-_vc[0])*weight;
+      _bc[13]+=(k*axis(4)-_vc[1])*weight;
+    }
+  }
+  vmToWorld(camM,dot,B.pinWorld);
 }
 function bowFollow(B){
   const elapsed=B.state==='release'?B.t:B.state==='reload'&&!B.carryOld?.14+B.t*PLAYER.reloadTime:1;
@@ -31001,7 +31030,10 @@ function drawBowViewmodel(camM, time, player) {
   if (B.state === 'reload') { const k = Math.sin(clamp(B.t, 0, 1) * Math.PI); gy -= k * 0.02; rz -= k * 0.08; }
   // swap-in on game start / death anim
   gy -= (1 - player.vmIn) * 0.35; rx -= (1 - player.vmIn) * 0.6;
+  // Tremor rotates the rig around the pin when anchored.
+  ry-=tremX*1.96*dE;rx-=tremY*1.96*dE;
   M4.trs(_bc, gx, gy, gz, rx, ry, rz, VM_SCALE, VM_SCALE, VM_SCALE);
+  anchorSight(B,camM,player,dE);
   M4.mul(_bm, camM, _bc);
 
   // ---- string / nock point
@@ -31024,7 +31056,11 @@ function drawBowViewmodel(camM, time, player) {
   if (B.state === 'ready' || B.state === 'drawing' || B.state === 'letdown') arrowNock=nock;
   else if(B.state==='release'){
     handPos=looseHand(B,B.t);
-    if(B.t<stringStroke(B.relFrom,B.type,B.recurve)){
+    const a=B.transfer;
+    // At point-blank range the simulated arrow can strike before the
+    // end of the power stroke. The impact owns the shaft immediately.
+    if(B.t<stringStroke(B.relFrom,B.type,B.recurve)&&
+      (!a||!a.stuck&&!a.hits.length&&PROJ.includes(a))){
       arrowNock=nock;
       // Keep the carbon on the rest as the tail moves away from the tab.
       arrowDir=norm3([.014-nock[0],0,-nock[2]]);
@@ -31203,26 +31239,31 @@ function buildBowHardware(){
   box(17.5,86,-19.7,6,66,1,.25,black);
   for(let j=0;j<17;j++)box(18,56+3.78*j,-19,j%4?2:5,.83,.45,0,j%4?steel:ivory,ink);
   for(const y of [52,118])bolt(16,y,-19,3);
-  // Keep the optical window outside the cable path. Anchor the pins in
-  // the inside edge of the bezel, and the turret in its upper rim.
-  const sx=51;
-  box(21,84,-13,14,12,26,1.73,grey);
+  // An open target ring. The recessed index marks reference the floating
+  // dot without running any bars across the far side of the window.
+  const sx=55;
+  box(21,84,-13,15,12,26,1.73,grey);
   bolt(18,84,1,4.6,brass);
-  rod([sx+5,108,-2],[sx+5,118,-2],4.5,black,alloy);
-  for(let y=113;y<=119;y+=2)rod([sx+5,y,-2],[sx+5,y+1.42,-2],7.1,y===117?brass:grey,alloy,14);
+  rod([24,84,-2],[24,105,-2],4.8,black,alloy);
+  for(let y=101;y<=107;y+=2)rod([24,y,-2],[24,y+1.42,-2],7.1,y===105?brass:grey,alloy,14);
   const sight=mat(sx,84,-2,half);
-  g.lathe(sight,[[26,-15],[29,-13],[29,-8],[27,-5,grey],[27,5],[29,7],[29,11],[28,12,steel],[25,12,grey],
-    [24,10,black],[23,9,black],[23,6,warm],[24,5,warm],[24,3,black],[24,-12,black],[26,-15]],oxide,0,paint,40,false);
-  for(let j=0;j<12;j++){
-    const a=j*TAU/12,l=j%3?1.6:3.5;
-    box(sx+26*Math.sin(a),84+26*Math.cos(a),10.2,1.2,l,.64,0,ivory,ink,0,0,-a);
+  const lo=.74,hi=3.56;
+  g.lathe(sight,[[29,-13],[31,-12],[31,-8],[30,-6,grey],[30,6],[31,7],[31,11],[30,12,steel],[28,12,grey],
+    [27,10,black],[27,8,black],[27,6,warm],[27,5,warm],[27,3,black],[27,-12,black],[29,-13]],oxide,0,paint,22,false,false,lo,hi);
+  for(let j=0;j<=12;j++){
+    const a=lerp(lo,hi,j/12),l=j%3?1.64:3.41;
+    const r=29.6-.38*l;
+    box(sx+r*Math.cos(a),84-r*Math.sin(a),10.52,l,j%3?.92:1.42,.67,0,j%3?ivory:brass,ink,0,0,-a,j%3?0:.42);
   }
-  for(const i of [-1,0,1]){
-    const y=84+i*6,x=sx+Math.abs(i)*4;
-    rod([sx-25,y,-2],[x,y,-2],.85,black,paint,6);
-    rod([x,y,-3],[x,y,2],i?1:1.48,ivory,ink,9,i?.37:2.3);
+  for(const a of [lo,hi]){
+    const x=sx+29*Math.cos(a),y=84-29*Math.sin(a);
+    box(x,y,-2,7.7,6.8,26.4,1.44,grey,paint,0,0,-a);
+    box(x,y,11.3,5.6,4,.85,0,black,rubber,0,0,-a);
+    rod([x,y,11],[x,y,12],1.32,ivory,ink,10,1.22);
   }
-  lead([[sx+9,58,-8],[sx+10,51,-6],[sx-2,43,-6],[36,39,-4],[22,45,-3],[18,55,-24]],1.5,black,rubber);
+  box(sx,54,-3,17,6,11,1.5,black);
+  diode(sx,54,2.65,7.23,1,.76);
+  lead([[sx+7,54,-8],[sx+9,49,-6],[sx-6,43,-6],[36,39,-4],[22,45,-3],[18,55,-24]],1.5,black,rubber);
   // Damped long rod and slide. The bus cables pass through two eyes.
   rod([0,-94,8],[0,-94,-315],6.6,carbon,fibre,12);
   g.lathe(mat(0,-94,-290,-half),[[7,-12],[14,-9],[15,-7],[15,-4],[13,-2,brass],[13,1,brass],[14.5,3],[14.5,31],[13,34],[10,36]],oxide,0,paint,20);
@@ -31344,9 +31385,9 @@ function buildBowHardware(){
   box(-42,68,-3.5,12,42,12,2.8,carbon);
   for(let j=0;j<8;j++)box(-42,57+3.49*j,2.9,j%3?4:7,.95,1.25,.34,j%3?ash:ivory,ink);
   bolt(-41,84,2.1,3.7,brass);
-  box(-7,76,-4,72,6,7,1.47,steel,alloy);
-  box(28,81,-4,2,13,3,.52,black);
-  rod([28,88,-6],[28,88,1],2.35,ivory,ink,12,1.34);
+  box(-2,69,-4,82,4,6.4,1.21,steel,alloy);
+  box(38,78,-4,1.45,19,2.8,.47,black);
+  rod([38,88,-6],[38,88,1],1.21,ivory,ink,12,1.21);
   const sling=[[-16,-76,6],[-25,-104,28],[-44,-116,22],[-57,-105,2],[-52,-79,-23],[-35,-59,-35],[-16,-48,-28],[0,-54,-18]];
   lead(sling,2.89,wine,webbing);
   lead(sling.map(([x,y,z])=>[x+.75,y+2,z+1.48]),.94,maple,thread);
@@ -44897,6 +44938,7 @@ function selectSlot(n) {
 /* ---------------- projectiles ---------------- */
 const PROJ = [];
 const GRAV = 9.5;
+function shaftGravity(type){return GRAV*(type===AT.PIERCE?.35:1)}
 const _cf = [0, 0, 0], _cr = [0, 0, 0], _cu = [0, 0, 0];
 function camBasis(swX = 0, swY = 0) {
   const yaw = PLAYER.yaw + swX, pitch = PLAYER.pitch + swY;
@@ -44921,6 +44963,7 @@ function fireArrow(power) {
   a.flight={counted:false,up:_cu.slice(),impact:BOW.recurve?FIELD_BOW.impact:1};
   if(BOW.state==='release'){
     a.depart=stringStroke(power,type,BOW.recurve);
+    BOW.transfer=a;
     if(power===1&&BOW.quick)a.quick=BOW.quick;
   }
   if (type === 0) a.tok = recToken(a);   // standard arrows can be picked up again
@@ -45014,7 +45057,7 @@ function updateProjectiles(dt) {
 // strike, a through-shot or a fan opening. Long frames trace short chords
 // of the ballistic arc. Velocity and drop use the exact constant-g step.
 function flyShaft(a,remaining){
-  const A=ARROWS[a.type],g=GRAV*(a.type===AT.PIERCE?.35:1);
+  const A=ARROWS[a.type],g=shaftGravity(a.type);
   if(a.age+remaining>(a.life||6))return false;
   while(remaining>1e-9){
     const dt=Math.min(remaining,1/60,a.split?Math.max(0,.04-a.age):Infinity);
@@ -45414,6 +45457,37 @@ function drawPickups(time) {
 }
 // The vanes spin up over the first metres. Anchor the phase to
 // flight time so a through-shot or a low refresh rate can't change it.
+// The near lens projects the serving at brace height and the tip at
+// the front of the shaft. Capture both just once at string separation,
+// even if the archer keeps turning. Positions in the simulation never
+// follow the camera, and a contact always wins over this correction.
+const REST_BLEND=1.92;
+function leaveRest(a,cam){
+  const t=a.age-a.depart;
+  if(t<0||a.exit||a.hits.length||a.stuck)return;
+  const g=shaftGravity(a.type),v=[a.vx,a.vy+g*t,a.vz],speed=Math.hypot(...v);
+  if(t*speed>=REST_BLEND)return;
+  const head=[],rear=[];
+  vmToWorld(cam,[.014,.02,BRACE-ARROW_LEN],head);
+  vmToWorld(cam,[.014,.02,BRACE],rear);
+  // Rewind the free flight to the instant of separation, not to the
+  // beginning of the current display frame.
+  const tip=[a.x-v[0]*t,a.y-v[1]*t+.5*g*t*t,a.z-v[2]*t];
+  const shift=head.map((x,i)=>x-tip[i]);
+  const end=rear.map((x,i)=>x-tip[i]+v[i]*ARROW_LEN/speed);
+  if(Math.hypot(...shift)>ARROW_LEN||Math.hypot(...end)>.92)return;
+  const width=VM_SCALE*Math.tan(PLAYER.fov*Math.PI/360)/Math.tan(VM_FOV*Math.PI/360);
+  a.exit={shift,end,speed,width,up:[_bm[4]/VM_SCALE,_bm[5]/VM_SCALE,_bm[6]/VM_SCALE]};
+}
+function clearRest(a){
+  const {shift,end,up,speed,width}=a.exit;
+  const k=1-fingerEase((a.age-a.depart)*speed,0,REST_BLEND);
+  if(!k||a.hits.length)return;
+  const d=a.dir.map((x,i)=>x+(shift[i]-end[i])*k/ARROW_LEN);
+  const basis=a.flight.up.map((x,i)=>lerp(x,up[i],k));
+  return {x:a.x+shift[0]*k,y:a.y+shift[1]*k,z:a.z+shift[2]*k,
+    d,up:basis,span:ARROW_LEN*Math.hypot(...d),width:lerp(1,width,k),spin:1-k};
+}
 function shaftSpin(a){
   const age=a.age||0;
   return (.312*Math.hypot(a.vx||0,a.vz||0,a.vy||0))*(age+.052*Math.expm1(-age/.052));
@@ -45422,10 +45496,10 @@ const SHAFT_UP=[0,1,0];
 // Keep the arrow's centreline and feather basis in the impacted
 // object's frame. Only the free part bends, including on moving bones.
 // The affine rows still put the contact exactly on the surface.
-function drawShaft(x,y,z,d,type,age,depth=0,spin=0,up=SHAFT_UP){
+function drawShaft(x,y,z,d,type,age,depth=0,spin=0,up=SHAFT_UP,length=ARROW_LEN,width=1){
   const k=1/(Math.hypot(...d)||1),dx=d[0]*k,dy=d[1]*k,dz=d[2]*k;
-  const len=.78-depth,bx=x-dx*len,by=y-dy*len,bz=z-dz*len;
-  const m=M4.align(poolM(),bx,by,bz,x+depth*dx,y+depth*dy,z+depth*dz,1,1,...up);
+  const len=length-depth,bx=x-dx*len,by=y-dy*len,bz=z-dz*len;
+  const m=M4.align(poolM(),bx,by,bz,x+depth*dx,y+depth*dy,z+depth*dz,width,width,...up);
   const s=Math.sin(spin),c=Math.cos(spin);
   for(let i=0;i<3;i++){
     const a=m[i],b=m[8+i];
@@ -45450,8 +45524,13 @@ function drawShaft(x,y,z,d,type,age,depth=0,spin=0,up=SHAFT_UP){
 function drawProjectiles() {
   for(const a of PROJ){
     const d=a.dir;
-    if(!a.stuck&&a.age<a.depart)continue;
+    if(!a.stuck&&a.age<a.depart&&!a.hits.length)continue;
     const spin=shaftSpin(a),up=a.flight?.up;
+    if(a===BOW.transfer&&!a.stuck){
+      leaveRest(a,camM);
+      const p=a.exit&&clearRest(a);
+      if(p){drawShaft(p.x,p.y,p.z,p.d,a.type,0,0,spin*p.spin,p.up,p.span,p.width);continue}
+    }
     if(!a.stuck||a.drop){drawShaft(a.x,a.y,a.z,d,a.type,0,0,spin,up);continue}
     const h=a.contact;
     drawShaft(h?.x??a.x+d[0]*.05,h?.y??a.y+d[1]*.05,h?.z??a.z+d[2]*.05,d,a.type,a.stuckT,a.embed||.048,spin,up);
@@ -45486,7 +45565,7 @@ const GAME = {
     }
     applyUpgrades(); PLAYER.hp = PLAYER.maxHp; PLAYER.lastHurt = -99; PLAYER.captor=null; PLAYER.fling = false; PLAYER.peakY = 0; HOOK.state = 'idle'; HOOK.cd = 0;
     PLAYER.ammo = newAmmo(); PLAYER.ammo[0] = PLAYER.quiverMax; Object.assign(PLAYER, { stam: PLAYER.stamMax, stamT: 0, winded: false, crouch: 0, eyeH: EYE, swayX: 0, swayY: 0 });
-    Object.assign(BOW, { draw: 0, redrawing:false, swapFrom:0, quick:null, carryOld:false, relFrom:0, state: 'ready', t: 0, type: 0, nextType: -1, hold: 0, walkPhase:0, walkAmt:0, sprintAmt:0, lagX:0,lagY:0,kick:0 });
+    Object.assign(BOW, { draw: 0, redrawing:false, swapFrom:0, quick:null, transfer:null, carryOld:false, relFrom:0, state: 'ready', t: 0, type: 0, nextType: -1, hold: 0, walkPhase:0, walkAmt:0, sprintAmt:0, lagX:0,lagY:0,kick:0 });
     PLAYER.fov=78; PLAYER.roll=0; resetArcher();
     this.state = 'playing'; this.startT = this.time; setScreen(null); updateQuiverHUD(); hudScore(); hudWave();
     objReset(); wxReset(); resetBlackout(); hazReset(); PLAYER.sink = 0;
@@ -46293,8 +46372,9 @@ function render(time) {
   drawCityDynamic(time);
   for (const z of ZOMBIES) if(bodyLOD(z,cam))drawZombie(z, time);
   drawDebris(); drawWindfall(cam);
-  drawProjectiles(); drawArcs(); drawZProj(); drawSlamWarning(); drawCoreWarning(); drawPickups(time); drawSupplies(time); drawObjectives(time); drawHazards(time); drawHook();
+  drawArcs(); drawZProj(); drawSlamWarning(); drawCoreWarning(); drawPickups(time); drawSupplies(time); drawObjectives(time); drawHazards(time); drawHook();
   if (GAME.state === 'playing' || GAME.state === 'paused' || GAME.state === 'shop' || (GAME.state === 'over' && PLAYER.deathT < 0.6) || GAME.showBowInTitle) drawBowViewmodel(camM, time, PLAYER);
+  drawProjectiles();
   drawArcher();
   // Measure against physical window pixels, even if Performance or the
   // resolution cap has made the final canvas itself smaller.

@@ -291,7 +291,7 @@ class Geo {
     this._fixWinding(i0);
   }
   // surface of revolution around local Y. prof: [[r, y, color?, emissive?], ...] bottom to top; a repeated point makes a hard edge
-  lathe(m, prof, c, e = 0, mat = 0, seg = 16, capTop = true, capBot = false) {
+  lathe(m, prof, c, e = 0, mat = 0, seg = 16, capTop = true, capBot = false, start = 0, end = TAU) {
     const i0 = this.i.length, n = prof.length, NR = [];
     const segN = (a, b) => { const dr = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dr, dy) || 1; return [dy / L, -dr / L]; };
     for (let k = 0; k < n; k++) {
@@ -304,14 +304,14 @@ class Geo {
     const base = this.n;
     for (let k = 0; k < n; k++) {
       const [r, y] = prof[k], cc = prof[k][2] || c, ee = prof[k][3] !== undefined ? prof[k][3] : e;
-      for (let sI = 0; sI <= seg; sI++) { const a = sI / seg * TAU, ca = Math.cos(a), sa = Math.sin(a); this._vert(m, ca * r, y, sa * r, ca * NR[k][0], NR[k][1], sa * NR[k][0], cc, ee, mat); }
+      for (let sI = 0; sI <= seg; sI++) { const a = start + sI / seg * (end-start), ca = Math.cos(a), sa = Math.sin(a); this._vert(m, ca * r, y, sa * r, ca * NR[k][0], NR[k][1], sa * NR[k][0], cc, ee, mat); }
     }
     for (let k = 0; k < n - 1; k++) {
       if (prof[k][0] === prof[k + 1][0] && prof[k][1] === prof[k + 1][1]) continue;
       for (let sI = 0; sI < seg; sI++) { const a = base + k * (seg + 1) + sI, b = a + seg + 1; this.i.push(a, a + 1, b + 1, a, b + 1, b); }
     }
     const cap = (p, up) => { const cc = p[2] || c, ee = p[3] !== undefined ? p[3] : e; const ct = this._vert(m, 0, p[1], 0, 0, up, 0, cc, ee, mat), r0 = this.n;
-      for (let sI = 0; sI <= seg; sI++) { const a = sI / seg * TAU; this._vert(m, Math.cos(a) * p[0], p[1], Math.sin(a) * p[0], 0, up, 0, cc, ee, mat); }
+      for (let sI = 0; sI <= seg; sI++) { const a = start + sI / seg * (end-start); this._vert(m, Math.cos(a) * p[0], p[1], Math.sin(a) * p[0], 0, up, 0, cc, ee, mat); }
       for (let sI = 0; sI < seg; sI++) this.i.push(ct, r0 + sI, r0 + sI + 1); };
     if (capTop && prof[n - 1][0] > 0) cap(prof[n - 1], 1); if (capBot && prof[0][0] > 0) cap(prof[0], -1);
     this._fixWinding(i0);

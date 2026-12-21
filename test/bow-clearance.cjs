@@ -13,7 +13,7 @@ const {pose,B,M}=new Function('forearm',[
   block('game','const MPOOL','/* ---------------- settings'),read('bow'),read('fingers'),
   'const MESH={cyl:"wire"},MODEL={g_forearm:forearm},SETTINGS={camera:"steady"},upLv=()=>0;',
   read('bow-hardware'),
-  'const PLAYER={fov:70,pitch:0,vmIn:1,reloadTime:.62};',
+  'const PLAYER={x:0,y:0,z:0,eyeH:0,yaw:0,swayX:0,swayY:0,fov:70,pitch:0,vmIn:1,reloadTime:.62};',
   'const I=M4.trs(M4.create(),0,0,0,0,0,0,1,1,1);',
   'forearm.v=[];for(let i=0;i<forearm.pos.length;i+=3)forearm.v.push(...forearm.pos.slice(i,i+3),0,0,0,0,0,0,0,0);',
   'for(const [name,g] of Object.entries(MESH))if(g.v)g.name=name;forearm.name="forearm";',

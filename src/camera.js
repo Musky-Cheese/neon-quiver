@@ -71,8 +71,7 @@ function lensProject(x,y){
 function reticlePosition(W,H){
   // Project the actual launch direction through this frame's pose. Roll and
   // the small body offset no longer separate the reticle from aim sway.
-  const p=PLAYER, y=p.yaw+p.swayX, a=p.pitch+p.swayY, l=16*Math.cos(a);
-  const pt=toScreen(p.x-l*Math.sin(y),p.y+p.eyeH-(p.sink||0)+16*Math.sin(a),p.z-l*Math.cos(y),W,H);
+  const pt=toScreen(...sightPoint(PLAYER),W,H);
   return pt||[W/2,H/2];
 }
 function lensUV(st) {
