@@ -599,13 +599,30 @@ function buildBowHardware(){
   g.lathe(null,[[5.2,-189],[5.6,-188],[5.6,-182],[5,-181]],grey,.82,ink,14,false);
   finish('nqNocked',1000,680,1000);
 
-  // A single instanced shaft, foot and three swept vanes in local Y. The
-  // glowing nock is a separate instance, so the fletching stays opaque.
-  g.cyl(mat(0,-48,0,0,0,0,10.8,684,10.8),carbon,0,4,10);
-  g.cyl(mat(0,321,0,0,0,0,13,68,13),steel,0,4,10);
+  // The same ferrule, split nock and indexed vanes on the flying
+  // shaft. Several stations along the carbon tube let it bend under
+  // load. The foot and head stay entirely ahead of the bending span.
+  // A low-poly profile shares stations between the bands, ferrule
+  // and carbon. No hidden cap triangles between successive finishes.
+  g.lathe(null,[
+    [5.9,-389,brass],[6.75,-384,brass],[6.75,-380,brass],[5.28,-379,brass],
+    [5.8,-371,brass],[4.93,-368],[4.9,-348],[4.9,-299],
+    [5.47,-281,black],[5.47,-275,brass],[5.47,-272,brass],[5.47,-270,ash],[5.47,-255,ash],
+    [5.47,-250,black],[5.47,-242,steel],[4.9,-234],
+    ...[-177,-120,-63,-6,51,108,165,222].map(y=>[4.9,y]),
+    [4.9,272],[5.8,274,steel],[5.8,289,steel],[6.4,292,brass],[6.4,296,brass],
+    [5.3,302,steel],[6,339,steel],[7,342,steel],[6.7,354,steel]],carbon,0,4,8);
+  for(const s of [-1,1])box(3.9*s,-389,0,4.7,16,10,0,grey,4);
+  for(let i=0;i<3;i++){
+    const vane=mat(0,-316,0,0,TAU*i/3-.47,0);
+    const colour=i===0?warm:i===1?grey:oxide;
+    g.extrude(vane,[[4.3,-31],[14.7,-30],[17.6,-24],[17.8,-10],[15.2,8],[10.6,32],[5,65],[4.3,65]],1.22,colour,0,4);
+  }
   g.cyl(mat(0,366,0,0,0,0,21,48,21),steel,0,4,6,0,.5,true);
-  for(let i=0;i<3;i++)g.extrude(mat(0,-345,0,0,TAU*i/3,0),[[4,-39],[15,-36],[19,-28],[16,13],[5,69],[4,69]],1.65,i===0?warm:ash,0,0);
-  for(let j=0;j<3;j++)g.cyl(mat(0,-257+j*8,0,0,0,0,12,4,12),j?ivory:brass,0,4,8);
   finish('nqShaft',1000,780,1000);
+  // The two small windows and a finder band receive the arrow colour.
+  for(const s of [-1,1])box(3.9*s,-396.32,0,3.1,2.26,7.21,0,ash,4);
+  g.cyl(mat(0,-235,0,0,0,0,11.2,5.7,11.2),grey,0,4,12);
+  finish('nqTail',1000,780,1000);
 }
 buildBowHardware();

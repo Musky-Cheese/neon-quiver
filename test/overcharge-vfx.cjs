@@ -40,7 +40,7 @@ const runtime=[
     if (type) {
       assert.equal(modes()[0],FX_BEAM);
       assert.deepEqual(Array.from(PART.data.subarray(9,12)),[1,.5,-2]);
-    } else assert.ok(!modes().includes(FX_BEAM));
+    } else assert.equal(PART.alive,0,'Standard left a floating tracer');
     flush();
   }
   fxFan({x:0,y:1,z:0,split:5},1,0);

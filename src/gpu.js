@@ -376,6 +376,15 @@ const batchPosition=Fn(()=>{
   t.normalLocal.assign(t.transformNormal(t.normalLocal,m));
   return m.mul(vec4(positionLocal,1)).xyz;
 })();
+// World instances carry affine matrices. Use the spare last row to
+// bend a shaft in both colour and shadow passes. Its displacement
+// and first derivative vanish together at the entry point. The row
+// is (0,0,0,1) on rigid objects. The viewmodel stays on batchPosition.
+const worldBatchPosition=Fn(()=>{
+  const bend=vec3(attribute('iX','vec4').w,attribute('iY','vec4').w,attribute('iZ','vec4').w);
+  const free=max(0,attribute('iOrigin','vec4').w.sub(positionLocal.y));
+  return batchPosition.add(bend.mul(free.mul(free)));
+})();
 let ZOMBIE_POSITION = null;
 function roadProgram(m){
   const d=m.defines;
@@ -387,7 +396,7 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
     this.nqKind = kind; this.defines = {}; this.fog = false; this.lights = true;
     this.roughnessNode = NQP.rough; this.metalnessNode = NQP.metal;
     const zp = kind === 'zombie', inst = kind === 'inst' || kind === 'vm';
-    if(inst)this.positionNode=batchPosition;
+    if(inst)this.positionNode=kind==='vm'?batchPosition:worldBatchPosition;
     // One position node for every infected body (rig.js makes a material per body). The shadow pass borrows each object's
     // positionNode onto its one shared depth material and keys that material's program on the borrowed node, so a node built
     // per material gave every zombie its own shadow program per light: compiled when it first stepped into a lamp, mid-wave.

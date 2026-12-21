@@ -175,7 +175,7 @@ function fireArrow(power) {
     pierce: type === AT.PIERCE ? UPG.pierce[upLv('piercer')] : 0,
     split: type === AT.SCATTER ? UPG.split[upLv('splitter')] : 0, tok: null,
   };
-  a.flight={counted:false,impact:BOW.recurve?FIELD_BOW.impact:1};
+  a.flight={counted:false,up:_cu.slice(),impact:BOW.recurve?FIELD_BOW.impact:1};
   if(BOW.state==='release'){
     a.depart=stringStroke(power,type,BOW.recurve);
     if(power===1&&BOW.quick)a.quick=BOW.quick;
@@ -665,22 +665,38 @@ function drawPickups(time) {
     p.sourceY = y + high;
   }
 }
-// One physical shaft for the free arrow, a struck surface and a moving
-// target. Oscillate the nock in two damped transverse modes about the fixed
-// contact. The graphics offset never alters the pickup or damage volume.
-function drawShaft(x,y,z,d,type,age,depth=0){
+// The vanes spin up over the first metres. Anchor the phase to
+// flight time so a through-shot or a low refresh rate can't change it.
+function shaftSpin(a){
+  const age=a.age||0;
+  return (.312*Math.hypot(a.vx||0,a.vz||0,a.vy||0))*(age+.052*Math.expm1(-age/.052));
+}
+const SHAFT_UP=[0,1,0];
+// Keep the arrow's centreline and feather basis in the impacted
+// object's frame. Only the free part bends, including on moving bones.
+// The affine rows still put the contact exactly on the surface.
+function drawShaft(x,y,z,d,type,age,depth=0,spin=0,up=SHAFT_UP){
   const k=1/(Math.hypot(...d)||1),dx=d[0]*k,dy=d[1]*k,dz=d[2]*k;
-  let vx=dx,vy=dy,vz=dz;
-  if(depth>0&&age>=0&&age<.66){
-    const amp=.053*Math.exp(-9.25*age),v=amp*Math.sin(81*age),u=.6*amp*Math.sin(67*age);
-    vx+=u*dz-dx*dy*v;vy+=v*(1-dy*dy);vz-=u*dx+dz*dy*v;
-    const m=1/(Math.hypot(vx,vy,vz)||1);vx*=m;vy*=m;vz*=m;
+  const len=.78-depth,bx=x-dx*len,by=y-dy*len,bz=z-dz*len;
+  const m=M4.align(poolM(),bx,by,bz,x+depth*dx,y+depth*dy,z+depth*dz,1,1,...up);
+  const s=Math.sin(spin),c=Math.cos(spin);
+  for(let i=0;i<3;i++){
+    const a=m[i],b=m[8+i];
+    m[i]=a*c-b*s;m[8+i]=a*s+b*c;
   }
-  const len=.78-depth,bx=x-vx*len,by=y-vy*len,bz=z-vz*len;
-  drawItem(MESH.nqShaft,M4.align(poolM(),bx,by,bz,x+depth*vx,y+depth*vy,z+depth*vz,1,1),UNPAINTED);
-  const A=ARROWS[type],fl=depth?Math.max(.24,1-age/14):1;
-  drawItem(MESH.cyl,M4.align(poolM(),bx,by,bz,bx+vx*.047,by+vy*.047,bz+vz*.047,.015,.015),
-    A.color,A.glow.map(v=>v*.56*fl));
+  if(depth>0&&age>=0&&age<.72){
+    // A shorter free span rings faster. Two transverse modes decay
+    // independently. The last row carries the curvature and station of
+    // the clamp to the shared world and shadow vertex program.
+    const span=len/.78,rate=.85/(span*span);
+    const v=.043*span*Math.exp(-9.81*age)*Math.sin(86*age*rate);
+    const u=.023*span*Math.exp(-12.2*age)*Math.sin(73*age*rate);
+    for(let i=0;i<3;i++)m[4*i+3]=(u*m[i]+v*m[8+i])/(span*span);
+    m[15]=span-.5;
+  }
+  drawItem(MESH.nqShaft,m,UNPAINTED);
+  const A=ARROWS[type],fl=depth?Math.max(.29,1-age/14):1;
+  drawItem(MESH.nqTail,m,A.color,A.glow.map(v=>v*(type?.41:.248)*fl));
   if(!depth&&type)drawItem(MESH.cyl,M4.align(poolM(),x-dx*.076,y-dy*.076,z-dz*.076,
     x-dx*.052,y-dy*.052,z-dz*.052,.024,.024),A.color,A.glow);
 }
@@ -688,9 +704,10 @@ function drawProjectiles() {
   for(const a of PROJ){
     const d=a.dir;
     if(!a.stuck&&a.age<a.depart)continue;
-    if(!a.stuck||a.drop){drawShaft(a.x,a.y,a.z,d,a.type,0);continue}
+    const spin=shaftSpin(a),up=a.flight?.up;
+    if(!a.stuck||a.drop){drawShaft(a.x,a.y,a.z,d,a.type,0,0,spin,up);continue}
     const h=a.contact;
-    drawShaft(h?.x??a.x+d[0]*.05,h?.y??a.y+d[1]*.05,h?.z??a.z+d[2]*.05,d,a.type,a.stuckT,a.embed||.048);
+    drawShaft(h?.x??a.x+d[0]*.05,h?.y??a.y+d[1]*.05,h?.z??a.z+d[2]*.05,d,a.type,a.stuckT,a.embed||.048,spin,up);
   }
 }
 

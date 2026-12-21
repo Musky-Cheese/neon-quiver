@@ -1922,6 +1922,15 @@ const batchPosition=Fn(()=>{
   t.normalLocal.assign(t.transformNormal(t.normalLocal,m));
   return m.mul(vec4(positionLocal,1)).xyz;
 })();
+// World instances carry affine matrices. Use the spare last row to
+// bend a shaft in both colour and shadow passes. Its displacement
+// and first derivative vanish together at the entry point. The row
+// is (0,0,0,1) on rigid objects. The viewmodel stays on batchPosition.
+const worldBatchPosition=Fn(()=>{
+  const bend=vec3(attribute('iX','vec4').w,attribute('iY','vec4').w,attribute('iZ','vec4').w);
+  const free=max(0,attribute('iOrigin','vec4').w.sub(positionLocal.y));
+  return batchPosition.add(bend.mul(free.mul(free)));
+})();
 let ZOMBIE_POSITION = null;
 function roadProgram(m){
   const d=m.defines;
@@ -1933,7 +1942,7 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
     this.nqKind = kind; this.defines = {}; this.fog = false; this.lights = true;
     this.roughnessNode = NQP.rough; this.metalnessNode = NQP.metal;
     const zp = kind === 'zombie', inst = kind === 'inst' || kind === 'vm';
-    if(inst)this.positionNode=batchPosition;
+    if(inst)this.positionNode=kind==='vm'?batchPosition:worldBatchPosition;
     // One position node for every infected body (rig.js makes a material per body). The shadow pass borrows each object's
     // positionNode onto its one shared depth material and keys that material's program on the borrowed node, so a node built
     // per material gave every zombie its own shadow program per light: compiled when it first stepped into a lamp, mid-wave.
@@ -18341,11 +18350,14 @@ function fxCombustion(time, cam, fov, aspect) {
 }
 // Every ribbon ends at the resolved collision, never at a predicted point behind it.
 function fxTrail(a, x, y, z) {
+  // The standard shaft carries its own light pipe. A particle per
+  // physics step would leave a stationary bright disc near the eye.
+  if(!a.type)return;
   const dx=x-a.x, dy=y-a.y, dz=z-a.z, length=Math.hypot(dx,dy,dz);
   if (length<.01 || (a.x-PLAYER.x)**2+(a.z-PLAYER.z)**2>120**2) return;
   const rail=a.type===AT.PIERCE, split=a.type===AT.SCATTER, scan=a.type===AT.TRACER, frost=a.type===AT.FROST;
   const glow=ARROWS[a.type].glow, n=Math.max(1,Math.round(Math.min(8,length*1.6)*fxBudget()));
-  if (a.type) {
+  {
     const w=rail ? .062 : split ? .027 : .036;
     fxBeam(a.x,a.y,a.z,dx,dy,dz,w,rail ? .23 : .125,glow,rail ? .67 : .34);
     if (rail && SETTINGS.quality>1) {
@@ -18359,13 +18371,13 @@ function fxTrail(a, x, y, z) {
       }
     }
   }
-  for (let i=0;i<(a.type?n:1);i++) {
-    const t=(i+fxRand())/(a.type?n:1), px=a.x+t*dx, py=a.y+t*dy, pz=a.z+t*dz;
+  for (let i=0;i<n;i++) {
+    const t=(i+fxRand())/n, px=a.x+t*dx, py=a.y+t*dy, pz=a.z+t*dz;
     if (frost) fxSmoke(px,py,pz,0,-.19,0,.39,.055,.56,FX_COLD,.32);
     else if (scan) fxBeam(px-.039,py,pz,.078,0,0,.019,.32,glow,.38);
     else {
-      const p=emit(px,py,pz,fxRange(-.31,.31),fxRange(-.19,.31),fxRange(-.31,.31),a.type ? .29 : .18,
-        glow,a.type ? .052 : .037,.28,1,.036,a.type ? .54 : .22);
+      const p=emit(px,py,pz,fxRange(-.31,.31),fxRange(-.19,.31),fxRange(-.31,.31),.29,
+        glow,.052,.28,1,.036,.54);
       if (split) p.ember=true;
     }
   }
@@ -18785,11 +18797,11 @@ function arrowContact(z,part,hit,dir,a,speed,medium=impactMedium(z,part)){
   // The collision test reports the point nearest the axis of a capsule.
   // Project back to the entry side, then retain the hit in bone space.
   const depth=(part==='head'?.096:part==='legs'?.054:part==='core'?0:.123)*z.scale;
-  const loc=localize(z,bone,hit.map((v,i)=>v-dir[i]*depth),dir);
+  const loc=localize(z,bone,hit.map((v,i)=>v-dir[i]*depth),dir,a.flight?.up);
   if(!loc)return;
   const surface=surfaceEntry(z,hit,dir);
   if(surface)surface.rig=z.rig.mz;
-  const wound={surface,part:bone,lp:loc.lp,ld:loc.ld,type:a.type,since:GAME.time,medium};
+  const wound={surface,part:bone,lp:loc.lp,ld:loc.ld,lu:loc.lu,spin:shaftSpin(a),type:a.type,since:GAME.time,medium};
   const cuts=z.cuts||(z.cuts=[]);
   if(cuts.length===3)cuts.shift();
   cuts.push(wound);
@@ -29216,14 +29228,31 @@ function buildBowHardware(){
   g.lathe(null,[[5.2,-189],[5.6,-188],[5.6,-182],[5,-181]],grey,.82,ink,14,false);
   finish('nqNocked',1000,680,1000);
 
-  // A single instanced shaft, foot and three swept vanes in local Y. The
-  // glowing nock is a separate instance, so the fletching stays opaque.
-  g.cyl(mat(0,-48,0,0,0,0,10.8,684,10.8),carbon,0,4,10);
-  g.cyl(mat(0,321,0,0,0,0,13,68,13),steel,0,4,10);
+  // The same ferrule, split nock and indexed vanes on the flying
+  // shaft. Several stations along the carbon tube let it bend under
+  // load. The foot and head stay entirely ahead of the bending span.
+  // A low-poly profile shares stations between the bands, ferrule
+  // and carbon. No hidden cap triangles between successive finishes.
+  g.lathe(null,[
+    [5.9,-389,brass],[6.75,-384,brass],[6.75,-380,brass],[5.28,-379,brass],
+    [5.8,-371,brass],[4.93,-368],[4.9,-348],[4.9,-299],
+    [5.47,-281,black],[5.47,-275,brass],[5.47,-272,brass],[5.47,-270,ash],[5.47,-255,ash],
+    [5.47,-250,black],[5.47,-242,steel],[4.9,-234],
+    ...[-177,-120,-63,-6,51,108,165,222].map(y=>[4.9,y]),
+    [4.9,272],[5.8,274,steel],[5.8,289,steel],[6.4,292,brass],[6.4,296,brass],
+    [5.3,302,steel],[6,339,steel],[7,342,steel],[6.7,354,steel]],carbon,0,4,8);
+  for(const s of [-1,1])box(3.9*s,-389,0,4.7,16,10,0,grey,4);
+  for(let i=0;i<3;i++){
+    const vane=mat(0,-316,0,0,TAU*i/3-.47,0);
+    const colour=i===0?warm:i===1?grey:oxide;
+    g.extrude(vane,[[4.3,-31],[14.7,-30],[17.6,-24],[17.8,-10],[15.2,8],[10.6,32],[5,65],[4.3,65]],1.22,colour,0,4);
+  }
   g.cyl(mat(0,366,0,0,0,0,21,48,21),steel,0,4,6,0,.5,true);
-  for(let i=0;i<3;i++)g.extrude(mat(0,-345,0,0,TAU*i/3,0),[[4,-39],[15,-36],[19,-28],[16,13],[5,69],[4,69]],1.65,i===0?warm:ash,0,0);
-  for(let j=0;j<3;j++)g.cyl(mat(0,-257+j*8,0,0,0,0,12,4,12),j?ivory:brass,0,4,8);
   finish('nqShaft',1000,780,1000);
+  // The two small windows and a finder band receive the arrow colour.
+  for(const s of [-1,1])box(3.9*s,-396.32,0,3.1,2.26,7.21,0,ash,4);
+  g.cyl(mat(0,-235,0,0,0,0,11.2,5.7,11.2),grey,0,4,12);
+  finish('nqTail',1000,780,1000);
 }
 buildBowHardware();
 
@@ -31543,11 +31572,12 @@ function zFrame(z, part) { // 'head' -> neck frame, else torso frame (world matr
   if (ZRIG.ready && z.rig) return (part === 'head' ? z.rig.B.neck : z.rig.B[part] || z.rig.B.spine).matrixWorld.elements;
   return part === 'head' ? _F.neck : _F.tor;
 }
-function localize(z, part, pw, dir) {
+function localize(z, part, pw, dir, up=SHAFT_UP) {
   ensurePose(z);
   const F = zFrame(z, part);
   const inv = M4.invert(M4.create(), F); if (!inv) return null;
-  return { lp: M4.pt(inv, pw[0], pw[1], pw[2], [0, 0, 0]), ld: M4.dir(inv, dir[0], dir[1], dir[2], [0, 0, 0]) };
+  return { lp: M4.pt(inv, pw[0], pw[1], pw[2], [0, 0, 0]), ld: M4.dir(inv, dir[0], dir[1], dir[2], [0, 0, 0]),
+    lu: M4.dir(inv,...up,[0,0,0]) };
 }
 function drawZombieFramesOnly(z) {
   const saved = DRAW_SUPPRESS.on; DRAW_SUPPRESS.on = true; drawZombie(z, GAME.time); DRAW_SUPPRESS.on = saved;
@@ -37472,7 +37502,8 @@ function drawZombieRig(z, time) {
     const F = zFrame(z, sa.part);
     const a = entryPosition(z,sa,woundPos);
     const d=M4.dir(F,...sa.ld,[0,0,0]);
-    drawShaft(a[0],a[1],a[2],d,sa.type,time-(sa.since??time),.175);
+    const up=sa.lu?M4.dir(F,...sa.lu,[0,0,0]):SHAFT_UP;
+    drawShaft(a[0],a[1],a[2],d,sa.type,time-(sa.since??time),.175,sa.spin,up);
   }
 }
 
@@ -39343,7 +39374,7 @@ function warmShaders() {
   // single invisible instance during the warm-up. Uploading even the rare batches here avoids first-use buffer allocation
   // during a fight. The bow's batches are built the same way by drawing it once now.
   // Reserve busy-wave capacity so a resize cannot invalidate the warmed passes.
-  for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MESH.nqShaft, 128], [MESH.windForm, 32], [MESH.windLeaf, 80], [MESH.medPouch, 24], [MESH.quiverBag, 40], [MESH.chargeCage, 24], [MESH.tankDial,20], [MESH.tankWreck,10], [MESH.tankScrap,80], [MESH.broodRoot,1], [MESH.broodPort,5], [MESH.broodSac,10], [MESH.broodLeaf,10], [MESH.holoRing, 3], [MESH.holoCore,1], [MESH.holoFan,1], [MODEL.jaw, 16], [MODEL.brute_helmet, 16], [MESH.breachShell, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
+  for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MESH.nqShaft, 128], [MESH.nqTail, 128], [MESH.windForm, 32], [MESH.windLeaf, 80], [MESH.medPouch, 24], [MESH.quiverBag, 40], [MESH.chargeCage, 24], [MESH.tankDial,20], [MESH.tankWreck,10], [MESH.tankScrap,80], [MESH.broodRoot,1], [MESH.broodPort,5], [MESH.broodSac,10], [MESH.broodLeaf,10], [MESH.holoRing, 3], [MESH.holoCore,1], [MESH.holoFan,1], [MODEL.jaw, 16], [MODEL.brute_helmet, 16], [MESH.breachShell, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
   // Reserve for the most detailed special and the charge panel before the first swap.
   for (const [geo, cap] of [[MESH.box,96], [MESH.metal,80], [MESH.cyl,64], [MESH.cone,12], [MESH.ring,12], [MESH.sphere,8]]) growBatch(batchFor(geo, true), cap);
   growBatch(batchFor(MESH.nqFieldRiser,true),1);
@@ -41203,7 +41234,7 @@ function fireArrow(power) {
     pierce: type === AT.PIERCE ? UPG.pierce[upLv('piercer')] : 0,
     split: type === AT.SCATTER ? UPG.split[upLv('splitter')] : 0, tok: null,
   };
-  a.flight={counted:false,impact:BOW.recurve?FIELD_BOW.impact:1};
+  a.flight={counted:false,up:_cu.slice(),impact:BOW.recurve?FIELD_BOW.impact:1};
   if(BOW.state==='release'){
     a.depart=stringStroke(power,type,BOW.recurve);
     if(power===1&&BOW.quick)a.quick=BOW.quick;
@@ -41693,22 +41724,38 @@ function drawPickups(time) {
     p.sourceY = y + high;
   }
 }
-// One physical shaft for the free arrow, a struck surface and a moving
-// target. Oscillate the nock in two damped transverse modes about the fixed
-// contact. The graphics offset never alters the pickup or damage volume.
-function drawShaft(x,y,z,d,type,age,depth=0){
+// The vanes spin up over the first metres. Anchor the phase to
+// flight time so a through-shot or a low refresh rate can't change it.
+function shaftSpin(a){
+  const age=a.age||0;
+  return (.312*Math.hypot(a.vx||0,a.vz||0,a.vy||0))*(age+.052*Math.expm1(-age/.052));
+}
+const SHAFT_UP=[0,1,0];
+// Keep the arrow's centreline and feather basis in the impacted
+// object's frame. Only the free part bends, including on moving bones.
+// The affine rows still put the contact exactly on the surface.
+function drawShaft(x,y,z,d,type,age,depth=0,spin=0,up=SHAFT_UP){
   const k=1/(Math.hypot(...d)||1),dx=d[0]*k,dy=d[1]*k,dz=d[2]*k;
-  let vx=dx,vy=dy,vz=dz;
-  if(depth>0&&age>=0&&age<.66){
-    const amp=.053*Math.exp(-9.25*age),v=amp*Math.sin(81*age),u=.6*amp*Math.sin(67*age);
-    vx+=u*dz-dx*dy*v;vy+=v*(1-dy*dy);vz-=u*dx+dz*dy*v;
-    const m=1/(Math.hypot(vx,vy,vz)||1);vx*=m;vy*=m;vz*=m;
+  const len=.78-depth,bx=x-dx*len,by=y-dy*len,bz=z-dz*len;
+  const m=M4.align(poolM(),bx,by,bz,x+depth*dx,y+depth*dy,z+depth*dz,1,1,...up);
+  const s=Math.sin(spin),c=Math.cos(spin);
+  for(let i=0;i<3;i++){
+    const a=m[i],b=m[8+i];
+    m[i]=a*c-b*s;m[8+i]=a*s+b*c;
   }
-  const len=.78-depth,bx=x-vx*len,by=y-vy*len,bz=z-vz*len;
-  drawItem(MESH.nqShaft,M4.align(poolM(),bx,by,bz,x+depth*vx,y+depth*vy,z+depth*vz,1,1),UNPAINTED);
-  const A=ARROWS[type],fl=depth?Math.max(.24,1-age/14):1;
-  drawItem(MESH.cyl,M4.align(poolM(),bx,by,bz,bx+vx*.047,by+vy*.047,bz+vz*.047,.015,.015),
-    A.color,A.glow.map(v=>v*.56*fl));
+  if(depth>0&&age>=0&&age<.72){
+    // A shorter free span rings faster. Two transverse modes decay
+    // independently. The last row carries the curvature and station of
+    // the clamp to the shared world and shadow vertex program.
+    const span=len/.78,rate=.85/(span*span);
+    const v=.043*span*Math.exp(-9.81*age)*Math.sin(86*age*rate);
+    const u=.023*span*Math.exp(-12.2*age)*Math.sin(73*age*rate);
+    for(let i=0;i<3;i++)m[4*i+3]=(u*m[i]+v*m[8+i])/(span*span);
+    m[15]=span-.5;
+  }
+  drawItem(MESH.nqShaft,m,UNPAINTED);
+  const A=ARROWS[type],fl=depth?Math.max(.29,1-age/14):1;
+  drawItem(MESH.nqTail,m,A.color,A.glow.map(v=>v*(type?.41:.248)*fl));
   if(!depth&&type)drawItem(MESH.cyl,M4.align(poolM(),x-dx*.076,y-dy*.076,z-dz*.076,
     x-dx*.052,y-dy*.052,z-dz*.052,.024,.024),A.color,A.glow);
 }
@@ -41716,9 +41763,10 @@ function drawProjectiles() {
   for(const a of PROJ){
     const d=a.dir;
     if(!a.stuck&&a.age<a.depart)continue;
-    if(!a.stuck||a.drop){drawShaft(a.x,a.y,a.z,d,a.type,0);continue}
+    const spin=shaftSpin(a),up=a.flight?.up;
+    if(!a.stuck||a.drop){drawShaft(a.x,a.y,a.z,d,a.type,0,0,spin,up);continue}
     const h=a.contact;
-    drawShaft(h?.x??a.x+d[0]*.05,h?.y??a.y+d[1]*.05,h?.z??a.z+d[2]*.05,d,a.type,a.stuckT,a.embed||.048);
+    drawShaft(h?.x??a.x+d[0]*.05,h?.y??a.y+d[1]*.05,h?.z??a.z+d[2]*.05,d,a.type,a.stuckT,a.embed||.048,spin,up);
   }
 }
 

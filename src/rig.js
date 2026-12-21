@@ -661,6 +661,7 @@ function drawZombieRig(z, time) {
     const F = zFrame(z, sa.part);
     const a = entryPosition(z,sa,woundPos);
     const d=M4.dir(F,...sa.ld,[0,0,0]);
-    drawShaft(a[0],a[1],a[2],d,sa.type,time-(sa.since??time),.175);
+    const up=sa.lu?M4.dir(F,...sa.lu,[0,0,0]):SHAFT_UP;
+    drawShaft(a[0],a[1],a[2],d,sa.type,time-(sa.since??time),.175,sa.spin,up);
   }
 }

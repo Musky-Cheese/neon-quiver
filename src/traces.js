@@ -133,11 +133,11 @@ function arrowContact(z,part,hit,dir,a,speed,medium=impactMedium(z,part)){
   // The collision test reports the point nearest the axis of a capsule.
   // Project back to the entry side, then retain the hit in bone space.
   const depth=(part==='head'?.096:part==='legs'?.054:part==='core'?0:.123)*z.scale;
-  const loc=localize(z,bone,hit.map((v,i)=>v-dir[i]*depth),dir);
+  const loc=localize(z,bone,hit.map((v,i)=>v-dir[i]*depth),dir,a.flight?.up);
   if(!loc)return;
   const surface=surfaceEntry(z,hit,dir);
   if(surface)surface.rig=z.rig.mz;
-  const wound={surface,part:bone,lp:loc.lp,ld:loc.ld,type:a.type,since:GAME.time,medium};
+  const wound={surface,part:bone,lp:loc.lp,ld:loc.ld,lu:loc.lu,spin:shaftSpin(a),type:a.type,since:GAME.time,medium};
   const cuts=z.cuts||(z.cuts=[]);
   if(cuts.length===3)cuts.shift();
   cuts.push(wound);

@@ -1065,11 +1065,12 @@ function zFrame(z, part) { // 'head' -> neck frame, else torso frame (world matr
   if (ZRIG.ready && z.rig) return (part === 'head' ? z.rig.B.neck : z.rig.B[part] || z.rig.B.spine).matrixWorld.elements;
   return part === 'head' ? _F.neck : _F.tor;
 }
-function localize(z, part, pw, dir) {
+function localize(z, part, pw, dir, up=SHAFT_UP) {
   ensurePose(z);
   const F = zFrame(z, part);
   const inv = M4.invert(M4.create(), F); if (!inv) return null;
-  return { lp: M4.pt(inv, pw[0], pw[1], pw[2], [0, 0, 0]), ld: M4.dir(inv, dir[0], dir[1], dir[2], [0, 0, 0]) };
+  return { lp: M4.pt(inv, pw[0], pw[1], pw[2], [0, 0, 0]), ld: M4.dir(inv, dir[0], dir[1], dir[2], [0, 0, 0]),
+    lu: M4.dir(inv,...up,[0,0,0]) };
 }
 function drawZombieFramesOnly(z) {
   const saved = DRAW_SUPPRESS.on; DRAW_SUPPRESS.on = true; drawZombie(z, GAME.time); DRAW_SUPPRESS.on = saved;

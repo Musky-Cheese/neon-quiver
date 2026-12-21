@@ -237,11 +237,14 @@ function fxCombustion(time, cam, fov, aspect) {
 }
 // Every ribbon ends at the resolved collision, never at a predicted point behind it.
 function fxTrail(a, x, y, z) {
+  // The standard shaft carries its own light pipe. A particle per
+  // physics step would leave a stationary bright disc near the eye.
+  if(!a.type)return;
   const dx=x-a.x, dy=y-a.y, dz=z-a.z, length=Math.hypot(dx,dy,dz);
   if (length<.01 || (a.x-PLAYER.x)**2+(a.z-PLAYER.z)**2>120**2) return;
   const rail=a.type===AT.PIERCE, split=a.type===AT.SCATTER, scan=a.type===AT.TRACER, frost=a.type===AT.FROST;
   const glow=ARROWS[a.type].glow, n=Math.max(1,Math.round(Math.min(8,length*1.6)*fxBudget()));
-  if (a.type) {
+  {
     const w=rail ? .062 : split ? .027 : .036;
     fxBeam(a.x,a.y,a.z,dx,dy,dz,w,rail ? .23 : .125,glow,rail ? .67 : .34);
     if (rail && SETTINGS.quality>1) {
@@ -255,13 +258,13 @@ function fxTrail(a, x, y, z) {
       }
     }
   }
-  for (let i=0;i<(a.type?n:1);i++) {
-    const t=(i+fxRand())/(a.type?n:1), px=a.x+t*dx, py=a.y+t*dy, pz=a.z+t*dz;
+  for (let i=0;i<n;i++) {
+    const t=(i+fxRand())/n, px=a.x+t*dx, py=a.y+t*dy, pz=a.z+t*dz;
     if (frost) fxSmoke(px,py,pz,0,-.19,0,.39,.055,.56,FX_COLD,.32);
     else if (scan) fxBeam(px-.039,py,pz,.078,0,0,.019,.32,glow,.38);
     else {
-      const p=emit(px,py,pz,fxRange(-.31,.31),fxRange(-.19,.31),fxRange(-.31,.31),a.type ? .29 : .18,
-        glow,a.type ? .052 : .037,.28,1,.036,a.type ? .54 : .22);
+      const p=emit(px,py,pz,fxRange(-.31,.31),fxRange(-.19,.31),fxRange(-.31,.31),.29,
+        glow,.052,.28,1,.036,.54);
       if (split) p.ember=true;
     }
   }
