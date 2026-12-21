@@ -37912,6 +37912,26 @@ function catchSole(joint,e,shoe,y,lo,hi){
 function fallLimits(z,r){
   if(z.wallPin||z.crawl||z.type==='boss'||(z.x-PLAYER.x)**2+(z.z-PLAYER.z)**2>26**2)return;
   const B=r.B,s=z.scale,y=Math.min(z.floor||0,z.y)-(z.sink||0),tip=Math.abs(z.pitch);
+  // At the bottom of its arc the direction of a joint correction
+  // reverses. The pelvis has to ride over the planted foot or knee
+  // here or the whole leg will kick sideways as the hip passes it.
+  if(tip<1.44){
+    let dy=0;
+    for(const k of LEG_SIDES){
+      const h=B['hip'+k].matrixWorld.elements,q=B['knee'+k].matrixWorld.elements;
+      const reach=Math.hypot(h[12]-q[12],h[14]-q[14])/s;
+      if(!z.fallBack)dy=Math.max(dy,(y+.056*s-q[13])*(1-zEase(reach,.096,.23)));
+      if(tip<.78){
+        const a=B['ankle'+k].matrixWorld.elements;
+        const stance=Math.hypot(h[12]-a[12],h[14]-a[14])/s;
+        dy=Math.max(dy,(y+r.shoes[k].depth*s-a[13])*(1-zEase(stance,.082,.24))*(1-zEase(tip,.56,.78)));
+      }
+    }
+    if(dy>0){
+      r.mesh.position.y+=Math.min(.093*s,dy);
+      r.mesh.updateMatrix();r.mesh.updateMatrixWorld(true);
+    }
+  }
   // Let unsupported hands, boots and elbows settle separately after the
   // torso. The upper arm reaches the floor before the forearm rolls over.
   const rest=z.landed?zEase(z.dieT-z.contactAt,.027,.267):0;
@@ -37934,7 +37954,7 @@ function fallLimits(z,r){
       if(h<y-.001||clear)moveContact(B['hip'+k],e[12]-d*e[4]+e[8]*t,h,e[14]-d*e[6]+e[10]*t,y,.29,clear);
     }
     const kn=B['knee'+k].matrixWorld.elements;
-    if(kn[13]<y+.055*s)moveContact(B['hip'+k],kn[12],kn[13],kn[14],y+.055*s,.21);
+    if(kn[13]<y+.055*s)moveContact(B['hip'+k],kn[12],kn[13],kn[14],y+.055*s,.256);
     if(tip<1.27&&e[13]-e[5]*d+Math.min(e[9]*shoe.toe,-e[9]*shoe.heel)<y-.003){
       // The knee may have cleared a floor higher than the plant. Bring
       // the trailing shoe back over the same plane.

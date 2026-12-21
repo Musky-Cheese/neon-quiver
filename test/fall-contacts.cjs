@@ -21,8 +21,20 @@ module.exports=async(page,save)=>{
      else n.dmgTest(z,5000,part,part==='head'?z.head:part==='legs'?z.knL:z.b,dir);
      const rig=z.rig,B=rig.B;
      const row={type,i,hz,angle,part,blast,scale:z.scale,back:z.fallBack,pinned:!!z.wallPin,name:rig.key};
+     let previous=null;
+     row.peak=0;
+     // A correction can clear the floor and still project the foot to
+     // the opposite side of the hip in one frame. Measure both legs in
+     // world space, including the actor's slide and any blast impulse.
+     const joints=[B.kneeL,B.kneeR,B.ankleL,B.ankleR];
      for(let j=0;j<2*hz;j++){
        n.step(1/hz);
+       const now=joints.map(b=>b.matrixWorld.elements.slice(12,15));
+       if(previous)for(let k=0;k<now.length;k++){
+         const [x,y,p]=now[k],a=previous[k];
+         row.peak=Math.max(row.peak,Math.hypot(x-a[0],y-a[1],p-a[2])*hz/z.scale);
+       }
+       previous=now;
        if(j+1===hz*2)row.end={};
        const note=(k,h)=>{
          const v=(h-z.floor)/z.scale;if(!Number.isFinite(v))throw Error(type+' '+k);
@@ -48,7 +60,8 @@ module.exports=async(page,save)=>{
    const s=JSON.stringify(row);
    assert.ok(row.settled&&!row.pinned&&row.touch>.19&&row.touch<1.36,s);
    assert.ok(row.head>.039&&row.chest>.039&&row.hip>.045,s);
-   assert.ok(row.sole>-.016&&row.hand>-.008&&row.knee>.002&&row.elbow>.024,s);
+   assert.ok(row.sole>-.016&&row.hand>-.008&&row.knee>.043&&row.elbow>.024,s);
+   assert.ok(row.peak<14,s);
    assert.ok(row.end.head<.35&&row.end.chest<.35&&row.end.hip<.31,s);
    assert.ok(row.end.handhi<.123&&row.end.solehi<.084,s);
  }
