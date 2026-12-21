@@ -1905,6 +1905,7 @@ function nqSurface(material, builder) {
       emis.addAssign(base.mul(select(foliage,float(0),float(0.118))).mul(PRU.day));
       rough.assign(select(foliage,float(.94),float(0.855)));
     } else rimK.assign(1);
+    if(ids===SURFACE_IDS.city)If(abs(mat.sub(.125)).lessThan(.002),()=>{emis.mulAssign(fasciaMix().oneMinus())});
   }
   if(branches)branches.Else(uncoated);
   else if(!matched && kind!=='turf')uncoated();
@@ -2887,6 +2888,25 @@ function platformGlow(u,print,T,W){
   const reflection=coating.mul(reflectance).mul(lamp);
   const transmission=reflectance.mul(-.71).add(1.03).mul(PRU.day.mul(.64).add(1));
   return mix(print,print.mul(transmission).add(reflection).add(cover),fade);
+}
+// Cross-fade the light, never the silhouette or surface. A fixed world
+// radius would soften the sign sooner on a high-resolution image.
+function fasciaMix(){
+  const scale=cameraProjectionMatrix.element(1).element(1).mul(THREE.TSL.screenSize.y);
+  return smoothstep(.009,.021,positionView.z.mul(-2).div(scale));
+}
+function fasciaLight(arr){
+  const m=basicGPU({transparent:true,depthWrite:false,side:THREE.FrontSide,blending:THREE.AdditiveBlending});
+  m.outputNode=Fn(()=>{
+    const W=positionWorld,u=uv(),a=attribute('channel','vec2');
+    const tex=texture(arr,u).grad(dFdx(u).mul(.599),dFdy(u).mul(.599)).depth(int(a.x.add(.5)));
+    const d=length(W.sub(cameraPosition));
+    const fog=exp(d.mul(NQN.uFogDen).negate()).oneMinus();
+    const air=fog.mul(mix(1,.55,clampT(W.y.div(180),0,1))).oneMinus();
+    const power=NQN.uNeon.mul(mix(circuitNode(W),1,.19)).mul(air).mul(a.y);
+    return vec4(tex.rgb.mul(fasciaMix()).mul(power),1);
+  })();
+  return m;
 }
 function signMaterialGPU(arr, add) {
   const m = basicGPU({ transparent: add, depthWrite: !add, side: THREE.DoubleSide, blending: add ? THREE.AdditiveBlending : THREE.NoBlending });   // additive signs weigh by alpha

@@ -44,7 +44,7 @@ function channelShape(face,ch){
 function channelLetter(p,shape,x,y,sx,sy,shear,depth,colour,power,side){
   const g=p.g,first=g.n;
   for(const ring of shape.rings)for(const pt of ring)
-    g._vert(p.root,x+pt.x*sx+pt.y*sy*shear,y+pt.y*sy,depth,0,0,1,colour,power,0);
+    g._vert(p.root,x+pt.x*sx+pt.y*sy*shear,y+pt.y*sy,depth,0,0,1,colour,power,.125);
   for(const [a,b,c] of shape.triangles)g.i.push(first+a,first+b,first+c);
   for(const ring of shape.rings){
     const a=ring.at(-1);
@@ -149,6 +149,31 @@ function fasciaPrint(layout,subtitle,accent,w,h,colour,open){
   }
   return canvasTex(cv);
 }
+// Integrate the same contours as the solid, including the separate
+// counters and per-letter voltage. Black carries zero light through
+// the mip chain. Never average straight alpha over a bright edge.
+function fasciaFace(p,w,h,depth,sign,layout,power){
+  const canvas=document.createElement('canvas');
+  canvas.width=512;canvas.height=128;
+  const c=canvas.getContext('2d',{alpha:false});
+  c.translate(canvas.width/2,canvas.height/2);c.scale(canvas.width/w,-canvas.height/h);
+  for(const l of layout){
+    const {shape,x,y,scale,height,shear,lit,k}=l;
+    c.fillStyle='rgb('+lit.map(v=>Math.round(242*v*k)).join(',')+')';
+    c.beginPath();
+    for(const ring of shape.rings){
+      for(let i=0;i<ring.length;i++){
+        const pt=ring[i],a=x+scale*pt.x+pt.y*height*shear,b=y+pt.y*height;
+        if(i===0)c.moveTo(a,b);else c.lineTo(a,b);
+      }
+      c.closePath();
+    }
+    c.fill('evenodd');
+  }
+  const m=sign.m.slice(),[x,y,z]=p.pt(0,0,depth+.0023);
+  m[12]=x;m[13]=y;m[14]=z;
+  sign.letters={tex:canvasTex(canvas),m,power:power*(255/242)};
+}
 function fitFascia(g,addSign,title,kind,width,centre,ry){
   const [face,factor,cap,track,shear,style,ink,accent,sub]=FASCIA_STYLES[title];
   const open=style==='open',cabaret=style==='marquee',slats=style==='slats';
@@ -227,11 +252,13 @@ function fitFascia(g,addSign,title,kind,width,centre,ry){
   else p.post(inset,0,-.05,r*1.15,.089,black,4,20,Math.PI*.5);
   fasciaBadge(p.at(inset,0,.051),title,r,neon,level*1.12);
   const tint=off?grey:neon.map((v,i)=>.058+v*.12+pigment[i]*.131);
+  const depth=.138+height*.041;
   for(const [i,l] of layout.entries()){
     const effect=rand()*.088+.956,secondary=title==='LUCKY 88'&&i>5||title[i]==='+';
-    const depth=.138+height*.041;
-    channelLetter(p,l.shape,l.x,l.y,l.scale,height,shear,depth,secondary?neon:pigment,level*effect,tint);
+    l.lit=secondary?neon:pigment;l.k=effect;
+    channelLetter(p,l.shape,l.x,l.y,l.scale,height,shear,depth,l.lit,level*effect,tint);
   }
+  fasciaFace(p,w,h,depth,sign,layout,level);
   // Already integrated as a single area emitter in the sign pool.
   GEO_EMIT.length=fixtures;
   sign.radiance=pigment.map((v,i)=>(v*.146+neon[i]*.046)*height/h*2);

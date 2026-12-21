@@ -112,7 +112,32 @@ const PLANE = new THREE.PlaneGeometry(1, 1);
 // become per-instance attributes.
 const SIGNS = [];          // { s: WORLD.signs entry, b: its batch, layer, vis }
 const SIGN_BATCHES = [];   // { mesh, list }
+// The light is emitted at the front edge of each solid letter. Ordinary
+// signs retain the artwork, distance culling and clustered light budget.
+function buildFasciaLights(){
+  const faces=[];
+  for(const s of WORLD.signs)if(s.letters){
+    faces.push(s.letters);
+    s.letters=null;
+  }
+  if(!faces.length)return;
+  const tex=signArrayGPU(faces.map(f=>f.tex));
+  tex.onUpdate=releaseStaticPixels;
+  const geo=new THREE.BufferGeometry();
+  geo.index=PLANE.index;
+  for(const k of ['position','normal','uv'])geo.setAttribute(k,PLANE.attributes[k]);
+  const data=new THREE.InstancedBufferAttribute(new Float32Array(2*faces.length),2);
+  geo.setAttribute('channel',data);
+  const m=new THREE.InstancedMesh(geo,fasciaLight(tex),faces.length);
+  for(const [j,l] of faces.entries()){
+    m.instanceMatrix.array.set(l.m,j*16);
+    data.setXY(j,j,l.power);
+  }
+  m.name='letter-faces';m.frustumCulled=false;m.matrixAutoUpdate=false;m.renderOrder=5;
+  scene.add(m);
+}
 function buildSigns() {
+  buildFasciaLights();
   const groups = new Map();
   for (const s of WORLD.signs) {
     const k = s.tex.image.width + 'x' + s.tex.image.height + (s.add ? '+' : '');

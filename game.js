@@ -3509,6 +3509,7 @@ function nqSurface(material, builder) {
       emis.addAssign(base.mul(select(foliage,float(0),float(0.118))).mul(PRU.day));
       rough.assign(select(foliage,float(.94),float(0.855)));
     } else rimK.assign(1);
+    if(ids===SURFACE_IDS.city)If(abs(mat.sub(.125)).lessThan(.002),()=>{emis.mulAssign(fasciaMix().oneMinus())});
   }
   if(branches)branches.Else(uncoated);
   else if(!matched && kind!=='turf')uncoated();
@@ -4491,6 +4492,25 @@ function platformGlow(u,print,T,W){
   const reflection=coating.mul(reflectance).mul(lamp);
   const transmission=reflectance.mul(-.71).add(1.03).mul(PRU.day.mul(.64).add(1));
   return mix(print,print.mul(transmission).add(reflection).add(cover),fade);
+}
+// Cross-fade the light, never the silhouette or surface. A fixed world
+// radius would soften the sign sooner on a high-resolution image.
+function fasciaMix(){
+  const scale=cameraProjectionMatrix.element(1).element(1).mul(THREE.TSL.screenSize.y);
+  return smoothstep(.009,.021,positionView.z.mul(-2).div(scale));
+}
+function fasciaLight(arr){
+  const m=basicGPU({transparent:true,depthWrite:false,side:THREE.FrontSide,blending:THREE.AdditiveBlending});
+  m.outputNode=Fn(()=>{
+    const W=positionWorld,u=uv(),a=attribute('channel','vec2');
+    const tex=texture(arr,u).grad(dFdx(u).mul(.599),dFdy(u).mul(.599)).depth(int(a.x.add(.5)));
+    const d=length(W.sub(cameraPosition));
+    const fog=exp(d.mul(NQN.uFogDen).negate()).oneMinus();
+    const air=fog.mul(mix(1,.55,clampT(W.y.div(180),0,1))).oneMinus();
+    const power=NQN.uNeon.mul(mix(circuitNode(W),1,.19)).mul(air).mul(a.y);
+    return vec4(tex.rgb.mul(fasciaMix()).mul(power),1);
+  })();
+  return m;
 }
 function signMaterialGPU(arr, add) {
   const m = basicGPU({ transparent: add, depthWrite: !add, side: THREE.DoubleSide, blending: add ? THREE.AdditiveBlending : THREE.NoBlending });   // additive signs weigh by alpha
@@ -18369,7 +18389,7 @@ function channelShape(face,ch){
 function channelLetter(p,shape,x,y,sx,sy,shear,depth,colour,power,side){
   const g=p.g,first=g.n;
   for(const ring of shape.rings)for(const pt of ring)
-    g._vert(p.root,x+pt.x*sx+pt.y*sy*shear,y+pt.y*sy,depth,0,0,1,colour,power,0);
+    g._vert(p.root,x+pt.x*sx+pt.y*sy*shear,y+pt.y*sy,depth,0,0,1,colour,power,.125);
   for(const [a,b,c] of shape.triangles)g.i.push(first+a,first+b,first+c);
   for(const ring of shape.rings){
     const a=ring.at(-1);
@@ -18474,6 +18494,31 @@ function fasciaPrint(layout,subtitle,accent,w,h,colour,open){
   }
   return canvasTex(cv);
 }
+// Integrate the same contours as the solid, including the separate
+// counters and per-letter voltage. Black carries zero light through
+// the mip chain. Never average straight alpha over a bright edge.
+function fasciaFace(p,w,h,depth,sign,layout,power){
+  const canvas=document.createElement('canvas');
+  canvas.width=512;canvas.height=128;
+  const c=canvas.getContext('2d',{alpha:false});
+  c.translate(canvas.width/2,canvas.height/2);c.scale(canvas.width/w,-canvas.height/h);
+  for(const l of layout){
+    const {shape,x,y,scale,height,shear,lit,k}=l;
+    c.fillStyle='rgb('+lit.map(v=>Math.round(242*v*k)).join(',')+')';
+    c.beginPath();
+    for(const ring of shape.rings){
+      for(let i=0;i<ring.length;i++){
+        const pt=ring[i],a=x+scale*pt.x+pt.y*height*shear,b=y+pt.y*height;
+        if(i===0)c.moveTo(a,b);else c.lineTo(a,b);
+      }
+      c.closePath();
+    }
+    c.fill('evenodd');
+  }
+  const m=sign.m.slice(),[x,y,z]=p.pt(0,0,depth+.0023);
+  m[12]=x;m[13]=y;m[14]=z;
+  sign.letters={tex:canvasTex(canvas),m,power:power*(255/242)};
+}
 function fitFascia(g,addSign,title,kind,width,centre,ry){
   const [face,factor,cap,track,shear,style,ink,accent,sub]=FASCIA_STYLES[title];
   const open=style==='open',cabaret=style==='marquee',slats=style==='slats';
@@ -18552,11 +18597,13 @@ function fitFascia(g,addSign,title,kind,width,centre,ry){
   else p.post(inset,0,-.05,r*1.15,.089,black,4,20,Math.PI*.5);
   fasciaBadge(p.at(inset,0,.051),title,r,neon,level*1.12);
   const tint=off?grey:neon.map((v,i)=>.058+v*.12+pigment[i]*.131);
+  const depth=.138+height*.041;
   for(const [i,l] of layout.entries()){
     const effect=rand()*.088+.956,secondary=title==='LUCKY 88'&&i>5||title[i]==='+';
-    const depth=.138+height*.041;
-    channelLetter(p,l.shape,l.x,l.y,l.scale,height,shear,depth,secondary?neon:pigment,level*effect,tint);
+    l.lit=secondary?neon:pigment;l.k=effect;
+    channelLetter(p,l.shape,l.x,l.y,l.scale,height,shear,depth,l.lit,level*effect,tint);
   }
+  fasciaFace(p,w,h,depth,sign,layout,level);
   // Already integrated as a single area emitter in the sign pool.
   GEO_EMIT.length=fixtures;
   sign.radiance=pigment.map((v,i)=>(v*.146+neon[i]*.046)*height/h*2);
@@ -41896,7 +41943,32 @@ const PLANE = new THREE.PlaneGeometry(1, 1);
 // become per-instance attributes.
 const SIGNS = [];          // { s: WORLD.signs entry, b: its batch, layer, vis }
 const SIGN_BATCHES = [];   // { mesh, list }
+// The light is emitted at the front edge of each solid letter. Ordinary
+// signs retain the artwork, distance culling and clustered light budget.
+function buildFasciaLights(){
+  const faces=[];
+  for(const s of WORLD.signs)if(s.letters){
+    faces.push(s.letters);
+    s.letters=null;
+  }
+  if(!faces.length)return;
+  const tex=signArrayGPU(faces.map(f=>f.tex));
+  tex.onUpdate=releaseStaticPixels;
+  const geo=new THREE.BufferGeometry();
+  geo.index=PLANE.index;
+  for(const k of ['position','normal','uv'])geo.setAttribute(k,PLANE.attributes[k]);
+  const data=new THREE.InstancedBufferAttribute(new Float32Array(2*faces.length),2);
+  geo.setAttribute('channel',data);
+  const m=new THREE.InstancedMesh(geo,fasciaLight(tex),faces.length);
+  for(const [j,l] of faces.entries()){
+    m.instanceMatrix.array.set(l.m,j*16);
+    data.setXY(j,j,l.power);
+  }
+  m.name='letter-faces';m.frustumCulled=false;m.matrixAutoUpdate=false;m.renderOrder=5;
+  scene.add(m);
+}
 function buildSigns() {
+  buildFasciaLights();
   const groups = new Map();
   for (const s of WORLD.signs) {
     const k = s.tex.image.width + 'x' + s.tex.image.height + (s.add ? '+' : '');
