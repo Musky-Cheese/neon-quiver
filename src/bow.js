@@ -267,32 +267,43 @@ function bowFollow(B){
 // A quarter cycle up to separation, followed by the free response of the
 // string. A shorter pull stores less energy. The simulation ray is live
 // immediately, even on a display fast enough to show an intermediate pose.
+// The serving rolls sideways over the pads before the power stroke.
+// Only the visual handoff uses this interval. Ballistics starts on input.
+const FINGER_ROLL=.00176;
 function stringStroke(power,type,recurve){
-  return Math.PI*.5*DRAWLEN*bowPull(power)/((40+64*power)*ARROWS[type].speed*(recurve?FIELD_BOW.speed:1));
+  return FINGER_ROLL+Math.PI*.5*DRAWLEN*bowPull(power)/((40+64*power)*ARROWS[type].speed*(recurve?FIELD_BOW.speed:1));
 }
 function servingDepth(B,load){
   if(B.state!=='release')return BRACE+load*DRAWLEN;
   const dt=stringStroke(B.relFrom,B.type,B.recurve), pull=bowPull(B.relFrom);
-  if(B.t<dt)return BRACE+pull*DRAWLEN*Math.cos(B.t/dt*Math.PI*.5);
+  if(B.t<dt){
+    const roll=clamp(B.t/FINGER_ROLL,0,1);
+    const drive=clamp((B.t-FINGER_ROLL)/(dt-FINGER_ROLL),0,1);
+    return BRACE+(pull*DRAWLEN-.0002*fingerEase(roll,0,1))*Math.cos(drive*Math.PI*.5);
+  }
   const t=B.t-dt;
   return BRACE-.021*pull*Math.exp(-t*25)*Math.sin(t*(B.recurve?139:165));
 }
 function looseHand(B,t){
-  const k=1-(1-clamp(t/.136,0,1))**3,pull=bowPull(B.relFrom);
+  const k=1-(1-clamp((t-FINGER_ROLL)/.136,0,1))**3,pull=bowPull(B.relFrom);
+  const roll=.005*fingerEase(t,0,FINGER_ROLL)*(1-fingerEase(t,.013,.083));
   // The fingers clear past the cheek, along the extension of the shaft.
-  return [.014+.016*k,.02-(.018+.017*pull)*k,BRACE+pull*DRAWLEN+(.036+.021*pull)*k];
+  return [.014+roll+.016*k,.02-(.018+.017*pull)*k,BRACE+pull*DRAWLEN+(.036+.021*pull)*k];
 }
 // One continuous path to and from the right hip. Both swap and reload use
 // the same off-screen pose. The tip levels first, the nock settles last.
 function carryShaft(t,from,stow){
   const q=[.337,-.365,.31];
-  const k=stow?1-fingerEase(t,.038,.45):fingerEase(t,.45,.913);
+  const k=stow?1-fingerEase(t,.101,.45):fingerEase(t,.45,.913);
   const a=stow?1-fingerEase(t,.14,.45):fingerEase(t,.453,.85);
-  const lift=stow?fingerEase(t,.008,.096):1-fingerEase(t,.909,.979);
+  const lift=stow?fingerEase(t,.008,.096):1-fingerEase(t,.909,.968);
+  // First get the open end of the nock ahead of the string, then
+  // bring it back along the shaft. Reverse the move for stowing.
+  const ahead=stow?fingerEase(t,0,.083):1-fingerEase(t,.953,.995);
   const curve=Math.sin(k*Math.PI);
   const pos=[lerp(q[0],from[0],k)+.02*curve,
     lerp(q[1],from[1],k)+curve*(.083+.076*k)+.019*lift*fingerEase(k,.69,1),
-    lerp(q[2],from[2],k)+.019*curve+.01*lift*fingerEase(k,.71,1)];
+    lerp(q[2],from[2],k)-.024*curve-.033*ahead*fingerEase(k,.42,.86)];
   const dir=norm3([.362*(1-a)-.094*curve,.484*(1-a)+.026*curve,-.798-.202*a]);
   return {pos,dir};
 }
@@ -304,11 +315,11 @@ function camTrack(p,y,z,side){
   const h=Math.abs(y-p[1]),dz=z-p[2];
   return Math.atan2(dz,h)-Math.asin(side*CAM_R/Math.hypot(h,dz));
 }
-function camPayout(p,sign,nockZ){
+function camPayout(p,sign,nockZ,nockX=.014){
   const a=camTrack(p,.02,nockZ,1);
   const tip=[0,p[1]+sign*CAM_R*Math.sin(a),p[2]+CAM_R*Math.cos(a)];
   // Subtract what the moving point of tangency peels off the spool.
-  const span=Math.hypot(.014,tip[1]-.02,tip[2]-nockZ);
+  const span=Math.hypot(nockX,tip[1]-.02,tip[2]-nockZ);
   return {tip,turn:span/CAM_R-a};
 }
 function camRest(sign){
@@ -320,7 +331,7 @@ function camRest(sign){
   return camPayout(p,sign,BRACE).turn;
 }
 const CAM_REST_TOP=camRest(1),CAM_REST_BOTTOM=camRest(-1);
-function compoundLimbs(tips,nockZ,bend,led,limbGlow){
+function compoundLimbs(tips,nockZ,bend,led,limbGlow,nockX){
   vmBox(0,0,0,1,1,1,UNPAINTED,led,0,0,0,MESH.nqRiser);
   for(const s of [1,-1]){
     let p=[0,s*.211,.011];
@@ -336,7 +347,7 @@ function compoundLimbs(tips,nockZ,bend,led,limbGlow){
       vm(MESH['nqLeaf'+i],frame,UNPAINTED,limbGlow);
       p=q;
     }
-    const track=camPayout(p,s,nockZ),rest=s>0?CAM_REST_TOP:CAM_REST_BOTTOM;
+    const track=camPayout(p,s,nockZ,nockX),rest=s>0?CAM_REST_TOP:CAM_REST_BOTTOM;
     const spin=s*(.31+track.turn-rest);
     vmBox(...p,1,1,1,UNPAINTED,null,spin,0,Math.PI/2,MESH.nqCam);
     tips.push(track.tip);
@@ -353,35 +364,35 @@ const REC_REST=[.147,.235,.331,.412,.462,.464,.399,.213,-.017,-.291];
 const REC_BEND=[.061,.126,.214,.289,.379,.467,.551,.646,.663,.63];
 // Solve for the tension at which the braced string retains its length.
 // A recurve rolls the serving off the back of the limb as it is drawn.
-function recurveSpan(sign,nock,k,out){
+function recurveSpan(sign,nock,k,out,nockX=.014){
   let y=REC_ORIGIN,z=-.014,y0=.02*sign,best=-Infinity,j=0,span=0;
   if(out)out[0]=[0,y*sign,z];
   for(let i=0;i<REC_REST.length;i++){
     const a=REC_REST[i]+REC_BEND[i]*k;
     y+=Math.cos(a)*REC_LENGTH;z+=Math.sin(a)*REC_LENGTH;
     const m=(z+.006-nock)/(y-y0);
-    if(m>best){best=m;j=i+1;span=Math.hypot(y-y0,z+.006-nock,.014)+(REC_REST.length-j)*REC_LENGTH}
+    if(m>best){best=m;j=i+1;span=Math.hypot(y-y0,z+.006-nock,nockX)+(REC_REST.length-j)*REC_LENGTH}
     if(out)out[i+1]=[0,y*sign,z];
   }
   if(out)out.contact=j;
   return span;
 }
-function recurvePose(sign,nock){
+function recurvePose(sign,nock,nockX){
   const span=recurveSpan(sign,.13,0);
   let a=-.16,b=1.44;
   for(let i=0;i<15;i++){
     const k=(a+b)*.5;
-    if(recurveSpan(sign,nock,k)>span)a=k;else b=k;
+    if(recurveSpan(sign,nock,k,null,nockX)>span)a=k;else b=k;
   }
   const pts=[];
-  recurveSpan(sign,nock,(a+b)*.5,pts);
+  recurveSpan(sign,nock,(a+b)*.5,pts,nockX);
   return pts;
 }
-function recurveLimbs(B,tips,nockZ,led,glow){
+function recurveLimbs(B,tips,nockZ,led,glow,nockX){
   vmBox(0,0,0,1,1,1,UNPAINTED,led,0,0,0,MESH.nqFieldRiser);
   B.limbs=[];
   for(const s of [1,-1]){
-    const path=recurvePose(s,nockZ);
+    const path=recurvePose(s,nockZ,nockX);
     B.limbs.push(path);
     for(let i=0;i<REC_REST.length;i++){
       const frame=M4.align(_lm,...path[i],...path[i+1],1,1);
@@ -444,23 +455,29 @@ function drawBowViewmodel(camM, time, player) {
 
   // ---- string / nock point
   const nockZ=servingDepth(B,load);
+  const roll=B.state==='release'?fingerEase(B.t,.00078,FINGER_ROLL)*
+    (1-fingerEase(BRACE+DRAWLEN*bowPull(B.relFrom)-nockZ,.043,.102)):0;
+  const nock=[.014-.03*roll,.02,nockZ];
   const bend = clamp((nockZ - BRACE) / DRAWLEN, -0.2, 1.1);
   // ---- limbs
   const tips = [];
   const glowK = 0.35 + d * 0.6 + (B.state === 'release' ? Math.exp(-B.t * 20) * 1.5 : 0);
   const limbGlow = A.glow.map(v=>v*glowK*.34);
   const led = A.glow.map(v=>v*(.22+.19*d));
-  if(B.recurve)recurveLimbs(B,tips,nockZ,led,limbGlow);
-  else compoundLimbs(tips,nockZ,bend,led,limbGlow);
+  if(B.recurve)recurveLimbs(B,tips,nockZ,led,limbGlow,nock[0]);
+  else compoundLimbs(tips,nockZ,bend,led,limbGlow,nock[0]);
   drawGripHand(B,led,dE,settle);
 
   // ---- arrow + right hand
-  const nock = [0.014, 0.02, nockZ];
   let handPos = nock.slice(); let arrowNock = null, arrowDir = [0, 0, -1], arrowUp = [0, 1, 0]; let carrying = false;
   if (B.state === 'ready' || B.state === 'drawing' || B.state === 'letdown') arrowNock=nock;
   else if(B.state==='release'){
     handPos=looseHand(B,B.t);
-    if(B.t<stringStroke(B.relFrom,B.type,B.recurve))arrowNock=nock;
+    if(B.t<stringStroke(B.relFrom,B.type,B.recurve)){
+      arrowNock=nock;
+      // Keep the carbon on the rest as the tail moves away from the tab.
+      arrowDir=norm3([.014-nock[0],0,-nock[2]]);
+    }
   }else if(B.state==='reload'){
     const t=clamp(B.t,0,1);
     if(B.carryOld||t>=.45){

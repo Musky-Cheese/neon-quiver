@@ -34,21 +34,28 @@ function drawGrip(B){
 // on the V. When unloaded it opens from the distal joint outwards.
 function hookFinger(B,g,i,slope){
   const lengths=DIGITS[i], little=i===3;
-  const y=[16.6,-15.3,-36,-54.3][i];
+  const y=[18.46,-18.55,-39.1,-58.3][i];
   const spread=little?-4.5:i===0?3.4:i===1?-.86:-2;
-  const relax=g.release?fingerEase(B.t,.004+i*.004,.06+i*.007):
+  // The load opens the last joint first. The other two follow over
+  // the rest of the release as the hand passes the cheek.
+  const snap=g.release?fingerEase(B.t,0,FINGER_ROLL):0;
+  const relax=g.release?lerp(0.2*snap,1,fingerEase(B.t,.004+i*.004,.06+i*.007)):
     g.reload?(B.carryOld?g.drop:1-fingerEase(B.t,.802+i*.024,.951+i*.012)):0;
   const carry=g.reload?(B.carryOld?g.drop:g.reach*(1-g.lock)):0;
   const tension=g.press, tilt=clamp(slope,-.8,.22)*g.lock;
-  const root=[[32,12,35],[34,-11.4,34],[32,-34,36],[33,-52,41]][i];
+  const root=[[32,13.9,35],[34,-13.7,34],[32,-36,36],[37,-55,53]][i];
   root[2]+=tilt*[17,18,30,26][i];
-  const drift=y-root[1]+relax*spread*(1-carry) + carry*(i===0?-1.24:i===1?-.38:-1.7);
+  const drift=y-root[1]+relax*spread*(1-carry) + carry*(i===0?-1.89:i===1?1.86:-1.7);
   if(little) {
-    const curl=.63 + tension*.28 + carry*.28 - relax*.42;
+    const curl=.27+tension*.43*(B.carryOld?1-fingerEase(B.t,0,.04):1) + carry*.102 - relax*.086;
     return fingerArc(root,lengths,[.22*curl,1.37*curl,2.68*curl],drift,1);
   }
   const z=tilt*Math.abs(y);
-  const goal=[-6.8-.021*Math.abs(y), y, z-lengths[3]-2.6+1.1*tension];
+  // The pad sits in the plane normal to the serving. Convert the
+  // desired distance from that plane to a depth at this knuckle's Y.
+  // A fixed Z offset buries the serving in the glove at full draw.
+  const h=[14.23,13.94,13.7][i]-.47*tension+.409*(tension-.28)*(1-tension);
+  const goal=[-8.16-.025*Math.abs(y), y, z-h*Math.hypot(1,tilt)];
   const x=root[0]-goal[0];
   const l1=Math.sqrt(lengths[0]**2-(.61*drift)**2), l2=Math.sqrt(lengths[1]**2-(.26*drift)**2);
   // Slide the metacarpal with the string. A fixed root would force a
@@ -62,9 +69,9 @@ function hookFinger(B,g,i,slope){
   const line=Math.atan2(x,d);
   const a=line-Math.acos(clamp((L*L+l1*l1-l2*l2)/(2*L*l1),-1,1));
   const b=line+Math.acos(clamp((L*L+l2*l2-l1*l1)/(2*L*l2),-1,1));
-  const hook=2.41+.39*tension;
-  const open=g.release?fingerEase(B.t,.024+.006*i,.106+.01*i):relax;
-  const tip=g.release?fingerEase(B.t,.002+.005*i,.053+.007*i):relax;
+  const hook=2.24+.107*tension;
+  const open=g.release?lerp(0.115*snap,1,fingerEase(B.t,.024+.006*i,.106+.01*i)):relax;
+  const tip=g.release?lerp(0.49*snap,1,fingerEase(B.t,.002+.005*i,.053+.007*i)):relax;
   const rest=[.05+.095*i,.34+.174*i,.61+.248*i];
   // Oppose the curled index and middle pads above and below the nock.
   // Keep the same grip through the handoff as a swapped shaft leaves view.
@@ -78,10 +85,10 @@ function hookFinger(B,g,i,slope){
 function bowFinger(i,pressure,recoil){
   // The fingertips wrap a tapered, elliptical grip. The pinky starts
   // farther forward and can't reach around it as far as the index.
-  const loose=pressure*(.035+i*.036)+recoil*(.051+.044*i);
-  const root=[-28.1-i*.62,-11.9-19.2*i,[32,34,31,23.4][i]];
-  return fingerArc(root,DIGITS[i],[-.108-loose*.27,[.77,.858,.75,.591][i]-loose,
-    [1.53,1.68,1.49,1.33][i]-loose*1.24],-2.5+i*.55,-1);
+  const loose=pressure*(.01+i*.012)+recoil*(.023+i*.018);
+  const root=[-26.43-i*.92,-11.9-19.2*i,[32,34,31,23.4][i]];
+  return fingerArc(root,DIGITS[i],[-.108-loose*.27,[.899,.933,.893,.858][i]-loose,
+    [1.518,1.533,1.489,1.393][i]-loose*1.24],-2.5+i*.55,-1);
 }
 function glovePart(pose,a,b,radius,j,side,compression){
   const m=poolM(),r=radius/10,scale=[.038,.024,.017][j];
@@ -136,7 +143,7 @@ function drawHand(pos,carrying,led,tips,nock,dir) {
     const tip=tips[i?1:0];
     const angle=g.release?B.releaseSlope[i?1:0]:(tip[2]-nock[2])/Math.abs(tip[1]-nock[1]);
     const pts=hookFinger(B,g,i,angle);
-    gloveDigit(pose,pts,DIGITS[i][3],1,i===3?0:g.press);
+    gloveDigit(pose,pts,i===3?DIGITS[i][3]:10.27,1,i===3?0:g.press);
   }
   const pinch=g.reload?(B.carryOld?g.drop:g.reach*(1-g.lock)):0;
   const release=g.release?1-g.lock:g.reload&&!B.carryOld?1-fingerEase(B.t,0,.26):0;

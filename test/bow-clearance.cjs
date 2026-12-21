@@ -105,3 +105,96 @@ for(const recurve of [false,true]){
 for(const key of ['field string','compound string'])assert(lowest[key].d>3,key);
 for(const key of ['cable draw','cable grip','cable shaft'])assert(lowest[key].d>8,key);
 console.log({poses,checks,maxTangent});console.table(lowest);
+
+// A capsule around each bone misses the welt and the pads below it.
+// Project the actual triangles into the plane normal to the serving.
+// An interior crossing has zero distance. Otherwise minimise along the
+// projected edges inside the axial interval of the wrap.
+function servingGap(mesh,a,b){
+  const v=vertices(mesh),idx=mesh.g.i;
+  const x=b[0]-a[0],y=b[1]-a[1],z=b[2]-a[2],len=Math.hypot(x,y,z);
+  const X=x/len,Y=y/len,Z=z/len,h=Math.hypot(Y,Z);
+  assert(h>.1);
+  for(let i=0;i<v.length;i+=3){
+    const p=v[i]-a[0],q=v[i+1]-a[1],r=v[i+2]-a[2];
+    v[i]=h*p-X*(Y*q+Z*r)/h;
+    v[i+1]=(Z*q-Y*r)/h;
+    v[i+2]=X*p+Y*q+Z*r;
+  }
+  let best=Infinity;
+  function edge(i,j){
+    const p=v[i],q=v[i+1],r=v[i+2];
+    const dx=v[j]-p,dy=v[j+1]-q,dz=v[j+2]-r;
+    if(Math.max(r,v[j+2])<0||Math.min(r,v[j+2])>len)return;
+    const lo=dz===0?0:dz<0?(len-r)/dz:-r/dz;
+    const hi=dz===0?1:dz<0?-r/dz:(len-r)/dz;
+    const k=Math.max(0,lo,Math.min(1,hi,-(p*dx+q*dy)/(dx*dx+dy*dy||1)));
+    best=Math.min(best,(p+k*dx)**2+(q+k*dy)**2);
+  }
+  for(let t=0;t<idx.length;t+=3){
+    const i=idx[t]*3,j=idx[t+1]*3,k=idx[t+2]*3;
+    if(Math.max(v[i+2],v[j+2],v[k+2])<0||Math.min(v[i+2],v[j+2],v[k+2])>len)continue;
+    const A=v[j]*v[k+1]-v[j+1]*v[k],C=v[i]*v[j+1]-v[i+1]*v[j],B=v[k]*v[i+1]-v[k+1]*v[i];
+    const d=A+B+C;
+    if(d!==0&&A*d>=0&&B*d>=0&&C*d>=0){
+      const along=(v[i+2]*A+v[j+2]*B+v[k+2]*C)/d;
+      if(along>=0&&along<=len)return 0;
+    }
+    edge(i,j);edge(j,k);edge(k,i);
+  }
+  return Math.sqrt(best);
+}
+
+const seats={min:Infinity,max:0,clear:Infinity,pinky:Infinity,checks:0};
+function checkHook(label,loaded){
+  const items=pose(),hand=items.findIndex(it=>it.g.name==='nqDrawPalm');
+  const serving=items.filter(it=>it.g.name==='nqServing').map(it=>
+    [-.044,.044].map(y=>mm(M.pt(it.m,0,y,0,[]))));
+  assert.equal(serving.length,2);
+  for(let j=0;j<4;j++){
+    let gap=Infinity;
+    for(let k=1;k<=3;k++){
+      const part=items[hand+j*3+k];
+      assert(part.g.name?.startsWith('nq'));
+      gap=Math.min(gap,servingGap(part,...serving[j?1:0]));
+    }
+    // The wrap radius varies between 1.51 and 1.66 mm across the turns.
+    // Allow for soft pad compression and the low polygon count of the cord.
+    assert(gap>1.25,label+' string penetrated finger '+j+' at '+gap);
+    if(j===3){
+      seats.pinky=Math.min(seats.pinky,gap);
+      assert(gap>2.8,label+' little finger caught the serving');
+    }else if(loaded){
+      seats.min=Math.min(seats.min,gap);seats.max=Math.max(seats.max,gap);
+      assert(gap<1.96,label+' floating finger '+j+' at '+gap);
+    }else seats.clear=Math.min(seats.clear,gap);
+    seats.checks++;
+  }
+}
+for(const recurve of [false,true]){
+  Object.assign(B,{recurve,type:0,state:'drawing',carryOld:false,t:0,kick:0});
+  for(let i=0;i<=50;i++){
+    B.draw=i/50;
+    checkHook('draw '+i,true);
+  }
+  for(const power of [.2,.62,1]){
+    Object.assign(B,{state:'drawing',draw:power,relFrom:power,t:0,carryOld:false});
+    pose(); // Records the angle of each loaded leg.
+    Object.assign(B,{state:'release',draw:0,kick:1});
+    for(let i=0;i<=48;i++){
+      B.t=i/10000;
+      checkHook('loose '+power+' '+i,false);
+    }
+    Object.assign(B,{state:'reload',carryOld:true,swapFrom:power,kick:0});
+    for(let i=0;i<35;i++){
+      B.t=i/160;
+      checkHook('stow '+power+' '+i,false);
+    }
+  }
+  Object.assign(B,{state:'reload',carryOld:false,kick:0});
+  for(let i=145;i<=200;i++){
+    B.t=i/200;
+    checkHook('nock '+i,false);
+  }
+}
+console.log(seats);
