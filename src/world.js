@@ -330,6 +330,8 @@ function drawSupplies(time) {
 /* ---------------- ambient emitters: steam vents, burn barrels, rain splashes ---------------- */
 function updateAmbient(dt) {
   const px = PLAYER.x, pz = PLAYER.z;
+  const water=GAME.state!=='title'&&!WORLD.labGround&&Math.max(...THEME.fountain)>0;
+  AUD.fountain(water?clamp((17-Math.hypot(px,pz))*.114,0,1):0,GAME.time);
   AUD.harbour(GAME.state === 'title' ? 0 : clamp((px - 150) / 30, 0, 1) * clamp((60 - Math.abs(pz + 4)) / 20, 0, 1), dt);   // water, horns, cranes near the Docks
   // steam vents breathe: a steady plume that swells in pulses, billows as it rises, leans with the wind,
   // takes the colour of the night air, and hangs thicker in the cold

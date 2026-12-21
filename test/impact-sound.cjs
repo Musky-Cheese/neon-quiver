@@ -29,7 +29,7 @@ function wav(base64,rate){
         const cues={
           flesh:p=>a.hit(false,p), cloth:p=>a.hit(false,p,false,true), plate:p=>a.hit(false,p,true),
           clasp:p=>a.unseat(p),lid:p=>a.helmet(p),glass:p=>a.thunk(p,'glass'),wet:p=>a.thunk(p,'wet'),
-          dry:p=>a.thunk(p,'asphalt'),wood:p=>a.thunk(p,'wood'),metal:p=>a.thunk(p,'metal'),
+          basin:p=>a.thunk(p,'basin'),water:p=>a.thunk(p,'water'),dry:p=>a.thunk(p,'asphalt'),wood:p=>a.thunk(p,'wood'),metal:p=>a.thunk(p,'metal'),
           shatter:p=>{a.hit(true,p,true);a.unseat(p)}
         };
         const c=new OfflineAudioContext(2,Math.ceil(rate*(1+step*2*Object.keys(cues).length)),rate);
@@ -104,6 +104,8 @@ function wav(base64,rate){
         assert(s.shatter.tail>s.plate.tail*2,'missing clasp');
         assert(s.glass.tail>s.metal.tail*1.3,'glass resonance too short');
         assert(s.metal.treble>2*s.wood.treble,'no metal ring');
+        assert(s.basin.tail>s.wet.tail&&s.basin.treble<s.wet.treble,'missing damped steel under the basin');
+        assert(s.water.tail>s.basin.tail,'missing spray in open water');
         assert(s.wet.treble>3*s.dry.treble&&s.wet.tail>s.dry.tail,'missing spray');
       }
     }

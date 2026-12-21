@@ -486,7 +486,15 @@ const AUD = {
         for(const [f,lag] of [[790,.041],[1246,.096],[873,.162]])
           this.tone('sine',f,f*1.61,.064,.045/(1+lag*5),o,t+lag,.002);
         break;
-      case 'water':
+      case 'basin': case 'water':
+        if(surface==='basin'){
+          // The tip reaches bare steel just after breaking the surface.
+          // The shallow water damps the higher modes of the dish.
+          this.burst('bandpass',2697,743,1.43,.063,.211,o,t+.003,.001);
+          this.tone('triangle',316,219,.147,.138,o,t+.004,.001);
+          this.tone('sine',774,708,.207,.036,o,t+.008);
+          this.burst('highpass',5830,1423,1.21,.115,.086,o,t+.053,.011);
+        }
         this.burst('bandpass',850,230,1.1,.31,.2,o,t,.006);
         this.burst('highpass',4300,1800,.7,.15,.083,o,t+.008);
         this.tone('sine',410,780,.09,.034,o,t+.069);
@@ -639,6 +647,52 @@ const AUD = {
       const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22 / (i + 1), t + 0.4); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
       o.connect(lp); lp.connect(g); g.connect(this.sfx); o.start(t); o.stop(t + d + 0.1);
     });
+  },
+  // Two banks of recirculating water. A low pulsing return and the
+  // brighter spray use different playheads of the prepared rain buffer.
+  // They follow the pressure cycle without advancing the gameplay RNG.
+  fountain(level,time) {
+    const c=this.ctx;
+    if(!c||!this.rainBuf||!c.createPanner)return;
+    const t=this.now();
+    let loop=this.pump;
+    if(!loop){
+      if(level<=0)return;
+      loop=this.pump={voices:[],next:0,silent:null};
+      for(const side of [-1,1]){
+        const p=c.createPanner();
+        p.panningModel='equalpower';p.distanceModel='inverse';
+        p.refDistance=2.36;p.rolloffFactor=.76;p.maxDistance=30;
+        const x=side*1.784,z=side*1.489;
+        if(p.positionX){p.positionX.value=x;p.positionY.value=1.091;p.positionZ.value=z}
+        else p.setPosition(x,1.091,z);
+        p.connect(this.amb);
+        for(const high of [false,true]){
+          const source=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();
+          source.buffer=this.rainBuf;source.loop=true;source.loopEnd=this.rainLen/c.sampleRate;
+          source.playbackRate.value=(high?1.29:.807)+side*.051;
+          f.type='bandpass';f.Q.value=high?.637:1.181;f.frequency.value=high?3571:574;
+          g.gain.value=0;source.connect(f);f.connect(g);g.connect(p);
+          source.start(t,(high?6.782:1.24)+side*.871);
+          loop.voices.push({source,f,g,high,side});
+        }
+      }
+    }
+    if(level>0)loop.silent=null;
+    else if(loop.silent==null)loop.silent=t;
+    else if(t-loop.silent>.89){
+      for(const v of loop.voices)v.source.stop(t);
+      this.pump=null;return;
+    }
+    if(t<loop.next)return;
+    loop.next=t+.051;
+    const pulse=Math.sin(time*1.31),roll=Math.cos(time*.82+.491);
+    for(const {f,g,high,side} of loop.voices){
+      const head=pulse*side+.57*roll;
+      const amp=high?.142+.029*head:.269-.041*head;
+      paramTarget(f.frequency,Math.round(high?3467+364*head:566-116*head),t,.115);
+      paramTarget(g.gain,level*amp,t,.094);
+    }
   },
   // ---------------- harbour ambience: lapping water (faded in near the Docks), a far-off horn, crane steel creaking ----------------
   harb: null,

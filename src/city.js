@@ -684,7 +684,7 @@ function buildCity() {
   // holo fountain
   g.cyl(M4.trs(M, 0, 0.45, 0, 0, 0, 0, 8.4, 0.9, 8.4), [0.1, 0.1, 0.13], 0, 4, 32);
   g.cyl(M4.trs(M, 0, 0.92, 0, 0, 0, 0, 7.4, 0.04, 7.4), [0.024, 0.16, 0.22], 0.36, 0, 32);
-  g.ring(M4.trs(M, 0, 0.92, 0, 0, 0, 0, 4.2, 1, 4.2), [0.05, 0.62, 0.86], 1.4, 0, 1, 0.05, 48, 4);
+  g.ring(M4.trs(M, 0, .864, 0, 0, 0, 0, 4.341, 1, 4.341), [0.05, 0.62, 0.86], 1.76, 0, 1, .0071, 96, 6);
   // Recessed lens in a stepped alloy housing. All rings share the static plaza batch.
   const bezel = [0.31, 0.36, 0.4], rubber = [0.025, 0.03, 0.045];
   g.lathe(M4.trs(M, 0, 0, 0, 0, 0, 0, 1, 1, 1), [
@@ -696,7 +696,7 @@ function buildCity() {
   for (const [radius, height, tube, power] of [[0.69, 1.83, 0.027, 1.5], [1.15, 0.945, 0.024, 0.82], [3.37, 0.945, 0.022, 0.68]]) {
     g.ring(M4.trs(M, 0, height, 0, 0, 0, 0, radius, 1, radius), NEON.cyan, power, 0, 1, tube / radius, 64, 6);
   }
-  WORLD.circles.push({ x: 0, z: 0, r: 4.3, h: 1.0 }, { x: 0, z: 0, r: 0.8, h: 2.1 });
+  WORLD.circles.push({ x: 0, z: 0, r: 4.3, h: 1.0, fountain:true }, { x: 0, z: 0, r: 0.8, h: 2.1, fountain:true });
   WORLD.lights.push({ p: [0, 3.5, 0], r: 18, c: [0.4, 1.6, 2.2], kind: 'fountain' });
   // Projector cooling fins, ceramic insulators and in-ground path markers.
   for (let i=0;i<48;i++) {
@@ -767,7 +767,11 @@ function drawCityDynamic(time) {
   if (Math.max(...THEME.fountain) === 0) return;
   if (PLAYER.x * PLAYER.x + PLAYER.z * PLAYER.z > 190 * 190) return;
   for (let i = 0; i < 3; i++) {
-    const m = M4.trs(poolM(), 0, 4.5 + i * 0.3, 0, 0.5 + i * 0.4 + Math.sin(time * 0.5 + i) * 0.2, time * (0.4 + i * 0.25), 0.3 * i, 2.2 + i * 0.7, 2.2 + i * 0.7, 2.2 + i * 0.7);
+    const radius=2.2+i*.7;
+    const m=M4.trs(poolM(),0,4.5+i*.3,0,.5+i*.4+Math.sin(time*.5+i)*.2,
+      time*(.4+i*.25),.3*i,radius,radius,radius);
+    // Reflect the very same tilted plane in the catch basin.
+    CASCADE.orbits[i].set(m[4]/radius,m[5]/radius,m[6]/radius,radius);
     const k = 1 - i * 0.17;
     drawItem(MESH.holoRing, m, [0.025, 0.19, 0.26], [0.056 * k, 1.17 * k, 1.86 * k]);
   }

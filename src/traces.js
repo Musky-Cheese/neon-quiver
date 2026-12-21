@@ -188,12 +188,13 @@ function wetStep(x,y,z,yaw,body=null,side=1){
     if(body.crawl||body.lame)mark(x,y+.034,z,.114,.52,yaw,false,1);
     else mark(x,y+.034,z,.148,.29,yaw,false,4);
   }
-  const flooded=waterAt(x,z);
+  const basin=inBasin(x,y,z),flooded=basin||waterAt(x,z);
   if(!flooded){placeTread(x,y,z,yaw,body,side,inside);scuffWindfall(x,y,z,body)}
   if(inside||(!flooded&&(WX.wet<.61||THEME.rain<.2||WX.cover>.21)))return;
   const dx=-Math.sin(yaw),dz=-Math.cos(yaw);
   const weight=body?clamp(body.scale*.94,.72,1.35):1;
-  if(flooded)fxWave(x,.086,z,.41*weight,.42,[.147,.21,.245],.42);
+  if(basin)disturbFilm(x,.992,z,dx,dz,weight*1.22);
+  else if(flooded)fxWave(x,.086,z,.41*weight,.42,[.147,.21,.245],.42);
   else disturbFilm(x,y,z,dx,dz,weight);
   const n=Math.ceil(10*weight*fxBudget());
   for(let i=0;i<n;i++){

@@ -284,6 +284,7 @@ function stepFromBoot(){
   P.stepSide=0;
 }
 function impactSite(x,y,z,dir,material,body){
+  if(body?.fountain&&material==='water')return {kind:'water',x,y:.992,z,nx:0,ny:1,nz:0};
   if(material==='water'||material==='ice'||(x-PLAYER.x)**2+(z-PLAYER.z)**2>48**2)return null;
   const hit=(body?.laminate&&panelContact(body,x,y,z,dir))||
     contactSurface(x,y,z,dir,y<=.021?.112:.275);

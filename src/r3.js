@@ -2038,7 +2038,7 @@ function render3(time,W,H,fov,cam,viewW,viewH) {
   partBuf.needsUpdate = true; partBuf.updateRanges.length = 0; partBuf.addUpdateRange(0, Math.max(1, count) * FX_STRIDE);
   partGeo.instanceCount = count;   // 0 skips the draw
   partMat.uniforms.uH.value = H / (2 * Math.tan(fov * Math.PI / 360));
-  syncDecals(); syncImprints(); updateFootShade(); syncCaseLamps();
+  syncDecals(); syncImprints(); updateFootShade(); syncCaseLamps(); syncCascade(time);
   GPU_PROF.tag = 'env map';
   updateEnv(cam);
   GPU_PROF.tag = null;

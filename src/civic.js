@@ -49,6 +49,15 @@ function civicDetail(){
     p.box(0,1.016,1.068,.25,.084,.33,C.hull,4);
     p.post(0,1.049,1.098,.091,.085,C.black,4,10);
     p.post(0,1.092,1.098,.072,.012,C.cyan,0,12,0,0,.86);
+    // Sealed bronze neck on a folded foot. The streams leave the
+    // throat at just over one metre, outside the ceramic trim.
+    p.box(0,.998,1.359,.174,.088,.212,C.hull,4);
+    const a=p.at(0,1.067,1.397,0,.567);
+    a.post(0,-.019,0,.074,.063,C.copper,4,10);
+    a.post(0,.013,0,.058,.024,C.gold,4,10);
+    a.post(0,.027,0,.038,.011,C.black,15,10);
+    a.post(0,.034,0,.029,.01,C.cyan,0,10,0,0,.61);
+    for(const s of [-1,1])p.post(s*.068,1.042,1.303,.012,.009,C.tin,4,6);
     if(j%2===0){
       p.box(0,1.354,.612,.205,.419,.063,C.hull,4);
       p.wire([[0,1.48,.636],[0,1.23,.791],[-.03,1.087,.811],[-.07,1.041,1.046]],.031,C.black,15);

@@ -303,9 +303,15 @@ function fxCrystalBurst(x,y,z,k) {
     if (i%3===0) fxSmoke(x,y,z,Math.sin(a)*v*.61,-.31,Math.cos(a)*v*.61,1.09,.48,.59,FX_COLD,.49);
   }
 }
+function inBasin(x,y,z){
+  if(y<.931||y>1.041||WORLD.labGround)return false;
+  const r2=x*x+z*z;
+  return r2>1.314**2&&r2<3.48**2;
+}
 // Collision snapshots predate material tags. Match real glass panels in panel-local
 // space at the hit only. Decorative panes never change the collision or stop a shot.
 function fxSurface(hit,x,y,z) {
+  if(hit?.fountain)return inBasin(x,y,z)?'water':'metal';
   if (hit?.surface) return hit.surface;
   if (!hit) {
     if (waterAt(x,z)) return 'water';
@@ -374,6 +380,21 @@ function waterFleck(x,y,z,vx,vy,vz,glint){
   p.mode=FX_SPRAY;p.floor=y+.001;
 }
 function fxSurfaceHit(x,y,z,dir,material) {
+  if(material==='water'&&inBasin(x,y,z)){
+    // A broad crown, with a narrower column over the head of the arrow.
+    // The drop underneath is only a few centimetres, not a flooded road.
+    disturbFilm(x,.992,z,dir[0],dir[2],-1.62);
+    const n=41*fxBudget();
+    for(let i=0;i<n;i++){
+      const a=i*2.39996,column=i%4===0;
+      const speed=fxRange(.41,1.39)*(column?.36:1);
+      const push=column?.116:.634;
+      const dx=Math.sin(a)*speed+dir[0]*push,dz=Math.cos(a)*speed+dir[2]*push;
+      const up=(column?fxRange(2.28,3.02):fxRange(.41,2.04))-dir[1]*.377;
+      waterFleck(x,.996,z,dx,up,dz,i%3===1);
+    }
+    return;
+  }
   if(material==='wet'){
     disturbFilm(x,y,z,dir[0],dir[2],-1.27);
     const n=23*fxBudget();
