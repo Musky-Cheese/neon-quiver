@@ -21805,53 +21805,176 @@ function sprayWall(hit,dir,size){
     return;
   }
 }
-// The capsule still decides damage. For a nearby entry only, project the
-// arrow onto the posed triangles. Scratch buffers grow to the largest rig
-// once. Barycentrics on three shared vertices survive every LOD change.
-const entryRay=new THREE.Ray(),entryV=new THREE.Vector3(),entryHit=new THREE.Vector3();
-const entryTri=[new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()];
-let entryCache=new Float32Array(0);
-function surfaceEntry(z,hit,dir){
+// Resolve a hit on the visible skin. Project the struck part into shaft
+// space once. Intersect it along Z, or seat a grazing shot on the nearest
+// silhouette edge. All LODs share the three vertex addresses and weights.
+const entryV=new THREE.Vector3();
+const ENTRY={
+  space:new THREE.Matrix4(),bind:new THREE.Matrix4(),turn:new THREE.Matrix4(),
+  palette:new Float64Array(0),points:new Float32Array(0),marks:new Uint32Array(0),step:0
+};
+function prepareEntry(mesh,p,dir){
+  const sk=mesh.skeleton,E=ENTRY,n=mesh.geometry.attributes.position.count;
+  if(E.marks.length<n){
+    E.points=new Float32Array(n*3);
+    E.marks=new Uint32Array(n);
+  }
+  if(!(E.step=(E.step+1)>>>0)){E.marks.fill(0);E.step=1}
+  const [x,y,z]=dir,s=Math.hypot(x,z);
+  const u=s>1e-7?z/s:1,v=s>1e-7?-x/s:0;
+  const a=y*v,b=z*u-x*v,c=-y*u;
+  E.space.set(u,0,v,-u*p[0]-v*p[2],
+    a,b,c,-a*p[0]-b*p[1]-c*p[2],
+    x,y,z,-x*p[0]-y*p[1]-z*p[2],0,0,0,1);
+  if(E.palette.length<sk.bones.length*16)E.palette=new Float64Array(sk.bones.length*16);
+  for(let j=0;j<sk.bones.length;j++){
+    E.bind.multiplyMatrices(sk.boneInverses[j],mesh.bindMatrix);
+    E.turn.multiplyMatrices(E.space,sk.bones[j].matrixWorld);
+    E.turn.multiply(E.bind).toArray(E.palette,j*16);
+  }
+}
+function entryVertex(i,p,id,w){
+  const {points:q,palette:m,marks,step}=ENTRY;
+  if(marks[i]===step)return;
+  marks[i]=step;
+  const j=i*3,x=p[j],y=p[j+1],z=p[j+2];
+  let u=0,v=0,d=0;
+  for(let k=i*4;k<i*4+4;k++){
+    const gain=w[k];if(!gain)continue;
+    const t=id[k]*16;
+    u+=gain*(m[t]*x+m[t+4]*y+m[t+8]*z+m[t+12]);
+    v+=gain*(m[t+1]*x+m[t+5]*y+m[t+9]*z+m[t+13]);
+    d+=gain*(m[t+2]*x+m[t+6]*y+m[t+10]*z+m[t+14]);
+  }
+  q[j]=u;q[j+1]=v;q[j+2]=d;
+}
+function entryRim(q,i,j,k,best){
+  const x=q[i],y=q[i+1],u=q[j]-x,v=q[j+1]-y;
+  const h=u*u+v*v;
+  if(h<1e-18)return;
+  const t=clamp(-(x*u+y*v)/h,0,1),r=(x+u*t)**2+(y+v*t)**2;
+  if(r>=best.r)return;
+  const d=lerp(q[i+2],q[j+2],t);
+  if(d<best.lo||d>best.hi)return;
+  best.r=r;best.i=i;best.j=j;best.k=k;
+  best.u=1-t;best.v=t;best.d=d;
+}
+function surfaceEntry(z,hit,dir,part){
   const r=z.rig;
-  if(!r?.mz||(z.x-PLAYER.x)**2+(z.z-PLAYER.z)**2>100||z.headless)return null;
-  const m=r.mesh,g=m.geometry,p=g.attributes.position,idx=g.index.array;
-  const reach=.34*z.scale;
-  entryRay.direction.fromArray(dir).normalize();
-  entryRay.origin.fromArray(hit).addScaledVector(entryRay.direction,-reach);
-  // SkinnedMesh.bindMatrixInverse removes the mesh transform in attached
-  // mode. Compose the bone matrices once instead of once per triangle.
-  const sk=m.skeleton,mat=sk.boneMatrices;
-  sk.update();
-  const id=g.attributes.skinIndex.array,w=g.attributes.skinWeight.array;
-  if(entryCache.length<p.count*3)entryCache=new Float32Array(p.count*3);
-  const q=entryCache;
-  for(let i=0;i<p.count;i++){
-    entryV.fromBufferAttribute(p,i).applyMatrix4(m.bindMatrix);
-    const x=entryV.x,y=entryV.y,b=entryV.z;
-    let X=0,Y=0,Z=0;
-    for(let j=i*4;j<i*4+4;j++){
-      if(!w[j])continue;
-      const k=id[j]*16;
-      X+=w[j]*(mat[k]*x+mat[k+4]*y+mat[k+8]*b+mat[k+12]);
-      Y+=w[j]*(mat[k+1]*x+mat[k+5]*y+mat[k+9]*b+mat[k+13]);
-      Z+=w[j]*(mat[k+2]*x+mat[k+6]*y+mat[k+10]*b+mat[k+14]);
+  if(!r?.mz)return null;
+  const m=r.mesh,g=m.geometry,A=g.attributes,idx=g.index.array;
+  const p=A.position.array,id=A.skinIndex.array,w=A.skinWeight.array,F=A.part.array;
+  const face=part==='head',leg=part==='legs';
+  prepareEntry(m,hit,dir);
+  const q=ENTRY.points;
+  const best={r:Infinity,d:Infinity,lo:-.39*z.scale,hi:.21*z.scale};
+  for(let t=0;t<idx.length;t+=3){
+    const x=idx[t],y=idx[t+1],zv=idx[t+2],tag=F[x];
+    if(face?(tag!==5&&tag!==6):leg?(tag!==3&&tag!==4):tag>2)continue;
+    entryVertex(x,p,id,w);entryVertex(y,p,id,w);entryVertex(zv,p,id,w);
+    const i=x*3,j=y*3,k=zv*3;
+    const a=q[j]*q[k+1]-q[k]*q[j+1];
+    const b=q[k]*q[i+1]-q[i]*q[k+1];
+    const c=q[i]*q[j+1]-q[j]*q[i+1];
+    const det=a+b+c;
+    if(det>=-1e-14)continue;
+    if(a<=0&&b<=0&&c<=0){
+      const d=(a*q[i+2]+b*q[j+2]+c*q[k+2])/det;
+      if(d<best.lo||d>best.hi||best.r===0&&d>=best.d)continue;
+      best.r=0;best.d=d;best.i=i;best.j=j;best.k=k;
+      best.u=a/det;best.v=b/det;
+    }else if(best.r>0){
+      if(a>0)entryRim(q,j,k,i,best);
+      if(b>0)entryRim(q,k,i,j,best);
+      if(c>0)entryRim(q,i,j,k,best);
     }
-    q[i*3]=X;q[i*3+1]=Y;q[i*3+2]=Z;
   }
-  // A penetrating arrow stays with the body after the shell comes off.
-  const plate=z.type==='brute'?g.attributes.part.array:null;
-  const [a,b,c]=entryTri;
-  let best=reach*1.37,result=null;
-  for(let i=0;i<idx.length;i+=3){
-    if(plate&&plate[idx[i]]===8)continue;
-    a.fromArray(q,3*idx[i]);b.fromArray(q,3*idx[i+1]);c.fromArray(q,3*idx[i+2]);
-    if(!entryRay.intersectTriangle(a,b,c,true,entryHit))continue;
-    const d=entryRay.origin.distanceTo(entryHit);
-    if(d>=best)continue;
-    if(!THREE.Triangle.getBarycoord(entryHit,a,b,c,entryV))continue;
-    best=d;result={points:[idx[i],idx[i+1],idx[i+2]],bary:entryV.toArray()};
+  if(!Number.isFinite(best.r))return null;
+  return {points:[best.i/3,best.j/3,best.k/3],bary:[best.u,best.v,1-best.u-best.v]};
+}
+// The clamp follows the triangle. Carry the shaft's direction with
+// the same blend of bones. A sleeve can turn away from the ribcage.
+function pinShaft(z,w,p,hit,dir,flight,speed){
+  const s=w.surface;
+  const drive=clamp((speed/104)**2,.08,1.3);
+  const depth=w.medium==='plate'?.013+.024*drive:
+    w.part==='head'?.062+.082*drive:w.part!=='body'?.038+.064*drive:
+    w.medium==='cloth'?.043+.108*drive:.066+.114*drive;
+  if(!s){w.embed=depth;return}
+  const x=p[0]-hit[0],y=p[1]-hit[1],b=p[2]-hit[2];
+  const h=x*dir[0]+y*dir[1]+b*dir[2];
+  const u=x-dir[0]*h,v=y-dir[1]*h,l=b-dir[2]*h;
+  // On a glancing contact the tip seats shallowly and the tail
+  // finishes on the line it was following at the instant of impact.
+  const skid=Math.hypot(u,v,l);
+  w.embed=lerp(depth,Math.min(.022,depth),smooth(skid/.034));
+  const free=ARROW_LEN-w.embed,span=Math.sqrt(Math.max(.01,free*free-skid*skid));
+  const D=[dir[0]*span+u,dir[1]*span+v,dir[2]*span+l];
+  const m=z.rig.mesh,A=m.geometry.attributes;
+  const bones=m.skeleton.bones;
+  const support=new Map();
+  for(let j=0;j<3;j++)for(let k=0;k<4;k++){
+    const id=4*s.points[j]+k;
+    const a=A.skinWeight.array[id]*s.bary[j];
+    if(a<=0)continue;
+    const i=A.skinIndex.array[id];
+    support.set(i,(support.get(i)||0)+a);
   }
-  return result;
+  const inv=M4.create();
+  w.hold=[];
+  for(const [i,weight] of support){
+    if(weight<1e-5||!M4.invert(inv,bones[i].matrixWorld.elements))continue;
+    const d=M4.dir(inv,...D,[0,0,0]),t=M4.dir(inv,...(flight?.up||SHAFT_UP),[0,0,0]);
+    w.hold.push({i,weight,d,t});
+  }
+}
+const pinDir=[0,0,0],pinUp=[0,0,0],pinLocal=[0,0,0];
+function aimEmbeddedShaft(z,w){
+  if(w.hold?.length&&w.surface.rig===z.rig.mz){
+    pinDir.fill(0);pinUp.fill(0);
+    for(const q of w.hold){
+      const matrix=z.rig.mesh.skeleton.bones[q.i].matrixWorld.elements;
+      M4.dir(matrix,...q.d,pinLocal);
+      for(let j=0;j<3;j++)pinDir[j]+=q.weight*pinLocal[j];
+      M4.dir(matrix,...q.t,pinLocal);
+      for(let j=0;j<3;j++)pinUp[j]+=q.weight*pinLocal[j];
+    }
+    if(Math.hypot(...pinDir)>.02)return;
+  }
+  const m=zFrame(z,w.part);
+  M4.dir(m,...w.ld,pinDir);
+  M4.dir(m,...(w.lu||SHAFT_UP),pinUp);
+}
+
+// Pivot a slung shaft at its entry when a bent knee or falling body
+// would put the fletching through the street. Sample the support under
+// the nock, including landings. Preserve the shaft length and azimuth.
+function shaftBed(z,w,at){
+  const free=ARROW_LEN-(w.embed??.175);
+  const inv=1/(Math.hypot(...pinDir)||1);
+  const x=pinDir[0]*inv,y=pinDir[1]*inv,v=pinDir[2]*inv;
+  if(at[1]-y*free>(z.floor||0)+.39||z.sink>.025)return -Infinity;
+  const tx=at[0]-x*free,tz=at[2]-v*free;
+  let base=groundAt(tx,tz,at[1]-.32,.021);
+  // The visible tiles sit above the broad collision floor. Reuse
+  // the last patch as the shaft comes to rest.
+  if(at[1]-y*free<base+.16){
+    if(w.tx===undefined||w.base!==base||Math.abs(w.tx-tx)+Math.abs(w.tz-tz)>.038){
+      const face=contactSurface(tx,base+.04,tz,verticalRay,.052);
+      w.tx=tx;w.tz=tz;w.base=base;
+      w.tile=face?.ny>.8?Math.max(base,face.y):base;
+    }
+    base=w.tile;
+  }
+  const bed=base+.020;
+  const rise=clamp((at[1]-bed)/free,-1,1);
+  if(y>rise){
+    const h=Math.hypot(x,v),k=Math.sqrt(1-rise*rise);
+    pinDir[0]=h>1e-7?x*k/h:Math.sin(z.yaw)*k;
+    pinDir[1]=rise;
+    pinDir[2]=h>1e-7?v*k/h:Math.cos(z.yaw)*k;
+  }
+  return bed;
 }
 function entryPosition(z,w,out){
   const anchor=w.surface,m=z.rig?.mesh;
@@ -21897,14 +22020,16 @@ function arrowContact(z,part,hit,dir,a,speed,medium=impactMedium(z,part)){
   const depth=(part==='head'?.096:part==='legs'?.054:part==='core'?0:.123)*z.scale;
   const loc=localize(z,bone,hit.map((v,i)=>v-dir[i]*depth),dir,a.flight?.up);
   if(!loc)return;
-  const surface=surfaceEntry(z,hit,dir);
+  const surface=surfaceEntry(z,hit,dir,part);
   if(surface)surface.rig=z.rig.mz;
   const wound={surface,part:bone,lp:loc.lp,ld:loc.ld,lu:loc.lu,spin:shaftSpin(a),type:a.type,since:GAME.time,medium};
   const cuts=z.cuts||(z.cuts=[]);
   if(cuts.length===3)cuts.shift();
   cuts.push(wound);
   if(a.type!==3&&a.type!==2&&a.type!==AT.SCATTER&&a.type!==AT.FROST&&z.stuck.length<8)z.stuck.push(wound);
-  return entryPosition(z,wound,[]);
+  const at=entryPosition(z,wound,[]);
+  pinShaft(z,wound,at,hit,dir,a.flight,speed);
+  return at;
 }
 const woundPos=[0,0,0];
 function syncWounds(z,r) {
@@ -43137,11 +43262,10 @@ function drawZombieRig(z, time) {
   // ---------- stuck arrows ----------
   for (const sa of z.stuck) {
     if (sa.part === 'head' && z.headless) continue;
-    const F = zFrame(z, sa.part);
-    const a = entryPosition(z,sa,woundPos);
-    const d=M4.dir(F,...sa.ld,[0,0,0]);
-    const up=sa.lu?M4.dir(F,...sa.lu,[0,0,0]):SHAFT_UP;
-    drawShaft(a[0],a[1],a[2],d,sa.type,time-(sa.since??time),.175,sa.spin,up);
+    const a=entryPosition(z,sa,woundPos);
+    aimEmbeddedShaft(z,sa);
+    const bed=shaftBed(z,sa,a);
+    drawShaft(a[0],a[1],a[2],pinDir,sa.type,time-(sa.since??time),sa.embed??.175,sa.spin,pinUp,ARROW_LEN,1,bed);
   }
 }
 
@@ -47669,7 +47793,7 @@ const SHAFT_UP=[0,1,0];
 // Keep the arrow's centreline and feather basis in the impacted
 // object's frame. Only the free part bends, including on moving bones.
 // The affine rows still put the contact exactly on the surface.
-function drawShaft(x,y,z,d,type,age,depth=0,spin=0,up=SHAFT_UP,length=ARROW_LEN,width=1){
+function drawShaft(x,y,z,d,type,age,depth=0,spin=0,up=SHAFT_UP,length=ARROW_LEN,width=1,bed=-Infinity){
   const k=1/(Math.hypot(...d)||1),dx=d[0]*k,dy=d[1]*k,dz=d[2]*k;
   const len=length-depth,bx=x-dx*len,by=y-dy*len,bz=z-dz*len;
   const m=M4.align(poolM(),bx,by,bz,x+depth*dx,y+depth*dy,z+depth*dz,width,width,...up);
@@ -47686,6 +47810,8 @@ function drawShaft(x,y,z,d,type,age,depth=0,spin=0,up=SHAFT_UP,length=ARROW_LEN,
     const v=.043*span*Math.exp(-9.81*age)*Math.sin(86*age*rate);
     const u=.023*span*Math.exp(-12.2*age)*Math.sin(73*age*rate);
     for(let i=0;i<3;i++)m[4*i+3]=(u*m[i]+v*m[8+i])/(span*span);
+    // Limit the downward lobe by the remaining fletching clearance.
+    m[7]=Math.max(m[7],(bed-by)/(span*span));
     m[15]=span-.5;
   }
   drawItem(MESH.nqShaft,m,UNPAINTED);

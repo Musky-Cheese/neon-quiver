@@ -685,10 +685,9 @@ function drawZombieRig(z, time) {
   // ---------- stuck arrows ----------
   for (const sa of z.stuck) {
     if (sa.part === 'head' && z.headless) continue;
-    const F = zFrame(z, sa.part);
-    const a = entryPosition(z,sa,woundPos);
-    const d=M4.dir(F,...sa.ld,[0,0,0]);
-    const up=sa.lu?M4.dir(F,...sa.lu,[0,0,0]):SHAFT_UP;
-    drawShaft(a[0],a[1],a[2],d,sa.type,time-(sa.since??time),.175,sa.spin,up);
+    const a=entryPosition(z,sa,woundPos);
+    aimEmbeddedShaft(z,sa);
+    const bed=shaftBed(z,sa,a);
+    drawShaft(a[0],a[1],a[2],pinDir,sa.type,time-(sa.since??time),sa.embed??.175,sa.spin,pinUp,ARROW_LEN,1,bed);
   }
 }

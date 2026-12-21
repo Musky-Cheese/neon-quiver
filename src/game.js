@@ -726,7 +726,7 @@ const SHAFT_UP=[0,1,0];
 // Keep the arrow's centreline and feather basis in the impacted
 // object's frame. Only the free part bends, including on moving bones.
 // The affine rows still put the contact exactly on the surface.
-function drawShaft(x,y,z,d,type,age,depth=0,spin=0,up=SHAFT_UP,length=ARROW_LEN,width=1){
+function drawShaft(x,y,z,d,type,age,depth=0,spin=0,up=SHAFT_UP,length=ARROW_LEN,width=1,bed=-Infinity){
   const k=1/(Math.hypot(...d)||1),dx=d[0]*k,dy=d[1]*k,dz=d[2]*k;
   const len=length-depth,bx=x-dx*len,by=y-dy*len,bz=z-dz*len;
   const m=M4.align(poolM(),bx,by,bz,x+depth*dx,y+depth*dy,z+depth*dz,width,width,...up);
@@ -743,6 +743,8 @@ function drawShaft(x,y,z,d,type,age,depth=0,spin=0,up=SHAFT_UP,length=ARROW_LEN,
     const v=.043*span*Math.exp(-9.81*age)*Math.sin(86*age*rate);
     const u=.023*span*Math.exp(-12.2*age)*Math.sin(73*age*rate);
     for(let i=0;i<3;i++)m[4*i+3]=(u*m[i]+v*m[8+i])/(span*span);
+    // Limit the downward lobe by the remaining fletching clearance.
+    m[7]=Math.max(m[7],(bed-by)/(span*span));
     m[15]=span-.5;
   }
   drawItem(MESH.nqShaft,m,UNPAINTED);
