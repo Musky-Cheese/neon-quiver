@@ -4516,7 +4516,7 @@ function platformGlow(u,print,T,W){
 // Cross-fade the light, never the silhouette or surface. A fixed world
 // radius would soften the sign sooner on a high-resolution image.
 function fasciaMix(){
-  const scale=cameraProjectionMatrix.element(1).element(1).mul(THREE.TSL.screenSize.y);
+  const scale=cameraProjectionMatrix.element(1).element(1).mul(THREE.TSL.viewportSize.y);
   return smoothstep(.009,.021,positionView.z.mul(-2).div(scale));
 }
 function fasciaLight(arr){
@@ -4807,6 +4807,56 @@ const GRADE_U = { uVig:uniform(.835),uTime: uniform(0), uDmg: uniform(0), uHurt:
   uStreak: uniform(0), uStreakThr: uniform(1.8), uHal: uniform(0), uWhite: uniform(0) };   // the lens and film: anamorphic streaks, halation, highlights burning to white
 // weather on the lens (r3.js updateLens): beads of water, drops running down, a damp film, frost creeping in from the edges
 Object.assign(GRADE_U, { uLensDrop: uniform(0), uLensRun: uniform(0), uLensFog: uniform(0), uLensFrost: uniform(0), uLensWind:uniform(0) });
+// Camera, composite and contact passes can change viewport without
+// retiring their attachments. Clamp bilinear footprints to the last
+// active texel so an old bright edge cannot leak in on a smaller frame.
+// Half-size passes have their own rounding at odd resolutions.
+const VIEW_CROP=uniform(new THREE.Vector4(1,1,1,1));
+const EFFECT_CROP=uniform(new THREE.Vector4(1,1,1,1));
+const cameraUV=st=>min(st,VIEW_CROP.zw).mul(VIEW_CROP.xy);
+const effectUV=st=>min(st,EFFECT_CROP.zw).mul(EFFECT_CROP.xy);
+const passUV=THREE.TSL.viewportUV;
+
+function sizePostTargets(k){
+  const g=GPOST,p=g.world;
+  // Stay within the native allocation over the first three Auto cuts.
+  // A deeper cut frees it. Fixed, Performance and Ultra always allocate
+  // at the selected scale, including any supersampling and AA history.
+  const reuse=SETTINGS.quality===2&&SETTINGS.res==='auto'&&k>=.76&&k<=1;
+  const {W,H,outW,outH}=R3,old=p.nqExtent;
+  if(old&&old.k===k&&old.reuse===reuse&&old.outW===outW&&old.outH===outH)return;
+  p.nqExtent={k,reuse,outW,outH};
+  const scale=reuse?1:k,fullW=reuse?outW:W,fullH=reuse?outH:H;
+  const cropped=W!==fullW||H!==fullH;
+  for(const pass of [p,g.vm]){
+    pass.setResolutionScale(scale);
+    pass.renderTarget.nqCrop=cropped;
+    if(cropped)pass.setViewport(0,0,W,H);
+    else{
+      pass.setViewport(null);
+      pass.renderTarget.viewport.set(0,0,W,H);
+    }
+  }
+  g.pre?.setResolutionScale(k);
+  g.san?.setResolutionScale(k);
+  // Keep the glow pyramid at half output size between adjacent cuts.
+  // Its eleven textures would otherwise still be rebuilt on every step.
+  g.bloom.setResolutionScale(scale*.5);
+  const half=v=>Math.max(1,Math.floor(v*.5));
+  const w=half(W),h=half(H),fw=half(fullW),fh=half(fullH);
+  VIEW_CROP.value.set(W/fullW,H/fullH,cropped?1-.5/W:1,cropped?1-.5/H:1);
+  EFFECT_CROP.value.set(w/fw,h/fh,cropped?1-.5/w:1,cropped?1-.5/h:1);
+  // RTTNode normally follows the drawing buffer. Resize before setting
+  // its viewport since a later change in allocation resets that rectangle.
+  const fit=(pass,ratio,width,height,viewW,viewH)=>{
+    pass.setResolutionScale(scale*ratio);
+    pass.renderTarget.setSize(width,height);
+    pass.renderTarget.viewport.set(0,0,viewW,viewH);
+  };
+  fit(g.comb,1,fullW,fullH,W,H);
+  if(g.contact)fit(g.contact.raw,.5,fw,fh,w,h);
+  for(const band of g.streak)fit(band,.5,fw,fh,w,h);
+}
 const GPOST = { pipe: null, key: '', world: null, vm: null, bloom: null, ao: null, pre: null, comb: null, streak: null, taa: null, san: null };
 // Temporal AA (Ultra): the world pass drops its 4x MSAA and instead draws every frame from a slightly different sub-pixel
 // offset; three's TRAA (vendor/addons, patched for a reactive mask) blends each pixel with its history, found again by the
@@ -4854,9 +4904,9 @@ const aces = (x) => clampT(x.mul(x.mul(2.51).add(0.03)).div(x.mul(x.mul(2.43).ad
 // Reuse the world sample, before compositing the viewmodel. Only a visible hot
 // source enables displacement. Performance mode skips this code at graph build.
 const fxHeatUV = Fn(() => {
-  const coord = screenUV.toVar(), h = FX_HEAT;
+  const coord = passUV.toVar(), h = FX_HEAT;
   If(h.w.greaterThan(0), () => {
-    const q = screenUV.sub(h.xy).div(max(h.zw,vec2(.0001))), r = dot(q,q);
+    const q = passUV.sub(h.xy).div(max(h.zw,vec2(.0001))), r = dot(q,q);
     If(r.lessThan(1), () => {
       const t = GRADE_U.uTime, field = q.mul(vec2(4,6)).add(vec2(t.mul(.52),t.mul(3.9)));
       const jitter = vec2(vn(field),vn(field.mul(1.39).add(12.7))).sub(.5);
@@ -4874,15 +4924,15 @@ function streakBand(input,spacing) {
   const initial=spacing===1;
   const scale=uniform(spacing);
   const band=Fn(()=>{
-    const step=vec2(scale.div(THREE.TSL.screenSize.x),0).toVar();
-    const tap=p=>input.sample(p).setUpdateMatrix(false).rgb;
-    const sigma=23/3,sum=tap(screenUV).toVar();
+    const step=vec2(scale.div(THREE.TSL.viewportSize.x),0).toVar();
+    const tap=p=>input.sample(effectUV(p)).setUpdateMatrix(false).rgb;
+    const sigma=23/3,sum=tap(passUV).toVar();
     const kernel=k=>Math.exp(-.5*(k/sigma)**2);
     let norm=1;
     for(let i=initial?1:2.75;i<23;i+=initial?2:2.75){
       const a=kernel(i),b=initial?kernel(i+1):0;
       const weight=a+b, offset=step.mul(i+b/weight);
-      sum.addAssign(tap(screenUV.add(offset)).add(tap(screenUV.sub(offset))).mul(weight));
+      sum.addAssign(tap(passUV.add(offset)).add(tap(passUV.sub(offset))).mul(weight));
       norm+=2*weight;
     }
     return vec4(sum.div(norm),1);
@@ -4948,7 +4998,7 @@ function buildPostGPU(q) {
   }
   vmP.setMRT(BOW_TARGETS);   // transparent wherever the bow isn't, whoever triggers the pass
   const worldColour = world.getTextureNode('output');
-  let col = q > 1 && !useTAA ? worldColour.sample(fxHeatUV()).rgb : worldColour.rgb;
+  let col = q > 1 && !useTAA ? worldColour.sample(cameraUV(fxHeatUV())).rgb : worldColour.rgb;
   let aoN = null, pre = null, aoFilter = null;
   if (q >= 3) {   // Ultra: real-time GTAO for contact shadows at feet, corners, under cars and between bodies
     let pd,pn;
@@ -5013,7 +5063,7 @@ function buildPostGPU(q) {
   const shaft=q>=2 ? buildShafts(world,q) : null;
   if(shaft)col=col.add(shaft.composite);
   const meter=makeMeter(world);
-  const vm = vmP.getTextureNode('output');
+  const vm = vmP.getTextureNode('output').sample(cameraUV(passUV));
   // Shoulder rolloff for the close-up composite. Retain the hue of the LEDs.
   const peak = max(vm.r,max(vm.g,vm.b));
   const coverage=clampT(vm.a,0,1);
@@ -5033,16 +5083,16 @@ function buildPostGPU(q) {
   })());
   comb.renderTarget.depthBuffer=false;
   comb.name = 'composite';
-  const bl = bloom(comb, 0.6, 0.55, 1.0);
+  const bl = bloom(comb.sample(cameraUV(screenUV)), 0.6, 0.55, 1.0);
   const blT = bl.getTextureNode();
-  const S = (u) => comb.sample(u).rgb.add(blT.sample(u).rgb);
+  const S = (u) => comb.sample(cameraUV(u)).rgb.add(blT.sample(u).rgb);
   const U = GRADE_U;
   // Apply the threshold to all four HDR samples before pooling so that
   // narrow tubes give the same response as the original full-size pass.
   const sSrc=Fn(()=>{
     const step=vec2(.5).div(U.uRes);
     const hot=(x,y)=>{
-      const c=comb.sample(screenUV.add(step.mul(vec2(x,y)))).rgb.toVar();
+      const c=comb.sample(cameraUV(passUV.add(step.mul(vec2(x,y))))).rgb.toVar();
       return c.mul(smoothstep(U.uStreakThr,U.uStreakThr.mul(4),max(c.r,max(c.g,c.b))));
     };
     return vec4(hot(-1,-1).add(hot(1,-1)).add(hot(-1,1)).add(hot(1,1)).mul(.25),1);
@@ -5121,7 +5171,7 @@ function buildPostGPU(q) {
     const px=vec2(1).div(U.uRes).toVar(), phase=fract(u.mul(U.uRes).sub(.5)).toVar();
     const curve=phase.mul(phase).mul(vec2(3).sub(phase.mul(2)));
     const uvDetail=u.add(curve.sub(phase).mul(px).mul(U.uSharp).mul(.76)).toVar();
-    const image=pt=>comb.sample(pt).rgb.toVar();
+    const image=pt=>comb.sample(cameraUV(pt)).rgb.toVar();
     const c=image(uvDetail);
     {
       const y=rgb=>dot(rgb,vec3(.2126,.7152,.0722)).toVar();
@@ -5173,7 +5223,7 @@ function buildPostGPU(q) {
     {   // the lens: streaks (a long faint tail over a short bright core, cooled the way anamorphic coatings tint them) and film
       // halation, the red-orange fringe light scatters into round bright things off the film base
       // a short bright core and a tail that fades out well before the frame edge: every lamp head used to draw a line across the whole screen
-      const sk = st1T.sample(u).rgb.mul(1.5).add(st2T.sample(u).rgb).add(stT.sample(u).rgb.mul(0.45)), sl = dot(sk, vec3(0.3, 0.59, 0.11));
+      const sk = st1T.sample(effectUV(u)).rgb.mul(1.5).add(st2T.sample(effectUV(u)).rgb).add(stT.sample(effectUV(u)).rgb.mul(0.45)), sl = dot(sk, vec3(0.3, 0.59, 0.11));
       c.addAssign(mix(sk, vec3(sl).mul(vec3(0.55, 0.8, 1.3)), 0.45).mul(U.uStreak));
       c.addAssign(glow.mul(vec3(1.0, 0.38, 0.16)).mul(U.uHal));
     }
@@ -6192,7 +6242,7 @@ function makeMeter(world) {
     Loop(96,({i})=>{
       const y=floor(float(i).div(12)),x=float(i).sub(y.mul(12));
       const st=vec2(x,y).add(.5).div(vec2(12,8)).mul(.88).add(.06);
-      const rgb=source.sample(st).level(0).rgb;
+      const rgb=source.sample(cameraUV(st)).level(0).rgb;
       const Y=dot(rgb,vec3(.2126,.7152,.0722));
       const logY=THREE.TSL.log2(select(Y.greaterThan(.001),min(Y,1),float(.001)));
       const center=abs(x.sub(5.5)).lessThan(3).and(abs(y.sub(3.5)).lessThan(2));
@@ -6274,7 +6324,7 @@ function buildShafts(world,q) {
   const fallback=new THREE.DepthTexture(1,1);fallback.compareFunction=THREE.LessEqualCompare;
   const map=texture(sun.shadow.map?.depthTexture||fallback);
   const matrix=uniform(sun.shadow.matrix,'mat4').onRenderUpdate(()=>sun.shadow.matrix);
-  const viewDistance=()=>sceneViewDepth(depth,screenUV);
+  const viewDistance=()=>sceneViewDepth(depth,passUV);
   const light=convertToTexture(Fn(()=>{
     const st=screenUV,ndc=st.mul(vec2(2,-2)).add(vec2(-1,1));
     const v=SHAFT.inverse.mul(vec4(ndc,1,1)).xyz;
@@ -6310,7 +6360,7 @@ function buildShafts(world,q) {
     const z=min(viewDistance(),100),px=vec2(.5).div(vec2(THREE.TSL.textureSize(light,0)));
     const accum=vec3(0).toVar(),total=float(0).toVar();
     for(const [x,y] of [[-1,-1],[1,-1],[-1,1],[1,1]]){
-      const s=light.sample(screenUV.add(px.mul(vec2(x,y)))).toVar();
+      const s=light.sample(passUV.add(px.mul(vec2(x,y)))).toVar();
       const w=float(1).div(abs(s.a.sub(z)).mul(6).div(z.add(.24)).add(1));
       accum.addAssign(s.rgb.mul(w));total.addAssign(w);
     }
@@ -6641,13 +6691,13 @@ function gloveShadow(passNode,coverage){
   return Fn(()=>{
     const factor=float(1).toVar();
     If(coverage.greaterThan(.12),()=>{
-      const z=uv=>float(.02).div(max(.0004,float(1).sub(depth.sample(uv).r.mul(1-.02/50)))).toVar();
-      const d=z(screenUV),res=GRADE_U.uRes;
+      const z=uv=>float(.02).div(max(.0004,float(1).sub(depth.sample(cameraUV(uv)).r.mul(1-.02/50)))).toVar();
+      const d=z(passUV),res=GRADE_U.uRes;
       const gap=clampT(res.y.mul(.0032).div(max(.15,d)),2,11).toVar();
       const shade=float(0).toVar();
       for(const [x,y] of [[1,0],[0,1],[.365,.365],[.365,-.365]]){
         const du=vec2(x,y).mul(gap).div(res);
-        const a=d.sub(z(screenUV.add(du))),b=d.sub(z(screenUV.sub(du)));
+        const a=d.sub(z(passUV.add(du))),b=d.sub(z(passUV.sub(du)));
         const weight=t=>smoothstep(.001,.011,t).mul(smoothstep(.015,.06,t).oneMinus());
         shade.addAssign(weight(a).mul(smoothstep(-.009,-.001,b)).add(weight(b).mul(smoothstep(-.009,-.001,a))));
       }
@@ -6660,7 +6710,7 @@ function gloveShadow(passNode,coverage){
 // are the main camera's fixed clipping planes, separate from the bow.
 function sceneViewDepth(source,pt){
   const k=camera.near/camera.far;
-  return float(camera.near).div(max(float(1).sub(source.sample(pt).r.mul(1-k)),k));
+  return float(camera.near).div(max(float(1).sub(source.sample(cameraUV(pt)).r.mul(1-k)),k));
 }
 function contactShadow(world){
   const source=world.getTextureNode('depth'), res=GRADE_U.uRes;
@@ -6672,7 +6722,7 @@ function contactShadow(world){
   const raw=convertToTexture(Fn(()=>{
     const px=vec2(1).div(res);
     // Pixel centres align even on odd-sized and dynamically scaled targets.
-    const anchor=floor(screenUV.mul(res)).add(.5).mul(px).toVar();
+    const anchor=floor(passUV.mul(res)).add(.5).mul(px).toVar();
     const unproject=pt=>{
       const z=depthAt(pt).toVar();
       return vec3(pt.mul(2).sub(1).mul(ratio).mul(z),z).toVar();
@@ -6707,11 +6757,11 @@ function contactShadow(world){
   })(),null,null,{depthBuffer:false,resolutionScale:.5});
   raw.name='Contact shadows';
   const factor=Fn(()=>{
-    const z=min(depthAt(screenUV),64), px=vec2(1).div(res);
+    const z=min(depthAt(passUV),64), px=vec2(1).div(res);
     const sum=float(0).toVar(), weight=float(0).toVar();
     // Soft bilateral gather. Reject samples behind the frontmost surface.
     for(const [x,y,base] of [[0,0,2],[-1,-1,1],[-1,1,1],[1,-1,1],[1,1,1]]){
-      const q=raw.sample(screenUV.add(px.mul(vec2(x*1.42,y*1.42)))).rg.toVar();
+      const q=raw.sample(effectUV(passUV.add(px.mul(vec2(x*1.42,y*1.42))))).rg.toVar();
       const dist=abs(z.sub(q.y)).div(z.mul(.022).add(.035));
       const w=float(base).div(dist.mul(dist).add(1));
       sum.addAssign(q.x.mul(w));weight.addAssign(w);
@@ -6959,7 +7009,8 @@ class NQClusterNode extends THREE.LightsNode {
   }
   updateBefore(frame) {
     const { renderer, camera } = frame, rt = renderer.getRenderTarget();
-    if (rt) this._target.value.set(rt.width, rt.height); else { renderer.getDrawingBufferSize(_clSize); this._target.value.copy(_clSize); }
+    if (rt?.nqCrop) this._target.value.set(rt.viewport.z,rt.viewport.w);
+    else if (rt) this._target.value.set(rt.width, rt.height); else { renderer.getDrawingBufferSize(_clSize); this._target.value.copy(_clSize); }
     this.updateLightsTexture(camera);
     this._far.value = camera.far;
     this._proj.value = camera.projectionMatrix;
@@ -41936,17 +41987,7 @@ function adaptPasses(){
   if(PERF.pressure>.55)PERF.reduced=true;
   if(PERF.pressure<.21)PERF.reduced=false;
   const k=R3.inputScale;
-  if(GPOST.world.nqScale!==k){
-    GPOST.world.nqScale=k;
-    GPOST.world.setResolutionScale(k);
-    GPOST.vm.setResolutionScale(k);
-    GPOST.pre?.setResolutionScale(k);
-    GPOST.san?.setResolutionScale(k);
-    GPOST.comb.setResolutionScale(k);
-    GPOST.bloom.setResolutionScale(k*.5);
-    GPOST.contact?.raw.setResolutionScale(k*.5);
-    for(const band of GPOST.streak)band.setResolutionScale(k*.5);
-  }
+  sizePostTargets(k);
   const shaft=GPOST.shaft?.light;
   if(shaft){
     // Bound scattering independently of the scene. At 4K this saves

@@ -2911,7 +2911,7 @@ function platformGlow(u,print,T,W){
 // Cross-fade the light, never the silhouette or surface. A fixed world
 // radius would soften the sign sooner on a high-resolution image.
 function fasciaMix(){
-  const scale=cameraProjectionMatrix.element(1).element(1).mul(THREE.TSL.screenSize.y);
+  const scale=cameraProjectionMatrix.element(1).element(1).mul(THREE.TSL.viewportSize.y);
   return smoothstep(.009,.021,positionView.z.mul(-2).div(scale));
 }
 function fasciaLight(arr){
@@ -3202,6 +3202,56 @@ const GRADE_U = { uVig:uniform(.835),uTime: uniform(0), uDmg: uniform(0), uHurt:
   uStreak: uniform(0), uStreakThr: uniform(1.8), uHal: uniform(0), uWhite: uniform(0) };   // the lens and film: anamorphic streaks, halation, highlights burning to white
 // weather on the lens (r3.js updateLens): beads of water, drops running down, a damp film, frost creeping in from the edges
 Object.assign(GRADE_U, { uLensDrop: uniform(0), uLensRun: uniform(0), uLensFog: uniform(0), uLensFrost: uniform(0), uLensWind:uniform(0) });
+// Camera, composite and contact passes can change viewport without
+// retiring their attachments. Clamp bilinear footprints to the last
+// active texel so an old bright edge cannot leak in on a smaller frame.
+// Half-size passes have their own rounding at odd resolutions.
+const VIEW_CROP=uniform(new THREE.Vector4(1,1,1,1));
+const EFFECT_CROP=uniform(new THREE.Vector4(1,1,1,1));
+const cameraUV=st=>min(st,VIEW_CROP.zw).mul(VIEW_CROP.xy);
+const effectUV=st=>min(st,EFFECT_CROP.zw).mul(EFFECT_CROP.xy);
+const passUV=THREE.TSL.viewportUV;
+
+function sizePostTargets(k){
+  const g=GPOST,p=g.world;
+  // Stay within the native allocation over the first three Auto cuts.
+  // A deeper cut frees it. Fixed, Performance and Ultra always allocate
+  // at the selected scale, including any supersampling and AA history.
+  const reuse=SETTINGS.quality===2&&SETTINGS.res==='auto'&&k>=.76&&k<=1;
+  const {W,H,outW,outH}=R3,old=p.nqExtent;
+  if(old&&old.k===k&&old.reuse===reuse&&old.outW===outW&&old.outH===outH)return;
+  p.nqExtent={k,reuse,outW,outH};
+  const scale=reuse?1:k,fullW=reuse?outW:W,fullH=reuse?outH:H;
+  const cropped=W!==fullW||H!==fullH;
+  for(const pass of [p,g.vm]){
+    pass.setResolutionScale(scale);
+    pass.renderTarget.nqCrop=cropped;
+    if(cropped)pass.setViewport(0,0,W,H);
+    else{
+      pass.setViewport(null);
+      pass.renderTarget.viewport.set(0,0,W,H);
+    }
+  }
+  g.pre?.setResolutionScale(k);
+  g.san?.setResolutionScale(k);
+  // Keep the glow pyramid at half output size between adjacent cuts.
+  // Its eleven textures would otherwise still be rebuilt on every step.
+  g.bloom.setResolutionScale(scale*.5);
+  const half=v=>Math.max(1,Math.floor(v*.5));
+  const w=half(W),h=half(H),fw=half(fullW),fh=half(fullH);
+  VIEW_CROP.value.set(W/fullW,H/fullH,cropped?1-.5/W:1,cropped?1-.5/H:1);
+  EFFECT_CROP.value.set(w/fw,h/fh,cropped?1-.5/w:1,cropped?1-.5/h:1);
+  // RTTNode normally follows the drawing buffer. Resize before setting
+  // its viewport since a later change in allocation resets that rectangle.
+  const fit=(pass,ratio,width,height,viewW,viewH)=>{
+    pass.setResolutionScale(scale*ratio);
+    pass.renderTarget.setSize(width,height);
+    pass.renderTarget.viewport.set(0,0,viewW,viewH);
+  };
+  fit(g.comb,1,fullW,fullH,W,H);
+  if(g.contact)fit(g.contact.raw,.5,fw,fh,w,h);
+  for(const band of g.streak)fit(band,.5,fw,fh,w,h);
+}
 const GPOST = { pipe: null, key: '', world: null, vm: null, bloom: null, ao: null, pre: null, comb: null, streak: null, taa: null, san: null };
 // Temporal AA (Ultra): the world pass drops its 4x MSAA and instead draws every frame from a slightly different sub-pixel
 // offset; three's TRAA (vendor/addons, patched for a reactive mask) blends each pixel with its history, found again by the
@@ -3249,9 +3299,9 @@ const aces = (x) => clampT(x.mul(x.mul(2.51).add(0.03)).div(x.mul(x.mul(2.43).ad
 // Reuse the world sample, before compositing the viewmodel. Only a visible hot
 // source enables displacement. Performance mode skips this code at graph build.
 const fxHeatUV = Fn(() => {
-  const coord = screenUV.toVar(), h = FX_HEAT;
+  const coord = passUV.toVar(), h = FX_HEAT;
   If(h.w.greaterThan(0), () => {
-    const q = screenUV.sub(h.xy).div(max(h.zw,vec2(.0001))), r = dot(q,q);
+    const q = passUV.sub(h.xy).div(max(h.zw,vec2(.0001))), r = dot(q,q);
     If(r.lessThan(1), () => {
       const t = GRADE_U.uTime, field = q.mul(vec2(4,6)).add(vec2(t.mul(.52),t.mul(3.9)));
       const jitter = vec2(vn(field),vn(field.mul(1.39).add(12.7))).sub(.5);
@@ -3269,15 +3319,15 @@ function streakBand(input,spacing) {
   const initial=spacing===1;
   const scale=uniform(spacing);
   const band=Fn(()=>{
-    const step=vec2(scale.div(THREE.TSL.screenSize.x),0).toVar();
-    const tap=p=>input.sample(p).setUpdateMatrix(false).rgb;
-    const sigma=23/3,sum=tap(screenUV).toVar();
+    const step=vec2(scale.div(THREE.TSL.viewportSize.x),0).toVar();
+    const tap=p=>input.sample(effectUV(p)).setUpdateMatrix(false).rgb;
+    const sigma=23/3,sum=tap(passUV).toVar();
     const kernel=k=>Math.exp(-.5*(k/sigma)**2);
     let norm=1;
     for(let i=initial?1:2.75;i<23;i+=initial?2:2.75){
       const a=kernel(i),b=initial?kernel(i+1):0;
       const weight=a+b, offset=step.mul(i+b/weight);
-      sum.addAssign(tap(screenUV.add(offset)).add(tap(screenUV.sub(offset))).mul(weight));
+      sum.addAssign(tap(passUV.add(offset)).add(tap(passUV.sub(offset))).mul(weight));
       norm+=2*weight;
     }
     return vec4(sum.div(norm),1);
@@ -3343,7 +3393,7 @@ function buildPostGPU(q) {
   }
   vmP.setMRT(BOW_TARGETS);   // transparent wherever the bow isn't, whoever triggers the pass
   const worldColour = world.getTextureNode('output');
-  let col = q > 1 && !useTAA ? worldColour.sample(fxHeatUV()).rgb : worldColour.rgb;
+  let col = q > 1 && !useTAA ? worldColour.sample(cameraUV(fxHeatUV())).rgb : worldColour.rgb;
   let aoN = null, pre = null, aoFilter = null;
   if (q >= 3) {   // Ultra: real-time GTAO for contact shadows at feet, corners, under cars and between bodies
     let pd,pn;
@@ -3408,7 +3458,7 @@ function buildPostGPU(q) {
   const shaft=q>=2 ? buildShafts(world,q) : null;
   if(shaft)col=col.add(shaft.composite);
   const meter=makeMeter(world);
-  const vm = vmP.getTextureNode('output');
+  const vm = vmP.getTextureNode('output').sample(cameraUV(passUV));
   // Shoulder rolloff for the close-up composite. Retain the hue of the LEDs.
   const peak = max(vm.r,max(vm.g,vm.b));
   const coverage=clampT(vm.a,0,1);
@@ -3428,16 +3478,16 @@ function buildPostGPU(q) {
   })());
   comb.renderTarget.depthBuffer=false;
   comb.name = 'composite';
-  const bl = bloom(comb, 0.6, 0.55, 1.0);
+  const bl = bloom(comb.sample(cameraUV(screenUV)), 0.6, 0.55, 1.0);
   const blT = bl.getTextureNode();
-  const S = (u) => comb.sample(u).rgb.add(blT.sample(u).rgb);
+  const S = (u) => comb.sample(cameraUV(u)).rgb.add(blT.sample(u).rgb);
   const U = GRADE_U;
   // Apply the threshold to all four HDR samples before pooling so that
   // narrow tubes give the same response as the original full-size pass.
   const sSrc=Fn(()=>{
     const step=vec2(.5).div(U.uRes);
     const hot=(x,y)=>{
-      const c=comb.sample(screenUV.add(step.mul(vec2(x,y)))).rgb.toVar();
+      const c=comb.sample(cameraUV(passUV.add(step.mul(vec2(x,y))))).rgb.toVar();
       return c.mul(smoothstep(U.uStreakThr,U.uStreakThr.mul(4),max(c.r,max(c.g,c.b))));
     };
     return vec4(hot(-1,-1).add(hot(1,-1)).add(hot(-1,1)).add(hot(1,1)).mul(.25),1);
@@ -3516,7 +3566,7 @@ function buildPostGPU(q) {
     const px=vec2(1).div(U.uRes).toVar(), phase=fract(u.mul(U.uRes).sub(.5)).toVar();
     const curve=phase.mul(phase).mul(vec2(3).sub(phase.mul(2)));
     const uvDetail=u.add(curve.sub(phase).mul(px).mul(U.uSharp).mul(.76)).toVar();
-    const image=pt=>comb.sample(pt).rgb.toVar();
+    const image=pt=>comb.sample(cameraUV(pt)).rgb.toVar();
     const c=image(uvDetail);
     {
       const y=rgb=>dot(rgb,vec3(.2126,.7152,.0722)).toVar();
@@ -3568,7 +3618,7 @@ function buildPostGPU(q) {
     {   // the lens: streaks (a long faint tail over a short bright core, cooled the way anamorphic coatings tint them) and film
       // halation, the red-orange fringe light scatters into round bright things off the film base
       // a short bright core and a tail that fades out well before the frame edge: every lamp head used to draw a line across the whole screen
-      const sk = st1T.sample(u).rgb.mul(1.5).add(st2T.sample(u).rgb).add(stT.sample(u).rgb.mul(0.45)), sl = dot(sk, vec3(0.3, 0.59, 0.11));
+      const sk = st1T.sample(effectUV(u)).rgb.mul(1.5).add(st2T.sample(effectUV(u)).rgb).add(stT.sample(effectUV(u)).rgb.mul(0.45)), sl = dot(sk, vec3(0.3, 0.59, 0.11));
       c.addAssign(mix(sk, vec3(sl).mul(vec3(0.55, 0.8, 1.3)), 0.45).mul(U.uStreak));
       c.addAssign(glow.mul(vec3(1.0, 0.38, 0.16)).mul(U.uHal));
     }

@@ -18,14 +18,15 @@ module.exports=async(page,save)=>{
       const result=await page.evaluate(q=>{
         const n=NQ,b=n.GPOST,r=n.R3,results=[];
         n.SETTINGS.quality=q;
-        const size=t=>[t.width,t.height];
+        const size=t=>[t.width,t.height],active=t=>[t.viewport.z,t.viewport.w];
         const input=(id,value,evt='change')=>{
           const el=document.getElementById(id);
           el.value=String(value);el.dispatchEvent(new Event(evt,{bubbles:true}));
         };
         const canvas=document.getElementById('gl');
         for(const [i,[res,scale,level]] of [
-          [100],[85],[75],[67],[50],['auto',.92,2],['auto',.68,5],['auto',1,0],[100],
+          [100],[85],[75],[67],[50],['auto',.92,2],['auto',.84,3],['auto',.76,4],
+          ['auto',.68,5],['auto',1,0],[100],
         ].entries()){
           input(i%2?'res':'res2',res);
           if(scale)Object.assign(n.PERF,{scale:scale*scale,level,pressure:level?.5+.077*level:0});
@@ -38,17 +39,18 @@ module.exports=async(page,save)=>{
           const saved=JSON.parse(localStorage.nq_settings);
           results.push({
             q,res,scale,level,sharp,stored:[saved.sharpness,saved.res],menu:['sharpnessValue','sharpness2Value'].map(id=>document.getElementById(id).value),
-            w,h,display:size(canvas),world:size(b.world.renderTarget),label:document.getElementById('pixels2').textContent,
+            w,h,display:size(canvas),world:active(b.world.renderTarget),label:document.getElementById('pixels2').textContent,
             badges:['','2'].map(id=>{
               const el=document.getElementById('renderScale'+id);
               return {scale:el.textContent,reduced:el.hasAttribute('data-reduced'),tip:el.parentElement.title};
             }),
             aspect:[n.camera.aspect,n.vmCamera.aspect,n.FIELD_CAM.aspect],
-            optics:n.OPTICS.lens.value.toArray(),camera:n.reticlePosition(w,h),composite:size(b.comb.renderTarget),vm:size(b.vm.renderTarget),
+            optics:n.OPTICS.lens.value.toArray(),camera:n.reticlePosition(w,h),composite:active(b.comb.renderTarget),vm:active(b.vm.renderTarget),
+            buffers:[b.world,b.vm,b.comb,b.contact?.raw].filter(Boolean).map(p=>size(p.renderTarget)),
             scene:[r.W,r.H],want:[w*pixels*f,h*pixels*f],applied:n.GRADE_U.uSharp.value,
             ao:b.ao&&size(b.ao._aoRenderTarget),pre:b.pre&&size(b.pre.renderTarget),
             taa:b.taa&&size(b.taa._historyRenderTarget),previous:b.taa&&size(b.taa._previousDepthNode.value),
-            contact:b.contact&&size(b.contact.raw.renderTarget),
+            contact:b.contact&&active(b.contact.raw.renderTarget),
             textures:n.renderer.info.memory.textures,gl:n.renderer.backend.gl?.getError()||0,lost:n.GPU.lost});
         }
         return results;
@@ -64,6 +66,9 @@ module.exports=async(page,save)=>{
         if(r.q!==1||r.res!=='auto'||!r.level)assert.deepEqual(r.display,[width,height]);
         for(const key of ['world','composite','vm','pre','ao','taa','previous'])if(r[key])assert.deepEqual(r[key],r.scene,key);
         if(r.contact)assert.deepEqual(r.contact,[Math.floor(x*.5),Math.floor(y*.5)]);
+        const capacity=q===2&&r.res==='auto'&&r.scale>=.76?r.display:r.scene;
+        r.buffers.forEach((size,i)=>assert.deepEqual(size,
+          i===3?capacity.map(x=>Math.floor(x*.5)):capacity,'attachment '+i));
         assert.deepEqual(r.stored,[r.sharp,r.res]);
         assert.deepEqual(r.menu,Array(2).fill(Math.round(r.sharp*100)+'%'));
         assert.equal(r.applied,r.sharp);

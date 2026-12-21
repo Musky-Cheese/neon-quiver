@@ -17,7 +17,7 @@ function makeMeter(world) {
     Loop(96,({i})=>{
       const y=floor(float(i).div(12)),x=float(i).sub(y.mul(12));
       const st=vec2(x,y).add(.5).div(vec2(12,8)).mul(.88).add(.06);
-      const rgb=source.sample(st).level(0).rgb;
+      const rgb=source.sample(cameraUV(st)).level(0).rgb;
       const Y=dot(rgb,vec3(.2126,.7152,.0722));
       const logY=THREE.TSL.log2(select(Y.greaterThan(.001),min(Y,1),float(.001)));
       const center=abs(x.sub(5.5)).lessThan(3).and(abs(y.sub(3.5)).lessThan(2));
@@ -99,7 +99,7 @@ function buildShafts(world,q) {
   const fallback=new THREE.DepthTexture(1,1);fallback.compareFunction=THREE.LessEqualCompare;
   const map=texture(sun.shadow.map?.depthTexture||fallback);
   const matrix=uniform(sun.shadow.matrix,'mat4').onRenderUpdate(()=>sun.shadow.matrix);
-  const viewDistance=()=>sceneViewDepth(depth,screenUV);
+  const viewDistance=()=>sceneViewDepth(depth,passUV);
   const light=convertToTexture(Fn(()=>{
     const st=screenUV,ndc=st.mul(vec2(2,-2)).add(vec2(-1,1));
     const v=SHAFT.inverse.mul(vec4(ndc,1,1)).xyz;
@@ -135,7 +135,7 @@ function buildShafts(world,q) {
     const z=min(viewDistance(),100),px=vec2(.5).div(vec2(THREE.TSL.textureSize(light,0)));
     const accum=vec3(0).toVar(),total=float(0).toVar();
     for(const [x,y] of [[-1,-1],[1,-1],[-1,1],[1,1]]){
-      const s=light.sample(screenUV.add(px.mul(vec2(x,y)))).toVar();
+      const s=light.sample(passUV.add(px.mul(vec2(x,y)))).toVar();
       const w=float(1).div(abs(s.a.sub(z)).mul(6).div(z.add(.24)).add(1));
       accum.addAssign(s.rgb.mul(w));total.addAssign(w);
     }

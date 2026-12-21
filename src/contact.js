@@ -11,13 +11,13 @@ function gloveShadow(passNode,coverage){
   return Fn(()=>{
     const factor=float(1).toVar();
     If(coverage.greaterThan(.12),()=>{
-      const z=uv=>float(.02).div(max(.0004,float(1).sub(depth.sample(uv).r.mul(1-.02/50)))).toVar();
-      const d=z(screenUV),res=GRADE_U.uRes;
+      const z=uv=>float(.02).div(max(.0004,float(1).sub(depth.sample(cameraUV(uv)).r.mul(1-.02/50)))).toVar();
+      const d=z(passUV),res=GRADE_U.uRes;
       const gap=clampT(res.y.mul(.0032).div(max(.15,d)),2,11).toVar();
       const shade=float(0).toVar();
       for(const [x,y] of [[1,0],[0,1],[.365,.365],[.365,-.365]]){
         const du=vec2(x,y).mul(gap).div(res);
-        const a=d.sub(z(screenUV.add(du))),b=d.sub(z(screenUV.sub(du)));
+        const a=d.sub(z(passUV.add(du))),b=d.sub(z(passUV.sub(du)));
         const weight=t=>smoothstep(.001,.011,t).mul(smoothstep(.015,.06,t).oneMinus());
         shade.addAssign(weight(a).mul(smoothstep(-.009,-.001,b)).add(weight(b).mul(smoothstep(-.009,-.001,a))));
       }
@@ -30,7 +30,7 @@ function gloveShadow(passNode,coverage){
 // are the main camera's fixed clipping planes, separate from the bow.
 function sceneViewDepth(source,pt){
   const k=camera.near/camera.far;
-  return float(camera.near).div(max(float(1).sub(source.sample(pt).r.mul(1-k)),k));
+  return float(camera.near).div(max(float(1).sub(source.sample(cameraUV(pt)).r.mul(1-k)),k));
 }
 function contactShadow(world){
   const source=world.getTextureNode('depth'), res=GRADE_U.uRes;
@@ -42,7 +42,7 @@ function contactShadow(world){
   const raw=convertToTexture(Fn(()=>{
     const px=vec2(1).div(res);
     // Pixel centres align even on odd-sized and dynamically scaled targets.
-    const anchor=floor(screenUV.mul(res)).add(.5).mul(px).toVar();
+    const anchor=floor(passUV.mul(res)).add(.5).mul(px).toVar();
     const unproject=pt=>{
       const z=depthAt(pt).toVar();
       return vec3(pt.mul(2).sub(1).mul(ratio).mul(z),z).toVar();
@@ -77,11 +77,11 @@ function contactShadow(world){
   })(),null,null,{depthBuffer:false,resolutionScale:.5});
   raw.name='Contact shadows';
   const factor=Fn(()=>{
-    const z=min(depthAt(screenUV),64), px=vec2(1).div(res);
+    const z=min(depthAt(passUV),64), px=vec2(1).div(res);
     const sum=float(0).toVar(), weight=float(0).toVar();
     // Soft bilateral gather. Reject samples behind the frontmost surface.
     for(const [x,y,base] of [[0,0,2],[-1,-1,1],[-1,1,1],[1,-1,1],[1,1,1]]){
-      const q=raw.sample(screenUV.add(px.mul(vec2(x*1.42,y*1.42)))).rg.toVar();
+      const q=raw.sample(effectUV(passUV.add(px.mul(vec2(x*1.42,y*1.42))))).rg.toVar();
       const dist=abs(z.sub(q.y)).div(z.mul(.022).add(.035));
       const w=float(base).div(dist.mul(dist).add(1));
       sum.addAssign(q.x.mul(w));weight.addAssign(w);

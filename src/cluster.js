@@ -121,7 +121,8 @@ class NQClusterNode extends THREE.LightsNode {
   }
   updateBefore(frame) {
     const { renderer, camera } = frame, rt = renderer.getRenderTarget();
-    if (rt) this._target.value.set(rt.width, rt.height); else { renderer.getDrawingBufferSize(_clSize); this._target.value.copy(_clSize); }
+    if (rt?.nqCrop) this._target.value.set(rt.viewport.z,rt.viewport.w);
+    else if (rt) this._target.value.set(rt.width, rt.height); else { renderer.getDrawingBufferSize(_clSize); this._target.value.copy(_clSize); }
     this.updateLightsTexture(camera);
     this._far.value = camera.far;
     this._proj.value = camera.projectionMatrix;
