@@ -335,8 +335,14 @@ function updateLights3(cam) {
     sun.shadow.needsUpdate = true; SHADOW_CACHE.sunX = ox; SHADOW_CACHE.sunZ = oz; SHADOW_CACHE.frame = R3.tick;
   }
   SHADOW_CACHE.lamps = 0;
+  const sweep=gantryFrame(cam,T);
   for (let i = 0; i < SPOTS.length; i++) {
-    const sp = SPOTS[i], s = sp.s, l = _lampsNear[i-(beam?1:0)];
+    const sp = SPOTS[i], s = sp.s;
+    if(i===GANTRY.slot){
+      if(sweep){gantrySpot(sp,i);continue}
+      if(s.userData.gantry)resetGantrySlot(sp);
+    }
+    const l=_lampsNear[i-(beam?1:0)-(sweep&&i>GANTRY.slot?1:0)];
     if(i===0){
       if(beam){handLight(sp,cam);continue}
       s.angle=1.2;s.penumbra=.55;s.decay=1;
@@ -2257,6 +2263,8 @@ function renderGPU(T, W, H, time) {
   U.uExpo.value = T.expo * updateEye(T) * (1 + WX.flash * .64);
   adaptPasses();
   if(GPOST.shaft && sun.shadow.map)GPOST.shaft.map.value=sun.shadow.map.depthTexture;
+  const projection=SPOTS[GANTRY.slot].caster.shadow.map;
+  if(GPOST.shaft&&projection)GPOST.shaft.search.value=projection.depthTexture;
   U.uSat.value = T.sat; U.uGrade.value.set(...T.grade); U.uLift.value.set(...T.lift);
   U.uRes.value.set(W, H); U.uSharp.value = SETTINGS.sharpness;
   U.uStreak.value = T.streak; U.uStreakThr.value = T.streakThr;

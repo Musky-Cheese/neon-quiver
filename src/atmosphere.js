@@ -98,6 +98,9 @@ function buildShafts(world,q) {
   const depth=world.getTextureNode('depth'),steps=q===3?15:9;
   const fallback=new THREE.DepthTexture(1,1);fallback.compareFunction=THREE.LessEqualCompare;
   const map=texture(sun.shadow.map?.depthTexture||fallback);
+  const beam=SPOTS[GANTRY.slot].caster.shadow;
+  const search=texture(beam.map?.depthTexture||fallback);
+  const searchMatrix=uniform(beam.matrix,'mat4').onRenderUpdate(()=>beam.matrix);
   const matrix=uniform(sun.shadow.matrix,'mat4').onRenderUpdate(()=>sun.shadow.matrix);
   const viewDistance=()=>sceneViewDepth(depth,passUV);
   const light=convertToTexture(Fn(()=>{
@@ -124,7 +127,8 @@ function buildShafts(world,q) {
     const amount=smoothstep(1.2,23,travel).mul(.24).add(.59);
     const scattering=travel.mul(-.031).exp().oneMinus().mul(sum.div(steps)).mul(phase).mul(amount);
     const steam=steamIntegrate(STEAM.volume,eye,ray,travel,jitter,q===3?20:14);
-    const colour=SHAFT.colour.mul(scattering).add(steam).add(lampShaft(eye,ray,travel));
+    const colour=SHAFT.colour.mul(scattering).add(steam).add(lampShaft(eye,ray,travel))
+      .add(gantryScatter(eye,ray,travel,search,searchMatrix));
     return vec4(colour,min(D,100));
   })(),null,null,{depthBuffer:false,resolutionScale:.5});
   light.name='Sun shafts';
@@ -141,5 +145,5 @@ function buildShafts(world,q) {
     }
     return accum.div(max(.98,total));
   })();
-  return {light,map,composite};
+  return {light,map,composite,search};
 }

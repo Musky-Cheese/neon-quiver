@@ -250,7 +250,7 @@ function wearsHelmet(z){
   const model=z.rig?.mz;
   return model?!!model.geo.userData.shell:!!MODEL.brute_helmet;
 }
-function releaseHelmet(z,dir){
+function releaseHelmet(z,dir,hit=null,power=1){
   if(!wearsHelmet(z))return;
   ensurePose(z);
   z.helmetGone=true;
@@ -262,12 +262,32 @@ function releaseHelmet(z,dir){
   // authored around its own centre so both can follow the same trajectory.
   const center=scan?BREACH_CENTER:[0,.17,.015];
   const p=origin.fromArray(center).applyMatrix4(frame).toArray();
-  const side=fxRand()<.5?-1:1, x=dir?.[0]||0, w=dir?.[2]||0;
-  const v=[x*3.13-w*side,3.21+.46*(dir?.[1]||0),w*3.13+x*side];
+  // A crown strike rolls the shell back about the lip. Lateral
+  // displacement adds yaw and roll. Project the lever onto the plane
+  // perpendicular to the incoming ray so a point farther along the
+  // same shaft cannot change the torque.
+  const x=dir?.[0]||0,y=dir?.[1]||0,w=dir?.[2]||0,r=Math.hypot(x,w);
+  const sideX=r>1e-6?-w/r:1,sideZ=r>1e-6?x/r:0;
+  const a=hit?hit[0]-p[0]:0,b=hit?hit[1]-p[1]:0,c=hit?hit[2]-p[2]:0;
+  const radius=Math.max(.01,.141*scale.x);
+  const lateral=clamp((a*sideX+c*sideZ)/radius,-1,1);
+  const vertical=clamp((b*r-y*(sideZ*a-sideX*c))/radius,-1,1);
+  const force=clamp(.45+.55*power,.64,1.09);
+  const kick=1.36*lateral*force;
+  const v=[x*3.12*force+sideX*kick+.57*(z.mvx||0),
+    (3.12+.23*vertical+.43*y)*force,w*3.12*force+sideZ*kick+.57*(z.mvz||0)];
   const pivot=scan?new THREE.Vector3():new THREE.Vector3(...center);
-  const axis=new THREE.Vector3(w*1.3+side*.42,side*.39,-x*1.3+side*.27).normalize();
+  const up=new THREE.Vector3(0,1,0).applyQuaternion(q);
+  const angular=up.cross(new THREE.Vector3(x,y,w)).multiplyScalar(7.88+1.83*vertical);
+  const torque=1.16*lateral;
+  // Roll from the upward reaction of the liner on that same side.
+  const roll=torque*(4.4+2*y);
+  angular.x-=sideZ*roll;angular.z+=sideX*roll;
+  angular.y+=torque*r*6.18;
+  angular.multiplyScalar(force).clampLength(0,12.4);
+  const axis=angular.clone().normalize();
   const shell={q,scale,axis,pivot,origin,frame,lamp:scan&&!!z.lamp,turn:new THREE.Quaternion(),step:0,mask:!scan,
-    neck:z.rig?.B?.neck,center,age:0,rest:0,launch:v[1],angular:axis.clone().multiplyScalar(fxRange(6.5,10.3)),
+    neck:z.rig?.B?.neck,center,age:0,rest:0,launch:v[1],angular,
     radius:(scan?mesh.userData.plate.radius:.175)*Math.max(scale.x,scale.y,scale.z),sleep:false,sounded:false};
   const d={mesh,p,v,t:0,shell,tint:scan?UNPAINTED:[.2,.19,.22],skin:scan?null:[.1,.1,.12]};
   poseHelmet(d);

@@ -5438,6 +5438,219 @@ function lampDepth(v,t){
   return smoothstep(t.sub(.194),t.sub(.045),nearest);
 }
 
+// An S7 service light occupies one of the street spots, including its
+// shadow target. It can listen for a strike but cannot track a character.
+const GANTRY={
+  x:19.5,y:20.315,z:-22.82,angle:.113,pen:.416,reach:61,slot:3,
+  aim:new THREE.Vector3(),signal:null,trip:null,surface:'metal',
+  lens:uniform(new THREE.Vector4(19.5,20.315,-22.82,0)).setGroup(renderGroup),
+  axis:uniform(new THREE.Vector4(0,-1,0,61)).setGroup(renderGroup)
+};
+function gantryFootprint(point){
+  const g=GANTRY,d=g.axis.value;
+  const x=point.x-g.x,y=point.y-g.y,z=point.z-g.z;
+  const cos=(d.x*x+d.y*y+d.z*z)/Math.max(.001,Math.hypot(x,y,z));
+  return zEase(cos,Math.cos(g.angle),Math.cos(g.angle*(1-g.pen)));
+}
+function gantryChime(z){
+  const g=GANTRY,t=GAME.playT;
+  if(THEME.pr||THEME===THEMES.blackout||Math.abs(z.x)>20||z.z<-17||z.z>26||z.y>3)return;
+  if(g.trip&&t-g.trip.time<13)return;
+  const x=z.x-g.x,y=z.y+1.46-g.y,d=z.z-g.z,L=Math.hypot(x,y,d);
+  // A canopy or a wall between the head and the impact masks the cue.
+  if(L>g.reach-3||rayWorld(g.x,g.y,g.z,x,y,d,L-.28)!==null)return;
+  gantryAim(t);
+  const a=g.axis.value,arc=Math.acos(clamp((a.x*x+a.y*y+a.z*d)/L,-1,1));
+  g.signal={x:z.x,y:z.y+1.46,z:z.z,time:t,hold:z.braceTime,turn:.269+arc*.58,from:g.aim.clone()};
+}
+function gantryAim(t,title=false){
+  const g=GANTRY,s=g.signal,p=g.aim;
+  const phase=.353*t+.49;
+  p.set(14.45*Math.cos(phase)-1.85*Math.sin(.79*phase),.15,4.3+4.89*Math.sin(phase*1.447-1.2));
+  if(!title&&s&&t>=s.time&&t<s.time+s.hold+1.68){
+    const dt=t-s.time;
+    // Take off from the current direction even on two successive strikes.
+    if(dt<s.turn)p.copy(s.from).lerp(s,zEase(dt,.031,s.turn));
+    else p.lerp(s,1-zEase(dt,s.hold+.11,s.hold+1.68));
+  }
+  if(!title&&g.trip)p.lerp(g.trip.aim,1-zEase(t-g.trip.time,11.56,12.97));
+  const x=p.x-g.x,y=p.y-g.y,z=p.z-g.z,d=Math.hypot(x,y,z);
+  g.axis.value.set(x/d,y/d,z/d,g.reach);
+}
+function gantryFrame(cam,T){
+  const g=GANTRY,title=GAME.state==='title',t=title?GAME.time:GAME.playT;
+  gantryAim(t,title);
+  const off=T.pr||T===THEMES.blackout;
+  const near=1-zEase(Math.hypot(cam[0],cam[2]),44,67);
+  const dt=title||!g.trip?Infinity:t-g.trip.time;
+  const relay=1-zEase(dt,0,.069)+.31*zEase(dt,.078,.105)*(1-zEase(dt,.105,.143))+zEase(dt,12,13);
+  g.lens.value.w=off?0:near*relay*circuitGain([g.x,g.y,g.z]);
+  if((cam[0]-g.x)**2+(cam[2]-g.z)**2<129**2)drawGantry(g);
+  return g.lens.value.w>.0001;
+}
+
+function drawGantry(g){
+  const {x,y,z}=g,f=g.axis.value;
+  const r=Math.hypot(f.x,f.z),u=f.z/r,v=-f.x/r;
+  const yaw=Math.atan2(f.x,f.z);
+  const steel=[.133,.165,.188],black=[.027,.034,.037],warning=[.66,.195,.021];
+  const barrel=(a,b,d,c,emit)=>{
+    drawItem(MESH.cyl,M4.align(poolM(),x+a*f.x,y+a*f.y,z+a*f.z,
+      x+b*f.x,y+b*f.y,z+b*f.z,d,d,0,1,0),c,emit);
+  };
+  const part=(a,h,w,H,d,c)=>{
+    drawItem(MESH.metal,M4.trs(poolM(),x+a*u,y+h,z+a*v,0,yaw,0,w,H,d),c);
+  };
+  part(0,1.04,1.58,.161,.628,steel);
+  part(0,.842,.493,.259,.473,black);
+  part(0,.693,1.263,.138,.284,warning);
+  for(const side of [-1,1]){
+    part(side*.563,.262,.137,.92,.287,steel);
+    const a=side*.395,b=side*.699;
+    drawItem(MESH.cyl,M4.align(poolM(),x+a*u,y,z+a*v,x+b*u,y,z+b*v,.425,.425,0,1,0),black);
+    part(side*.696,.024,.045,.153,.152,warning);
+  }
+  barrel(-.457,.468,.833,steel);
+  barrel(-.584,-.419,.726,black);
+  for(let j=0;j<4;j++)barrel(-.4+j*.096,-.347+j*.096,.911,black);
+  barrel(.095,.263,.857,warning);
+  barrel(.428,.604,.924,black);
+  barrel(.55,.619,.884,steel);
+  const m=camera.matrixWorld.elements;
+  const dx=m[12]-x,dy=m[13]-y,dz=m[14]-z;
+  const eye=(dx*f.x+dy*f.y+dz*f.z)/Math.max(.12,Math.hypot(dx,dy,dz));
+  const k=g.lens.value.w*(.032+.18*zEase(eye,.21,.9)+.87*zEase(eye,.903,.997));
+  barrel(.618,.624,.784,[.16,.23,.23],[8.2*k,10.16*k,11.48*k]);
+}
+function gantrySpot(sp,i){
+  const g=GANTRY,s=sp.s,h=s.shadow;
+  const was=sp.lamp===g;
+  s.userData.gantry=true;
+  s.position.set(g.x,g.y,g.z);s.target.position.copy(g.aim);
+  s.angle=g.angle;s.penumbra=g.pen;s.decay=2;s.distance=g.reach;
+  s.color.setRGB(.768,.918,1);
+  s.intensity=g.lens.value.w*1540;
+  h.camera.near=1.828;h.bias=-.00006;h.normalBias=.017;h.focus=1.54;
+  if(!was&&!sp.idle)h.needsUpdate=true;
+  if(sp.idle)h.needsUpdate=(h.map?.width||4)>4;
+  if(!sp.idle&&s.castShadow){
+    // Reproject when the motor moves. Reusing a map after a swivel
+    // made the volumetric cut jump several pixels at the next refresh.
+    // While parked, stagger moving casters with the other street lamps.
+    const axis=g.axis.value,prior=g.cast||(g.cast=new THREE.Vector3());
+    const moved=prior.dot(axis)<1-1e-12;
+    const cadence=SETTINGS.quality===3&&!PERF.reduced?2:PERF.reduced?4:3;
+    if(moved||!was||(i+R3.tick)%cadence===0){
+      SHADOW_CACHE.lamps|=1<<i;
+      prior.copy(axis);
+    }
+  }
+  sp.lamp=g;
+}
+function resetGantrySlot(sp){
+  const s=sp.s,h=s.shadow;
+  s.angle=1.2;s.penumbra=.55;s.decay=1;
+  h.camera.near=.5;h.normalBias=.03;h.bias=-.0008;h.focus=1;
+  s.userData.gantry=false;
+  sp.lamp=null;
+}
+
+// Integrate the visible segment of the search cone. In angle space
+// ds / distance² becomes d(theta) / h, where h is the perpendicular
+// distance of the emitter from the camera ray. The receiver depth and
+// the real lamp shadow cut this off at the first solid surface.
+function gantryScatter(eye,ray,travel,map,matrix){
+  const g=GANTRY,p=g.lens,a=g.axis;
+  const rgb=vec3(0).toVar();
+  If(p.w.greaterThan(.0001),()=>{
+    const rel=eye.sub(p.xyz).toVar(),u=dot(rel,ray).toVar();
+    const H=rel.sub(ray.mul(u)).toVar(),h2=dot(H,H).add(.002).toVar();
+    const f=dot(ray,a.xyz).toVar(),b=dot(H,a.xyz).toVar();
+    const fit=b.mul(b).div(h2).add(f.mul(f)).toVar();
+    const limit=Math.cos(g.angle)**2;
+    If(fit.greaterThan(limit).and(h2.lessThan(a.w.mul(a.w))),()=>{
+      const h=sqrt(h2).toVar(),theta=atan(f,b.div(h)).toVar();
+      const half=sqrt(max(.000001,fit.sub(limit))).toVar();
+      const ramp=s=>smoothstep(half.negate(),half,atan(s,h).sub(theta));
+      const range=max(0,ramp(u.add(travel)).sub(ramp(u)));
+      const density=smoothstep(limit,1,fit).mul(range).mul(half).toVar();
+      If(density.greaterThan(.000001),()=>{
+        const dest=f.mul(h2).div(max(.0001,b)).clamp(u,u.add(travel));
+        const loc=H.add(ray.mul(dest)).toVar();
+        const spot=matrix.mul(vec4(loc.add(p.xyz),1)).toVar();
+        const tc=spot.xyz.div(max(.001,spot.w)).toVar();
+        const direct=map.sample(vec2(tc.x,tc.y.oneMinus())).compare(tc.z.sub(.00013));
+        const fall=dot(loc,loc).div(a.w.mul(a.w)).toVar();
+        const gain=clampT(fall.mul(fall).oneMinus(),0,1).pow2().mul(smoothstep(.71,3,spot.w));
+        const phase=smoothstep(.25,.994,f.negate()).mul(.44).add(.1525);
+        const haze=clampT(NQN.uAirK.mul(1210),2.1,18.63);
+        const signal=density.mul(phase).mul(haze).mul(gain).mul(direct).div(h.add(.387));
+        rgb.assign(vec3(.716,.915,1).mul(signal.div(signal.mul(3.71).add(1))).mul(p.w));
+      });
+    });
+  });
+  return rgb;
+}
+
+// Intersect the finite barrel in the actual direction of the gimbal.
+// Test both caps as well as the outer wall, including nearly axial shots.
+function gantryHit(a,b){
+  const g=GANTRY;
+  if(Math.max(a[1],b[1])<g.y-.81||Math.min(a[1],b[1])>g.y+1.13||
+    Math.min(a[0],b[0])>g.x+.92||Math.max(a[0],b[0])<g.x-.92||
+    Math.min(a[2],b[2])>g.z+.92||Math.max(a[2],b[2])<g.z-.92)return Infinity;
+  gantryAim(GAME.playT);
+  const f=g.axis.value,x=a[0]-g.x,y=a[1]-g.y,z=a[2]-g.z;
+  const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2];
+  const p=x*f.x+y*f.y+z*f.z,d=dx*f.x+dy*f.y+dz*f.z;
+  const A=dx*dx+dy*dy+dz*dz-d*d,B=x*dx+y*dy+z*dz-p*d,C=x*x+y*y+z*z-p*p;
+  const barrel=(lo,hi,r)=>{
+    let u=0,v=1;
+    if(Math.abs(d)>1e-9){
+      const k=(lo-p)/d,m=(hi-p)/d;
+      u=Math.max(0,Math.min(k,m));v=Math.min(1,Math.max(k,m));
+    }else if(p<lo||p>hi)return Infinity;
+    const c=C-r*r;
+    if(A>1e-10){
+      const D=B*B-A*c;
+      if(D<0)return Infinity;
+      const root=Math.sqrt(D);
+      u=Math.max(u,(-B-root)/A);v=Math.min(v,(-B+root)/A);
+    }else if(c>0)return Infinity;
+    return u<=v?u:Infinity;
+  };
+  let best=Math.min(barrel(-.584,-.457,.363),barrel(-.457,.428,.428),barrel(.428,.624,.462));
+  // The yoke turns in azimuth only.
+  const r=Math.hypot(f.x,f.z),c=f.z/r,s=f.x/r;
+  const bracket=(a,h,w,b,t)=>signalSlab(c*x-s*z-a,y-h,s*x+c*z,c*dx-s*dz,dy,s*dx+c*dz,w,b,t);
+  best=Math.min(best,bracket(0,1.04,.79,.081,.314),bracket(0,.842,.247,.13,.237),bracket(0,.693,.632,.069,.142));
+  for(const side of [-1,1])best=Math.min(best,bracket(side*.563,.262,.069,.46,.144),bracket(side*.546,0,.153,.165,.164));
+  return best;
+}
+function tripGantry(a,x,y,z){
+  const g=GANTRY,t=GAME.playT;
+  if(!g.trip||t-g.trip.time>12){
+    g.trip={time:t,aim:g.aim.clone()};
+    g.signal=null;
+    if(!THEME.pr&&THEME!==THEMES.blackout){
+      const n=16*fxBudget();
+      for(let i=0;i<n;i++){
+        const k=fxRange(.52,3),angle=i*2.39996;
+        fxEmber(x,y,z,Math.sin(angle)*k,fxRange(-2.71,.27),Math.cos(angle)*k,fxRange(.36,1.18),fxRange(.064,.125),9.81,[7.2,4.33,1.76]);
+      }
+      fxSmoke(x,y,z,.32,.39,.06,2.82,.45,.71,[.21,.26,.28],.7);
+    }
+  }
+  // Glance off the casing, slide back towards the street, then settle.
+  // The same recovery token stays out of reach all the way down.
+  const [dx,,dz]=a.dir,r=Math.hypot(dx,dz);
+  const c=r>.001?dx/r:1,s=r>.001?-dz/r:0;
+  const tx=x-.946*c,tz=z+.946*s;
+  const floor=y-(rayWorld(tx,y,tz,0,-1,0,y)??y)+.038;
+  fallFromFixture(a,x,y,z,tx,tz,floor,c,s,1);
+  a.contact=null;
+}
+
 const RAIN_U={
   uAlpha:uniform(.5), uRainCol:uniform(new THREE.Color()),
   uDens:uniform(.7), uWind:uniform(new THREE.Vector2(.4,0)),
@@ -5569,6 +5782,14 @@ function rainGPU() {
         const light=U.uRainCol.mul(.206).add(vec3(.41,.36,.3).mul(beam)).toVar();
         const neon=vec3(.368,.205,.063).mul(spill.b).add(vec3(.059,.21,.312).mul(spill.a));
         light.addAssign(neon.mul(NQN.uNeon.add(.12)));
+        If(GANTRY.lens.w.greaterThan(.0001),()=>{
+          const p=head.sub(GANTRY.lens.xyz).toVar(),d=dot(p,p).add(1).toVar();
+          const ax=GANTRY.axis;
+          const cos=dot(p,ax.xyz).mul(THREE.TSL.inverseSqrt(d));
+          const peak=smoothstep(Math.cos(GANTRY.angle),Math.cos(GANTRY.angle*(1-GANTRY.pen)),cos).mul(GANTRY.lens.w);
+          const win=clampT(d.div(ax.w.mul(ax.w)).pow2().oneMinus(),0,1);
+          light.addAssign(vec3(570,735,870).mul(win.pow2()).mul(peak).div(d));
+        });
         If(LAMP.pos.w.greaterThan(.0001),()=>{
           const p=head.sub(LAMP.pos.xyz).toVar(),s=dot(p,LAMP.axis.xyz).toVar(),r=dot(p,p).toVar();
           const focus=smoothstep(.919,.993,s.mul(THREE.TSL.inverseSqrt(max(.001,r))));
@@ -5706,7 +5927,8 @@ function nearLightAxis(c,key,T,v,held=false){
   }
   for(const {s} of SPOTS)if(s.intensity>0){
     const {x,y,z}=s.position;
-    if(y>c.y+(held?1:0))add(x,y,z,.21*s.intensity,s.distance);
+    const gain=s.userData.gantry?gantryFootprint(c):1;
+    if(y>c.y+(held?1:0))add(x,y,z,.21*s.intensity*gain,s.distance);
   }
   const lamp=DREAD.beam.value;
   if(!held&&lamp.w>.2){
@@ -5874,6 +6096,7 @@ function circuitGain(p){
 }
 function resetBlackout(){
   DREAD.on=false;DREAD.next=13;DREAD.start=-9;
+  GANTRY.signal=null;GANTRY.trip=null;
   DREAD.outage.value.set(0,0,0,0);
 }
 function blackoutFrame(dt){
@@ -6323,6 +6546,9 @@ function buildShafts(world,q) {
   const depth=world.getTextureNode('depth'),steps=q===3?15:9;
   const fallback=new THREE.DepthTexture(1,1);fallback.compareFunction=THREE.LessEqualCompare;
   const map=texture(sun.shadow.map?.depthTexture||fallback);
+  const beam=SPOTS[GANTRY.slot].caster.shadow;
+  const search=texture(beam.map?.depthTexture||fallback);
+  const searchMatrix=uniform(beam.matrix,'mat4').onRenderUpdate(()=>beam.matrix);
   const matrix=uniform(sun.shadow.matrix,'mat4').onRenderUpdate(()=>sun.shadow.matrix);
   const viewDistance=()=>sceneViewDepth(depth,passUV);
   const light=convertToTexture(Fn(()=>{
@@ -6349,7 +6575,8 @@ function buildShafts(world,q) {
     const amount=smoothstep(1.2,23,travel).mul(.24).add(.59);
     const scattering=travel.mul(-.031).exp().oneMinus().mul(sum.div(steps)).mul(phase).mul(amount);
     const steam=steamIntegrate(STEAM.volume,eye,ray,travel,jitter,q===3?20:14);
-    const colour=SHAFT.colour.mul(scattering).add(steam).add(lampShaft(eye,ray,travel));
+    const colour=SHAFT.colour.mul(scattering).add(steam).add(lampShaft(eye,ray,travel))
+      .add(gantryScatter(eye,ray,travel,search,searchMatrix));
     return vec4(colour,min(D,100));
   })(),null,null,{depthBuffer:false,resolutionScale:.5});
   light.name='Sun shafts';
@@ -6366,7 +6593,7 @@ function buildShafts(world,q) {
     }
     return accum.div(max(.98,total));
   })();
-  return {light,map,composite};
+  return {light,map,composite,search};
 }
 
 // Steam volumes for street drains. Reuse the sunlight pass's primary
@@ -6495,6 +6722,11 @@ function steamLight(s,T,i){
     if(!l.intensity||!host.lamp||T.pr)continue;
     const p=l.position,c=l.color,h=p.y-y-1;
     const d=(p.x-x)**2+(p.z-z)**2;
+    if(host.lamp===GANTRY){
+      const power=gantryFootprint({x,y:y+1,z})*l.intensity*.167/(h*h+d+1);
+      col.x+=power*c.r;col.y+=power*c.g;col.z+=power*c.b;
+      continue;
+    }
     if(d>=h*h*1.48)continue;
     const v=l.intensity*.204*(1-d/(h*h*1.48))**2/Math.sqrt(h*h+d+1);
     col.x+=v*c.r;col.y+=v*c.g;col.z+=v*c.b;
@@ -8296,7 +8528,11 @@ function glanceAtBay(b,a,x,y,z){
   const dir=u>=0?1:-1;
   const tx=b.x+u*b.c+v*b.s,tz=b.z-u*b.s+v*b.c;
   const floor=bayFloor(tx,tz);
-  a.drop={bay:b,x,y,z,tx,tz,floor,axis:a.dir.slice(),dir,done:false,flight:Math.sqrt(2*Math.max(.031,y-floor)/9.81)};
+  fallFromFixture(a,x,y,z,tx,tz,floor,b.c,b.s,dir);
+  a.drop.bay=b;
+}
+function fallFromFixture(a,x,y,z,tx,tz,floor,c,s,dir){
+  a.drop={x,y,z,tx,tz,floor,c,s,axis:a.dir.slice(),dir,done:false,flight:Math.sqrt(2*Math.max(.031,y-floor)/9.81)};
 }
 function bayFloor(x,z){
   let floor=Math.max(.02,groundAt(x,z,.035,.042));
@@ -8304,7 +8540,7 @@ function bayFloor(x,z){
   if(surface?.ny>.91)floor=Math.max(surface.y,floor);
   return floor+.023;
 }
-function updatePaneArrow(a){
+function updateFallingShaft(a){
   const q=a.drop,t=a.stuckT;
   if(q.done)return;
   const u=clamp(t/q.flight,0,1),s=smooth(u),move=1-(1-u)**2;
@@ -8312,7 +8548,7 @@ function updatePaneArrow(a){
   a.x=lerp(q.x,q.tx,move);a.z=lerp(q.z,q.tz,move);
   a.y=lerp(q.y,q.floor,u*u)+.187*rebound*(1-rebound);
   const tilt=-.39*Math.sin(Math.PI*u)-.036*Math.sin(rebound*TAU);
-  const dx=lerp(q.axis[0],q.bay.c*q.dir,s),dz=lerp(q.axis[2],-q.bay.s*q.dir,s);
+  const dx=lerp(q.axis[0],q.c*q.dir,s),dz=lerp(q.axis[2],-q.s*q.dir,s);
   const dy=lerp(q.axis[1],tilt,s),inv=1/Math.max(.0001,Math.hypot(dx,dy,dz));
   a.dir[0]=dx*inv;a.dir[1]=dy*inv;a.dir[2]=dz*inv;
   if(u===1&&!q.bounced){
@@ -34430,7 +34666,7 @@ function damageZombie(z, dmg, part, hitPos, dir, arrowType, power = 1, explosive
   }
   if(z.hp>0&&part==='head'&&dir&&power>=.94&&(arrowType===AT.STD||arrowType===AT.PIERCE)){
     if(wearsHelmet(z)){
-      releaseHelmet(z,dir);
+      releaseHelmet(z,dir,hitPos,power);
       unseatBrute(z);
     }
   }
@@ -34443,7 +34679,7 @@ function killZombie(z, part, dir, arrowType, hitPos, power = 1, explosive = fals
   // penetrating and explosive hits can still separate damaged armour.
   // head trauma
   if (part === 'head' && z.type !== 'boss') {
-    if(wearsHelmet(z))releaseHelmet(z,dir);
+    if(wearsHelmet(z))releaseHelmet(z,dir,hitPos,power);
     else if(arrowType===AT.BLAST||arrowType===AT.PIERCE&&power>.87){
       if(fxRand()<.5){z.jawGone = true; spawnDebris(MODEL.jaw, z.head, [(dir?.[0]||0)*3+fxRange(-1,1), 2.5, (dir?.[2]||0)*3+fxRange(-1,1)], z.scale, z.skin, z.skin, null); bloodBurst(z.head[0], z.head[1] - 0.08, z.head[2], dir, 30, 1.2); }
       else {z.headless=true;z.neckBleed=1.6;bloodBurst(...z.head,dir,48,1.39,1.13);}
@@ -37163,6 +37399,7 @@ function unseatBrute(z){
   zBreak(z);
   const duration=encounterRules().brace;
   z.braceTime=duration;
+  gantryChime(z);
   z.braceEnd=GAME.playT+duration;
   z.atkCd=Math.max(z.atkCd,duration+.11);
   z.sp*=.17;z.mvx*=.24;z.mvz*=.24;
@@ -40842,7 +41079,7 @@ function wearsHelmet(z){
   const model=z.rig?.mz;
   return model?!!model.geo.userData.shell:!!MODEL.brute_helmet;
 }
-function releaseHelmet(z,dir){
+function releaseHelmet(z,dir,hit=null,power=1){
   if(!wearsHelmet(z))return;
   ensurePose(z);
   z.helmetGone=true;
@@ -40854,12 +41091,32 @@ function releaseHelmet(z,dir){
   // authored around its own centre so both can follow the same trajectory.
   const center=scan?BREACH_CENTER:[0,.17,.015];
   const p=origin.fromArray(center).applyMatrix4(frame).toArray();
-  const side=fxRand()<.5?-1:1, x=dir?.[0]||0, w=dir?.[2]||0;
-  const v=[x*3.13-w*side,3.21+.46*(dir?.[1]||0),w*3.13+x*side];
+  // A crown strike rolls the shell back about the lip. Lateral
+  // displacement adds yaw and roll. Project the lever onto the plane
+  // perpendicular to the incoming ray so a point farther along the
+  // same shaft cannot change the torque.
+  const x=dir?.[0]||0,y=dir?.[1]||0,w=dir?.[2]||0,r=Math.hypot(x,w);
+  const sideX=r>1e-6?-w/r:1,sideZ=r>1e-6?x/r:0;
+  const a=hit?hit[0]-p[0]:0,b=hit?hit[1]-p[1]:0,c=hit?hit[2]-p[2]:0;
+  const radius=Math.max(.01,.141*scale.x);
+  const lateral=clamp((a*sideX+c*sideZ)/radius,-1,1);
+  const vertical=clamp((b*r-y*(sideZ*a-sideX*c))/radius,-1,1);
+  const force=clamp(.45+.55*power,.64,1.09);
+  const kick=1.36*lateral*force;
+  const v=[x*3.12*force+sideX*kick+.57*(z.mvx||0),
+    (3.12+.23*vertical+.43*y)*force,w*3.12*force+sideZ*kick+.57*(z.mvz||0)];
   const pivot=scan?new THREE.Vector3():new THREE.Vector3(...center);
-  const axis=new THREE.Vector3(w*1.3+side*.42,side*.39,-x*1.3+side*.27).normalize();
+  const up=new THREE.Vector3(0,1,0).applyQuaternion(q);
+  const angular=up.cross(new THREE.Vector3(x,y,w)).multiplyScalar(7.88+1.83*vertical);
+  const torque=1.16*lateral;
+  // Roll from the upward reaction of the liner on that same side.
+  const roll=torque*(4.4+2*y);
+  angular.x-=sideZ*roll;angular.z+=sideX*roll;
+  angular.y+=torque*r*6.18;
+  angular.multiplyScalar(force).clampLength(0,12.4);
+  const axis=angular.clone().normalize();
   const shell={q,scale,axis,pivot,origin,frame,lamp:scan&&!!z.lamp,turn:new THREE.Quaternion(),step:0,mask:!scan,
-    neck:z.rig?.B?.neck,center,age:0,rest:0,launch:v[1],angular:axis.clone().multiplyScalar(fxRange(6.5,10.3)),
+    neck:z.rig?.B?.neck,center,age:0,rest:0,launch:v[1],angular,
     radius:(scan?mesh.userData.plate.radius:.175)*Math.max(scale.x,scale.y,scale.z),sleep:false,sounded:false};
   const d={mesh,p,v,t:0,shell,tint:scan?UNPAINTED:[.2,.19,.22],skin:scan?null:[.1,.1,.12]};
   poseHelmet(d);
@@ -43032,8 +43289,14 @@ function updateLights3(cam) {
     sun.shadow.needsUpdate = true; SHADOW_CACHE.sunX = ox; SHADOW_CACHE.sunZ = oz; SHADOW_CACHE.frame = R3.tick;
   }
   SHADOW_CACHE.lamps = 0;
+  const sweep=gantryFrame(cam,T);
   for (let i = 0; i < SPOTS.length; i++) {
-    const sp = SPOTS[i], s = sp.s, l = _lampsNear[i-(beam?1:0)];
+    const sp = SPOTS[i], s = sp.s;
+    if(i===GANTRY.slot){
+      if(sweep){gantrySpot(sp,i);continue}
+      if(s.userData.gantry)resetGantrySlot(sp);
+    }
+    const l=_lampsNear[i-(beam?1:0)-(sweep&&i>GANTRY.slot?1:0)];
     if(i===0){
       if(beam){handLight(sp,cam);continue}
       s.angle=1.2;s.penumbra=.55;s.decay=1;
@@ -44954,6 +45217,8 @@ function renderGPU(T, W, H, time) {
   U.uExpo.value = T.expo * updateEye(T) * (1 + WX.flash * .64);
   adaptPasses();
   if(GPOST.shaft && sun.shadow.map)GPOST.shaft.map.value=sun.shadow.map.depthTexture;
+  const projection=SPOTS[GANTRY.slot].caster.shadow.map;
+  if(GPOST.shaft&&projection)GPOST.shaft.search.value=projection.depthTexture;
   U.uSat.value = T.sat; U.uGrade.value.set(...T.grade); U.uLift.value.set(...T.lift);
   U.uRes.value.set(W, H); U.uSharp.value = SETTINGS.sharpness;
   U.uStreak.value = T.streak; U.uStreakThr.value = T.streakThr;
@@ -46739,7 +47004,15 @@ const LEG_SEGS = ['hipL', 'knL', 'knL', 'ftL', 'hipR', 'knR', 'knR', 'ftR'];
 function updateProjectiles(dt) {
   for (let i = PROJ.length - 1; i >= 0; i--) {
     const a = PROJ[i];
-    if (a.stuck) { a.stuckT += dt; if(a.drop&&!a.drop.done){if(a.drop.bay)updatePaneArrow(a);else updateAlarmArrow(a)} if (a.stuckT > (a.tok ? 40 : 14) || (a.stuckZ && a.stuckZ.dead && a.stuckZ.dieT > 4)) PROJ.splice(i, 1); continue; }
+    if(a.stuck){
+      a.stuckT+=dt;
+      if(a.drop&&!a.drop.done){
+        if(a.drop.flight!=null)updateFallingShaft(a);
+        else updateAlarmArrow(a);
+      }
+      if(a.stuckT>(a.tok?40:14)||(a.stuckZ?.dead&&a.stuckZ.dieT>4))PROJ.splice(i,1);
+      continue;
+    }
     const active=flyShaft(a,dt);
     if(AUD.flight?.a===a)AUD.followShaft(!active||a.stuck);
     if(!active)PROJ.splice(i,1);
@@ -46803,6 +47076,10 @@ function flyShaft(a,remaining,frame=remaining){
       const t=rescueHit(van,_seg0,_seg1,_so);
       if(t>=best)continue;
       best=t;hitKind='w';hitSurface=van;dial=null;signal=_so.bar?van:null;
+    }
+    if(Math.max(a.y,ny)>GANTRY.y-.82){
+      const t=gantryHit(_seg0,_seg1);
+      if(t<best){best=t;hitKind='w';hitSurface=GANTRY;signal=dial=null}
     }
     const elapsed=dt*(hitKind?clamp(best,0,1):1);
     if(ZPROJ.length)cutAcid(a,frame-remaining,elapsed,g);
@@ -46886,7 +47163,8 @@ function flyShaft(a,remaining,frame=remaining){
       const material = fxSurface(hitSurface,hx,hy,hz);
       if(hy<.68&&a.type!==AT.BLAST)stirWindfall(hx,hy,hz,.81,.776+1.78*a.power);
       if(hitSurface?.dial!=null)a.tank=hitSurface.dial;
-      const spot=a.contact=signal||dial?{x:hx,y:hy,z:hz}:impactSite(hx,hy,hz,a.dir,material,hitSurface);
+      const spot=a.contact=signal||dial||hitSurface===GANTRY?{x:hx,y:hy,z:hz}:impactSite(hx,hy,hz,a.dir,material,hitSurface);
+      if(hitSurface===GANTRY)tripGantry(a,hx,hy,hz);
       if(dial)tripDial(dial,a,hx,hy,hz);
       if(signal){countShot(a);hitAlarm(signal,a,hx,hy,hz)}
       a.embed=spot?.edge ? .041 : material==='wood'?.115:material==='metal'?.031:.058;
@@ -48329,7 +48607,7 @@ window.NQ = {
   bow(state, draw, type) { Object.assign(BOW, { state, draw, type, nextType: -1, t: 0, hold: 0 }); },
   GPOST, GRADE_U, NEON_L, CL, GL_BINS, EYE:ADAPT, REFLECT, TEXN, NQP, NQN, GPU_PROF, TSL: THREE.TSL, buildPostGPU, BLACK_TEX: () => GPU_BLACK,
   clear() { GAME.breach=null; ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; },
-  DEBRIS, wearsHelmet, shellBottom, LAMP,
+  DEBRIS, wearsHelmet, shellBottom, LAMP, GANTRY,
   shootAt(x, y, z, type = 0, power = 1) { const d = [x - PLAYER.x, y - (PLAYER.y + PLAYER.eyeH), z - PLAYER.z]; const L = Math.hypot(...d); const spd = (40 + 64 * power) * ARROWS[type].speed; PROJ.push({ x: PLAYER.x + d[0] / L * 2, y: PLAYER.y + 1.5 + d[1] / L * 2, z: PLAYER.z + d[2] / L * 2, vx: d[0] / L * spd, vy: d[1] / L * spd, vz: d[2] / L * spd, type, power, pierce: 5, hits: [], age: 0, stuck: false, stuckT: 0, dir: [d[0] / L, d[1] / L, d[2] / L] }); },
 };
 if (new URLSearchParams(location.search).get('animlab')==='1') launchAnimLab().catch(e=>{console.error(e);window.NQ_FATAL?.(e)});

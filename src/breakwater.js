@@ -92,6 +92,7 @@ function unseatBrute(z){
   zBreak(z);
   const duration=encounterRules().brace;
   z.braceTime=duration;
+  gantryChime(z);
   z.braceEnd=GAME.playT+duration;
   z.atkCd=Math.max(z.atkCd,duration+.11);
   z.sp*=.17;z.mvx*=.24;z.mvz*=.24;

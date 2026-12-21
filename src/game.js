@@ -259,7 +259,15 @@ const LEG_SEGS = ['hipL', 'knL', 'knL', 'ftL', 'hipR', 'knR', 'knR', 'ftR'];
 function updateProjectiles(dt) {
   for (let i = PROJ.length - 1; i >= 0; i--) {
     const a = PROJ[i];
-    if (a.stuck) { a.stuckT += dt; if(a.drop&&!a.drop.done){if(a.drop.bay)updatePaneArrow(a);else updateAlarmArrow(a)} if (a.stuckT > (a.tok ? 40 : 14) || (a.stuckZ && a.stuckZ.dead && a.stuckZ.dieT > 4)) PROJ.splice(i, 1); continue; }
+    if(a.stuck){
+      a.stuckT+=dt;
+      if(a.drop&&!a.drop.done){
+        if(a.drop.flight!=null)updateFallingShaft(a);
+        else updateAlarmArrow(a);
+      }
+      if(a.stuckT>(a.tok?40:14)||(a.stuckZ?.dead&&a.stuckZ.dieT>4))PROJ.splice(i,1);
+      continue;
+    }
     const active=flyShaft(a,dt);
     if(AUD.flight?.a===a)AUD.followShaft(!active||a.stuck);
     if(!active)PROJ.splice(i,1);
@@ -323,6 +331,10 @@ function flyShaft(a,remaining,frame=remaining){
       const t=rescueHit(van,_seg0,_seg1,_so);
       if(t>=best)continue;
       best=t;hitKind='w';hitSurface=van;dial=null;signal=_so.bar?van:null;
+    }
+    if(Math.max(a.y,ny)>GANTRY.y-.82){
+      const t=gantryHit(_seg0,_seg1);
+      if(t<best){best=t;hitKind='w';hitSurface=GANTRY;signal=dial=null}
     }
     const elapsed=dt*(hitKind?clamp(best,0,1):1);
     if(ZPROJ.length)cutAcid(a,frame-remaining,elapsed,g);
@@ -406,7 +418,8 @@ function flyShaft(a,remaining,frame=remaining){
       const material = fxSurface(hitSurface,hx,hy,hz);
       if(hy<.68&&a.type!==AT.BLAST)stirWindfall(hx,hy,hz,.81,.776+1.78*a.power);
       if(hitSurface?.dial!=null)a.tank=hitSurface.dial;
-      const spot=a.contact=signal||dial?{x:hx,y:hy,z:hz}:impactSite(hx,hy,hz,a.dir,material,hitSurface);
+      const spot=a.contact=signal||dial||hitSurface===GANTRY?{x:hx,y:hy,z:hz}:impactSite(hx,hy,hz,a.dir,material,hitSurface);
+      if(hitSurface===GANTRY)tripGantry(a,hx,hy,hz);
       if(dial)tripDial(dial,a,hx,hy,hz);
       if(signal){countShot(a);hitAlarm(signal,a,hx,hy,hz)}
       a.embed=spot?.edge ? .041 : material==='wood'?.115:material==='metal'?.031:.058;
@@ -1849,7 +1862,7 @@ window.NQ = {
   bow(state, draw, type) { Object.assign(BOW, { state, draw, type, nextType: -1, t: 0, hold: 0 }); },
   GPOST, GRADE_U, NEON_L, CL, GL_BINS, EYE:ADAPT, REFLECT, TEXN, NQP, NQN, GPU_PROF, TSL: THREE.TSL, buildPostGPU, BLACK_TEX: () => GPU_BLACK,
   clear() { GAME.breach=null; ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; },
-  DEBRIS, wearsHelmet, shellBottom, LAMP,
+  DEBRIS, wearsHelmet, shellBottom, LAMP, GANTRY,
   shootAt(x, y, z, type = 0, power = 1) { const d = [x - PLAYER.x, y - (PLAYER.y + PLAYER.eyeH), z - PLAYER.z]; const L = Math.hypot(...d); const spd = (40 + 64 * power) * ARROWS[type].speed; PROJ.push({ x: PLAYER.x + d[0] / L * 2, y: PLAYER.y + 1.5 + d[1] / L * 2, z: PLAYER.z + d[2] / L * 2, vx: d[0] / L * spd, vy: d[1] / L * spd, vz: d[2] / L * spd, type, power, pierce: 5, hits: [], age: 0, stuck: false, stuckT: 0, dir: [d[0] / L, d[1] / L, d[2] / L] }); },
 };
 if (new URLSearchParams(location.search).get('animlab')==='1') launchAnimLab().catch(e=>{console.error(e);window.NQ_FATAL?.(e)});

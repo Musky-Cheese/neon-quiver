@@ -129,6 +129,14 @@ function rainGPU() {
         const light=U.uRainCol.mul(.206).add(vec3(.41,.36,.3).mul(beam)).toVar();
         const neon=vec3(.368,.205,.063).mul(spill.b).add(vec3(.059,.21,.312).mul(spill.a));
         light.addAssign(neon.mul(NQN.uNeon.add(.12)));
+        If(GANTRY.lens.w.greaterThan(.0001),()=>{
+          const p=head.sub(GANTRY.lens.xyz).toVar(),d=dot(p,p).add(1).toVar();
+          const ax=GANTRY.axis;
+          const cos=dot(p,ax.xyz).mul(THREE.TSL.inverseSqrt(d));
+          const peak=smoothstep(Math.cos(GANTRY.angle),Math.cos(GANTRY.angle*(1-GANTRY.pen)),cos).mul(GANTRY.lens.w);
+          const win=clampT(d.div(ax.w.mul(ax.w)).pow2().oneMinus(),0,1);
+          light.addAssign(vec3(570,735,870).mul(win.pow2()).mul(peak).div(d));
+        });
         If(LAMP.pos.w.greaterThan(.0001),()=>{
           const p=head.sub(LAMP.pos.xyz).toVar(),s=dot(p,LAMP.axis.xyz).toVar(),r=dot(p,p).toVar();
           const focus=smoothstep(.919,.993,s.mul(THREE.TSL.inverseSqrt(max(.001,r))));

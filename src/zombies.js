@@ -177,7 +177,7 @@ function damageZombie(z, dmg, part, hitPos, dir, arrowType, power = 1, explosive
   }
   if(z.hp>0&&part==='head'&&dir&&power>=.94&&(arrowType===AT.STD||arrowType===AT.PIERCE)){
     if(wearsHelmet(z)){
-      releaseHelmet(z,dir);
+      releaseHelmet(z,dir,hitPos,power);
       unseatBrute(z);
     }
   }
@@ -190,7 +190,7 @@ function killZombie(z, part, dir, arrowType, hitPos, power = 1, explosive = fals
   // penetrating and explosive hits can still separate damaged armour.
   // head trauma
   if (part === 'head' && z.type !== 'boss') {
-    if(wearsHelmet(z))releaseHelmet(z,dir);
+    if(wearsHelmet(z))releaseHelmet(z,dir,hitPos,power);
     else if(arrowType===AT.BLAST||arrowType===AT.PIERCE&&power>.87){
       if(fxRand()<.5){z.jawGone = true; spawnDebris(MODEL.jaw, z.head, [(dir?.[0]||0)*3+fxRange(-1,1), 2.5, (dir?.[2]||0)*3+fxRange(-1,1)], z.scale, z.skin, z.skin, null); bloodBurst(z.head[0], z.head[1] - 0.08, z.head[2], dir, 30, 1.2); }
       else {z.headless=true;z.neckBleed=1.6;bloodBurst(...z.head,dir,48,1.39,1.13);}

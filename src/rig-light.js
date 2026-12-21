@@ -54,7 +54,8 @@ function nearLightAxis(c,key,T,v,held=false){
   }
   for(const {s} of SPOTS)if(s.intensity>0){
     const {x,y,z}=s.position;
-    if(y>c.y+(held?1:0))add(x,y,z,.21*s.intensity,s.distance);
+    const gain=s.userData.gantry?gantryFootprint(c):1;
+    if(y>c.y+(held?1:0))add(x,y,z,.21*s.intensity*gain,s.distance);
   }
   const lamp=DREAD.beam.value;
   if(!held&&lamp.w>.2){

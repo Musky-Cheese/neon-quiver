@@ -124,6 +124,11 @@ function steamLight(s,T,i){
     if(!l.intensity||!host.lamp||T.pr)continue;
     const p=l.position,c=l.color,h=p.y-y-1;
     const d=(p.x-x)**2+(p.z-z)**2;
+    if(host.lamp===GANTRY){
+      const power=gantryFootprint({x,y:y+1,z})*l.intensity*.167/(h*h+d+1);
+      col.x+=power*c.r;col.y+=power*c.g;col.z+=power*c.b;
+      continue;
+    }
     if(d>=h*h*1.48)continue;
     const v=l.intensity*.204*(1-d/(h*h*1.48))**2/Math.sqrt(h*h+d+1);
     col.x+=v*c.r;col.y+=v*c.g;col.z+=v*c.b;

@@ -12,6 +12,7 @@ function circuitGain(p){
 }
 function resetBlackout(){
   DREAD.on=false;DREAD.next=13;DREAD.start=-9;
+  GANTRY.signal=null;GANTRY.trip=null;
   DREAD.outage.value.set(0,0,0,0);
 }
 function blackoutFrame(dt){
