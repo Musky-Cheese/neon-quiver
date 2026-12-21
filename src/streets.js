@@ -1,5 +1,5 @@
 // Street dressing shares the existing spatial batches, sign arrays and lamp pool.
-// Build after sponsor placement. No changes to the city's layout RNG or nav geometry.
+// Build after sponsor placement. Keep its random rolls independent of the city layout.
 function dressStreets(g, B) {
   const m = M4.create(),
     random = mulberry(6047);
@@ -28,12 +28,9 @@ function dressStreets(g, B) {
     const key = code + title + sub;
     if (!panels.has(key)) {
       const cv = document.createElement('canvas');
-      const near=code==='A3'||title==='SHELTER';
-      const density=near?2:1;
-      cv.width=512*density;
-      cv.height=128*density;
+      cv.width=512;
+      cv.height=128;
       const ctx=cv.getContext('2d');
-      ctx.scale(density,density);
       ctx.fillStyle = '#08131b';
       ctx.fillRect(0, 0, 512, 128);
       ctx.fillStyle = ink;
@@ -46,12 +43,10 @@ function dressStreets(g, B) {
       ctx.textAlign = 'left';
       ctx.fillStyle = '#efffff';
       ctx.font = '700 55px "Quiver Cn",sans-serif';
-      if(near)ctx.font='700 59px "Quiver Cn",sans-serif';
       ctx.fillText(title, 129, 65, 361);
       ctx.fillStyle = ink;
       ctx.font = '700 26px "Quiver Cn",sans-serif';
-      if(near)ctx.font='700 30px "Quiver Cn",sans-serif';
-      ctx.fillText(sub.replace('02  17','02:17'), 131, 105, 315);
+      ctx.fillText(sub, 131, 105, 315);
       for (let i = 0; i < 7; i++) ctx.fillRect(505 - i * 6, 92, 3, 21);
       // Condensation trails, worn corners, slotted fasteners and a cracked cover.
       const wear = mulberry(576 + title.charCodeAt(0) * 29 + code.charCodeAt(1));
@@ -80,42 +75,6 @@ function dressStreets(g, B) {
           ctx.stroke();
         }
       }
-      if(near){
-        // Raised gasket, a shallow rebate, four recessed screws. Shadows
-        // from the upper lip fall across the print and dirt on the glazing.
-        ctx.globalAlpha=1;
-        const strip=ctx.createLinearGradient(0,0,0,128);
-        for(const [p,c] of [[0,'#000f'],[.053,'#02061686'],[.18,'#050b1609'],
-          [.69,'#0000'],[.94,'#0104102d'],[1,'#000c']])strip.addColorStop(p,c);
-        ctx.fillStyle=strip;ctx.fillRect(0,0,512,128);
-        ctx.strokeStyle='#8d9f9845';ctx.lineWidth=1;
-        ctx.strokeRect(2.5,2.5,507,123);
-        for(const u of [8,504])for(const v of [10,118]){
-          ctx.save();ctx.translate(u,v);ctx.rotate(wear()*4);
-          ctx.fillStyle='#282728';
-          ctx.beginPath();ctx.arc(0,0,3.1,0,TAU);ctx.fill();
-          ctx.strokeStyle='#c6c0aa';ctx.lineWidth=.75;
-          ctx.beginPath();ctx.arc(0,0,2.4,3.22,5.57);ctx.stroke();
-          ctx.fillStyle='#05080a';ctx.fillRect(-2.7,-.63,5.4,1.26);ctx.restore();
-        }
-        // Rain trails start at the seam, then gather in beads. Break up
-        // the dark portions without putting an overlay over the lettering.
-        for(let i=0;i<156;i++){
-          const x=wear()*512,y=wear()**2*119,w=.34+wear()**3*1.24;
-          ctx.fillStyle='#03080e44';ctx.fillRect(x,y*.2,w*.64,y*.8);
-          ctx.beginPath();ctx.ellipse(x,y,w,w*1.49,0,0,TAU);ctx.fill();
-          ctx.fillStyle='#a6dfee59';ctx.fillRect(x-w*.64,y,w,w*.64);
-        }
-        if(code==='07'){
-          // Keep the exit arrow clear of the last letter and the fracture.
-          ctx.save();ctx.translate(27,1);
-          ctx.fillStyle='#f4fbeb';
-          ctx.beginPath();ctx.moveTo(350,33);ctx.lineTo(368,33);
-          ctx.lineTo(368,25);ctx.lineTo(387,42);ctx.lineTo(368,59);
-          ctx.lineTo(368,51);ctx.lineTo(350,51);ctx.closePath();ctx.fill();
-          ctx.fillStyle=ink;ctx.fillRect(392,21,4,42);ctx.restore();
-        }
-      }
       panels.set(key, canvasTex(cv));
     }
     B(x, y, z, w + 0.1, w * 0.25 + 0.1, 0.13, tar, 0, 4, ry);
@@ -141,6 +100,7 @@ function dressStreets(g, B) {
       });
   }
   evacuation(g,B,board);
+  platformBoard(g,panels,-3.4,2.235,12.77,2.574,'A3',1.18);
   dressCrossings({B,bar,wire,board,pool});
   // The shelters use the existing bench footprints. Cantilevered ribs carry
   // laminated roof panels. One southern canopy lost three panels during evacuation.
@@ -155,9 +115,10 @@ function dressStreets(g, B) {
   ]) {
     const s = Math.sign(z),
       broken = x < 0 && z > 0;
-    // A torn-off route board and two travel cases tucked into the bench footprint.
+    platformContacts(g,x,z,broken);
+    // An exposed diagonal brace and two abandoned travel cases.
     if (broken) {
-      bar([x + 0.82, 2.65, z + 0.26], [x + 0.39, 1.87, z + 0.26], 0.042, brass);
+      bar([x + 0.82, 2.633, z + 0.2], [x + 0.399, 2.899, z + 0.24], 0.042, brass);
       for (const dx of [-0.52, 0.16]) {
         const px = x + dx,
           color = dx < 0 ? brass : iron;
@@ -169,7 +130,7 @@ function dressStreets(g, B) {
     }
     for (const a of [-0.82, 0.82]) {
       B(x + a, 1.47, z + s * 0.27, 0.105, 2.9, 0.13, iron, 0, 4);
-      bar([x + a, 2.14, z + s * 0.27], [x + a, 2.86, z - s * 0.68], 0.08);
+      bar([x + a, 2.668, z + s * 0.235], [x + a, 2.82, z - s * 0.68], 0.072);
       B(x + a, 2.87, z, 0.11, 0.16, 2.05, iron, 0, 4);
       B(x + a, 1.76, z + s * 0.35, 0.045, 1.14, 0.042, broken ? fire : ice, shelterTrim);
     }
@@ -177,9 +138,9 @@ function dressStreets(g, B) {
     for (let j = -4; j <= 4; j++)
       if (!broken || j < -2 || j > 0) B(x + j * 0.34, 2.98, z, 0.326, 0.082, 2.04, j % 3 === 0 ? iron : tar);
     B(x, 2.86, z + s * 0.99, 3.16, 0.24, 0.14, iron);
-    B(x, 2.73, z + s * 0.995, 2.85, 0.055, 0.16, broken ? fire : ice, shelterRear);
-    B(x, 2.81, z - s * 0.89, 2.8, 0.074, 0.075, ivory, shelterFront);
-    if (x > 0) board(x, 2.27, z + s * 0.36, 0, 2.36, '07', 'SHELTER', 'EVACUATED', '#ff9156', 0.95);
+    B(x, 2.73, z + s * 0.995, 2.85, 0.055, 0.16, broken ? fire : ice, shelterRear, 4.25);
+    B(x, 2.81, z - s * 0.89, 2.8, 0.074, 0.075, ivory, shelterFront, 4.25);
+    if (x > 0) platformBoard(g,panels,x,2.303,z+s*.27,2.39,'07',.95);
     pool(x, 2.42, z + s * 0.8, broken ? [1.3, 0.4, 0.13] : [0.17, 0.47, 0.68], 4.2);
   }
   // Traction cables and insulators. Restore the vertical scale over the plaza.

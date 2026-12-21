@@ -1045,6 +1045,36 @@ function nqSurface(material, builder) {
       NQP.filmSlope.assign(vec2(dot(g,dFdx(p)),dot(g,dFdy(p))));
     }else bumpH.assign(br.mul(.0015));
     base.mulAssign(vn(W.xz.mul(2.1).add(W.y)).mul(0.2).add(0.9));
+    if(facadeOn)If(abs(mat.sub(4.25)).lessThan(.002),()=>{
+      // Two tubes behind fluted polycarbonate, clipped together
+      // every 429 mm. Average away the fluting before it aliases.
+      const back=stepT(2.763,W.y);
+      const offset=abs(W.z).sub(12.5).sub(mix(.995,-.89,back));
+      const x=abs(W.x).sub(3.4),u=x.div(.429),arc=fract(u.add(.5)).sub(.5);
+      const ribs=abs(arc).mul(.429);
+      const edge=smoothstep(.005,.085,ribs).mul(smoothstep(1.308,1.424,abs(x)).oneMinus()).toVar();
+      const vertical=stepT(.5,abs(N0.z));
+      const v=mix(offset,W.y.sub(mix(2.73,2.81,back)),vertical);
+      const depth=mix(mix(.08,.0375,back),mix(.0275,.037,back),vertical);
+      const pitch=v.div(depth).toVar();
+      const focus=abs(pitch).sub(mix(.46,.18,max(back,vertical)));
+      const lamp=exp(focus.pow2().mul(-17));
+      const flange=smoothstep(.74,1,abs(pitch));
+      const q=x.mul(267).add(pitch.mul(7)).toVar(),fine=smoothstep(.91,3.31,fwidth(q)).oneMinus();
+      const mould=cos(q).mul(fine);
+      const ripple=cos(pitch.mul(38)).mul(smoothstep(.88,3.12,fwidth(pitch).mul(38)).oneMinus());
+      const piece=h21(vec2(floor(u.add(.5)),sign(W.x).add(back.mul(3))));
+      const aging=vn(vec2(W.x.mul(17),v.mul(68))).mul(.081).add(.823).add(piece.mul(.205));
+      const trim=smoothstep(.23,.88,abs(N0.x)).oneMinus().mul(edge.mul(.659).add(.334));
+      const lines=mould.mul(.037).add(ripple.mul(.104)).add(1);
+      const falloff=trim.mul(aging).mul(lines).mul(lamp.mul(1.05).add(.933).sub(flange.mul(.38)));
+      const daylight=max(NQN.uNeon,PRU.day.mul(.993).add(.187));
+      const tint=mix(C.rgb,vec3(1,.94,.861),lamp.mul(.273));
+      emis.assign(tint.mul(mx).mul(daylight).mul(falloff).mul(vertical.mul(-.205).add(1)));
+      base.assign(tint.mul(.39).mul(trim.mul(.89).add(.11)));
+      metal.assign(.061);rough.assign(.244);rimK.assign(.089);
+      NQP.filmSlope.assign(vec2(0));
+    });
   });
   surface(7.5, 8.5, () => {      // corrugated / painted steel: ribs, rust, scratches
     if (!city) return;
@@ -2687,6 +2717,31 @@ function signArrayLayer(arr, t, L) {
   signLayerFill(arr.image.data, t, L, cv.getContext('2d', { willReadFrequently: true }));
   arr.addLayerUpdate(L); arr.needsUpdate = true;
 }
+// Glass over backlit print. A nearby sign catches the bright street
+// behind the observer and the long lamp across its top edge.
+function platformGlow(u,print,T,W){
+  const outgoing=normalize(cameraPosition.sub(W)),dist=length(W.sub(cameraPosition));
+  const fade=smoothstep(12,26,dist).oneMinus();
+  const film=glazingFilm(W.xy,T,NQN.uRain.mul(.54)).toVar();
+  const facing=sign(outgoing.z);
+  const dent=vnSlope(W.xy.mul(vec2(5.1,2.37))).toVar();
+  const roll=u.sub(.5).mul(vec2(.018,.06)).add(dent.yz.mul(.005));
+  const n=normalize(vec3(roll.add(film.yz.mul(2.19)),facing));
+  const ray=THREE.TSL.reflect(outgoing.negate(),n);
+  const sky=NQN.uFogCol.mul(1.26).add(NQN.uRimCol.mul(.17)).add(.013);
+  const coating=localRadiance(W,ray,film.x.mul(-.065).add(.168),sky);
+  const glint=smoothstep(.047,.128,abs(film.z.add(film.y.mul(.3))));
+  const fres=pow(clampT(dot(n,outgoing),0,1).oneMinus(),5);
+  const reflectance=fres.mul(.49).add(.056).add(film.x.mul(.086));
+  const top=smoothstep(.728,1,u.y);
+  const leak=mix(vec3(1,.336,.111),vec3(.35,.76,1.19),stepT(0,W.x));
+  const wrap=top.mul(.078).add(.011).add(glint.mul(.182));
+  const cover=leak.mul(wrap).mul(NQN.uNeon.mul(2.3)).mul(u.x.mul(2).sub(1).pow2().mul(-.46).add(1));
+  const lamp=PRU.day.mul(1.46).add(1);
+  const reflection=coating.mul(reflectance).mul(lamp);
+  const transmission=reflectance.mul(-.71).add(1.03).mul(PRU.day.mul(.64).add(1));
+  return mix(print,print.mul(transmission).add(reflection).add(cover),fade);
+}
 function signMaterialGPU(arr, add) {
   const m = basicGPU({ transparent: add, depthWrite: !add, side: THREE.DoubleSide, blending: add ? THREE.AdditiveBlending : THREE.NoBlending });   // additive signs weigh by alpha
   m.uA = uniform(1);
@@ -2714,7 +2769,11 @@ function signMaterialGPU(arr, add) {
     const pulse=pow(max(0,sin(T.mul(.49).add(S.x.mul(46)))),92);
     // Paper maps and physical labels are independent of the power grid.
     flick.mulAssign(select(S.y.lessThan(-.5),float(1),circuitNode(positionWorld).mul(pulse.mul(-.21).add(1))));
-    const c = fogMix(t.rgb.mul(col).mul(flick), length(positionWorld.sub(cameraPosition)));
+    const print=t.rgb.mul(col).mul(flick).toVar();
+    if(!add&&arr.image.width===1024&&arr.image.height===256)If(S.y.greaterThan(1.5),()=>{
+      print.assign(platformGlow(u,print,T,positionWorld));
+    });
+    const c=fogMix(print,length(positionWorld.sub(cameraPosition)));
     return vec4(c, t.a.mul(m.uA));
   })();
   return m;

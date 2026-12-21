@@ -401,10 +401,10 @@ function flyShaft(a,remaining){
       const material = fxSurface(hitSurface,hx,hy,hz);
       if(hy<.68&&a.type!==AT.BLAST)stirWindfall(hx,hy,hz,.81,.776+1.78*a.power);
       if(hitSurface?.dial!=null)a.tank=hitSurface.dial;
-      const spot=a.contact=signal||dial?{x:hx,y:hy,z:hz}:impactSite(hx,hy,hz,a.dir,material);
+      const spot=a.contact=signal||dial?{x:hx,y:hy,z:hz}:impactSite(hx,hy,hz,a.dir,material,hitSurface);
       if(dial)tripDial(dial,a,hx,hy,hz);
       if(signal){countShot(a);hitAlarm(signal,a,hx,hy,hz)}
-      a.embed=material==='wood'?.115:material==='metal'?.031:.058;
+      a.embed=spot?.edge ? .041 : material==='wood'?.115:material==='metal'?.031:.058;
       const response=groundResponse(spot,hx,hy,hz,material);
       fxSurfaceHit(spot?.x??hx,spot?.y??hy,spot?.z??hz,a.dir,response);
       if (a.type===AT.PIERCE) fxPierce(hx,hy,hz,a.dir,false);
@@ -414,7 +414,8 @@ function flyShaft(a,remaining){
       if (a.type === AT.SHOCK) shockAt(hx, hy + 0.2, hz, null, arrowDamage(a, A));
       if (a.type === AT.TRACER) tracerAt(hx, hz, null);
       if (a.type === AT.SCATTER) { return false; }   // shards shatter on walls
-      zNoise(hx,hz,14);
+      const call=hitSurface?.handset&&callBox(hitSurface,hx,hy,hz);
+      zNoise(hx,hz,call?19:14);
       AUD.thunk(PLAYER.at(spot?.x??hx,spot?.z??hz,spot?.y??hy),response);
       return true;
     }

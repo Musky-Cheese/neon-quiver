@@ -283,14 +283,16 @@ function stepFromBoot(){
   if(Math.abs(f.surface-P.y)<.27)wetStep(x,f.surface,z,f.yaw,null,f.side);
   P.stepSide=0;
 }
-function impactSite(x,y,z,dir,material){
+function impactSite(x,y,z,dir,material,body){
   if(material==='water'||material==='ice'||(x-PLAYER.x)**2+(z-PLAYER.z)**2>48**2)return null;
-  const hit=contactSurface(x,y,z,dir,y<=.021?.112:.275);
+  const hit=(body?.laminate&&panelContact(body,x,y,z,dir))||
+    contactSurface(x,y,z,dir,y<=.021?.112:.275);
   if(!hit)return null;
   const v=++CONTACTS.seed;
   const glass=hit.kind==='glass',wood=material==='wood',metal=material==='metal';
   const tile=glass?6:wood?7:metal?5:4;
-  const size=(glass?.328:wood?.154:metal?.104:.139)*(.93+.17*Math.sin(v*39));
+  let size=(glass?.328:wood?.154:metal?.104:.139)*(.93+.17*Math.sin(v*39));
+  if(hit.edge)size=Math.min(size,hit.edge*1.77);
   const yaw=wood?.13*Math.sin(v*44):v*2.4;
   imprint(hit,size,size,yaw,tile,v%2===0?-1:1,glass?1.47:metal?.91:.65,.958,78);
   return hit;

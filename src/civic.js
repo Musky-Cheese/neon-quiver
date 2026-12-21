@@ -303,8 +303,11 @@ function transitMap(ctx,closed){
   ctx.globalAlpha=1;
 }
 function civicShelter(s,p,i,R){
-  s.cover(0,3.028,0,3.11,2.072);
-  const C=FERRIC,broken=i===0,hot=broken?C.amber:C.cyan,side=broken||i===3?1:-1;
+  if(i===0){
+    s.cover(-1.196,3.028,0,.71,2.072);s.cover(.854,3.028,0,1.397,2.072);
+    for(const k of [-1,1])s.cover(-.338,3.028,k*.967,1.02,.139);
+  }else s.cover(0,3.028,0,3.11,2.072);
+  const C=FERRIC,broken=i===0,side=broken||i===3?1:-1;
   for(const u of [-1,1]){
     const x=u*.82;
     s.box(x,.099,.275,.215,.158,.252,C.hull,4);
@@ -315,7 +318,17 @@ function civicShelter(s,p,i,R){
       p.box(x,y,.269,.144,.062,.185,C.zinc,4);
       p.post(x,y,.371,.018,.023,C.dark,4,6,Math.PI/2);
     }
+    // Deep cast shoes transfer the sign's weight to the cantilever.
     p.box(x,2.84,.286,.194,.042,1.21,C.hull,4);
+    if(i!==2){
+      p.box(x,2.64,.266,.231,.116,.239,C.hull,4);
+      p.box(x,2.639,.266,.174,.103,.258,C.grey,4);
+      for(const a of [-1,1]){
+        p.box(x,2.696,.273+a*.103,.135,.187,.039,C.hull,4);
+        for(const r of [-1,1])p.post(x+r*.051,2.668,.273+a*.137,.015,.039,C.tin,4,6,Math.PI/2);
+        p.box(x,2.756,.273+a*.103,.185,.029,.054,C.zinc,4);
+      }
+    }
     p.wire([[x-.019,.147,.191],[x-.018,2.67,.191],[x-.018,2.768,.128],[x-.018,2.789,-.862]],.019,C.black,15);
     p.box(x,2.63,.197,.17,.171,.088,C.grey,4);
     s.box(1.526*u,2.955,0,.077,.179,2.089,C.hull,4);
@@ -330,6 +343,21 @@ function civicShelter(s,p,i,R){
     p.box(x,3.04,1.09,.041,.174,.028,C.hull,4);
     p.post(x,3.082,1.111,.015,.02,C.zinc,4,6,Math.PI/2);
     p.box(x,2.756,.991,.024,.127,.181,C.black,15);
+    p.box(x,2.693,.994,.037,.016,.19,C.grey,4);
+    p.box(x,2.811,1.073,.036,.113,.017,C.hull,4);
+    p.post(x,2.828,1.085,.009,.021,C.tin,4,6,Math.PI/2);
+    p.box(x,2.822,-.89,.031,.112,.088,C.hull,4);
+    p.box(x,2.771,-.891,.024,.014,.098,C.grey,4);
+  }
+  // Sill, end caps and reflector above the second row of diffusers.
+  for(const u of [-1,1]){
+    p.box(0,2.748,.995+u*.081,2.871,.042,.012,C.hull,4);
+    p.box(1.45*u,2.742,.996,.061,.108,.191,C.hull,4);
+    p.box(1.453*u,2.701,1.006,.043,.016,.159,C.grey,4);
+    p.box(0,2.831,-.89+u*.039,2.852,.067,.011,C.hull,4);
+    p.box(u*1.416,2.82,-.89,.052,.085,.087,C.dark,15);
+    p.box(0,2.893,-.89+u*.068,2.867,.032,.091,C.zinc,4,0,u*.72);
+    p.box(0,2.837,.987+u*.091,3.111,.064,.026,C.hull,4);
   }
   const sp=side*.941;
   // Tucked rain leader with crimped couplers, brackets, a kick and a shoe.
@@ -343,7 +371,7 @@ function civicShelter(s,p,i,R){
   p.post(sp,.102,.591,.051,.021,C.tin,4,10,Math.PI/2);
   p.post(sp,.102,.603,.039,.011,C.black,0,9,Math.PI/2);
   // The lamp supply wire passes through a damaged section of the cowl.
-  p.sag([-.814,2.821,.127],[.814,2.823,.127],broken?.284:.091,.019,C.black,15,14);
+  p.sag([-.814,2.821,.207],[.814,2.823,.207],broken?.284:.091,.019,C.black,15,14);
   p.sag([-.827,2.834,.145],[.855,2.871,.182],broken?.385:.052,.009,C.copper,15,12,.035);
   if(broken){
     for(let j=0;j<4;j++){
@@ -352,34 +380,15 @@ function civicShelter(s,p,i,R){
       p.post(x+.151,2.43-j*.061,z+.11,.012,.037,C.copper,4,6);
     }
     p.beam([-.869,2.929,-.851],[-.195,2.694,-.873],.05,.053,C.zinc);
-    p.beam([.171,2.938,.826],[-.402,2.395,.471],.052,.046,C.hull);
+    p.beam([-.438,2.938,.826],[-1.215,2.643,.557],.052,.046,C.hull);
+    p.box(-1.215,2.643,.557,.063,.074,.079,C.zinc,4,0,0,.31);
   }
-  // Route sheets printed on both sides. A recessed intercom next to
-  // the map has a hood, a perforated speaker grille and a guarded switch.
-  const x=broken?-.442:.488,y=broken?1.368:1.534;
-  s.box(x,y,.286,.619,.662,.094,C.hull,4);
-  p.box(x,y,.34,.585,.631,.027,C.tin,4);
-  p.box(x,y+.33,.318,.655,.039,.211,C.grey,4,0,.078);
-  for(const side of [-1,1]){
-    p.box(x+side*.31,y,.309,.027,.618,.121,C.grey,4);
-    p.label(x,y,side>0?.358:.231,.549,.581,'city-transit-'+(broken?1:0),c=>transitMap(c,broken),.429,side>0?0:Math.PI);
-  }
-  p.box(0,y,.275,1.666,.044,.052,C.hull,4);
-  const q=p.at(-.755*Math.sign(x),1.385,.385);
-  q.round(0,0,0,.226,.434,.172,.023,C.grey,4);
-  q.box(0,.032,.085,.207,.399,.019,C.hull,4);
-  q.box(0,.236,.081,.247,.036,.14,C.grey,4,0,.091);
-  q.box(0,.134,.101,.168,.108,.018,C.black);
-  for(let j=-2;j<=2;j++)q.box(0,.133+j*.019,.112,.129,.007,.004,C.zinc,4);
-  q.box(0,.048,.104,.087,.018,.012,hot,0,0,0,0,.53);
-  q.post(0,-.061,.112,.068,.023,C.tin,4,14,Math.PI/2);
-  q.post(0,-.061,.131,.049,.027,C.red,4,14,Math.PI/2);
   if(broken||i===2){
-    warningTape(p,[-.836,.741,.481],[.838,1.269,.486],.121,.67);
+    warningTape(p,[-.836,.741,.481],[.838,1.112,.486],.121,.67);
     warningTape(p,[-.836,1.049,.448],[.838,.667,.46],.058,.32);
-    p.box(.826,1.269,.348,.184,.093,.269,C.gold,35,0,0,.21);
+    p.box(.826,1.112,.348,.184,.093,.269,C.gold,35,0,0,.21);
     p.box(-.827,.731,.348,.167,.093,.266,C.gold,35,0,0,-.042);
-    warningTape(p,[.825,1.27,.478],[1.006,.734,.502],.027,1.21);
+    warningTape(p,[.825,1.111,.478],[1.006,.734,.502],.027,1.21);
   }
   if(i===1){
     const bag=p.at(.24,.489,-.082,.27);

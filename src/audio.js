@@ -435,6 +435,19 @@ const AUD = {
       this.tone('sine',2475,2450,.13,.046,o,t+.022);
     }
   },
+  // A tired intercom transducer. Two busy pulses decay into static.
+  busyLine(pan){
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(pan,5.7);
+    this.burst('bandpass',2471,1143,3.42,.244,.218,o,t+.059,.003);
+    for(const delay of [.091,.463]){
+      const v=t+delay;
+      this.tone('sine',487,476,.218,.083,o,v,.018);
+      this.tone('sine',622,612,.204,.064,o,v,.015);
+      this.tone('triangle',984,974,.146,.023,o,v+.007,.012);
+    }
+    this.burst('highpass',3518,2417,1.51,.114,.059,o,t+.671,.013);
+  },
   unseat(pan){
     if(!this.ctx)return;
     const t=this.now(),o=this.out(pan,11);

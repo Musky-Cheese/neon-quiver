@@ -67,7 +67,6 @@ function evacuation(g,B,board){
     [202.1,8.61,false],[-.87,-137,true],[162.5,112.5,true],[-6.8,114,false]]){
     kit(x,z,med);shards(x+.5,z+.45,1.18);
   }
-  board(-3.4,2.03,12.94,0,2.74,'A3','EVAC CLOSED','LAST BUS DEPARTED   02  17','#ff693c',1.18);
   board(-104,3.51,96.2,Math.PI,4.1,'09','ISOLATION','TRIAGE   /   NO VISITORS','#ff553c',1.13);
   for(const s of [-1,1]){
     box(-104+s*1.66,3.99,96.2,.037,.55,.041,metal);
