@@ -49,8 +49,19 @@ function buildBowHardware(){
     box(x,y,z,w+2,h+2,1.1,.5,black,rubber);
     box(x,y,z+.63,w,h,.33,0,ash,ink,0,0,0,e);
   }
+  // In the viewmodel only, a negative emission channel is a surface
+  // chart. Store the unrolled circumference in metres along each row.
+  // The cap fans retain their regular planar coordinates.
+  function wrapBody(radius,m,profile,c,finish,steps,top=true,bottom=false,chart=2){
+    const first=g.n;
+    g.lathe(m,profile,c,0,finish,steps,top,bottom);
+    const span=TAU*radius*.001;
+    for(let h=0;h<profile.length;h++)for(let j=0;j<=steps;j++){
+      g.v[(first+h*(steps+1)+j)*11+9]=-chart-span*j/steps;
+    }
+  }
   function band(y,r,w,c,m=paint,lip=.9){
-    g.lathe(mat(0,y,0),[[r-3,-w/2,black],[r-lip,-w/2,c],[r,-w/2+lip,c],[r,w/2-lip,c],[r-lip,w/2,c],[r-3,w/2,black]],c,0,m,24,false);
+    wrapBody(r,mat(0,y,0),[[r-3,-w/2,black],[r-lip,-w/2,c],[r,-w/2+lip,c],[r,w/2-lip,c],[r-lip,w/2,c],[r-3,w/2,black]],c,m,24,false);
   }
   // Injection moulded grip, flared palm stop and split fingers on the rest.
   g.lathe(mat(0,-33,12,0,0,0,.76,1,1),[[23,-58],[32,-52],[33,-46],[27,-41],[23,26],[18,37],[18,49]],black,0,rubber,18,true,true);
@@ -373,8 +384,11 @@ function buildBowHardware(){
       return {p:[x,y,z],tone};
     }
     const delta=(a,b)=>a.p.map((v,k)=>v-b.p[k]);
-    for(let k=0;k<=step;k++)for(let j=0;j<N;j++){
-      const t=k/step,y=-275+550*t,a=TAU*j/N;
+    // Split the hidden seam. The unused emission component stores a
+    // continuous distance around the sleeve, in metres. Forty-eight
+    // ripstop squares complete one revolution in its bind pose.
+    for(let k=0;k<=step;k++)for(let j=0;j<=N;j++){
+      const t=k/step,y=-275+550*t,a=TAU*j/N-Math.PI;
       const {p,tone}=clothPoint(y,a);
       const u=delta(clothPoint(y,a+.002),clothPoint(y,a-.002)),
         v=delta(clothPoint(y+.32,a),clothPoint(y-.32,a));
@@ -382,10 +396,10 @@ function buildBowHardware(){
       const d=Math.hypot(...normal);
       const seam=Math.sin(a+.86*t+.606);
       const clothColour=y< -201?inked:seam>0?twill:edge;
-      const b=g._vert(null,...p,...normal.map(q=>q/d),clothColour.map(q=>q*tone),0,webbing);
-      if(k>0){
-        const d=j===N-1?b-j:b+1;
-        g.i.push(b-N,d-N,b,d-N,d,b);
+      const b=g._vert(null,...p,...normal.map(q=>q/d),clothColour.map(q=>q*tone),-1-j*.2688/N,webbing);
+      if(k>0&&j>0){
+        const h=b-N-1;
+        g.i.push(h-1,h,b-1,h,b,b-1);
       }
     }
     // Long flat-felled seam. Follow the same creases on its return lip.
@@ -440,13 +454,13 @@ function buildBowHardware(){
     piping=[.201,.189,.142],hem=[.046,.045,.039],dyed=[.054,.061,.058];
   function gloveBone(key,len,distal,base){
     const a=-len/2,b=len/2;
-    g.lathe(mat(0,0,0,0,0,0,1,1,.948),[
+    wrapBody(9.7,mat(0,0,0,0,0,0,1,1,.948),[
       [1,a-9.35,hem],[5.6,a-7.95,hem],[8.55,a-5,dyed],[9.65,a-2,nap],
       [10.27,a+.2],[10.46,a+2.9],[10.2,a+4.2,nap],[10.37,a+5.45],
       [10.03,b-4.3],[9.76,b-2.77,nap],[9.24,b-1.45,hem],
       [9.43,b-.55,nap],[9.19,b+1.45,distal?suede:nap],[8.42,b+3.5],
       [6.85,b+5.9,distal?suede:nap],[4,b+7.55,distal?suede:hem],[.8,b+8.18,nap]
-    ],base?duck:suede,0,webbing,22,true,true);
+    ],base?duck:suede,webbing,22,true,true);
     // Dorsal impact leaf and wear strip, recessed between the rolled hems.
     const span=base?23:distal?10.7:13;
     box(8.6,-.12,0,4.95,span,15.25,2.37,hem,rubber);
@@ -493,19 +507,19 @@ function buildBowHardware(){
       const [x,y,z,u,v]=profile[k],cx=Math.cos(theta),sy=Math.sin(theta);
       return [x+u*cx+(left?-.17:.13)*v*sy,y+v*sy,z+sy*(left?-4:2)];
     }
-    for(let k=0;k<profile.length;k++)for(let j=0;j<n;j++){
-      const a=j*TAU/n,pt=at(k,a),p=at(Math.max(k-1,0),a),q=at(Math.min(profile.length-1,k+1),a);
+    for(let k=0;k<profile.length;k++)for(let j=0;j<=n;j++){
+      const a=j*TAU/n+(left?0:Math.PI),pt=at(k,a),p=at(Math.max(k-1,0),a),q=at(Math.min(profile.length-1,k+1),a);
       const d=at(k,a+.03),e=at(k,a-.03);
       const u=d.map((v,i)=>v-e[i]),v=q.map((val,i)=>val-p[i]);
       const N=norm3([v[1]*u[2]-v[2]*u[1],v[2]*u[0]-v[0]*u[2],v[0]*u[1]-v[1]*u[0]]);
       const skin=(left?-1:1)*Math.cos(a)<-.2;
-      g._vert(null,...pt,...N,skin?nap:k<2?hem:duck,0,webbing);
-      if(k){
-        const l=begin+(k-1)*n+j,r=begin+(k-1)*n+(j+1)%n;
-        g.i.push(l,r,r+n,l,r+n,l+n);
+      g._vert(null,...pt,...N,skin?nap:k<2?hem:duck,-4-j*.173/n,webbing);
+      if(k&&j){
+        const l=begin+(k-1)*(n+1)+j-1,r=l+1;
+        g.i.push(l,r,r+n+1,l,r+n+1,l+n+1);
       }
     }
-    const top=begin+n*(profile.length-1);
+    const top=begin+(n+1)*(profile.length-1);
     for(let j=1;j<n-1;j++)g.i.push(top,top+j,top+j+1,begin,begin+j,begin+j+1);
     g._fixWinding(start);
     for(const t of [-.91,-.58,.74,1.11]){
@@ -550,9 +564,9 @@ function buildBowHardware(){
   // deepening toward the inside of the bend.
   for(let k=0;k<4;k++){
     const y=k*5-8.3,r=36+1.8*Math.cos(k*1.31);
-    g.lathe(mat(0,y,0,.069*Math.sin(k),0,.07*Math.cos(3*k),1,1,.944),
+    wrapBody(r,mat(0,y,0,.069*Math.sin(k),0,.07*Math.cos(3*k),1,1,.944),
       [[r-8,-4,black],[r-1,-2.3,dyed],[r+.8,-1,duck],[r,1,nap],[r-6,3,black]],
-      hem,0,webbing,28,false);
+      hem,webbing,28,false);
   }
   finish('nqFlex');
 
@@ -571,7 +585,7 @@ function buildBowHardware(){
 
   // Satin carbon, translucent polymer nock with a slot for the string,
   // feather-cut elastomer vanes and indexing stripes around the foot.
-  g.lathe(null,[[3,-338],[4.8,-330],[4.8,300],[5.2,305],[5.2,338],[4.85,341]],carbon,0,fibre,18);
+  wrapBody(4.8,null,[[3,-338],[4.8,-330],[4.8,300],[5.2,305],[5.2,338],[4.85,341]],carbon,fibre,18,true,false,3);
   g.lathe(null,[[5,-339],[6.75,-335],[6.75,-330],[5.3,-329],[5.3,-323],[6,-321],[6,-318],[4.9,-316]],brass,0,alloy,16);
   for(const s of [-1,1]){
     // A narrow light pipe inside each cheek keeps a clear central slot.

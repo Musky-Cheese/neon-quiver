@@ -1802,6 +1802,7 @@ const nqTri = (L, W, N, sc) => {
    Values the surface code works out and the later stages need (bump height, emission, rim, wet mirror, sky
    visibility...) travel as shader-wide properties. */
 const NQP = {
+  cast: property('vec2','nqArcherShade'),
   filmSlope: property('vec2','nqFilmSlope'), streetPool: property('float','nqStreetPool'),
   nap: property('float', 'nqNap'),skyGain:property('float','nqSkyGain'),
   base: property('vec3', 'nqBase'), emis: property('vec3', 'nqEmis'), rough: property('float', 'nqRough'), metal: property('float', 'nqMetal'),
@@ -1885,7 +1886,10 @@ function streetReturn(tot,N,ndv,vm,inner){
     const albedo=skin.mul(NQP.metal.mul(-.45).add(1)).mul(vm?.91:.64);
     const sample=(p,span,colour)=>{
       const w=nqStrip(p.sub(W),float(span),nw,R,q).toVar();
-      return albedo.mul(w.x).add(w.y.mul(lacquer)).mul(colour);
+      const beam=albedo.mul(w.x).add(w.y.mul(lacquer)).mul(colour);
+      if(!vm)return beam;
+      const stop=smoothstep(.324,.887,dot(normalize(p.sub(W)),ARCHER_LIGHT.axis)).mul(NQP.cast.y);
+      return beam.mul(stop.mul(-.88).add(1));
     };
     const canopy=signZ.mul(13.38);
     const key=sample(vec3(-3.4,2.74,canopy),1.43,warm);
@@ -1924,6 +1928,11 @@ class NQLighting extends THREE.PhysicalLightingModel {
     // finite cone. Reject zero-contribution pixels before shadow filtering
     // and the physical lighting model, including the forward WebGL path.
     const n=data.lightNode,l=n.light;
+    if(builder.material.nqKind==='vm'){
+      const blocked=l?.isDirectionalLight?NQP.cast.x:
+        NQP.cast.y.mul(smoothstep(.293,.891,dot(data.lightDirection,cameraViewMatrix.mul(vec4(ARCHER_LIGHT.axis,0)).xyz)));
+      data={...data,lightColor:data.lightColor.mul(blocked.mul(-.94).add(1))};
+    }
     if(!l?.isSpotLight&&!l?.isPointLight)return super.direct(data,builder);
     const v=n.getLightVector(builder),range=n.cutoffDistanceNode;
     let inside=dot(v,normalView).greaterThan(0)
@@ -1991,6 +2000,58 @@ const worldBatchPosition=Fn(()=>{
   const free=max(0,attribute('iOrigin','vec4').w.sub(positionLocal.y));
   return batchPosition.add(bend.mul(free.mul(free)));
 })();
+
+// A separate pair of light views for the near-field rig. The world shadow
+// map covers a whole block. Here a texel spans 1.9 millimetres.
+const ARM_TILE=1024, ARM_SPAN=1.94;
+function makeArcherLight(){
+  const size=ARM_TILE*2;
+  const depth=new THREE.DepthTexture(size,ARM_TILE,THREE.UnsignedIntType);
+  depth.compareFunction=THREE.LessEqualCompare;
+  depth.minFilter=depth.magFilter=THREE.LinearFilter;
+  const target=new THREE.RenderTarget(size,ARM_TILE,{depthTexture:depth,format:THREE.RedFormat});
+  target.texture.name='Archer occlusion';
+  const material=new THREE.MeshBasicNodeMaterial({colorWrite:false,side:THREE.DoubleSide,fog:false});
+  material.positionNode=batchPosition;
+  const half=ARM_SPAN*.5;
+  const light=new THREE.OrthographicCamera(-half,half,half,-half,.1,4.1);
+  light.coordinateSystem=renderer.coordinateSystem;light.updateProjectionMatrix();
+  const world=new THREE.Scene();
+  world.matrixWorldAutoUpdate=false;
+  return {world,depth,light,target,material,
+    solar:uniform(new THREE.Matrix4()),local:uniform(new THREE.Matrix4()),
+    axis:uniform(new THREE.Vector3()),sky:uniform(new THREE.Vector3()),
+    center:new THREE.Vector3(),practical:new THREE.Vector3(),scratch:new THREE.Vector3(),
+    pole:new THREE.Vector3(0,1,0),turn:new THREE.Quaternion(),
+    gain:uniform(new THREE.Vector2(0,0)),casts:0};
+}
+const ARCHER_LIGHT=makeArcherLight();
+function archerOcclusion(W,N){
+  const texel=vec2(.5/ARM_TILE,1/ARM_TILE);
+  const cast=(matrix,dir,right)=>{
+    const ndl=clampT(dot(dir,N),0,1).toVar();
+    const bias=N.mul(ndl.oneMinus().mul(.00236).add(.0008)).add(dir.mul(.00143));
+    const clip=matrix.mul(vec4(W.add(bias),1)).xyz.toVar();
+    const uv=clip.xy.mul(vec2(.25,-.5)).add(vec2(right ? .75 : .25,.5));
+    const d=NQ_BACKEND==='webgpu'?clip.z:clip.z.mul(.5).add(.5);
+    // Move each PCF tap along the tangent plane. Otherwise a neighbouring
+    // texel on a curved knuckle can shadow its own lit surface. Depth
+    // spans four metres, and texture rows run opposite camera Y.
+    const normal=matrix.mul(vec4(N,0)).xy;
+    const slope=normal.mul(vec2(1,-1)).mul((ARM_SPAN*ARM_SPAN)/(8*ARM_TILE)).div(max(.28,ndl)).toVar();
+    const tap=(x,y)=>texture(ARCHER_LIGHT.depth,uv.add(texel.mul(vec2(x,y)))).compare(d.add(dot(slope,vec2(x,y))));
+    const span=right ? 1.03 : .668;
+    const sum=tap(-span,-span).add(tap(-span,span)).add(tap(span,-span)).add(tap(span,span));
+    const border=smoothstep(.914,.99,max(abs(clip.x),abs(clip.y))).oneMinus();
+    const penumbra=sum.mul(.25).oneMinus();
+    return smoothstep(.033,.963,penumbra).mul(border);
+  };
+  NQP.cast.assign(vec2(0));
+  If(ARCHER_LIGHT.gain.x.greaterThan(0),()=>{
+    NQP.cast.assign(vec2(cast(ARCHER_LIGHT.solar,ARCHER_LIGHT.sky,false),cast(ARCHER_LIGHT.local,ARCHER_LIGHT.axis,true)).mul(ARCHER_LIGHT.gain));
+  });
+  NQP.occ.mulAssign(dot(NQP.cast,vec2(-.128,-.189)).add(1));
+}
 let ZOMBIE_POSITION = null;
 function facadeProgram(m){
   const d=m.defines;
@@ -3378,6 +3439,7 @@ function nqSurface(material, builder) {
     base.assign(mix(base,vec3(.392,.422,.471),welt.mul(smoothstep(-.24,.23,scuff.add(grain.mul(.65))))));
   });
   if (vm) {
+    archerOcclusion(W,N0);
     // Satin grain on the first-person composites. Local coordinates keep the finish fixed during movement.
     const p = attribute('position', 'vec3');
     // A narrow worn edge on the rounded unit boxes in the first-person batch.
@@ -3393,33 +3455,89 @@ function nqSurface(material, builder) {
     const L=p.mul(mix(vec3(1),vec3(.085,.55,.08),cuff));
     const patch=vec2(L.x.add(L.z.mul(.57)),L.y.sub(L.z.mul(.49))).toVar();
     const footprint=max(fwidth(patch).x,fwidth(patch).y).toVar();
-    const resolved=smoothstep(.00056,.00192,footprint).oneMinus().toVar();
-    // A glove can go from a few centimetres to half a metre away in
-    // one draw. Fade the two thread directions before they alias.
-    const fine=smoothstep(.00021,.00062,footprint).oneMinus().toVar();
-    const weave=sin(patch.x.add(patch.y).mul(3850)).mul(cos(patch.x.sub(patch.y).mul(4260))).mul(fine).toVar();
+    const roll=floor(mx.negate().add(.2)).toVar(),curved=roll.greaterThan(.5);
+    const sleeve=roll.equal(1);
+    const along=select(roll.equal(4),L.z,select(roll.equal(3),L.y.mul(.68),L.y));
+    const uv=select(curved,vec2(mx.negate().sub(roll),along),patch).toVar();
+    const dx=dFdx(uv).toVar(),dy=dFdy(uv).toVar();
+    const uwidth=sqrt(dx.mul(dx).add(dy.mul(dy))).toVar();
+    const px=max(uwidth.x,uwidth.y).toVar();
+    const resolved=smoothstep(.00046,.00142,px).oneMinus().toVar();
+    const fine=smoothstep(.00019,.000448,px).oneMinus().toVar();
+    NQP.filmSlope.assign(vec2(0));
     If(mat.greaterThan(39.5),()=>{
       const alloy=finish.greaterThan(40.5).and(finish.lessThan(41.5));
       const fibre=finish.greaterThan(41.5).and(finish.lessThan(42.5));
       const soft=finish.greaterThan(42.5).and(finish.lessThan(43.5));
       const fabric=finish.greaterThan(44.5);
-      const oxid=vn(patch.mul(vec2(147,110))).sub(.5).toVar();
+      const scales=vec2(147,110),lines=vec2(88,1140);
+      const patina=vnSlope(uv.mul(scales)).toVar(),oxid=patina.x.sub(.5);
       const smooth=vn(patch.mul(vec2(12,22))).toVar();
-      const tooth=vn(patch.mul(vec2(88,1140))).sub(.5).mul(resolved).toVar();
-      emis.assign(iemit.mul(mx).mul(dynK));
+      const cut=vnSlope(uv.mul(lines)).toVar(),tooth=cut.x.sub(.5).mul(resolved);
+      emis.assign(iemit.mul(max(0,mx)).mul(dynK));
       envK.mulAssign(1.29);
-      rough.assign(select(alloy,float(.26),select(soft.or(fabric),float(.805),float(.426))));
+      rough.assign(select(alloy,float(.26),select(soft.or(fabric),float(.766),float(.426))));
       metal.assign(select(alloy,float(.77),select(soft.or(fabric),float(0),float(.19))));
       rimK.assign(.31);
       base.mulAssign(oxid.mul(.203).add(smooth.mul(.14)).add(.94));
       rough.addAssign(oxid.mul(.14).add(tooth.mul(.17)));
-      bumpH.assign(tooth.mul(.00006).add(oxid.mul(.000091)));
-      If(fibre.or(fabric),()=>{
-        const twill=sin(patch.x.sub(patch.y.mul(.88)).mul(2130).add(oxid.mul(1.73))).mul(resolved);
-        base.mulAssign(weave.mul(.21).add(twill.mul(.065)).add(1));
-        bumpH.addAssign(weave.mul(.000043));
-        rough.addAssign(twill.mul(.068));
+      const slope=patina.yz.mul(scales).mul(.000091).add(cut.yz.mul(lines).mul(select(fabric,.000016,.000048)).mul(resolved)).toVar();
+      If(fabric,()=>{
+        // Two yarn directions, a coarser twill, and a ripstop grid on the
+        // rain shell. Fade the yarns first as the hand moves away.
+        const a=uv.x.add(uv.y).mul(3926.99).toVar(),b=uv.x.sub(uv.y).mul(4487.99).toVar();
+        const warp=sin(a).mul(cos(b)).mul(fine);
+        const sa=cos(a).mul(cos(b)).mul(.047);
+        const sb=sin(a).mul(sin(b)).mul(.054);
+        const t=uv.x.sub(uv.y.mul(.88)).mul(2243.995).add(oxid.mul(1.73)).toVar();
+        const twill=sin(t).mul(resolved);
+        const nap=vnSlope(uv.mul(1160)).toVar();
+        const fuzz=nap.x.sub(.5).mul(resolved);
+        base.mulAssign(warp.mul(.094).add(twill.mul(.074)).add(fuzz.mul(.278)).add(.983));
+        slope.addAssign(vec2(sa.sub(sb),sa.add(sb)).mul(fine)
+          .add(vec2(.025,-.022).mul(cos(t)).add(nap.yz.mul(.084)).mul(resolved)));
+        rough.addAssign(twill.mul(.068).add(fuzz.mul(.227)));
+        If(sleeve,()=>{
+          // Spreading each reinforcement over the pixel footprint preserves
+          // the dye and damps the normal as the square becomes sub-pixel.
+          const d=fract(uv.div(.0056).add(.5)).sub(.5).toVar();
+          const aa=uwidth.mul(59.5).pow2().toVar();
+          const vis=smoothstep(.0013,.00287,uwidth).oneMinus();
+          const band=sigma=>{
+            const width=aa.add(sigma*sigma).toVar();
+            const yarn=exp(d.mul(d).negate().div(width)).mul(sigma).div(sqrt(width)).mul(vis).toVar();
+            return [yarn,yarn.mul(d).div(width).mul(-2/.0056)];
+          };
+          const [ridge,dr]=band(.049),[press,dp]=band(.091);
+          const line=ridge.mul(.336).sub(press.mul(.205));
+          base.mulAssign(line.x.add(line.y).add(1));
+          rough.subAssign(ridge.x.add(ridge.y).mul(.106));
+          slope.addAssign(dr.mul(.000051).sub(dp.mul(.000031)));
+        });
+      }).ElseIf(fibre,()=>{
+        // Two-over-two carbon tows at 45 degrees. A rounded crown on
+        // each crossing returns the highlight to alternating ribbons.
+        const u=uv.x.add(uv.y).mul(302),v=uv.y.sub(uv.x).mul(302);
+        const cell=vec2(u,v).toVar(),phase=fract(cell).mul(Math.PI);
+        const g=sin(phase).pow2().toVar(),r=exp(g.mul(-6)).toVar();
+        const mask=r.oneMinus().toVar(),crossing=mask.x.mul(mask.y);
+        const top=stepT(.5,fract(floor(u).add(floor(v)).mul(.25))).toVar();
+        const stripe=select(top.greaterThan(.5),g.x,g.y).toVar();
+        const k=smoothstep(.00058,.00163,px).oneMinus();
+        base.mulAssign(crossing.mul(top.mul(.47).add(.064)).sub(.19).mul(k).add(1));
+        rough.addAssign(crossing.mul(top.mul(-.151).add(.074)).add(stripe.mul(-.046)).mul(k));
+        const grd=sin(phase.mul(2)).mul(302*Math.PI).toVar();
+        const tangent=grd.mul(r.mul(6).mul(mask.yx).mul(stripe.mul(.000027).add(.000017))
+          .add(vec2(top,top.oneMinus()).mul(.000027).mul(crossing))).mul(k).toVar();
+        slope.addAssign(vec2(tangent.x.sub(tangent.y),tangent.y.add(tangent.x)));
+      }).ElseIf(soft,()=>{
+        const tread=vnSlope(uv.mul(811)).toVar();
+        const grit=tread.x.sub(.5).mul(resolved);
+        base.mulAssign(grit.mul(.233).add(1));
+        rough.addAssign(grit.mul(.25));
+        slope.addAssign(tread.yz.mul(resolved).mul(.041));
       });
+      NQP.filmSlope.assign(vec2(dot(slope,dx),dot(slope,dy)));
       If(finish.lessThan(41.5),()=>{
         const nick=smoothstep(.79,.95,vn(vec2(patch.x.add(patch.y.mul(.62)).mul(880),patch.y.mul(60))));
         const mark=nick.mul(resolved).mul(smoothstep(.23,.613,smooth));
@@ -3437,10 +3555,9 @@ function nqSurface(material, builder) {
     // the deforming cuff. Rain stays on the surface through the draw cycle.
     const scale=axis=>length(attribute(axis,'vec4').xyz);
     const coord=varying(p.mul(vec3(scale('iX'),scale('iY'),scale('iZ'))),'kitMetric');
-    const at=vec2(coord.x.add(coord.z.mul(.713)),coord.y.sub(coord.z.mul(.634)));
+    const at=select(curved,uv,vec2(coord.x.add(coord.z.mul(.713)),coord.y.sub(coord.z.mul(.634)))).toVar();
     const aa=max(fwidth(at).x,fwidth(at).y).toVar();
     const ax=dFdx(at).toVar(),ay=dFdy(at).toVar();
-    NQP.filmSlope.assign(vec2(0));
     If(KIT_WEATHER.x.add(KIT_WEATHER.y).greaterThan(.003),()=>{
       const top=smoothstep(-.49,.86,N0.y),upper=smoothstep(.13,.88,N0.y);
       const nylon=select(M(5.5,7.5).or(finish.greaterThan(44.5)),float(1),float(0));
@@ -3464,7 +3581,7 @@ function nqSurface(material, builder) {
         .mul(patchy).mul(nylon.mul(-.39).add(1)).toVar();
       const t=clampT(k,0,1).toVar(), bead=t.oneMinus().pow2().mul(coverage);
       const slope=r.mul(vec2(129,111)).mul(t.oneMinus()).mul(coverage).mul(-.00214).div(size.pow2());
-      NQP.filmSlope.assign(vec2(dot(slope,ax),dot(slope,ay)));
+      NQP.filmSlope.addAssign(vec2(dot(slope,ax),dot(slope,ay)));
       rough.assign(mix(rough,.107,max(bead,coverage.mul(t.oneMinus()).mul(.84))));
       metal.mulAssign(bead.mul(-.58).add(1));
       // Break up the leading edge with sub-centimetre granules. Filter the
@@ -28783,8 +28900,19 @@ function buildBowHardware(){
     box(x,y,z,w+2,h+2,1.1,.5,black,rubber);
     box(x,y,z+.63,w,h,.33,0,ash,ink,0,0,0,e);
   }
+  // In the viewmodel only, a negative emission channel is a surface
+  // chart. Store the unrolled circumference in metres along each row.
+  // The cap fans retain their regular planar coordinates.
+  function wrapBody(radius,m,profile,c,finish,steps,top=true,bottom=false,chart=2){
+    const first=g.n;
+    g.lathe(m,profile,c,0,finish,steps,top,bottom);
+    const span=TAU*radius*.001;
+    for(let h=0;h<profile.length;h++)for(let j=0;j<=steps;j++){
+      g.v[(first+h*(steps+1)+j)*11+9]=-chart-span*j/steps;
+    }
+  }
   function band(y,r,w,c,m=paint,lip=.9){
-    g.lathe(mat(0,y,0),[[r-3,-w/2,black],[r-lip,-w/2,c],[r,-w/2+lip,c],[r,w/2-lip,c],[r-lip,w/2,c],[r-3,w/2,black]],c,0,m,24,false);
+    wrapBody(r,mat(0,y,0),[[r-3,-w/2,black],[r-lip,-w/2,c],[r,-w/2+lip,c],[r,w/2-lip,c],[r-lip,w/2,c],[r-3,w/2,black]],c,m,24,false);
   }
   // Injection moulded grip, flared palm stop and split fingers on the rest.
   g.lathe(mat(0,-33,12,0,0,0,.76,1,1),[[23,-58],[32,-52],[33,-46],[27,-41],[23,26],[18,37],[18,49]],black,0,rubber,18,true,true);
@@ -29107,8 +29235,11 @@ function buildBowHardware(){
       return {p:[x,y,z],tone};
     }
     const delta=(a,b)=>a.p.map((v,k)=>v-b.p[k]);
-    for(let k=0;k<=step;k++)for(let j=0;j<N;j++){
-      const t=k/step,y=-275+550*t,a=TAU*j/N;
+    // Split the hidden seam. The unused emission component stores a
+    // continuous distance around the sleeve, in metres. Forty-eight
+    // ripstop squares complete one revolution in its bind pose.
+    for(let k=0;k<=step;k++)for(let j=0;j<=N;j++){
+      const t=k/step,y=-275+550*t,a=TAU*j/N-Math.PI;
       const {p,tone}=clothPoint(y,a);
       const u=delta(clothPoint(y,a+.002),clothPoint(y,a-.002)),
         v=delta(clothPoint(y+.32,a),clothPoint(y-.32,a));
@@ -29116,10 +29247,10 @@ function buildBowHardware(){
       const d=Math.hypot(...normal);
       const seam=Math.sin(a+.86*t+.606);
       const clothColour=y< -201?inked:seam>0?twill:edge;
-      const b=g._vert(null,...p,...normal.map(q=>q/d),clothColour.map(q=>q*tone),0,webbing);
-      if(k>0){
-        const d=j===N-1?b-j:b+1;
-        g.i.push(b-N,d-N,b,d-N,d,b);
+      const b=g._vert(null,...p,...normal.map(q=>q/d),clothColour.map(q=>q*tone),-1-j*.2688/N,webbing);
+      if(k>0&&j>0){
+        const h=b-N-1;
+        g.i.push(h-1,h,b-1,h,b,b-1);
       }
     }
     // Long flat-felled seam. Follow the same creases on its return lip.
@@ -29174,13 +29305,13 @@ function buildBowHardware(){
     piping=[.201,.189,.142],hem=[.046,.045,.039],dyed=[.054,.061,.058];
   function gloveBone(key,len,distal,base){
     const a=-len/2,b=len/2;
-    g.lathe(mat(0,0,0,0,0,0,1,1,.948),[
+    wrapBody(9.7,mat(0,0,0,0,0,0,1,1,.948),[
       [1,a-9.35,hem],[5.6,a-7.95,hem],[8.55,a-5,dyed],[9.65,a-2,nap],
       [10.27,a+.2],[10.46,a+2.9],[10.2,a+4.2,nap],[10.37,a+5.45],
       [10.03,b-4.3],[9.76,b-2.77,nap],[9.24,b-1.45,hem],
       [9.43,b-.55,nap],[9.19,b+1.45,distal?suede:nap],[8.42,b+3.5],
       [6.85,b+5.9,distal?suede:nap],[4,b+7.55,distal?suede:hem],[.8,b+8.18,nap]
-    ],base?duck:suede,0,webbing,22,true,true);
+    ],base?duck:suede,webbing,22,true,true);
     // Dorsal impact leaf and wear strip, recessed between the rolled hems.
     const span=base?23:distal?10.7:13;
     box(8.6,-.12,0,4.95,span,15.25,2.37,hem,rubber);
@@ -29227,19 +29358,19 @@ function buildBowHardware(){
       const [x,y,z,u,v]=profile[k],cx=Math.cos(theta),sy=Math.sin(theta);
       return [x+u*cx+(left?-.17:.13)*v*sy,y+v*sy,z+sy*(left?-4:2)];
     }
-    for(let k=0;k<profile.length;k++)for(let j=0;j<n;j++){
-      const a=j*TAU/n,pt=at(k,a),p=at(Math.max(k-1,0),a),q=at(Math.min(profile.length-1,k+1),a);
+    for(let k=0;k<profile.length;k++)for(let j=0;j<=n;j++){
+      const a=j*TAU/n+(left?0:Math.PI),pt=at(k,a),p=at(Math.max(k-1,0),a),q=at(Math.min(profile.length-1,k+1),a);
       const d=at(k,a+.03),e=at(k,a-.03);
       const u=d.map((v,i)=>v-e[i]),v=q.map((val,i)=>val-p[i]);
       const N=norm3([v[1]*u[2]-v[2]*u[1],v[2]*u[0]-v[0]*u[2],v[0]*u[1]-v[1]*u[0]]);
       const skin=(left?-1:1)*Math.cos(a)<-.2;
-      g._vert(null,...pt,...N,skin?nap:k<2?hem:duck,0,webbing);
-      if(k){
-        const l=begin+(k-1)*n+j,r=begin+(k-1)*n+(j+1)%n;
-        g.i.push(l,r,r+n,l,r+n,l+n);
+      g._vert(null,...pt,...N,skin?nap:k<2?hem:duck,-4-j*.173/n,webbing);
+      if(k&&j){
+        const l=begin+(k-1)*(n+1)+j-1,r=l+1;
+        g.i.push(l,r,r+n+1,l,r+n+1,l+n+1);
       }
     }
-    const top=begin+n*(profile.length-1);
+    const top=begin+(n+1)*(profile.length-1);
     for(let j=1;j<n-1;j++)g.i.push(top,top+j,top+j+1,begin,begin+j,begin+j+1);
     g._fixWinding(start);
     for(const t of [-.91,-.58,.74,1.11]){
@@ -29284,9 +29415,9 @@ function buildBowHardware(){
   // deepening toward the inside of the bend.
   for(let k=0;k<4;k++){
     const y=k*5-8.3,r=36+1.8*Math.cos(k*1.31);
-    g.lathe(mat(0,y,0,.069*Math.sin(k),0,.07*Math.cos(3*k),1,1,.944),
+    wrapBody(r,mat(0,y,0,.069*Math.sin(k),0,.07*Math.cos(3*k),1,1,.944),
       [[r-8,-4,black],[r-1,-2.3,dyed],[r+.8,-1,duck],[r,1,nap],[r-6,3,black]],
-      hem,0,webbing,28,false);
+      hem,webbing,28,false);
   }
   finish('nqFlex');
 
@@ -29305,7 +29436,7 @@ function buildBowHardware(){
 
   // Satin carbon, translucent polymer nock with a slot for the string,
   // feather-cut elastomer vanes and indexing stripes around the foot.
-  g.lathe(null,[[3,-338],[4.8,-330],[4.8,300],[5.2,305],[5.2,338],[4.85,341]],carbon,0,fibre,18);
+  wrapBody(4.8,null,[[3,-338],[4.8,-330],[4.8,300],[5.2,305],[5.2,338],[4.85,341]],carbon,fibre,18,true,false,3);
   g.lathe(null,[[5,-339],[6.75,-335],[6.75,-330],[5.3,-329],[5.3,-323],[6,-321],[6,-318],[4.9,-316]],brass,0,alloy,16);
   for(const s of [-1,1]){
     // A narrow light pipe inside each cheek keeps a clear central slot.
@@ -37660,7 +37791,15 @@ function growBatch(b, need) {
   if(projected)im.renderOrder=4;
   g.instanceCount=0;
   im.frustumCulled = false; im.castShadow = !b.vm&&!projected; im.receiveShadow=!projected; im.matrixAutoUpdate = false;   // identity, never moves
-  if (b.vm) im.layers.set(LAYER_VM);
+  if (b.vm) {
+    im.layers.set(LAYER_VM);
+    // The depth-only scene borrows the colour geometry and the same
+    // streamed attributes. Growth replaces both references together.
+    if(b.caster)ARCHER_LIGHT.world.remove(b.caster);
+    const caster=b.caster=new THREE.Mesh(g,ARCHER_LIGHT.material);
+    caster.matrixAutoUpdate=false;caster.frustumCulled=false;
+    ARCHER_LIGHT.world.add(caster);
+  }
   if (b.im) { scene.remove(b.im); b.im.geometry.dispose(); }
   scene.add(im); b.im = im; b.cap = cap;
 }
@@ -37681,6 +37820,7 @@ function flushList(list, vm) {
   for (const b of map.values()) {
     if (!b.im) continue;
     b.im.geometry.instanceCount = b.n; b.im.visible = b.n > 0;
+    if(b.caster)b.caster.visible=b.im.visible||R3.warming||R3.primeBatches;
     if (b.n) {   // upload only the instances in use, not the whole (up to 2x) capacity
       const g = b.im.geometry, n = b.n;
       upRange(b.matrix, n * 16); upRange(g.attributes.iTint, n * 4); upRange(g.attributes.iEmit, n * 3); upRange(g.attributes.iSkin, n * 3);
@@ -39686,6 +39826,59 @@ function updateLens(T, time) {
 }
 /* ---- the frame: wet-street mirror, then the RenderPipeline (gpu.js buildPostGPU) ---- */
 const _clr = new THREE.Color();
+// Project the actual deformed batches from the sun and a second
+// direction weighted by nearby fixtures. The player's arrow light is
+// deliberately omitted from that estimate. It moves with the nock.
+function archerLight(T){
+  const a=ARCHER_LIGHT;
+  a.gain.value.set(0,0);
+  if(SETTINGS.quality===1||!vmCamera.layers.isEnabled(LAYER_VM))return;
+  const m=vmCamera.matrixWorld.elements;
+  const c=a.center.set(m[12]-.45*m[8],m[13]-.45*m[9]-.12,m[14]-.45*m[10]);
+  a.sky.value.set(...T.sunDir).normalize();
+  const key=a.practical.set(0,.136,0);
+  let sum=.136;
+  function add(x,y,z,weight,range){
+    const v=a.scratch.set(x-c.x,y-c.y,z-c.z),r2=v.lengthSq(),d=r2/(range*range);
+    if(d>=1||weight<=0)return;
+    const w=weight*(1-d*d)**2/(1+r2*.136);
+    key.addScaledVector(v,w/Math.sqrt(r2+.056));
+    sum+=w;
+  }
+  const k=Math.min(1.4,T.neon*3.9),p=13.38*clamp(c.z/3,-1,1);
+  add(-3.4,2.74,p,1.63*k,12);add(3.4,2.74,p,1.37*k,12);
+  add(0,3.65,0,2.21*k,14);
+  for(let j=1;j<PL.length;j++){
+    const l=PL[j],{x,y,z}=l.position,b=l.color;
+    add(x,y,z,.164*l.intensity*(.21*b.r+.72*b.g+.07*b.b),l.distance);
+  }
+  for(const {s} of SPOTS)if(s.intensity>0){
+    const {x,y,z}=s.position;
+    if(y>c.y+1)add(x,y,z,.21*s.intensity,s.distance);
+  }
+  // Opposing light cancels rather than flipping a full-strength
+  // shadow through 180 degrees when the brighter source changes.
+  const confidence=Math.min(1,key.length()*1.38/sum);
+  const axis=a.axis.value;
+  if(confidence<.001)axis.set(0,1,0);else axis.copy(key).normalize();
+  a.gain.value.set(1,confidence);
+  const target=a.target,r=renderer,current=r.getRenderTarget(),s=ARM_TILE;
+  target.viewport.set(0,0,2*s,s);r.setRenderTarget(target);r.clear(false,true,false);
+  try{
+    for(let i=0;i<2;i++){
+      const l=a.light,dir=i?axis:a.sky.value,mat=i?a.local.value:a.solar.value;
+      l.up.set(0,0,1).applyQuaternion(a.turn.setFromUnitVectors(a.pole,dir));
+      l.position.copy(c).addScaledVector(dir,2.1);l.lookAt(c);l.updateMatrixWorld(true);
+      mat.multiplyMatrices(l.projectionMatrix,l.matrixWorldInverse);
+      target.viewport.set(i*s,0,s,s);r.setRenderTarget(target);
+      r.render(a.world,l);
+      a.casts++;
+    }
+  }finally{
+    target.viewport.set(0,0,2*s,s);
+    r.setRenderTarget(current);
+  }
+}
 function renderGPU(T, W, H, time) {
   if (!GPOST.pipe || GPOST.key !== postKey(SETTINGS.quality)) buildPostGPU(SETTINGS.quality);
   gpuSyncTextures();
@@ -39707,6 +39900,8 @@ function renderGPU(T, W, H, time) {
   vmCamera.layers.set((VM_ITEMS.n > 0 && !DBG.noVM) || R3.warming || R3.primeBatches ? LAYER_VM : 30);
   scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false;
   try {
+    GPU_PROF.tag='archer';
+    archerLight(T);
     GPU_PROF.tag = 'reflection';
     const view=camera.matrixWorld.elements;
     const closedHall=Math.abs(view[12])<7.41&&view[14]>213.12&&view[14]<222.94&&view[13]<4.42&&view[10]<-.72;
@@ -42986,7 +43181,7 @@ window.NQ = {
   sakura: {shore:SAKURA_SHORE, deep:SAKURA_DEEP, trail:SAKURA_TRAIL, links:SAKURA_LINKS, crosses:sakuraCrosses, inside:sakuraInside, limit:sakuraLimit, water:SAKURA_WATER, map:MINI},
   PART,DLIGHTS,FLOATS,SHAKE,WINDFALL,resetWindfall,stirWindfall,scuffWindfall,updateWindfall,looseClear,looseHeight,
   FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT, rescueBars, ALARM, rescueHit, GLASS_BAYS,
-  ARCHER, CONTACTS, contactSurface, SKY_VOLUME, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, SHOP_VIEW, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, surfaceIDs, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
+  ARCHER, ARCHER_LIGHT, CONTACTS, contactSurface, SKY_VOLUME, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, SHOP_VIEW, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, surfaceIDs, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },
   fire(t, power = 1) { BOW.type = t; fireArrow(power); },
   OBJ, objStart, MUT, MUTS, mutRoll, AUD, infectedCall, ADS, HOOK, hookFire, hookAim, ULTRA, NQU, WX, LENS, HAZ, waterAt, districtAt, DISTRICTS, WORLD_BOUNDS,
