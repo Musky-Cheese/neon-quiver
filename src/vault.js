@@ -7,7 +7,7 @@ function runningVault(z,p,a,gap){
      z.balance||z.vaultCd>0||z.braceEnd>GAME.playT||z.state!=='walk'||Math.sin(z.yaw)*dx+Math.cos(z.yaw)*dz<.935)return;
   const lip=rayWorld(z.x,z.y+.51,z.z,dx,0,dz,1.18*s,gripLook);
   const b=gripLook.body;
-  if(!b||b.x1==null||b.mantle||Math.abs(gap-lip)>.04)return;
+  if(!b||b.x1==null||b.mantle||Math.abs(gap-lip)>.04||!gripClear(b,z.x,s))return;
   const top=b.y1,h=(top-z.y)/s;
   const room=dx?Math.min(z.z-b.z0,b.z1-z.z):Math.min(z.x-b.x0,b.x1-z.x);
   const depth=dx?b.x1-b.x0:b.z1-b.z0;

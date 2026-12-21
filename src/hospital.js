@@ -4,7 +4,7 @@ function detailNexus(){
   const S=STREET_DETAIL;
   for(const [i,args] of S.curtains.entries())drawDivider(...args,i);
   for(const [i,args] of S.beds.entries())bedside(...args,i);
-  for(const [i,args] of S.desks.entries())deskKit(...args,i);
+  for(const [i,args] of S.desks.entries())deskKit(i,...args);
   admissionsHall();
   wardServices();
 }
@@ -89,11 +89,14 @@ function bedside(x,y,z,flipped,id){
     clip.wire([[0,.111,.017],[0,.144,0],[0,.164,-.03],[0,.149,-.055],[0,.111,-.063]],.006,C.tin,4,6);
   }
 }
-function deskKit(x,y,z,w,id){
+function deskKit(id,x,y,z,w,entry=0){
   const C=FERRIC,p=new Site(x,y+.952,z,Math.PI),fine=new Site(x,y+.952,z,Math.PI,'counter');
   const shell=[.347,.383,.371];
   // A working thermal label printer and the roll visible through the slot.
-  const printer=fine.at(.881,0,-.096,.237);
+  // At admissions, mirror the small equipment around the shared work
+  // area. Site faces north, so a positive local offset points west.
+  const u=entry?-1.135*entry:.881;
+  const printer=fine.at(u,0,-.096,.237);
   printer.round(0,.091,0,.237,.173,.201,.029,shell,15);
   printer.round(0,.149,.012,.239,.062,.194,.019,C.hull,15);
   printer.box(0,.124,.116,.187,.021,.014,C.rubber,15);
@@ -104,19 +107,19 @@ function deskKit(x,y,z,w,id){
   for(let i=0;i<12;i++)printer.box(-.053+.007*i,.126,.194,i%3?.003:.005,.002,.034,C.hull);
   // In/out trays and a retractable pen at each station.
   for(let i=0;i<3;i++){
-    const t=p.at(1.637,.018+i*.061,-.082,.057);
+    const t=p.at(entry?-2.512*entry:1.637,.018+i*.061,-.082,.057);
     t.box(0,0,0,.301,.014,.339,C.navy,15);
     for(const d of [-1,1])t.box(.149*d,.03,0,.008,.069,.338,C.navy,15);
     t.box(0,.031,-.162,.294,.071,.018,C.navy,15);
     t.box(0,.021,.007,.25,.028,.304,i===1?C.tin:C.chalk,0,i*.061);
   }
-  const pen=fine.at(-.581,0,.246,.38);
+  const pen=fine.at(entry?-2.153*entry:-.581,0,entry?.308:.246,.38);
   pen.post(0,.011,0,.047,.018,C.hull,15,10);
   pen.post(0,.054,0,.013,.097,C.hull,15,8,0,-.142);
   pen.post(.012,.14,0,.007,.124,C.tin,4,7,0,-.112);
   pen.wire([[.018,.199,0],[.036,.2,.04],[.04,.117,.067],[.04,.028,.081],[.029,.016,.025]],.0027,C.black,15,4);
   // Disinfectant pump with a moulded shoulder and offset spout.
-  const soap=fine.at(-1.42,0,.251,-.361);
+  const soap=fine.at(entry?-.921*entry:-1.42,0,.251,-.361);
   soap.lathe(0,0,0,[[.039,0],[.049,.014],[.049,.127],[.04,.151],[.022,.167],[.016,.168]],C.tin,15,12);
   soap.post(0,.074,0,.05,.07,[.073,.214,.206],15,12);
   soap.post(0,.187,0,.018,.041,C.paper,15,9);
@@ -124,15 +127,15 @@ function deskKit(x,y,z,w,id){
   soap.box(.018,.24,0,.072,.017,.032,C.paper,15,0,0,-.139);
   soap.box(0,.082,.05,.017,.044,.005,C.paper);
   soap.box(0,.082,.05,.044,.017,.005,C.paper);
-  if(id%2===1)foldPaper(fine.at(-1.756,.004,-.071,-.311));
+  if(id%2===1)foldPaper(fine.at(entry?-1.535*entry:-1.756,.004,entry?-.227:-.071,-.311));
   // Under-counter channel and modular power strip on the staff side.
   p.box(0,-.324,-.466,w-.113,.079,.066,C.grey,4);
   for(const u of [-1.024,.567]){
     p.box(u,-.325,-.499,.326,.087,.015,C.tin,15);
     for(let j=-1;j<=1;j++)fine.post(u+.09*j,-.329,-.513,.026,.019,C.dark,15,8,Math.PI/2);
   }
-  fine.wire([[.911,.067,-.154],[.91,.034,-.331],[.89,.017,-.501],[.816,-.247,-.545],
-    [.695,-.405,-.554],[.613,-.404,-.546],[.57,-.326,-.518]],.007,C.rubber,15,5);
+  fine.wire([[u+.03,.067,-.154],[u+.029,.034,-.331],[u+.009,.017,-.501],[u-.065,-.247,-.545],
+    [u-.18,-.405,-.554],[.613,-.404,-.546],[.57,-.326,-.518]],.007,C.rubber,15,5);
 }
 
 function nexusDirectory(g){
@@ -167,22 +170,24 @@ function queueDisplay(g){
 function admissionsHall(){
   const C=FERRIC,pi=Math.PI,oxide=[.145,.131,.103],sea=[.043,.226,.213],white=[.683,.822,.794];
   const p=new Site(-104,0,104,pi,'structure'),f=new Site(-104,0,104,pi);
-  // The double-sided sign is carried on the continuous desk canopy.
-  p.box(0,1.077,.481,4.03,.266,.113,C.hull,4);
-  p.box(0,1.196,.561,4.055,.04,.087,white,43,0,0,0,.612);
-  p.box(0,2.125,.779,3.721,.074,.188,C.grey,4);
-  p.box(0,2.092,.861,3.643,.038,.063,white,43,0,0,0,.698);
+  // Hang the double-sided sign from the atrium, clear of the counter.
+  const head=p.at(0,2.5,0),trim=f.at(0,2.5,0);
+  head.box(0,1.077,.558,4.03,.266,.263,C.hull,4);
+  head.box(0,.944,.553,3.878,.017,.133,white,43,0,0,0,.813);
+  head.box(0,1.196,.717,4.055,.04,.087,white,43,0,0,0,.612);
+  head.box(0,2.125,.779,3.721,.074,.188,C.grey,4);
+  head.box(0,2.092,.861,3.643,.038,.063,white,43,0,0,0,.698);
   for(const k of [-1,1]){
     const u=k*1.822;
-    p.post(u,1.47,.377,.048,1.096,C.zinc,4,10);
-    p.box(u,1.761,.582,.067,.783,.393,C.grey,4);
-    p.box(u,1.68,.779,.063,.804,.116,C.hull,4);
-    f.box(u,1.513,.849,.032,.39,.01,C.zinc,4);
-    f.box(u,1.7,.366,.159,.768,.103,C.hull,4);
-    for(const y of [1.399,1.88])f.post(u,y,.857,.015,.027,C.tin,4,6,pi/2);
+    head.post(u,1.536,.417,.048,1.023,C.zinc,4,10);
+    head.box(u,1.761,.582,.067,.783,.393,C.grey,4);
+    head.box(u,1.68,.779,.063,.804,.116,C.hull,4);
+    trim.box(u,1.513,.849,.032,.39,.01,C.zinc,4);
+    trim.box(u,1.7,.366,.159,.768,.103,C.hull,4);
+    for(const y of [1.399,1.88])trim.post(u,y,.857,.015,.027,C.tin,4,6,pi/2);
     for(let i=0;i<14;i++){
       const t=2.021+i*.284;
-      f.box(k*t,.399,.551,.045,.646,.026,sea,4);
+      f.box(k*t,.399,.488,.045,.646,.026,sea,4);
     }
     // The suspended queue screens occupy the cable chase at the ends
     // of the counter. Their time agrees with the railway clock.
@@ -195,16 +200,16 @@ function admissionsHall(){
     f.box(x,2.187,.11,.618,.017,.009,C.tin,4);
     f.wire([[x+.173*k,2.29,-.061],[x+.073*k,2.092,-.179],[x,2.04,-.133],
       [x,1.658,-.089],[x,1.033,-.097],[x+.18*k,.965,-.094]],.013,C.dark,15,5);
-    p.box(k*3.4,.799,.565,4.973,.034,.026,[.29,.887,.798],43,0,0,0,.64);
+    p.box(k*3.4,.799,.506,4.973,.034,.026,[.29,.887,.798],43,0,0,0,.64);
     p.light(x,2.169,.33,3.45,[.172,.61,.535],null,.309);
   }
   // Staff-side cable cover, vents and fasteners replace the empty back.
   for(let i=-4;i<=4;i++){
-    f.box(i*.384,1.675,.706,.344,.687,.033,C.navy,4);
-    for(const y of [1.394,1.924])f.box(i*.384,y,.686,.311,.036,.015,C.hull,15);
+    trim.box(i*.384,1.675,.706,.344,.687,.033,C.navy,4);
+    for(const y of [1.394,1.924])trim.box(i*.384,y,.686,.311,.036,.015,C.hull,15);
   }
-  f.box(0,1.68,.638,.94,.762,.046,C.hull,4);
-  f.label(0,1.68,.605,.842,.691,'care-level',nexusDirectory,.627,pi);
+  trim.box(0,1.68,.638,.94,.762,.046,C.hull,4);
+  trim.label(0,1.68,.605,.842,.691,'care-level',nexusDirectory,.627,pi);
   // Flush entrance mat, guides and passenger sensors. All uprights are
   // on the existing mullions, outside the six-metre opening.
   const door=new Site(-104,0,91,pi,'structure'),lobby=new Site(-104,0,91,pi);

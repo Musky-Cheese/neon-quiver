@@ -116,6 +116,11 @@ function seesOver(z,p,d) {
 // Decide before running into the counter. Require a straight approach,
 // wide support, a clear top and a legal exit on the far side.
 const gripLook={};
+// Only the bare section of a fitted worktop can take a shoulder and
+// both hands. Props near the rim also count during a late recovery.
+function gripClear(b,x,scale){
+  return b.gripHalfX==null||Math.abs(x-(b.x0+b.x1)*.5)+.858*scale<b.gripHalfX;
+}
 function crossCounter(z,p,d,a) {
   if(z.vaultCd>0 || d>12.8 || d<2.9 || z.legDmg>z.maxHp*.36 || z.stumble || z.flinch>.25)return false;
   const vx=(p.x-z.x)/d, vz=(p.z-z.z)/d;
@@ -130,7 +135,7 @@ function crossCounter(z,p,d,a) {
   const inset=across?Math.min(gx-b.x0,b.x1-gx):Math.min(gz-b.z0,b.z1-gz);
   const depth=across?b.z1-b.z0:b.x1-b.x0;
   if(z.type==='brute' && (b.y1-z.y>1.14 || depth>1.25 || depth<.57))return false;
-  if(inset<.51*z.scale || depth<.42 || depth>2.2)return false;
+  if(inset<.51*z.scale || depth<.42 || depth>2.2 || !gripClear(b,gx,z.scale))return false;
   const drop=depth+.66*z.scale;
   const ex=gx+dx*drop,ez=gz+dz*drop;
   if(Math.abs(groundAt(ex,ez,b.y1-.25,.25)-z.y)>.37)return false;

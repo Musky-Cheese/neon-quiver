@@ -63,7 +63,7 @@ function zMantle(z, p, dt, d) {
       const gx = z.x + dx * (lip + 0.025), gz = z.z + dz * (lip + 0.025);
       const [boxes] = worldCandidates(gx, gx, gz, gz);
       const box = boxes.find(b => b.y1 === top && gx >= b.x0 && gx <= b.x1 && gz >= b.z0 && gz <= b.z1);
-      if (!box || (!box.mantle && top - z.y > Math.max(1.1, 1.1 * z.scale))) return false;
+      if (!box || !gripClear(box,gx,z.scale) || (!box.mantle && top - z.y > Math.max(1.1, 1.1 * z.scale))) return false;
       const data = box.mantle;
       if (data && (Math.abs(dx) > 0.12 || Math.abs(gx - (box.x0 + box.x1) / 2) > data.halfWidth)) return false;
       const grip = lip + (data?.inset ?? 0.09), landing = lip + (data?.landing ?? 0.275);

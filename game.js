@@ -9939,7 +9939,7 @@ function detailNexus(){
   const S=STREET_DETAIL;
   for(const [i,args] of S.curtains.entries())drawDivider(...args,i);
   for(const [i,args] of S.beds.entries())bedside(...args,i);
-  for(const [i,args] of S.desks.entries())deskKit(...args,i);
+  for(const [i,args] of S.desks.entries())deskKit(i,...args);
   admissionsHall();
   wardServices();
 }
@@ -10024,11 +10024,14 @@ function bedside(x,y,z,flipped,id){
     clip.wire([[0,.111,.017],[0,.144,0],[0,.164,-.03],[0,.149,-.055],[0,.111,-.063]],.006,C.tin,4,6);
   }
 }
-function deskKit(x,y,z,w,id){
+function deskKit(id,x,y,z,w,entry=0){
   const C=FERRIC,p=new Site(x,y+.952,z,Math.PI),fine=new Site(x,y+.952,z,Math.PI,'counter');
   const shell=[.347,.383,.371];
   // A working thermal label printer and the roll visible through the slot.
-  const printer=fine.at(.881,0,-.096,.237);
+  // At admissions, mirror the small equipment around the shared work
+  // area. Site faces north, so a positive local offset points west.
+  const u=entry?-1.135*entry:.881;
+  const printer=fine.at(u,0,-.096,.237);
   printer.round(0,.091,0,.237,.173,.201,.029,shell,15);
   printer.round(0,.149,.012,.239,.062,.194,.019,C.hull,15);
   printer.box(0,.124,.116,.187,.021,.014,C.rubber,15);
@@ -10039,19 +10042,19 @@ function deskKit(x,y,z,w,id){
   for(let i=0;i<12;i++)printer.box(-.053+.007*i,.126,.194,i%3?.003:.005,.002,.034,C.hull);
   // In/out trays and a retractable pen at each station.
   for(let i=0;i<3;i++){
-    const t=p.at(1.637,.018+i*.061,-.082,.057);
+    const t=p.at(entry?-2.512*entry:1.637,.018+i*.061,-.082,.057);
     t.box(0,0,0,.301,.014,.339,C.navy,15);
     for(const d of [-1,1])t.box(.149*d,.03,0,.008,.069,.338,C.navy,15);
     t.box(0,.031,-.162,.294,.071,.018,C.navy,15);
     t.box(0,.021,.007,.25,.028,.304,i===1?C.tin:C.chalk,0,i*.061);
   }
-  const pen=fine.at(-.581,0,.246,.38);
+  const pen=fine.at(entry?-2.153*entry:-.581,0,entry?.308:.246,.38);
   pen.post(0,.011,0,.047,.018,C.hull,15,10);
   pen.post(0,.054,0,.013,.097,C.hull,15,8,0,-.142);
   pen.post(.012,.14,0,.007,.124,C.tin,4,7,0,-.112);
   pen.wire([[.018,.199,0],[.036,.2,.04],[.04,.117,.067],[.04,.028,.081],[.029,.016,.025]],.0027,C.black,15,4);
   // Disinfectant pump with a moulded shoulder and offset spout.
-  const soap=fine.at(-1.42,0,.251,-.361);
+  const soap=fine.at(entry?-.921*entry:-1.42,0,.251,-.361);
   soap.lathe(0,0,0,[[.039,0],[.049,.014],[.049,.127],[.04,.151],[.022,.167],[.016,.168]],C.tin,15,12);
   soap.post(0,.074,0,.05,.07,[.073,.214,.206],15,12);
   soap.post(0,.187,0,.018,.041,C.paper,15,9);
@@ -10059,15 +10062,15 @@ function deskKit(x,y,z,w,id){
   soap.box(.018,.24,0,.072,.017,.032,C.paper,15,0,0,-.139);
   soap.box(0,.082,.05,.017,.044,.005,C.paper);
   soap.box(0,.082,.05,.044,.017,.005,C.paper);
-  if(id%2===1)foldPaper(fine.at(-1.756,.004,-.071,-.311));
+  if(id%2===1)foldPaper(fine.at(entry?-1.535*entry:-1.756,.004,entry?-.227:-.071,-.311));
   // Under-counter channel and modular power strip on the staff side.
   p.box(0,-.324,-.466,w-.113,.079,.066,C.grey,4);
   for(const u of [-1.024,.567]){
     p.box(u,-.325,-.499,.326,.087,.015,C.tin,15);
     for(let j=-1;j<=1;j++)fine.post(u+.09*j,-.329,-.513,.026,.019,C.dark,15,8,Math.PI/2);
   }
-  fine.wire([[.911,.067,-.154],[.91,.034,-.331],[.89,.017,-.501],[.816,-.247,-.545],
-    [.695,-.405,-.554],[.613,-.404,-.546],[.57,-.326,-.518]],.007,C.rubber,15,5);
+  fine.wire([[u+.03,.067,-.154],[u+.029,.034,-.331],[u+.009,.017,-.501],[u-.065,-.247,-.545],
+    [u-.18,-.405,-.554],[.613,-.404,-.546],[.57,-.326,-.518]],.007,C.rubber,15,5);
 }
 
 function nexusDirectory(g){
@@ -10102,22 +10105,24 @@ function queueDisplay(g){
 function admissionsHall(){
   const C=FERRIC,pi=Math.PI,oxide=[.145,.131,.103],sea=[.043,.226,.213],white=[.683,.822,.794];
   const p=new Site(-104,0,104,pi,'structure'),f=new Site(-104,0,104,pi);
-  // The double-sided sign is carried on the continuous desk canopy.
-  p.box(0,1.077,.481,4.03,.266,.113,C.hull,4);
-  p.box(0,1.196,.561,4.055,.04,.087,white,43,0,0,0,.612);
-  p.box(0,2.125,.779,3.721,.074,.188,C.grey,4);
-  p.box(0,2.092,.861,3.643,.038,.063,white,43,0,0,0,.698);
+  // Hang the double-sided sign from the atrium, clear of the counter.
+  const head=p.at(0,2.5,0),trim=f.at(0,2.5,0);
+  head.box(0,1.077,.558,4.03,.266,.263,C.hull,4);
+  head.box(0,.944,.553,3.878,.017,.133,white,43,0,0,0,.813);
+  head.box(0,1.196,.717,4.055,.04,.087,white,43,0,0,0,.612);
+  head.box(0,2.125,.779,3.721,.074,.188,C.grey,4);
+  head.box(0,2.092,.861,3.643,.038,.063,white,43,0,0,0,.698);
   for(const k of [-1,1]){
     const u=k*1.822;
-    p.post(u,1.47,.377,.048,1.096,C.zinc,4,10);
-    p.box(u,1.761,.582,.067,.783,.393,C.grey,4);
-    p.box(u,1.68,.779,.063,.804,.116,C.hull,4);
-    f.box(u,1.513,.849,.032,.39,.01,C.zinc,4);
-    f.box(u,1.7,.366,.159,.768,.103,C.hull,4);
-    for(const y of [1.399,1.88])f.post(u,y,.857,.015,.027,C.tin,4,6,pi/2);
+    head.post(u,1.536,.417,.048,1.023,C.zinc,4,10);
+    head.box(u,1.761,.582,.067,.783,.393,C.grey,4);
+    head.box(u,1.68,.779,.063,.804,.116,C.hull,4);
+    trim.box(u,1.513,.849,.032,.39,.01,C.zinc,4);
+    trim.box(u,1.7,.366,.159,.768,.103,C.hull,4);
+    for(const y of [1.399,1.88])trim.post(u,y,.857,.015,.027,C.tin,4,6,pi/2);
     for(let i=0;i<14;i++){
       const t=2.021+i*.284;
-      f.box(k*t,.399,.551,.045,.646,.026,sea,4);
+      f.box(k*t,.399,.488,.045,.646,.026,sea,4);
     }
     // The suspended queue screens occupy the cable chase at the ends
     // of the counter. Their time agrees with the railway clock.
@@ -10130,16 +10135,16 @@ function admissionsHall(){
     f.box(x,2.187,.11,.618,.017,.009,C.tin,4);
     f.wire([[x+.173*k,2.29,-.061],[x+.073*k,2.092,-.179],[x,2.04,-.133],
       [x,1.658,-.089],[x,1.033,-.097],[x+.18*k,.965,-.094]],.013,C.dark,15,5);
-    p.box(k*3.4,.799,.565,4.973,.034,.026,[.29,.887,.798],43,0,0,0,.64);
+    p.box(k*3.4,.799,.506,4.973,.034,.026,[.29,.887,.798],43,0,0,0,.64);
     p.light(x,2.169,.33,3.45,[.172,.61,.535],null,.309);
   }
   // Staff-side cable cover, vents and fasteners replace the empty back.
   for(let i=-4;i<=4;i++){
-    f.box(i*.384,1.675,.706,.344,.687,.033,C.navy,4);
-    for(const y of [1.394,1.924])f.box(i*.384,y,.686,.311,.036,.015,C.hull,15);
+    trim.box(i*.384,1.675,.706,.344,.687,.033,C.navy,4);
+    for(const y of [1.394,1.924])trim.box(i*.384,y,.686,.311,.036,.015,C.hull,15);
   }
-  f.box(0,1.68,.638,.94,.762,.046,C.hull,4);
-  f.label(0,1.68,.605,.842,.691,'care-level',nexusDirectory,.627,pi);
+  trim.box(0,1.68,.638,.94,.762,.046,C.hull,4);
+  trim.label(0,1.68,.605,.842,.691,'care-level',nexusDirectory,.627,pi);
   // Flush entrance mat, guides and passenger sensors. All uprights are
   // on the existing mullions, outside the six-metre opening.
   const door=new Site(-104,0,91,pi,'structure'),lobby=new Site(-104,0,91,pi);
@@ -25779,6 +25784,9 @@ function buildNexus(C) {
   function workstation(x,y,z,kind){
     const g=getG(),shell=[.033,.047,.063],keys=[.103,.134,.159];
     const part=(u,h,v,w,t,d,c,m=4,e=0)=>B(x+u,y+h,z+v,w,t,d,c,e,m);
+    // The screen and its stand also stop arrows, hooks and a high step.
+    solid(x-.4055,x+.4055,y+1.171,y+1.657,z-.036,z+.032,'metal');
+    solid(x-.042,x+.042,y+.95,y+1.366,z+.038,z+.096,'metal');
     // Low-profile foot, neck and hinge. The display faces the north aisle.
     part(0,.964,.053,.335,.025,.232,shell);
     part(0,.979,.053,.302,.008,.196,slate);
@@ -25815,15 +25823,23 @@ function buildNexus(C) {
     g.rbox(pT(M,x-.316,y+.977,z-.264),.07,.041,.116,.019,slate,0,4,2);
     part(-.316,.997,-.241,.009,.009,.026,ink);
   }
-  function desk(x,y,z,w){
-    wall(x,y+.44,z,w,.88,.86,slate,4);B(x,y+.915,z,w+.08,.07,.96,bone,0,4);
-    for(let i=0;i<Math.floor(w/.72);i++){
+  function desk(x,y,z,w,entry=0){
+    // Both admissions stations share one unbroken worktop. Keep the
+    // clinical benches clear of climbing hands where equipment sits.
+    B(x,y+.44,z,w,.88,.86,slate,0,4);
+    if(!entry){
+      B(x,y+.915,z,w+.08,.07,.96,bone,0,4);
+      WORLD.boxes.push({x0:x-w/2-.04,x1:x+w/2+.04,y0:y,y1:y+.95,
+        z0:z-.48,z1:z+.48,surface:'metal',gripHalfX:0});
+    }
+    if(!entry)for(let i=0;i<Math.floor(w/.72);i++){
       const a=x-w/2+.37+i*.72;
       B(a,y+.45,z-.44,.68,.73,.036,alum,0,4);B(a,y+.68,z-.475,.33,.042,.045,enamel,0,4);
     }
-    if(typeof STREET_DETAIL!=='undefined')STREET_DETAIL.desks.push([x,y,z,w]);
-    workstation(x,y,z,y>0?2:x<-104?0:1);
-    for(let i=0;i<5;i++)B(x+w*.33,y+.96+.007*i,z-.08,.22,.009,.31,enamel,0,0,R()*.45);
+    if(typeof STREET_DETAIL!=='undefined')STREET_DETAIL.desks.push([x,y,z,w,entry]);
+    workstation(x+entry*.45,y,z,y>0?2:x<-104?0:1);
+    const tray=entry?entry*1.687:w*.33;
+    for(let i=0;i<5;i++)B(x+tray,y+.96+.007*i,z-(entry?.152:.08),.22,.009,.31,enamel,0,0,R()*.45);
   }
   function vital(x,y,z,on){
     roll(x,y+.83,z,.045,1.64,alum);
@@ -26039,10 +26055,24 @@ function buildNexus(C) {
     }
   }
   light(-104,6.1,102,12,[.28,1.41,1.53]);
-  for(const x of [-107,-101])desk(x,0,104,5.95);
-  B(-104,.45,103.51,11.8,.78,.11,jade,0,4);
-  B(-104,.78,103.44,11.8,.043,.068,sea,.74);
-  board(-104,1.66,103.22,3.5,.8,pi,'ADMISSIONS','←   SELF CHECK-IN   →');
+  for(const k of [-1,1]){
+    desk(-104+3*k,0,104,5.95,k);
+    const x=-104+k*4.927;
+    solid(x-.048,x+.048,.95,2.19,103.979,104.075,'metal');
+    solid(x-.524,x+.524,2.177,3.261,103.889,104.078,'metal');
+    // Two suspension rods rise through the centre of the ECG rings.
+    const u=-104+k*1.46;
+    roll(u,8.506,103.22,.03,7.788,alum);
+    for(const y of [4.69,12.31])roll(u,y,103.22,.097,.164,slate);
+  }
+  B(-104,.915,104,12.03,.07,.96,bone,0,4);
+  WORLD.boxes.push({x0:-110.015,x1:-97.985,y0:0,y1:.95,z0:103.52,z1:104.48,
+    surface:'metal',gripHalfX:2.64});
+  B(-104,.45,103.568,11.8,.78,.092,jade,0,4);
+  B(-104,.78,103.52,11.8,.043,.036,sea,.74);
+  board(-104,4.16,103.22,3.5,.8,pi,'ADMISSIONS','←   SELF CHECK-IN   →');
+  solid(-105.862,-102.138,3.717,4.662,103.11,103.394,'metal');
+  solid(-106.028,-101.972,3.444,3.717,103.314,103.576,'metal');
   for(const x of [-117,-91])for(const z of [95.3,97])seats(x,z,5);
   for(const [x,z,yaw] of [[-108.5,99,-.59],[-99.4,110,2.39],[-88,98,1.1],[-128,116,-1.3]])
     asset('chair',x,.03,z,yaw,.69,1.05,1.08);
@@ -30950,6 +30980,11 @@ function seesOver(z,p,d) {
 // Decide before running into the counter. Require a straight approach,
 // wide support, a clear top and a legal exit on the far side.
 const gripLook={};
+// Only the bare section of a fitted worktop can take a shoulder and
+// both hands. Props near the rim also count during a late recovery.
+function gripClear(b,x,scale){
+  return b.gripHalfX==null||Math.abs(x-(b.x0+b.x1)*.5)+.858*scale<b.gripHalfX;
+}
 function crossCounter(z,p,d,a) {
   if(z.vaultCd>0 || d>12.8 || d<2.9 || z.legDmg>z.maxHp*.36 || z.stumble || z.flinch>.25)return false;
   const vx=(p.x-z.x)/d, vz=(p.z-z.z)/d;
@@ -30964,7 +30999,7 @@ function crossCounter(z,p,d,a) {
   const inset=across?Math.min(gx-b.x0,b.x1-gx):Math.min(gz-b.z0,b.z1-gz);
   const depth=across?b.z1-b.z0:b.x1-b.x0;
   if(z.type==='brute' && (b.y1-z.y>1.14 || depth>1.25 || depth<.57))return false;
-  if(inset<.51*z.scale || depth<.42 || depth>2.2)return false;
+  if(inset<.51*z.scale || depth<.42 || depth>2.2 || !gripClear(b,gx,z.scale))return false;
   const drop=depth+.66*z.scale;
   const ex=gx+dx*drop,ez=gz+dz*drop;
   if(Math.abs(groundAt(ex,ez,b.y1-.25,.25)-z.y)>.37)return false;
@@ -32667,7 +32702,7 @@ function runningVault(z,p,a,gap){
      z.balance||z.vaultCd>0||z.braceEnd>GAME.playT||z.state!=='walk'||Math.sin(z.yaw)*dx+Math.cos(z.yaw)*dz<.935)return;
   const lip=rayWorld(z.x,z.y+.51,z.z,dx,0,dz,1.18*s,gripLook);
   const b=gripLook.body;
-  if(!b||b.x1==null||b.mantle||Math.abs(gap-lip)>.04)return;
+  if(!b||b.x1==null||b.mantle||Math.abs(gap-lip)>.04||!gripClear(b,z.x,s))return;
   const top=b.y1,h=(top-z.y)/s;
   const room=dx?Math.min(z.z-b.z0,b.z1-z.z):Math.min(z.x-b.x0,b.x1-z.x);
   const depth=dx?b.x1-b.x0:b.z1-b.z0;
@@ -32970,7 +33005,7 @@ function zMantle(z, p, dt, d) {
       const gx = z.x + dx * (lip + 0.025), gz = z.z + dz * (lip + 0.025);
       const [boxes] = worldCandidates(gx, gx, gz, gz);
       const box = boxes.find(b => b.y1 === top && gx >= b.x0 && gx <= b.x1 && gz >= b.z0 && gz <= b.z1);
-      if (!box || (!box.mantle && top - z.y > Math.max(1.1, 1.1 * z.scale))) return false;
+      if (!box || !gripClear(box,gx,z.scale) || (!box.mantle && top - z.y > Math.max(1.1, 1.1 * z.scale))) return false;
       const data = box.mantle;
       if (data && (Math.abs(dx) > 0.12 || Math.abs(gx - (box.x0 + box.x1) / 2) > data.halfWidth)) return false;
       const grip = lip + (data?.inset ?? 0.09), landing = lip + (data?.landing ?? 0.275);

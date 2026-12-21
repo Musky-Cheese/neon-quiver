@@ -140,7 +140,30 @@ module.exports=async(page,save)=>{
         else if(action==='close')check(fast&&side&&near>.68&&p.hp===100,'exit clearance',row);
         else check(fast&&occurred&&end-start<26&&!z.moveName&&p.hp===100,'interruptible',row);
       }
-      return {rows,bad,events};
+      // Check with live shafts, independently of the traversal ray.
+      // A standing target can be hit through the middle in either
+      // direction. Both terminals and the overhead panels stop a shot.
+      const shots=[];
+      for(const dir of [1,-1]){
+        for(const [label,x,h,stop] of [
+          ['clear',-104,1.48,0],['lip',-104,.834,dir>0?103.52:104.48],
+          ['west',-107.45,1.39,dir>0?103.964:104.032],
+          ['east',-100.55,1.39,dir>0?103.964:104.032],
+          ['queue',-108.927,2.646,dir>0?103.889:104.078],
+          ['overhead',-104,4.166,dir>0?103.11:103.394]
+        ]){
+          n.clear();input.keys={};input.mouseDown=false;
+          n.pose({x,z:104-dir*5,y:0,eyeH:1.62,grounded:true,dead:false,vx:0,vy:0,vz:0});
+          n.shootAt(x,h+.128,label==='overhead'?103.22:104);
+          const a=n.PROJ[0];
+          n.run(4);
+          const hit=a.z+.05*a.dir[2],row={label,dir,hit,stuck:a.stuck,embed:a.embed};
+          shots.push(row);
+          check(stop?a.stuck&&a.embed===.031&&Math.abs(hit-stop)<.003:
+            !a.stuck&&dir*(a.z-104)>1,'admissions collision',row);
+        }
+      }
+      return {rows,bad,events,shots};
     }finally{
       Math.random=rng;input.keys=oldKeys;input.mouseDown=oldMouse;
       n.play();resetScene([0,14,0,.02]);
@@ -149,5 +172,6 @@ module.exports=async(page,save)=>{
   save('vaulting',result);
   assert.deepEqual(result.bad,[]);
   assert.equal(result.rows.length,15);
+  assert.equal(result.shots.length,12);
   console.log('Vaulting',result.rows.length,'approaches and',result.events.length,'interruptions or obstructions');
 };
