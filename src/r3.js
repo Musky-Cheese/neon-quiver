@@ -207,7 +207,23 @@ snowPts.frustumCulled = false; snowPts.renderOrder = 11; snowPts.matrixAutoUpdat
 /* ---------------- lights ---------------- */
 const hemi = new THREE.HemisphereLight(0xffffff, 0x000000, Math.PI); hemi.layers.enableAll(); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, Math.PI); sun.layers.enableAll(); scene.add(sun); scene.add(sun.target);
-sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -52, right: 52, top: 52, bottom: -52, near: 1, far: 260 }); sun.shadow.bias = -.00024; sun.shadow.normalBias = .032; sun.shadow.radius = 2.35;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -52, right: 52, top: 52, bottom: -52, near: 1, far: 260 }); sun.shadow.bias = -.00024; sun.shadow.normalBias = .032;
+// Project a 3x3 tent at a continuous light-space coordinate. Pair
+// neighbouring comparisons into hardware PCF taps. The filter moves with
+// the light, so a pan cannot rotate a screen-space pattern over a wall.
+const fixedSunFilter=Fn(({depthTexture,shadowCoord,shadow})=>{
+  const size=THREE.TSL.reference('mapSize','vec2',shadow).setGroup(THREE.TSL.renderGroup);
+  const px=shadowCoord.xy.mul(size).sub(.5).toVar(),u=fract(px).toVar();
+  const w0=vec2(3).sub(u.mul(2)).toVar(),w1=vec2(4).sub(w0).toVar();
+  const centre=floor(px).add(.5).toVar();
+  const lo=centre.add(u.sub(1).div(w0)).div(size).toVar();
+  const hi=centre.add(u.div(w1).add(1)).div(size).toVar();
+  const tap=(x,y)=>texture(depthTexture,vec2(x,y)).compare(shadowCoord.z);
+  const a=tap(lo.x,lo.y).mul(w0.x).add(tap(hi.x,lo.y).mul(w1.x));
+  const b=tap(lo.x,hi.y).mul(w0.x).add(tap(hi.x,hi.y).mul(w1.x));
+  return a.mul(w0.y).add(b.mul(w1.y)).mul(.0625);
+});
+sun.shadow.filterNode=fixedSunFilter;
 const PL = [];
 for (let i = 0; i < MAX_PL; i++) { const l = new THREE.PointLight(0xffffff, 0, 10, 1); l.userData.nqPool=true; l.layers.enableAll(); scene.add(l); PL.push(l); }
 const SPOTS = [];      // pool of spot lights parked on the nearest street lamps / floodlights
@@ -724,6 +740,25 @@ function shadowStreetShell(mesh){
   proxy.castShadow=true;proxy.matrixAutoUpdate=false;
   scene.add(proxy);S.meshes.push(proxy);S.triangles+=I.length/3;
 }
+// The same opaque shells hide much of the detailed city from both the
+// main view and the wet-street mirror. Fill depth before either shades
+// hidden facades. The coarse index prefix is present at every street LOD.
+// Reuse the actual buffers, winding and vertex motion, including cloth.
+// These children follow the source chunk out of view and cast no shadows.
+const streetDepthMaterial=new THREE.MeshBasicNodeMaterial({colorWrite:false,fog:false});
+streetDepthMaterial.positionNode=MAT.static.positionNode;
+function fillStreetDepth(mesh){
+  const count=mesh.userData.coarseCount;
+  if(!count||mesh.material!==MAT.static)return;
+  const src=mesh.geometry,g=new THREE.BufferGeometry();
+  for(const key of ['position','nqm','normal'])g.setAttribute(key,src.getAttribute(key));
+  g.setIndex(src.index);g.setDrawRange(0,count);
+  g.boundingSphere=src.boundingSphere;g.boundingBox=src.boundingBox;
+  g.userData.cullBox=src.userData.cullBox;
+  const fill=new THREE.Mesh(g,streetDepthMaterial);
+  fill.name='fill-'+mesh.name;fill.renderOrder=-10;fill.matrixAutoUpdate=false;
+  mesh.add(fill);
+}
 function addWorldChunks(geo, castShadow, receiveShadow, name, packed) {
   if(!geo)return;
   // Keep tower shells against the horizon. Dense ground details disappear
@@ -750,7 +785,10 @@ function addWorldChunks(geo, castShadow, receiveShadow, name, packed) {
     // Opaque skyline last, after nearby geometry has populated the depth buffer.
     if (name === 'far') mesh.renderOrder = 1;
     mesh.name = name + '-' + i; mesh.castShadow = castShadow; mesh.receiveShadow = receiveShadow;
-    if(name==='near')shadowStreetShell(mesh);
+    if(name==='near'){
+      shadowStreetShell(mesh);
+      fillStreetDepth(mesh);
+    }
     mesh.userData.streamRadius = streamRadius;
     mesh.matrixAutoUpdate = false; mesh.frustumCulled = true; scene.add(mesh); WORLD_MESHES.push(mesh);
   }
@@ -1794,7 +1832,6 @@ function applyQuality3(q) {
   NQU.uTexOn.value = NQU.uTexA.value ? NQU.uTexA.value.image.depth / 8 : 0;
   // Preserve the archer and the thin silhouettes of poles over the local street.
   const U=q>=3,sm=U?4096:q===1?1024:NQ_BACKEND==='webgpu'?3072:2048,box=U?68:q===1?36:49;
-  sun.shadow.radius=U?1.48:q===1?1.7:1.35;
   sun.shadow.normalBias=q===1?.037:sm>2048?.018:.024;
   // The renderer resizes its targets from mapSize on the next shadow update.
   sun.shadow.mapSize.set(sm, sm); sun.shadow.needsUpdate = true;

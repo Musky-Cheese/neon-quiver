@@ -4,6 +4,14 @@
 function wearSample(uv,layer){
   return TEXN.texA.sample(uv).depth(int(layer)).a;
 }
+// RG and BA contain signed centred differences from the last normal
+// slice. Convert to a height gradient in world metres before rotating.
+function wearSlope(uv,layer,frequency,width){
+  const pair=TEXN.texN.sample(uv).depth(int(NQN.uTexOn.mul(8)));
+  const gain=float(THREE.TSL.textureSize(TEXN.texN).x).mul(.5);
+  return (layer?pair.ba:pair.rg).sub(128/255).mul(gain).mul(frequency)
+    .mul(smoothstep(.029,.139,width).oneMinus());
+}
 function streetRain(p,time,water,coat,exposed){
   const ax=dFdx(p).toVar(),ay=dFdy(p).toVar();
   const amount=exposed.mul(NQN.uRain).mul(water.mul(.86).add(coat.mul(.14))).toVar();
@@ -11,7 +19,7 @@ function streetRain(p,time,water,coat,exposed){
     const a=streetDrop(p.mul(1.93),time,ax.mul(1.93),ay.mul(1.93));
     const b=streetDrop(p.mul(2.61).add(7.12),time.mul(1.293),ax.mul(2.61),ay.mul(2.61));
     const pattern=a.add(b.mul(.787)).mul(amount).toVar();
-    NQP.filmSlope.assign(vec2(dot(pattern.xy,ax),dot(pattern.xy,ay)));
+    NQP.filmSlope.addAssign(vec2(dot(pattern.xy,ax),dot(pattern.xy,ay)));
     NQP.emis.addAssign(NQN.uUpCol.mul(.27).add(vec3(.107,.156,.19)).mul(pattern.z));
   });
 }
@@ -38,19 +46,30 @@ function canopyLight(tot,W,N,R,water,weight){
   });
 }
 function streetMaterial(mat,W,N,foot,exposed,time,layer,strength,snowWear) {
-  const paving=mat.lessThan(2.5),yard=mat.greaterThan(3.18),haul=mat.greaterThan(3.03).and(mat.lessThan(3.1));
+  // These tests are also needed if the optional texture pack is absent.
+  const paving=mat.lessThan(2.5).toVar(),yard=mat.greaterThan(3.18).toVar();
+  const haul=mat.greaterThan(3.03).and(mat.lessThan(3.1));
   const {base,emis,occ,rough,bump,envK,wetRefl}=NQP;
   const p=W.xz,up=smoothstep(.45,.91,N.y),close=foot.x.mul(up).toVar(),wall=foot.y.mul(up).toVar();
   const q=vec2(p.x.mul(.8).sub(p.y.mul(.6)),p.y.mul(.8).add(p.x.mul(.6))).toVar();
   const pixel=fwidth(p).toVar(),width=max(pixel.x,pixel.y).toVar();
-  const grain=vn(p.mul(29)).toVar(),erosion=vn(p.mul(2.44)).toVar();
+  const small=vnSlope(p.mul(29)).toVar(),broad=vnSlope(p.mul(2.44)).toVar();
+  const grain=small.x,erosion=broad.x;
+  // Differentiate in metres. Redraw the same microfacet as the eye
+  // crosses a pixel boundary, retaining the colour detail at the horizon.
+  const resolved=smoothstep(.008,.058,width).oneMinus().toVar();
+  const slope=small.yz.mul(resolved).mul(29*.00194).add(broad.yz.mul(2.44*.0031)).toVar();
   const dirt=float(.5).toVar(),breaks=float(0).toVar(),pool=vn(p.mul(.321)).toVar();
   const slow=vn(p.mul(.093)).toVar();
   If(NQN.uTexOn.greaterThan(.5),()=>{
     dirt.assign(wearSample(p.mul(.161),0));
     const scar=wearSample(q.mul(.102),1);
     const damage=smoothstep(.14,.81,slow.add(erosion.mul(.22)));
-    breaks.assign(scar.mul(damage).mul(select(paving,float(.63),float(1.2))));
+    const depth=damage.mul(select(paving,float(.63),float(1.2))).toVar();
+    breaks.assign(scar.mul(depth));
+    slope.addAssign(wearSlope(p.mul(.161),0,.161,width).mul(.0036));
+    const cut=wearSlope(q.mul(.102),1,.102,width).mul(depth).toVar();
+    slope.subAssign(vec2(dot(cut,vec2(.8,.6)),dot(cut,vec2(-.6,.8))).mul(.0072).mul(select(yard,.649,1)));
     pool.assign(wearSample(p.mul(.0921),3).mul(.61).add(wearSample(q.mul(.043),3).mul(.39)));
   });
   const radius=length(p).toVar(),axis=min(abs(p.x),abs(p.y)).toVar();
@@ -128,6 +147,8 @@ function streetMaterial(mat,W,N,foot,exposed,time,layer,strength,snowWear) {
       const sandBed=sample(section.add(7)),tyre=sample(section.add(11).add(stepT(.5,section)));
       deposit.assign(clampT(sandBed.mul(.96).mul(grain.mul(.71).add(.761)),0,1));
       rubber.assign(clampT(tyre.mul(grain.mul(.83).add(.777)),0,1));
+      const profile=sandBed.mul(.96*.71*.0027).sub(tyre.mul(.83*.0007));
+      slope.addAssign(small.yz.mul(29).mul(profile).mul(resolved));
       water.mulAssign(deposit.mul(-.36).add(1));
     });
     const ring=smoothstep(.038,.061,abs(abs(radius.sub(16)).sub(.18))).oneMinus();
@@ -158,6 +179,11 @@ function streetMaterial(mat,W,N,foot,exposed,time,layer,strength,snowWear) {
     emis.addAssign(enamel.mul(chevron).mul(min(.081,NQN.uNeon.mul(.258))).mul(erosion.mul(.463).add(.712)));
     mark.assign(max(mark,chevron.mul(.51)));
     breaks.addAssign(slot.mul(.87));
+    // The slot is an annulus. Its sides slope in opposite directions.
+    const t=clampT(abs(radius.sub(15.69)).sub(.011).div(.016),0,1).toVar();
+    const depth=t.mul(t.oneMinus()).mul(6*.87*.0072/.016).mul(sign(radius.sub(15.69)))
+      .mul(smoothstep(.022,.09,width).oneMinus());
+    slope.addAssign(p.mul(depth.div(max(.1,radius))));
   }).ElseIf(yard,()=>{
     // The expansion gaps under the stencil are continuous with bare
     // concrete. Trace the narrow saw cut and the wider crumbled lip.
@@ -175,6 +201,11 @@ function streetMaterial(mat,W,N,foot,exposed,time,layer,strength,snowWear) {
     const paint=mix(vec3(.73,.376,.038),vec3(.581,.546,.453),chalk);
     base.assign(mix(vec3(.124,.118,.109),paint,pigment).mul(tone));
     breaks.assign(min(1,breaks.mul(.649).add(joint.mul(.889))));
+    // Differentiate the expansion joint on its nearest side.
+    const across=select(gap.x.lessThan(gap.y),vec2(1,0),vec2(0,1)).mul(sign(fract(grid).sub(.5)));
+    const t=clampT(d.div(aa.add(.017)),0,1).toVar();
+    const depth=t.mul(t.oneMinus()).mul(6*.889*.0072).div(aa.add(.017)).mul(min(1,float(.026).div(aa)));
+    slope.addAssign(across.add(small.yz.mul(29*.026).mul(resolved)).mul(depth));
     const seam=joint.mul(.21).add(lip.mul(.104));
     snowWear.addAssign(seam);water.assign(max(water,seam.mul(wet)));
   }).Else(()=>{
@@ -259,16 +290,18 @@ function streetMaterial(mat,W,N,foot,exposed,time,layer,strength,snowWear) {
   const fissure=clampT(breaks,0,1).toVar();
   base.mulAssign(film.mul(-.41).add(1).mul(water.mul(-.29).add(1)).mul(tread.mul(-.26).add(1))
     .mul(fissure.mul(-.87).add(1)).mul(close.mul(-.37).add(1)));
-  bump.assign(grain.mul(.00194).add(dirt.mul(.0036)).add(erosion.mul(.0031)).add(mark.mul(.0007))
-    .add(deposit.mul(.0027)).sub(rubber.mul(.0007))
-    .sub(fissure.mul(.0072)).mul(water.mul(-.956).add(1)));
+  bump.assign(mark.mul(.00055).mul(water.mul(-.956).add(1)));
+  const ground=slope.mul(water.mul(-.956).add(1)).toVar();
+  NQP.filmSlope.assign(vec2(dot(ground,dFdx(p)),dot(ground,dFdy(p))));
   NQP.streetPool.assign(water);
   streetRain(p,time,water,film,fall);
   If(spill.greaterThan(.001),()=>{
     const u=local.sub(vec2(-.941,.787));
     const dist=length(u.mul(vec2(1,.837)));
     const push=NQN.uRain.mul(spill).mul(smoothstep(.015,.046,width).oneMinus());
-    bump.addAssign(sin(dist.mul(91).sub(time.mul(32.3))).mul(push).mul(.00157));
+    const normal=u.mul(vec2(1,.837*.837)).div(max(dist,.003));
+    const front=normal.mul(cos(dist.mul(91).sub(time.mul(32.3)))).mul(push).mul(91*.00157).toVar();
+    NQP.filmSlope.addAssign(vec2(dot(front,dFdx(p)),dot(front,dFdy(p))));
   });
   rough.assign(mix(mix(select(paving,float(.715),float(.845)),.492,film),.328,water).add(silt.mul(.087))
     .add(deposit.mul(.148)).sub(rubber.mul(.197))
@@ -306,11 +339,16 @@ function surfacePatina(W,N,local,roof,wet,mat,M,mx){
     base.addAssign(vec3(.046,.039,.031).mul(rim).mul(skin).mul(outer).mul(close));
     const slick=deposit.mul(wet).mul(outer).mul(close);
     rough.assign(clampT(rough.add(dust.mul(.056)).sub(slick.mul(.216)).add(grime.sub(.5).mul(.118).mul(skin)),.064,.97));
-    bump.addAssign(grime.sub(.5).mul(.00154).add(deposit.mul(.00043)).mul(close).mul(skin));
+    const width=max(fwidth(local).x,fwidth(local).y).toVar();
+    const wallSlope=wearSlope(local.mul(vec2(.128,.111)).add(phase),0,vec2(.128,.111),width)
+      .mul(.00154).mul(close).mul(skin).toVar();
+    bump.addAssign(deposit.mul(.00043).mul(close).mul(skin));
     If(plaster.or(plain),()=>{
-      const fracture=wearSample(local.mul(.115).add(phase),1).mul(close)
-        .mul(smoothstep(.414,.776,macro)).mul(select(plain,float(.261),float(.815)));
-      base.mulAssign(fracture.mul(-.75).add(1));bump.subAssign(fracture.mul(.004));
+      const at=local.mul(.115).add(phase);
+      const scale=close.mul(smoothstep(.414,.776,macro)).mul(select(plain,float(.261),float(.815)));
+      const fracture=wearSample(at,1).mul(scale);
+      base.mulAssign(fracture.mul(-.75).add(1));
+      wallSlope.subAssign(wearSlope(at,1,.115,width).mul(scale).mul(.004));
     });
     If(metalPanel,()=>{
       const pit=wearSample(local.mul(.369).add(phase),3);
@@ -320,6 +358,7 @@ function surfacePatina(W,N,local,roof,wet,mat,M,mx){
       metal.mulAssign(rust.oneMinus());rough.assign(mix(rough,.846,rust));
       envK.mulAssign(rust.mul(-.72).add(1));bump.addAssign(pit.mul(.00086).sub(rust.mul(.0013)));
     });
+    NQP.filmSlope.addAssign(vec2(dot(wallSlope,dFdx(local)),dot(wallSlope,dFdy(local))));
   });
 }
 

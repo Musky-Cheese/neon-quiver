@@ -12,7 +12,7 @@ module.exports=async (page,save)=>{
       const {PR,NQU}=NQ;
       if(PR.on!==(look==='photo')||PR.note)throw Error('Lighting mismatch '+PR.note);
       if(PR.on)PR.k=1;
-      if(NQU.uTexA.value.image.depth!==18 || NQU.uTexN.value.image.depth!==18 || NQU.uTexOn.value!==2.25)throw Error('Missing surface layers');
+      if(NQU.uTexA.value.image.depth!==18 || NQU.uTexN.value.image.depth!==19 || NQU.uTexOn.value!==2.25)throw Error('Missing surface layers');
       if(!NQ.ULTRA.tracks||!NQ.ULTRA.wear)throw Error('Missing street textures');
       if(!NQ.ULTRA.windows||NQU.uWindowTile.value!==NQU.uTexA.value.image.width/4)throw Error('Missing window radiance');
       if(NQU.uTexA.value.image.width!==(NQ.SETTINGS.quality===1?512:1024))throw Error('Unexpected texture resolution');

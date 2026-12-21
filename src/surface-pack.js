@@ -57,7 +57,7 @@ async function packSurfaces(strips,w,layers){
   };
   const row=4*w,tile=row*w;
   const depth0=strips.slice(3,6).includes(null)?8:strips.slice(6,9).includes(null)?16:layers;
-  const A=new Uint8Array(depth0*tile),N=new Uint8Array(depth0*tile);
+  const A=new Uint8Array(depth0*tile),N=new Uint8Array((depth0+1)*tile);
   let depth=depth0;
   const targets=[A,N];
   const pause=()=>new Promise(r=>setTimeout(r,0));
@@ -103,6 +103,25 @@ async function packSurfaces(strips,w,layers){
   const wear=await decode(9,4);
   for(let L=0;L<4;L++)stamp(L,wear&&read(wear,L),0,L===1?0:127);
   wear?.close?.();
+  // Grime and cracks are sampled at different scales and rotations on
+  // walls and streets. Differentiate in the original wrapping image,
+  // then let anisotropic filtering integrate each slope over the pixel.
+  // Use one extra normal slice, retaining all colour and mask channels.
+  const gradient=depth*tile;
+  for(let layer=0;layer<2;layer++){
+    const start=layer*tile+3;
+    for(let y=0;y<w;y++){
+      let px=start+y*row,to=gradient+y*row+layer*2;
+      const up=y?-row:tile-row,down=y===w-1?row-tile:row;
+      for(let x=0;x<w;x++,px+=4,to+=4){
+        const dx=A[x===w-1?px-row+4:px+4]-A[x?px-4:px+row-4];
+        const dy=A[px+down]-A[px+up];
+        N[to]=Math.min(255,Math.max(0,dx+128));
+        N[to+1]=Math.min(255,Math.max(0,dy+128));
+      }
+    }
+    if(host)await pause();
+  }
   if(host)await pause();
   const bays=await decode(10,1),windows=bays?.width===1024;
   if(windows){
@@ -127,7 +146,7 @@ async function packSurfaces(strips,w,layers){
     }
     means.push([r/c,g/c,b/c,ro/c]);
   }
-  return {a:A.subarray(0,depth*tile),n:N.subarray(0,depth*tile),w,depth,means,
+  return {a:A.subarray(0,depth*tile),n:N.subarray(0,(depth+1)*tile),w,depth,means,
     wear:!!wear,windows,tracks:tracks&&depth>=16};
 }
 
@@ -191,15 +210,15 @@ function loadUltraTextures(size=0){
     if(data.error)throw data.error;
     const {a,n,w,depth,means,wear,tracks,windows}=data;
     for(let L=0;L<depth;L++)NQU.uTexM.value[L].fromArray(means[L]);
-    for(const [pixels,slot] of [[a,NQU.uTexA],[n,NQU.uTexN]]){
+    for(const [pixels,slot,slices] of [[a,NQU.uTexA,depth],[n,NQU.uTexN,depth+1]]){
       // Inactive variants can still hold references to the original
       // texture. Preserve the object, replace only its GPU allocation.
       let resident=slot.value;
       if(ULTRA.size){
         resident.dispose();
-        resident.image={data:pixels,width:w,height:w,depth};
+        resident.image={data:pixels,width:w,height:w,depth:slices};
       }else{
-        resident=new THREE.DataArrayTexture(pixels,w,w,depth);
+        resident=new THREE.DataArrayTexture(pixels,w,w,slices);
         resident.format=THREE.RGBAFormat;
         resident.type=THREE.UnsignedByteType;
         resident.generateMipmaps=true;

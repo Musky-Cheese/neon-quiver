@@ -62,8 +62,9 @@ module.exports=async(page,save)=>{
      assert.equal(s.actual,size,'allocated spot target');
      assert.equal(s.depth,size,'allocated spot depth');
    }
-   for(const [w,d,released]of frame.maps){
-     assert.equal(w,quality===1?512:1024);assert.equal(d,18);assert.equal(released,true);
+   for(const [index,[w,d,released]] of frame.maps.entries()){
+     // Only the normal array carries the extra pair of wear gradients.
+     assert.equal(w,quality===1?512:1024);assert.equal(d,index===0?18:19);assert.equal(released,true);
    }
    if(switched && q!==1 && quality!==1)assert.equal(report.at(-2).maps[0][3],frame.maps[0][3],'redundant full resolution reload');
    // An unowned threshold texture used to leak two full resolution
