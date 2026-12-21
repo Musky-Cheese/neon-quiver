@@ -366,6 +366,16 @@ function buildAnatomy(name,geo,close,skel,logical){
   }
   // Each bind pose has a different arm length. Measure two narrow slices
   // under each elbow for the carpus and the shared finger flexion axis.
+  // Measured angles (pronation, palm pitch and knuckle flexion) of each
+  // open hand under load. The imported arms have different rest rolls
+  // on the two sides. Fit to the heel, thumb and outside fingers.
+  const support={
+    runner:       [[-.903,.138,.389],[-.903,.127,.251]],
+    walker:       [[.207,-.623,.788],[.248,-.346,.342]],
+    walker_dock:  [[.485,-.323,.817],[.47,-.278,.76]],
+    walker_vendor:[[.485,.02,.413],[.464,.032,.364]],
+    brute:        [[.526,.334,.213],[.568,.25,.337]]
+  }[name];
   const hands=[];
   for(const k of LEG_SIDES){
     const side=k==='R'?1:-1,bone=skel.bones.findIndex(b=>logical(b.name)==='elbow'+k);
@@ -384,41 +394,83 @@ function buildAnatomy(name,geo,close,skel,logical){
     };
     const wrist=pivot(tip+(offset.y-tip)*.386),knuckle=pivot(tip+.086);
     // addAnkles appends two joints before the hand hierarchy.
-    const first=skel.bones.length+2+2*hands.length;
+    const separate=name==='runner',arc=separate?(side>0?.709:.814):0;
+    const first=skel.bones.length+2+(separate?3:2)*hands.length;
     // Palm support along a flattened wrist and curled fingertip.
     // Include the skin weights of the shared knuckle joint.
-    const pitch=name==='brute'?.234:.321, flex=name==='brute'?-.156:-.534;
+    const [roll,pitch,flex]=support?.[side>0?1:0]||[0,.321,-.534];
+    const rx=side*Math.cos(roll),rz=Math.sin(roll);
+    const depth=(x,z)=>x*rx+z*rz;
+    const transverse=i=>(p.getZ(i)-wrist.z)*Math.cos(roll)-side*(p.getX(i)-wrist.x)*rz;
+    // The two long fingers land at different angles from the torn
+    // outer finger and thumb. Ramp influence across the webbing.
+    function digitWeight(i){
+      if(!separate)return 0;
+      const u=transverse(i);
+      return zEase(u,-.044,-.037)*(1-zEase(u,.019,.032))*lerp(side>0?.6:.68,1,zEase(u,-.013,-.006));
+    }
+    const ap=Math.cos(pitch+flex-arc),as=Math.sin(pitch+flex-arc);
     const cp=Math.cos(pitch),sp=Math.sin(pitch),cf=Math.cos(pitch+flex),sf=Math.sin(pitch+flex);
-    const base=side*(wrist.x-knuckle.x)*cp+(knuckle.y-wrist.y)*sp;
+    const base=depth(wrist.x-knuckle.x,wrist.z-knuckle.z)*cp+(knuckle.y-wrist.y)*sp;
     let pad=0;
     for(const i of arm){
       const y=p.getY(i);
       if(y>wrist.y-.033)continue;
-      const middle=side*(wrist.x-p.getX(i))*cp+(y-wrist.y)*sp;
-      const tip=base+side*(knuckle.x-p.getX(i))*cf+(y-knuckle.y)*sf;
+      const middle=depth(wrist.x-p.getX(i),wrist.z-p.getZ(i))*cp+(y-wrist.y)*sp;
+      const tip=base+depth(knuckle.x-p.getX(i),knuckle.z-p.getZ(i))*cf+(y-knuckle.y)*sf;
       const curl=1-zEase(y,knuckle.y-.035,knuckle.y+.021);
-      pad=Math.max(pad,lerp(middle,tip,curl));
+      const centre=base+depth(knuckle.x-p.getX(i),knuckle.z-p.getZ(i))*ap+(y-knuckle.y)*as;
+      pad=Math.max(pad,lerp(middle,lerp(tip,centre,digitWeight(i)),curl));
     }
-    hands.push({k,bone,w:wrist.clone().sub(offset),f:knuckle.clone().sub(wrist),pad:pad+.003,pitch,flex});
+    hands.push({k,bone,w:wrist.clone().sub(offset),f:knuckle.clone().sub(wrist),pad:pad+.003,roll,pitch,flex,arc});
     const nails=[];
     for(const j of arm){
       const y=p.getY(j),roll=1-zEase(y,wrist.y-.046,wrist.y+.049);
       if(roll<=0)continue;
       const curl=1-zEase(y,knuckle.y-.035,knuckle.y+.021);
-      id.setXYZW(j,bone,first,first+1,0);wt.setXYZW(j,1-roll,roll*(1-curl),roll*curl,0);
+      const press=digitWeight(j);
+      id.setXYZW(j,bone,first,first+1,press?first+2:0);
+      wt.setXYZW(j,1-roll,roll*(1-curl),roll*curl*(1-press),roll*curl*press);
       const tendons=Math.cos((p.getZ(j)-wrist.z)*283+side*y*16);
       p.setX(j,p.getX(j)+side*.0018*tendons*roll*(1-curl)*Math.max(0,side*n.getX(j)));
-      if(y<tip+.049&&n.getX(j)*side>.46&&Math.abs(n.getY(j))<.75)nails.push(j);
+      if(y<tip+.049&&depth(n.getX(j),n.getZ(j))>.51&&Math.abs(n.getY(j))<.66)nails.push(j);
     }
     // Small stained plates on the outward surfaces of separated tips.
     // A fused or gloved hand may have no suitable nail beds.
     if(name==='alpha')continue;
     const beds=[];
     for(const j of nails.sort((a,b)=>p.getY(a)-p.getY(b))){
-      if(beds.some(i=>Math.abs(Z(j)-Z(i))<17)||beds.length===4)continue;
+      if(beds.some(i=>Math.abs(transverse(j)-transverse(i))<.017)||beds.length===4)continue;
       beds.push(j);
-      oval(X(j)-.8*side,Y(j)+2,Z(j),2.3,6.8,4.3,[.196,.148,.105],3,0,6,3,
-        side*(.08+.24*random()),first+1,part.getX(j));
+      // Centre the nail on the dorsum, just behind the tapered tip.
+      // Orient it in the actual tangent plane, not the bind-pose axes.
+      let at=j,score=Infinity;
+      for(const i of nails){
+        const d=transverse(i)-transverse(j);
+        if(Math.abs(d)>.009)continue;
+        const cost=Math.abs(Y(i)-Y(j)-7.3)+450*Math.abs(d)+3*Math.abs(n.getY(i));
+        if(cost<score){at=i;score=cost}
+      }
+      const norm=new THREE.Vector3().fromBufferAttribute(n,at).normalize();
+      const long=new THREE.Vector3(0,1,0).addScaledVector(norm,-norm.y).normalize();
+      const width=new THREE.Vector3().crossVectors(norm,long);
+      const sd=new THREE.Vector3(),point=new THREE.Vector3();
+      // A narrow crescent at the torn edge catches light.
+      grid(6,3,(u,v)=>{
+        const a=u*TAU,b=Math.PI*(v-.5),flat=Math.cos(b);
+        const tx=Math.sin(a)*flat,ty=Math.sin(b),tz=Math.cos(a)*flat;
+        point.set(X(at),Y(at),Z(at)).addScaledVector(norm,tx*1.95-.61)
+          .addScaledVector(long,ty*6.23).addScaledVector(width,tz*4.16);
+        sd.copy(norm).multiplyScalar(tx/1.95).addScaledVector(long,ty/6.23).addScaledVector(width,tz/4.16);
+        const i=vertex(point.x,point.y,point.z,sd.x,sd.y,sd.z,
+          tone([.178,.123,.077],ty<-.7?1.46:.88+.16*tz),3,0,part.getX(at),u,v,first+1);
+        const index=(i-p.count)*4;
+        for(let w=0;w<4;w++){
+          extra.skinIndex[index+w]=id.getComponent(at,w);
+          extra.skinWeight[index+w]=wt.getComponent(at,w);
+        }
+        return i;
+      });
     }
   }
   const fittings=[];
@@ -446,9 +498,11 @@ function buildAnatomy(name,geo,close,skel,logical){
 
 // The same axes and inverse bind transforms are used by every instance.
 function fitHands(profile,bones,inverses,B) {
-  for(const {k,bone,w,f} of profile){
+  for(const {k,bone,w,f,arc} of profile){
     let parent=bone;
-    for(const [label,offset] of [['wrist',w],['grip',f]]){
+    const joints=[['wrist',w],['grip',f]];
+    if(arc)joints.push(['finger',new THREE.Vector3()]);
+    for(const [label,offset] of joints){
       const b=new THREE.Bone();
       b.name=label+k;b.position.copy(offset);B[b.name]=b;
       bones[parent].add(b);
@@ -462,7 +516,7 @@ function handPose(z,r,time) {
   const hold=z.climbState==='perch'||z.crawl,alive=!z.dead;
   const recoil=alive?Math.min(1,Math.abs(z.R.h)*3):0;
   const grab=alive&&z.moveName?zEase(z.atkT,.18,.49)*(1-zEase(z.atkT,.63,.96)):0;
-  for(const {k} of r.mz.hands){
+  for(const {k,roll,arc} of r.mz.hands){
     const side=k==='R'?1:-1,t=time*2.7+z.seed*2+side;
     const flex=alive?.065*Math.sin(t+.42*Math.sin(.71*t))+.028*Math.sin(t*2.32):0;
     const lag=clamp(z.motion?.turn||0,-3,3)*.019;
@@ -473,6 +527,13 @@ function handPose(z,r,time) {
     r.B['wrist'+k].quaternion.copy(qEuler(hold?-.14:.05+flex-.19*grab+.128*trail+.105*close,
       -lag+side*(.063+grab*.08+.077*run),side*(.053+flex-.14*recoil-.15*run+.104*close)));
     const tension=(.466*run+.078*trail)*(1-.87*close);
-    r.B['grip'+k].quaternion.copy(qEuler(flex,0,-side*(.09+flex+(hold?.26:.31*grab)+recoil*.085+tension+.31*close)));
+    const bend=.09+flex+(hold?.26:.31*grab)+recoil*.085+tension+.31*close;
+    const grip=r.B['grip'+k].quaternion;
+    if(!arc)grip.copy(qEuler(flex,0,-side*bend));
+    else {
+      grip.copy(qEuler(flex,-side*roll,0)).multiply(qEuler(0,0,-side*bend)).multiply(qEuler(0,side*roll,0));
+      r.B['finger'+k].quaternion.copy(qEuler(0,-side*roll,0))
+        .multiply(qEuler(0,0,-side*(.054*run+.13*grab+.117*close))).multiply(qEuler(0,side*roll,0));
+    }
   }
 }

@@ -216,13 +216,35 @@ function pressPalm(z,r,v,profile,plant,width,travel,lift) {
   handGoal.lerp(ikGoal,1-plant);
   handHint.normalize().lerp(ikHint.set(.92*side,.326,-.77),plant);
   foreRot.multiply(wrist.quaternion);
-  twoLink(arm,el,shoulderQ,handBase,handGoal,wrist.position.length(),handHint);
+  // Protract the shoulder blade as the arm approaches full extension.
+  // The support point stays fixed without elongating either arm bone.
+  const reach=wrist.position.length();
+  vaultOrigin.subVectors(handGoal,handBase);
+  const span=vaultOrigin.length();
+  const excess=span-(el.position.length()+reach-.043);
+  if(excess>-.012){
+    const slide=Math.min(.062,excess<.012?(excess+.012)**2/.048:excess)*plant;
+    vaultOrigin.multiplyScalar(slide/span);
+    handBase.add(vaultOrigin);
+    arm.socket??=arm.position.clone();
+    arm.position.add(vaultOrigin.applyQuaternion(vaultLocal));
+    r.reachingGrip=true;
+  }
+  twoLink(arm,el,shoulderQ,handBase,handGoal,reach,handHint);
   el.quaternion.multiply(vaultRoll.setFromUnitVectors(ikGoal.copy(wrist.position).normalize(),ikDown));
   shoulderQ.multiply(arm.quaternion).multiply(el.quaternion);
   handRot.setFromUnitVectors(vaultUp,vaultAxis.normalize())
-    .multiply(qEuler(0,side*.216,side*1.571)).multiply(qEuler(-1.56,0,0)).multiply(qEuler(0,0,profile.pitch*side));
+    .multiply(qEuler(0,side*.216,side*1.571)).multiply(qEuler(-1.56,0,0)).multiply(qEuler(0,0,profile.pitch*side))
+    .multiply(qEuler(0,profile.roll*side,0));
   wrist.quaternion.copy(shoulderQ).invert().multiply(foreRot.slerp(handRot,plant));
-  B['grip'+k].quaternion.slerp(qEuler(0,0,profile.flex*side),plant);
+  vaultRoll.copy(qEuler(0,-profile.roll*side,0)).multiply(qEuler(0,0,profile.flex*side))
+    .multiply(qEuler(0,profile.roll*side,0));
+  B['grip'+k].quaternion.slerp(vaultRoll,plant);
+  if(profile.arc){
+    vaultRoll.copy(qEuler(0,-profile.roll*side,0)).multiply(qEuler(0,0,-profile.arc*side))
+      .multiply(qEuler(0,profile.roll*side,0));
+    B['finger'+k].quaternion.slerp(vaultRoll,plant);
+  }
   const u=vaultTwist(el.quaternion),a=.71*vaultTwist(wrist.quaternion)-.146*u;
   shareRoll(arm,el,wrist,clamp((u+a)*.62,-.8,.8)*plant,a*plant);
 }

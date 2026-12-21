@@ -374,6 +374,13 @@ function gaitBody(z, r, m, dt, time) {
     z.look * .88 - yaw * .79 + .024*shiver, -roll * .66 + .085 * Math.sin(z.seed),
   ));
   B.jaw.quaternion.copy(qEuler(0.18 + z.jaw * 0.32 + 0.045 * breath, 0, 0));
+  const counter=z.detour;
+  let prepare=0;
+  if(counter&&counter.active===DETOUR.OVER&&!z.moveName&&z.vaultCd<=0){
+    const dist=((counter.x-z.x)*counter.dx+(counter.z-z.z)*counter.dz)/z.scale;
+    const aligned=counter.dx*Math.sin(z.yaw)+counter.dz*Math.cos(z.yaw);
+    prepare=(1-zEase(dist,.686,rush?1.48:1.21))*zEase(aligned,.68,.94);
+  }
   for (const k of LEG_SIDES) {
     const side = k === 'L' ? -1 : 1, j = side < 0 ? 9 : 19;
     const hang = 0.11 * Math.sin(z.seed * 0.72 + side * 1.42);
@@ -413,5 +420,10 @@ function gaitBody(z, r, m, dt, time) {
     const rollIn = lerp((.77 + .46*zEase(flex, .59, 1.34))*run, .528 + .218*beat, sprint);
     const pronate = lerp(rollIn, 1.24, take);
     if (pronate > .001) addRot(elbow, 0, -side*pronate, 0);
+    // Tuck both elbows on approach before the fingers cross the rim.
+    if(prepare>0){
+      blendRot(shoulder,prepare,-.15-.069*side-.046*beat,.103*side,.33*side);
+      blendRot(elbow,prepare,-1.233+.079*side,-.367*side,0);
+    }
   }
 }

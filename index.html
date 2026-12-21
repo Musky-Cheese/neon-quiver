@@ -6,7 +6,7 @@
 <title>Neon Quiver</title>
 <meta name="description" content="Neon Quiver: a first-person archery survival game. Roam a quarantined cyberpunk city and hold off endless zombie waves, right in your browser.">
 <script type="importmap">{"imports":{"three":"./vendor/three.webgpu.js?v=8b5df13e47","three/webgpu":"./vendor/three.webgpu.js?v=8b5df13e47","three/tsl":"./vendor/three.tsl.js","three/addons/":"./vendor/addons/"}}</script>
-<link rel="modulepreload" href="game.js?v=39b3094506">
+<link rel="modulepreload" href="game.js?v=3e08ecd541">
 <link rel="modulepreload" href="vendor/three.webgpu.js?v=8b5df13e47">
 <link rel="modulepreload" href="vendor/three.core.js">
 <link rel="canonical" href="https://musky-cheese.github.io/neon-quiver/">
@@ -1039,7 +1039,7 @@ button, select, input { font-family: var(--f); }
    ?gpu=webgl forces the WebGL2 backend (tests, and checking the fallback); ?gpu=webgpu skips the probe.
    ============================================================ */
 (function () {
-  var GAME_JS = "game.js?v=39b3094506";   // build.py: 'game.js?v=…'
+  var GAME_JS = "game.js?v=3e08ecd541";   // build.py: 'game.js?v=…'
   var q = new URLSearchParams(location.search), forced = q.get('gpu');
   var B = window.NQ_BOOT = { forceWebGL: false, why: '', backend: null };   // backend: set by engine.js once the renderer is up
 

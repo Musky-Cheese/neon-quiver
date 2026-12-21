@@ -222,6 +222,15 @@ const _ZP_ALIVE = { rootRx: 0, rootRz: 0 };
 
 function poseZombieRig(z, dt, time) {
   const r = z.rig || makeRig(z);
+  // Restore the neutral shoulder sockets even if the last vault was
+  // interrupted by an attack or the rig has just changed owner.
+  if(r.reachingGrip){
+    for(const k of LEG_SIDES){
+      const arm=r.B['shoulder'+k];
+      if(arm.socket)arm.position.copy(arm.socket);
+    }
+    r.reachingGrip=false;
+  }
   z._ps = STEPN.n;
   // the procedural pose only matters once dying (it drives the root tilt and the death blend); the living layers don't read it
   const P = z.state === 'dying' ? zPose(z, time) : _ZP_ALIVE,

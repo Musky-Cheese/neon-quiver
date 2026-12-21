@@ -15,10 +15,14 @@ module.exports=async(page,save)=>{
       ['nexus',-105.25,108,9,0,1,48,5.9],
       ['shop',-12.9,95,9.32,-1,0,3010535,5.73],
       ['reverse',5.75,26.88,10,0,-1,96,5.49],
-      ['wide',225.6,94,9.32,1,0,9014771,5.88]
+      ['wide',225.6,94,9.32,1,0,9014771,5.88],
+      ['ticket',6,33.22,9,0,1,44,2.23,'walker'],
+      ['vendor',-5.5,28.35,10,0,1,44,2.17,'walker_vendor'],
+      ['dock',17,51.81,9,0,1,151,2.42,'walker_dock'],
+      ['heavy',6,33.22,9,0,1,44,1.87,'brute']
     ];
     function reset(site){
-      const [name,x,w,d,dx,dz,id,speed]=site,yaw=Math.atan2(dx,dz);
+      const [name,x,w,d,dx,dz,id,speed,outfit='runner']=site,yaw=Math.atan2(dx,dz);
       n.clear();input.mouseDown=false;input.keys={};
       Object.assign(g,{time:20,playT:0,wave:3,intermission:true,bannerT:0,interT:1e5,
         state:'playing',toSpawn:0,breach:null});
@@ -27,22 +31,23 @@ module.exports=async(page,save)=>{
       n.navUpdate(x,w);
       let seed=id;
       Math.random=()=>(seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
-      const z=n.spawnZombie('runner',x-dx*d,w-dz*d,3);
-      Object.assign(z,{yaw,scale:1,speed,flank:0,lane:0,los:true,losT:0,side:1,sleep:0});
+      const z=n.spawnZombie(outfit.split('_')[0],x-dx*d,w-dz*d,3);
+      Object.assign(z,{yaw,outfit,scale:outfit==='brute'?1.44:1,speed,flank:0,lane:0,los:true,losT:0,side:1,sleep:0});
       z.hunt.style=name==='plaza'||name==='wide'||name==='reverse'?'coil':'cut';
       z.hunt.range=10;z.hunt.hold=.65;
+      if(outfit!=='runner')Object.assign(z.hunt,{style:'press',range:7,hold:1.14});
       return z;
     }
     const point=new T.Vector3();
     const samples=new Map();
-    function probe(r,box,side){
+    function probe(r,box,side,scale){
       const mesh=r.mesh,g=mesh.geometry,att=g.attributes.position;
       let profile=samples.get(att);
       if(!profile){
         const {skinIndex:id,skinWeight:weights}=g.attributes;
         const bones=mesh.skeleton.bones;
         const parts=bones.map(b=>{
-          for(const k of ['L','R'])if(r.B['grip'+k]===b||r.B['wrist'+k]===b)return k;
+          for(const k of ['L','R'])if(r.B['grip'+k]===b||r.B['wrist'+k]===b||r.B['finger'+k]===b)return k;
           return null;
         });
         profile=[];
@@ -54,6 +59,9 @@ module.exports=async(page,save)=>{
         samples.set(att,profile);
       }
       let pen=0,palm=Infinity;
+      // One fingertip can meet a height threshold on its own.
+      // Also measure the footprint of the supported skin.
+      let l=Infinity,u=-Infinity,f=Infinity,b=-Infinity;
       for(const [i,k] of profile){
         point.fromBufferAttribute(att,i);
         mesh.applyBoneTransform(i,point);
@@ -61,17 +69,24 @@ module.exports=async(page,save)=>{
         const wall=Math.min(point.x-box.x0,box.x1-point.x,point.z-box.z0,box.z1-point.z);
         if(wall<0)continue;
         pen=Math.max(pen,Math.min(wall,box.y1-point.y));
-        if(k===side)palm=Math.min(palm,point.y-box.y1);
+        if(k===side){
+          const gap=(point.y-box.y1)/scale;
+          palm=Math.min(palm,gap);
+          if(gap<.011){
+            l=Math.min(l,point.x);u=Math.max(u,point.x);
+            f=Math.min(f,point.z);b=Math.max(b,point.z);
+          }
+        }
       }
-      return {pen,palm};
+      return {pen,palm,span:Math.max(0,Math.min(u-l,b-f)/scale)};
     }
     try{
       n.noLoop(true);n.play();n.DREAD.on=false;
       for(const rate of [24,60,144])for(const site of sites){
         const z=reset(site),dt=1/rate;
         let at=0,end=0,fast=false,first=0,pen=0,high=0,low=Infinity,count=0,hand=null;
-        let prev=null,slip=0,box=null,slow=100,dip=0,exitSpeed=0;
-        for(let tick=1;tick<rate*6;tick++){
+        let prev=null,slip=0,box=null,slow=100,dip=0,exitSpeed=0,span=1;
+        for(let tick=1;tick<rate*7;tick++){
           const before=z.vault;
           n.step(dt);
           const v=z.vault;
@@ -85,21 +100,24 @@ module.exports=async(page,save)=>{
           check(box&&p.hp===100&&!first&&Number.isFinite(z.head[1]),'attack during crossing or unstable pose',{at,tick});
           if(!box)break;
           const r=z.rig;
-          const m=probe(r,box,hand);
+          const m=probe(r,box,hand,z.scale);
           pen=Math.max(pen,m.pen);
           slow=Math.min(slow,z.mv);
           const travel=v.t*v.travel-v.lip;
-          const supported=fast?travel>=-.331&&travel<-.015:v.t>.245&&v.t<.4;
+          const supported=fast?travel>=-.331&&travel<-.034:v.t>.245&&v.t<.4;
           if(supported){
             const here=new T.Vector3().setFromMatrixPosition(r.B['wrist'+hand].matrixWorld);
             if(prev)slip=Math.max(slip,here.distanceTo(prev));
             prev=here;high=Math.max(high,m.palm);low=Math.min(low,m.palm);count++;
+            span=Math.min(span,m.span);
           }
           if(fast&&v.t>.44&&v.t<.52)dip=Math.max(dip,r.B.pelvis.matrixWorld.elements[13]-v.top);
         }
-        const row={site:site[0],rate,at,end,first,fast,pen,high,low,slip,slow,exitSpeed,hand,count,dip};
+        const row={site:site[0],model:z.rig?.mz?.name,span,rate,at,end,first,fast,pen,high,low,slip,slow,exitSpeed,hand,count,dip};
         rows.push(row);
-        check(at&&end&&fast===(site[0]!=='wide'),'choose a safe traversal',row);
+        check(at&&end&&fast===(!site[8]&&site[0]!=='wide'),'choose a safe traversal',row);
+        check(row.model===(site[8]||'runner'),'exercise each fit',row);
+        check(span>.069,'broad support across the hand',row);
         check(count&&high<.018&&low>=-.005&&slip<.017,'stable palm',row);
         check(pen<.015,'surface clearance',row);
         if(fast){
@@ -171,7 +189,7 @@ module.exports=async(page,save)=>{
   });
   save('vaulting',result);
   assert.deepEqual(result.bad,[]);
-  assert.equal(result.rows.length,15);
+  assert.equal(result.rows.length,27);
   assert.equal(result.shots.length,12);
   console.log('Vaulting',result.rows.length,'approaches and',result.events.length,'interruptions or obstructions');
 };

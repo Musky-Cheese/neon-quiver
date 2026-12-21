@@ -149,16 +149,17 @@ function localRadiance(W,ray,rough,fallback){
   return result;
 }
 
-// Contact at the feet persists between shadow refreshes. Pool one alpha
-// quad per nearby grounded actor, reusing the world decal pass state.
+// Ground and ledge contact between shadow refreshes. Pool soft
+// occlusion quads and submit them in a single transparent draw.
 const shadeSize=new THREE.Vector3();
 let footShade;
 function buildFootShade() {
   const g=new THREE.PlaneGeometry(1,1),mat=basicGPU({transparent:true,depthWrite:false});
   g.rotateX(-Math.PI/2);
+  g.setAttribute('iContact',new THREE.InstancedBufferAttribute(new Float32Array(128),1).setUsage(THREE.DynamicDrawUsage));
   mat.outputNode=Fn(()=>{
     const q=uv().sub(.5).mul(2),r2=dot(q,q);
-    const opacity=exp(r2.mul(-4.1)).mul(.54).mul(smoothstep(.69,1,r2).oneMinus());
+    const opacity=exp(r2.mul(-4.1)).mul(.54).mul(smoothstep(.69,1,r2).oneMinus()).mul(attribute('iContact','float'));
     return vec4(0,0,0,opacity);
   })();
   const m=footShade=new THREE.InstancedMesh(g,mat,128);
@@ -168,10 +169,36 @@ function buildFootShade() {
 const shadePose=new THREE.Matrix4();
 function updateFootShade() {
   const m=footShade;if(!m)return;
+  const opacity=m.geometry.attributes.iContact;
+  opacity.array.fill(1);
   let n=0;
   for(const z of ZOMBIES){
     if(n===128)break;
     const floor=z.floor||0,d2=(PLAYER.x-z.x)**2+(PLAYER.z-z.z)**2;
+    const v=z.vault;
+    if(v&&!z.dead&&z.rig?.mz&&d2<14**2&&n<124){
+      const y=v.gripY??v.top, s=z.scale;
+      const yaw=Math.atan2(v.dx,v.dz);
+      for(const profile of z.rig.mz.hands){
+        const k=profile.k,side=k==='R'?1:-1;
+        if(v.fast&&side!==v.hand)continue;
+        const wrist=z.rig.B['wrist'+k].matrixWorld.elements;
+        const gap=Math.max(0,(wrist[13]-y)/s-profile.pad);
+        const width=side*(v.fast?.304:.235)*s;
+        const x=v.x+width*v.dz,w=v.z-width*v.dx;
+        const dist=Math.hypot(wrist[12]-x,wrist[14]-w)/s;
+        const press=(1-zEase(gap,.008,.193))*(1-zEase(dist,.03,.21));
+        if(press<.012)continue;
+        // Hold the contact still relative to the surface as the elbow
+        // passes over the wrist. Soften as the hand lifts off.
+        const size=s*(1.232-.232*press),reach=.088*s;
+        const length=Math.min(.419*size,2*(reach+(v.fast?.201*s:.088)));
+        shadePose.makeRotationY(yaw).scale(shadeSize.set(.319*size,1,length))
+          .setPosition(x+reach*v.dx,y+.0017,w+reach*v.dz);
+        opacity.setX(n,press*1.47);
+        m.setMatrixAt(n++,shadePose);
+      }
+    }
     if(z.sink>.05||Math.abs(z.y-floor)>.14||d2>38**2)continue;
     const r=z.scale*(1-Math.max(0,Math.sqrt(d2)-31)/7);
     const lift=floor<.01?.046:.013;
@@ -217,5 +244,5 @@ function updateFootShade() {
   }
   if(R3.warming&&!n)m.setMatrixAt(n++,shadePose.makeScale(0,0,0));
   m.visible=n>0;m.count=n;
-  if(n)upRange(m.instanceMatrix,n*16);
+  if(n){upRange(m.instanceMatrix,n*16);upRange(opacity,n)}
 }
