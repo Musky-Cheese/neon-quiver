@@ -413,10 +413,10 @@ function updateLights3(cam) {
     count++;
   }
   AIR.count.value=count;
-  if (CLUSTERED) updateNeonLights(cam, fdt);
+  updateNeonLights(cam, fdt);
 }
 
-/* ---------------- the neon lights the street (WebGPU: cluster.js) ----------------
+/* ---------------- the neon lights the street (cluster.js) ----------------
    Every glowing tube, trim, awning strip and sign becomes light: the corner strips wash the walls and the wet ground
    in their colour, a sign tints the pavement under it. A long tube is cut into pieces a few metres long, each a soft
    glowing body (cluster.js: 1 / (d^2 + r^2)) as wide as its piece, held off the wall it hangs on so the light spreads
@@ -442,8 +442,11 @@ function neonPush(x, y, z, c, area, rad, kind, ref) {
   const k = _nk(Math.floor(x / NEON_L.cell), Math.floor(z / NEON_L.cell)); let a = NEON_L.grid.get(k); if (!a) NEON_L.grid.set(k, a = []); a.push(s);
 }
 function buildNeonLights() {
-  if (!CLUSTERED) return;
-  for (let i = 0; i < NEON_L.N; i++) { const l = new THREE.PointLight(0xffffff, 0, 1, 1); l.layers.enableAll(); l.castShadow = false; l.matrixAutoUpdate = false; scene.add(l); NEON_L.pool.push(l); }
+  if(CLUSTERED)for(let i=0;i<NEON_L.N;i++){
+    const l=new THREE.PointLight(0xffffff,0,1,1);
+    l.layers.enableAll();l.castShadow=false;l.matrixAutoUpdate=false;
+    scene.add(l);NEON_L.pool.push(l);
+  }
   for (const e of WORLD.emit || []) {
     const m = e.m, ax = [[m[0], m[1], m[2]], [m[4], m[5], m[6]], [m[8], m[9], m[10]]], L = ax.map(v => Math.hypot(v[0], v[1], v[2]));
     const o = [0, 1, 2].sort((a, b) => L[b] - L[a]), long = L[o[0]], wide = L[o[1]];
@@ -506,6 +509,7 @@ function updateNeonLights(cam, fdt) {
       (T.pr ? (l.daylight==null && !l.room ? .12 : 1) : circuitGain(l.p)*(1-(l.room?.085:.31)*DREAD.inside.value)); e.pri = 1e3 / Math.max(1, d * d); near.push(e);
   }
   if (near.length > NEON_L.N) { near.sort(byNW); near.length = NEON_L.N; }
+  if(!CLUSTERED){gridFill(cam,near);return}
   let n = 0;
   for (const s of near) {
     const l = NEON_L.pool[n++];
@@ -566,11 +570,15 @@ function spatialChunks(geo, size, splitLeaves) {
     // Leaves cut holes at glancing angles. Keep discard out of every
     // opaque city shader so the GPU can reject covered walls early.
     let key = (Math.floor(cx / size) << 16) | (Math.floor(cz / size) & 65535);
-    if(leaf&&leaf[2*a+1]===14)key+=4294967296;
-    // Four large triangles span both paved squares. Collect them into
-    // one draw outside the signed grid and foliage key ranges. Never
-    // assign a mixed triangle to a single-finish material.
-    else if(leaf&&leaf[2*a+1]===2&&leaf[2*b+1]===2&&leaf[2*c+1]===2)key=2**33;
+    const tag=leaf?leaf[2*a+1]:0;
+    if(tag===14)key+=4294967296;
+    // Broad, sparse surfaces share one draw per source geometry.
+    // Keep the material variants (including the painted stencils) in
+    // the original vertex data. Mixed triangles stay in the city.
+    else if(tag>.5&&tag<9.5&&tag===leaf[2*b+1]&&tag===leaf[2*c+1]){
+      if(tag>1.5&&tag<3.5)key=2**33;
+      else if(tag<1.5||tag>8.5)key=2**34;
+    }
     let out = buckets.get(key); if (!out) { out = []; buckets.set(key, out); }
     out.push(a, b, c);
   }
@@ -624,7 +632,8 @@ function unpackWorldCell({attributes,index,key,bounds,radius}){
   g.boundingSphere=new THREE.Sphere(g.boundingBox.getCenter(new THREE.Vector3()),radius);
   g.userData.cullBox=g.boundingBox;
   g.userData.pavers=key===2**33;
-  g.userData.leaves=!g.userData.pavers&&key>2147483647;
+  g.userData.facade=key===2**34;
+  g.userData.leaves=!g.userData.facade&&!g.userData.pavers&&key>2147483647;
   g.userData.chunkX=key>>16; g.userData.chunkZ=(key<<16)>>16;
   return g;
 }
@@ -762,7 +771,7 @@ const streetDepthMaterial=new THREE.MeshBasicNodeMaterial({colorWrite:false,fog:
 streetDepthMaterial.positionNode=MAT.static.positionNode;
 function fillStreetDepth(mesh){
   const count=mesh.userData.coarseCount;
-  if(!count||(mesh.material!==MAT.static&&mesh.material!==MAT.pavers))return;
+  if(!count||(mesh.material!==MAT.static&&mesh.material!==MAT.pavers&&mesh.material!==MAT.wall))return;
   const src=mesh.geometry,g=new THREE.BufferGeometry();
   for(const key of ['position','nqm','normal'])g.setAttribute(key,src.getAttribute(key));
   g.setIndex(src.index);g.setDrawRange(0,count);
@@ -793,8 +802,8 @@ function addWorldChunks(geo, castShadow, receiveShadow, name, packed) {
     for (const k of Object.keys(geo.attributes))geo.deleteAttribute(k);
   }
   for (let i = 0; i < chunks.length; i++) {
-    const g=chunks[i],{leaves,pavers}=g.userData;
-    const mesh=new THREE.Mesh(g,park||leaves?MAT.park:pavers?MAT.pavers:MAT.static);
+    const g=chunks[i],{leaves,pavers,facade}=g.userData;
+    const mesh=new THREE.Mesh(g,park||leaves?MAT.park:pavers?MAT.pavers:facade?MAT.wall:MAT.static);
     // As with the streamed instances, all positions are already in
     // world space. A material override must still get its own bindings.
     if(receiveShadow)mesh.nqView=mesh.material;
@@ -1613,7 +1622,17 @@ function updateEnv(cam) {
     ENV.live=pmrem.fromCubemap(capRT.texture);
     scene.environment=ENV.live.texture;
     if(canPrimeWorld())primeWorld(false);
-    for (let f=0;f<6;f++) envFace(f);
+    // Three creates the first set of shadow uniforms while building
+    // the first lit surface. Let the smaller pavement shader carry
+    // that one-off layout. The remaining cube and street programs
+    // can then share the same linked GLSL. Only change the dry run.
+    const start=R3.prime==='cube'&&NQ_BACKEND==='webgl2'?WORLD_MESHES.find(m=>m.material===MAT.pavers):null;
+    if(start){
+      const {visible,frustumCulled,renderOrder}=start;
+      start.frustumCulled=false;start.visible=true;start.renderOrder=-20;
+      try{envFace(0)}finally{Object.assign(start,{visible,frustumCulled,renderOrder})}
+    }else envFace(0);
+    for (let f=1;f<6;f++) envFace(f);
     ENV.job.face=6;
   }
   if (ENV.job.face < 6) { envFace(ENV.job.face++); return; }

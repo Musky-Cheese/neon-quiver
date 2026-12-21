@@ -117,7 +117,7 @@ function primeWorld(temporal){
     }else{
       // Leave the rest of High to the usual full-scene pass.
       renderer.setRenderObjectFunction(function(...args){
-        if(args[4]===MAT.static||args[4]===MAT.pavers)this.renderObject(...args);
+        if(args[4]===MAT.static||args[4]===MAT.pavers||args[4]===MAT.wall)this.renderObject(...args);
       });
     }
     preview.setResolutionScale(1/128);
@@ -134,7 +134,7 @@ function primeWorld(temporal){
     preview.dispose();
   }
 }
-async function prepareTitle(){
+async function prepareTitle(breeds){
   const b=renderer.backend;
   if(!b._completeCompile && !b.device?.createRenderPipelineAsync)return;
   // Generate both sets before the surface arrays stream in, exactly as in
@@ -160,6 +160,12 @@ async function prepareTitle(){
       R3.prime='mirror'; warmShaders();
       await bootStep('Building characters and bow',.69,.2);
       R3.prime='main'; warmShaders();
+      if(b.isWebGLBackend){
+        // Link the second skeleton layout while the plaza shaders
+        // are still in flight. The first real draw would block on it.
+        await breeds;
+        warmMeshyZombies();
+      }
     } finally {R3.prime=null;}
     loadUltraTextures(); loadClouds();
     if(SETTINGS.quality>1)loadSteam();

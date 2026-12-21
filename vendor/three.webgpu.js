@@ -25965,7 +25965,9 @@ class PhysicalLightingModel extends LightingModel {
 		//
 
 		const dotNV = normalView.dot( positionViewDirection ).clamp();
-		this.dfg = DFGLUT( { roughness, dotNV } ).toConst( 'dfg' );
+		// Optional shared storage for backends with a tight sampler budget.
+		const dfg = this.sharedDFG ? this.sharedDFG( roughness, dotNV, DATA ) : DFGLUT( { roughness, dotNV } );
+		this.dfg = dfg.toConst( 'dfg' );
 
 		// Multi-scattering energy compensation for direct lighting
 		// Based on "Practical Multiple Scattering Compensation for Microfacet Models"

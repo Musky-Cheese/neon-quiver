@@ -38,7 +38,7 @@ const load=worker=>new Function('THREE','Worker','navigator',[
   for(let j=0;j<440;j++){
     const m=M4.trs(M4.create(),(j%21-11)*9,1,-Math.floor(j/21)*7,.12,.3,-.29,3,4,5);
     for(const g of [a,b]){
-      g.box(m,[.124,.236,.765],0,j%5===0?14:j%61===1?2:4);
+      g.box(m,[.124,.236,.765],0,j%5===0?14:j%61===1?2:j%37===5?3.375:j%13===2?1.2:j%11===3?9.4:4);
       // Mark up the authored buffer in place before the next growth.
       const v=g.v;v[v.length-2]=j/29;
       assert.equal(v.length,11*g.n);
@@ -63,7 +63,9 @@ const load=worker=>new Function('THREE','Worker','navigator',[
       if(name==='near'){
         const a=mesh.attributes.nqm;
         for(let j=0;j<a.count;j++){
-          assert.equal(a.getY(j)===2,mesh.userData.pavers);
+          const finish=Math.round(a.getY(j));
+          assert.equal(finish===2||finish===3,mesh.userData.pavers);
+          assert.equal(finish===1||finish===9,mesh.userData.facade);
           assert.equal(a.getY(j)===14,mesh.userData.leaves);
         }
       }

@@ -653,7 +653,7 @@ function primeWorld(temporal){
     }else{
       // Leave the rest of High to the usual full-scene pass.
       renderer.setRenderObjectFunction(function(...args){
-        if(args[4]===MAT.static||args[4]===MAT.pavers)this.renderObject(...args);
+        if(args[4]===MAT.static||args[4]===MAT.pavers||args[4]===MAT.wall)this.renderObject(...args);
       });
     }
     preview.setResolutionScale(1/128);
@@ -670,7 +670,7 @@ function primeWorld(temporal){
     preview.dispose();
   }
 }
-async function prepareTitle(){
+async function prepareTitle(breeds){
   const b=renderer.backend;
   if(!b._completeCompile && !b.device?.createRenderPipelineAsync)return;
   // Generate both sets before the surface arrays stream in, exactly as in
@@ -696,6 +696,12 @@ async function prepareTitle(){
       R3.prime='mirror'; warmShaders();
       await bootStep('Building characters and bow',.69,.2);
       R3.prime='main'; warmShaders();
+      if(b.isWebGLBackend){
+        // Link the second skeleton layout while the plaza shaders
+        // are still in flight. The first real draw would block on it.
+        await breeds;
+        warmMeshyZombies();
+      }
     } finally {R3.prime=null;}
     loadUltraTextures(); loadClouds();
     if(SETTINGS.quality>1)loadSteam();
@@ -1684,12 +1690,14 @@ const windowProfile=Fn(([at,lo,hi,w])=>{
 // Fine world-space grain can land tens of thousands of cells from
 // the origin. Large products then round to integers in the GPU's floats.
 // Evaluate every corner independently so shared edges always agree.
-const stoneCell = Fn(([q])=>{
+// Keeping the four corner samples inside nqGrainValue also keeps the
+// generated function order identical for the first and later camera passes.
+const stoneCell = q=>{
   const k=vec2(.33961,.21036);
   const h=fract(q.mul(k)).toVar();
   h.addAssign(dot(h,h.add(45.32)));
   return fract(h.x.mul(h.y));
-}).setLayout({name:'nqStoneCell',type:'float',inputs:[{name:'q',type:'vec2'}]});
+};
 const grainValue = Fn(([p]) => {
   const i = floor(p).toVar(), f = fract(p).toVar(); f.assign(f.mul(f).mul(f.mul(-2).add(3)));
   return mix(mix(stoneCell(i), stoneCell(i.add(vec2(1, 0))), f.x), mix(stoneCell(i.add(vec2(0, 1))), stoneCell(i.add(vec2(1, 1))), f.x), f.y);
@@ -1948,6 +1956,29 @@ function streetReturn(tot,N,ndv,vm,inner){
     }
     tot.addAssign(returnLight.mul(district).mul(occlusion));
   });
+}
+// Three's 16 x 16 GGX table fits at the end of row zero. The game
+// submits at most 640 neon lights and sixteen nearby points. Each
+// entry includes its right neighbour for two-fetch bilinear sampling.
+// The source entries are half floats. Conversion to float32 is exact.
+function sharedDFG(q,dotNV,table){
+  const g=GL_BINS,T=THREE.TSL;
+  if(!g.dfg){
+    if(table.length!==512)throw Error('Unexpected GGX table');
+    for(let j=0;j<256;j++){
+      const k=(768+j)*4,h=(j&15)===15?j:j+1;
+      for(let b=0;b<2;b++){
+        g.data[k+b]=THREE.DataUtils.fromHalfFloat(table[2*j+b]);
+        g.data[k+b+2]=THREE.DataUtils.fromHalfFloat(table[2*h+b]);
+      }
+    }
+    g.dfg=true;g.tex.needsUpdate=true;
+  }
+  const p=T.clamp(T.vec2(q,dotNV).mul(16).sub(.5),0,15).toVar();
+  const i=T.ivec2(T.floor(p)),f=T.fract(p).toVar();
+  const tap=y=>g.map.load(T.ivec2(i.x.add(y.mul(16)).add(768),0));
+  const value=T.mix(tap(i.y),tap(T.min(i.y.add(1),T.int(15))),f.y).toVar();
+  return T.mix(value.xy,value.zw,f.x);
 }
 class NQLighting extends THREE.PhysicalLightingModel {
   direct(data,builder) {
@@ -2255,7 +2286,7 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
         const uv=clip.xy.div(max(clip.w,.01)).mul(vec2(.5,-.5)).add(.5).toVar();
         const suv=uv.add(wn.xz.mul(distortion)).toVar();
         const coat=float(0).toVar();
-        if(roadProgram(this))If(NQP.streetPool.greaterThanEqual(0),()=>{
+        if(this.defines.NQ_PAVERS)If(NQP.streetPool.greaterThanEqual(0),()=>{
           const water=NQP.streetPool;
           // Both the old and new ray must use the last rendered mirror
           // pose. World-axis UV offsets made the ripples turn with us.
@@ -2286,8 +2317,12 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
       return tot;
     })();
   }
-  customProgramCacheKey() { const d = this.defines; return 'nqg-' + this.nqKind + (d.NQ_PAVERS ? '-pavers' : d.NQ_STREET ? '-street' : '') + (d.NQ_TRANSIT ? '-atlas' : '') + (d.NQ_ZTEX ? '-tex' : '') + (d.NQ_CARDS ? '-cards' : '') + (d.NQ_TREE ? '-tree' : '') + (d.NQ_STONE ? '-stone' : '') + (d.NQ_CAR ? '-car' : '') + (d.NQ_MAPGLOW ? '-glow' + d.NQ_MAPGLOW : '') + (d.NQ_LM ? '-lm' : d.NQ_PARK ? '-park' : ''); }
-  setupLightingModel() { return new NQLighting(); }
+  customProgramCacheKey() { const d = this.defines; return 'nqg-' + this.nqKind + (d.NQ_WALL ? '-wall' : d.NQ_PAVERS ? '-pavers' : d.NQ_STREET ? '-street' : '') + (d.NQ_TRANSIT ? '-atlas' : '') + (d.NQ_ZTEX ? '-tex' : '') + (d.NQ_CARDS ? '-cards' : '') + (d.NQ_TREE ? '-tree' : '') + (d.NQ_STONE ? '-stone' : '') + (d.NQ_CAR ? '-car' : '') + (d.NQ_MAPGLOW ? '-glow' + d.NQ_MAPGLOW : '') + (d.NQ_LM ? '-lm' : d.NQ_PARK ? '-park' : ''); }
+  setupLightingModel() {
+    const model=new NQLighting();
+    if(GL_BINS)model.sharedDFG=sharedDFG;
+    return model;
+  }
   setupDiffuseColor(builder) { nqSurface(this, builder); }
   setupOutput(builder, out) { return super.setupOutput(builder, nqFog(this, out)); }
 }
@@ -2296,17 +2331,18 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
 // A set is shared by the renderer and the geometry audit. The direct
 // finish controls for bows and pickups live outside the city switch.
 const SURFACE_IDS={
-  pavers:[2],
+  pavers:[2,3],wall:[1,9],
   wreck:[4,10,15,25],
   park:[0,4,8,11,12,13,14,15,16,17,19,20,28,30],
   stalls:[0,4,8,10,11,13,15,30,35,43,46,47,48,49,50,51],
-  city:[0,1,3,4,8,9,10,11,12,13,15,16,17,19,20,21,22,23,24,28,29,30,35,36,37,38,39,41,42,43,44,45,49,52,54],
+  city:[0,4,8,10,11,12,13,15,16,17,19,20,21,22,23,24,28,29,30,35,36,37,38,39,41,42,43,44,45,49,52,54],
   inst:[0,4,6,7,47,48,49,57,58,59],
   vm:[0,4,7,40,41,42,43,44,45,46,50,51,53,54,55,56]
 };
 function surfaceIDs(material,object){
   const D=material.defines;
   if(D.NQ_PAVERS)return SURFACE_IDS.pavers;
+  if(D.NQ_WALL)return SURFACE_IDS.wall;
   if(D.NQ_CAR)return SURFACE_IDS.wreck;
   if(D.NQ_LM||D.NQ_PARK)return SURFACE_IDS.park;
   if(material.nqKind==='vm'||material.nqKind==='inst')return SURFACE_IDS[material.nqKind];
@@ -2360,7 +2396,7 @@ function nqSurface(material, builder) {
   const rough = NQP.rough, metal = NQP.metal, rimK = NQP.rimK, envK = NQP.envK, bumpH = NQP.bump, wetRefl = NQP.wetRefl, nqOcc = NQP.occ;
   rough.assign(0.72); metal.assign(0); rimK.assign(0); envK.assign(NQN.uEnvK); bumpH.assign(0); wetRefl.assign(0); nqOcc.assign(1);
   if(facadeOn)NQP.filmSlope.assign(vec2(0));
-  if(roadProgram(material))NQP.streetPool.assign(-1);
+  if(D.NQ_PAVERS)NQP.streetPool.assign(-1);
   const nqTL = float(-1).toVar(), nqTS = float(0).toVar(), nqIn = float(0).toVar();
   const footprints=vec2(0).toVar(),snowWear=float(0).toVar();
   const lit = vec4(0).toVar();   // fallen litter density here: x cherry petals, y leaves (r3.js buildOcclusion bakes it)
@@ -3780,7 +3816,7 @@ function nqSurface(material, builder) {
     rough.assign(clampT(rough,.139,.924));
   }
   // Material detail shared by all Looks. Only merged geometry needs these rules.
-  if (facadeOn) {
+  if (facadeOn&&!D.NQ_PAVERS) {
     surfacePatina(W,N0,fcW,nqIn,wet1,mat,M,mx);
     // Exposed sheet metal keeps its original colour under corrugation and oxidation.
     If(M(7.5,8.5),()=>{nqTL.assign(4);nqTS.assign(.37)});
@@ -3791,7 +3827,7 @@ function nqSurface(material, builder) {
     const garden=W.z.greaterThan(159).and(W.z.lessThan(315)).and(abs(W.x).lessThan(64))
       .or(river.and(M(15.5,17.5)));
     const surfaces = NQN.uTexOn.greaterThan(1.5).toVar();
-    If(M(.31,.395),()=>{
+    if(ids.includes(0))If(M(.31,.395),()=>{
       // The two coordinates belong to the blade. Midrib, fine veins
       // and dry margins travel with its twist and taper.
       const t=clampT(mat.sub(.318).div(.069),0,1);
@@ -3810,12 +3846,12 @@ function nqSurface(material, builder) {
       emis.assign(base.mul(sky).mul(t.mul(.88).add(0.493)).mul(nqOcc.mul(.69).add(.31)));
       rough.assign(wet1.mul(-.24).add(.755));rimK.assign(.132);
     });
-    If(M(.24,.26), () => {
+    if(ids.includes(0))If(M(.24,.26), () => {
       const fibres = vn(fcW.mul(vec2(31,78))).mul(.12).add(.94);
       const sunward = smoothstep(0,1,abs(N0.x)).mul(.55).add(.77);
       emis.addAssign(base.mul(NQN.uPaper).mul(sunward).mul(fibres));
     });
-    If(M(12.5,13.5), () => {
+    if(ids.includes(13))If(M(12.5,13.5), () => {
       const board = abs(N0.y).greaterThan(.8);
       If(surfaces, () => { nqTL.assign(select(board,float(9),float(8))); nqTS.assign(.8); });
       If(garden, () => {
@@ -3835,7 +3871,7 @@ function nqSurface(material, builder) {
         envK.mulAssign(sheen.mul(.48).add(1));
       });
     });
-    If(garden, () => {
+    if(ids.some(n=>[16,17,20,28].includes(n)))If(garden, () => {
       If(M(19.5,20.5), () => {
         const drip = vn(vec2(fcW.x.mul(6.7),W.y.mul(.41))).mul(.69).add(vn(fcW.mul(vec2(32,1.6))).mul(.31));
         const roof = select(W.y.lessThan(3),float(2.09),float(5.8));
@@ -3920,7 +3956,7 @@ function nqSurface(material, builder) {
       });
     });
   }
-  if(facadeOn)If(NQN.uTexOn.greaterThan(2.1).and(N0.y.greaterThan(.88)).and(W.y.lessThan(.084))
+  if(facadeOn&&(ids.includes(17)||ids.includes(19)))If(NQN.uTexOn.greaterThan(2.1).and(N0.y.greaterThan(.88)).and(W.y.lessThan(.084))
     .and(M(16.5,17.5).and(C.g.greaterThan(C.r)).or(M(18.5,19.5))),()=>{
       const scatter=vn(W.xz.mul(.441).add(vn(W.xz.mul(.713)))).toVar();
       const dryGround=mat.greaterThan(18.5);
@@ -3956,7 +3992,7 @@ function nqSurface(material, builder) {
       base.mulAssign(mix(1, tr.ro.x, nqTS.mul(0.59)));                              // baked cavity occlusion
       rough.assign(clampT(mix(rough, rough.mul(tr.ro.y).div(max(mean.a, 0.05)), nqTS.mul(0.7)), 0.03, 1));
       texN.assign(tr.n); texK.assign(nqTS.mul(sc.y));
-      if(facadeOn) If(nqTL.equal(15).and(mat.greaterThan(16.03)).and(mat.lessThan(16.32)),()=>{
+      if(facadeOn&&ids.includes(16)) If(nqTL.equal(15).and(mat.greaterThan(16.03)).and(mat.lessThan(16.32)),()=>{
         // Keep the broad fracture map on the rock. Its smaller grains
         // scatter the sun at the shoreline, down to the texture mip.
         const px=abs(dx).add(abs(dy)).toVar();
@@ -3975,7 +4011,7 @@ function nqSurface(material, builder) {
           texN.assign(normalize(tr.n.add(fine.n.sub(N0).mul(grit).mul(0.796))));
         });
       });
-      if (facadeOn) If(flagstone, () => {
+      if (facadeOn&&ids.includes(16)) If(flagstone, () => {
         // Low areas collect rain. Read the original slate displacement
         // separately so the cracks in the cobbles stay out of the albedo.
         const slate=wearSample(W.xz.mul(.473),12);
@@ -4234,6 +4270,10 @@ MAT.park.defines.NQ_PARK=1;
 MAT.pavers=nqMaterial('static');
 MAT.pavers.defines.NQ_PAVERS=1;
 MAT.pavers.positionNode=MAT.static.positionNode;
+// Only the broad window faces need the interior and glazing branches.
+MAT.wall=nqMaterial('static');
+MAT.wall.defines.NQ_WALL=1;
+MAT.wall.positionNode=MAT.static.positionNode;
 /* ---------------- sky dome (r3.js SKY_U drives it) ---------------- */
 function skyMaterialGPU(U) {
   const R = (u, t) => reference('value', t, u);
@@ -6978,11 +7018,178 @@ class NQClusterLighting extends THREE.Lighting {
   createNode(lights = []) { return new NQClusterNode().setLights(lights); }
 }
 
-// The WebGL2 path has a fixed pool of sixteen point lights shared
-// with the air pass. Use the existing arrays so the compiler emits one
-// physical lobe per material. This pool has finite ranges,
-// unit decay and the same layer mask across all cameras.
-// Spotlights and shadow casters stay on their ordinary Three.js path.
+// WebGL2 has no storage buffers. Keep one grid in world space for
+// the street, reflections, bow, cube cameras and dynamic actors.
+// Each row of 1024 cells is a 32 by 32 slice through the city.
+// The first and last cells include the exterior on every axis.
+function newLampGrid(){
+  // Rows 0 / 1 hold the 656 position and radiance records.
+  // Rows 2..7 are the grid. Rows 8..31 contain lists of indices.
+  const cells=32*32*6;
+  const data=new Float32Array(1024*32*4);
+  // The last 82 texels of the radiance row are a dense identity
+  // list for a pathological crowd. All cells use the same decoder.
+  for(let i=0;i<656;i+=2)data[1966*4+i/2]=i+(i+1)*1024;
+  return {data,slots:new Uint16Array(cells*224),
+    indices:new Int16Array(4096),counts:new Uint16Array(cells),x:0,z:0,packed:0,overflow:0};
+}
+function fillLampGrid(grid,cam,air,near,reach){
+  const {data,counts,slots}=grid;
+  grid.x=(Math.floor(cam[0]/6)-16)*6;
+  grid.z=(Math.floor(cam[2]/6)-16)*6;
+  counts.fill(0);
+  const live=air.count.value;
+  if(live+near.length>656)throw Error('Lamp grid capacity exceeded');
+  let n=0;
+  const seen=grid.indices;
+  seen.fill(-1);
+  for(let src=0;src<live+near.length;src++){
+    const i=n,a=i*4,b=a+4096;
+    if(src<live){
+      const p=air.pos[i],c=air.col[i];
+      data[a]=p.x;data[a+1]=p.y;data[a+2]=p.z;data[a+3]=p.w;
+      data[b]=c.x;data[b+1]=c.y;data[b+2]=c.z;data[b+3]=1;
+    }else{
+      const s=near[src-live],p=s.p,c=s.c,k=s.k;
+      data[a]=p[0];data[a+1]=p[1];data[a+2]=p[2];data[a+3]=s.rad?s.r*reach:s.r;
+      data[b]=c[0]*k;data[b+1]=c[1]*k;data[b+2]=c[2]*k;data[b+3]=s.rad?-s.rad:1;
+      // Co-located strips can share one lobe if both radii match.
+      // Hash collisions only miss an optimisation.
+      if(s.rad){
+        const key=((data[a]*1973|0)^(data[a+1]*269|0)^(data[a+2]*421|0))&4095;
+        const h=seen[key],u=h+4096;
+        if(h>=0&&data[h]===data[a]&&data[h+1]===data[a+1]&&data[h+2]===data[a+2]&&
+            data[h+3]===data[a+3]&&data[u+3]===data[b+3]){
+          data[u]+=data[b];data[u+1]+=data[b+1];data[u+2]+=data[b+2];
+          continue;
+        }
+        seen[key]=a;
+      }
+    }
+    n++;
+    // Bin the actual float32 sphere seen by the shader. The radius
+    // includes a millimetre for rounding on a cell edge.
+    const x=(data[a]-grid.x)/6,y=data[a+1]/6+1,z=(data[a+2]-grid.z)/6,r=(data[a+3]+.001)/6;
+    const low=Math.max(0,Math.min(5,Math.floor(y-r)));
+    const high=Math.max(0,Math.min(5,Math.floor(y+r)));
+    for(let j=low;j<=high;j++){
+      const dy=Math.max(j?j-y:0,j<5?y-j-1:0,0);
+      const r2=r*r-dy*dy;
+      if(r2<=0)continue;
+      const rz=Math.sqrt(r2);
+      const start=Math.max(0,Math.min(31,Math.floor(z-rz)));
+      const end=Math.max(0,Math.min(31,Math.floor(z+rz)));
+      for(let k=start;k<=end;k++){
+        const dz=Math.max(k?k-z:0,k<31?z-k-1:0,0);
+        const r3=r2-dz*dz;
+        if(r3<=0)continue;
+        const rx=Math.sqrt(r3);
+        const row=j*1024+k*32;
+        const left=row+Math.max(0,Math.min(31,Math.floor(x-rx)));
+        const right=row+Math.max(0,Math.min(31,Math.floor(x+rx)));
+        for(let p=left;p<=right;p++){
+          const h=counts[p]++;
+          if(h<224)slots[p*224+h]=i;
+        }
+      }
+    }
+  }
+  // Store two ten-bit indices per lane, eight per fetch. Counts are
+  // authoritative. The last fetch can include unused entries. A cell
+  // over budget falls back to testing the full bounded list.
+  let w=8*4096,overflow=0;
+  for(let j=0;j<counts.length;j++){
+    const p=8192+4*j,c=counts[j];
+    data[p]=w/4;
+    if(c>224||w+((c+7)>>3)*4>data.length){
+      data[p]=1966;data[p+1]=n;overflow++;
+      continue;
+    }
+    data[p+1]=c;
+    const end=j*224+c;
+    for(let k=j*224;k<end;k+=2)data[w++]=slots[k]+1024*slots[k+1];
+    w=(w+3)&~3;
+  }
+  grid.active=n;
+  grid.overflow=overflow;
+  grid.packed=w/4;
+}
+const GL_BINS=NQ_BACKEND==='webgpu'?null:(()=>{
+  const g=newLampGrid();
+  g.tex=new THREE.DataTexture(g.data,1024,32,THREE.RGBAFormat,THREE.FloatType);
+  g.tex.needsUpdate=true;
+  g.map=cityMap(g.tex);
+  g.origin=THREE.TSL.uniform(new THREE.Vector3()).setGroup(THREE.TSL.renderGroup);
+  return g;
+})();
+function gridFill(cam,near){
+  const g=GL_BINS;
+  // Only shorten glowing strips. Match the full falloff for fixtures,
+  // arrows, flashes and Ultra. The third component selects the shoulder.
+  const q=SETTINGS.quality;
+  fillLampGrid(g,cam,AIR,near,q===3 ? 1 : q===2 ? .72 : .64);
+  g.origin.value.set(g.x,g.z,q===3?0:1);
+  g.tex.needsUpdate=true;
+}
+// The direct BRDF and source width match the clustered pass. Test in
+// world space, then transform the surviving rays for the current pass.
+// A puddle reads exactly the same lights as its surroundings.
+function shadeLampGrid(builder,node,lm,pbr){
+  const T=THREE.TSL,{Fn,If,Loop,dot,int,ivec2,ivec4,float,max,clamp,bitAnd,shiftRight}=T;
+  const g=GL_BINS;
+  const load=(x,y)=>g.map.load(ivec2(x,y)).toVar();
+  Fn(()=>{
+    const W=T.positionWorld;
+    const surface=pbr?T.cameraWorldMatrix.mul(T.vec4(T.normalView,0)).xyz.toVar():null;
+    const p=T.ivec2(clamp(T.floor(W.xz.sub(g.origin.xy).div(6)),0,31));
+    const deck=int(clamp(T.floor(W.y.div(6)).add(1),0,5));
+    const header=load(p.x.add(p.y.mul(32)),deck.add(2));
+    const start=int(header.x).toVar(),count=int(header.y).toVar();
+    const rough=pbr?T.roughness.pow2().max(.002).toVar():null;
+    const packed=ivec4(0).toVar();
+    const pairs=shiftRight(count.add(1),1);
+    Loop({start:int(0),end:pairs,type:'int',condition:'<'},({i})=>{
+      const x=i.mul(int(2)).toVar();
+      If(bitAnd(i,3).equal(0),()=>{
+        const addr=start.add(shiftRight(i,2)).toVar();
+        packed.assign(ivec4(load(bitAnd(addr,1023),shiftRight(addr,10))));
+      });
+      const pair=packed.x.toVar();
+      const links=ivec2(bitAnd(pair,1023),shiftRight(pair,10)).toVar();
+      packed.assign(ivec4(packed.yzw,pair));
+      const one=load(links.x,0),two=load(links.y,0);
+      const radiance1=load(links.x,1),radiance2=load(links.y,1);
+      const light=(a,b)=>{
+        const v=a.xyz.sub(W).toVar(),d2=dot(v,v).toVar(),r2=a.w.mul(a.w);
+        const inside=d2.lessThan(r2);
+        If(pbr?inside.and(dot(surface,v).greaterThan(0)):inside,()=>{
+          const lv=T.cameraViewMatrix.mul(T.vec4(v,0)).xyz.toVar();
+          const u=d2.div(r2).pow2().toVar();
+          // Keep inverse-square decay at the source. An eighth-power
+          // shoulder retains the spill at midrange and has zero value
+          // and slope at the shortened boundary.
+          const tube=u.pow2().oneMinus().pow2().mul(float(1).add(u.mul(g.origin.z)));
+          const win=T.select(b.w.lessThan(0).and(g.origin.z.greaterThan(0)),tube,u.oneMinus().pow2());
+          const inv=T.inverseSqrt(d2.max(.0001));
+          const gain=T.select(b.w.lessThan(0),float(1).div(d2.add(b.w.mul(b.w))),inv);
+          const spec=pbr?lm.directSpecular.toVar():null;
+          builder.lightsNode.setupDirectLight(builder,node,{
+            lightDirection:lv.normalize(),lightColor:b.rgb.mul(win.mul(gain))
+          });
+          if(pbr){
+            const width=rough.add(max(b.w.negate(),0).mul(inv).mul(.5)).min(1);
+            lm.directSpecular.assign(spec.add(lm.directSpecular.sub(spec).mul(rough.div(width).pow2())));
+          }
+        });
+      };
+      light(one,radiance1);
+      If(x.add(1).greaterThanEqual(count),()=>{T.Break()});
+      light(two,radiance2);
+    });
+  },'void')();
+}
+// Keep shadow casters on the ordinary path. Only pool the unshadowed
+// points that also feed the air pass. Other scenes can omit the pool.
 class NQForwardNode extends THREE.LightsNode {
   static get type(){return 'NQForwardNode'}
   constructor(){
@@ -7002,29 +7209,12 @@ class NQForwardNode extends THREE.LightsNode {
   getBuiltinLights(){return this.fixed}
   setupLights(builder, nodes){
     if(!this.pooled)return super.setupLights(builder,nodes);
-    const T=THREE.TSL,{Fn,Loop,dot,If}=T;
     const lm=builder.context.reflectedLight;
     lm.directDiffuse.toStack();lm.directSpecular.toStack();
     const pbr=!!builder.material?.isMeshStandardMaterial;
     super.setupLights(builder,nodes);
     lampLight(builder,this);
-    Fn(()=>{
-      Loop(AIR.count,({i})=>{
-        // Use this pass's camera for the bow, street, mirror and cube faces.
-        const a=AIR.posN.element(i).toVar();
-        const lv=T.cameraViewMatrix.mul(T.vec4(a.xyz,1)).xyz.sub(T.positionView).toVar();
-        const d2=dot(lv,lv).toVar(), radius2=a.w.mul(a.w);
-        const inside=d2.lessThan(radius2);
-        If(pbr?inside.and(dot(T.normalView,lv).greaterThan(0)):inside,()=>{
-          // Unit decay with the engine's smooth fourth-power cutoff.
-          const w=d2.div(radius2),fade=w.mul(w).oneMinus().clamp().pow2();
-          const gain=T.inverseSqrt(d2.max(.0001)).mul(fade);
-          builder.lightsNode.setupDirectLight(builder,this,{
-            lightDirection:lv.normalize(),lightColor:AIR.colN.element(i).rgb.mul(gain)
-          });
-        });
-      });
-    },'void')();
+    shadeLampGrid(builder,this,lm,pbr);
   }
 }
 class NQForwardLighting extends THREE.Lighting {
@@ -42007,10 +42197,10 @@ function updateLights3(cam) {
     count++;
   }
   AIR.count.value=count;
-  if (CLUSTERED) updateNeonLights(cam, fdt);
+  updateNeonLights(cam, fdt);
 }
 
-/* ---------------- the neon lights the street (WebGPU: cluster.js) ----------------
+/* ---------------- the neon lights the street (cluster.js) ----------------
    Every glowing tube, trim, awning strip and sign becomes light: the corner strips wash the walls and the wet ground
    in their colour, a sign tints the pavement under it. A long tube is cut into pieces a few metres long, each a soft
    glowing body (cluster.js: 1 / (d^2 + r^2)) as wide as its piece, held off the wall it hangs on so the light spreads
@@ -42036,8 +42226,11 @@ function neonPush(x, y, z, c, area, rad, kind, ref) {
   const k = _nk(Math.floor(x / NEON_L.cell), Math.floor(z / NEON_L.cell)); let a = NEON_L.grid.get(k); if (!a) NEON_L.grid.set(k, a = []); a.push(s);
 }
 function buildNeonLights() {
-  if (!CLUSTERED) return;
-  for (let i = 0; i < NEON_L.N; i++) { const l = new THREE.PointLight(0xffffff, 0, 1, 1); l.layers.enableAll(); l.castShadow = false; l.matrixAutoUpdate = false; scene.add(l); NEON_L.pool.push(l); }
+  if(CLUSTERED)for(let i=0;i<NEON_L.N;i++){
+    const l=new THREE.PointLight(0xffffff,0,1,1);
+    l.layers.enableAll();l.castShadow=false;l.matrixAutoUpdate=false;
+    scene.add(l);NEON_L.pool.push(l);
+  }
   for (const e of WORLD.emit || []) {
     const m = e.m, ax = [[m[0], m[1], m[2]], [m[4], m[5], m[6]], [m[8], m[9], m[10]]], L = ax.map(v => Math.hypot(v[0], v[1], v[2]));
     const o = [0, 1, 2].sort((a, b) => L[b] - L[a]), long = L[o[0]], wide = L[o[1]];
@@ -42100,6 +42293,7 @@ function updateNeonLights(cam, fdt) {
       (T.pr ? (l.daylight==null && !l.room ? .12 : 1) : circuitGain(l.p)*(1-(l.room?.085:.31)*DREAD.inside.value)); e.pri = 1e3 / Math.max(1, d * d); near.push(e);
   }
   if (near.length > NEON_L.N) { near.sort(byNW); near.length = NEON_L.N; }
+  if(!CLUSTERED){gridFill(cam,near);return}
   let n = 0;
   for (const s of near) {
     const l = NEON_L.pool[n++];
@@ -42160,11 +42354,15 @@ function spatialChunks(geo, size, splitLeaves) {
     // Leaves cut holes at glancing angles. Keep discard out of every
     // opaque city shader so the GPU can reject covered walls early.
     let key = (Math.floor(cx / size) << 16) | (Math.floor(cz / size) & 65535);
-    if(leaf&&leaf[2*a+1]===14)key+=4294967296;
-    // Four large triangles span both paved squares. Collect them into
-    // one draw outside the signed grid and foliage key ranges. Never
-    // assign a mixed triangle to a single-finish material.
-    else if(leaf&&leaf[2*a+1]===2&&leaf[2*b+1]===2&&leaf[2*c+1]===2)key=2**33;
+    const tag=leaf?leaf[2*a+1]:0;
+    if(tag===14)key+=4294967296;
+    // Broad, sparse surfaces share one draw per source geometry.
+    // Keep the material variants (including the painted stencils) in
+    // the original vertex data. Mixed triangles stay in the city.
+    else if(tag>.5&&tag<9.5&&tag===leaf[2*b+1]&&tag===leaf[2*c+1]){
+      if(tag>1.5&&tag<3.5)key=2**33;
+      else if(tag<1.5||tag>8.5)key=2**34;
+    }
     let out = buckets.get(key); if (!out) { out = []; buckets.set(key, out); }
     out.push(a, b, c);
   }
@@ -42218,7 +42416,8 @@ function unpackWorldCell({attributes,index,key,bounds,radius}){
   g.boundingSphere=new THREE.Sphere(g.boundingBox.getCenter(new THREE.Vector3()),radius);
   g.userData.cullBox=g.boundingBox;
   g.userData.pavers=key===2**33;
-  g.userData.leaves=!g.userData.pavers&&key>2147483647;
+  g.userData.facade=key===2**34;
+  g.userData.leaves=!g.userData.facade&&!g.userData.pavers&&key>2147483647;
   g.userData.chunkX=key>>16; g.userData.chunkZ=(key<<16)>>16;
   return g;
 }
@@ -42356,7 +42555,7 @@ const streetDepthMaterial=new THREE.MeshBasicNodeMaterial({colorWrite:false,fog:
 streetDepthMaterial.positionNode=MAT.static.positionNode;
 function fillStreetDepth(mesh){
   const count=mesh.userData.coarseCount;
-  if(!count||(mesh.material!==MAT.static&&mesh.material!==MAT.pavers))return;
+  if(!count||(mesh.material!==MAT.static&&mesh.material!==MAT.pavers&&mesh.material!==MAT.wall))return;
   const src=mesh.geometry,g=new THREE.BufferGeometry();
   for(const key of ['position','nqm','normal'])g.setAttribute(key,src.getAttribute(key));
   g.setIndex(src.index);g.setDrawRange(0,count);
@@ -42387,8 +42586,8 @@ function addWorldChunks(geo, castShadow, receiveShadow, name, packed) {
     for (const k of Object.keys(geo.attributes))geo.deleteAttribute(k);
   }
   for (let i = 0; i < chunks.length; i++) {
-    const g=chunks[i],{leaves,pavers}=g.userData;
-    const mesh=new THREE.Mesh(g,park||leaves?MAT.park:pavers?MAT.pavers:MAT.static);
+    const g=chunks[i],{leaves,pavers,facade}=g.userData;
+    const mesh=new THREE.Mesh(g,park||leaves?MAT.park:pavers?MAT.pavers:facade?MAT.wall:MAT.static);
     // As with the streamed instances, all positions are already in
     // world space. A material override must still get its own bindings.
     if(receiveShadow)mesh.nqView=mesh.material;
@@ -43207,7 +43406,17 @@ function updateEnv(cam) {
     ENV.live=pmrem.fromCubemap(capRT.texture);
     scene.environment=ENV.live.texture;
     if(canPrimeWorld())primeWorld(false);
-    for (let f=0;f<6;f++) envFace(f);
+    // Three creates the first set of shadow uniforms while building
+    // the first lit surface. Let the smaller pavement shader carry
+    // that one-off layout. The remaining cube and street programs
+    // can then share the same linked GLSL. Only change the dry run.
+    const start=R3.prime==='cube'&&NQ_BACKEND==='webgl2'?WORLD_MESHES.find(m=>m.material===MAT.pavers):null;
+    if(start){
+      const {visible,frustumCulled,renderOrder}=start;
+      start.frustumCulled=false;start.visible=true;start.renderOrder=-20;
+      try{envFace(0)}finally{Object.assign(start,{visible,frustumCulled,renderOrder})}
+    }else envFace(0);
+    for (let f=1;f<6;f++) envFace(f);
     ENV.job.face=6;
   }
   if (ENV.job.face < 6) { envFace(ENV.job.face++); return; }
@@ -47036,7 +47245,7 @@ async function boot() {
   }
   await bootStep('Preparing city lighting',.50,.1);
   const warmStart=performance.now(), initialPrograms=renderer.info.memory.programs;
-  await prepareTitle();
+  await prepareTitle(breeds);
   const prepared=performance.now(), preparedPrograms=renderer.info.memory.programs;
   render(GAME.time);
   const replay=performance.now();
@@ -47103,7 +47312,7 @@ window.NQ = {
   pose(o) { Object.assign(PLAYER, o); },
   occMap() { return NQU.uOcc.value; },
   bow(state, draw, type) { Object.assign(BOW, { state, draw, type, nextType: -1, t: 0, hold: 0 }); },
-  GPOST, GRADE_U, NEON_L, CL, EYE:ADAPT, REFLECT, TEXN, NQP, NQN, GPU_PROF, TSL: THREE.TSL, buildPostGPU, BLACK_TEX: () => GPU_BLACK,
+  GPOST, GRADE_U, NEON_L, CL, GL_BINS, EYE:ADAPT, REFLECT, TEXN, NQP, NQN, GPU_PROF, TSL: THREE.TSL, buildPostGPU, BLACK_TEX: () => GPU_BLACK,
   clear() { GAME.breach=null; ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; },
   DEBRIS, wearsHelmet, shellBottom, LAMP,
   shootAt(x, y, z, type = 0, power = 1) { const d = [x - PLAYER.x, y - (PLAYER.y + PLAYER.eyeH), z - PLAYER.z]; const L = Math.hypot(...d); const spd = (40 + 64 * power) * ARROWS[type].speed; PROJ.push({ x: PLAYER.x + d[0] / L * 2, y: PLAYER.y + 1.5 + d[1] / L * 2, z: PLAYER.z + d[2] / L * 2, vx: d[0] / L * spd, vy: d[1] / L * spd, vz: d[2] / L * spd, type, power, pierce: 5, hits: [], age: 0, stuck: false, stuckT: 0, dir: [d[0] / L, d[1] / L, d[2] / L] }); },
