@@ -15,6 +15,58 @@ function initHunt(z) {
   };
 }
 
+// Some Runners read a steady crossing on their normal sight checks.
+// Forget the line after a break in contact. A change of pace or a feint
+// costs them several observations before they trust the new heading.
+function readStride(z,p,dist){
+  if(!z.los||dist>16||z.crawl||z.stun||z.chill||z.balance||z.moveName||
+     z.signal||z.vault||z.down||z.sleep>0||z.wakeBlend>0||z.escort||
+     Math.abs(p.y-z.y)>.38||Math.abs(p.vy)>1.9||!p.grounded||
+     SETTINGS.difficulty==='assisted'){
+    z.intercept=null;
+    return;
+  }
+  const now=GAME.playT,a=z.intercept;
+  if(!a||now<=a.time||now-a.time>.36){
+    z.intercept={x:p.x,z:p.z,time:now,vx:0,vz:0,run:0,confidence:0,offset:0,applied:-1};
+    return;
+  }
+  const dt=now-a.time,vx=(p.x-a.x)/dt,vz=(p.z-a.z)/dt;
+  const s=Math.hypot(vx,vz),previous=Math.hypot(a.vx,a.vz);
+  const align=vx*a.vx+vz*a.vz;
+  const steady=s>.89&&s<6.65&&previous>.79&&align>.957*s*previous&&Math.abs(previous-s)<1.51;
+  a.x=p.x;a.z=p.z;a.time=now;
+  a.run=steady?a.run+dt:0;
+  a.confidence=zEase(a.run,.084,.292);
+  a.vx=steady?lerp(a.vx,vx,.68):vx;
+  a.vz=steady?lerp(a.vz,vz,.68):vz;
+}
+// Bend an available approach, never the actual strike. Keep the assigned
+// side in a pack. A blocked lane falls back to the ordinary ring slot.
+function leadStride(z,d,ux,uz,dt){
+  const a=z.intercept;
+  if(!a||z.moveName||z.atkCd>.29||z.stuckT>.085||z.escort||
+     z.crawl||z.signal||z.stun||z.chill||z.balance||z.vault||z.down||
+     z.flinch||z.detour?.active||z.pathMetres!=null||d<1.91||
+     SETTINGS.difficulty==='assisted'||GAME.playT-a.time>.3)return;
+  const lateral=a.vx*uz-a.vz*ux;
+  const advance=Math.max(1.81,d+(a.vx*ux+a.vz*uz)*.55);
+  const goal=d*a.confidence*clamp(lateral*.612/advance,-.508,.508);
+  a.offset=lerp(a.offset,goal,Math.min(1,dt*12));
+  if(Math.abs(a.offset)<.02)return;
+  const tangent=(_rt[0]-z.x)*uz-(_rt[1]-z.z)*ux;
+  const radius=Math.max(.3,(_rt[0]-z.x)*ux+(_rt[1]-z.z)*uz);
+  const w=a.offset*radius/d-(MELEE.held.length===1?tangent*.65*a.confidence:0);
+  const x=_rt[0]+uz*w,y=_rt[1]-ux*w;
+  // Sweep the whole approach at shoulder width. A 1.5 m navigation
+  // cell can include both the edge of a barrier and a clear lane.
+  if(walkLane(z.x,z.z,z.y,x,y,.32*z.scale)&&
+     Math.abs(groundAt(x,y,z.y+.25,.23)-z.y)<.25){
+    _rt[0]=x;_rt[1]=y;
+    a.applied=STEPN.n;
+  }
+}
+
 // One short diversion, checked on the same side throughout. Test the next
 // couple of metres, not an imaginary path all the way across the player.
 function huntBend(z, p, d, amount, dt) {
@@ -102,6 +154,10 @@ function huntApproach(z, p, d, reach, dt) {
   h.load += (load - h.load) * a;
   h.push += (push - h.push) * a;
   h.bank += (bank - h.bank) * a;
+  if(h.style==='cut'){
+    const t=z.intercept?.applied===STEPN.n?clamp(z.intercept.offset*2/d,-1,1):0;
+    h.cross=lerp(h.cross||0,t,Math.min(1,dt*10.5));
+  }
   return speed;
 }
 
@@ -123,6 +179,19 @@ function huntPose(z, B, m, dt) {
     blendRot(arm, reach, -1.45, s * .14, s * .19);
     addRot(B.neck, -.1 * w, .09 * s * w, -.16 * s * w);
     return;
+  }
+  if(h.style==='cut'){
+    // Lead with the near shoulder but keep watching the player. This
+    // unloads before either hand can reach the player's collision shape.
+    const bank=(h.cross||0)*free;
+    if(Math.abs(bank)>.005){
+      const along=bank>0?B.shoulderR:B.shoulderL;
+      const trail=bank>0?B.shoulderL:B.shoulderR;
+      addRot(B.spine,.087*Math.abs(bank),.141*bank,-.235*bank);
+      addRot(B.neck,-.091*Math.abs(bank),-.369*bank,.153*bank);
+      addRot(along,.236*Math.abs(bank),-.108*bank,.215*bank);
+      addRot(trail,-.264*Math.abs(bank),.105*bank,-.127*bank);
+    }
   }
   if (a + b + Math.abs(h.bank) < .005) return;
   if (h.style === 'drag') {

@@ -431,6 +431,7 @@ function zRoute(z, dt, P, dist, reach, melee) {
     const oy = z.y + 0.9, dx = P.x - z.x, dy = (P.y || 0) + 0.9 - oy, dz = P.z - z.z, L = Math.hypot(dx, dy, dz) || 1e-3;
     z.los = dist < 34 && Math.abs(dy) < 1.4 && (() => { const t = rayWorld(z.x, oy, z.z, dx, dy, dz, L); return t === null || t > L - 0.4; })();
     z.overCover=melee && !z.los && seesOver(z,P,dist);
+    if(z.hunt?.style==='cut')readStride(z,P,dist);
   }
   if(z.type!=='boss'){
     const k=zSense(z,P,dt,dist);
@@ -457,6 +458,7 @@ function zRoute(z, dt, P, dist, reach, melee) {
       if (navOpen(sx, sz)) { _rt[0] = sx; _rt[1] = sz; }
       const ds = Math.hypot(_rt[0] - z.x, _rt[1] - z.z);
       _rt[3] = ds;
+      if(z.intercept)leadStride(z,dist,ux,uz,dt);
       return ds < 0.25 ? 0 : 1;
     }
     // waiting ring: a second row half a step outside reach, swaying, shuffling round to make room

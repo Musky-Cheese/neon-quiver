@@ -40,6 +40,15 @@ function zStrike(z, dt, p, reach) {
       dz = p.z - z.z,
       d = Math.hypot(dx, dz);
     const charge = z.type === 'runner' && !z.crawl && d > 1.8 && z.mv > 2.2;
+    let commit=d;
+    if(charge&&z.intercept?.applied===STEPN.n){
+      const a=z.intercept,t=.512*a.confidence;
+      const lead=Math.hypot(dx+a.vx*t,dz+a.vz*t);
+      // Take the extra stride if the crossing will open the range.
+      // Keep both the normal maximum charge and its warning time.
+      if(lead>3.27&&d>1.98)return;
+      commit=Math.max(d,lead);
+    }
     if (
       d > (charge ? 3.35 : reach) ||
       Math.abs(wrapA(Math.atan2(dx, dz) - z.yaw)) > 0.53 ||
@@ -67,7 +76,7 @@ function zStrike(z, dt, p, reach) {
     // the step, but a dodge can never move the endpoint afterwards.
     const cap=STRIKES[z.moveName].step;
     const base=z.moveName==='drive'?1.15:1.01;
-    z.stepDistance=clamp(d-base*z.scale,0,cap*(charge?1.28:1.14));
+    z.stepDistance=clamp(commit-base*z.scale,0,cap*(charge?1.28:1.14));
     z.state = 'attack';
     z.atkT = 0;
     z.hitDone = false;z.touchPoint=null;
