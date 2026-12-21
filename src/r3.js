@@ -1837,7 +1837,10 @@ function releaseStaticPixels(t){
 }
 function applyQuality3(q) {
   GRASS_RANGE.value=q>=3?52:q===1?19:33;
-  if (!R3.prime) { loadUltraTextures(); loadClouds(); }
+  if(!R3.prime){
+    loadUltraTextures(); loadClouds();
+    if(q>1)loadSteam();
+  }
   NQU.uTexOn.value = NQU.uTexA.value ? NQU.uTexA.value.image.depth / 8 : 0;
   // Preserve the archer and the thin silhouettes of poles over the local street.
   const U=q>=3,sm=U?4096:q===1?1024:NQ_BACKEND==='webgpu'?3072:2048,box=U?68:q===1?36:49;

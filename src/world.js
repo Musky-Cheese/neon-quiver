@@ -343,15 +343,19 @@ function updateAmbient(dt) {
     if (Math.abs(s[0] - px) > 50 || Math.abs(s[2] - pz) > 50) continue;
     const pulse = 0.55 + 0.9 * Math.max(0, Math.sin(GAME.time * 0.8 + i * 2.3)) ** 2;
     const counter=s[1]>.85,shaft=counter?.34:1;
-    if(Math.random()<dt*30*pulse*cold){
+    if(!counter&&SETTINGS.quality>1&&STEAM.state==='ready'){
+      pushSteam(s,dt);
+      continue;
+    }
+    if(fxRand()<dt*30*pulse*cold){
       const drift=Math.sin(GAME.time*1.61+s[0])*.16;
-      fxVapour(s[0]+rand(-.23,.23)*shaft,s[1]+.065,s[2]+rand(-.15,.15)*shaft,
-        (rand(-.28,.28)+(counter?0:wx*.47)+drift)*shaft,rand(1.19,2.11)*(.72+.37*pulse)*(counter?.61:1),
-        (rand(-.19,.19)+(counter?0:wz*.47))*shaft,rand(1.6,3.08)*(counter?.68:1),rand(.29,.57)*shaft,
+      fxVapour(s[0]+fxRange(-.23,.23)*shaft,s[1]+.065,s[2]+fxRange(-.15,.15)*shaft,
+        (fxRange(-.28,.28)+(counter?0:wx*.47)+drift)*shaft,fxRange(1.19,2.11)*(.72+.37*pulse)*(counter?.61:1),
+        (fxRange(-.19,.19)+(counter?0:wz*.47))*shaft,fxRange(1.6,3.08)*(counter?.68:1),fxRange(.29,.57)*shaft,
         1.12*cold*shaft,stc,(counter?.142:.209)*Math.min(cold,1.45),!counter);
     }
-    if(Math.random()<dt*5*cold)fxVapour(s[0]+rand(-.74,.74)*shaft,s[1]+.086,s[2]+rand(-.73,.73)*shaft,
-      (rand(-.35,.35)+(counter?0:wx*.67))*shaft,rand(.04,.25),(rand(-.25,.25)+(counter?0:wz*.67))*shaft,rand(2.1,3.7),rand(.68,1.16)*shaft,
+    if(fxRand()<dt*5*cold)fxVapour(s[0]+fxRange(-.74,.74)*shaft,s[1]+.086,s[2]+fxRange(-.73,.73)*shaft,
+      (fxRange(-.35,.35)+(counter?0:wx*.67))*shaft,fxRange(.04,.25),(fxRange(-.25,.25)+(counter?0:wz*.67))*shaft,fxRange(2.1,3.7),fxRange(.68,1.16)*shaft,
       .49*shaft,stc,counter?.017:.084,false);
   }
   // Persistent combustion is drawn in fxCombustion. Airborne particles follow gusts.

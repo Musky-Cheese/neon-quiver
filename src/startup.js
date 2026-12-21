@@ -162,6 +162,7 @@ async function prepareTitle(){
       R3.prime='main'; warmShaders();
     } finally {R3.prime=null;}
     loadUltraTextures(); loadClouds();
+    if(SETTINGS.quality>1)loadSteam();
   };
   if (b.isWebGLBackend) await preparePrograms(stages,'Linking programs',.73,.87);
   else {

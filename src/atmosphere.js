@@ -84,6 +84,7 @@ function updateEye(T) {
   const goal=lerp(gain,T.interior*(T.pr?1:.94),inside);
   const tau=goal>ADAPT.scale?.62:.244;
   ADAPT.scale=fixed?goal:lerp(ADAPT.scale,goal,1-Math.exp(-dt/tau));
+  steamUpdate(T,p);
   SHAFT.inverse.value.copy(camera.projectionMatrixInverse);
   SHAFT.pose.value.copy(camera.matrixWorld);
   SHAFT.direction.value.set(...T.sunDir).normalize();
@@ -107,7 +108,7 @@ function buildShafts(world,q) {
     const D=viewDistance(),travel=min(length(dir).mul(D),42).toVar();
     const ray=normalize(dir).toVar(),seg=ray.mul(travel);
     const a=matrix.mul(vec4(eye,1)).xyz.toVar(),b=matrix.mul(vec4(seg,0)).xyz.toVar();
-    const jitter=fract(fract(dot(floor(THREE.TSL.screenCoordinate.xy),vec2(.06711056,.00583715))).mul(52.982));
+    const jitter=fract(fract(dot(floor(THREE.TSL.screenCoordinate.xy),vec2(.06711056,.00583715))).mul(52.982)).toVar();
     const sum=float(0).toVar();
     Loop(steps,({i})=>{
       const t=float(i).add(jitter).div(steps);
@@ -122,7 +123,9 @@ function buildShafts(world,q) {
     // still pick up the sun through gaps in buildings and foliage.
     const amount=smoothstep(1.2,23,travel).mul(.24).add(.59);
     const scattering=travel.mul(-.031).exp().oneMinus().mul(sum.div(steps)).mul(phase).mul(amount);
-    return vec4(SHAFT.colour.mul(scattering),min(D,100));
+    const steam=steamIntegrate(STEAM.volume,eye,ray,travel,jitter,q===3?20:14);
+    const colour=SHAFT.colour.mul(scattering).add(steam);
+    return vec4(colour,min(D,100));
   })(),null,null,{depthBuffer:false,resolutionScale:.5});
   light.name='Sun shafts';
   const composite=Fn(()=>{
