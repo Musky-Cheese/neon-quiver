@@ -385,7 +385,21 @@ function buildAnatomy(name,geo,close,skel,logical){
     const wrist=pivot(tip+(offset.y-tip)*.386),knuckle=pivot(tip+.086);
     // addAnkles appends two joints before the hand hierarchy.
     const first=skel.bones.length+2+2*hands.length;
-    hands.push({k,bone,w:wrist.clone().sub(offset),f:knuckle.clone().sub(wrist)});
+    // Palm support along a flattened wrist and curled fingertip.
+    // Include the skin weights of the shared knuckle joint.
+    const pitch=name==='brute'?.234:.321, flex=name==='brute'?-.156:-.534;
+    const cp=Math.cos(pitch),sp=Math.sin(pitch),cf=Math.cos(pitch+flex),sf=Math.sin(pitch+flex);
+    const base=side*(wrist.x-knuckle.x)*cp+(knuckle.y-wrist.y)*sp;
+    let pad=0;
+    for(const i of arm){
+      const y=p.getY(i);
+      if(y>wrist.y-.033)continue;
+      const middle=side*(wrist.x-p.getX(i))*cp+(y-wrist.y)*sp;
+      const tip=base+side*(knuckle.x-p.getX(i))*cf+(y-knuckle.y)*sf;
+      const curl=1-zEase(y,knuckle.y-.035,knuckle.y+.021);
+      pad=Math.max(pad,lerp(middle,tip,curl));
+    }
+    hands.push({k,bone,w:wrist.clone().sub(offset),f:knuckle.clone().sub(wrist),pad:pad+.003,pitch,flex});
     const nails=[];
     for(const j of arm){
       const y=p.getY(j),roll=1-zEase(y,wrist.y-.046,wrist.y+.049);

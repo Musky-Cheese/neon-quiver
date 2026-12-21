@@ -256,6 +256,14 @@ function poseZombieRig(z, dt, time) {
     motion.z = z.z;
     motion.odo = z.odometer;
     motion.phase = 0.03;
+    if(z.touchdown){
+      motion.phase=z.touchdown===1?.5:0;
+      motion.speed=z.sp;motion.energy=.75;motion.run=.62;
+      motion.x-=z.mvx*dt;motion.z-=z.mvz*dt;
+      motion.landing=.235;
+      motion.firstStep=z.touchdown;
+      z.touchdown=0;
+    }
     motion.offset = motion.bank = 0;
   }
   if (GAME.state === 'lab') motion.L.gripW = motion.R.gripW = 0;
@@ -481,6 +489,7 @@ function poseZombieRig(z, dt, time) {
   if(r.mz)handPose(z,r,time);
   if (driven && r.mz && (z.type==='runner'||z.type==='walker')) clearSwing(z,r);
   decayTransition(r, dt);
+  if(z.vault&&r.mz&&!dying)vaultPalm(z,r,z.vault);
   // ---------- root transform ----------
   const m = r.mesh;
   const cushion = dying ? collapseFollow(z, r, P, dt, w) : 0;
@@ -493,7 +502,7 @@ function poseZombieRig(z, dt, time) {
   for (const o of r.nodes) o.updateMatrix(); // same result as the renderer's auto-update, done once here
   m.updateMatrixWorld(true);
   if(dying)fallLimits(z,r);
-  else if(driven)checkTread(z,r);
+  else if(driven||z.vault)checkTread(z,r);
   r.poseN++;
   if(!dying&&z.type==='brute'&&r.mz?.name==='brute')valveMist(z,r,dt);
   // ---------- hit volumes from the skeleton ----------

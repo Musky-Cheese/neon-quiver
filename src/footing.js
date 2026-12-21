@@ -175,7 +175,7 @@ function stepTarget(z, m, r, k, dt, detail) {
     foot.early = 0;
     foot.yaw = z.yaw;
     foot.ready = true;
-    const landing = m.landing>0 && side<0 ? .206*s : 0;
+    const landing = m.firstStep ? (side===m.firstStep ? .316 : -.594)*s : m.landing>0 && side<0 ? .206*s : 0;
     foot.anchor.set(centerX+forward*landing,0,centerZ+along*landing);
     foot.anchor.y = detail ? surfaceAt(z, foot.anchor.x, foot.anchor.z) : z.y;
     foot.pitch = foot.roll = foot.progress = 0;
@@ -376,7 +376,7 @@ function checkTread(z,r) {
     const plant = r.fade?.landing && z.motion.landing>0 && f.ready
       ? 1-zEase(f.progress,.01,.23) : 0;
     const bottom = y-e[5]*shoe.depth+Math.min(-shoe.heel*e[9],shoe.toe*e[9])-Math.abs(e[1])*.112;
-    if (!plant && (top<=0 || top<=bottom+.0001)) continue;
+    if (!plant && ((!z.vault&&top<=0)||top<=bottom+.0001)) continue;
     let lift=plant*clamp(f.target.y-y,-.144*s,0);
     const a=shoe.samples;
     for (let i=0;i<a.length;i+=3) {
@@ -427,7 +427,16 @@ function solveSupport(z, r, m, dt) {
     const dx=m.R.target.x-m.L.target.x,dz=m.R.target.z-m.L.target.z;
     m.pushSide=dx*sy+dz*cy>0?1:-1;
   }
-  for (const k of LEG_SIDES) stepTarget(z,m,r,k,dt,detail);
+  for (const k of LEG_SIDES) {
+    stepTarget(z,m,r,k,dt,detail);
+    if(z.detour?.active===DETOUR.OVER){
+      const a=z.detour,f=m[k],t=f.target;
+      const room=(a.x-t.x)*a.dx+(a.z-t.z)*a.dz;
+      const shortfall=(r.shoes[k].toe+.047)*s-room;
+      if(shortfall>0) {t.x-=a.dx*shortfall;t.z-=a.dz*shortfall}
+    }
+  }
+  m.firstStep=0;
   // Drive weight transfer from actual supporting feet, even when a
   // step ends early at a wall. Evaluate before measuring both reaches
   // so the hips and the foot anchors see the same centre of mass.

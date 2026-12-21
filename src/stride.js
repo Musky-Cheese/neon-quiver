@@ -28,7 +28,8 @@ function zImpulse(z, part, hit, dir, power, blast) {
 function zMantle(z, p, dt, d) {
   const a=z.detour?.active===DETOUR.OVER?z.detour:null;
   const approach=a&&(a.x-z.x)*a.dx+(a.z-z.z)*a.dz;
-  const ready=a&&approach<.475*z.scale&&Math.sin(z.yaw)*a.dx+Math.cos(z.yaw)*a.dz>.84;
+  if(a&&!z.vault)runningVault(z,p,a,approach);
+  const ready=a&&approach<.613*z.scale&&Math.sin(z.yaw)*a.dx+Math.cos(z.yaw)*a.dz>.84;
   if (
     !z.vault && !z.balance && !(z.braceEnd>GAME.playT) &&
     d < 13 &&
@@ -90,8 +91,10 @@ function zMantle(z, p, dt, d) {
     z.vaultCd = 1;
     return false;
   }
+  if(v.fast)return carryVault(z,v,dt,p);
   const old = v.t;
   v.t += (dt * zSlowK(z)) / (z.type === 'runner' ? 0.68 : 1.04);
+  if(old<.226&&v.t>=.226)vaultSlap(z,v);
   z.y = lerp(v.from, v.top, zEase(v.t, 0.22, 0.695));
   const move = (zEase(v.t, 0.535, 0.975) - zEase(old, 0.535, 0.975)) * v.travel;
   z.yaw += clamp(wrapA(Math.atan2(v.dx, v.dz) - z.yaw), -dt * 5, dt * 5);

@@ -106,7 +106,8 @@ function pushOutCircle(o, rad) {
   const [boxes, circles] = worldCandidates(o.x - rad - 0.5, o.x + rad + 0.5, o.z - rad - 0.5, o.z + rad + 0.5);
   for (const b of boxes) {
     if (o.y > b.y1 - 0.02) continue;   // standing on top of it
-    if ((o.grounded || o.T) && b.y1 - (o.y || 0) < (o.T ? 0.45 : 0.33)) continue;   // a step you can walk up (zombies wade over low ones)
+    if ((o.grounded || o.T) && b.y1 - (o.y || 0) < (o.T ? 0.45 : 0.33) &&
+        !(o.vaultCd>0&&!o.vault&&o.y>o.floor+.1)) continue;   // a step you can walk up (zombies wade over low ones)
     if (b.y0 > o.y + 2.2) continue;     // overhead (upper floors above a walk-in shop, the manor roof)
     const cx = clamp(o.x, b.x0, b.x1), cz = clamp(o.z, b.z0, b.z1);
     const dx = o.x - cx, dz = o.z - cz, d2 = dx * dx + dz * dz;
@@ -556,10 +557,12 @@ function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
   if (z.moveName) zDrive(z,dt);
   z.x += (z.mvx + z.vx) * dt; z.z += (z.mvz + z.vz) * dt; z.vx *= Math.max(0, 1 - 6 * dt); z.vz *= Math.max(0, 1 - 6 * dt);
   for (const o of zombieCandidates(z.x - 2.2, z.x + 2.2, z.z - 2.2, z.z + 2.2)) { if (o === z || o.dead || o.state === 'drop' || Math.abs(z.y-o.y)>1.8) continue; const sx = z.x - o.x, sz = z.z - o.z, d2 = sx * sx + sz * sz, R = 0.55 * (z.scale + o.scale); if (d2 < R * R && d2 > 1e-6) { const d = Math.sqrt(d2), k = (R - d) / d * (z.tok === o.tok ? 0.5 : z.tok ? 0.2 : 0.8); z.x += sx * k; z.z += sz * k; } }
+  const shear=GAME.state==='playing'&&brushPast(z,PLAYER,dt);
   // and none walks into the player's body: momentum stops at the skin
   if (GAME.state !== 'title') { const P = PLAYER, ax = z.x - P.x, az = z.z - P.z, d = Math.hypot(ax, az), R = 0.4 + 0.3 * z.scale;
     if (d < R && d > 1e-4 && Math.abs((P.y || 0) - z.y) < 1.4) { const nx = ax / d, nz = az / d, vn = z.mvx * nx + z.mvz * nz; z.x = P.x + nx * R; z.z = P.z + nz * R; if (vn < 0) { z.mvx -= vn * nx; z.mvz -= vn * nz; } } }
   pushOutCircle(z, 0.32 * z.scale);
+  settlePressure(z,dt,shear);
   const moved = Math.hypot(z.x - z.lastX, z.z - z.lastZ);
   z.mv = dt ? moved/dt : 0;
   z.odometer = (z.odometer||0)+moved;

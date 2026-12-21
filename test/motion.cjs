@@ -173,7 +173,9 @@ const scenes = {
           move: z.moveName, atk: z.atkT,
           hands: ['L','R'].map(k => {
             const palm = z.motion?.prone?.[k], el = B['elbow' + k];
-            const point = new V(0, -(palm?.reach || 0.342), 0).applyMatrix4(el.matrixWorld);
+            const wrist = z.vault && B['wrist' + k];
+            const point = wrist ? new V().setFromMatrixPosition(wrist.matrixWorld) :
+              new V(0, -(palm?.reach || 0.342), 0).applyMatrix4(el.matrixWorld);
             const grip = z.motion?.[k];
             const hold = grip?.gripW > 0.99 && !palm;
             return [...point.toArray(), palm?.support || hold ? 1 : 0,

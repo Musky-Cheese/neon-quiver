@@ -60,7 +60,7 @@ function beginTransition(z, r, driven, dt) {
                 ? 0.18
                 : 0.13;
     fade.prone = key === 'crawl' || r.mode === 'crawl';
-    fade.landing = key === 'gait' && r.mode === 'air';
+    fade.landing = key === 'gait' && (r.mode === 'air' || (r.mode==='vault'&&z.motion.landing>0));
     if (fade.prone) fade.duration = key === 'crawl' ? 0.54 : 0.64;
     fade.t = 0;
     fade.first = true;
@@ -152,6 +152,7 @@ function braceHand(z, B, k, x, y, zz, w, width = 0.235, reach = 0.342, load = 0)
   el.quaternion.slerp(foreRot, 1 - w);
 }
 function climbContacts(z, r) {
+  if(z.vault?.fast)return vaultFlight(z,r,z.vault);
   const B = r.B, p = B.pelvis, s = z.scale;
   if (!z.vault) {
     // Establish a contact while the root is still, then pull past each
@@ -200,6 +201,11 @@ function climbContacts(z, r) {
   const deck = (v.landing - progress) / s;
   p.position.set(-0.052 * tuck, r.restY - 0.045 - (0.153 + 0.246 * pull - 0.085 * high * (1 - pull)) * tuck,
     (0.015 + 0.088 * pull) * tuck);
+  if(z.type==='brute'){
+    const weight=tuck*(1-zEase(t,.354,.62));
+    p.position.z+=.153*weight;
+    p.position.y-=.083*weight;
+  }
   p.quaternion.copy(qEuler(0, 0.17 * tuck, 0.044 * tuck));
   B.spine.quaternion.copy(qEuler(0.28 + (0.56 + 0.47 * pull - 0.33 * high * (1 - pull)) * tuck, -0.19 * tuck, 0.05 * tuck));
   B.neck.quaternion.copy(qEuler(-0.14 - (0.36 + 0.32 * pull) * tuck, 0, 0));
@@ -208,14 +214,19 @@ function climbContacts(z, r) {
     const release = zEase(t, lead ? 0.413 : 0.457, lead ? 0.55 : 0.597);
     B['shoulder' + k].quaternion.copy(qEuler(-0.46 - 0.88 * tuck, 0, side * 0.32));
     B['elbow' + k].quaternion.copy(qEuler(-0.36, 0, 0));
-    braceHand(z, B, k, v.x, v.gripY + 0.025, v.z, plant * (1 - release));
+    if(!B['wrist'+k])braceHand(z, B, k, v.x, v.gripY + 0.025, v.z, plant * (1 - release));
     const hip = B['hip' + k], knee = B['knee' + k], shoe = r.shoes[k];
     handBase.copy(hip.position).applyQuaternion(p.quaternion).add(p.position);
     const gather = lead ? zEase(t, 0.21, 0.57) : zEase(t, 0.4, 0.76);
     const plantW = lead ? zEase(t, 0.55, 0.74) : zEase(t, 0.696, 0.926);
     const clearing = 1 - zEase(t, lead ? 0.59 : 0.74, lead ? 0.72 : 0.93);
     const roll = lead ? 0 : 0.82 * tuck * (1 - plantW);
-    const toe = shoe.depth * Math.cos(roll) + shoe.toe * Math.sin(roll);
+    const co=Math.cos(roll),si=Math.sin(roll);
+    let toe=shoe.depth*co+shoe.toe*si;
+    if(roll>.05){
+      const points=shoe.samples;
+      for(let i=0;i<points.length;i+=3)toe=Math.max(toe,si*points[i+2]-co*points[i+1]);
+    }
     const surface = (v.top - z.y) / s;
     const h = lead ? Math.min(0.35, surface + 0.115) * gather :
       Math.max(-0.25, (v.from - z.y) / s) * (1 - gather) + 0.13 * gather;

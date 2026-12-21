@@ -177,8 +177,26 @@ function gatherStride(z, m, dt) {
     s = z.scale;
   const dyaw = wrapA(z.yaw - m.yaw);
   const odo = z.odometer || 0;
-  const d = Math.max(ds, odo - (m.odo ?? odo)) / s;
+  let d = Math.max(ds, odo - (m.odo ?? odo)) / s;
   m.odo = odo;
+  // A frozen body slides with its locked limbs. A crawler can only
+  // pull at arm speed. Lateral shoves do not wind the stroke clock.
+  const frozen=z.chill>0&&z.chillK<=0&&!z.dead;
+  if(frozen||z.crawl&&GAME.state==='playing'){
+    const travel=frozen?0:Math.max(.94,1.42*z.speed/s)*dt;
+    if(d>travel&&d<.55) {
+      const k=1-travel/d;
+      for(const side of LEG_SIDES){
+        const f=m[side],hand=m.prone?.[side];
+        if(hand?.ready){hand.anchor.x+=k*dx;hand.anchor.z+=k*dz}
+        if(frozen&&f.ready){
+          f.anchor.x+=dx;f.anchor.z+=dz;
+          f.target.x+=dx;f.target.z+=dz;
+        }
+      }
+      d=travel;
+    }
+  }
   const teleported = d > Math.max(1, dt * 13);
   const v = dt && !teleported ? d / dt : 0,
     omega = dt ? dyaw / dt : 0;

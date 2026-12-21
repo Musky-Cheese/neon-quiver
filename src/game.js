@@ -1203,7 +1203,7 @@ function drawLogo(cv, text = 'NEON QUIVER', color = '#ff2e88', sub = true, left 
 
 /* ---------------- main update ---------------- */
 function updatePlayer(dt) {
-  const P = PLAYER;
+  const P = PLAYER,fromX=P.x,fromZ=P.z;
   // look
   const drawSlow = BOW.state === 'drawing' && BOW.draw >= 1 ? 0.7 : 1;
   const sens = 0.0022 * SETTINGS.sens * drawSlow;
@@ -1262,7 +1262,18 @@ function updatePlayer(dt) {
     P.y = gy; P.vy = 0; P.grounded = true; P.peakY = gy;
   }
   else if (P.y > gy + 0.03) P.grounded = false;
-  pushOutCircle(P, 0.42);
+  // A long frame can step past the nearest face of a narrow corner.
+  // Slide along the solids in increments smaller than the body radius.
+  const travel=Math.hypot(P.x-fromX,P.z-fromZ);
+  if(!hooked&&P.grounded&&travel>.149){
+    const n=Math.min(8,Math.ceil(travel/.148));
+    const sx=(P.x-fromX)/n,sz=(P.z-fromZ)/n;
+    P.x=fromX;P.z=fromZ;
+    for(let j=0;j<n;j++){
+      P.x+=sx;P.z+=sz;
+      pushOutCircle(P,.42);
+    }
+  }else pushOutCircle(P, 0.42);
   if(hooked)settleHook(P,dt);
   P.x = clamp(P.x, WORLD_BOUNDS.x0, WORLD_BOUNDS.x1); P.z = clamp(P.z, WORLD_BOUNDS.z0, WORLD_BOUNDS.z1);
   if (P.x > 226.5) clampPortEdge(P);
@@ -1273,6 +1284,7 @@ function updatePlayer(dt) {
   else if (P.z > 75.5 && !(P.x > 50 && P.z > 110.3 && P.z < 121.7)) {   // the suburbs' woods; east of them, the refinery road and the plant inside its fence
     if (P.x > 104) { P.x = Math.max(P.x, 108.4); P.z = Math.min(P.z, 143.6); } else P.x = clamp(P.x, -59, 59);
   }
+  if(P.blockedAt!=null&&P.blockedAt===STEPN.n-1&&P.grounded&&!hooked)pinchStep(P,fromX,fromZ);
   const hs = Math.hypot(P.vx, P.vz);
   // aim sway at draw: grows if you hold a full draw too long; Steady Aim scales it down
   { const dk = BOW.state === 'drawing' ? easeOut(BOW.draw) : 0, hold = BOW.hold > 2.2 ? Math.min(1, (BOW.hold - 2.2) / 2) : 0;
