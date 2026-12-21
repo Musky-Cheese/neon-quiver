@@ -12830,7 +12830,7 @@ function restoreShopView(){
 // into the same two spare channels as the shop shells. Geometry is static
 // and shared across all lighting modes, including the fallback renderer.
 const PUBLIC_LIGHT={
-  width:836,height:1119,layers:5,baked:'10e4c7d1',layout:'',state:'idle',
+  width:836,height:1119,layers:5,baked:'424b66b',layout:'',state:'idle',
   ready:uniform(0),count:0,maps:[],stats:{},ms:0
 };
 // Residential block, public galleries and the enclosed port buildings
