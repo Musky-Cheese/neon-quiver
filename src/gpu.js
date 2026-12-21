@@ -2440,7 +2440,28 @@ function nqSurface(material, builder) {
 function nqFog(material, out) {
   const W = positionWorld, d = length(W.sub(cameraPosition)), c = out.rgb.toVar();
   const fog = exp(d.mul(smoothstep(.36,8.7,d).mul(.64).add(.36)).mul(NQN.uFogDen).negate()).oneMinus().mul(mix(1, 0.55, clampT(W.y.div(180), 0, 1)));
-  c.assign(mix(c, NQN.uFogCol, clampT(fog, 0, 1)));
+  if(facadeProgram(material)){
+    // Exponential height fog. The upper blocks catch less scatter
+    // than the avenue below, while haze collects below the cloud base.
+    const air=NQN.uFogCol.toVar(),density=fog.toVar();
+    If(W.y.greaterThan(8),()=>{
+      const ray=normalize(W.sub(cameraPosition)).toVar(),k=smoothstep(8,42,W.y);
+      const high=smoothstep(58,249,W.y);
+      const solar=pow(max(0,dot(ray,SHAFT.direction)),7);
+      const expDepth=mix(1,.293,high);
+      const wet=max(NQN.uRain,float(.12));
+      const humid=vn(W.xz.mul(.0157).add(W.y.mul(.018)).sub(vec2(NQN.uTime.mul(.013),0))).toVar();
+      const layer=exp(humid.mul(.54).sub(.272).mul(wet)).mul(expDepth);
+      const path=d.mul(NQN.uFogDen).mul(layer).mul(mix(.718,.778,PRU.day));
+      const veil=exp(path.negate()).oneMinus();
+      density.assign(mix(fog,veil,k));
+      const skyTint=mix(vec3(.86,.917,1),vec3(.931,.896,.903),PRU.day);
+      const fore=SHAFT.colour.mul(solar).mul(SHAFT.mist.z).mul(.703);
+      const amb=NQN.uFogCol.mul(skyTint).mul(high.mul(-.214).add(1.054));
+      air.assign(mix(air,amb.add(fore),k));
+    });
+    c.assign(mix(c,air,clampT(density,0,1)));
+  }else c.assign(mix(c, NQN.uFogCol, clampT(fog, 0, 1)));
   // A shallow illuminated layer in the street canyons. Approximate the path through
   // it with two height samples, fading for elevated cameras and nearby surfaces.
   if (material.nqKind !== 'vm') {
@@ -2472,7 +2493,10 @@ function nqFog(material, out) {
     c.assign(mix(c,NQN.uFogCol.mul(1.39).add(SHAFT.colour.mul(forward)),haze));
   }
   // the low cloud: the tallest towers climb into it and fade into its glow, which is what gives them their height
-  c.assign(mix(c, NQN.uFogCol.mul(1.3), smoothstep(120, 320, W.y).mul(0.6)));
+  if(facadeProgram(material)){
+    const bank=smoothstep(126,402,W.y).mul(NQN.uRain.mul(.157).add(.137));
+    c.assign(mix(c,NQN.uFogCol.mul(.867),bank));
+  }else c.assign(mix(c, NQN.uFogCol.mul(1.3), smoothstep(120, 320, W.y).mul(0.6)));
   if (material.nqKind !== 'vm') If(NQN.uAirK.greaterThan(0.0001), () => {
     // light scattered by the rain haze between the eye and this surface, integrated along the view ray per point light
     const P = W.sub(cameraPosition), t = length(P), v = P.div(max(t, 1e-4)), air = vec3(0).toVar();

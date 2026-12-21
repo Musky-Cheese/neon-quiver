@@ -397,6 +397,8 @@ function buildCity() {
     else { fx = x1 + 0.02; fz = cz; ry = Math.PI / 2; tx = 0; tz = 1; span = d; }
     const nx = face === '-x' ? -1 : face === '+x' ? 1 : 0, nz = face === '-z' ? -1 : face === '+z' ? 1 : 0;
     const P = (along, y, out) => [fx + tx * along + nx * out, y, fz + tz * along + nz * out];
+    if(!opt.tenement&&!opt.industrial&&Math.max(Math.abs(cx),Math.abs(cz))<RING)
+      highRise(g,fx,fz,ry,face,span,h0,h,tw,td,sty,opt.shop);
     const fullSpan=span;
     if(cut){ fz-=cut.side*cut.width/2;span-=cut.width; }
     if (GEO_EMIT && !opt.railWall) DRESS.plots.push({fx,fz,face,span,height:h0,industrial:opt.industrial,tenement:opt.tenement});
@@ -657,10 +659,7 @@ function buildCity() {
     if (mx < 130) solid(x - w / 2, x + w / 2, 0, h, z - d / 2, z + d / 2);
   }
   // the Spire — megatower at the end of the north avenue
-  B(0, 210, -520, 44, 420, 44, [0.06, 0.06, 0.09], 0, 1);
-  B(0, 450, -520, 28, 60, 28, [0.05, 0.05, 0.08], 0, 1);
-  for (let i = 0; i < 6; i++) B(0, 60 + i * 70, -520, 46, 1.2, 46, NEON.mag, 2.2);
-  B(0, 500, -520, 2, 40, 2, NEON.white, 4);
+  northSpire(g);
   // monorail track crossing over the plaza
   // Terminate inside the Port Seven exchange, clear of the approach to the quay.
   B(-173, 24, -24, 654, 0.9, 2.2, [0.08, 0.08, 0.1], 0, 4);
