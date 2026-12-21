@@ -43138,6 +43138,7 @@ function buildNeonLights() {
   }
 }
 const byNW = (a, b) => b.pri - a.pri;
+const stripGrid=new Array(4096);
 function updateNeonLights(cam, fdt) {
   const T = THEME, U = SETTINGS.quality >= 3, R = U ? 90 : 60, near = NEON_L.near; near.length = 0;
   const S = NEON_L.cell, i0 = Math.floor((cam[0] - R) / S), i1 = Math.floor((cam[0] + R) / S), j0 = Math.floor((cam[2] - R) / S), j1 = Math.floor((cam[2] + R) / S);
@@ -43171,10 +43172,28 @@ function updateNeonLights(cam, fdt) {
   if (near.length > NEON_L.N) { near.sort(byNW); near.length = NEON_L.N; }
   if(!CLUSTERED){gridFill(cam,near);return}
   let n = 0;
+  stripGrid.fill(null);
   for (const s of near) {
+    // Some paired signs resolve to exactly the same spot on the
+    // facade. Combine only their radiance after selection and fade,
+    // with identical reach, shape and location in every camera.
+    if(s.k<=0)continue;
+    let slot=-1;
+    const p=s.p;
+    if(s.rad){
+      slot=((p[0]*1973|0)^(p[1]*269|0)^(p[2]*421|0))&4095;
+      const q=stripGrid[slot];
+      if(q&&q.distance===s.r&&q.userData.src===s.rad&&
+         q.position.x===p[0]&&q.position.y===p[1]&&q.position.z===p[2]){
+        q.color.r+=s.c[0]*s.k;q.color.g+=s.c[1]*s.k;q.color.b+=s.c[2]*s.k;
+        continue;
+      }
+    }
     const l = NEON_L.pool[n++];
-    l.position.set(s.p[0], s.p[1], s.p[2]); l.updateMatrix(); l.matrixWorld.copy(l.matrix);
-    l.color.setRGB(s.c[0], s.c[1], s.c[2]); l.intensity = s.k; l.distance = s.r; l.decay = 1; l.userData.src = s.rad || 0;
+    if(slot!==-1)stripGrid[slot]=l;
+    l.position.set(p[0],p[1],p[2]);l.updateMatrix();l.matrixWorld.copy(l.matrix);
+    l.color.setRGB(s.c[0]*s.k,s.c[1]*s.k,s.c[2]*s.k);
+    l.intensity=1;l.distance=s.r;l.decay=1;l.userData.src=s.rad||0;
   }
   for (; n < NEON_L.N; n++) NEON_L.pool[n].intensity = 0;
 }
@@ -43379,10 +43398,58 @@ function weldGeometry(geo) {
 const _cullBoxW = new THREE.Box3();
 {
   const F = THREE.Frustum.prototype, sphereTest = F.intersectsObject;
+  // A long ground cell can touch both side planes at opposite ends
+  // while missing their common edge by an entire block. Form additional
+  // half spaces along those edges. Both weights are positive, so every
+  // point inside the original six planes is inside these as well.
+  const setProjection=F.setFromProjectionMatrix;
+  const identity=new THREE.Matrix4();
+  F.setFromProjectionMatrix=function(m,system,rev){
+    setProjection.call(this,m,system,rev);
+    const edges=this.cityEdges??=new Float64Array(120);
+    const p=this.planes;
+    let n=0;
+    for(let i=0;i<5;i++){
+      const a=p[i],u=a.normal;
+      for(let j=i+1;j<6;j++){
+        const b=p[j],v=b.normal;
+        if((i^1)===j)continue;
+        for(let k=0;k<2;k++){
+          const s=k?u.z:u.x,t=k?v.z:v.x;
+          if(s*t>=-1e-9)continue;
+          const A=Math.abs(t),B=Math.abs(s);
+          edges[n++]=A*u.x+B*v.x;
+          edges[n++]=A*u.y+B*v.y;
+          edges[n++]=A*u.z+B*v.z;
+          // Allow another metre for wind-driven cloth and foliage.
+          edges[n++]=A*a.constant+B*b.constant+A+B;
+        }
+      }
+    }
+    this.edgeN=n;
+    return this;
+  };
+  for(const key of ['set','copy']){
+    const assign=F[key];
+    F[key]=function(...args){
+      this.edgeN=0;
+      return assign.apply(this,args);
+    };
+  }
+  function outsideCorner(f,b){
+    const e=f.cityEdges,l=b.min,h=b.max;
+    for(let i=0;i<f.edgeN;i+=4){
+      const x=e[i],y=e[i+1],z=e[i+2];
+      if(x*(x<0?l.x:h.x)+y*(y<0?l.y:h.y)+z*(z<0?l.z:h.z)+e[i+3]<-.021)return true;
+    }
+    return false;
+  }
   F.intersectsObject = function (object) {
     if (!sphereTest.call(this, object)) return false;
     const b = object.geometry && object.geometry.userData.cullBox;
-    return !b || this.intersectsBox(_cullBoxW.copy(b).applyMatrix4(object.matrixWorld));
+    if(!b)return true;
+    const box=object.matrixWorld.equals(identity)?b:_cullBoxW.copy(b).applyMatrix4(object.matrixWorld);
+    return this.intersectsBox(box)&&!outsideCorner(this,box);
   };
 }
 
@@ -43415,6 +43482,7 @@ function shadowStreetShell(mesh){
   const g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.Float32BufferAttribute(V,3));
   g.setIndex(I);g.computeBoundingSphere();
+  g.computeBoundingBox();g.userData.cullBox=g.boundingBox;
   const S=STREET_CAST;
   if(!S.material)S.material=new THREE.MeshBasicNodeMaterial({side:THREE.DoubleSide});
   const proxy=new THREE.Mesh(g,S.material);
