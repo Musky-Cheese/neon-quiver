@@ -528,7 +528,7 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
         const forward=THREE.TSL.normalLocal;
         motion.addAssign(forward.mul(abs(st.x)).mul(.19).mul(length(lift)));
       });
-      If(tag.greaterThan(5.5).and(tag.lessThan(7.5)),()=>{
+      If(tag.greaterThan(5.5).and(tag.lessThan(7.125)),()=>{
         motion.addAssign(drive.element(int(6)).mul(st.y.mul(st.y)).mul(.72));
       });
       return select(zRef('uHide', 'float').element(pi).greaterThan(0.5), vec3(0), positionLocal.add(motion));
@@ -1577,6 +1577,46 @@ function nqSurface(material, builder) {
               .mul(select(glint,float(1),float(.307))).mul(scuff.mul(-.52).add(1))
               .mul(PRU.day.mul(.654).add(.384))));
             If(tag.greaterThan(10.5),()=>{emis.addAssign(lampGlass(W,N0))});
+          });
+          // Reinforced knuckles.
+          // Shade the glove in panel coordinates so seams stay put under
+          // skinning. Fade out detail finer than the pixel footprint.
+          If(tag.greaterThan(7.125).and(tag.lessThan(7.5)),()=>{
+            const sd=st.sub(.5).abs().toVar();
+            const along=select(sd.x.greaterThan(sd.y),st.y,st.x);
+            const edge=select(tag.lessThan(7.224),float(.46),max(sd.x,sd.y).oneMinus().sub(.5));
+            const px=max(abs(ax).add(abs(ay)).x,abs(ax).add(abs(ay)).y).mul(2);
+            const k=smoothstep(.014,.042,px).oneMinus().mul(close);
+            const bead=smoothstep(.008,.021,abs(edge.sub(.118))).oneMinus();
+            const stitch=smoothstep(-.42,.48,sin(along.mul(51).add(.52))).mul(bead).mul(k);
+            const rim=smoothstep(.021,.053,abs(edge.sub(.124))).oneMinus();
+            const pitch=vec2(33,37);
+            const pebble=vnSlope(st.mul(pitch).add(q.x)).toVar();
+            const worn=pebble.x.sub(.5).mul(k);
+            const wear=smoothstep(.16,.39,fleck.add(pigment.mul(.56)).add(worn.mul(.67))).mul(k);
+            const cut=sin(st.y.mul(9*TAU).add(st.x.mul(1.47)));
+            const pad=smoothstep(.082,.192,edge);
+            const ribbed=stepT(7.3,tag);
+            const groove=smoothstep(.36,.86,cut).mul(pad).mul(k).mul(ribbed);
+            const hard=stepT(7.38,tag);
+            const baseCol=C.rgb.mul(tint);
+            const tex=clampT(fleck.mul(1.07).add(pigment.mul(.958)).add(.956).add(worn.mul(.291)),.366,1.81);
+            const add=wear.mul(rim.mul(.65).add(.147)).add(stitch.mul(.524));
+            base.assign(baseCol.mul(tex).mul(groove.mul(-.43).add(1)).mul(rim.mul(-.43).add(1)));
+            base.addAssign(vec3(.189,.144,.079).mul(add));
+            const stripe=smoothstep(.033,.057,abs(abs(st.y.sub(.52)).sub(.092))).oneMinus()
+              .mul(stepT(7.456,tag)).mul(rim.mul(-.704).add(1));
+            const paint=mix(vec3(.378,.113,.033),vec3(.353,.301,.221),stepT(.5,st.y));
+            base.assign(mix(base,paint.mul(tex),stripe.mul(wear.mul(-.641).add(.819))));
+            base.mulAssign(rain.mul(-.123).add(1));
+            metal.assign(hard.mul(.143).add(.023));
+            rough.assign(clampT(float(.726).sub(hard.mul(.091)).sub(rain.mul(.156))
+              .add(fleck.mul(.287)).add(pigment.mul(.208)).add(groove.mul(.147)).add(worn.mul(.087)),.209,.832));
+            const relief=pebble.yz.mul(pitch).mul(.000127).add(vec2(1.47,9*TAU)
+              .mul(cos(st.y.mul(9*TAU).add(st.x.mul(1.47))))
+              .mul(ribbed).mul(pad).mul(-.000219));
+            NQP.filmSlope.assign(vec2(dot(relief,ax),dot(relief,ay)).mul(k).add(grain.gradient.mul(1.09).mul(close)));
+            nqOcc.assign(rim.mul(-.34).add(.788));rimK.assign(.066);emis.assign(vec3(0));
           });
           If(abs(tag.sub(4)).lessThan(.25),()=>{
             // Radial fibres converge at the pupil. Capillaries enter

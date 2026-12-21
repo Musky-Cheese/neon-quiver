@@ -17,7 +17,8 @@ const INJURY = {
 // Extend the shared buffers once at template load. None of this runs when a
 // body spawns. Only the close index addresses the oral cavity and lids.
 // COLOR.w tags 2..11 distinguish wet tissue, enamel, cornea, lid, hair,
-// cloth, metal, reflective tape, glass and the lamp lens. Each triangle has one material.
+// cloth, metal, reflective tape, glass and the lamp lens. Tags between 7.125
+// and 7.5 use panel UVs for glove materials. Each triangle has one material.
 function buildAnatomy(name,geo,close,skel,logical){
   const [cx,sep,ey,dl,dr,my,mz]=LANDMARKS[name];
   const [width,height,recess,skew,lost,aperture]=INJURY[name];
@@ -437,6 +438,10 @@ function buildAnatomy(name,geo,close,skel,logical){
     }
     // Small stained plates on the outward surfaces of separated tips.
     // A fused or gloved hand may have no suitable nail beds.
+    if(name==='brute'){
+      fitBruteGlove({arm,side,bone,first,wrist,geo,ox,oy,oz,X,Y,Z,extra,vertex,tone,grid,index,fine});
+      continue;
+    }
     if(name==='alpha')continue;
     const beds=[];
     for(const j of nails.sort((a,b)=>p.getY(a)-p.getY(b))){

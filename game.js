@@ -2126,7 +2126,7 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
         const forward=THREE.TSL.normalLocal;
         motion.addAssign(forward.mul(abs(st.x)).mul(.19).mul(length(lift)));
       });
-      If(tag.greaterThan(5.5).and(tag.lessThan(7.5)),()=>{
+      If(tag.greaterThan(5.5).and(tag.lessThan(7.125)),()=>{
         motion.addAssign(drive.element(int(6)).mul(st.y.mul(st.y)).mul(.72));
       });
       return select(zRef('uHide', 'float').element(pi).greaterThan(0.5), vec3(0), positionLocal.add(motion));
@@ -3175,6 +3175,46 @@ function nqSurface(material, builder) {
               .mul(select(glint,float(1),float(.307))).mul(scuff.mul(-.52).add(1))
               .mul(PRU.day.mul(.654).add(.384))));
             If(tag.greaterThan(10.5),()=>{emis.addAssign(lampGlass(W,N0))});
+          });
+          // Reinforced knuckles.
+          // Shade the glove in panel coordinates so seams stay put under
+          // skinning. Fade out detail finer than the pixel footprint.
+          If(tag.greaterThan(7.125).and(tag.lessThan(7.5)),()=>{
+            const sd=st.sub(.5).abs().toVar();
+            const along=select(sd.x.greaterThan(sd.y),st.y,st.x);
+            const edge=select(tag.lessThan(7.224),float(.46),max(sd.x,sd.y).oneMinus().sub(.5));
+            const px=max(abs(ax).add(abs(ay)).x,abs(ax).add(abs(ay)).y).mul(2);
+            const k=smoothstep(.014,.042,px).oneMinus().mul(close);
+            const bead=smoothstep(.008,.021,abs(edge.sub(.118))).oneMinus();
+            const stitch=smoothstep(-.42,.48,sin(along.mul(51).add(.52))).mul(bead).mul(k);
+            const rim=smoothstep(.021,.053,abs(edge.sub(.124))).oneMinus();
+            const pitch=vec2(33,37);
+            const pebble=vnSlope(st.mul(pitch).add(q.x)).toVar();
+            const worn=pebble.x.sub(.5).mul(k);
+            const wear=smoothstep(.16,.39,fleck.add(pigment.mul(.56)).add(worn.mul(.67))).mul(k);
+            const cut=sin(st.y.mul(9*TAU).add(st.x.mul(1.47)));
+            const pad=smoothstep(.082,.192,edge);
+            const ribbed=stepT(7.3,tag);
+            const groove=smoothstep(.36,.86,cut).mul(pad).mul(k).mul(ribbed);
+            const hard=stepT(7.38,tag);
+            const baseCol=C.rgb.mul(tint);
+            const tex=clampT(fleck.mul(1.07).add(pigment.mul(.958)).add(.956).add(worn.mul(.291)),.366,1.81);
+            const add=wear.mul(rim.mul(.65).add(.147)).add(stitch.mul(.524));
+            base.assign(baseCol.mul(tex).mul(groove.mul(-.43).add(1)).mul(rim.mul(-.43).add(1)));
+            base.addAssign(vec3(.189,.144,.079).mul(add));
+            const stripe=smoothstep(.033,.057,abs(abs(st.y.sub(.52)).sub(.092))).oneMinus()
+              .mul(stepT(7.456,tag)).mul(rim.mul(-.704).add(1));
+            const paint=mix(vec3(.378,.113,.033),vec3(.353,.301,.221),stepT(.5,st.y));
+            base.assign(mix(base,paint.mul(tex),stripe.mul(wear.mul(-.641).add(.819))));
+            base.mulAssign(rain.mul(-.123).add(1));
+            metal.assign(hard.mul(.143).add(.023));
+            rough.assign(clampT(float(.726).sub(hard.mul(.091)).sub(rain.mul(.156))
+              .add(fleck.mul(.287)).add(pigment.mul(.208)).add(groove.mul(.147)).add(worn.mul(.087)),.209,.832));
+            const relief=pebble.yz.mul(pitch).mul(.000127).add(vec2(1.47,9*TAU)
+              .mul(cos(st.y.mul(9*TAU).add(st.x.mul(1.47))))
+              .mul(ribbed).mul(pad).mul(-.000219));
+            NQP.filmSlope.assign(vec2(dot(relief,ax),dot(relief,ay)).mul(k).add(grain.gradient.mul(1.09).mul(close)));
+            nqOcc.assign(rim.mul(-.34).add(.788));rimK.assign(.066);emis.assign(vec3(0));
           });
           If(abs(tag.sub(4)).lessThan(.25),()=>{
             // Radial fibres converge at the pupil. Capillaries enter
@@ -39193,6 +39233,163 @@ function fitWardrobe(name,geo,X,Y,Z,extra,vertex,primary,detail){
   }
 }
 
+// Stitch the guards directly to the Brute's knuckles. Slice across the
+// curled hand, then cast outward from each digit. The two sides have
+// different resting spreads and the index finger ends considerably higher.
+function fitBruteGlove({arm,side,bone,first,wrist,geo,ox,oy,oz,X,Y,Z,extra,vertex,tone,grid,index,fine}){
+  const {position:p,normal:n,skinIndex:id,skinWeight:wt,part}=geo.attributes;
+  // Use the 32 degree resting roll and 58 degree bend measured in bind
+  // space. In this frame section height increases towards the fingertips.
+  const c=.8480481,s=.5299193,a=.5299193,d=.8480481;
+  const points=new Array(p.count),bins=new Map();
+  const x0=(wrist.x-ox)*1000,y0=(wrist.y-oy)*1000,z0=(wrist.z-oz)*1000;
+  for(const j of arm){
+    const x=side*(X(j)-x0),y=y0-Y(j),z=Z(j)-z0;
+    const depth=x*c+z*s;
+    points[j]=[z*c-x*s,y*a-depth*d,y*d+depth*a,wt.getX(j),wt.getY(j),wt.getZ(j)];
+  }
+  // On the two near meshes use the original triangles for the glove
+  // backing. Share their positions and weights with the cuff. No
+  // coincident second surface under the pads or extra skinning joints.
+  const glove=new Map();
+  function backing(j){
+    if(glove.has(j))return glove.get(j);
+    const [u,v,w]=points[j];
+    const shade=.86+.104*Math.cos(u*1.26-v*.33+w*.08);
+    const i=vertex(X(j),Y(j),Z(j),n.getX(j),n.getY(j),n.getZ(j),
+      tone([.033,.032,.031],shade),7.1875,0,part.getX(j),.032*(u+.46*w),.029*(v-.47*w),bone);
+    const dst=(i-p.count)*4;
+    for(let k=0;k<4;k++){
+      extra.skinIndex[dst+k]=id.getComponent(j,k);
+      extra.skinWeight[dst+k]=wt.getComponent(j,k);
+    }
+    glove.set(j,i);
+    return i;
+  }
+  for(let j=0;j<index.length;j+=3){
+    const e=index[j],f=index[j+1],g=index[j+2];
+    const u=points[e],v=points[f],w=points[g];
+    if(!(u&&v&&w))continue;
+    const start=Math.floor(Math.min(u[1],v[1],w[1])/8);
+    const end=Math.floor(Math.max(u[1],v[1],w[1])/8);
+    const tri=[u,v,w];
+    for(let b=start;b<=end;b++){
+      if(!bins.has(b))bins.set(b,[]);
+      bins.get(b).push(tri);
+    }
+    if(Math.max(Y(e),Y(f),Y(g))<y0+7){
+      index[j]=backing(e);index[j+1]=backing(f);index[j+2]=backing(g);
+    }
+  }
+  const partId=part.getX(arm[0]),slices=new Map();
+  const edgeStart=fine.length,padStart=extra.part.length;
+  let fitted=true;
+  function section(y){
+    if(slices.has(y))return slices.get(y);
+    const segments=[];
+    for(const f of bins.get(Math.floor(y/8))||[]){
+      if((f[0][1]>y)===(f[1][1]>y)&&(f[0][1]>y)===(f[2][1]>y))continue;
+      for(let j=0;j<3;j++){
+        const b=f[j],e=f[(j+1)%3];
+        if((b[1]>y)===(e[1]>y))continue;
+        const t=(y-b[1])/(e[1]-b[1]);
+        segments.push(b.map((v,k)=>v+(e[k]-v)*t));
+      }
+    }
+    slices.set(y,segments);
+    return segments;
+  }
+  const mould=[.058,.057,.055];
+  const right=side>0;
+  const fingers=[
+    // centre at 148, proximal and distal lateral slope, bend, rest depth
+    [-25,.056,.358,78,.219,-.194,134,188,-.28],
+    [4,.269,.379,95,.157,-.154,135,196,-.104],
+    [36,.389,.408,104,.084,-.143,125,196,-.012],
+    [80,.451,.385,104,-.04,-.136,112,166,.106]
+  ];
+  const centre=(i,y)=>{
+    const [x,lo,hi,z,up,down]=fingers[i],t=y-148;
+    return [x+(t<0?lo:hi)*t-(right?i+2:0),z+(t<0?up:down)*t-(right?i<3?5.5:3.2:0)-Math.max(0,117-y)*.492];
+  };
+  const base=(u,v,w)=>[side*(c*(w*a-v*d)-u*s),-v*a-w*d,s*(w*a-v*d)+u*c];
+  // Nearest crossing from inside a finger, outermost for the back
+  // of the palm. Blend skin weights along the intersected edge.
+  function stitch(y,cx,cz,angle,relief,q,h,col,tag=7,flat=false,u=0,v=0){
+    const x=Math.sin(angle),z=Math.cos(angle),ring=section(y);
+    let radius=Infinity,lo,hi,m;
+    for(let j=0;j<ring.length;j+=2){
+      const l=ring[j],r=ring[j+1],bx=l[0]-cx,bz=l[2]-cz;
+      const dx=r[0]-l[0],dz=r[2]-l[2],det=z*dx-x*dz;
+      if(Math.abs(det)<1e-7)continue;
+      const mix=(x*bz-z*bx)/det;
+      if(mix<-.0001||mix>1.0001)continue;
+      const reach=(bx+dx*mix)*x+(bz+dz*mix)*z;
+      if(reach<=0||lo&&(flat?reach<=radius:reach>=radius))continue;
+      radius=reach;lo=l;hi=r;m=clamp(mix,0,1);
+    }
+    if(!lo){fitted=false;return 0}
+    const [X1,Y1,Z1]=base(cx+x*(radius+relief),y,cz+z*(radius+relief));
+    const normal=base(x+z*q,h,z-x*q);
+    const j=vertex(x0+X1,y0+Y1,z0+Z1,...normal,col,tag,0,partId,u,v,bone);
+    const i=(j-p.count)*4;
+    extra.skinIndex[i+1]=first;extra.skinIndex[i+2]=first+1;
+    for(let k=0;k<3;k++)extra.skinWeight[i+k]=lerp(lo[3+k],hi[3+k],m);
+    return j;
+  }
+  function armour(i,from,to,angle,span,lift,colour,material,style){
+    // Bevel the transition between the leather, the seam and each
+    // moulded pad. Vary the corner radii on the hand side of a joint.
+    const rows=[0,.038,.115,.207,.373,.464,.549,.713,.872,.946,1];
+    const cols=[0,.069,.158,.264,.387,.5,.614,.742,.842,.931,1];
+    grid(10,10,(u,v,j,k)=>{
+      const t=rows[k],y=lerp(from,to,t),[mx,mz]=centre(i,y);
+      const e=Math.min(j,10-j),b=Math.min(k,10-k);
+      const l=(cols[j]-.5)*2;
+      const taper=b===0?.61:b===1?.812:b===2?.961:1;
+      const theta=angle+l*span*taper*(.967+Math.sin(t*3.1)*.06)+.084*(t-.5);
+      const edge=Math.min(e,b),rib=style&&edge>2&&(k===4||k===7);
+      const face=edge===0?-.68:edge===1?.35:edge===2?.75:1-.117*l*l;
+      const q=Math.sign(u-.5)*(e===0?1.21:e===1?.75:e===2?.21:.026);
+      const h=Math.sign(v-.5)*(b===0?1.36:b===1?.65:b===2?.231:0);
+      const shade=edge===0?.216:edge===1?.48:edge===2?1.17:.932+.13*Math.sin(j*7+k*.712+i);
+      return stitch(y,mx,mz,theta,face*lift+(rib?-.91:0),q,h-(rib?.17:0),
+        tone(colour,shade*(rib?.51:1)),material,false,cols[j],t);
+    },side<0);
+  }
+  const ribbed=[.038,.036,.035],rubber=[.026,.021,.019];
+  for(let i=0;i<4;i++){
+    const f=fingers[i],lo=f[6],hi=f[7],u=f[8],mid=lo+.527*(hi-lo);
+    armour(i,lo-2,mid-.72,u,1.217,2.649,ribbed,7.34,true);
+    armour(i,mid+2,hi,u,1.155,1.925,mould,7.25,false);
+    const hinge=[116,118,109,98][i];
+    armour(i,hinge-19,lo-5,[-.645,-.489,-.279,.058][i],.656,4.66,mould,i===3?7.475:7.43,true);
+  }
+  // Protective leather over the tendons, tucked beneath the sleeve.
+  function dorsal(x0,x1,y0,y1,lift,col,tag,over){
+    grid(20,15,(u,v,j,k)=>{
+      const y=lerp(y0,y1,v);
+      const e=Math.min(j,20-j),b=Math.min(k,15-k),edge=Math.min(b,e);
+      const f=(b===0?.641:b===1?.899:b===2?.976:1)*(.812+.214*v);
+      const x=lerp(x0,x1,.5+(u-.5)*f)+v*9+(right?-4:0);
+      const q=Math.sign(u-.5)*(e===0?1.1:e===1?.39:0);
+      const h=Math.sign(v-.5)*(b===0?1.36:b===1?.63:0);
+      const w=edge===0?(over?.25:-.31):edge===1?.77:1;
+      const shade=edge===0?.53:edge===1?1.18:edge===2?.712:.91+Math.sin(x+y)*.11;
+      const rib=over?.79*Math.cos(25.133*u)*Math.sin(v*Math.PI):0;
+      return stitch(y,x,12+(right?-5:0),0,lift*w+rib,q+.346*(u-.5),h-.543,tone(col,shade),tag,true,u,v);
+    },side<0);
+  }
+  dorsal(-34,45,9,81,3.014,rubber,7.25,false);
+  dorsal(-29,39,23,69,5.742,mould,7.43,true);
+  if(!fitted){
+    // A replacement scan may lack one of these digits. Keep just the
+    // glove surface when the guards no longer fit.
+    fine.length=edgeStart;
+    for(const [k,a] of Object.entries(geo.attributes))extra[k].length=padStart*a.itemSize;
+  }
+}
+
 // Fitted to the textured brute's neck frame. Millimetres, +Z forward.
 // Every ring is split along the same meridians so the rim stays closed.
 // The body draws the same shell at distance with fewer fittings.
@@ -39628,7 +39825,8 @@ const INJURY = {
 // Extend the shared buffers once at template load. None of this runs when a
 // body spawns. Only the close index addresses the oral cavity and lids.
 // COLOR.w tags 2..11 distinguish wet tissue, enamel, cornea, lid, hair,
-// cloth, metal, reflective tape, glass and the lamp lens. Each triangle has one material.
+// cloth, metal, reflective tape, glass and the lamp lens. Tags between 7.125
+// and 7.5 use panel UVs for glove materials. Each triangle has one material.
 function buildAnatomy(name,geo,close,skel,logical){
   const [cx,sep,ey,dl,dr,my,mz]=LANDMARKS[name];
   const [width,height,recess,skew,lost,aperture]=INJURY[name];
@@ -40048,6 +40246,10 @@ function buildAnatomy(name,geo,close,skel,logical){
     }
     // Small stained plates on the outward surfaces of separated tips.
     // A fused or gloved hand may have no suitable nail beds.
+    if(name==='brute'){
+      fitBruteGlove({arm,side,bone,first,wrist,geo,ox,oy,oz,X,Y,Z,extra,vertex,tone,grid,index,fine});
+      continue;
+    }
     if(name==='alpha')continue;
     const beds=[];
     for(const j of nails.sort((a,b)=>p.getY(a)-p.getY(b))){
