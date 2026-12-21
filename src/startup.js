@@ -91,6 +91,49 @@ async function prepareWebGPU(draw, progress=bootStep) {
   }));
   REFL_CACHE.valid=false; warmShadows();
 }
+// The city's biggest pipelines can compile on the GPU while JS walks
+// the cube map. During High's normal dry run, also prepare Ultra's motion
+// output on capable desktops. No history, 4K targets or quality changes.
+// In pinned r186 render contexts include nesting depth as well as layout.
+// World and temporal resolve are two and three levels below the screen.
+// A different renderer can always follow the ordinary cold path.
+function canPrimeWorld(){
+  return R3.prime==='cube'&&NQ_BACKEND==='webgpu'&&SETTINGS.quality===2&&
+    THREE.REVISION==='186'&&renderer._callDepth===-1;
+}
+function primeWorld(temporal){
+  const frame={renderer},depth=renderer._callDepth,previous=renderer.getRenderObjectFunction();
+  const preview=pass(scene,camera,{samples:temporal?0:4});
+  const stand=temporal?warmGarden():[],batches=[];
+  try{
+    if(temporal){
+      preview.setMRT(motionTargets());
+      preview.getTexture('reactive').type=THREE.UnsignedByteType;
+      preview.getTexture('velocity');
+      for(const b of WORLD_MESHES)if(b.isBatchedMesh){
+        batches.push([b,b.visible,b.frustumCulled,b.perObjectFrustumCulled]);
+        b.visible=true;b.frustumCulled=b.perObjectFrustumCulled=false;
+      }
+    }else{
+      // Leave the rest of High to the usual full-scene pass.
+      renderer.setRenderObjectFunction(function(...args){
+        if(args[4]===MAT.static)this.renderObject(...args);
+      });
+    }
+    preview.setResolutionScale(1/128);
+    preview.setup(frame);
+    renderer._callDepth=temporal?2:1;
+    preview.updateBefore(frame);
+    if(temporal)R3.primedMotion=true;
+  }finally{
+    renderer._callDepth=depth;renderer.setRenderObjectFunction(previous);
+    for(const [b,shown,cull,individual] of batches){
+      b.visible=shown;b.frustumCulled=cull;b.perObjectFrustumCulled=individual;
+    }
+    releaseGarden(stand);
+    preview.dispose();
+  }
+}
 async function prepareTitle(){
   const b=renderer.backend;
   if(!b._completeCompile && !b.device?.createRenderPipelineAsync)return;
@@ -102,6 +145,11 @@ async function prepareTitle(){
     // groups texture references by UUID while building the shader graph.
     try {
       R3.prime='cube'; render(GAME.time);
+      if(canPrimeWorld()&&temporalAA(3)&&navigator.hardwareConcurrency>=8&&
+          (navigator.deviceMemory??8)>=8&&!GPU.soft){
+        await bootStep('Preparing motion',.535,.52);
+        primeWorld(true);
+      }
       if (SETTINGS.quality>=3) {
         await bootStep('Building Ultra reflections',.54,.2);
         R3.prime='mirror'; render(GAME.time);

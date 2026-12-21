@@ -625,6 +625,49 @@ async function prepareWebGPU(draw, progress=bootStep) {
   }));
   REFL_CACHE.valid=false; warmShadows();
 }
+// The city's biggest pipelines can compile on the GPU while JS walks
+// the cube map. During High's normal dry run, also prepare Ultra's motion
+// output on capable desktops. No history, 4K targets or quality changes.
+// In pinned r186 render contexts include nesting depth as well as layout.
+// World and temporal resolve are two and three levels below the screen.
+// A different renderer can always follow the ordinary cold path.
+function canPrimeWorld(){
+  return R3.prime==='cube'&&NQ_BACKEND==='webgpu'&&SETTINGS.quality===2&&
+    THREE.REVISION==='186'&&renderer._callDepth===-1;
+}
+function primeWorld(temporal){
+  const frame={renderer},depth=renderer._callDepth,previous=renderer.getRenderObjectFunction();
+  const preview=pass(scene,camera,{samples:temporal?0:4});
+  const stand=temporal?warmGarden():[],batches=[];
+  try{
+    if(temporal){
+      preview.setMRT(motionTargets());
+      preview.getTexture('reactive').type=THREE.UnsignedByteType;
+      preview.getTexture('velocity');
+      for(const b of WORLD_MESHES)if(b.isBatchedMesh){
+        batches.push([b,b.visible,b.frustumCulled,b.perObjectFrustumCulled]);
+        b.visible=true;b.frustumCulled=b.perObjectFrustumCulled=false;
+      }
+    }else{
+      // Leave the rest of High to the usual full-scene pass.
+      renderer.setRenderObjectFunction(function(...args){
+        if(args[4]===MAT.static)this.renderObject(...args);
+      });
+    }
+    preview.setResolutionScale(1/128);
+    preview.setup(frame);
+    renderer._callDepth=temporal?2:1;
+    preview.updateBefore(frame);
+    if(temporal)R3.primedMotion=true;
+  }finally{
+    renderer._callDepth=depth;renderer.setRenderObjectFunction(previous);
+    for(const [b,shown,cull,individual] of batches){
+      b.visible=shown;b.frustumCulled=cull;b.perObjectFrustumCulled=individual;
+    }
+    releaseGarden(stand);
+    preview.dispose();
+  }
+}
 async function prepareTitle(){
   const b=renderer.backend;
   if(!b._completeCompile && !b.device?.createRenderPipelineAsync)return;
@@ -636,6 +679,11 @@ async function prepareTitle(){
     // groups texture references by UUID while building the shader graph.
     try {
       R3.prime='cube'; render(GAME.time);
+      if(canPrimeWorld()&&temporalAA(3)&&navigator.hardwareConcurrency>=8&&
+          (navigator.deviceMemory??8)>=8&&!GPU.soft){
+        await bootStep('Preparing motion',.535,.52);
+        primeWorld(true);
+      }
       if (SETTINGS.quality>=3) {
         await bootStep('Building Ultra reflections',.54,.2);
         R3.prime='mirror'; render(GAME.time);
@@ -38866,6 +38914,7 @@ function updateEnv(cam) {
     renderer.setRenderTarget(prev);
     ENV.live=pmrem.fromCubemap(capRT.texture);
     scene.environment=ENV.live.texture;
+    if(canPrimeWorld())primeWorld(false);
     for (let f=0;f<6;f++) envFace(f);
     ENV.job.face=6;
   }
@@ -39143,10 +39192,7 @@ function selectSpotLights(q) {
 /* ---------------- shader warm-up: compile every program at load, not on first use in play ---------------- */
 // every shadow map redraws in the warm-up frame, so the shadow-pass pipelines of the stand-ins are built too
 function warmShadows() { sun.shadow.needsUpdate = true; for (const { s } of SPOTS) s.shadow.needsUpdate = true; renderer.shadowMap.needsUpdate = true; }
-// Scene passes draw into render targets, whose program keys differ from the screen's, so compile against one.
-// Materials that may have no object yet (the bow viewmodel, instanced items) get a throwaway stand-in mesh.
-function warmShaders() {
-  const t0 = performance.now(), progs = () => renderer.info.memory.programs, before = progs();
+function warmGarden(){
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(9), 3));
   g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(9), 3)); g.setAttribute('nqm', new THREE.BufferAttribute(new Float32Array(6), 2));
@@ -39162,6 +39208,16 @@ function warmShaders() {
   const park=g.clone();park.deleteAttribute('uv1');
   const stand=[new THREE.Mesh(g,prChartMaterial()),new THREE.Mesh(park,MAT.park)];
   for(const m of stand){m.receiveShadow=m.castShadow=true;m.frustumCulled=false;scene.add(m)}
+  return stand;
+}
+function releaseGarden(stand){
+  for(const m of stand){scene.remove(m);m.geometry.dispose()}
+}
+// Draw into targets with exactly the same layouts as the actual game.
+// Keep throwaway meshes for materials that may have no object yet.
+function warmShaders() {
+  const t0 = performance.now(), progs = () => renderer.info.memory.programs, before = progs();
+  const stand=warmGarden();
   // Every instanced batch the game can ever draw exists from here on, sized for a busy wave, and flushList draws each one as a
   // single invisible instance during the warm-up. Uploading even the rare batches here avoids first-use buffer allocation
   // during a fight. The bow's batches are built the same way by drawing it once now.
@@ -39190,7 +39246,7 @@ function warmShaders() {
     emit(0, -60, 0, 0, 0, 0, 0.05, [0, 0, 0], 0.1); emit(0, -60, 0, 0, 0, 0, 0.05, [0, 0, 0], -0.1); updateParticles(0.001);
     R3.warming = true; warmShadows(); render(GAME.time);
   } catch (e) { console.warn('shader warm-up', e); }
-  finally { R3.warming = false; GAME.showBowInTitle = showBow; renderer.setRenderTarget(prev); for (const m of stand) scene.remove(m); park.dispose(); g.dispose(); if (wz) { wz.rig.mesh.frustumCulled = true; releaseRig(wz); } for (const [i,b] of batches.entries()) { b.visible = visibility[i]; b.frustumCulled = true; b.perObjectFrustumCulled = true; } }
+  finally { R3.warming = false; GAME.showBowInTitle = showBow; renderer.setRenderTarget(prev); releaseGarden(stand); if (wz) { wz.rig.mesh.frustumCulled = true; releaseRig(wz); } for (const [i,b] of batches.entries()) { b.visible = visibility[i]; b.frustumCulled = true; b.perObjectFrustumCulled = true; } }
   warmMeshyZombies();   // every breed and outfit that has landed so far
   R3.warm = { programs: progs() - before, ms: Math.round(performance.now() - t0) };
 }

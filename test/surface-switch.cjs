@@ -4,6 +4,15 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 module.exports=async(page,save)=>{
  const first=await page.evaluate(()=>NQ.SETTINGS.quality);
  const sequence=(process.env.SWAPS||'1,2,3,2,1,2').split(',').map(Number);
+ // Check the expensive graph variants by identity. Wall time includes
+ // driver compilation and refresh cadence and is unsuitable as an assertion.
+ const primed=await page.evaluate(()=>{
+   const r=NQ.renderer;
+   if(!NQ.R3.primedMotion)return false;
+   if(r._callDepth!==-1||r.getRenderObjectFunction()!=null)throw Error('Dry render left a camera hook behind');
+   window.preparedSurfaces=new Set(r._pipelines.programs.fragment.keys());
+   return true;
+ });
  let q=first;const report=[];
  for(const quality of [first,...sequence]){
    const switched=q!==quality,start=Date.now();
@@ -18,6 +27,8 @@ module.exports=async(page,save)=>{
    const ms=Date.now()-start;
    const {image,...frame}=await page.evaluate(()=>{
      const N=NQ,R=N.renderer;
+     const cold=window.preparedSurfaces?[...R._pipelines.programs.fragment.keys()]
+       .filter(s=>s.length>160000&&!window.preparedSurfaces.has(s)).map(s=>s.length):[];
      resetScene([-12.8,44.4,3.35,-.24]);N.DBG.noVM=true;
      for(let i=0;i<16;i++)N.renderOnce();
      const maps=[N.TEXN.texA.value,N.TEXN.texN.value].map(t=>[t.image.width,t.image.depth,t.image.data===null,t.uuid]);
@@ -31,7 +42,7 @@ module.exports=async(page,save)=>{
      const image=snap();
      N.DBG.noVM=false;
      const error=R.backend.gl?.getError()||0;
-     return {maps,shadows,budget,saved:JSON.parse(localStorage.nq_settings).quality,q:N.SETTINGS.quality,render:N.R3.quality,
+     return {maps,shadows,budget,cold,primed:!!N.R3.primedMotion,saved:JSON.parse(localStorage.nq_settings).quality,q:N.SETTINGS.quality,render:N.R3.quality,
        renderSize:[N.R3.W,N.R3.H],image,error,lost:N.GPU.lost,tex:R.info.memory.textures,programs:R.info.memory.programs};
    });
    report.push({quality,ms,...frame});save('surface-switch',report);
@@ -40,6 +51,7 @@ module.exports=async(page,save)=>{
    assert.ok(image.length>15000&&!frame.lost&&!frame.error);
    assert.equal(frame.q,quality);assert.equal(frame.render,quality);
    if(switched)assert.equal(frame.saved,quality);
+   if(primed&&quality===3)assert.deepEqual(frame.cold,[],'Ultra rebuilt a prepared city surface');
    const expected=report.some(r=>r.q>1)?frame.budget:1;
    const casting=quality===3?frame.budget:quality===2?4:1;
    assert.equal(frame.shadows.length,expected,'cached local shadow count');

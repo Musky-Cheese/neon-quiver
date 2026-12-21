@@ -1557,6 +1557,7 @@ function updateEnv(cam) {
     renderer.setRenderTarget(prev);
     ENV.live=pmrem.fromCubemap(capRT.texture);
     scene.environment=ENV.live.texture;
+    if(canPrimeWorld())primeWorld(false);
     for (let f=0;f<6;f++) envFace(f);
     ENV.job.face=6;
   }
@@ -1834,10 +1835,7 @@ function selectSpotLights(q) {
 /* ---------------- shader warm-up: compile every program at load, not on first use in play ---------------- */
 // every shadow map redraws in the warm-up frame, so the shadow-pass pipelines of the stand-ins are built too
 function warmShadows() { sun.shadow.needsUpdate = true; for (const { s } of SPOTS) s.shadow.needsUpdate = true; renderer.shadowMap.needsUpdate = true; }
-// Scene passes draw into render targets, whose program keys differ from the screen's, so compile against one.
-// Materials that may have no object yet (the bow viewmodel, instanced items) get a throwaway stand-in mesh.
-function warmShaders() {
-  const t0 = performance.now(), progs = () => renderer.info.memory.programs, before = progs();
+function warmGarden(){
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(9), 3));
   g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(9), 3)); g.setAttribute('nqm', new THREE.BufferAttribute(new Float32Array(6), 2));
@@ -1853,6 +1851,16 @@ function warmShaders() {
   const park=g.clone();park.deleteAttribute('uv1');
   const stand=[new THREE.Mesh(g,prChartMaterial()),new THREE.Mesh(park,MAT.park)];
   for(const m of stand){m.receiveShadow=m.castShadow=true;m.frustumCulled=false;scene.add(m)}
+  return stand;
+}
+function releaseGarden(stand){
+  for(const m of stand){scene.remove(m);m.geometry.dispose()}
+}
+// Draw into targets with exactly the same layouts as the actual game.
+// Keep throwaway meshes for materials that may have no object yet.
+function warmShaders() {
+  const t0 = performance.now(), progs = () => renderer.info.memory.programs, before = progs();
+  const stand=warmGarden();
   // Every instanced batch the game can ever draw exists from here on, sized for a busy wave, and flushList draws each one as a
   // single invisible instance during the warm-up. Uploading even the rare batches here avoids first-use buffer allocation
   // during a fight. The bow's batches are built the same way by drawing it once now.
@@ -1881,7 +1889,7 @@ function warmShaders() {
     emit(0, -60, 0, 0, 0, 0, 0.05, [0, 0, 0], 0.1); emit(0, -60, 0, 0, 0, 0, 0.05, [0, 0, 0], -0.1); updateParticles(0.001);
     R3.warming = true; warmShadows(); render(GAME.time);
   } catch (e) { console.warn('shader warm-up', e); }
-  finally { R3.warming = false; GAME.showBowInTitle = showBow; renderer.setRenderTarget(prev); for (const m of stand) scene.remove(m); park.dispose(); g.dispose(); if (wz) { wz.rig.mesh.frustumCulled = true; releaseRig(wz); } for (const [i,b] of batches.entries()) { b.visible = visibility[i]; b.frustumCulled = true; b.perObjectFrustumCulled = true; } }
+  finally { R3.warming = false; GAME.showBowInTitle = showBow; renderer.setRenderTarget(prev); releaseGarden(stand); if (wz) { wz.rig.mesh.frustumCulled = true; releaseRig(wz); } for (const [i,b] of batches.entries()) { b.visible = visibility[i]; b.frustumCulled = true; b.perObjectFrustumCulled = true; } }
   warmMeshyZombies();   // every breed and outfit that has landed so far
   R3.warm = { programs: progs() - before, ms: Math.round(performance.now() - t0) };
 }
