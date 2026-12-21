@@ -16,8 +16,8 @@ const INJURY = {
 
 // Extend the shared buffers once at template load. None of this runs when a
 // body spawns. Only the close index addresses the oral cavity and lids.
-// COLOR.w tags 2..10 distinguish wet tissue, enamel, cornea, lid, hair,
-// cloth, metal, reflective tape and glass. Each triangle has one material.
+// COLOR.w tags 2..11 distinguish wet tissue, enamel, cornea, lid, hair,
+// cloth, metal, reflective tape, glass and the lamp lens. Each triangle has one material.
 function buildAnatomy(name,geo,close,skel,logical){
   const [cx,sep,ey,dl,dr,my,mz]=LANDMARKS[name];
   const [width,height,recess,skew,lost,aperture]=INJURY[name];

@@ -55,6 +55,7 @@ function openEscort(g){
   const wing=spawnZombie('runner',q.rx,q.rz,g.wave);
   const pair={cover,wing,born:g.playT,side:q.flank,breakAt:null,seen:null,call:false,load:0,bank:0};
   cover.escort=wing.escort=pair;
+  cover.lamp=true;
   cover.flank=wing.flank=0;
   cover.lane=0;wing.lane=q.flank*.74;
   for(const z of [cover,wing]){

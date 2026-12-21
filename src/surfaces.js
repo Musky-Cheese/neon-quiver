@@ -8,6 +8,9 @@ function wearSample(uv,layer){
 // slice. Convert to a height gradient in world metres before rotating.
 function wearSlope(uv,layer,frequency,width){
   const pair=TEXN.texN.sample(uv).depth(int(NQN.uTexOn.mul(8)));
+  return decodeWearSlope(pair,layer,frequency,width);
+}
+function decodeWearSlope(pair,layer,frequency,width){
   const gain=float(THREE.TSL.textureSize(TEXN.texN).x).mul(.5);
   return (layer?pair.ba:pair.rg).sub(128/255).mul(gain).mul(frequency)
     .mul(smoothstep(.029,.139,width).oneMinus());
@@ -321,11 +324,17 @@ function surfacePatina(W,N,local,roof,wet,mat,M,mx){
   const metalPanel=M(3.5,4.5).or(M(7.5,8.5)),plaster=M(15.5,16.5).or(M(19.5,20.5));
   const plain=mat.lessThan(.1).and(mx.lessThan(.02));
   const range=length(W.sub(cameraPosition));
+  // Compute derivatives for the full quad, including trim edges
+  // where the projection axis or lighting response can change.
+  const a=select(abs(N.x).greaterThan(.5),W.x,W.z),phase=a.mul(vec2(.161,.043));
+  const ax=dFdx(local).toVar(),ay=dFdy(local).toVar();
+  const px=dFdx(phase).toVar(),py=dFdy(phase).toVar();
+  const stamp=(tex,rate,id)=>tex.sample(local.mul(rate).add(phase))
+    .grad(ax.mul(rate).add(px),ay.mul(rate).add(py)).depth(int(id));
   If(NQN.uTexOn.greaterThan(.5).and(upright).and(range.lessThan(71))
     .and(wall.or(plaster).or(metalPanel).or(plain).or(M(12.5,13.5))),()=>{
-    const a=select(abs(N.x).greaterThan(.5),W.x,W.z),phase=a.mul(vec2(.161,.043));
-    const grime=wearSample(local.mul(vec2(.128,.111)).add(phase),0).toVar();
-    const drip=wearSample(local.mul(vec2(.173,.139)).add(phase),2).toVar();
+    const grime=stamp(TEXN.texA,vec2(.128,.111),0).a.toVar();
+    const drip=stamp(TEXN.texA,vec2(.173,.139),2).a.toVar();
     const macro=vn(local.mul(vec2(.46,.274)).add(phase));
     const close=smoothstep(24,71,range).oneMinus();
     const outer=roof.mul(-.76).add(1),skin=smoothstep(.17,.44,rough);
@@ -339,26 +348,27 @@ function surfacePatina(W,N,local,roof,wet,mat,M,mx){
     base.addAssign(vec3(.046,.039,.031).mul(rim).mul(skin).mul(outer).mul(close));
     const slick=deposit.mul(wet).mul(outer).mul(close);
     rough.assign(clampT(rough.add(dust.mul(.056)).sub(slick.mul(.216)).add(grime.sub(.5).mul(.118).mul(skin)),.064,.97));
-    const width=max(fwidth(local).x,fwidth(local).y).toVar();
-    const wallSlope=wearSlope(local.mul(vec2(.128,.111)).add(phase),0,vec2(.128,.111),width)
+    const fw=abs(ax).add(abs(ay)),width=max(fw.x,fw.y).toVar();
+    const slope=(freq,slot)=>decodeWearSlope(stamp(TEXN.texN,freq,NQN.uTexOn.mul(8)),slot,freq,width);
+    const wallSlope=slope(vec2(.128,.111),0)
       .mul(.00154).mul(close).mul(skin).toVar();
     bump.addAssign(deposit.mul(.00043).mul(close).mul(skin));
     If(plaster.or(plain),()=>{
-      const at=local.mul(.115).add(phase);
+      // Fractures are resolved on the same basis as the patina.
       const scale=close.mul(smoothstep(.414,.776,macro)).mul(select(plain,float(.261),float(.815)));
-      const fracture=wearSample(at,1).mul(scale);
+      const fracture=stamp(TEXN.texA,.115,1).a.mul(scale);
       base.mulAssign(fracture.mul(-.75).add(1));
-      wallSlope.subAssign(wearSlope(at,1,.115,width).mul(scale).mul(.004));
+      wallSlope.subAssign(slope(.115,1).mul(scale).mul(.004));
     });
     If(metalPanel,()=>{
-      const pit=wearSample(local.mul(.369).add(phase),3);
+      const pit=stamp(TEXN.texA,.369,3).a;
       const rust=smoothstep(.665,.89,pit.mul(.66).add(grime.mul(.24)).add(dust.mul(.22)).add(deposit.mul(.255)))
         .mul(close).mul(outer);
       base.assign(mix(base,vec3(.21,.079,.025).mul(grime.mul(1.28)),rust));
       metal.mulAssign(rust.oneMinus());rough.assign(mix(rough,.846,rust));
       envK.mulAssign(rust.mul(-.72).add(1));bump.addAssign(pit.mul(.00086).sub(rust.mul(.0013)));
     });
-    NQP.filmSlope.addAssign(vec2(dot(wallSlope,dFdx(local)),dot(wallSlope,dFdy(local))));
+    NQP.filmSlope.addAssign(vec2(dot(wallSlope,ax),dot(wallSlope,ay)));
   });
 }
 

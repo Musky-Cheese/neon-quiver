@@ -275,6 +275,7 @@ const STAT_PL = 11, DYN_MIN = 2, STAT_FADE = 4, STAT_STICK = 0.6;
 const _statLit = []; let _statT = 0;
 const byFD = (a, b) => a.fd - b.fd, byLD = (a, b) => a.ld - b.ld;
 function updateLights3(cam) {
+  updateLamp(cam);
   const T = THEME;
   ROOM_LIGHT.ambient.value.set(...T.ambHi,T===THEMES.blackout?.032:T.pr?.37:T===THEMES.neon?.228:.246);
   const m=camera.matrixWorld.elements, beam=DREAD.on&&GAME.state!=='title';

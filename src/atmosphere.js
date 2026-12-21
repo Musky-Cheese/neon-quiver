@@ -124,7 +124,7 @@ function buildShafts(world,q) {
     const amount=smoothstep(1.2,23,travel).mul(.24).add(.59);
     const scattering=travel.mul(-.031).exp().oneMinus().mul(sum.div(steps)).mul(phase).mul(amount);
     const steam=steamIntegrate(STEAM.volume,eye,ray,travel,jitter,q===3?20:14);
-    const colour=SHAFT.colour.mul(scattering).add(steam);
+    const colour=SHAFT.colour.mul(scattering).add(steam).add(lampShaft(eye,ray,travel));
     return vec4(colour,min(D,100));
   })(),null,null,{depthBuffer:false,resolutionScale:.5});
   light.name='Sun shafts';

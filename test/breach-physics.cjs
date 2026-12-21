@@ -46,6 +46,12 @@ async function run(){
    api.releaseHelmet(z,[0,0,-1]);
    assert.equal(api.DEBRIS.length,1);
    const d=api.DEBRIS[0],s=d.shell,hz=[20,24,30,60,90,120,144,240][trial%8];
+   if(scan&&trial===0){
+    const a=d.mesh.attributes.position.array;
+    const radius=s.radius/Math.max(s.scale.x,s.scale.y,s.scale.z);
+    for(let j=0;j<a.length;j+=3)
+     assert.ok(Math.hypot(a[j],a[j+1],a[j+2])<radius,'Fitting outside collision radius');
+   }
    let clearance=10,tilt,inside=0,t=0,top=0;
    for(let i=0;i<6*hz;i++){
     t=(i+1)/hz;

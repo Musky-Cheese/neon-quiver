@@ -195,6 +195,7 @@ class NQClusterNode extends THREE.LightsNode {
     const lm = builder.context.reflectedLight; lm.directDiffuse.toStack(); lm.directSpecular.toStack();
     const pbr = builder.material && builder.material.isMeshStandardMaterial === true;
     super.setupLights(builder, lightNodes);
+    lampLight(builder,this);
     Fn(() => {
       const base=this._cluster.mul(CL.CHUNKS).toVar();
       Loop(CL.CHUNKS, ({ i }) => {
@@ -269,6 +270,7 @@ class NQForwardNode extends THREE.LightsNode {
     lm.directDiffuse.toStack();lm.directSpecular.toStack();
     const pbr=!!builder.material?.isMeshStandardMaterial;
     super.setupLights(builder,nodes);
+    lampLight(builder,this);
     Fn(()=>{
       Loop(AIR.count,({i})=>{
         // Use this pass's camera for the bow, street, mirror and cube faces.

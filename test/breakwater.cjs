@@ -45,6 +45,7 @@ module.exports=async(page,save)=>{
         const row={rate,choice,count,total};rows.push(row);
         if(!pair)continue;
         const {wing,cover}=pair;
+        row.lamp=cover.lamp&&!wing.lamp;
         row.entry=[cover.x,cover.z,wing.x,wing.z];
         row.vent=0;row.quiet=0;row.drift=0;
         row.maxBank=0;row.overlap=0;row.observed=false;row.maxJump=0;
@@ -155,7 +156,7 @@ module.exports=async(page,save)=>{
   for(const r of data.rows){
     const note=JSON.stringify(r);
     assert.equal(r.total,15,note);assert.equal(r.count,r.total,note);
-    assert.ok(r.observed&&r.maxBank>.21&&r.shots===2&&r.hits===2&&r.kill,note);
+    assert.ok(r.lamp&&r.observed&&r.maxBank>.21&&r.shots===2&&r.hits===2&&r.kill,note);
     assert.ok(r.vent>.85&&r.quiet===0&&r.drift>.1&&r.drift<.42,note);
     assert.equal(r.parts,1,note);assert.equal(r.overlap,0,note);
     assert.ok(r.lowestClearance>.3&&r.maxJump<.32,note);

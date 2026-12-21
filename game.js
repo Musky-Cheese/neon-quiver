@@ -811,6 +811,9 @@ function wearSample(uv,layer){
 // slice. Convert to a height gradient in world metres before rotating.
 function wearSlope(uv,layer,frequency,width){
   const pair=TEXN.texN.sample(uv).depth(int(NQN.uTexOn.mul(8)));
+  return decodeWearSlope(pair,layer,frequency,width);
+}
+function decodeWearSlope(pair,layer,frequency,width){
   const gain=float(THREE.TSL.textureSize(TEXN.texN).x).mul(.5);
   return (layer?pair.ba:pair.rg).sub(128/255).mul(gain).mul(frequency)
     .mul(smoothstep(.029,.139,width).oneMinus());
@@ -1124,11 +1127,17 @@ function surfacePatina(W,N,local,roof,wet,mat,M,mx){
   const metalPanel=M(3.5,4.5).or(M(7.5,8.5)),plaster=M(15.5,16.5).or(M(19.5,20.5));
   const plain=mat.lessThan(.1).and(mx.lessThan(.02));
   const range=length(W.sub(cameraPosition));
+  // Compute derivatives for the full quad, including trim edges
+  // where the projection axis or lighting response can change.
+  const a=select(abs(N.x).greaterThan(.5),W.x,W.z),phase=a.mul(vec2(.161,.043));
+  const ax=dFdx(local).toVar(),ay=dFdy(local).toVar();
+  const px=dFdx(phase).toVar(),py=dFdy(phase).toVar();
+  const stamp=(tex,rate,id)=>tex.sample(local.mul(rate).add(phase))
+    .grad(ax.mul(rate).add(px),ay.mul(rate).add(py)).depth(int(id));
   If(NQN.uTexOn.greaterThan(.5).and(upright).and(range.lessThan(71))
     .and(wall.or(plaster).or(metalPanel).or(plain).or(M(12.5,13.5))),()=>{
-    const a=select(abs(N.x).greaterThan(.5),W.x,W.z),phase=a.mul(vec2(.161,.043));
-    const grime=wearSample(local.mul(vec2(.128,.111)).add(phase),0).toVar();
-    const drip=wearSample(local.mul(vec2(.173,.139)).add(phase),2).toVar();
+    const grime=stamp(TEXN.texA,vec2(.128,.111),0).a.toVar();
+    const drip=stamp(TEXN.texA,vec2(.173,.139),2).a.toVar();
     const macro=vn(local.mul(vec2(.46,.274)).add(phase));
     const close=smoothstep(24,71,range).oneMinus();
     const outer=roof.mul(-.76).add(1),skin=smoothstep(.17,.44,rough);
@@ -1142,26 +1151,27 @@ function surfacePatina(W,N,local,roof,wet,mat,M,mx){
     base.addAssign(vec3(.046,.039,.031).mul(rim).mul(skin).mul(outer).mul(close));
     const slick=deposit.mul(wet).mul(outer).mul(close);
     rough.assign(clampT(rough.add(dust.mul(.056)).sub(slick.mul(.216)).add(grime.sub(.5).mul(.118).mul(skin)),.064,.97));
-    const width=max(fwidth(local).x,fwidth(local).y).toVar();
-    const wallSlope=wearSlope(local.mul(vec2(.128,.111)).add(phase),0,vec2(.128,.111),width)
+    const fw=abs(ax).add(abs(ay)),width=max(fw.x,fw.y).toVar();
+    const slope=(freq,slot)=>decodeWearSlope(stamp(TEXN.texN,freq,NQN.uTexOn.mul(8)),slot,freq,width);
+    const wallSlope=slope(vec2(.128,.111),0)
       .mul(.00154).mul(close).mul(skin).toVar();
     bump.addAssign(deposit.mul(.00043).mul(close).mul(skin));
     If(plaster.or(plain),()=>{
-      const at=local.mul(.115).add(phase);
+      // Fractures are resolved on the same basis as the patina.
       const scale=close.mul(smoothstep(.414,.776,macro)).mul(select(plain,float(.261),float(.815)));
-      const fracture=wearSample(at,1).mul(scale);
+      const fracture=stamp(TEXN.texA,.115,1).a.mul(scale);
       base.mulAssign(fracture.mul(-.75).add(1));
-      wallSlope.subAssign(wearSlope(at,1,.115,width).mul(scale).mul(.004));
+      wallSlope.subAssign(slope(.115,1).mul(scale).mul(.004));
     });
     If(metalPanel,()=>{
-      const pit=wearSample(local.mul(.369).add(phase),3);
+      const pit=stamp(TEXN.texA,.369,3).a;
       const rust=smoothstep(.665,.89,pit.mul(.66).add(grime.mul(.24)).add(dust.mul(.22)).add(deposit.mul(.255)))
         .mul(close).mul(outer);
       base.assign(mix(base,vec3(.21,.079,.025).mul(grime.mul(1.28)),rust));
       metal.mulAssign(rust.oneMinus());rough.assign(mix(rough,.846,rust));
       envK.mulAssign(rust.mul(-.72).add(1));bump.addAssign(pit.mul(.00086).sub(rust.mul(.0013)));
     });
-    NQP.filmSlope.addAssign(vec2(dot(wallSlope,dFdx(local)),dot(wallSlope,dFdy(local))));
+    NQP.filmSlope.addAssign(vec2(dot(wallSlope,ax),dot(wallSlope,ay)));
   });
 }
 
@@ -1795,12 +1805,14 @@ const nqBrick = Fn(([fc]) => {
   return vec2(h21(floor(b)), m);
 }).setLayout({ name: 'nqBrick', type: 'vec2', inputs: [{ name: 'fc', type: 'vec2' }] });
 // triplanar Ultra texture layer: colour (rgb) + AO/roughness, and a whiteout-blended world normal
-const nqTri = (L, W, N, sc) => {
+const nqTri = (L, W, N, sc, ddx, ddy) => {
   const w = pow(abs(N), vec3(4)).toVar(); w.divAssign(w.x.add(w.y).add(w.z));
   const ux = W.zy.mul(sc), uy = W.xz.mul(sc), uz = W.xy.mul(sc);
   const a = vec3(0).toVar(), ro = vec3(0).toVar(), nx = vec3(0).toVar(), ny = vec3(0).toVar(), nz = vec3(0).toVar();
-  for (const [wk, u, n] of [[w.x, ux, nx], [w.y, uy, ny], [w.z, uz, nz]]) If(wk.greaterThan(0.02), () => {
-    const color=TEXN.texA.sample(u).depth(L).toVar(), packed=TEXN.texN.sample(u).depth(L).toVar();
+  for (const [wk, u, n, uv] of [[w.x, ux, nx,"zy"], [w.y, uy, ny,"xz"], [w.z, uz, nz,"xy"]]) If(wk.greaterThan(0.02), () => {
+    const dx=ddx[uv].mul(sc).toVar(),dy=ddy[uv].mul(sc).toVar();
+    const color=TEXN.texA.sample(u).grad(dx,dy).depth(L).toVar();
+    const packed=TEXN.texN.sample(u).grad(dx,dy).depth(L).toVar();
     const xy=packed.xy.mul(2).sub(1);
     a.addAssign(color.rgb.mul(wk));ro.addAssign(vec3(packed.zw,color.a).mul(wk));
     n.assign(vec3(xy,sqrt(max(.0001,float(1).sub(dot(xy,xy))))));
@@ -3162,6 +3174,7 @@ function nqSurface(material, builder) {
             emis.assign(select(tape,C.rgb.mul(backscatter),vec3(.228,.248,.27).mul(highlight)
               .mul(select(glint,float(1),float(.307))).mul(scuff.mul(-.52).add(1))
               .mul(PRU.day.mul(.654).add(.384))));
+            If(tag.greaterThan(10.5),()=>{emis.addAssign(lampGlass(W,N0))});
           });
           If(abs(tag.sub(4)).lessThan(.25),()=>{
             // Radial fibres converge at the pupil. Capillaries enter
@@ -3554,6 +3567,12 @@ function nqSurface(material, builder) {
     rough.assign(select(metallic,.34,select(cloth,.83,.61)).add(scuff.mul(.14)).sub(damp.mul(.226)));
     metal.assign(select(metallic,.57,.01));rimK.assign(.31);
     bumpH.assign(grain.mul(.00052).add(scuff.mul(.00039)).add(twill.mul(.00013)));
+    If(mx.lessThan(-5.5),()=>{
+      const sky=smoothstep(-.46,.33,THREE.TSL.reflect(normalize(W.sub(cameraPosition)),N0).y);
+      const rim=pow(clampT(dot(normalize(cameraPosition.sub(W)),N0),0,1).oneMinus(),3);
+      emis.assign(vec3(.127,.142,.176).mul(sky.mul(.184).add(rim.mul(.17)).add(.058)).mul(PRU.day.mul(.7).add(.46)));
+    });
+    If(mx.greaterThan(10.5),()=>{emis.assign(lampGlass(W,N0))});
     // Snow kicked up beneath the moving boot only clings around the welt.
     const welt=smoothstep(.012,.092,W.y).oneMinus().mul(NQN.uSnowCov).mul(nqIn.oneMinus());
     base.assign(mix(base,vec3(.392,.422,.471),welt.mul(smoothstep(-.24,.23,scuff.add(grain.mul(.65))))));
@@ -3880,11 +3899,15 @@ function nqSurface(material, builder) {
     // High and Ultra: CC0 photo detail, triplanar. Never compiled into the textured Meshy models (trees, bushes, lanterns): none
     // of their material ids picks a layer, and its three texture arrays took the batched trees to 17 samplers on Ultra, one past
     // WebGPU's per-stage limit, so their pipeline failed and the trees went missing
+    // Preserve the pixel footprint even where adjacent fragments skip an
+    // axis or use a different layer. Interpolate UVs at the selected
+    // frequency, with gradients computed before material selection.
+    const dx=dFdx(W).toVar(),dy=dFdy(W).toVar();
     if (!hasMap && fixed===null && !D.NQ_CAR) If(NQN.uTexOn.greaterThan(0.5).and(nqTL.greaterThan(-0.5)).and(nqTS.greaterThan(0.01)), () => {
       const li = int(nqTL.add(0.5)), sc = NQN.uTexS.element(li), mean = NQN.uTexM.element(li);
       const flagstone=nqTL.equal(15).and(mat.greaterThan(16.1)).and(mat.lessThan(16.32)).toVar();
       const frequency=facadeOn?sc.x.mul(select(flagstone,2.057,select(nqTL.equal(15),2.78,1))).toVar():sc.x;
-      const tr=nqTri(li,W,N0,frequency);
+      const tr=nqTri(li,W,N0,frequency,dx,dy);
       const det = pow(tr.a, vec3(2.2)).div(max(mean.rgb, vec3(0.02)));          // photo detail relative to the layer's average colour
       base.mulAssign(mix(vec3(1), clampT(det, 0, 3), nqTS));
       nqOcc.mulAssign(mix(1,tr.ro.x,nqTS.mul(.38)));
@@ -3894,14 +3917,14 @@ function nqSurface(material, builder) {
       if(facadeOn) If(nqTL.equal(15).and(mat.greaterThan(16.03)).and(mat.lessThan(16.32)),()=>{
         // Keep the broad fracture map on the rock. Its smaller grains
         // scatter the sun at the shoreline, down to the texture mip.
-        const px=fwidth(W).toVar();
+        const px=abs(dx).add(abs(dy)).toVar();
         const clear=smoothstep(.00124,.0106,max(px.y,max(px.x,px.z))).oneMinus();
         If(clear.greaterThan(.001),()=>{
           // Assign the repeat rate before nqTri's three conditional reads.
           // Otherwise a face skipping the X projection can sample the Y
           // and Z textures at zero frequency in the generated shader.
           const grainScale=select(flagstone,3.73,5.716).toVar();
-          const fine=nqTri(int(15),W,N0,grainScale);
+          const fine=nqTri(int(15),W,N0,grainScale,dx,dy);
           const shell=clampT(fine.a.g.div(max(.1,pow(mean.g,.455))),.47,1.67);
           const contrast=shell.sub(1).mul(0.958).add(fine.ro.x.sub(.82).mul(0.5)).add(1);
           const grit=clear.toVar();
@@ -5086,6 +5109,140 @@ function gpuProfPoll() {
   }).catch(() => { }).finally(() => { GPU_PROF.busy = false; });
 }
 
+// One working helmet lamp identifies the escort, including when a different
+// Brute walks past. Store the source in the same frame as the lens mesh.
+const LAMP={
+  bounds:Array.from({length:3},()=>({
+    lo:uniform(new THREE.Vector3()).setGroup(renderGroup),
+    hi:uniform(new THREE.Vector3()).setGroup(renderGroup)
+  })),
+  hits:new Map(),
+  pos:uniform(new THREE.Vector4(0,0,0,0)).setGroup(renderGroup),
+  axis:uniform(new THREE.Vector4(0,0,1,0)).setGroup(renderGroup),
+  origin:new THREE.Vector3(),forward:new THREE.Vector3(),side:new THREE.Vector3(),up:new THREE.Vector3()
+};
+function updateLamp(cam){
+  const {origin:p,forward:n}=LAMP,A=LAMP.pos.value,B=LAMP.axis.value;
+  A.w=0;
+  let frame=null,loose=false,d2=38**2;
+  for(const z of ZOMBIES){
+    if(!z.lamp||z.dead||!z.rig?.mz||!wearsHelmet(z))continue;
+    const r=(z.x-cam[0])**2+(z.z-cam[2])**2;
+    if(r<d2){d2=r;frame=z.rig.B.neck.matrixWorld}
+  }
+  for(const d of DEBRIS){
+    const s=d.shell;
+    if(!s?.lamp||s.sounded||s.sleep)continue;
+    const r=(d.p[0]-cam[0])**2+(d.p[2]-cam[2])**2;
+    if(r>38**2)continue;
+    d2=r;loose=true;frame=s.frame;
+  }
+  if(!frame)return;
+  p.fromArray(BREACH_LAMP.point).multiplyScalar(.001);
+  if(loose){p.y-=BREACH_CENTER[1];p.z-=BREACH_CENTER[2]}
+  else p.x+=BREACH_CENTER[0];
+  p.applyMatrix4(frame);
+  n.fromArray(BREACH_LAMP.axis).transformDirection(frame);
+  A.set(p.x,p.y,p.z,clamp((38-Math.sqrt(d2))*.17,0,1));
+  B.set(n.x,n.y,n.z,12);
+  castLamp(p,n,frame);
+}
+function lampLight(builder,lightNode){
+  const p=LAMP.pos,a=LAMP.axis;
+  Fn(()=>{
+    If(p.w.greaterThan(.0001),()=>{
+      const path=positionWorld.sub(p.xyz).toVar(),t=dot(path,a.xyz).toVar(),r2=dot(path,path).toVar();
+      If(t.greaterThan(.007).and(t.lessThan(a.w)).and(r2.lessThan(t.mul(t).mul(1.133))),()=>{
+        const slope=max(0,r2.div(t.mul(t)).sub(1));
+        const falloff=smoothstep(.032,.132,slope).oneMinus();
+        const focus=smoothstep(.001,.039,slope).oneMinus().mul(2.43).add(1);
+        const intensity=p.w.mul(falloff).mul(focus).mul(smoothstep(7.5,a.w,t).oneMinus()).mul(lampDepth(path,t)).div(r2.add(.287));
+        const L=cameraViewMatrix.mul(vec4(path.negate(),0)).xyz.normalize();
+        builder.lightsNode.setupDirectLight(builder,lightNode,{lightDirection:L,lightColor:vec3(45.32,24.1,9.67).mul(intensity)});
+      });
+    });
+  },'void')();
+}
+function lampGlass(W,N){
+  const P=LAMP.pos,active=smoothstep(.043,.076,length(W.sub(P.xyz))).oneMinus().mul(P.w);
+  const view=max(0,dot(N,normalize(cameraPosition.sub(W))));
+  return vec3(5.24,2.21,.401).mul(active).mul(view.mul(view).mul(2.61).add(.42));
+}
+// Integrate inverse-square falloff along the visible part of the
+// camera ray. In angle space the radial falloff and the Jacobian cancel.
+// The only remaining scale factor is inverse distance to the ray.
+function lampShaft(eye,ray,travel){
+  const col=vec3(0).toVar(),p=LAMP.pos,a=LAMP.axis;
+  If(p.w.greaterThan(.0001),()=>{
+    const rel=eye.sub(p.xyz).toVar(),u=dot(rel,ray).toVar(),H=rel.sub(ray.mul(u)).toVar();
+    const h2=dot(H,H).toVar(),r2=a.w.mul(a.w).toVar();
+    const closest=u.add(u.negate().clamp(0,travel));
+    If(h2.add(closest.mul(closest)).lessThan(r2),()=>{
+      const h=sqrt(h2.add(.00016)).toVar();
+      const base=dot(H,a.xyz).div(h),front=dot(ray,a.xyz);
+      const fit=base.mul(base).add(front.mul(front)).toVar();
+      If(fit.greaterThan(.873),()=>{
+        const c=atan(front,base.add(.00001)).toVar(),cap=sqrt(max(0,r2.sub(h2)));
+        const near=atan(max(cap.negate(),u),h),far=atan(min(cap,u.add(travel)),h);
+        const cut=x=>smoothstep(-.308,.308,x.sub(c));
+        const range=max(0,cut(far).sub(cut(near)));
+        const intensity=range.mul(smoothstep(.873,.997,fit)).div(h.add(.134)).mul(p.w);
+        const phase=smoothstep(-.986,-.452,front).mul(.644).add(.038);
+        // Test the densest point on the visible ray against the
+        // same blockers as the surfaces and individual raindrops.
+        const d=front.mul(h).div(max(.0001,base)).clamp(max(cap.negate(),u),min(cap,u.add(travel)));
+        const path=H.add(ray.mul(d)).toVar(),t=dot(path,a.xyz);
+        const occlusion=lampDepth(path,t).mul(smoothstep(7.5,a.w,t).oneMinus());
+        const haze=clampT(NQN.uAirK.mul(83.1),.17,1);
+        col.assign(vec3(.062,.033,.012).mul(intensity).mul(phase).mul(occlusion).mul(haze));
+      });
+    });
+  });
+  return col;
+}
+// A short fan of rays picks the three blockers covering the most of
+// the beam. Intersect their bounds analytically at shading time. This
+// leaves the sampler budget unchanged even for the compact shader set.
+function castLamp(p,n,frame){
+  const U=LAMP.side.fromArray(BREACH_LAMP.right).transformDirection(frame),V=LAMP.up.crossVectors(n,U);
+  const x=p.x,y=p.y,z=p.z,tx=x+12*n.x,tz=z+12*n.z;
+  const range=worldCandidates(Math.min(x,tx-4.45),Math.max(x,tx+4.45),Math.min(z,tz-4.45),Math.max(z,tz+4.45));
+  const boxes=range[0],poles=range[1],hits=LAMP.hits;hits.clear();
+  for(let j=-5;j<=5;j++)for(let i=-5;i<=5;i++){
+    const r=i*i+j*j;
+    if(r>26)continue;
+    const u=i*.068,v=j*.068;
+    const a=n.x+u*U.x+v*V.x,b=n.y+u*U.y+v*V.y,c=n.z+u*U.z+v*V.z;
+    let t=12,hit=null;
+    for(const box of boxes){const d=boxHit(box,x,y,z,a,b,c,t);if(d<t){t=d;hit=box}}
+    for(const pole of poles){const d=roundHit(pole,x,y,z,a,b,c,t);if(d<t){t=d;hit=pole}}
+    if(hit)hits.set(hit,(hits.get(hit)||0)+1/(1+r*.13));
+  }
+  for(const {lo,hi} of LAMP.bounds){
+    let best=0,obj;
+    for(const [b,weight] of hits)if(weight>best){best=weight;obj=b}
+    if(!obj){lo.value.set(30,30,30);hi.value.set(31,31,31);continue}
+    hits.delete(obj);
+    if(obj.r!==undefined){
+      lo.value.set(obj.x-obj.r-x,-y,obj.z-obj.r-z);
+      hi.value.set(obj.x+obj.r-x,obj.h-y,obj.z+obj.r-z);
+    }else{
+      lo.value.set(obj.x0-x,obj.y0-y,obj.z0-z);
+      hi.value.set(obj.x1-x,obj.y1-y,obj.z1-z);
+    }
+  }
+}
+function lampDepth(v,t){
+  const inv=stepT(vec3(0),v).mul(2).sub(1).div(max(vec3(.00002),abs(v))).toVar();
+  const nearest=float(12).toVar();
+  for(const {lo,hi} of LAMP.bounds){
+    const a=lo.mul(inv),b=hi.mul(inv),l=min(a,b),r=max(a,b);
+    const enter=max(max(l.x,l.y),max(l.z,0)),exit=min(min(r.x,r.y),r.z);
+    nearest.assign(min(nearest,select(exit.greaterThan(enter),enter.mul(t),float(12))));
+  }
+  return smoothstep(t.sub(.194),t.sub(.045),nearest);
+}
+
 const RAIN_U={
   uAlpha:uniform(.5), uRainCol:uniform(new THREE.Color()),
   uDens:uniform(.7), uWind:uniform(new THREE.Vector2(.4,0)),
@@ -5217,6 +5374,12 @@ function rainGPU() {
         const light=U.uRainCol.mul(.206).add(vec3(.41,.36,.3).mul(beam)).toVar();
         const neon=vec3(.368,.205,.063).mul(spill.b).add(vec3(.059,.21,.312).mul(spill.a));
         light.addAssign(neon.mul(NQN.uNeon.add(.12)));
+        If(LAMP.pos.w.greaterThan(.0001),()=>{
+          const p=head.sub(LAMP.pos.xyz).toVar(),s=dot(p,LAMP.axis.xyz).toVar(),r=dot(p,p).toVar();
+          const focus=smoothstep(.919,.993,s.mul(THREE.TSL.inverseSqrt(max(.001,r))));
+          const along=smoothstep(7.5,LAMP.axis.w,s).oneMinus().mul(lampDepth(p,s));
+          light.addAssign(vec3(4.9,2.505,.847).mul(focus).mul(along).mul(LAMP.pos.w).div(r.add(.29)));
+        });
         // Evaluate the live lights once per corner, including the glow
         // of a moving special arrow. The streak itself is a soft capsule.
         Loop(AIR.count,({i})=>{
@@ -5986,7 +6149,7 @@ function buildShafts(world,q) {
     const amount=smoothstep(1.2,23,travel).mul(.24).add(.59);
     const scattering=travel.mul(-.031).exp().oneMinus().mul(sum.div(steps)).mul(phase).mul(amount);
     const steam=steamIntegrate(STEAM.volume,eye,ray,travel,jitter,q===3?20:14);
-    const colour=SHAFT.colour.mul(scattering).add(steam);
+    const colour=SHAFT.colour.mul(scattering).add(steam).add(lampShaft(eye,ray,travel));
     return vec4(colour,min(D,100));
   })(),null,null,{depthBuffer:false,resolutionScale:.5});
   light.name='Sun shafts';
@@ -6721,6 +6884,7 @@ class NQClusterNode extends THREE.LightsNode {
     const lm = builder.context.reflectedLight; lm.directDiffuse.toStack(); lm.directSpecular.toStack();
     const pbr = builder.material && builder.material.isMeshStandardMaterial === true;
     super.setupLights(builder, lightNodes);
+    lampLight(builder,this);
     Fn(() => {
       const base=this._cluster.mul(CL.CHUNKS).toVar();
       Loop(CL.CHUNKS, ({ i }) => {
@@ -6795,6 +6959,7 @@ class NQForwardNode extends THREE.LightsNode {
     lm.directDiffuse.toStack();lm.directSpecular.toStack();
     const pbr=!!builder.material?.isMeshStandardMaterial;
     super.setupLights(builder,nodes);
+    lampLight(builder,this);
     Fn(()=>{
       Loop(AIR.count,({i})=>{
         // Use this pass's camera for the bow, street, mirror and cube faces.
@@ -35539,6 +35704,7 @@ function openEscort(g){
   const wing=spawnZombie('runner',q.rx,q.rz,g.wave);
   const pair={cover,wing,born:g.playT,side:q.flank,breakAt:null,seen:null,call:false,load:0,bank:0};
   cover.escort=wing.escort=pair;
+  cover.lamp=true;
   cover.flank=wing.flank=0;
   cover.lane=0;wing.lane=q.flank*.74;
   for(const z of [cover,wing]){
@@ -38824,6 +38990,7 @@ function fitWardrobe(name,geo,X,Y,Z,extra,vertex,primary,detail){
 // Fitted to the textured brute's neck frame. Millimetres, +Z forward.
 // Every ring is split along the same meridians so the rim stays closed.
 // The body draws the same shell at distance with fewer fittings.
+const BREACH_LAMP={point:[54,285,168],axis:[-.089,-.22,.97143811],right:[.99582,0,.091236]};
 function breachShell(){
   const points=[], shell=[], trim=[], fine=[];
   let dst=shell;
@@ -38996,6 +39163,33 @@ function breachShell(){
     const u=R()*.31-.18,v=.167+.317*R();
     patch(u,u+.004+R()*.035,v,v+.004+R()*.012,slate,1.74,7,.008);
   }
+  // An old sealed rescue light. The ridged bezel, recessed reflector and
+  // emitter follow a single optical axis in both the worn and loose shell.
+  dst=shell;
+  const {point:lamp,axis:d,right:u}=BREACH_LAMP,
+    up=[d[1]*u[2],d[2]*u[0]-d[0]*u[2],-d[1]*u[0]];
+  let A;
+  function band(depth,r,c,tag=8,slant=0){
+    const B=[];
+    for(let i=0;i<16;i++){
+      const a=i*tau/16;
+      const h=u.map((x,j)=>x*Math.cos(a)+up[j]*Math.sin(a));
+      B.push(pt(lamp.map((x,j)=>x+d[j]*depth+h[j]*r),
+        h.map((x,j)=>x+d[j]*slant),c,tag));
+    }
+    if(A)for(let i=0;i<16;i++){const j=(i+1)%16;quad(A[i],A[j],B[j],B[i])}
+    A=B;
+  }
+  band(-57,17,black,7);band(-31,21,edge,7);band(-18,21,black,7);
+  band(-17,20.5,edge);band(-14,21.5,iron);band(-9,21.5,edge);
+  band(-7,20,black);band(-6,21.5,steel);band(-3,21.5,iron);
+  band(-1.3,20.7,iron,8,.72);band(0,18.25,alloy,8,4);band(0,16,edge,8,4);
+  band(-1,15.1,black,7,4);band(-3,15.1,steel,8,5);
+  A=null;const lens=[.52,.21,.027];
+  band(-3,15.1,lens,11,2);band(-2.1,12.3,lens,11,3.6);
+  band(-1.4,7.3,white,11,5);band(-1,4.8,white,11,8);
+  const led=pt(lamp.map((x,j)=>x-d[j]*.8),d,alloy,11);
+  for(let i=0;i<16;i++)dst.push(A[i],A[(i+1)%16],led);
   return {points,shell,trim,fine};
 }
 
@@ -39006,14 +39200,17 @@ const BREACH_CENTER=[-.008,.278,.052];
 function prepareBreachShell(){
   const {points,shell,trim,fine}=breachShell(),g=new Geo();
   const tags=new Uint8Array(points.length);
+  let radius=0;
   for(const [x,y,z,nx,ny,nz,red,green,blue,tag] of points){
     tags[g.n]=tag;
+    // Collide the outer rim of the lamp as well as the crown, at any spin.
+    radius=Math.max(radius,Math.hypot(x*.001,y*.001-BREACH_CENTER[1],z*.001-BREACH_CENTER[2]));
     g._vert(null,x*.001,y*.001-BREACH_CENTER[1],z*.001-BREACH_CENTER[2],
-      nx,ny,nz,[red,green,blue],0,tag===8?49:48);
+      nx,ny,nz,[red,green,blue],tag===11?11:-7,tag===8?49:48);
   }
   g.i=shell.concat(trim,fine);
   const mesh=g.build();
-  mesh.userData.plate={tags,shell:shell.length,trim:shell.length+trim.length};
+  mesh.userData.plate={tags,radius:radius+.001,shell:shell.length,trim:shell.length+trim.length};
   return mesh;
 }
 MESH.breachShell=prepareBreachShell();
@@ -39058,9 +39255,9 @@ function releaseHelmet(z,dir){
   const v=[x*3.13-w*side,3.21+.46*(dir?.[1]||0),w*3.13+x*side];
   const pivot=scan?new THREE.Vector3():new THREE.Vector3(...center);
   const axis=new THREE.Vector3(w*1.3+side*.42,side*.39,-x*1.3+side*.27).normalize();
-  const shell={q,scale,axis,pivot,origin,frame,turn:new THREE.Quaternion(),step:0,mask:!scan,
+  const shell={q,scale,axis,pivot,origin,frame,lamp:scan&&!!z.lamp,turn:new THREE.Quaternion(),step:0,mask:!scan,
     neck:z.rig?.B?.neck,center,age:0,rest:0,launch:v[1],angular:axis.clone().multiplyScalar(fxRange(6.5,10.3)),
-    radius:(scan ? .136 : .175)*Math.max(scale.x,scale.y,scale.z),sleep:false,sounded:false};
+    radius:(scan?mesh.userData.plate.radius:.175)*Math.max(scale.x,scale.y,scale.z),sleep:false,sounded:false};
   const d={mesh,p,v,t:0,shell,tint:scan?UNPAINTED:[.2,.19,.22],skin:scan?null:[.1,.1,.12]};
   poseHelmet(d);
   DEBRIS.push(d);
@@ -39224,8 +39421,8 @@ const INJURY = {
 
 // Extend the shared buffers once at template load. None of this runs when a
 // body spawns. Only the close index addresses the oral cavity and lids.
-// COLOR.w tags 2..10 distinguish wet tissue, enamel, cornea, lid, hair,
-// cloth, metal, reflective tape and glass. Each triangle has one material.
+// COLOR.w tags 2..11 distinguish wet tissue, enamel, cornea, lid, hair,
+// cloth, metal, reflective tape, glass and the lamp lens. Each triangle has one material.
 function buildAnatomy(name,geo,close,skel,logical){
   const [cx,sep,ey,dl,dr,my,mz]=LANDMARKS[name];
   const [width,height,recess,skew,lost,aperture]=INJURY[name];
@@ -41166,6 +41363,7 @@ const STAT_PL = 11, DYN_MIN = 2, STAT_FADE = 4, STAT_STICK = 0.6;
 const _statLit = []; let _statT = 0;
 const byFD = (a, b) => a.fd - b.fd, byLD = (a, b) => a.ld - b.ld;
 function updateLights3(cam) {
+  updateLamp(cam);
   const T = THEME;
   ROOM_LIGHT.ambient.value.set(...T.ambHi,T===THEMES.blackout?.032:T.pr?.37:T===THEMES.neon?.228:.246);
   const m=camera.matrixWorld.elements, beam=DREAD.on&&GAME.state!=='title';
@@ -46346,7 +46544,7 @@ window.NQ = {
   bow(state, draw, type) { Object.assign(BOW, { state, draw, type, nextType: -1, t: 0, hold: 0 }); },
   GPOST, GRADE_U, NEON_L, CL, EYE:ADAPT, REFLECT, TEXN, NQP, NQN, GPU_PROF, TSL: THREE.TSL, buildPostGPU, BLACK_TEX: () => GPU_BLACK,
   clear() { GAME.breach=null; ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; },
-  DEBRIS, wearsHelmet, shellBottom,
+  DEBRIS, wearsHelmet, shellBottom, LAMP,
   shootAt(x, y, z, type = 0, power = 1) { const d = [x - PLAYER.x, y - (PLAYER.y + PLAYER.eyeH), z - PLAYER.z]; const L = Math.hypot(...d); const spd = (40 + 64 * power) * ARROWS[type].speed; PROJ.push({ x: PLAYER.x + d[0] / L * 2, y: PLAYER.y + 1.5 + d[1] / L * 2, z: PLAYER.z + d[2] / L * 2, vx: d[0] / L * spd, vy: d[1] / L * spd, vz: d[2] / L * spd, type, power, pierce: 5, hits: [], age: 0, stuck: false, stuckT: 0, dir: [d[0] / L, d[1] / L, d[2] / L] }); },
 };
 if (new URLSearchParams(location.search).get('animlab')==='1') launchAnimLab().catch(e=>{console.error(e);window.NQ_FATAL?.(e)});

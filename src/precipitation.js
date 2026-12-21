@@ -129,6 +129,12 @@ function rainGPU() {
         const light=U.uRainCol.mul(.206).add(vec3(.41,.36,.3).mul(beam)).toVar();
         const neon=vec3(.368,.205,.063).mul(spill.b).add(vec3(.059,.21,.312).mul(spill.a));
         light.addAssign(neon.mul(NQN.uNeon.add(.12)));
+        If(LAMP.pos.w.greaterThan(.0001),()=>{
+          const p=head.sub(LAMP.pos.xyz).toVar(),s=dot(p,LAMP.axis.xyz).toVar(),r=dot(p,p).toVar();
+          const focus=smoothstep(.919,.993,s.mul(THREE.TSL.inverseSqrt(max(.001,r))));
+          const along=smoothstep(7.5,LAMP.axis.w,s).oneMinus().mul(lampDepth(p,s));
+          light.addAssign(vec3(4.9,2.505,.847).mul(focus).mul(along).mul(LAMP.pos.w).div(r.add(.29)));
+        });
         // Evaluate the live lights once per corner, including the glow
         // of a moving special arrow. The streak itself is a soft capsule.
         Loop(AIR.count,({i})=>{

@@ -207,12 +207,14 @@ const nqBrick = Fn(([fc]) => {
   return vec2(h21(floor(b)), m);
 }).setLayout({ name: 'nqBrick', type: 'vec2', inputs: [{ name: 'fc', type: 'vec2' }] });
 // triplanar Ultra texture layer: colour (rgb) + AO/roughness, and a whiteout-blended world normal
-const nqTri = (L, W, N, sc) => {
+const nqTri = (L, W, N, sc, ddx, ddy) => {
   const w = pow(abs(N), vec3(4)).toVar(); w.divAssign(w.x.add(w.y).add(w.z));
   const ux = W.zy.mul(sc), uy = W.xz.mul(sc), uz = W.xy.mul(sc);
   const a = vec3(0).toVar(), ro = vec3(0).toVar(), nx = vec3(0).toVar(), ny = vec3(0).toVar(), nz = vec3(0).toVar();
-  for (const [wk, u, n] of [[w.x, ux, nx], [w.y, uy, ny], [w.z, uz, nz]]) If(wk.greaterThan(0.02), () => {
-    const color=TEXN.texA.sample(u).depth(L).toVar(), packed=TEXN.texN.sample(u).depth(L).toVar();
+  for (const [wk, u, n, uv] of [[w.x, ux, nx,"zy"], [w.y, uy, ny,"xz"], [w.z, uz, nz,"xy"]]) If(wk.greaterThan(0.02), () => {
+    const dx=ddx[uv].mul(sc).toVar(),dy=ddy[uv].mul(sc).toVar();
+    const color=TEXN.texA.sample(u).grad(dx,dy).depth(L).toVar();
+    const packed=TEXN.texN.sample(u).grad(dx,dy).depth(L).toVar();
     const xy=packed.xy.mul(2).sub(1);
     a.addAssign(color.rgb.mul(wk));ro.addAssign(vec3(packed.zw,color.a).mul(wk));
     n.assign(vec3(xy,sqrt(max(.0001,float(1).sub(dot(xy,xy))))));
@@ -1574,6 +1576,7 @@ function nqSurface(material, builder) {
             emis.assign(select(tape,C.rgb.mul(backscatter),vec3(.228,.248,.27).mul(highlight)
               .mul(select(glint,float(1),float(.307))).mul(scuff.mul(-.52).add(1))
               .mul(PRU.day.mul(.654).add(.384))));
+            If(tag.greaterThan(10.5),()=>{emis.addAssign(lampGlass(W,N0))});
           });
           If(abs(tag.sub(4)).lessThan(.25),()=>{
             // Radial fibres converge at the pupil. Capillaries enter
@@ -1966,6 +1969,12 @@ function nqSurface(material, builder) {
     rough.assign(select(metallic,.34,select(cloth,.83,.61)).add(scuff.mul(.14)).sub(damp.mul(.226)));
     metal.assign(select(metallic,.57,.01));rimK.assign(.31);
     bumpH.assign(grain.mul(.00052).add(scuff.mul(.00039)).add(twill.mul(.00013)));
+    If(mx.lessThan(-5.5),()=>{
+      const sky=smoothstep(-.46,.33,THREE.TSL.reflect(normalize(W.sub(cameraPosition)),N0).y);
+      const rim=pow(clampT(dot(normalize(cameraPosition.sub(W)),N0),0,1).oneMinus(),3);
+      emis.assign(vec3(.127,.142,.176).mul(sky.mul(.184).add(rim.mul(.17)).add(.058)).mul(PRU.day.mul(.7).add(.46)));
+    });
+    If(mx.greaterThan(10.5),()=>{emis.assign(lampGlass(W,N0))});
     // Snow kicked up beneath the moving boot only clings around the welt.
     const welt=smoothstep(.012,.092,W.y).oneMinus().mul(NQN.uSnowCov).mul(nqIn.oneMinus());
     base.assign(mix(base,vec3(.392,.422,.471),welt.mul(smoothstep(-.24,.23,scuff.add(grain.mul(.65))))));
@@ -2292,11 +2301,15 @@ function nqSurface(material, builder) {
     // High and Ultra: CC0 photo detail, triplanar. Never compiled into the textured Meshy models (trees, bushes, lanterns): none
     // of their material ids picks a layer, and its three texture arrays took the batched trees to 17 samplers on Ultra, one past
     // WebGPU's per-stage limit, so their pipeline failed and the trees went missing
+    // Preserve the pixel footprint even where adjacent fragments skip an
+    // axis or use a different layer. Interpolate UVs at the selected
+    // frequency, with gradients computed before material selection.
+    const dx=dFdx(W).toVar(),dy=dFdy(W).toVar();
     if (!hasMap && fixed===null && !D.NQ_CAR) If(NQN.uTexOn.greaterThan(0.5).and(nqTL.greaterThan(-0.5)).and(nqTS.greaterThan(0.01)), () => {
       const li = int(nqTL.add(0.5)), sc = NQN.uTexS.element(li), mean = NQN.uTexM.element(li);
       const flagstone=nqTL.equal(15).and(mat.greaterThan(16.1)).and(mat.lessThan(16.32)).toVar();
       const frequency=facadeOn?sc.x.mul(select(flagstone,2.057,select(nqTL.equal(15),2.78,1))).toVar():sc.x;
-      const tr=nqTri(li,W,N0,frequency);
+      const tr=nqTri(li,W,N0,frequency,dx,dy);
       const det = pow(tr.a, vec3(2.2)).div(max(mean.rgb, vec3(0.02)));          // photo detail relative to the layer's average colour
       base.mulAssign(mix(vec3(1), clampT(det, 0, 3), nqTS));
       nqOcc.mulAssign(mix(1,tr.ro.x,nqTS.mul(.38)));
@@ -2306,14 +2319,14 @@ function nqSurface(material, builder) {
       if(facadeOn) If(nqTL.equal(15).and(mat.greaterThan(16.03)).and(mat.lessThan(16.32)),()=>{
         // Keep the broad fracture map on the rock. Its smaller grains
         // scatter the sun at the shoreline, down to the texture mip.
-        const px=fwidth(W).toVar();
+        const px=abs(dx).add(abs(dy)).toVar();
         const clear=smoothstep(.00124,.0106,max(px.y,max(px.x,px.z))).oneMinus();
         If(clear.greaterThan(.001),()=>{
           // Assign the repeat rate before nqTri's three conditional reads.
           // Otherwise a face skipping the X projection can sample the Y
           // and Z textures at zero frequency in the generated shader.
           const grainScale=select(flagstone,3.73,5.716).toVar();
-          const fine=nqTri(int(15),W,N0,grainScale);
+          const fine=nqTri(int(15),W,N0,grainScale,dx,dy);
           const shell=clampT(fine.a.g.div(max(.1,pow(mean.g,.455))),.47,1.67);
           const contrast=shell.sub(1).mul(0.958).add(fine.ro.x.sub(.82).mul(0.5)).add(1);
           const grit=clear.toVar();
