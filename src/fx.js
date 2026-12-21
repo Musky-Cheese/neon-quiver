@@ -57,6 +57,7 @@ function updateParticles(dt) {
       }
     }
     if (p.y < p.floor && p.grav > 0) {
+      if(p.mode===FX_SPRAY){p.alive=false;PART.alive--;continue}
       p.y = p.floor; p.vy *= -0.3; p.vx *= 0.6; p.vz *= 0.6;
     }
     p.size += p.grow * dt * Math.sign(p.size || 1);
@@ -360,16 +361,24 @@ function fxStrike([x,y,z],dir,medium,power,stripped){
   }
   if(stripped)flashLight(x,y,z,[1.62,.893,.319],1.27,.058);
 }
+const FX_SPLASH=[.206,.326,.421],FX_GLINT=[.68,.889,.963];
+function waterFleck(x,y,z,vx,vy,vz,glint){
+  // A short, tapered droplet follows its actual velocity through the
+  // frame. End on contact with the street, including on raised walkways.
+  const life=Math.min(.43,vy*.201+.018);
+  const p=emit(x,y+.022,z,vx,vy,vz,life,glint?FX_GLINT:FX_SPLASH,
+    fxRange(.007,.018),9.81,.58,0,glint?.83:.73);
+  p.mode=FX_SPRAY;p.floor=y+.001;
+}
 function fxSurfaceHit(x,y,z,dir,material) {
   if(material==='wet'){
-    stepRings[stepIndex++%3].value.set(x,z,GAME.time,y);
+    disturbFilm(x,y,z,dir[0],dir[2],-1.27);
     const n=23*fxBudget();
     for(let i=0;i<n;i++){
       const a=i*2.4,r=fxRange(.25,1.5);
       const dx=Math.sin(a)*r+dir[0]*1.11,dz=Math.cos(a)*r+dir[2]*1.11;
       const dy=fxRange(.34,1.68)-dir[1]*.68;
-      emit(x,y+.019,z,dx,dy,dz,Math.min(.41,dy*.187),i%3?[.31,.482,.623]:[.82,1.19,1.28],
-        fxRange(.013,.042),9.81,.57,0,.74);
+      waterFleck(x,y,z,dx,dy,dz,i%3===0);
       if(i%4===0)fxChip(x,y,z,dx*.47,dy*.69,dz*.47,FX_CHIPS.asphalt,fxRange(.015,.042),.22);
     }
     return;

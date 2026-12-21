@@ -160,8 +160,27 @@ function syncWounds(z,r) {
   }
   r.u.uDamp.value=z.damp??WX.wet;
 }
-const stepRings=Array.from({length:3},()=>uniform(new THREE.Vector4(0,0,-10,0)));
-let stepIndex=0;
+// Protect a fresh arrow strike from a group of running feet. Reuse
+// the farthest fading wake first. No view change can move a contact.
+const stepRings=Array.from({length:4},()=>({
+  origin:uniform(new THREE.Vector4(0,0,-10,0)),drive:uniform(new THREE.Vector4())
+}));
+function disturbFilm(x,y,z,dx,dz,power){
+  const arrow=power<0;
+  let pick=0,weak=Infinity;
+  for(let i=1;!arrow&&i<stepRings.length;i++){
+    const v=stepRings[i].origin.value,age=GAME.time-v.z;
+    if(age>=.641||age<0){pick=i;weak=-1;break}
+    const d=(v.x-PLAYER.x)**2+(v.y-PLAYER.z)**2;
+    const score=(.641-age)/(1+.136*d);
+    if(score<weak){pick=i;weak=score}
+  }
+  if(!arrow&&weak>.62/(1+.136*((x-PLAYER.x)**2+(z-PLAYER.z)**2)))return;
+  const slot=stepRings[pick],len=Math.hypot(dx,dz);
+  const inv=len>.001?1/len:0;
+  slot.origin.value.set(x,z,GAME.time,y);
+  slot.drive.value.set(dx*inv,dz*inv,arrow?.49*len:.611,power);
+}
 function wetStep(x,y,z,yaw,body=null,side=1){
   if((x-PLAYER.x)**2+(z-PLAYER.z)**2>225)return;
   const inside=shelteredAt(x,y,z);
@@ -172,11 +191,19 @@ function wetStep(x,y,z,yaw,body=null,side=1){
   const flooded=waterAt(x,z);
   if(!flooded){placeTread(x,y,z,yaw,body,side,inside);scuffWindfall(x,y,z,body)}
   if(inside||(!flooded&&(WX.wet<.61||THEME.rain<.2||WX.cover>.21)))return;
-  if(!body||fxRand()<.21){
-    stepRings[stepIndex++%3].value.set(x,z,GAME.time,y);
+  const dx=-Math.sin(yaw),dz=-Math.cos(yaw);
+  const weight=body?clamp(body.scale*.94,.72,1.35):1;
+  if(flooded)fxWave(x,.086,z,.41*weight,.42,[.147,.21,.245],.42);
+  else disturbFilm(x,y,z,dx,dz,weight);
+  const n=Math.ceil(10*weight*fxBudget());
+  for(let i=0;i<n;i++){
+    // Heel and toe push two short fans away from the edges of the sole.
+    const s=i%2?1:-1,along=fxRange(-.122,.131)*weight;
+    const v=fxRange(.33,1.12)*s*weight,a=fxRange(-.52,.661);
+    const px=x+along*dx+dz*.068*s*weight,pz=z+along*dz-dx*.068*s*weight;
+    const up=fxRange(.36,1.45)*weight;
+    waterFleck(px,y,pz,v*dz+a*dx,up,-v*dx+a*dz,i%4===0);
   }
-  for(let i=0;i<6*fxBudget();i++)emit(x,y+.04,z,fxRange(-.81,.81),fxRange(.37,1.5),fxRange(-.81,.81),
-    .21,[.33,.48,.6],.033,10,1,.02,.7);
 }
 function traceBody(z,dt){
   if((z.x-PLAYER.x)**2+(z.z-PLAYER.z)**2>900)return;

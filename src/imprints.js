@@ -247,7 +247,7 @@ function buildImprints(){
 function resetImprints(){
   CONTACTS.marks.length=CONTACTS.seed=0;
   PLAYER.lastSoak=-10;PLAYER.stepSide=0;
-  for(const r of stepRings)r.value.set(0,0,-10,0);
+  for(const r of stepRings)r.origin.value.set(0,0,-10,0);
 }
 function imprint(hit,w,h,angle,tile,side,light,opacity,life){
   const {x,y,z,nx,ny,nz}=hit;

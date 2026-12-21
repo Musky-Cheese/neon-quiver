@@ -144,6 +144,31 @@ const streetDrop=Fn(([p,t,dx,dy])=>{
 }).setLayout({name:'streetDrop',type:'vec3',inputs:[
   {name:'p',type:'vec2'},{name:'time',type:'float'},{name:'dx',type:'vec2'},{name:'dy',type:'vec2'}
 ]});
+// Height gradient of a displaced patch of water. The footprint is
+// longest along the sole or the incoming shaft. As the leading wave
+// spreads it rounds off and leaves two much slower capillary crests.
+// Filter each crest by the pixel width projected onto its local normal.
+const contactWave=Fn(([delta,t,drive,dx,dy])=>{
+  const arrow=stepT(drive.w,0),axis=drive.xy;
+  const drift=arrow.mul(.104).add(.022).mul(smoothstep(0,.36,t));
+  const p=delta.sub(axis.mul(drift)).toVar();
+  const stretch=drive.z.mul(smoothstep(.022,.529,t).oneMinus()).toVar();
+  const grad=p.sub(axis.mul(dot(p,axis)).mul(stretch)).toVar();
+  const r=sqrt(max(.000001,dot(p,grad))).toVar(),dir=grad.div(r).toVar();
+  const width=abs(dot(dir,dx)).add(abs(dot(dir,dy))).toVar();
+  const span=width.mul(.68).add(t.mul(.019)).add(.016).toVar();
+  const front=t.mul(t.mul(-.39).add(.94)).add(.081).sub(arrow.mul(.062));
+  const u=r.sub(front).div(span).toVar();
+  const ridge=x=>x.mul(max(0,x.pow2().mul(-.25).add(1)).pow2());
+  const wall=ridge(u).sub(ridge(u.add(2.29)).mul(.51))
+    .add(ridge(u.add(4.3)).mul(.217));
+  const decay=smoothstep(.008,.641,t).oneMinus().mul(smoothstep(0,.033,r))
+    .mul(smoothstep(.039,.143,width).oneMinus()).mul(abs(drive.w)).mul(float(.019).div(span));
+  return dir.mul(decay).mul(wall).mul(.234);
+}).setLayout({name:'contactWave',type:'vec2',inputs:[
+  {name:'delta',type:'vec2'},{name:'age',type:'float'},{name:'drive',type:'vec4'},
+  {name:'dx',type:'vec2'},{name:'dy',type:'vec2'}
+]});
 // bricks in facade space: colour variation + mortar mask
 const nqBrick = Fn(([fc]) => {
   const b = fc.div(vec2(0.62, 0.24)).toVar(); b.x.addAssign(stepT(1, gmod(floor(b.y), float(2))).mul(0.5));
@@ -2045,14 +2070,21 @@ function nqSurface(material, builder) {
   if (city) {
     // Preserve the colour of concrete, cloth and metal under the bounced light.
     const spill = vec3(.98,.41,.135).mul(lit.b).add(vec3(.14,.66,1).mul(lit.a));
-    if(!inst&&!material.map&&kind!=='turf')If(wetRefl.greaterThan(.08).and(N0.y.greaterThan(.85)),()=>{
-      for(const ring of stepRings){
-        const t=T.sub(ring.z),r=length(W.xz.sub(ring.xy));
-        const edge=smoothstep(0,.065,abs(r.sub(t.mul(.81)))).oneMinus();
-        const k=edge.mul(smoothstep(.05,.73,t).oneMinus()).mul(smoothstep(.05,.13,abs(W.y.sub(ring.w))).oneMinus());
-        bumpH.addAssign(k.mul(.012));wetRefl.mulAssign(k.mul(-.41).add(1));
-      }
-    });
+    if(roadProgram(material)){
+      const dx=dFdx(W.xz).toVar(),dy=dFdy(W.xz).toVar();
+      If(wetRefl.greaterThan(.08).and(N0.y.greaterThan(.85)),()=>{
+        const slope=vec2(0).toVar();
+        for(const {origin,drive} of stepRings){
+          const t=T.sub(origin.z),delta=W.xz.sub(origin.xy);
+          If(t.lessThan(.641).and(t.greaterThanEqual(0))
+             .and(abs(W.y.sub(origin.w)).lessThan(.102)).and(dot(delta,delta).lessThan(.653)),()=>{
+            slope.addAssign(contactWave(delta,t,drive,dx,dy));
+          });
+        }
+        const film=smoothstep(.07,.7,wetRefl);
+        NQP.filmSlope.addAssign(vec2(dot(slope,dx),dot(slope,dy)).mul(film));
+      });
+    }
     const mains=circuitNode(W);
     if (D.NQ_STREET || D.NQ_CAR) {
       // Diffuse sky bounce on vehicles and fittings above the local

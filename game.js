@@ -1690,6 +1690,31 @@ const streetDrop=Fn(([p,t,dx,dy])=>{
 }).setLayout({name:'streetDrop',type:'vec3',inputs:[
   {name:'p',type:'vec2'},{name:'time',type:'float'},{name:'dx',type:'vec2'},{name:'dy',type:'vec2'}
 ]});
+// Height gradient of a displaced patch of water. The footprint is
+// longest along the sole or the incoming shaft. As the leading wave
+// spreads it rounds off and leaves two much slower capillary crests.
+// Filter each crest by the pixel width projected onto its local normal.
+const contactWave=Fn(([delta,t,drive,dx,dy])=>{
+  const arrow=stepT(drive.w,0),axis=drive.xy;
+  const drift=arrow.mul(.104).add(.022).mul(smoothstep(0,.36,t));
+  const p=delta.sub(axis.mul(drift)).toVar();
+  const stretch=drive.z.mul(smoothstep(.022,.529,t).oneMinus()).toVar();
+  const grad=p.sub(axis.mul(dot(p,axis)).mul(stretch)).toVar();
+  const r=sqrt(max(.000001,dot(p,grad))).toVar(),dir=grad.div(r).toVar();
+  const width=abs(dot(dir,dx)).add(abs(dot(dir,dy))).toVar();
+  const span=width.mul(.68).add(t.mul(.019)).add(.016).toVar();
+  const front=t.mul(t.mul(-.39).add(.94)).add(.081).sub(arrow.mul(.062));
+  const u=r.sub(front).div(span).toVar();
+  const ridge=x=>x.mul(max(0,x.pow2().mul(-.25).add(1)).pow2());
+  const wall=ridge(u).sub(ridge(u.add(2.29)).mul(.51))
+    .add(ridge(u.add(4.3)).mul(.217));
+  const decay=smoothstep(.008,.641,t).oneMinus().mul(smoothstep(0,.033,r))
+    .mul(smoothstep(.039,.143,width).oneMinus()).mul(abs(drive.w)).mul(float(.019).div(span));
+  return dir.mul(decay).mul(wall).mul(.234);
+}).setLayout({name:'contactWave',type:'vec2',inputs:[
+  {name:'delta',type:'vec2'},{name:'age',type:'float'},{name:'drive',type:'vec4'},
+  {name:'dx',type:'vec2'},{name:'dy',type:'vec2'}
+]});
 // bricks in facade space: colour variation + mortar mask
 const nqBrick = Fn(([fc]) => {
   const b = fc.div(vec2(0.62, 0.24)).toVar(); b.x.addAssign(stepT(1, gmod(floor(b.y), float(2))).mul(0.5));
@@ -3591,14 +3616,21 @@ function nqSurface(material, builder) {
   if (city) {
     // Preserve the colour of concrete, cloth and metal under the bounced light.
     const spill = vec3(.98,.41,.135).mul(lit.b).add(vec3(.14,.66,1).mul(lit.a));
-    if(!inst&&!material.map&&kind!=='turf')If(wetRefl.greaterThan(.08).and(N0.y.greaterThan(.85)),()=>{
-      for(const ring of stepRings){
-        const t=T.sub(ring.z),r=length(W.xz.sub(ring.xy));
-        const edge=smoothstep(0,.065,abs(r.sub(t.mul(.81)))).oneMinus();
-        const k=edge.mul(smoothstep(.05,.73,t).oneMinus()).mul(smoothstep(.05,.13,abs(W.y.sub(ring.w))).oneMinus());
-        bumpH.addAssign(k.mul(.012));wetRefl.mulAssign(k.mul(-.41).add(1));
-      }
-    });
+    if(roadProgram(material)){
+      const dx=dFdx(W.xz).toVar(),dy=dFdy(W.xz).toVar();
+      If(wetRefl.greaterThan(.08).and(N0.y.greaterThan(.85)),()=>{
+        const slope=vec2(0).toVar();
+        for(const {origin,drive} of stepRings){
+          const t=T.sub(origin.z),delta=W.xz.sub(origin.xy);
+          If(t.lessThan(.641).and(t.greaterThanEqual(0))
+             .and(abs(W.y.sub(origin.w)).lessThan(.102)).and(dot(delta,delta).lessThan(.653)),()=>{
+            slope.addAssign(contactWave(delta,t,drive,dx,dy));
+          });
+        }
+        const film=smoothstep(.07,.7,wetRefl);
+        NQP.filmSlope.addAssign(vec2(dot(slope,dx),dot(slope,dy)).mul(film));
+      });
+    }
     const mains=circuitNode(W);
     if (D.NQ_STREET || D.NQ_CAR) {
       // Diffuse sky bounce on vehicles and fittings above the local
@@ -18129,6 +18161,7 @@ function updateParticles(dt) {
       }
     }
     if (p.y < p.floor && p.grav > 0) {
+      if(p.mode===FX_SPRAY){p.alive=false;PART.alive--;continue}
       p.y = p.floor; p.vy *= -0.3; p.vx *= 0.6; p.vz *= 0.6;
     }
     p.size += p.grow * dt * Math.sign(p.size || 1);
@@ -18432,16 +18465,24 @@ function fxStrike([x,y,z],dir,medium,power,stripped){
   }
   if(stripped)flashLight(x,y,z,[1.62,.893,.319],1.27,.058);
 }
+const FX_SPLASH=[.206,.326,.421],FX_GLINT=[.68,.889,.963];
+function waterFleck(x,y,z,vx,vy,vz,glint){
+  // A short, tapered droplet follows its actual velocity through the
+  // frame. End on contact with the street, including on raised walkways.
+  const life=Math.min(.43,vy*.201+.018);
+  const p=emit(x,y+.022,z,vx,vy,vz,life,glint?FX_GLINT:FX_SPLASH,
+    fxRange(.007,.018),9.81,.58,0,glint?.83:.73);
+  p.mode=FX_SPRAY;p.floor=y+.001;
+}
 function fxSurfaceHit(x,y,z,dir,material) {
   if(material==='wet'){
-    stepRings[stepIndex++%3].value.set(x,z,GAME.time,y);
+    disturbFilm(x,y,z,dir[0],dir[2],-1.27);
     const n=23*fxBudget();
     for(let i=0;i<n;i++){
       const a=i*2.4,r=fxRange(.25,1.5);
       const dx=Math.sin(a)*r+dir[0]*1.11,dz=Math.cos(a)*r+dir[2]*1.11;
       const dy=fxRange(.34,1.68)-dir[1]*.68;
-      emit(x,y+.019,z,dx,dy,dz,Math.min(.41,dy*.187),i%3?[.31,.482,.623]:[.82,1.19,1.28],
-        fxRange(.013,.042),9.81,.57,0,.74);
+      waterFleck(x,y,z,dx,dy,dz,i%3===0);
       if(i%4===0)fxChip(x,y,z,dx*.47,dy*.69,dz*.47,FX_CHIPS.asphalt,fxRange(.015,.042),.22);
     }
     return;
@@ -18771,8 +18812,27 @@ function syncWounds(z,r) {
   }
   r.u.uDamp.value=z.damp??WX.wet;
 }
-const stepRings=Array.from({length:3},()=>uniform(new THREE.Vector4(0,0,-10,0)));
-let stepIndex=0;
+// Protect a fresh arrow strike from a group of running feet. Reuse
+// the farthest fading wake first. No view change can move a contact.
+const stepRings=Array.from({length:4},()=>({
+  origin:uniform(new THREE.Vector4(0,0,-10,0)),drive:uniform(new THREE.Vector4())
+}));
+function disturbFilm(x,y,z,dx,dz,power){
+  const arrow=power<0;
+  let pick=0,weak=Infinity;
+  for(let i=1;!arrow&&i<stepRings.length;i++){
+    const v=stepRings[i].origin.value,age=GAME.time-v.z;
+    if(age>=.641||age<0){pick=i;weak=-1;break}
+    const d=(v.x-PLAYER.x)**2+(v.y-PLAYER.z)**2;
+    const score=(.641-age)/(1+.136*d);
+    if(score<weak){pick=i;weak=score}
+  }
+  if(!arrow&&weak>.62/(1+.136*((x-PLAYER.x)**2+(z-PLAYER.z)**2)))return;
+  const slot=stepRings[pick],len=Math.hypot(dx,dz);
+  const inv=len>.001?1/len:0;
+  slot.origin.value.set(x,z,GAME.time,y);
+  slot.drive.value.set(dx*inv,dz*inv,arrow?.49*len:.611,power);
+}
 function wetStep(x,y,z,yaw,body=null,side=1){
   if((x-PLAYER.x)**2+(z-PLAYER.z)**2>225)return;
   const inside=shelteredAt(x,y,z);
@@ -18783,11 +18843,19 @@ function wetStep(x,y,z,yaw,body=null,side=1){
   const flooded=waterAt(x,z);
   if(!flooded){placeTread(x,y,z,yaw,body,side,inside);scuffWindfall(x,y,z,body)}
   if(inside||(!flooded&&(WX.wet<.61||THEME.rain<.2||WX.cover>.21)))return;
-  if(!body||fxRand()<.21){
-    stepRings[stepIndex++%3].value.set(x,z,GAME.time,y);
+  const dx=-Math.sin(yaw),dz=-Math.cos(yaw);
+  const weight=body?clamp(body.scale*.94,.72,1.35):1;
+  if(flooded)fxWave(x,.086,z,.41*weight,.42,[.147,.21,.245],.42);
+  else disturbFilm(x,y,z,dx,dz,weight);
+  const n=Math.ceil(10*weight*fxBudget());
+  for(let i=0;i<n;i++){
+    // Heel and toe push two short fans away from the edges of the sole.
+    const s=i%2?1:-1,along=fxRange(-.122,.131)*weight;
+    const v=fxRange(.33,1.12)*s*weight,a=fxRange(-.52,.661);
+    const px=x+along*dx+dz*.068*s*weight,pz=z+along*dz-dx*.068*s*weight;
+    const up=fxRange(.36,1.45)*weight;
+    waterFleck(px,y,pz,v*dz+a*dx,up,-v*dx+a*dz,i%4===0);
   }
-  for(let i=0;i<6*fxBudget();i++)emit(x,y+.04,z,fxRange(-.81,.81),fxRange(.37,1.5),fxRange(-.81,.81),
-    .21,[.33,.48,.6],.033,10,1,.02,.7);
 }
 function traceBody(z,dt){
   if((z.x-PLAYER.x)**2+(z.z-PLAYER.z)**2>900)return;
@@ -19057,7 +19125,7 @@ function buildImprints(){
 function resetImprints(){
   CONTACTS.marks.length=CONTACTS.seed=0;
   PLAYER.lastSoak=-10;PLAYER.stepSide=0;
-  for(const r of stepRings)r.value.set(0,0,-10,0);
+  for(const r of stepRings)r.origin.value.set(0,0,-10,0);
 }
 function imprint(hit,w,h,angle,tile,side,light,opacity,life){
   const {x,y,z,nx,ny,nz}=hit;
