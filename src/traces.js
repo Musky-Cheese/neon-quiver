@@ -130,8 +130,8 @@ function arrowContact(z,part,hit,dir,a,speed,medium=impactMedium(z,part)){
       }
     }
   }
-  // The collision test reports the point nearest the axis of a capsule.
-  // Project back to the entry side, then retain the hit in bone space.
+  // The sweep provides a point at the capsule axis depth in the final
+  // pose. Back up to the entry side before binding the wound.
   const depth=(part==='head'?.096:part==='legs'?.054:part==='core'?0:.123)*z.scale;
   const loc=localize(z,bone,hit.map((v,i)=>v-dir[i]*depth),dir,a.flight?.up);
   if(!loc)return;

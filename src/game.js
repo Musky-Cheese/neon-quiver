@@ -255,7 +255,6 @@ function updateRecovery() {
   }
 }
 const _seg0 = [0, 0, 0], _seg1 = [0, 0, 0], _so = { s: 0 };
-const LEG_SEGS = ['hipL', 'knL', 'knL', 'ftL', 'hipR', 'knR', 'knR', 'ftR'];
 function updateProjectiles(dt) {
   for (let i = PROJ.length - 1; i >= 0; i--) {
     const a = PROJ[i];
@@ -291,21 +290,15 @@ function flyShaft(a,remaining,frame=remaining){
     let hitSurface=null,dial=null;
     // --- find earliest hit
     let best = 1.01, hitKind = null, hitZ = null, hitPart = null; const segL = Math.hypot(nx - a.x, ny - a.y, nz - a.z) || 1e-3;
-    // zombies
-    const zPad = 4;
-    for (const z of zombieCandidates(Math.min(a.x, nx) - zPad, Math.max(a.x, nx) + zPad, Math.min(a.z, nz) - zPad, Math.max(a.z, nz) + zPad)) {
-      if (z.dead || z.state === 'drop' || a.hits.includes(z)) continue;
-      const sc = z.scale;
-      if (Math.abs(z.x - a.x) > 20 || Math.abs(z.z - a.z) > 20) continue;
+    shotMatch.t=Infinity;shotMatch.z=null;
+    const zPad=4;
+    const from=(frame-remaining)/frame,span=dt/frame;
+    for(const z of zombieCandidates(Math.min(a.x,nx)-zPad,Math.max(a.x,nx)+zPad,
+        Math.min(a.z,nz)-zPad,Math.max(a.z,nz)+zPad)){
+      if(z.dead||z.state==='drop'||a.hits.includes(z))continue;
+      if(Math.abs(z.x-a.x)>8||Math.abs(z.z-a.z)>8)continue;
       ensurePose(z);
-      if (Math.abs(z.x - nx) > 12 && Math.abs(z.x - a.x) > 12) continue;
-      if (!z.headless) { const hr = 0.19 * sc * (z.type === 'boss' ? 0.8 : 1); if (segPointDist2(_seg0, _seg1, z.head, _so) < hr * hr && _so.s < best) { best = _so.s; hitKind = 'z'; hitZ = z; hitPart = 'head'; } }
-      if (z.type === 'boss') { const cr = 0.16 * sc; if (segPointDist2(_seg0, _seg1, z.core, _so) < cr * cr && _so.s < best) { best = _so.s; hitKind = 'z'; hitZ = z; hitPart = 'core'; } }
-      const br = (z.type === 'brute' ? 0.33 : z.type === 'boss' ? 0.3 : 0.24) * sc, lr = (z.type === 'brute' ? 0.11 : 0.085) * sc;
-      // a clean line through the head wins over grazing the top of the torso capsule
-      const mg = hitZ === z && hitPart === 'head' ? Math.max(0.02, 0.3 / segL) : 0.02;
-      if (segSegDist2(_seg0, _seg1, z.a, z.b, _so) < br * br && _so.s < best - mg) { best = _so.s; hitKind = 'z'; hitZ = z; hitPart = 'body'; }
-      for (let L = 0; L < 8; L += 2) if (segSegDist2(_seg0, _seg1, z[LEG_SEGS[L]], z[LEG_SEGS[L + 1]], _so) < lr * lr && _so.s < best - 0.02) { best = _so.s; hitKind = 'z'; hitZ = z; hitPart = 'legs'; }
+      shotTrace(z,_seg0,_seg1,from,span,segL,shotMatch);
     }
     // the hive nest (field objective)
     { const t=objNestHit(_seg0,_seg1,_so); if(t>=0&&t<best){best=t;hitKind='n';hitPart=_so.port} }
@@ -336,6 +329,10 @@ function flyShaft(a,remaining,frame=remaining){
       const t=gantryHit(_seg0,_seg1);
       if(t<best){best=t;hitKind='w';hitSurface=GANTRY;signal=dial=null}
     }
+    if(shotMatch.t<best&&(!shotMatch.hold||hitKind||a.held===shotMatch.z)){
+      best=shotMatch.t;hitKind='z';hitZ=shotMatch.z;hitPart=shotMatch.part;
+    }
+    a.held=!hitKind&&shotMatch.t<=1&&shotMatch.hold?shotMatch.z:null;
     const elapsed=dt*(hitKind?clamp(best,0,1):1);
     if(ZPROJ.length)cutAcid(a,frame-remaining,elapsed,g);
     a.age+=elapsed;remaining-=elapsed;
@@ -386,9 +383,10 @@ function flyShaft(a,remaining,frame=remaining){
       else GAME.hitMarker(false);
       GAME.hits++;
       // stick arrow into zombie (not rail)
-      const entry=arrowContact(z,hitPart,[hx,hy,hz],dir,a,sl,medium)||[hx,hy,hz];
+      const strike=shotMatch.point.slice();
+      const entry=arrowContact(z,hitPart,strike,dir,a,sl,medium)||strike;
       if (a.tok) { a.tok.proj = null; a.tok.z = z; z.quiver++; (z.toks || (z.toks = [])).push(a.tok); a.tok = null; }   // carried until it drops
-      const killed = damageZombie(z, dmg, hitPart, [hx, hy, hz], dir, a.type, a.power);
+      const killed = damageZombie(z,dmg,hitPart,strike,dir,a.type,a.power);
       const stripped=armor&&hitPart==='head'&&z.helmetGone&&!killed;
       if(!stripped){
         const number=Math.round(dmg)+(exposed?'  +35%':'');
@@ -400,10 +398,12 @@ function flyShaft(a,remaining,frame=remaining){
       if (a.type===AT.SCATTER) fxChip(hx,hy,hz,-dir[0]*2,1,-dir[2]*2,A.glow,.098,.28);
       AUD.hit(hitPart!=='body'&&hitPart!=='legs',PLAYER.at(entry[0],entry[2],entry[1]),armor,medium==='cloth',a.power);
       if (killed) { GAME.hitMarker(true, true); } else if (wasAlive && !z.dead && Math.random() < 0.6) infectedCall(z, z.type === 'brute' || z.type === 'boss' ? 'bellow' : 'choke', 2);
-      if (a.type === AT.FROST) { cryoAt(hx, hy, hz, z); return false; }
-      if (a.type === AT.SHOCK) { shockAt(hx, hy, hz, z, dmg); return false; }
-      if (a.type === AT.TRACER) { tracerAt(hx, hz, z); return false; }
-      if (a.type === AT.BLAST) { blastAt(hx, hy, hz); return false; }
+      // Effects on a direct hit keep the struck tissue as their origin.
+      // The padded outer radius is only a timing and ordering boundary.
+      if(a.type===AT.FROST){cryoAt(...strike,z);return false}
+      if(a.type===AT.SHOCK){shockAt(...strike,z,dmg);return false}
+      if(a.type===AT.TRACER){tracerAt(strike[0],strike[2],z);return false}
+      if(a.type===AT.BLAST){blastAt(...strike);return false}
       if(a.type===AT.PIERCE&&a.pierce>0){
         AUD.pierce(PLAYER.at(hx,hz,hy));a.pierce--;
         // hits[] excludes this body on the next sweep, so a nearby
@@ -1392,6 +1392,7 @@ function step(dt) {
   else if (GAME.state === 'over') { PLAYER.deathT += dt; }
   else if (GAME.state === 'title') { updateBow(dt, INPUT); }
   if (GAME.state !== 'paused' && GAME.state !== 'shop') {
+    sampleShotVolumes(dt);
     updateZombies(dt, t); if (ZRIG.ready) { syncRigs(); for (const z of ZOMBIES) if (z.state !== 'drop' || z.y < 30) {
       // Animation LOD: full rate close up; progressively lower only where distance and fog hide the difference.
       z._pdt = (z._pdt || 0) + dt;
