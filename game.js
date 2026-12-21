@@ -1802,7 +1802,7 @@ const nqTri = (L, W, N, sc) => {
    Values the surface code works out and the later stages need (bump height, emission, rim, wet mirror, sky
    visibility...) travel as shader-wide properties. */
 const NQP = {
-  cast: property('vec2','nqArcherShade'),
+  cast: property('vec2','nqArcherShade'), coat: property('vec2','nqRainCoat'),
   filmSlope: property('vec2','nqFilmSlope'), streetPool: property('float','nqStreetPool'),
   nap: property('float', 'nqNap'),skyGain:property('float','nqSkyGain'),
   base: property('vec3', 'nqBase'), emis: property('vec3', 'nqEmis'), rough: property('float', 'nqRough'), metal: property('float', 'nqMetal'),
@@ -1884,11 +1884,15 @@ function streetReturn(tot,N,ndv,vm,inner){
     const lacquer=q.oneMinus().pow2().mul(.57).add(.022)
       .mul(wet.mul(.88).add(.8)).add(NQP.metal.mul(.14)).add(fres.mul(.139));
     const albedo=skin.mul(NQP.metal.mul(-.45).add(1)).mul(vm?.91:.64);
+    const glossy=vm?float(0):NQP.coat.x;
+    const lens=vm?float(0):NQP.coat.y;
+    const clear=mix(q,min(q,.138),glossy.mul(.73));
+    const specular=lacquer.add(glossy.mul(.221)).add(lens.mul(.598));
     const sample=(p,span,colour)=>{
-      const w=nqStrip(p.sub(W),float(span),nw,R,q).toVar();
-      const beam=albedo.mul(w.x).add(w.y.mul(lacquer)).mul(colour);
-      if(!vm)return beam;
-      const stop=smoothstep(.324,.887,dot(normalize(p.sub(W)),ARCHER_LIGHT.axis)).mul(NQP.cast.y);
+      const w=nqStrip(p.sub(W),float(span),nw,R,clear).toVar();
+      const beam=albedo.mul(w.x).add(w.y.mul(specular)).mul(colour);
+      const dir=vm?ARCHER_LIGHT.axis:zRef('uCastDir','vec3');
+      const stop=smoothstep(.324,.887,dot(normalize(p.sub(W)),dir)).mul(NQP.cast.y);
       return beam.mul(stop.mul(-.88).add(1));
     };
     const canopy=signZ.mul(13.38);
@@ -1903,8 +1907,8 @@ function streetReturn(tot,N,ndv,vm,inner){
       // leather has a tighter lobe than the substrate. East/west rows
       // run along Z so evaluate them in a frame with X and Z exchanged.
       const absorb=smoothstep(.473,.792,q).mul(NQP.metal.oneMinus());
-      const coating=mix(q,q.mul(.57),wet.mul(absorb.mul(-.56).add(1)));
-      const sheen=wet.mul(.076).add(lacquer.mul(.66)).mul(absorb.mul(-.49).add(1));
+      const coating=mix(clear,clear.mul(.57),wet.mul(absorb.mul(-.56).add(1)));
+      const sheen=wet.mul(.126).add(specular.mul(1.12)).mul(absorb.mul(-.49).add(1));
       const shop=(p,c,side=false)=>{
         const v=p.sub(W).mul(.265);
         const sample=side?nqStrip(v.zyx,float(4.4),nw.zyx,R.zyx,coating)
@@ -1933,6 +1937,12 @@ class NQLighting extends THREE.PhysicalLightingModel {
         NQP.cast.y.mul(smoothstep(.293,.891,dot(data.lightDirection,cameraViewMatrix.mul(vec4(ARCHER_LIGHT.axis,0)).xyz)));
       data={...data,lightColor:data.lightColor.mul(blocked.mul(-.94).add(1))};
     }
+    if(builder.material.defines.NQ_ZTEX){
+      const local=cameraViewMatrix.mul(vec4(zRef('uCastDir','vec3'),0)).xyz;
+      const blocked=l?.isDirectionalLight?NQP.cast.x:
+        NQP.cast.y.mul(smoothstep(.425,.925,dot(data.lightDirection,local)));
+      data={...data,lightColor:data.lightColor.mul(blocked.mul(-.865).add(1))};
+    }
     if(!l?.isSpotLight&&!l?.isPointLight)return super.direct(data,builder);
     const v=n.getLightVector(builder),range=n.cutoffDistanceNode;
     let inside=dot(v,normalView).greaterThan(0)
@@ -1944,9 +1954,18 @@ class NQLighting extends THREE.PhysicalLightingModel {
     const c = builder.context, mat=builder.material;
     // Rough, occluded surfaces should never inherit a bright sky from across a wall.
     const cavity=smoothstep(.03,.81,NQP.occ).mul(.86).add(.14);
-    if ((!mat.map && (mat.nqKind==='static'||mat.nqKind==='vm'))||mat.defines.NQ_STREET) {
+    if ((!mat.map && (mat.nqKind==='static'||mat.nqKind==='vm'))||mat.defines.NQ_STREET||mat.defines.NQ_ZTEX) {
       const ray=normalize(cameraWorldMatrix.mul(vec4(THREE.TSL.reflect(positionViewDirection.negate(),normalView),0)).xyz);
-      c.radiance.assign(localRadiance(positionWorld,ray,NQP.rough,c.radiance));
+      if(mat.defines.NQ_ZTEX){
+        const coat=NQP.coat;
+        const lobe=mix(NQP.rough,min(.187,NQP.rough),coat.x.mul(.66));
+        const place=localRadiance(positionWorld,ray,lobe,c.radiance).toVar();
+        c.radiance.assign(place);
+        const f=clampT(dot(positionViewDirection,normalView),0,1).oneMinus();
+        const fres=f.pow2().mul(f.pow2()).mul(.327).add(.036);
+        const gloss=coat.x.mul(1.86).add(coat.y.mul(3.21));
+        c.reflectedLight.indirectSpecular.addAssign(place.mul(cavity).mul(fres).mul(gloss));
+      }else c.radiance.assign(localRadiance(positionWorld,ray,NQP.rough,c.radiance));
     }
     c.radiance.mulAssign(cavity);
     If(PRU.day.greaterThan(.5),()=>{
@@ -2021,7 +2040,7 @@ function makeArcherLight(){
   return {world,depth,light,target,material,
     solar:uniform(new THREE.Matrix4()),local:uniform(new THREE.Matrix4()),
     axis:uniform(new THREE.Vector3()),sky:uniform(new THREE.Vector3()),
-    center:new THREE.Vector3(),practical:new THREE.Vector3(),scratch:new THREE.Vector3(),
+    center:new THREE.Vector3(),scratch:new THREE.Vector3(),
     pole:new THREE.Vector3(0,1,0),turn:new THREE.Quaternion(),
     gain:uniform(new THREE.Vector2(0,0)),casts:0};
 }
@@ -2150,6 +2169,9 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
       // Grass lighting uses the same authored canopy normal on either side.
       if(kind==='turf')return THREE.TSL.normalViewGeometry;
       const n=materialNormal.toVar(),sp=positionView,dpx=dFdx(sp),dpy=dFdy(sp);
+      if(zp&&this.defines.NQ_ZTEX){
+        n.assign(select(attribute('color','vec4').w.greaterThan(6.5),THREE.TSL.normalViewGeometry,n));
+      }
       const coated=kind==='vm'||zp&&this.defines.NQ_ZTEX||facadeProgram(this);
       const dhx=coated?dFdx(NQP.bump).add(NQP.filmSlope.x):dFdx(NQP.bump);
       const dhy=coated?dFdy(NQP.bump).add(NQP.filmSlope.y):dFdy(NQP.bump);
@@ -2157,7 +2179,8 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
       If(abs(det).greaterThan(1e-9), () => { n.assign(normalize(abs(det).mul(n).sub(sign(det).mul(dhx.mul(r1).add(dhy.mul(r2)))))); });
       if (zp && this.defines.NQ_ZTEX) {
         // The oral and eye patches have their own analytic normals.
-        n.assign(select(attribute('color','vec4').w.greaterThan(1.5),THREE.TSL.normalViewGeometry,n));
+        const tag=attribute('color','vec4').w;
+        n.assign(select(tag.greaterThan(1.5).and(tag.lessThan(6.5)),THREE.TSL.normalViewGeometry,n));
       }
       if (!zp && kind !== 'vm') If(NQP.texK.greaterThan(0), () => { n.assign(normalize(n.add(cameraViewMatrix.mul(vec4(NQP.texN.sub(NQP.N0), 0)).xyz.mul(NQP.texK)))); });
       return n;
@@ -2190,7 +2213,7 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
         const skin=zp&&this.defines.NQ_ZTEX?clampT(attribute('color','vec4').w,0,1):float(0);
         const wrap=mix(1,NQP.skyGain,.49).mul(skin.mul(.57).add(1));
         const fillTone=mix(vec3(1),vec3(1.1,.978,.906),skin);
-        tot.addAssign(NQP.base.mul(NQN.uZFill).mul(fillTone).mul(fill).mul(wrap).mul(direction.mul(1.974).add(.88)));
+        tot.addAssign(NQP.base.mul(NQN.uZFill).mul(fillTone).mul(fill).mul(wrap).mul(direction.mul(1.938).add(.826)));
         // Continuous reflected colour follows the silhouette. At arm's length
         // favour real lights, preserving the long-range cue in darker Looks.
         const rz=pow(ndv.oneMinus(),3.4).mul(smoothstep(-.58,.26,N.y))
@@ -2198,7 +2221,7 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
         const ref=mix(vec3(.82,.425,.52),vec3(.35,.717,.837),smoothstep(-.75,.75,N.x));
         tot.addAssign(ref.mul(rz).mul(NQN.uZRim).mul(inner));
       }
-      if (kind !== 'vm') If(NQP.wetRefl.greaterThan(0).and(NQN.uReflOn.greaterThan(0.5)), () => {
+      if (kind !== 'vm'&&!zp) If(NQP.wetRefl.greaterThan(0).and(NQN.uReflOn.greaterThan(0.5)), () => {
         // the street mirrored (r3.js renderReflection), rippled by the bumped normal; rows run top-down here, so v offsets flip
         const wn = normalize(cameraWorldMatrix.mul(vec4(N, 0)).xyz);
         // Reproject the actual world point through the last mirror pose.
@@ -2282,6 +2305,7 @@ function nqSurface(material, builder) {
   const C = vec4(col.rgb, 1).toVar(), mat = float(0).toVar(), mx = float(0).toVar(); let part = float(0);
   const roomUV=vec3(-1).toVar();
   if (zp) {
+    NQP.coat.assign(vec2(0));
     part = attribute('part', 'float');
     const pi = int(part.add(0.5));
     C.assign(col); mx.assign(col.a); mat.assign(D.NQ_ZTEX ? 25 : 6);
@@ -2345,7 +2369,12 @@ function nqSurface(material, builder) {
     const B=PRU.box,edge=smoothstep(0,5,min(min(W.x.sub(B.x),B.z.sub(W.x)),min(W.z.sub(B.y),B.w.sub(W.z))));
     const weight=edge.mul(PRU.on).toVar();
     If(weight.greaterThan(0),()=>{
-      const inK=city?nqIn:indoorAt(W.x,W.z,W.y),P=vm?cameraPosition:W;
+      // The diffuse field already holds the exact rain mask in layer
+      // zero. Sample at cell centres for the same nearest roof without
+      // binding a seventeenth fragment texture on the Ultra rig pass.
+      const cell=floor(W.xz.sub(NQN.uOccB.xy).mul(2)).add(.5).mul(.5).mul(NQN.uOccB.zw);
+      const roof=TEXN.occ.sample(cell).depth(int(0)).level(0).g.mul(25.5);
+      const inK=city?nqIn:stepT(max(W.y,float(.1)),roof),P=vm?cameraPosition:W;
       const baked=prCube(P.add(N0.mul(.3)),N0,inK).toVar();
       if(facadeOn){
         If(N0.y.greaterThan(.6).and(W.y.lessThan(.12)).and(nqIn.lessThan(.5)),()=>{
@@ -2831,8 +2860,21 @@ function nqSurface(material, builder) {
         emis.assign(signals.element(int(5)).mul(eyes).mul(focus.z));
       }).Else(()=>{
         const mottled=vn(q.zy.mul(2.65).add(q.x.mul(1.1))).sub(.5);
-        const pigment=vn(q.xy.mul(7.8).add(q.z.mul(4.1))).sub(.5);
-        const micro=vn(q.xy.mul(37).add(q.z.mul(21))).sub(.5);
+        // Compute the height derivative at this point in the scan.
+        // A difference across two adjacent fragments changes phase on
+        // alternating pixel pairs as a sheen crosses a fold.
+        const layer=(st,k)=>{
+          const x=dFdx(st).toVar(),y=dFdy(st).toVar();
+          const field=vnSlope(st).toVar();
+          const da=max(abs(x),abs(y));
+          const keep=smoothstep(.413,1.196,max(da.x,da.y)).oneMinus();
+          const gradient=vec2(dot(field.yz,x),dot(field.yz,y)).mul(keep).mul(k).toVar();
+          return {sample:field.x,variation:field.x.sub(.5).mul(keep),gradient};
+        };
+        const pits=layer(q.xy.mul(7.8).add(q.z.mul(4.1)),.00059+.33*.00058);
+        const grain=layer(q.xy.mul(37).add(q.z.mul(21)),.00034);
+        const clothFold=layer(q.xy.mul(5.9).add(q.z.mul(3)),.63*.00058);
+        const pigment=pits.variation,micro=grain.variation;
         const close=smoothstep(1.35,4.8,length(W.sub(cameraPosition))).oneMinus();
         const fleck=micro.mul(close);
         const mud=smoothstep(.05,.75,L.y).oneMinus().mul(vn(q.xz.add(2.7))).mul(.35);
@@ -2875,8 +2917,11 @@ function nqSurface(material, builder) {
         // Keep the clamp local. Sharing wet1 with a disjoint pavement branch
         // can leave its temporary uninitialized on the WebGL backend.
         const rain=clampT(zRef('uDamp','float'),0,1).mul(mix(.68,1,smoothstep(-.48,.43,N0.y)));
-        const beads=smoothstep(.77,.94,vn(vec2(q.x.mul(16).add(q.z.mul(11)),q.y.mul(4).add(T.mul(1.55)))))
-          .mul(rain).mul(close).mul(cloth.oneMinus());
+        const trickle=layer(vec2(q.x.mul(16).add(q.z.mul(11)),q.y.mul(4).add(T.mul(1.55))),.00051);
+        const run=rain.mul(close).mul(cloth.oneMinus());
+        const bead=clampT(trickle.sample.sub(.77).div(.17),0,1).toVar();
+        const beads=bead.pow2().mul(bead.mul(-2).add(3)).mul(run);
+        const flow=bead.mul(bead.oneMinus()).mul(6/.17).mul(run);
         const wetCut=max(blood.mul(dry.mul(-.85).add(1)),stain.mul(.59));
         // Damp cloth scatters between the raised threads. A soft return
         // keeps the folds in the near-black vest visible under the gantry.
@@ -2885,15 +2930,27 @@ function nqSurface(material, builder) {
         const fray=smoothstep(.002,.009,abs(hit.sub(.015))).oneMinus().mul(cloth);
         base.mulAssign(fray.mul(thread.mul(.38).sub(.25)).add(1));
         const slick=smoothstep(.295,.67,lum.add(.16).add(mottled.mul(.34))).mul(face).mul(rain);
-        const seam=vn(q.xy.mul(5.9).add(q.z.mul(3))).mul(.63).add(pigment.mul(.33));
+        const seam=clothFold.sample.mul(.63).add(pigment.mul(.33));
         const dark=smoothstep(.19,.57,seam).mul(cloth).mul(rain);
         base.mulAssign(dark.mul(-.218).add(1));
         rough.assign(clampT(tissue.g.sub(rain.mul(mix(.147,.071,cloth))).add(fleck.mul(.092))
           .sub(beads.mul(.153)).sub(wetCut.mul(.215)).sub(slick.mul(.163)).sub(dark.mul(.187)),.204,.93));
         base.mulAssign(rain.mul(cloth.mul(-.105).sub(.049)).add(1));
-        bumpH.assign(pigment.mul(.00059).add(fleck.mul(.00034)).add(beads.mul(.00051))
-          .add(seam.mul(.00058)).sub(puncture.mul(.0033)).sub(stain.mul(.00083))
-          .add(tissue.r.mul(.00215)));
+        const sculpt=pits.gradient.add(grain.gradient.mul(close))
+          .add(clothFold.gradient).add(trickle.gradient.mul(flow));
+        // Measure the cavity and wound relief about the pixel centre,
+        // using the same footprint as the material texture. The wet lobe
+        // magnifies even a single moving texel at the bridge of the nose.
+        const st=attribute('uv','vec2');
+        const ax=dFdx(st).mul(.5).toVar(),ay=dFdy(st).mul(.5).toVar();
+        const height=coord=>{
+          const t=materialReference('dermis','texture').context({getUV:()=>coord}).rgb;
+          return t.x.mul(.00215).sub(t.z.mul(.00083));
+        };
+        const skinDx=height(st.add(ax)).sub(height(st.sub(ax)));
+        const skinDy=height(st.add(ay)).sub(height(st.sub(ay)));
+        NQP.filmSlope.addAssign(sculpt.add(vec2(skinDx,skinDy)));
+        bumpH.assign(puncture.mul(-.0033));
         const chip=select(plate,smoothstep(.006,.024,abs(hit.sub(.027))).oneMinus(),float(0));
         base.assign(mix(base,vec3(.387,.342,.287),chip.mul(.72)));
         metal.assign(chip.mul(.83));rimK.assign(.105);
@@ -2998,7 +3055,8 @@ function nqSurface(material, builder) {
           rough.assign(select(hard,float(.352).add(fleck.mul(.112)),rough));
           metal.assign(select(hard,float(.639),float(0)));
           nqOcc.assign(select(organic,float(.63),float(.87)));
-          bumpH.assign(fleck.mul(.00014));
+          bumpH.assign(0);
+          NQP.filmSlope.assign(grain.gradient.mul(.4118).mul(close));
           emis.assign(vec3(0));rimK.assign(.022);
           const st=attribute('uv','vec2');
           If(tag.lessThan(2.5),()=>{
@@ -3026,7 +3084,7 @@ function nqSurface(material, builder) {
             rough.assign(mix(.612,.199,meniscus));nqOcc.assign(.594);
             emis.assign(sheen.mul(meniscus).mul(eye.z).mul(NQN.uZRim).mul(1.27));
           });
-          If(tag.greaterThan(7.5),()=>{
+          If(tag.greaterThan(7.5).or(tag.greaterThan(6.5).and(part.greaterThan(7.5))),()=>{
             const tape=abs(tag.sub(9)).lessThan(.25);
             const glint=tag.greaterThan(9.5);
             const returnLight=max(0,dot(V,N0));
@@ -3037,8 +3095,9 @@ function nqSurface(material, builder) {
             const highlight=smoothstep(-.12,.48,R.y).mul(.237).add(key.mul(.621)).add(side.mul(.28));
             const scuff=smoothstep(-.31,.197,pigment.add(fleck.mul(.23)));
             const rivulet=smoothstep(.37,.84,vn(q.xz.mul(vec2(17,4.2)).add(q.y.mul(.47)).add(pigment.mul(.19))));
-            const coat=rain.mul(rivulet);
-            rough.assign(select(glint,float(.16),rough.add(scuff.mul(.078)).sub(coat.mul(.137))));
+            const coat=rain.mul(rivulet.mul(.583).add(.417));
+            rough.assign(select(glint,float(.16),max(.151,rough.add(scuff.mul(.084)).sub(coat.mul(.394)))));
+            metal.assign(mix(metal,.068,coat.mul(.67)));
             base.mulAssign(coat.mul(-.129).add(1));
             emis.assign(select(tape,C.rgb.mul(backscatter),vec3(.228,.248,.27).mul(highlight)
               .mul(select(glint,float(1),float(.307))).mul(scuff.mul(-.52).add(1))
@@ -3073,6 +3132,7 @@ function nqSurface(material, builder) {
               .add(cast.mul(occult).mul(eye.z).mul(detail)));
           });
         });
+        rigFilm(L,C,rain,cloth,close);
       });
     } else {                  // wreck paint (Meshy cars): faded on top, rusting at the arches and sills (nqm.x is the baked wear mask)
       const wear = mx; emis.assign(iemit.mul(dynK));
@@ -3911,6 +3971,8 @@ function nqSurface(material, builder) {
   NQP.skyGain.assign(1);
   if(zp||vm||inst||D.NQ_STREET||D.NQ_CAR||(facadeOn&&!D.NQ_PARK&&!D.NQ_LM))
     skyVolume(W,N0,roomUV,zp,vm);
+  if(zp&&D.NQ_ZTEX)rigVisibility(W,N0);
+  else if(zp)NQP.cast.assign(vec2(0));
   // alpha: the blossom cards cut their flowers out of the atlas (alpha test, or alpha-to-coverage under MSAA)
   let a = hasMap ? mapS.a : float(1);
   const at = material.nqAlphaTest || material.alphaTest;
@@ -4004,7 +4066,15 @@ function nqMaterial(kind) {   // kind: 'static' | 'inst' | 'vm' | 'zombie'
   if(kind==='turf')m.side=THREE.DoubleSide;
   // Clear the coarse arm proxy in the sunlight before testing the receiver.
   if(kind==='vm')m.receivedShadowPositionNode=positionWorld.add(KIT_BIAS);
-  m.userData.u = kind === 'zombie' ? { uPT: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uPS: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uPE: { value: Array.from({ length: ZPARTS }, () => new THREE.Vector3()) }, uHide: { value: new Array(ZPARTS).fill(0) }, uFlash: { value: 0 }, uSeed: { value: 0 }, uDye: { value: new THREE.Vector3(1,1,1) }, uDamp: { value: 0 }, uFrost: { value: 0 } } : {};
+  m.userData.u = kind === 'zombie' ? {
+    uCastInfo:{value:new THREE.Vector4(0,1,0,0)}, uCastDir:{value:new THREE.Vector3(0,1,0)},
+    uCastA:{value:new THREE.Matrix4()}, uCastB:{value:new THREE.Matrix4()},
+    uPT:{value:Array.from({length:ZPARTS},()=>new THREE.Vector3())},
+    uPS:{value:Array.from({length:ZPARTS},()=>new THREE.Vector3())},
+    uPE:{value:Array.from({length:ZPARTS},()=>new THREE.Vector3())},
+    uHide:{value:new Array(ZPARTS).fill(0)},uFlash:{value:0},uSeed:{value:0},
+    uDye:{value:new THREE.Vector3(1,1,1)},uDamp:{value:0},uFrost:{value:0}
+  } : {};
   return m;
 }
 const MAT = { static: nqMaterial('static'), park:nqMaterial('static'), turf: nqMaterial('turf'), inst: nqMaterial('inst'), vm: nqMaterial('vm') };
@@ -4972,6 +5042,211 @@ function gpuProfPoll() {
     if (GPU_PROF.names.size > 4096) GPU_PROF.names.clear();
     GPU_PROF.ok = true;
   }).catch(() => { }).finally(() => { GPU_PROF.busy = false; });
+}
+
+// Close-range self-shadowing. Two light directions, three moving silhouettes.
+// Pack all active casters into one depth draw list. No world geometry is
+// resubmitted, and all six views use the same already posed bone buffers.
+const RIG_TILE=512,RIG_SLOTS=3;
+function makeRigLight(){
+  const width=RIG_TILE*RIG_SLOTS,height=2*RIG_TILE;
+  const depth=new THREE.DepthTexture(width,height,THREE.UnsignedIntType);
+  depth.compareFunction=THREE.LessEqualCompare;
+  depth.minFilter=depth.magFilter=THREE.LinearFilter;
+  const target=new THREE.RenderTarget(width,height,{depthTexture:depth,format:THREE.RedFormat});
+  target.texture.name='Infected occlusion';
+  const material=new THREE.MeshBasicNodeMaterial({colorWrite:false,side:THREE.DoubleSide,fog:false});
+  const half=RIG_SLOTS*.5;
+  const light=new THREE.OrthographicCamera(-half,half,1,-1,.01,4.01);
+  light.coordinateSystem=renderer.coordinateSystem;light.updateProjectionMatrix();
+  const world=new THREE.Scene();
+  world.matrixWorldAutoUpdate=false;
+  return {world,depth,light,target,material,slots:[],draws:0,casts:0,active:0,
+    view:new THREE.Matrix4(),focus:new THREE.Vector3(),tmp:new THREE.Vector3(),
+    pole:new THREE.Vector3(0,1,0),sun:uniform(new THREE.Vector3(0,1,0)),
+    turn:new THREE.Quaternion(),up:new THREE.Quaternion(Math.SQRT1_2,0,0,Math.SQRT1_2)};
+}
+const RIG_LIGHT=makeRigLight();
+function rigCaster(a,r){
+  a.material.positionNode=r.mat.positionNode;
+  const m=new THREE.SkinnedMesh(r.mesh.geometry,a.material);
+  m.name='infected-depth';m.frustumCulled=m.matrixAutoUpdate=m.matrixWorldAutoUpdate=false;
+  m.skeleton=r.mesh.skeleton;
+  m.bindMatrix.copy(r.mesh.bindMatrix);m.bindMatrixInverse.copy(r.mesh.bindMatrixInverse);
+  m.userData.u=r.u;
+  return m;
+}
+// One direction toward the practical lights at this point. Sky is a
+// stronger source for the full silhouette than for the sheltered hands.
+// Opposing lamps weaken the cast as their contributions cancel.
+function nearLightAxis(c,key,T,v,held=false){
+  const sky=held?.136:1.17;
+  key.set(0,sky,0);
+  let total=sky;
+  function add(x,y,z,power,reach){
+    v.set(x-c.x,y-c.y,z-c.z);
+    const d=v.lengthSq(),f=d/(reach*reach);
+    if(f>=1||power<=0||reach<=0)return;
+    const w=power*(1-f*f)**2/(1+d*(held?.136:.121));
+    total+=w;
+    key.addScaledVector(v,w/Math.sqrt(d+(held?.056:.016)));
+  }
+  const k=Math.min(1.4,T.neon*3.9),stop=13.38*clamp(c.z/3,-1,1);
+  add(-3.4,2.74,stop,1.63*k,12);add(3.4,2.74,stop,1.37*k,12);
+  add(0,3.65,0,2.21*k,14);
+  for(let i=1;i<PL.length;i++){
+    const l=PL[i],{x,y,z}=l.position,b=l.color;
+    add(x,y,z,.164*l.intensity*(.21*b.r+.72*b.g+.07*b.b),l.distance);
+  }
+  for(const {s} of SPOTS)if(s.intensity>0){
+    const {x,y,z}=s.position;
+    if(y>c.y+(held?1:0))add(x,y,z,.21*s.intensity,s.distance);
+  }
+  const lamp=DREAD.beam.value;
+  if(!held&&lamp.w>.2){
+    const p=camera.position;
+    v.copy(c).sub(p).normalize();
+    const cone=zEase(v.dot(lamp),.68,.96);
+    add(p.x,p.y,p.z,2.21*cone,17);
+  }
+  const strength=Math.min(1,key.length()*(held?1.38:1.34)/total);
+  if(strength<.001)key.set(0,1,0);else key.normalize();
+  return strength;
+}
+function drawRigLight(T){
+  const a=RIG_LIGHT,slots=a.slots;
+  a.active=0;
+  slots.length=0;
+  const m=camera.matrixWorld.elements,k=Math.tan(.5*camera.fov*Math.PI/180);
+  for(const z of ZRIG.live){
+    const r=z.rig;
+    r.u.uCastInfo.value.x=0;
+    if(!r.mz||!r.mesh.visible||SETTINGS.quality===1)continue;
+    const h=r.B.spine.matrixWorld.elements,s=z.scale||1;
+    const x=h[12]-m[12],y=h[13]-m[13],w=h[14]-m[14];
+    const d2=x*x+y*y+w*w;
+    const d=-(x*m[8]+y*m[9]+w*m[10]),across=x*m[0]+y*m[1]+w*m[2],above=x*m[4]+y*m[5]+w*m[6];
+    // Soften entry at the edge of the view and the outer distance.
+    // The fourth candidate sets a continuous cutoff at a rank swap.
+    // A distant or offscreen body must not evict a lit foreground one.
+    if(!z.warm&&d2>196)continue;
+    const side=Math.max(-d,Math.abs(across)-d*k*camera.aspect,Math.abs(above)-d*k)/s;
+    const fringe=z.warm?1:(1-zEase(side,.51,1.57))*(1-zEase(Math.sqrt(d2),8.4,14));
+    if(fringe<.001)continue;
+    const fallen=z.dead?zEase(z.dieT||0,.11,1.77):0;
+    const score=d2*(1+.64*(across*across+above*above)/(1+d2))*(1+1.45*fallen)/(s*s*fringe);
+    r.castRank=score;r.castFade=fringe;
+    let i=slots.length;
+    while(i&&score<slots[i-1].rig.castRank){
+      if(i<=RIG_SLOTS)slots[i]=slots[i-1];
+      i--;
+    }
+    if(i<=RIG_SLOTS)slots[i]=z;
+  }
+  if(!slots.length)return;
+  const cut=slots[RIG_SLOTS]?.rig.castRank??Infinity;
+  a.sun.value.set(...T.sunDir).normalize();
+  const count=Math.min(slots.length,RIG_SLOTS);
+  for(let i=0;i<count;i++){
+    const z=slots[i],r=z.rig,u=r.u;
+    const s=z.scale||1;
+    const fade=z.warm?1:r.castFade*(1-zEase(r.castRank/Math.max(cut,.001),.78,1));
+    if(fade<=.001)continue;
+    const span=s*2.89,focus=a.focus.setFromMatrixPosition(r.B.spine.matrixWorld);
+    const local=u.uCastDir.value;
+    const power=nearLightAxis(focus,local,T,a.tmp);
+    u.uCastInfo.value.set(fade,span,power,i);
+    if(!r.casters)r.casters=[rigCaster(a,r),rigCaster(a,r)];
+    for(let row=0;row<2;row++){
+      const mat=row?u.uCastB.value:u.uCastA.value;
+      const dir=row?local:a.sun.value;
+      const view=a.view,proxy=r.casters[row];
+      a.turn.setFromUnitVectors(dir,a.pole).premultiply(a.up);
+      view.makeRotationFromQuaternion(a.turn).scale(a.tmp.setScalar(1/span));
+      const p=a.tmp.copy(focus).applyMatrix4(view);
+      view.setPosition(i+.5-RIG_SLOTS*.5-p.x,.5-row-p.y,-2.01-p.z);
+      mat.multiplyMatrices(a.light.projectionMatrix,view);
+      proxy.geometry=r.mesh.geometry;
+      // The attached skeleton already contains the owner's transform.
+      // Undo the current transform, including the first frame after reuse.
+      proxy.bindMatrixInverse.copy(r.mesh.bindMatrixInverse);
+      proxy.matrixWorld.multiplyMatrices(view,r.mesh.matrixWorld);
+      a.world.add(proxy);
+      a.casts++;
+    }
+    a.active++;
+  }
+  if(!a.active)return;
+  const prev=renderer.getRenderTarget();
+  try{
+    renderer.setRenderTarget(a.target);
+    renderer.clear(false,true,false);
+    renderer.render(a.world,a.light);
+    a.draws++;
+  }finally{
+    a.world.clear();
+    renderer.setRenderTarget(prev);
+  }
+}
+// Sample rounded beads in the undeformed scan, in metres. A 3D lattice
+// keeps drops round around the helmet rim and fixed to bending fabric.
+// Fade unresolved beads and differentiate the lens profile analytically.
+function rigFilm(p,C,rain,cloth,close){
+  const dx=dFdx(p).toVar(),dy=dFdy(p).toVar(),f=max(abs(dx),abs(dy));
+  const reach=smoothstep(.00126,.00334,max(f.x,max(f.y,f.z))).oneMinus();
+  const plate=stepT(7.5,attribute('part','float'));
+  const polymer=mix(float(.139),float(1),plate);
+  const patch=select(C.w.greaterThan(7.5),float(.85),polymer.mul(stepT(5.5,C.w)));
+  const exposed=select(C.w.lessThan(1.45),cloth.mul(-.81).add(1).mul(clampT(C.w,0,1).mul(-.24).add(1)),patch);
+  const film=exposed.mul(close).mul(rain).toVar();
+  NQP.coat.x.assign(film);
+  If(film.greaterThan(.001).and(reach.greaterThan(.001)),()=>{
+    const scale=vec3(98,76,98);
+    const drop=p.mul(scale).add(zRef('uSeed','float').mul(29.8));
+    const box=floor(drop),id=box.xy.add(box.z.mul(vec2(.811,.429))).toVar(),seed=h21(id.sub(11.335));
+    const jitter=vec3(h21(id),h21(id.add(8.733)),h21(id.add(4.469)));
+    const d=fract(drop).sub(.5).sub(jitter.sub(.5).mul(.344)).toVar();
+    const radius=seed.mul(seed).mul(.133).add(.204).toVar();
+    const feather=clampT(dot(d,d).div(radius.mul(radius)),0,1).oneMinus();
+    const density=film.mul(reach).mul(smoothstep(.336,.681,seed)).mul(feather).toVar();
+    const slope=d.mul(scale).mul(density).mul(-.00281).div(radius.pow2());
+    NQP.filmSlope.addAssign(vec2(dot(slope,dx),dot(slope,dy)));
+    NQP.coat.y.assign(density);
+    NQP.rough.assign(mix(NQP.rough,.124,density));
+    NQP.metal.mulAssign(density.mul(-.58).add(1));
+  });
+}
+function rigVisibility(W,N){
+  const a=RIG_LIGHT,info=zRef('uCastInfo','vec4'),dir=zRef('uCastDir','vec3');
+  NQP.cast.assign(vec2(0));
+  If(info.x.greaterThan(.001),()=>{
+    const span=info.y;
+    function occlusion(matrix,key,row){
+      const ndl=clampT(dot(key,N),0,1).toVar();
+      const bias=N.mul(ndl.mul(-.75).add(1.08)).add(key.mul(.47)).mul(span.div(RIG_TILE));
+      const clip=matrix.mul(vec4(W.add(bias),1)).xyz.toVar();
+      const uv=clip.xy.mul(vec2(.5,-.5)).add(.5);
+      const d=NQ_BACKEND==='webgpu'?clip.z:clip.z.mul(.5).add(.5);
+      const n=matrix.mul(vec4(N,0)).xy;
+      // Project each PCF tap onto the local tangent plane. Each tile
+      // spans one light-space unit and the depth interval spans four.
+      const slope=n.mul(vec2(RIG_SLOTS*.5,-1)).mul(span).div(max(.25,ndl).mul(4*RIG_TILE)).toVar();
+      const px=vec2(1/(RIG_SLOTS*RIG_TILE),1/(2*RIG_TILE));
+      function tap(x,y){
+        return texture(a.depth,uv.add(px.mul(vec2(x,y)))).compare(d.add(dot(slope,vec2(x,y))));
+      }
+      const r=row?1.52:.97;
+      const v=tap(-r,-r).add(tap(r,-r)).add(tap(-r,r)).add(tap(r,r)).add(tap(0,0).mul(2)).div(6);
+      const edge=abs(uv.mul(vec2(RIG_SLOTS,2)).sub(vec2(info.w.add(.5),row+.5)));
+      return smoothstep(.004,.97,v.oneMinus()).mul(smoothstep(.436,.496,max(edge.x,edge.y)).oneMinus());
+    }
+    const solar=occlusion(zRef('uCastA','mat4'),a.sun,0);
+    const local=occlusion(zRef('uCastB','mat4'),dir,1);
+    NQP.cast.assign(vec2(solar,local.mul(info.z)).mul(info.x));
+  });
+  const hemi=smoothstep(vec2(-.91),vec2(.07),vec2(dot(N,a.sun),dot(N,dir)));
+  NQP.occ.mulAssign(dot(NQP.cast,vec2(-.181,-.267).mul(hemi.mul(.7).add(.3))).add(1));
+  NQP.gi.mulAssign(dot(NQP.cast,vec2(-.038,-.259).mul(hemi)).add(1));
 }
 
 // Light state stays out of the simulation RNG. One neighbourhood at a
@@ -41038,32 +41313,8 @@ function archerLight(T){
   const m=vmCamera.matrixWorld.elements;
   const c=a.center.set(m[12]-.45*m[8],m[13]-.45*m[9]-.12,m[14]-.45*m[10]);
   a.sky.value.set(...T.sunDir).normalize();
-  const key=a.practical.set(0,.136,0);
-  let sum=.136;
-  function add(x,y,z,weight,range){
-    const v=a.scratch.set(x-c.x,y-c.y,z-c.z),r2=v.lengthSq(),d=r2/(range*range);
-    if(d>=1||weight<=0)return;
-    const w=weight*(1-d*d)**2/(1+r2*.136);
-    key.addScaledVector(v,w/Math.sqrt(r2+.056));
-    sum+=w;
-  }
-  const k=Math.min(1.4,T.neon*3.9),p=13.38*clamp(c.z/3,-1,1);
-  add(-3.4,2.74,p,1.63*k,12);add(3.4,2.74,p,1.37*k,12);
-  add(0,3.65,0,2.21*k,14);
-  for(let j=1;j<PL.length;j++){
-    const l=PL[j],{x,y,z}=l.position,b=l.color;
-    add(x,y,z,.164*l.intensity*(.21*b.r+.72*b.g+.07*b.b),l.distance);
-  }
-  for(const {s} of SPOTS)if(s.intensity>0){
-    const {x,y,z}=s.position;
-    if(y>c.y+1)add(x,y,z,.21*s.intensity,s.distance);
-  }
-  // Opposing light cancels rather than flipping a full-strength
-  // shadow through 180 degrees when the brighter source changes.
-  const confidence=Math.min(1,key.length()*1.38/sum);
   const axis=a.axis.value;
-  if(confidence<.001)axis.set(0,1,0);else axis.copy(key).normalize();
-  a.gain.value.set(1,confidence);
+  a.gain.value.set(1,nearLightAxis(c,axis,T,a.scratch,true));
   const target=a.target,r=renderer,current=r.getRenderTarget(),s=ARM_TILE;
   target.viewport.set(0,0,2*s,s);r.setRenderTarget(target);r.clear(false,true,false);
   try{
@@ -41104,6 +41355,8 @@ function renderGPU(T, W, H, time) {
   try {
     GPU_PROF.tag='archer';
     archerLight(T);
+    GPU_PROF.tag='infected';
+    drawRigLight(T);
     GPU_PROF.tag = 'reflection';
     const view=camera.matrixWorld.elements;
     const closedHall=Math.abs(view[12])<7.41&&view[14]>213.12&&view[14]<222.94&&view[13]<4.42&&view[10]<-.72;
@@ -44396,7 +44649,7 @@ window.NQ = {
   sakura: {shore:SAKURA_SHORE, deep:SAKURA_DEEP, trail:SAKURA_TRAIL, links:SAKURA_LINKS, crosses:sakuraCrosses, inside:sakuraInside, limit:sakuraLimit, water:SAKURA_WATER, map:MINI},
   PART,DLIGHTS,FLOATS,SHAKE,WINDFALL,resetWindfall,stirWindfall,scuffWindfall,updateWindfall,looseClear,looseHeight,
   FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT, rescueBars, ALARM, rescueHit, GLASS_BAYS,
-  ARCHER, ARCHER_LIGHT, CONTACTS, contactSurface, SKY_VOLUME, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, SHOP_VIEW, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, surfaceIDs, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
+  ARCHER, ARCHER_LIGHT, RIG_LIGHT, CONTACTS, contactSurface, SKY_VOLUME, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, SHOP_VIEW, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, surfaceIDs, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },
   fire(t, power = 1) { BOW.type = t; fireArrow(power); },
   OBJ, objStart, MUT, MUTS, mutRoll, AUD, infectedCall, ADS, HOOK, hookFire, hookAim, ULTRA, NQU, WX, LENS, HAZ, waterAt, districtAt, DISTRICTS, WORLD_BOUNDS,

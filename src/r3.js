@@ -2091,32 +2091,8 @@ function archerLight(T){
   const m=vmCamera.matrixWorld.elements;
   const c=a.center.set(m[12]-.45*m[8],m[13]-.45*m[9]-.12,m[14]-.45*m[10]);
   a.sky.value.set(...T.sunDir).normalize();
-  const key=a.practical.set(0,.136,0);
-  let sum=.136;
-  function add(x,y,z,weight,range){
-    const v=a.scratch.set(x-c.x,y-c.y,z-c.z),r2=v.lengthSq(),d=r2/(range*range);
-    if(d>=1||weight<=0)return;
-    const w=weight*(1-d*d)**2/(1+r2*.136);
-    key.addScaledVector(v,w/Math.sqrt(r2+.056));
-    sum+=w;
-  }
-  const k=Math.min(1.4,T.neon*3.9),p=13.38*clamp(c.z/3,-1,1);
-  add(-3.4,2.74,p,1.63*k,12);add(3.4,2.74,p,1.37*k,12);
-  add(0,3.65,0,2.21*k,14);
-  for(let j=1;j<PL.length;j++){
-    const l=PL[j],{x,y,z}=l.position,b=l.color;
-    add(x,y,z,.164*l.intensity*(.21*b.r+.72*b.g+.07*b.b),l.distance);
-  }
-  for(const {s} of SPOTS)if(s.intensity>0){
-    const {x,y,z}=s.position;
-    if(y>c.y+1)add(x,y,z,.21*s.intensity,s.distance);
-  }
-  // Opposing light cancels rather than flipping a full-strength
-  // shadow through 180 degrees when the brighter source changes.
-  const confidence=Math.min(1,key.length()*1.38/sum);
   const axis=a.axis.value;
-  if(confidence<.001)axis.set(0,1,0);else axis.copy(key).normalize();
-  a.gain.value.set(1,confidence);
+  a.gain.value.set(1,nearLightAxis(c,axis,T,a.scratch,true));
   const target=a.target,r=renderer,current=r.getRenderTarget(),s=ARM_TILE;
   target.viewport.set(0,0,2*s,s);r.setRenderTarget(target);r.clear(false,true,false);
   try{
@@ -2157,6 +2133,8 @@ function renderGPU(T, W, H, time) {
   try {
     GPU_PROF.tag='archer';
     archerLight(T);
+    GPU_PROF.tag='infected';
+    drawRigLight(T);
     GPU_PROF.tag = 'reflection';
     const view=camera.matrixWorld.elements;
     const closedHall=Math.abs(view[12])<7.41&&view[14]>213.12&&view[14]<222.94&&view[13]<4.42&&view[10]<-.72;
