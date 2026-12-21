@@ -28563,16 +28563,16 @@ function buildBowHardware(){
     bolt(-31,149*s,10,2.25);
   }
   // Sight rail, threaded carriage and its elevation witness marks.
-  box(-28,78,-12,38,18,14,2.6,ash);
-  box(-42,85,-3,13,77,14,2.2,oxide);
-  box(-44,86,4.3,6,66,1,.25,black);
-  for(let j=0;j<17;j++)box(-44.5,56+3.78*j,5,j%4?2:5,.83,.45,0,j%4?steel:ivory,ink);
-  for(const y of [52,118])bolt(-42,y,5,3);
+  box(4,78,-34,44,18,14,2.6,ash);
+  box(16,85,-27,13,77,14,2.2,oxide);
+  box(17.5,86,-19.7,6,66,1,.25,black);
+  for(let j=0;j<17;j++)box(18,56+3.78*j,-19,j%4?2:5,.83,.45,0,j%4?steel:ivory,ink);
+  for(const y of [52,118])bolt(16,y,-19,3);
   // Keep the optical window outside the cable path. Anchor the pins in
   // the inside edge of the bezel, and the turret in its upper rim.
-  const sx=-101;
-  box(-63,84,3,43,12,13,1.73,grey);
-  bolt(-50,84,10,4.6,brass);
+  const sx=51;
+  box(21,84,-13,14,12,26,1.73,grey);
+  bolt(18,84,1,4.6,brass);
   rod([sx+5,108,-2],[sx+5,118,-2],4.5,black,alloy);
   for(let y=113;y<=119;y+=2)rod([sx+5,y,-2],[sx+5,y+1.42,-2],7.1,y===117?brass:grey,alloy,14);
   const sight=mat(sx,84,-2,half);
@@ -28587,7 +28587,7 @@ function buildBowHardware(){
     rod([sx-25,y,-2],[x,y,-2],.85,black,paint,6);
     rod([x,y,-3],[x,y,2],i?1:1.48,ivory,ink,9,i?.37:2.3);
   }
-  lead([[sx-9,58,-8],[sx-10,52,-6],[sx+2,44,-6],[-68,39,-4],[-32,45,-3],[-22,55,-2]],1.5,black,rubber);
+  lead([[sx+9,58,-8],[sx+10,51,-6],[sx-2,43,-6],[36,39,-4],[22,45,-3],[18,55,-24]],1.5,black,rubber);
   // Damped long rod and slide. The bus cables pass through two eyes.
   rod([0,-94,8],[0,-94,-315],6.6,carbon,fibre,12);
   g.lathe(mat(0,-94,-290,-half),[[7,-12],[14,-9],[15,-7],[15,-4],[13,-2,brass],[13,1,brass],[14.5,3],[14.5,31],[13,34],[10,36]],oxide,0,paint,20);
@@ -28709,9 +28709,9 @@ function buildBowHardware(){
   box(-42,68,-3.5,12,42,12,2.8,carbon);
   for(let j=0;j<8;j++)box(-42,57+3.49*j,2.9,j%3?4:7,.95,1.25,.34,j%3?ash:ivory,ink);
   bolt(-41,84,2.1,3.7,brass);
-  box(-56,76,-4,23,6,7,1.47,steel,alloy);
-  box(-67,81,-4,2,13,3,.52,black);
-  rod([-67,88,-6],[-67,88,1],2.35,ivory,ink,12,1.34);
+  box(-7,76,-4,72,6,7,1.47,steel,alloy);
+  box(28,81,-4,2,13,3,.52,black);
+  rod([28,88,-6],[28,88,1],2.35,ivory,ink,12,1.34);
   const sling=[[-16,-76,6],[-25,-104,28],[-44,-116,22],[-57,-105,2],[-52,-79,-23],[-35,-59,-35],[-16,-48,-28],[0,-54,-18]];
   lead(sling,2.89,wine,webbing);
   lead(sling.map(([x,y,z])=>[x+.75,y+2,z+1.48]),.94,maple,thread);
