@@ -369,14 +369,15 @@ function updateAmbient(dt) {
   // wading through a pond: little splashes round the ankles
   if (PLAYER.y < 0.05 && inPond(px, pz) && Math.hypot(PLAYER.vx, PLAYER.vz) > 1 && Math.random() < dt * 24)
     emit(px + rand(-0.3, 0.3), 0.05, pz + rand(-0.3, 0.3), rand(-0.8, 0.8), rand(1, 2), rand(-0.8, 0.8), 0.35, [0.45, 0.55, 0.62], 0.04, 9, 0, 0, 0.7);
-  // rain splashes on the ground around the camera
+  // Keep the distant impacts on elevated decks. At street level the
+  // near field and the ripple shader now share their impacts.
   const n = THEME.rain * wxRainK() * 1.4 * dt * 90;   // splashes follow the weather
   for (let i = 0; i < n; i++) {
     if (Math.random() > n - i) break;
     const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * 14, x = px + Math.cos(a) * r, z = pz + Math.sin(a) * r;
     const rc = THEME.rainCol;
     const y=groundAt(x,z,PLAYER.y,.045);
-    const covered=shelteredAt(x,y,z);
+    const covered=(r<8.2&&Math.abs(y)<.04)||shelteredAt(x,y,z);
     for (let k=0;k<2;k++){
       // Consume the same random draws for sheltered surfaces.
       const vx=rand(-.6,.6), vy=rand(.8,1.6), vz=rand(-.6,.6);

@@ -1780,7 +1780,7 @@ async function boot() {
 /* ---------------- capture / debug API (used to render ad assets) ---------------- */
 window.NQ = {
   sakura: {shore:SAKURA_SHORE, deep:SAKURA_DEEP, trail:SAKURA_TRAIL, links:SAKURA_LINKS, crosses:sakuraCrosses, inside:sakuraInside, limit:sakuraLimit, water:SAKURA_WATER, map:MINI},
-  STEAM,CASCADE,stepRings,PART,DLIGHTS,FLOATS,SHAKE,WINDFALL,resetWindfall,stirWindfall,scuffWindfall,updateWindfall,looseClear,looseHeight,
+  rainClock,RAIN_U,rainLines,STEAM,CASCADE,stepRings,PART,DLIGHTS,FLOATS,SHAKE,WINDFALL,resetWindfall,stirWindfall,scuffWindfall,updateWindfall,looseClear,looseHeight,
   FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT, rescueBars, ALARM, rescueHit, GLASS_BAYS,
   ARCHER, ARCHER_LIGHT, RIG_LIGHT, CONTACTS, contactSurface, SKY_VOLUME, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, SHOP_VIEW, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, surfaceIDs, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },

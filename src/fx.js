@@ -445,8 +445,6 @@ function fxFrostShards(z,time) {
     drawItem(MESH.cone,m,[.44,.68,.78],[.071,.35,.55]);
   }
 }
-// particle + rain GPU objects live in r3.js
-const RAIN_N = 2600;
 
 // dynamic lights (short-lived flashes + attached)
 const DLIGHTS = [];

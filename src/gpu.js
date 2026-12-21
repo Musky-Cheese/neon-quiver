@@ -140,6 +140,16 @@ const nqRipple = Fn(([p, t]) => {
   }
   return h;
 }).setLayout({ name: 'nqRipple', type: 'float', inputs: [{ name: 'p', type: 'vec2' }, { name: 't', type: 'float' }] });
+// Both the ray leaving a drop and the wave it starts use the same
+// spatial offset and clock. The two axes are horizontal in world metres.
+const rainClock=Fn(([cell,t])=>{
+  const site=vec2(h21(cell.add(34.91)),h21(cell.add(91.3))).sub(.5).mul(.296);
+  const rate=h21(cell.add(19.75)).mul(.67).add(.92);
+  const age=fract(t.mul(rate).add(h21(cell.mul(1.63).add(7.39))));
+  return vec4(site,rate,age);
+}).setLayout({name:'rainClock',type:'vec4',inputs:[
+  {name:'cell',type:'vec2'},{name:'t',type:'float'}
+]});
 // Profile of a raindrop on shallow water. Return a physical slope
 // and the short upward burst at impact, not a colour painted on the
 // ground. Project each pixel onto the radial direction before filtering
@@ -147,11 +157,10 @@ const nqRipple = Fn(([p, t]) => {
 // the far edge has already shrunk below a pixel.
 const streetDrop=Fn(([p,t,dx,dy])=>{
   const cell=floor(p).toVar(),uv=fract(p).sub(.5).toVar();
-  const site=vec2(h21(cell.add(34.91)),h21(cell.add(91.3))).sub(.5);
-  const delta=uv.sub(site.mul(.296)).toVar();
+  const phase=rainClock(cell,t).toVar();
+  const delta=uv.sub(phase.xy).toVar();
   const d=max(.0008,length(delta)).toVar(),dir=delta.div(d).toVar();
-  const rate=h21(cell.add(19.75)).mul(.67).add(.92);
-  const age=fract(t.mul(rate).add(h21(cell.mul(1.63).add(7.39)))).toVar();
+  const age=phase.w;
   const radius=sqrt(age.add(.002)).mul(.362);
   const pix=abs(dot(dir,dx)).add(abs(dot(dir,dy))).toVar();
   const span=pix.mul(.72).add(.029).toVar();
@@ -3005,77 +3014,6 @@ function particlesGPU(data) {
   })(), 8);   // TAA: sparks and blood fly too fast for the history
   m.uniforms = { uH: m.uH };   // r3.js sets it through .uniforms, like the other effect materials
   const mesh = new THREE.Mesh(g, m); mesh.userData.buf = buf; return mesh;
-}
-// rain: the drop buffer wrapped round the camera, falling, slanted by the wind, dry under ceilings (r3.js rainGeo)
-const RAIN_U = { uAlpha: uniform(0.5), uRainCol: uniform(new THREE.Color()), uDens: uniform(0.7), uWind: uniform(new THREE.Vector2(.4,0)) };
-const SNOW_U = { uAlpha: uniform(0.9), uCol: uniform(new THREE.Color()), uDens: uniform(0), uDrift: uniform(new THREE.Vector2()), uPx: uniform(1) };
-// Evaluate the position in the same scope as the vertex transform, even
-// before the roof map is ready. A zero mapping scale means open sky.
-const indoorAt = (x,z,y) => stepT(.000001,NQN.uOccB.z).mul(stepT(max(y,float(.1)),
-  TEXN.indoor.sample(vec2(x,z).sub(NQN.uOccB.xy).mul(NQN.uOccB.zw)).level(0).r.mul(25.5)));
-function rainGPU(geo) {
-  const U = RAIN_U, m = new THREE.LineBasicNodeMaterial({ transparent: true, depthWrite: false, ...ADD }); m.fog = false;
-  const P = attribute('position', 'vec3'), a2 = attribute('aP2', 'vec2'), T = NQN.uTime, cp = cameraPosition, S = 50;
-  const x = gmod(P.x.sub(cp.x), float(S)).sub(S * 0.5).add(cp.x), z = gmod(P.y.sub(cp.z), float(S)).sub(S * 0.5).add(cp.z);
-  // Integrating density into elapsed time made drops reverse when showers eased.
-  // Keep speed independent of density and cross the same point in world space
-  // at the same instant regardless of the camera's jump, climb or crouch.
-  const y = gmod(P.z.sub(T.mul(a2.x.mul(7).add(19))).sub(cp.y),float(36)).sub(6).add(cp.y);
-  const patchD = sin(x.mul(0.09).add(T.mul(0.35))).mul(sin(z.mul(0.075).sub(T.mul(0.27)))).mul(0.5).add(0.5);
-  const dens = clampT(U.uDens.mul(patchD.mul(0.6).add(0.7)), 0, 1), rnd = fract(a2.x.mul(7.31).add(P.x.mul(0.137)).add(P.y.mul(0.071)));
-  const cameraRange=length(vec3(x,y,z).sub(cp));
-  const fade=smoothstep(.55,2.64,cameraRange).mul(smoothstep(14,29,cameraRange).oneMinus());
-  const eddy=sin(T.mul(1.3).add(P.y.mul(.21))).mul(.024);
-  const wind=U.uWind.mul(.156).add(vec2(eddy,eddy.mul(-.51)));
-  const len=fract(rnd.mul(5.3)).mul(.29).add(.103).mul(U.uDens.mul(.32).add(.84));
-  // Streaks follow their actual velocity. Suppress the entire line at
-  // either endpoint of an overhang, including the horizontal displacement.
-  const drop=vec2(x,z).sub(wind.mul(y.sub(1.6))),tail=drop.sub(wind.mul(len));
-  const covered=max(indoorAt(drop.x,drop.y,y),indoorAt(tail.x,tail.y,y.add(len)));
-  const K=stepT(rnd,dens).mul(fract(rnd.mul(13.7)).mul(.93).add(.38)).mul(covered.oneMinus()).mul(fade);
-  const at=mix(drop,tail,a2.y);
-  m.positionNode=vec3(at.x,y.add(a2.y.mul(len)),at.y);
-  const wetUV=drop.sub(NQN.uOccB.xy).mul(NQN.uOccB.zw);
-  const spill=TEXN.occ.sample(wetUV).depth(int(1)).level(0);
-  const catchLight=smoothstep(.91,.992,dot(normalize(vec3(x,y,z).sub(cp)),DREAD.beam.xyz)).mul(DREAD.beam.w).mul(fade);
-  const sparkle=vec3(.47,.433,.35).mul(catchLight).add(vec3(.64,.31,.13).mul(spill.b)).add(vec3(.07,.29,.54).mul(spill.a));
-  m.fragmentNode = taaReactive(vec4(varying(U.uRainCol.add(sparkle.mul(NQN.uNeon.add(.24))).mul(K)).mul(U.uAlpha).mul(.42).mul(varying(a2.y).mul(.72).add(.28)),0),30);   // TAA: streaks too thin and fast for the history: fully reactive
-  m.uniforms = U; return m;
-}
-// snow: one soft flake per drop that swirls and rides the wind (instanced quads over the drops' first vertices)
-// (uDrift is the wind added up frame by frame in r3.js: wind*time would sweep the whole field back and forth whenever a gust changed the wind)
-function snowGPU(rainGeo, n) {
-  const g = new THREE.InstancedBufferGeometry(); g.index = SPRITE_QUAD.index; g.setAttribute('position', SPRITE_QUAD.attributes.position);
-  const src = rainGeo.attributes.position.array, a2 = rainGeo.attributes.aP2.array, p = new Float32Array(n * 3), s = new Float32Array(n);
-  for (let i = 0; i < n; i++) { p.set(src.subarray(i * 6, i * 6 + 3), i * 3); s[i] = a2[i * 4]; }
-  g.setAttribute('dpos', new THREE.InstancedBufferAttribute(p, 3)); g.setAttribute('dseed', new THREE.InstancedBufferAttribute(s, 1));
-  g.instanceCount = n; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
-  const U = SNOW_U, m = basicGPU({ transparent: true, depthWrite: false, ...ADD });
-  const P = attribute('dpos', 'vec3'), sd = attribute('dseed', 'float'), T = NQN.uTime, cp = cameraPosition, S = 24;
-  const rnd = fract(sd.mul(7.31).add(P.x.mul(0.137)).add(P.y.mul(0.071)));
-  const sw = sin(T.mul(rnd.add(0.7)).add(P.x.mul(3.1))).mul(0.7), sw2 = cos(T.mul(rnd.mul(0.8).add(0.5)).add(P.y.mul(2.3))).mul(0.5);
-  const x = gmod(P.x.mul(0.48).add(U.uDrift.x).add(sw).sub(cp.x), float(S)).sub(S * 0.5).add(cp.x);
-  const z = gmod(P.y.mul(0.48).add(U.uDrift.y).add(sw2).sub(cp.z), float(S)).sub(S * 0.5).add(cp.z);
-  const y = gmod(P.z.mul(0.55).sub(T.mul(rnd.mul(1.1).add(1.3))).sub(cp.y), float(20)).sub(4).add(cp.y);
-  const distance=length(vec3(x,y,z).sub(cp));
-  const fade=smoothstep(.38,1.76,distance).mul(smoothstep(7.8,13.55,distance).oneMinus());
-  const K=stepT(rnd,U.uDens).mul(fract(rnd.mul(13.7)).mul(.64).add(.256))
-    .mul(indoorAt(x,z,y).oneMinus()).mul(fade);
-  const phase=sd.mul(33).add(T.mul(rnd.add(.9)));
-  m.vertexNode = Fn(() => {
-    const mv=cameraViewMatrix.mul(vec4(x,y,z,1));
-    const size=fract(rnd.mul(5.3)).pow2().mul(42).add(16).mul(sin(phase).mul(.17).add(.94));
-    const px=K.greaterThan(0).select(clampT(U.uPx.mul(size).div(max(mv.z.negate(),.1)),1.5,U.uPx.mul(15)),float(0));
-    return spriteClip(mv,px);
-  })();
-  m.fragmentNode=taaReactive(Fn(()=>{
-    const q=attribute('position','vec3').xy;
-    const fall=length(vec2(q.x.add(q.y.mul(varying(sin(phase)).mul(.33))),q.y.mul(.859)));
-    const feather=smoothstep(.02,1,fall).oneMinus();
-    const glow=feather.mul(.61).add(feather.pow2().mul(.32));
-    return vec4(U.uCol.mul(glow.mul(varying(K)).mul(U.uAlpha)),0);
-  })(),12);
-  m.uniforms = U; return new THREE.Mesh(g, m);
 }
 // halos round bulbs: camera-facing quads pushed toward the eye, faded with distance and fog
 function haloMaterialGPU(VU) {

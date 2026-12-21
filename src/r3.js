@@ -201,15 +201,10 @@ function syncDecals() {
 const partPoints = particlesGPU(PART.data), partBuf = partPoints.userData.buf, partGeo = partPoints.geometry, partMat = partPoints.material;
 partPoints.frustumCulled = false; partPoints.renderOrder = 10; partPoints.matrixAutoUpdate = false; scene.add(partPoints);
 
-const rainGeo = (function () {
-  const p = new Float32Array(RAIN_N * 2 * 3), a = new Float32Array(RAIN_N * 2 * 2);
-  for (let i = 0; i < RAIN_N; i++) { const x = Math.random() * 50, z = Math.random() * 50, y = Math.random() * 36, s = Math.random(); for (let e = 0; e < 2; e++) { const o = i * 2 + e; p[o * 3] = x; p[o * 3 + 1] = z; p[o * 3 + 2] = y; a[o * 2] = s; a[o * 2 + 1] = e; } }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aP2', new THREE.BufferAttribute(a, 2)); return g;
-})();
-const rainMat = rainGPU(rainGeo);
-const rainLines = new THREE.LineSegments(rainGeo, rainMat); rainLines.frustumCulled = false; rainLines.renderOrder = 11; rainLines.matrixAutoUpdate = false; scene.add(rainLines);
-// snow: soft flakes that drift, swirl and ride the wind (same drop buffer, one point per drop)
-const snowPts = snowGPU(rainGeo, RAIN_N), snowMat = snowPts.material;
+const rainLines=rainGPU(),rainMat=rainLines.material;
+rainLines.frustumCulled=false;rainLines.renderOrder=11;rainLines.matrixAutoUpdate=false;
+scene.add(rainLines);
+const snowPts=snowGPU(2600),snowMat=snowPts.material;
 let snowDriftT = 0;   // last frame time, for adding up the snow's wind drift
 snowPts.frustumCulled = false; snowPts.renderOrder = 11; snowPts.matrixAutoUpdate = false; scene.add(snowPts);
 
@@ -2021,6 +2016,8 @@ function render3(time,W,H,fov,cam,viewW,viewH) {
   // weather (weather.js) on top of the Look: how much falls, rain or snow, wind, how wet or white the streets are, lightning
   const rk = wxRainK(), sk = wxSnowK(), wetK = T.rain > 0.2 ? 1 : 0.5;
   rainMat.uniforms.uAlpha.value = Math.max(0.35, T.rain) * (0.75 + 0.45 * rk); rainMat.uniforms.uRainCol.value.setRGB(...T.rainCol); rainMat.uniforms.uDens.value = rk * wetK; rainMat.uniforms.uWind.value.set(WX.flowX,WX.flowZ);
+  RAIN_U.speed.value.set(PLAYER.vx,PLAYER.vy,PLAYER.vz).clampLength(0,12);
+  RAIN_U.rate.value.set(FIELD_CAM.angular.x,-FIELD_CAM.angular.y).multiplyScalar(.582);
   snowMat.uniforms.uDens.value = sk;
   {
     const dt=Math.min(Math.max(time-snowDriftT,0),.1),v=snowMat.uniforms.uDrift.value;
