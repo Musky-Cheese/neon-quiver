@@ -46,6 +46,7 @@ module.exports=async(page,save)=>{
         if(!pair)continue;
         const {wing,cover}=pair;
         row.entry=[cover.x,cover.z,wing.x,wing.z];
+        row.vent=0;row.quiet=0;row.drift=0;
         row.maxBank=0;row.overlap=0;row.observed=false;row.maxJump=0;
         row.lowestClearance=Infinity;row.earliestAttack=Infinity;
         let last=null,arrow=null;
@@ -75,6 +76,11 @@ module.exports=async(page,save)=>{
           if(g.playT<cover.braceEnd&&cover.moveName)row.overlap++;
           if(row.hitAt&&!cover.dead){
             const now=cover.head;
+            const t=g.playT-row.hitAt;
+            if(t<.48)row.vent=Math.max(row.vent,cover.rig.valve);
+            if(t>1&&t<1.29)row.quiet=Math.max(row.quiet,cover.rig.valve);
+            const src=cover.rig.vent;
+            if(src&&cover.rig.valve>.7)row.drift=Math.max(row.drift,Math.hypot(...now.map((x,j)=>x-src[j])));
             if(last)row.maxJump=Math.max(row.maxJump,Math.hypot(...now.map((x,j)=>x-last[j])));
             last=now.slice();
             if(g.playT-row.hitAt>.19){
@@ -150,6 +156,7 @@ module.exports=async(page,save)=>{
     const note=JSON.stringify(r);
     assert.equal(r.total,15,note);assert.equal(r.count,r.total,note);
     assert.ok(r.observed&&r.maxBank>.21&&r.shots===2&&r.hits===2&&r.kill,note);
+    assert.ok(r.vent>.85&&r.quiet===0&&r.drift>.1&&r.drift<.42,note);
     assert.equal(r.parts,1,note);assert.equal(r.overlap,0,note);
     assert.ok(r.lowestClearance>.3&&r.maxJump<.32,note);
     assert.ok(Math.abs(r.first-135.2)<.01&&Math.abs(r.second/r.first-1.35)<.001,note);

@@ -244,8 +244,8 @@ function buildAnatomy(name,geo,close,skel,logical){
   }else{
     // The Brute's intact respirator seals the mouth. A flexible valve sits
     // inside the centre vent. Its grille stays fixed to the mask.
-    oval(0,my,mz,20,20,4,[.023,.023,.02],8,0,14,6);
-    for(let j=-2;j<=2;j++)oval(0,my+j*5,mz+4,15-j*j,1.3,1.5,[.112,.095,.074],8,.07,7,3);
+    oval(0,my,mz,20,20,4,[.023,.023,.02],8,.23,14,6);
+    for(let j=-2;j<=2;j++)oval(0,my+j*5,mz+4,15-j*j,1.3,1.5,[.112,.095,.074],8,0,7,3);
     for(const i of src)index.push(i);
   }
   // A convex, almond-shaped exposed cornea. The two lid margins meet on

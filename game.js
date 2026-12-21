@@ -17308,6 +17308,9 @@ const AUD = {
     this.burst('highpass',4100,1611,1.2,.06,.182,o,t+.012,.001);
     this.tone('sine',921,814,.179,.091,o,t+.038,.002);
     this.tone('triangle',655,607,.172,.074,o,t+.094,.001);
+    // Air pushed through the diaphragm as the chest folds forward.
+    this.burst('bandpass',934,451,1.42,.272,.166,o,t+.139,.047);
+    this.burst('bandpass',2625,1397,1.3,.176,.122,o,t+.18,.039);
     this.duck(2,.18,.31);
   },
   helmet(pan) {
@@ -36074,8 +36077,8 @@ function buildAnatomy(name,geo,close,skel,logical){
   }else{
     // The Brute's intact respirator seals the mouth. A flexible valve sits
     // inside the centre vent. Its grille stays fixed to the mask.
-    oval(0,my,mz,20,20,4,[.023,.023,.02],8,0,14,6);
-    for(let j=-2;j<=2;j++)oval(0,my+j*5,mz+4,15-j*j,1.3,1.5,[.112,.095,.074],8,.07,7,3);
+    oval(0,my,mz,20,20,4,[.023,.023,.02],8,.23,14,6);
+    for(let j=-2;j<=2;j++)oval(0,my+j*5,mz+4,15-j*j,1.3,1.5,[.112,.095,.074],8,0,7,3);
     for(const i of src)index.push(i);
   }
   // A convex, almond-shaped exposed cornea. The two lid margins meet on
@@ -36472,6 +36475,54 @@ function voiceShape(v,buffer,offset,duration,rate) {
   }
   v.env=env;v.rate=rate;v.z.voice=v;
 }
+// Same oscillator as the planted walk and the attack clip. Pressure
+// falls in two pulses as the harness takes the load. The smaller vent
+// on the way up precedes the first long stride out of the stagger.
+function maskPressure(z,r,time){
+  if(z.dead||z.headless||z.jawGone||z.sleep>0)return 0;
+  const left=z.braceEnd-GAME.playT;
+  if(left>0){
+    const t=z.braceTime-left;
+    return zEase(t,.132,.216)*(1-zEase(t,.256,.47))+
+      .59*zEase(t,.467,.551)*(1-zEase(t,.587,.76))+
+      .71*zEase(.56-left,0,.178)*(1-zEase(.56-left,.234,.525));
+  }
+  const phase=time*2.1*z.breath+z.seed;
+  const lift=r.driven?phase+.35*Math.sin(phase*.37):time*1.9*z.breath+z.seed;
+  return .39*Math.max(0,Math.sin(lift-.38))**6;
+}
+// Emit on positive simulation steps only. A mirror, a shadow draw or
+// a repeated render of an unchanged pose must never double the breath.
+function valveMist(z,r,dt){
+  if(!(dt>0&&r.valve>.01)||GAME.state!=='playing'||z.labClip||z.dead||z.headless||z.jawGone)return;
+  const d2=(z.x-PLAYER.x)**2+(z.z-PLAYER.z)**2;
+  if(d2>25*25)return;
+  const wet=Math.min(1,WX.precip*.94+WX.snow*.87+WX.wet*.31);
+  const power=r.valve,cold=.1+.9*wet,fade=1-zEase(d2,256,625);
+  if(fade*cold<.16)return;
+  // Inherit the downward velocity of the animated seal. Leaving
+  // the condensate at rest would obscure the face as the knees buckle.
+  const y=r.B.neck.matrixWorld.elements[13];
+  const fall=clamp((y-(z.valveY??y))/dt,-2.78,0);
+  z.valveY=y;
+  z.breathMist=(z.breathMist||0)+Math.min(.075,dt)*60*power*fxBudget()*fade;
+  if(z.breathMist<1)return;
+  const f=r.mz.face,M=r.B.neck.matrixWorld.elements;
+  const tint=r.mistTint||(r.mistTint=[0,0,0]),out=r.vent||(r.vent=[0,0,0]);
+  for(let i=0;i<3;i++)tint[i]=.144+THEME.fog[i]*.8+THEME.ambHi[i]*.81+THEME.sun[i]*.097;
+  // A single exhaust valve between the two intakes. The baffle
+  // splits the flow out and down, clear of the eyes.
+  while(z.breathMist>=1){
+    z.breathMist--;
+    const side=z.draftSide=-(z.draftSide||1),x=side*fxRange(.01,.021);
+    M4.pt(M,f[0]+x,f[5]+fxRange(-.017,-.003),f[6]+.015,out);
+    const dx=side*fxRange(.25,.6),dy=fxRange(-.81,-.49),dz=fxRange(.78,1.16);
+    const speed=.52+.67*power;
+    const vel=k=>(M[k]*dx+M[k+4]*dy+M[k+8]*dz)*speed;
+    fxVapour(out[0],out[1],out[2],vel(0)+.64*(z.mvx||0),fall+Math.min(-.52,vel(1)),
+      vel(2)+.64*(z.mvz||0),fxRange(.26,.43),.086,1.01,tint,cold*(.306+.328*power)*fade);
+  }
+}
 function animateFace(z,r,time,dt) {
   const f=r.mz.face, B=r.B;
   const v=z.voice, speaking=v&&v.pool.has(v);
@@ -36496,7 +36547,8 @@ function animateFace(z,r,time,dt) {
   r.rightLid=z.dead?.91:close(.023+.019*Math.sin(z.seed));
   r.urge=tension;
   r.open=lerp(r.open??want,want,1-Math.exp(-dt*27));
-  const a=r.open;
+  r.valve=r.mz.name==='brute'?maskPressure(z,r,time):0;
+  const a=r.open+.117*r.valve;
   driveFabric(z,r,time,dt);
   // The imported jaw pivot sits below the chin. Rotate about the ear instead.
   const h=f[5]+.046-r.mz.jaw.y,d=f[6]-.081-r.mz.jaw.z;
@@ -37179,6 +37231,7 @@ function poseZombieRig(z, dt, time) {
   m.updateMatrixWorld(true);
   if(dying)fallLimits(z,r);
   r.poseN++;
+  if(!dying&&z.type==='brute'&&r.mz?.name==='brute')valveMist(z,r,dt);
   // ---------- hit volumes from the skeleton ----------
   const hs = z.type === 'boss' ? 0.85 : 1;
   const nq = r.mz && r.mz.nq.head ? r.mz.nq : null;

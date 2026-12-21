@@ -488,6 +488,7 @@ function poseZombieRig(z, dt, time) {
   m.updateMatrixWorld(true);
   if(dying)fallLimits(z,r);
   r.poseN++;
+  if(!dying&&z.type==='brute'&&r.mz?.name==='brute')valveMist(z,r,dt);
   // ---------- hit volumes from the skeleton ----------
   const hs = z.type === 'boss' ? 0.85 : 1;
   const nq = r.mz && r.mz.nq.head ? r.mz.nq : null;

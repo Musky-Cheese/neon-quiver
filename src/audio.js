@@ -442,6 +442,9 @@ const AUD = {
     this.burst('highpass',4100,1611,1.2,.06,.182,o,t+.012,.001);
     this.tone('sine',921,814,.179,.091,o,t+.038,.002);
     this.tone('triangle',655,607,.172,.074,o,t+.094,.001);
+    // Air pushed through the diaphragm as the chest folds forward.
+    this.burst('bandpass',934,451,1.42,.272,.166,o,t+.139,.047);
+    this.burst('bandpass',2625,1397,1.3,.176,.122,o,t+.18,.039);
     this.duck(2,.18,.31);
   },
   helmet(pan) {
