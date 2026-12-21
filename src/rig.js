@@ -222,15 +222,6 @@ const _ZP_ALIVE = { rootRx: 0, rootRz: 0 };
 
 function poseZombieRig(z, dt, time) {
   const r = z.rig || makeRig(z);
-  // Restore the neutral shoulder sockets even if the last vault was
-  // interrupted by an attack or the rig has just changed owner.
-  if(r.reachingGrip){
-    for(const k of LEG_SIDES){
-      const arm=r.B['shoulder'+k];
-      if(arm.socket)arm.position.copy(arm.socket);
-    }
-    r.reachingGrip=false;
-  }
   z._ps = STEPN.n;
   // the procedural pose only matters once dying (it drives the root tilt and the death blend); the living layers don't read it
   const P = z.state === 'dying' ? zPose(z, time) : _ZP_ALIVE,
@@ -277,6 +268,15 @@ function poseZombieRig(z, dt, time) {
   }
   if (GAME.state === 'lab') motion.L.gripW = motion.R.gripW = 0;
   beginTransition(z, r, driven, dt);
+  // Restore the neutral shoulder sockets even if the previous grip was
+  // interrupted by an attack or the rig has just changed owner.
+  if(r.reachingGrip){
+    for(const k of LEG_SIDES){
+      const arm=r.B['shoulder'+k];
+      if(arm.socket)arm.position.copy(arm.socket);
+    }
+    r.reachingGrip=false;
+  }
   gatherStride(z, motion, dt);
   if (driven) {
     if (!r.driven || motion.air) {
@@ -512,6 +512,7 @@ function poseZombieRig(z, dt, time) {
   m.updateMatrixWorld(true);
   if(dying)fallLimits(z,r);
   else if(driven||z.vault)checkTread(z,r);
+  if(driven&&z.moveName)pressStrike(z,r);
   r.poseN++;
   if(!dying&&z.type==='brute'&&r.mz?.name==='brute')valveMist(z,r,dt);
   // ---------- hit volumes from the skeleton ----------

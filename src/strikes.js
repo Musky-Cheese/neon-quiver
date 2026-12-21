@@ -70,7 +70,7 @@ function zStrike(z, dt, p, reach) {
     z.stepDistance=clamp(d-base*z.scale,0,cap*(charge?1.28:1.14));
     z.state = 'attack';
     z.atkT = 0;
-    z.hitDone = false;
+    z.hitDone = false;z.touchPoint=null;
     z.prevHand = null;z.overreach=0;z.obstructed=false;
     z.duration = STRIKES[z.moveName].length * (0.94 + 0.12 * z.holdR) * (z.fury > 0 ? 0.9 : 1);
     z.mvx *= 0.2;
@@ -163,11 +163,102 @@ function zContact(z, p) {
       zClear(z, p, z.y + (z.crawl ? 0.25 : 0.86))
     ) {
       z.hitDone = true;
+      if(z.rig?.mz&&!z.crawl&&z.moveName!=='rake'){
+        const hit=z.touchPoint={phase:t,last:t,x:p.x,y:p.y+p.eyeH,z:p.z};
+        for(const {k} of z.rig.mz.hands){
+          const m=(B['finger'+k]||B['grip'+k]).matrixWorld.elements;
+          hit[k]=m[13]-.083*m[5];
+        }
+      }
       const hp = p.hp;
-      p.hurt(z.T.dmg * z.dmgK * STRIKES[z.moveName].power * (z.buffT > 0 ? 1.2 : 1), z.x, z.z,attackSource(z));
+      const side=(zPalm[0]-p.x)*Math.cos(p.yaw)-(zPalm[2]-p.z)*Math.sin(p.yaw);
+      const contact=p.at(zPalm[0],zPalm[2],clamp(zPalm[1],zLow[1],zHigh[1]));
+      p.hurt(z.T.dmg * z.dmgK * STRIKES[z.moveName].power * (z.buffT > 0 ? 1.2 : 1),
+        z.x,z.z,attackSource(z),contact,z.moveName);
+      if(hp>p.hp)bowImpact(z,clamp(side*2.54,-1,1));
       if (z.moveName === 'snare' && hp > p.hp && !p.captor) p.captor = z;
       return;
     }
+  }
+}
+// After contact the palms brace on the target and the elbows absorb
+// the rest of the step. The attack has already scored. A miss never
+// changes direction, and the hand cannot pull the target onto the swing.
+const pressIK={
+  frame:new THREE.Matrix4(),inverse:new THREE.Matrix4(),
+  goal:new THREE.Vector3(),tip:new THREE.Vector3(),hinge:new THREE.Vector3(),
+  high:new THREE.Vector3(),low:new THREE.Vector3(),direction:new THREE.Vector3(),pole:new THREE.Vector3(),
+  turn:new THREE.Quaternion(),upper:new THREE.Quaternion(),lower:new THREE.Quaternion()
+};
+function pressStrike(z,r){
+  const hit=z.touchPoint,move=z.moveName;
+  if(!z.hitDone||!hit||!move||!r.mz||z.dead||z.crawl||z.vault)return;
+  const catchHold=move==='snare',heavy=move==='maul';
+  if(!catchHold&&!heavy&&move!=='drive')return;
+  const time=(z.atkT-hit.phase)*z.duration;
+  const step=z.atkT-hit.last;
+  if(catchHold&&PLAYER.captor===z&&step>0){
+    const dt=step*z.duration,x=PLAYER.x-hit.x,y=PLAYER.y+PLAYER.eyeH-hit.y,l=PLAYER.z-hit.z;
+    const k=Math.min(1-Math.exp(-dt*22),dt*3.67/Math.max(.0001,Math.hypot(x,y,l)));
+    hit.x+=x*k;hit.y+=y*k;hit.z+=l*k;
+  }
+  hit.last=z.atkT;
+  const stop=1-(1-clamp(time/(catchHold?.125:heavy?.105:.086),0,1))**2;
+  if(!stop||z.atkT>.991)return;
+  const {frame,inverse,goal,tip,hinge,high,low,direction,pole,turn,upper,lower}=pressIK;
+  const B=r.B,dx=Math.sin(z.yaw),dz=Math.cos(z.yaw);
+  const recoil=zEase(time,.057,heavy?.37:.278),drag=zEase(time,.055,.34);
+  for(const {k} of r.mz.hands){
+    const side=k==='L'?-1:1,first=side===z.handSide;
+    const w=stop*(1-zEase(z.atkT,(catchHold?.799:.695)+(first?.024:-.016),first?.994:.976));
+    if(w<.0001)continue;
+    const arm=B['shoulder'+k],el=B['elbow'+k],p=B['finger'+k]||B['grip'+k];
+    // Track the two long fingers. All rotations are local to the
+    // shoulder socket, including the scanned body's nonuniform scale.
+    tip.set(0,-.083,0).applyMatrix4(p.matrixWorld);
+    inverse.copy(el.matrixWorld).invert();
+    low.copy(tip).applyMatrix4(inverse).multiply(el.scale).applyQuaternion(el.quaternion);
+    const wide=side*(catchHold?.176:heavy?.238+.115*recoil:.195+.126*recoil);
+    const front=(catchHold?.254:heavy?.313+.062*recoil:.331+.042*recoil)+(first?-.009:.017);
+    const down=(catchHold?.264+.091*drag:heavy?.37+.313*recoil:.391+.098*recoil)+(first?-.052:.061);
+    const duration=catchHold?.166:heavy?.114:.136;
+    const height=lerp(hit[k],hit.y-down,zEase(time,-.012,duration));
+    goal.set(hit.x+dz*wide-dx*front,height,hit.z-dx*wide-dz*front);
+    frame.copy(arm.parent.matrixWorld).invert();
+    goal.applyMatrix4(frame).sub(arm.position);
+    const l=goal.length();
+    if(l<.0001)continue;
+    direction.copy(goal).multiplyScalar(1/l);
+    pole.set(dz*side*.839,-.964,-dx*side*.839).transformDirection(frame);
+    pole.addScaledVector(direction,-pole.dot(direction)).normalize();
+    high.copy(el.position).multiply(arm.scale).applyQuaternion(arm.quaternion);
+    const a=high.length(),b=low.length();
+    let span=hinge.copy(low).multiply(arm.scale).length();
+    const slide=Math.min(.058,Math.max(0,l-a-span+.015));
+    if(slide){
+      arm.socket??=arm.position.clone();
+      r.reachingGrip=true;
+      arm.position.addScaledVector(direction,slide*w);
+    }
+    // The effective lower length varies with the direction through a
+    // scaled parent. Correct it after each change of the elbow plane.
+    for(let j=0;j<3;j++){
+      const target=l-slide;
+      const margin=a+span-target;
+      const d=margin<.044?a+span-.004-.04*Math.exp((margin-.044)/.04):Math.max(target,Math.abs(a-span)+.018);
+      const along=(a*a+d*d-span*span)/(2*d);
+      const height=Math.sqrt(Math.max(0,a*a-along*along));
+      hinge.copy(direction).multiplyScalar(along).addScaledVector(pole,height);
+      turn.setFromUnitVectors(goal.copy(high).normalize(),tip.copy(hinge).normalize());
+      upper.multiplyQuaternions(turn,arm.quaternion);
+      goal.copy(direction).multiplyScalar(d).sub(hinge).normalize()
+        .applyQuaternion(turn.copy(upper).invert()).divide(arm.scale);
+      span=b/goal.length();
+    }
+    turn.setFromUnitVectors(low.normalize(),goal.normalize());
+    lower.multiplyQuaternions(turn,el.quaternion);
+    arm.quaternion.slerp(upper,w);el.quaternion.slerp(lower,w);
+    arm.updateMatrix();el.updateMatrix();arm.updateMatrixWorld(true);
   }
 }
 function zGrip(p) {
@@ -248,7 +339,14 @@ function zStrikePose(z, B) {
       blendRot(el,w,bend,front ? -.236*side*hold : 0,0);
       continue;
     }
-    blendRot(arm, w, lerp(cock, end, snap), yaw, side * 0.09);
+    if(heavy&&t<.27){
+      // Pass through the front guard on the way overhead. Some trailing
+      // shoulders start more than half a turn away. A direct spherical
+      // blend switches hemispheres there and flips the arm behind the back.
+      const first=zEase(t,0,.158),lift=zEase(t,.07,.27);
+      blendRot(arm,first,-1.47,side*.34,side*.385);
+      blendRot(arm,lift,cock,yaw,side*.09);
+    }else blendRot(arm, w, lerp(cock, end, snap), yaw, side * 0.09);
     blendRot(el, w, lerp(-1.02, -0.1, snap), 0, 0);
     if (!low) {
       addRot(arm, (side === s ? 0.24 : -0.11) * load, 0, side * 0.12 * settle);

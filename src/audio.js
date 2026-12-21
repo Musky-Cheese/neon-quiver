@@ -683,7 +683,24 @@ const AUD = {
   // the Warden: its roar and its ground slam come from where it stands and carry (falloff from 10 m)
   roar(pan) { if (!this.ctx) return; this.groan(pan, 0.5, 0.45); this.groan(pan, 0.35, 0.6); this.burst('lowpass', 500, 120, 1, 1.3, 0.4, this.out(pan, 10)); this.duck(5 * this.near(pan, 60), 1); },
   slam(pan) { if (!this.ctx) return; const o = this.out(pan, 10); this.tone('sine', 70, 25, 0.8, 1.0, o); this.burst('lowpass', 900, 60, 0.7, 0.9, 0.8, o); this.duck(6 * this.near(pan, 40), 0.7); },
-  hurt() { if (!this.ctx) return; this.tone('square', 160, 90, 0.12, 0.1); this.burst('lowpass', 600, 200, 1, 0.15, 0.3); this.tone('sine', 55, 40, 0.3, 0.4); this.duck(4, 0.5); },
+  hurt(pan,move) {
+    if(!this.ctx)return;
+    const t=this.now(),o=this.out(pan);
+    const grab=move==='snare',slam=move==='maul',heavy=slam||move==='drive';
+    const key=grab?'collar':heavy?'ram':'lash';
+    const level=grab?.484:slam?.751:heavy?.655:.573;
+    const pitch=slam?.892:move==='drive'?1.106:move==='hook'?1.18:1;
+    if(!this.foley(key,level,o,pitch,t)){
+      // Keep a short low impact and the distinctive drag before
+      // the sample reel decodes, including on the first play gesture.
+      this.burst('lowpass',heavy?941:1362,197,1,heavy?.226:.149,level*.83,o,t,.001);
+      this.burst('bandpass',2836,grab?706:1302,1.18,grab?.341:.086,level*.32,o,t+.004,.002);
+      if(grab)this.burst('bandpass',2182,591,2,.194,.136,o,t+.09,.029);
+      if(heavy)this.tone('triangle',142,65,.134,.147,o,t+.024);
+    }
+    this.tone('sine',heavy?81:96,41,grab?.139:.238,level*.29,o,t+.004,.007);
+    this.duck(heavy?4.4:3.5,grab?.32:.49);
+  },
   // A physical latch under a dry, pitched confirmation. All UI events follow the Effects slider.
   latch(t, weight = 1) {
     this.burst('bandpass',3020,1280,2,.053,.105*weight,this.ui,t,.001);

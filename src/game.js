@@ -50,11 +50,11 @@ const PLAYER = {
   dmgFlash: 0, hurtDirs: [], vmIn: 0, fov: 78, lastHurt: 0, dead: false, deathT: 0, beat: 0,
   // where a sound happens, for AUD's 3D panner (height defaults to roughly head level)
   at(x, z, y) { return { x, y: y === undefined ? this.y + 1.4 : y, z }; },
-  hurt(d, fx, fz, cause='Infected') {
+  hurt(d, fx, fz, cause='Infected', contact, move) {
     if (this.dead || GAME.state !== 'playing') return;
     d *= (1-this.armor)*encounterRules().damage;   // Armor Plating
     this.lastHit={cause,damage:Math.ceil(d),t:GAME.playT};
-    this.hp -= d; this.lastHurt = GAME.playT; this.dmgFlash = Math.min(1, this.dmgFlash + 0.35 + d / 60); shake(0.25 + d / 80); AUD.hurt();
+    this.hp -= d; this.lastHurt = GAME.playT; this.dmgFlash = Math.min(1, this.dmgFlash + 0.35 + d / 60); shake(0.25 + d / 80); AUD.hurt(contact,move);
     const ang = Math.atan2(fx - this.x, fz - this.z); this.hurtDirs.push({ ang, t: 1.2 });
     if (this.hp <= 0) { this.hp = 0; GAME.gameOver(); }
   },
@@ -781,7 +781,7 @@ const GAME = {
     }
     applyUpgrades(); PLAYER.hp = PLAYER.maxHp; PLAYER.lastHurt = -99; PLAYER.captor=null; PLAYER.fling = false; PLAYER.peakY = 0; HOOK.state = 'idle'; HOOK.cd = 0;
     PLAYER.ammo = newAmmo(); PLAYER.ammo[0] = PLAYER.quiverMax; Object.assign(PLAYER, { stam: PLAYER.stamMax, stamT: 0, winded: false, crouch: 0, eyeH: EYE, swayX: 0, swayY: 0 });
-    Object.assign(BOW, { draw: 0, redrawing:false, swapFrom:0, quick:null, transfer:null, carryOld:false, relFrom:0, state: 'ready', t: 0, type: 0, nextType: -1, hold: 0, walkPhase:0, walkAmt:0, sprintAmt:0, lagX:0,lagY:0,kick:0 });
+    Object.assign(BOW, { draw: 0, redrawing:false, swapFrom:0, quick:null, impact:null, transfer:null, carryOld:false, relFrom:0, state: 'ready', t: 0, type: 0, nextType: -1, hold: 0, walkPhase:0, walkAmt:0, sprintAmt:0, lagX:0,lagY:0,kick:0 });
     PLAYER.fov=78; PLAYER.roll=0; resetArcher();
     this.state = 'playing'; this.startT = this.time; setScreen(null); updateQuiverHUD(); hudScore(); hudWave();
     objReset(); wxReset(); resetBlackout(); hazReset(); PLAYER.sink = 0;

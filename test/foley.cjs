@@ -90,7 +90,7 @@ assert.deepEqual(offsets,JSON.parse(fs.readFileSync('sounds/foley.json','utf8'))
       },{rate,data,offsets});
       await p.close();
       console.log(ext,rate,result);
-      assert.equal(result.takes,72);
+      assert.equal(result.takes,81);
       assert.equal(result.played,result.takes);
       assert(result.min>.05&&result.bleed<1e-5,'empty or bleeding voice');
       assert(result.quiet<.14,'delayed contact in wood or release');

@@ -2123,6 +2123,16 @@ function renderGPU(T, W, H, time) {
   const nf = renderer._nodes.nodeFrame; nf.update(); renderer.info.frame = nf.frameId;   // one node frame per game frame: every pass redraws
   const U = GRADE_U;
   U.uTime.value = time; U.uDmg.value = PLAYER.dmgFlash; U.uLow.value = GAME.state === 'playing' || GAME.state === 'over' ? clamp(1 - PLAYER.hp / PLAYER.maxHp / 0.35, 0, 1) : 0;
+  if(PLAYER.dmgFlash>0){
+    let x=0,y=0,total=0;
+    for(const h of PLAYER.hurtDirs){
+      const w=Math.max(0,h.t-.62);
+      x+=w*Math.sin(h.ang-PLAYER.yaw);
+      y+=w*Math.cos(h.ang-PLAYER.yaw);
+      total+=w;
+    }
+    U.uHurt.value.set(x,y).multiplyScalar(1/Math.max(.03,total));
+  }
   U.uVig.value=T.pr?.875:.824;
   U.uDisplay.value.set(R3.outW,R3.outH);
   OPTICS.sensor.value.set(...T.sensor);

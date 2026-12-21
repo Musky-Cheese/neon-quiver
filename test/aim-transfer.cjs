@@ -46,6 +46,7 @@ for(const recurve of [false,true])for(const camera of ['body','classic','steady'
     Object.assign(P,{pitch,yaw,x:42,z:123,y:1,swayX:.004,swayY:-.002,fov:78-14*power*(2-power)});
     Object.assign(B,{recurve,type,state:'drawing',draw:power,hold:power===1?2.4:0,transfer:null,
       carryOld:false,t:0,lagX:.009,lagY:-.006,walkAmt:.45,walkPhase:shots*.51,kick:0});
+    B.impact=shots%2?{x:Math.sin(shots),y:.91}:null;
     R.angular.x=Math.sin(shots*.162)*3.7;R.angular.y=Math.cos(shots*.243)*2;
     M.trs(C,P.x+.003,P.y+P.eyeH-.006,P.z-.002,pitch+.001,yaw-.0008,.017,1,1,1);
     projectiles.length=0;

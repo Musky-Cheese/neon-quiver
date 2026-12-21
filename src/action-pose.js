@@ -27,7 +27,11 @@ function beginTransition(z, r, driven, dt) {
     z.motion.L.driving = z.motion.R.driving = false;
   }
   if (r.mode !== key) r.deathFrom=null;
-  if (r.mode && r.mode !== key && key !== 'raw') {
+  // An arrow can break a swing or a hold while the locomotion
+  // controller keeps driving the feet. Decay the interrupted pose too.
+  const freed=key==='gait'&&r.mode===key&&r.swing&&!z.moveName&&z.atkT<1;
+  r.swing=!!z.moveName;
+  if (freed || (r.mode && r.mode !== key && key !== 'raw')) {
     const bones = r.mesh.skeleton.bones;
     const fade =
       r.fade ||
@@ -38,6 +42,14 @@ function beginTransition(z, r, driven, dt) {
       });
     for (let i = 0; i < bones.length; i++) fade.q[i].copy(bones[i].quaternion);
     fade.start.copy(b.position);
+    fade.release=freed&&r.reachingGrip;
+    if(fade.release){
+      for(const k of LEG_SIDES){
+        const arm=r.B['shoulder'+k];
+        fade[k]??=new THREE.Vector3();
+        fade[k].subVectors(arm.position,arm.socket||arm.position);
+      }
+    }
     if(key==='dead')r.deathFrom=fade;
     // The collider has already begun to fall. Carry the last supported
     // height into the takeoff blend while the trailing heel clears the lip.
@@ -59,6 +71,13 @@ function beginTransition(z, r, driven, dt) {
               : key === 'gait'
                 ? 0.18
                 : 0.13;
+    // Out of an overhead commitment, the heavy arms have farther to
+    // travel than the chest. Let the hit move the torso immediately.
+    fade.overhead=freed&&z.type==='brute';
+    if(fade.overhead){
+      fade.duration=.224+.148*zEase(z.atkT,.054,.168)*(1-zEase(z.atkT,.384,.546));
+      fade.arms??=bones.map(b=>LEG_SIDES.some(k=>b===r.B['shoulder'+k]||b===r.B['elbow'+k]));
+    }
     fade.prone = key === 'crawl' || r.mode === 'crawl';
     fade.landing = key === 'gait' && (r.mode === 'air' || (r.mode==='vault'&&z.motion.landing>0));
     if (fade.prone) fade.duration = key === 'crawl' ? 0.54 : 0.64;
@@ -80,12 +99,17 @@ function decayTransition(r, dt) {
     f.start.sub(r.B.pelvis.position);
   }
   f.t += dt;
-  const t = Math.min(1, f.t / f.duration),
+  const t = Math.min(1, f.t / (f.overhead?.18:f.duration)),
     weight = 1 - t * t * (3 - 2 * t);
+  const arm=f.overhead?1-zEase(f.t,0,f.duration):weight;
   for (let i = 0; i < bones.length; i++)
-    bones[i].quaternion.multiply(transitionQ.copy(neutralQ).slerp(f.q[i], weight));
+    bones[i].quaternion.multiply(transitionQ.copy(neutralQ).slerp(f.q[i], f.overhead&&f.arms[i]?arm:weight));
   const pelvis = r.B.pelvis;
   pelvis.position.addScaledVector(f.start, weight).addScaledVector(f.velocity, f.t * (1 - t) ** 2);
+  if(f.release){
+    for(const k of LEG_SIDES)r.B['shoulder'+k].position.addScaledVector(f[k],weight);
+    r.reachingGrip=true;
+  }
   if (f.prone) {
     // Interpolating the leg angles alone drives the trailing shin below
     // ground. Follow the longer arc over the knee and push off the palms.

@@ -527,7 +527,16 @@ function handPose(z,r,time) {
     r.B['wrist'+k].quaternion.copy(qEuler(hold?-.14:.05+flex-.19*grab+.128*trail+.105*close,
       -lag+side*(.063+grab*.08+.077*run),side*(.053+flex-.14*recoil-.15*run+.104*close)));
     const tension=(.466*run+.078*trail)*(1-.87*close);
-    const bend=.09+flex+(hold?.26:.31*grab)+recoil*.085+tension+.31*close;
+    // Close around the shoulder after contact. The second hand follows
+    // the first, then peels away earlier as the captor loses purchase.
+    const contact=z.hitDone&&z.touchPoint&&z.moveName&&!hold&&alive;
+    const beat=contact?(z.atkT-z.touchPoint.phase)*z.duration:0;
+    const bind=contact&&z.moveName==='snare';
+    const catchW=beat>0?zEase(beat,side===z.handSide?.003:.034,bind?.132:.093)*
+      (1-zEase(z.atkT,(bind?.792:.672)+(side===z.handSide?.021:-.017),.947)):0;
+    if(catchW)addRot(r.B['wrist'+k],-.108*catchW,side*(bind?-.25:.106)*catchW,side*.083*catchW);
+    const squeeze=(bind?.448:z.moveName==='maul'?.319:-.128)*catchW;
+    const bend=.09+flex+(hold?.26:.31*grab)+recoil*.085+tension+.31*close+squeeze;
     const grip=r.B['grip'+k].quaternion;
     if(!arc)grip.copy(qEuler(flex,0,-side*bend));
     else {

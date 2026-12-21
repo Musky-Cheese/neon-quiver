@@ -3076,7 +3076,7 @@ function glassMaterialGPU() {
 
 /* ---------------- post: world (MSAA) -> GTAO (Ultra) -> bow -> bloom -> grade, one RenderPipeline ----------------
    The bow is its own pass over a transparent clear; its alpha lays it over the world (the sky writes alpha 1 there). */
-const GRADE_U = { uVig:uniform(.835),uTime: uniform(0), uDmg: uniform(0), uLow: uniform(0), uExpo: uniform(1), uSharp: uniform(0.3), uSat: uniform(1), uGrade: uniform(new THREE.Vector3(1, 1, 1)),
+const GRADE_U = { uVig:uniform(.835),uTime: uniform(0), uDmg: uniform(0), uHurt:uniform(new THREE.Vector2()), uLow: uniform(0), uExpo: uniform(1), uSharp: uniform(0.3), uSat: uniform(1), uGrade: uniform(new THREE.Vector3(1, 1, 1)),
   uLift: uniform(new THREE.Vector3()), uDisplay:uniform(new THREE.Vector2(1,1)), uRes: uniform(new THREE.Vector2(1, 1)),
   uStreak: uniform(0), uStreakThr: uniform(1.8), uHal: uniform(0), uWhite: uniform(0) };   // the lens and film: anamorphic streaks, halation, highlights burning to white
 // weather on the lens (r3.js updateLens): beads of water, drops running down, a damp film, frost creeping in from the edges
@@ -3393,14 +3393,6 @@ function buildPostGPU(q) {
       const delta=clampT(detail.mul(gain),bound.negate(),bound);
       c.mulAssign(delta.div(max(.0002,a)).add(1));
     }
-    // A clean lens during turns and releases. Dispersion is a brief
-    // damage cue only. There is no offset copy of a moving target.
-    If(U.uDmg.greaterThan(.002),()=>{
-      const fringe=cc.mul(U.uDmg.mul(.024).mul(r2));
-      const centre=image(u);
-      c.addAssign(vec3(image(u.add(fringe)).r.sub(centre.r),0,
-        image(u.sub(fringe)).b.sub(centre.b)).mul(.49));
-    });
     const glow=blT.sample(u).rgb.toVar();
     c.assign(max(c,vec3(0)).add(glow));
     If(lM.add(lFr).add(U.uLensFog).greaterThan(0.002), () => {
@@ -3470,7 +3462,11 @@ function buildPostGPU(q) {
     const black=smoothstep(.18,.008,grey).mul(sensor.z);
     c.assign(max(c.sub(black),vec3(0)));
     const edge = smoothstep(0.25, 0.75, sqrt(r2).mul(1.4));
-    c.assign(mix(c, vec3(0.75, 0.02, 0.08), edge.mul(clampT(U.uDmg, 0, 1)).mul(0.75)));
+    // A short compression of green and blue on the struck edge.
+    // Keep the figure and lettering registered during the return shot.
+    const side=smoothstep(-.31,.435,dot(cc,U.uHurt)).mul(.756).add(.244);
+    const hit=smoothstep(.268,.568,sqrt(r2)).mul(side).mul(U.uDmg);
+    c.addAssign(vec3(.49,.018,.062).sub(c.mul(vec3(.31,.7,.657))).mul(hit));
     c.assign(mix(c, vec3(0.5, 0, 0.05), edge.mul(U.uLow).mul(sin(U.uTime.mul(6)).mul(0.2).add(0.25))));
     {   // Sensor noise stays with the image plane through pan, tilt and refraction.
       const gp=floor(u0.mul(U.uDisplay)).add(fract(U.uTime).mul(137)), gl=dot(c,vec3(.2126,.7152,.0722));

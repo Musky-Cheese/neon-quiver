@@ -31,7 +31,9 @@ function wav(base64,rate){
           flesh:p=>a.hit(false,p), cloth:p=>a.hit(false,p,false,true), plate:p=>a.hit(false,p,true),
           clasp:p=>a.unseat(p),lid:p=>a.helmet(p),glass:p=>a.thunk(p,'glass'),wet:p=>a.thunk(p,'wet'),
           basin:p=>a.thunk(p,'basin'),water:p=>a.thunk(p,'water'),dry:p=>a.thunk(p,'asphalt'),wood:p=>a.thunk(p,'wood'),metal:p=>a.thunk(p,'metal'),
-          shatter:p=>{a.hit(true,p,true);a.unseat(p)}
+          shatter:p=>{a.hit(true,p,true);a.unseat(p)},
+          grab:p=>a.hurt(p,'snare'),rake:p=>a.hurt(p,'rake'),
+          charge:p=>a.hurt(p,'drive'),maul:p=>a.hurt(p,'maul')
         };
         const c=new OfflineAudioContext(2,Math.ceil(rate*(1+step*2*Object.keys(cues).length)),rate);
         window.AudioContext=function(){return c};
@@ -101,6 +103,8 @@ function wav(base64,rate){
       // Check relative shapes so small HRTF changes can vary the levels.
       for(const sign of [-1,1]){
         const s=Object.fromEntries(rows.filter(r=>r.sign===sign).map(r=>[r.name,r]));
+        assert(s.maul.rmsDb>s.rake.rmsDb+1&&s.maul.tail>s.rake.tail*1.3,'maul lacks weight');
+        if(mode==='ogg'||mode==='mp3')assert(s.grab.tail>s.rake.tail*1.35,'missing collar drag');
         assert(s.cloth.treble>2*s.flesh.treble,'missing cloth tear');
         assert(s.plate.treble>1.4*s.flesh.treble,'missing plate transient');
         assert(s.shatter.tail>s.plate.tail*2,'missing clasp');

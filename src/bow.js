@@ -17,7 +17,7 @@ const ARROWS = [
 ];
 const AT = { STD: 0, BLAST: 2, PIERCE: 3, FROST: 4, SCATTER: 6, SHOCK: 7, TRACER: 8 };
 const BOW = {
-  recurve:false,limbs:null,transfer:null,pinWorld:[0,0,0],
+  recurve:false,limbs:null,impact:null,transfer:null,pinWorld:[0,0,0],
   draw: 0, swapFrom:0, redrawing:false, quick:null, releaseSlope:[0,0], state: 'ready', t: 0, relFrom: 0, type: 0, nextType: -1, carryOld: false, hold: 0,
   swayT: 0, lagX: 0, lagY: 0, walkPhase: 0, walkAmt: 0, sprintAmt: 0, kick: 0, tipWorld: [0, 0, 0], handWorld: [0, 0, 0],
 };
@@ -75,8 +75,32 @@ function bowSwap(type) {
   } else { BOW.nextType = type; }
 }
 
+// A blow applies velocity to the bow arm. The two independent damped
+// modes carry momentum between hits. Only a live grip can sustain load.
+// This runs on the simulation clock, never on a render or mirror pass.
+function bowImpact(z,side) {
+  const b=BOW.impact??={x:0,y:0,vx:0,vy:0};
+  const force=z.moveName==='maul'?1:z.moveName==='drive'?.83:z.moveName==='snare'?.46:z.crawl?.38:.59;
+  b.vx=clamp(b.vx-side*force*34,-40,40);
+  b.vy=clamp(b.vy+force*40,-48,48);
+}
+function bowRecover(B,dt) {
+  const b=B.impact;
+  if(!b)return;
+  const held=PLAYER.captor?.moveName==='snare';
+  const w=B.recurve?22.1:18.9,d=B.recurve?16.5:13.3;
+  const decay=Math.exp(-dt*d),c=decay*Math.cos(dt*w),s=decay*Math.sin(dt*w)/w;
+  const tx=held?-.217*PLAYER.captor.handSide:0,ty=held?.502:0;
+  const x=b.x-tx,y=b.y-ty;
+  b.x=tx+(c+d*s)*x+s*b.vx;
+  b.y=ty+(c+d*s)*y+s*b.vy;
+  b.vx=(c-d*s)*b.vx-s*(w*w+d*d)*x;
+  b.vy=(c-d*s)*b.vy-s*(w*w+d*d)*y;
+  if(!held&&Math.abs(b.x)+Math.abs(b.y)+.04*(Math.abs(b.vx)+Math.abs(b.vy))<.001)B.impact=null;
+}
 function updateBow(dt, input) {
   const B = BOW;
+  bowRecover(B,dt);
   B.swayT += dt;
   if (B.state === 'drawing') {
     const last = B.draw;
@@ -475,6 +499,12 @@ function drawBowViewmodel(camM, time, player) {
   if (B.state === 'reload') { const k = Math.sin(clamp(B.t, 0, 1) * Math.PI); gy -= k * 0.02; rz -= k * 0.08; }
   // swap-in on game start / death anim
   gy -= (1 - player.vmIn) * 0.35; rx -= (1 - player.vmIn) * 0.6;
+  if(B.impact){
+    const k=(SETTINGS.camera==='steady'?.24:1)*(1-.72*dE)*(1-.61*spr);
+    const x=B.impact.x*k,y=B.impact.y*k;
+    gx+=x*.041;gy-=y*.037;gz+=y*.019;
+    rx-=y*.057;ry-=x*.072;rz+=x*.13+y*.049;
+  }
   // Tremor rotates the rig around the pin when anchored.
   ry-=tremX*1.96*dE;rx-=tremY*1.96*dE;
   M4.trs(_bc, gx, gy, gz, rx, ry, rz, VM_SCALE, VM_SCALE, VM_SCALE);

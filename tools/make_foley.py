@@ -384,7 +384,52 @@ def vane(n):
     return fade(a, .017, .051)
 
 
+def jacket(n, kind):
+    # Impacts on the archer's jacket. The low response is the load on
+    # the body. The upper layers are fabric and the quiver buckle.
+    hold, heavy = kind == 'collar', kind == 'ram'
+    d = .414 if hold else .363 if heavy else .258
+    a = np.zeros(frames(d))
+    pitch = (1.034, .935, .994)[n]
+    speed = pitch*(.69 if heavy else 1.11 if hold else 1.43)
+    add(a, 0, cut('thunk', (6, 2, 3)[n], 0, .154, speed, 48, 2800), .64)
+    add(a, .002, cut('flesh', (3, 5, 7)[n], 0, .139, speed, 110, 3400), .59)
+    add(a, .003, modes(.233, [67, 113, 178, 286], .054, 1.04, attack=.004),
+        .741 if heavy else .367)
+    add(a, .001, scrape(.077, 1410, 10306, .002), .36)
+    add(a, .013, scrape(.12, 430, 2810, .011), .39)
+    if hold:
+        # Friction pulses as the collar pulls tight, followed by the
+        # buckle tapping the strap. Speed falls as the pull slows.
+        add(a, .036, cut('thunk', 9, .074, .235, .669, 471, 6163), .258)
+        add(a, .047, scrape(.242, 1150, 5260, .063, .145), .36)
+        u = .057
+        while u < .284:
+            v = (u-.057)/.227
+            f = (587-310*v)*pitch
+            grain = modes(.066, [f, 1.91*f, 3.39*f, 4.4*f], .009, .16, .093)
+            add(a, u, grain, between(.079, .218)*np.sin(np.pi*v)**.5)
+            u += between(.0038,.0082)*(1+1.27*v)
+        add(a, .194, tap(1203*pitch), .17)
+        add(a, .207, tap(845*pitch, .021), .13)
+    elif heavy:
+        add(a, .026, target(n, .772), .402)
+        add(a, .039, modes(.29, [52, 82, 105, 215, 419], .057, .706), .573)
+        add(a, .067, scrape(.184, 180, 960, .029, .077), .251)
+        for u, f in [(.062, 716), (.084, 1362), (.135, 711), (.164, 1117)]:
+            add(a, u+between(-.004,.004), tap(f*pitch, .013), .171*(1-u/.257))
+    else:
+        add(a, .005, cut('thunk', 9, .151, .244, 1.024, 1320), .338)
+        for u in np.linspace(.007, .093, 9):
+            add(a, u+between(-.004,.004), scrape(.022, 1336, 9806), .253*(1-u/.116))
+        add(a, .044, tap(631*pitch), .143)
+        add(a, .063, tap(1129*pitch), .124)
+    return a
+
+
 def make(cue, n):
+    if cue in ('ram', 'collar', 'lash'):
+        return jacket(n, cue)
     if cue in ('quiver','nock','slide','anchor'):
         return handle(n, cue)
     if cue in ('field','compound'):
@@ -402,7 +447,8 @@ def make(cue, n):
 
 CUES = ('compound', 'field', 'long', 'short', 'anchor', 'down', 'quiver',
         'slide', 'nock', 'body', 'cloth', 'head', 'plate', 'buckle', 'helmet',
-        'steel', 'wood', 'stone', 'glass', 'shatter', 'wet', 'basin', 'water', 'vane')
+        'steel', 'wood', 'stone', 'glass', 'shatter', 'wet', 'basin', 'water', 'vane',
+        'lash', 'ram', 'collar')
 
 
 def mix():
