@@ -44144,8 +44144,8 @@ function shadowStreetShell(mesh){
 // These children follow the source chunk out of view and cast no shadows.
 const streetDepthMaterial=new THREE.MeshBasicNodeMaterial({colorWrite:false,fog:false});
 streetDepthMaterial.positionNode=MAT.static.positionNode;
-function fillStreetDepth(mesh){
-  const count=mesh.userData.coarseCount;
+function fillStreetDepth(mesh,props=false){
+  const count=props?mesh.geometry.index.count:mesh.userData.coarseCount;
   if(!count||(mesh.material!==MAT.static&&mesh.material!==MAT.pavers&&mesh.material!==MAT.wall))return;
   const src=mesh.geometry,g=new THREE.BufferGeometry();
   for(const key of ['position','nqm','normal'])g.setAttribute(key,src.getAttribute(key));
@@ -44155,6 +44155,7 @@ function fillStreetDepth(mesh){
   const fill=new THREE.Mesh(g,streetDepthMaterial);
   fill.name='fill-'+mesh.name;fill.renderOrder=-10;fill.matrixAutoUpdate=false;
   mesh.add(fill);
+  if(props)mesh.nqLocalDepth=fill;
 }
 function addWorldChunks(geo, castShadow, receiveShadow, name, packed) {
   if(!geo)return;
@@ -44189,7 +44190,7 @@ function addWorldChunks(geo, castShadow, receiveShadow, name, packed) {
     if(name==='near'){
       shadowStreetShell(mesh);
       fillStreetDepth(mesh);
-    }
+    }else if(name==='props')fillStreetDepth(mesh,true);
     mesh.userData.streamRadius = streamRadius;
     mesh.matrixAutoUpdate = false; mesh.frustumCulled = true; scene.add(mesh); WORLD_MESHES.push(mesh);
   }
@@ -44655,6 +44656,14 @@ function updateWorldStreaming(cam, force = false) {
     const s = m.geometry.boundingSphere; if (!s) { m.visible = true; active++; continue; } const r = detailRange(m, m.userData.streamRadius);
     const d2 = (s.center.x - x) ** 2 + (s.center.z - z) ** 2;
     m.visible = d2 <= (r + s.radius) ** 2;
+    if(m.visible&&m.nqLocalDepth){
+      // Up close, the fronts of dense racks and furniture hide a
+      // substantial part of the pavement. Skip this extra draw when
+      // the whole block is distant, even if its colour pass is live.
+      const b=m.geometry.boundingBox;
+      const dx=Math.max(0,b.min.x-x,x-b.max.x),dz=Math.max(0,b.min.z-z,z-b.max.z);
+      m.nqLocalDepth.visible=dx*dx+dz*dz<30*30;
+    }
     if (m.visible) active++;
   }
   streamDressing(x,z);
