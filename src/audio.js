@@ -951,7 +951,21 @@ const AUD = {
       this.tone('sine',f,f*1.02,.24,.047,o,t+delay,.002);
     }
   },
-  spit(pan) { if (!this.ctx) return; const o = this.out(pan); this.burst('bandpass', 700, 1800, 2, 0.22, 0.22, o); this.tone('sawtooth', 240, 90, 0.2, 0.12, o); },
+  spit(pan) {
+    if(!this.ctx)return;
+    const o=this.out(pan),t=this.now();
+    this.foley('wet',.17,o,.84,t);
+    this.burst('bandpass',728,1850,2,.22,.224,o,t);
+    this.burst('highpass',4797,2142,1,.16,.058,o,t+.062,.028);
+  },
+  sizzle(pan,cut){
+    if(!this.ctx)return;
+    const o=this.out(pan),t=this.now();
+    this.foley('water',.31,o,cut?1.37:1.02,t);
+    this.burst('bandpass',cut?1827:514,197,1.2,.175,.31,o,t,.002);
+    this.burst('highpass',5439,1484,1,cut?.184:.71,.13,o,t+.012,.012);
+    if(cut)this.burst('bandpass',4281,1587,3,.106,.172,o,t,.001);
+  },
   scream(pan) { if (!this.ctx) return; const o = this.out(pan); this.burst('highpass', 2200, 4200, 3, 0.5, 0.16, o); },
   pounce(pan) { if (!this.ctx) return; const o = this.out(pan); this.burst('lowpass', 1400, 300, 1, 0.18, 0.3, o); this.tone('sine', 90, 45, 0.14, 0.2, o); },
   cleared() { if (!this.ctx) return; const t = this.now(); [392, 523, 659, 784].forEach((f, i) => this.tone('square', f, f, 0.25, 0.05, this.ui, t + i * 0.09)); },

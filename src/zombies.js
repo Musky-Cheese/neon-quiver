@@ -747,57 +747,6 @@ function hasLineOfSight(z, P) {
   const t = rayWorld(ox, oy, oz, dx, dy, dz, L);
   return t === null || t > L - 0.5;
 }
-const ZPROJ = [];
-function spitAt(z, P) {
-  const ox = z.x, oy = z.y + 1.35 * z.scale, oz = z.z;
-  const dx = P.x - ox, dz = P.z - oz, dist = Math.hypot(dx, dz) || 1e-3, spd = 13, t = dist / spd;
-  const vx = dx / t, vz = dz / t, vy = ((P.y || 0) + 1.1 - oy) / t + 0.5 * 9.5 * t;
-  ZPROJ.push({ x: ox, y: oy, z: oz, vx, vy, vz, t: 0, life: 3, dmg: 9 * (1 + Math.max(0, GAME.wave - 1) * 0.02) });
-  AUD.spit(PLAYER.at(z.x, z.z));
-  emit(ox, oy, oz, vx * 0.08, vy * 0.08 + 1, vz * 0.08, 0.3, [0.4, 0.9, 0.15], 0.06, 0, 1, 0.4);
-}
-function updateZProj(dt) {
-  for (let i = ZPROJ.length - 1; i >= 0; i--) {
-    const a = ZPROJ[i]; a.t += dt; a.vy -= 9.5 * dt;
-    const nx = a.x + a.vx * dt, ny = a.y + a.vy * dt, nz = a.z + a.vz * dt;
-    if (Math.random() < dt * 40) emit(lerp(a.x, nx, 0.5), lerp(a.y, ny, 0.5), lerp(a.z, nz, 0.5), rand(-0.2, 0.2), rand(-0.1, 0.1), rand(-0.2, 0.2), 0.3, [0.4, 0.9, 0.15], 0.05, 1, 2, 0.1);
-    const stepLen = Math.hypot(a.vx,a.vy,a.vz)*dt;
-    let hit = rayWorld(a.x,a.y,a.z,a.vx,a.vy,a.vz,stepLen)!==null;
-    if (!hit && GAME.state === 'playing' && !PLAYER.dead) {
-      const h = clamp(ny,PLAYER.y+.29,PLAYER.y+PLAYER.eyeH-.11);
-      if (Math.hypot(nx-PLAYER.x,ny-h,nz-PLAYER.z)<.44 && zClear(a,PLAYER,h)) {
-        PLAYER.hurt(a.dmg,a.x,a.z,'Spitter acid'); hit=true;
-      }
-    }
-    if (!hit && ny <= 0.05) hit = true;
-    if (!hit && a.t > a.life) hit = true;
-    if (hit) {
-      burst(nx, Math.max(0.1, ny), nz, 18, [0.35, 1, 0.2], 4, 0.5, 0.07, 6, 1.3);
-      for (let k = 0; k < 3; k++) emit(nx, Math.max(0.05, ny), nz, rand(-1, 1), rand(0.2, 1), rand(-1, 1), rand(0.4, 0.8), [0.35, 0.9, 0.15], -rand(0.05, 0.12), 4, 0.8, 0);
-      ZPROJ.splice(i, 1); continue;
-    }
-    a.x = nx; a.y = ny; a.z = nz;
-  }
-}
-function drawZProj() { for (const a of ZPROJ) drawItem(MESH.sphere, M4.trs(poolM(), a.x, a.y, a.z, 0, 0, 0, 0.09, 0.09, 0.09), [0.35, 0.9, 0.15], [0.5, 1.6, 0.2]); }
-function updateSpitter(z, dt, P) {
-  const dx = P.x - z.x, dz = P.z - z.z, dist = Math.hypot(dx, dz) || 1e-3;
-  let hold = false, spdK = 1;
-  if (dist<=18 && (z.losT-=dt)<=0) { z.losT=.21; z.los=hasLineOfSight(z,P); }
-  if (dist<=18 && !z.los) spdK=zRoute(z,dt,P,dist,1.6,false);
-  else if (dist < 8) { _rt[0] = z.x - dx; _rt[1] = z.z - dz; } else if (dist <= 16) { hold = true; _rt[0] = P.x; _rt[1] = P.z; } else spdK = zRoute(z, dt, P, dist, 1.6, false);
-  const spd = z.speed * zSlowK(z) * (z.wade || 1) * (1 - z.flinch * 0.6) * (hold ? 0.12 : 1) * spdK;
-  // inside its engagement band it keeps its aim on the player, backing off or edging in without turning away
-  zLocomote(z, dt, _rt[0], _rt[1], spd, dist >= 6 && dist <= 18 ? P : null, 2.2);
-  z.phase += dt * 5.2 * (z.mv > 0.1 ? 1 : 0.2);
-  z.spitCd -= dt;
-  if (z.state === 'walk' && dist >= 6 && dist <= 18 && z.spitCd <= 0 && GAME.state === 'playing' && hasLineOfSight(z, P)) { infectedCall(z, 'rattle', 3); z.spitAim={x:P.x,y:P.y,z:P.z}; z.state = 'attack'; z.atkT = 0; z.hitDone = false; }
-  if (z.state === 'attack') {
-    z.atkT += dt / 1.1 * zAtkK(z);
-    if (!z.hitDone && z.atkT > 0.5) { z.hitDone = true; spitAt(z, z.spitAim); z.spitCd = rand(2.6, 4.2); }
-    if (z.atkT >= 1) z.state = 'walk';
-  }
-}
 function screamPulse(z) {
   infectedCall(z, 'shriek', 3); AUD.scream(PLAYER.at(z.x, z.z, infectedHeight(z))); shakeNear(z, 0.15); flashLight(z.x, 1.6, z.z, [1.3, 0.4, 1.6], 12, 0.5);
   for (const o of zombieCandidates(z.x - 9, z.x + 9, z.z - 9, z.z + 9)) { if (o === z || o.dead || o.state === 'drop' || o.type === 'boss') continue; if (Math.hypot(o.x - z.x, o.z - z.z) < 9) o.buffT = Math.max(o.buffT, 6); }

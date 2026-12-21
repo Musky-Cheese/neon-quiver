@@ -732,7 +732,7 @@ const SURFACE_IDS={
   park:[0,4,8,11,12,13,14,15,16,17,19,20,28,30],
   stalls:[0,4,8,10,11,13,15,30,35,43,46,47,48,49,50,51],
   city:[0,4,8,10,11,12,13,15,16,17,19,20,21,22,23,24,28,29,30,35,36,37,38,39,41,42,43,44,45,49,52,54],
-  inst:[0,4,6,7,47,48,49,57,58,59],
+  inst:[0,4,6,7,47,48,49,57,58,59,60],
   vm:[0,4,7,40,41,42,43,44,45,46,50,51,53,54,55,56]
 };
 function surfaceIDs(material,object){
@@ -1992,7 +1992,26 @@ function nqSurface(material, builder) {
       emis.assign(base.mul(light));
     }
   }
-  if(kind==='inst')If(mat.greaterThan(56.5),()=>{
+  if(kind==='inst')If(mat.greaterThan(59.5),()=>{
+    // Volume tint gathers at the thinnest edge of the curved film.
+    // Cell structure follows the turning body, including in the mirror.
+    const p=attribute('position','vec3');
+    const st=p.xy.add(p.z.mul(vec2(.53,.315))).toVar();
+    const width=max(fwidth(st).x,fwidth(st).y).toVar();
+    const shape=vn(st.mul(6.7)).toVar();
+    const grain=vn(st.mul(18.3).add(shape.mul(2.82))).toVar();
+    const film=shape.mul(.54).add(grain.mul(.46)).toVar();
+    const bubble=smoothstep(.565,.726,film).mul(smoothstep(.018,.144,width).oneMinus());
+    const V=normalize(cameraPosition.sub(W));
+    const rim=clampT(dot(V,N0),0,1).oneMinus().toVar();
+    const pass=mx.mul(rim.mul(.99).add(.21)).add(bubble.mul(.85));
+    const hot=clampT(pass,0,1).mul(film.mul(.93).add(.35));
+    base.mulAssign(shape.mul(.61).add(.329));
+    emis.assign(iemit.mul(hot.add(.037)).mul(dynK.mul(.67).add(.37)));
+    rough.assign(film.mul(.102).add(.062));
+    envK.mulAssign(1.86);rimK.assign(.12);
+    bumpH.assign(grain.sub(.5).mul(.00089));
+  }).ElseIf(mat.greaterThan(56.5),()=>{
     // A dry keratin rind wraps the elastic inner sacs. Keep every
     // texture in mesh coordinates so it follows the flexing shutters.
     const p=attribute('position','vec3'),shell=mat.greaterThan(57.5).and(mat.lessThan(58.5));

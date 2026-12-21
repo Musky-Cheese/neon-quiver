@@ -513,6 +513,7 @@ function poseZombieRig(z, dt, time) {
   if(dying)fallLimits(z,r);
   else if(driven||z.vault)checkTread(z,r);
   if(driven&&z.moveName)pressStrike(z,r);
+  if(driven&&z.type==='spitter'&&z.state==='attack')aimLob(z,r);
   r.poseN++;
   if(!dying&&z.type==='brute'&&r.mz?.name==='brute')valveMist(z,r,dt);
   // ---------- hit volumes from the skeleton ----------

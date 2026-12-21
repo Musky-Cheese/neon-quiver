@@ -272,7 +272,7 @@ function updateProjectiles(dt) {
 // Spend the entire interval in flight, including the part after a glass
 // strike, a through-shot or a fan opening. Long frames trace short chords
 // of the ballistic arc. Velocity and drop use the exact constant-g step.
-function flyShaft(a,remaining){
+function flyShaft(a,remaining,frame=remaining){
   const A=ARROWS[a.type],g=shaftGravity(a.type);
   if(a.age+remaining>(a.life||6))return false;
   while(remaining>1e-9){
@@ -325,6 +325,7 @@ function flyShaft(a,remaining){
       best=t;hitKind='w';hitSurface=van;dial=null;signal=_so.bar?van:null;
     }
     const elapsed=dt*(hitKind?clamp(best,0,1):1);
+    if(ZPROJ.length)cutAcid(a,frame-remaining,elapsed,g);
     a.age+=elapsed;remaining-=elapsed;
     a.vy-=g*elapsed;
     const sl=Math.hypot(a.vx,a.vy,a.vz);
@@ -337,7 +338,7 @@ function flyShaft(a,remaining){
         const first=PROJ.length;
         splitArrow(a);
         for(let k=PROJ.length-1;k>=first;k--){
-          if(!flyShaft(PROJ[k],remaining))PROJ.splice(k,1);
+          if(!flyShaft(PROJ[k],remaining,frame))PROJ.splice(k,1);
         }
         return false;
       }
@@ -1372,6 +1373,7 @@ function step(dt) {
   GAME.time += dt; STEPN.n++;
   if (GAME.state === 'playing' || GAME.state === 'shop') GAME.playT += dt;   // the run's own clock: stops while paused
   const t = GAME.time;
+  const startX=PLAYER.x,startY=PLAYER.y,startZ=PLAYER.z,eye=PLAYER.eyeH;
   AUD.listen(PLAYER.x, PLAYER.y + PLAYER.eyeH, PLAYER.z, PLAYER.yaw); audioFrame();
   if (GAME.state === 'playing') { updatePlayer(dt); updateBow(dt, INPUT); archerStride(dt); stepFromBoot(); }
   else if (GAME.state === 'over') { PLAYER.deathT += dt; }
@@ -1396,9 +1398,13 @@ function step(dt) {
       if(z.rig&&z.state==='walk'&&!z.moveName&&!z.vault&&!z.crawl&&z.climbState==='ground'&&
           !(t-z.snapAt<.45)&&((zd2>58**2&&phase%4)||(zd2>(SETTINGS.quality===1?21:31)**2&&phase%2)))continue;
       poseZombieRig(z, z.chill > 0 && z.chillK <= 0 && !z.dead ? 0 : z._pdt, t); z._pdt = 0; } }
-    for (const z of ZOMBIES) if (z.moveName) zContact(z,PLAYER);
+    for (const z of ZOMBIES){
+      if(z.moveName)zContact(z,PLAYER);
+      if(z.spitDelay!=null)releaseSpit(z);
+    }
     if(GAME.state==='playing')tickAlarms(dt);
-    updateProjectiles(dt); updateArcs(dt); updateZProj(dt); updateFires(dt); updatePickups(dt); updateDebris(dt);
+    if(ZPROJ.length)prepareAcid(dt,startX,startY,startZ,eye);
+    updateProjectiles(dt); updateArcs(dt); updateZProj(); updateFires(dt); updatePickups(dt); updateDebris(dt);
     updateWindfall(dt);
   }
   if (GAME.state !== 'paused') { updateParticles(dt); updateLights(dt); updateFloats(dt); updateDecals(dt); }
@@ -1823,7 +1829,7 @@ async function boot() {
 window.NQ = {
   sakura: {shore:SAKURA_SHORE, deep:SAKURA_DEEP, trail:SAKURA_TRAIL, links:SAKURA_LINKS, crosses:sakuraCrosses, inside:sakuraInside, limit:sakuraLimit, water:SAKURA_WATER, map:MINI},
   rainClock,RAIN_U,rainLines,STEAM,CASCADE,stepRings,PART,DLIGHTS,FLOATS,SHAKE,WINDFALL,resetWindfall,stirWindfall,scuffWindfall,updateWindfall,looseClear,looseHeight,
-  FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT, rescueBars, ALARM, rescueHit, GLASS_BAYS,
+  FLOOR_NAV, groundAt, buildWorldSpatialIndex, acidMouth, navUpdate, navIdx, navSpawnPoint, INPUT, rescueBars, ALARM, rescueHit, GLASS_BAYS,
   ARCHER, ARCHER_LIGHT, RIG_LIGHT, CONTACTS, contactSurface, SKY_VOLUME, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, SHOP_VIEW, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, surfaceIDs, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },
   fire(t, power = 1) { BOW.type = t; fireArrow(power); },

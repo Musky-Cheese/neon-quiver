@@ -2336,7 +2336,7 @@ const SURFACE_IDS={
   park:[0,4,8,11,12,13,14,15,16,17,19,20,28,30],
   stalls:[0,4,8,10,11,13,15,30,35,43,46,47,48,49,50,51],
   city:[0,4,8,10,11,12,13,15,16,17,19,20,21,22,23,24,28,29,30,35,36,37,38,39,41,42,43,44,45,49,52,54],
-  inst:[0,4,6,7,47,48,49,57,58,59],
+  inst:[0,4,6,7,47,48,49,57,58,59,60],
   vm:[0,4,7,40,41,42,43,44,45,46,50,51,53,54,55,56]
 };
 function surfaceIDs(material,object){
@@ -3596,7 +3596,26 @@ function nqSurface(material, builder) {
       emis.assign(base.mul(light));
     }
   }
-  if(kind==='inst')If(mat.greaterThan(56.5),()=>{
+  if(kind==='inst')If(mat.greaterThan(59.5),()=>{
+    // Volume tint gathers at the thinnest edge of the curved film.
+    // Cell structure follows the turning body, including in the mirror.
+    const p=attribute('position','vec3');
+    const st=p.xy.add(p.z.mul(vec2(.53,.315))).toVar();
+    const width=max(fwidth(st).x,fwidth(st).y).toVar();
+    const shape=vn(st.mul(6.7)).toVar();
+    const grain=vn(st.mul(18.3).add(shape.mul(2.82))).toVar();
+    const film=shape.mul(.54).add(grain.mul(.46)).toVar();
+    const bubble=smoothstep(.565,.726,film).mul(smoothstep(.018,.144,width).oneMinus());
+    const V=normalize(cameraPosition.sub(W));
+    const rim=clampT(dot(V,N0),0,1).oneMinus().toVar();
+    const pass=mx.mul(rim.mul(.99).add(.21)).add(bubble.mul(.85));
+    const hot=clampT(pass,0,1).mul(film.mul(.93).add(.35));
+    base.mulAssign(shape.mul(.61).add(.329));
+    emis.assign(iemit.mul(hot.add(.037)).mul(dynK.mul(.67).add(.37)));
+    rough.assign(film.mul(.102).add(.062));
+    envK.mulAssign(1.86);rimK.assign(.12);
+    bumpH.assign(grain.sub(.5).mul(.00089));
+  }).ElseIf(mat.greaterThan(56.5),()=>{
     // A dry keratin rind wraps the elastic inner sacs. Keep every
     // texture in mesh coordinates so it follows the flexing shutters.
     const p=attribute('position','vec3'),shell=mat.greaterThan(57.5).and(mat.lessThan(58.5));
@@ -19906,7 +19925,21 @@ const AUD = {
       this.tone('sine',f,f*1.02,.24,.047,o,t+delay,.002);
     }
   },
-  spit(pan) { if (!this.ctx) return; const o = this.out(pan); this.burst('bandpass', 700, 1800, 2, 0.22, 0.22, o); this.tone('sawtooth', 240, 90, 0.2, 0.12, o); },
+  spit(pan) {
+    if(!this.ctx)return;
+    const o=this.out(pan),t=this.now();
+    this.foley('wet',.17,o,.84,t);
+    this.burst('bandpass',728,1850,2,.22,.224,o,t);
+    this.burst('highpass',4797,2142,1,.16,.058,o,t+.062,.028);
+  },
+  sizzle(pan,cut){
+    if(!this.ctx)return;
+    const o=this.out(pan),t=this.now();
+    this.foley('water',.31,o,cut?1.37:1.02,t);
+    this.burst('bandpass',cut?1827:514,197,1.2,.175,.31,o,t,.002);
+    this.burst('highpass',5439,1484,1,cut?.184:.71,.13,o,t+.012,.012);
+    if(cut)this.burst('bandpass',4281,1587,3,.106,.172,o,t,.001);
+  },
   scream(pan) { if (!this.ctx) return; const o = this.out(pan); this.burst('highpass', 2200, 4200, 3, 0.5, 0.16, o); },
   pounce(pan) { if (!this.ctx) return; const o = this.out(pan); this.burst('lowpass', 1400, 300, 1, 0.18, 0.3, o); this.tone('sine', 90, 45, 0.14, 0.2, o); },
   cleared() { if (!this.ctx) return; const t = this.now(); [392, 523, 659, 784].forEach((f, i) => this.tone('square', f, f, 0.25, 0.05, this.ui, t + i * 0.09)); },
@@ -21381,11 +21414,12 @@ function buildImprints(){
   mat.outputNode=Fn(()=>{
     const info=attribute('iPrint','vec4');
     const loc=vec2(mix(uv().x,uv().x.oneMinus(),stepT(0,info.w)),uv().y);
+    const printWidth=max(fwidth(loc).x,fwidth(loc).y);
     const at=loc.mul(.976).add(.012).add(info.xy).div(vec2(4,2));
     const masks=texture(map,at).rgb.toVar();
     const d=length(positionWorld.sub(cameraPosition));
     const fade=info.z.mul(smoothstep(10,22,d).oneMinus()).toVar();
-    If(info.y.lessThan(-.5),()=>{
+    If(info.y.lessThan(-.5).and(info.y.greaterThan(-1.5)),()=>{
       // Scorch consumes reflected light instead of laying an opaque
       // disc over the road. Char follows the hot gases out of the pad.
       const p=loc.sub(.5).mul(2),r=length(p).toVar(),u=positionWorld.xz;
@@ -21401,7 +21435,55 @@ function buildImprints(){
     const sky=PRU.ambHi.mul(.43).add(PRU.ambLo.mul(.36)).add(vec3(.008));
     const light=sky.add(PRU.day.mul(.18)).mul(abs(info.w));
     const lit=light.mul(masks.g.mul(.58).add(masks.b.mul(.22)));
-    return vec4(lit.mul(fade),masks.r.mul(fade));
+    const out=vec4(lit.mul(fade),masks.r.mul(fade)).toVar();
+    If(info.y.lessThan(-1.5),()=>{
+      // Store the age in the fourth channel of the decal attributes.
+      // Vertical hits have a longer apron beneath the centre of impact.
+      const age=info.w;
+      const p=loc.sub(.5).mul(2).toVar();
+      If(info.x.greaterThan(.5),()=>p.y.assign(p.y.mul(1.72).sub(.686)));
+      const q=p.add(fract(info.x).mul(27)).toVar();
+      const pores=vn(q.mul(38)).toVar();
+      const n=vn(q.mul(5)).mul(.54).add(vn(q.mul(13)).mul(.32)).add(pores.mul(.14)).toVar();
+      const r=length(p),edge=r.add(n.sub(.5).mul(.686));
+      const patch=smoothstep(.36,.445,edge).oneMinus();
+      const speck=smoothstep(.649,.72,n).mul(smoothstep(.64,.98,r).oneMinus());
+      const wet=max(patch,speck).toVar();
+      If(info.x.greaterThan(.5),()=>{
+        const along=p.y.negate();
+        const lane=p.x.add(n.sub(.5).mul(.093)).mul(6).add(info.x.sub(1).mul(.77));
+        const cell=floor(lane);
+        const flow=h21(vec2(cell.mul(3.721),info.x.mul(13.7))).toVar();
+        const travel=flow.mul(1.63).add(.31);
+        const end=travel.mul(smoothstep(.018,flow.mul(.679).add(1.47),age)).add(.183);
+        const bead=smoothstep(.016,.071,abs(end.sub(along))).oneMinus();
+        const radius=bead.mul(.115).add(flow.mul(.059)).add(.027);
+        const trail=smoothstep(radius,radius.add(.086),abs(fract(lane).sub(.357).sub(flow.mul(.329)))).oneMinus();
+        wet.assign(max(wet,trail.mul(smoothstep(end,end.add(.036),along).oneMinus())
+            .mul(stepT(.124,along)).mul(stepT(abs(cell.add(.5)),1.55))));
+      });
+      // Bubbles grow under the skin, catch a pin of light and pop.
+      // Fade the pores before they get smaller than a screen pixel.
+      const bloom=vec2(q.x.mul(24).sub(q.y.mul(10)),q.y.mul(24).add(q.x.mul(10))).add(n.mul(1.16)).toVar();
+      const id=floor(bloom);
+      const seed=h21(id).toVar(),phase=fract(age.mul(seed.mul(.413).add(.568)).add(seed.mul(6.6)));
+      const uv=fract(bloom).sub(.5).add(vec2(h21(id.add(3)),h21(id.add(7))).sub(.5).mul(.429));
+      const at=uv.div(phase.mul(seed).mul(.269).add(.081)).toVar(),R=length(at);
+      const focus=smoothstep(.0019,.0102,printWidth).oneMinus();
+      const live=smoothstep(.013,.27,phase).mul(smoothstep(.96,1,phase).oneMinus()).mul(focus);
+      const bubble=smoothstep(.81,1.1,R).oneMinus().mul(live);
+      const pearl=smoothstep(.095,.44,length(at.sub(vec2(-.32,.51)))).oneMinus().mul(live);
+      const lip=smoothstep(.63,.95,R).mul(smoothstep(.95,1.24,R).oneMinus()).mul(live);
+      const film=n.add(pores.sub(.5).mul(.426)).toVar();
+      const edgeLight=smoothstep(.292,.399,edge).mul(film.mul(.527).add(.29));
+      const body=film.mul(.37).add(.028).add(edgeLight).add(lip.mul(1.07))
+        .mul(bubble.mul(.54).oneMinus()).mul(smoothstep(0,5,age).mul(.81).oneMinus());
+      const glint=smoothstep(.751,.88,film).mul(.171).mul(focus).add(pearl.mul(.86));
+      const tint=vec3(.164,.301,.019).mul(body).add(vec3(.56,.72,.48).mul(glint));
+      wet.mulAssign(fade);
+      out.assign(vec4(tint.mul(wet),wet.mul(film.mul(.36).add(.426))));
+    });
+    return out;
   })();
   const mesh=CONTACTS.mesh=new THREE.InstancedMesh(g,mat,cap);
   mesh.name='foot-and-impact-marks';mesh.renderOrder=5;mesh.count=0;
@@ -21481,7 +21563,7 @@ function syncImprints(){
     const fade=q.tile<4?1-smooth(t/q.life):Math.min(1,(q.life-t)*.22);
     mesh.instanceMatrix.array.set(q.m,count*16);
     // Canvas y=0 is v=1. The toe of the print faces local -Z.
-    info.setXYZW(count++,q.tile%4,1-Math.floor(q.tile/4),q.opacity*fade*depth,q.side*q.light);
+    info.setXYZW(count++,q.tile%4+(q.tile>=12?.192+.18*Math.sin(q.start*148):0),1-Math.floor(q.tile/4),q.opacity*fade*depth,q.tile>=12?t+.0001:q.side*q.light);
   }
   if(!count&&R3.warming){mesh.instanceMatrix.array.fill(0,0,16);info.setXYZW(0,0,0,0,0);count=1}
   mesh.count=count;mesh.visible=count>0;
@@ -34400,57 +34482,6 @@ function hasLineOfSight(z, P) {
   const t = rayWorld(ox, oy, oz, dx, dy, dz, L);
   return t === null || t > L - 0.5;
 }
-const ZPROJ = [];
-function spitAt(z, P) {
-  const ox = z.x, oy = z.y + 1.35 * z.scale, oz = z.z;
-  const dx = P.x - ox, dz = P.z - oz, dist = Math.hypot(dx, dz) || 1e-3, spd = 13, t = dist / spd;
-  const vx = dx / t, vz = dz / t, vy = ((P.y || 0) + 1.1 - oy) / t + 0.5 * 9.5 * t;
-  ZPROJ.push({ x: ox, y: oy, z: oz, vx, vy, vz, t: 0, life: 3, dmg: 9 * (1 + Math.max(0, GAME.wave - 1) * 0.02) });
-  AUD.spit(PLAYER.at(z.x, z.z));
-  emit(ox, oy, oz, vx * 0.08, vy * 0.08 + 1, vz * 0.08, 0.3, [0.4, 0.9, 0.15], 0.06, 0, 1, 0.4);
-}
-function updateZProj(dt) {
-  for (let i = ZPROJ.length - 1; i >= 0; i--) {
-    const a = ZPROJ[i]; a.t += dt; a.vy -= 9.5 * dt;
-    const nx = a.x + a.vx * dt, ny = a.y + a.vy * dt, nz = a.z + a.vz * dt;
-    if (Math.random() < dt * 40) emit(lerp(a.x, nx, 0.5), lerp(a.y, ny, 0.5), lerp(a.z, nz, 0.5), rand(-0.2, 0.2), rand(-0.1, 0.1), rand(-0.2, 0.2), 0.3, [0.4, 0.9, 0.15], 0.05, 1, 2, 0.1);
-    const stepLen = Math.hypot(a.vx,a.vy,a.vz)*dt;
-    let hit = rayWorld(a.x,a.y,a.z,a.vx,a.vy,a.vz,stepLen)!==null;
-    if (!hit && GAME.state === 'playing' && !PLAYER.dead) {
-      const h = clamp(ny,PLAYER.y+.29,PLAYER.y+PLAYER.eyeH-.11);
-      if (Math.hypot(nx-PLAYER.x,ny-h,nz-PLAYER.z)<.44 && zClear(a,PLAYER,h)) {
-        PLAYER.hurt(a.dmg,a.x,a.z,'Spitter acid'); hit=true;
-      }
-    }
-    if (!hit && ny <= 0.05) hit = true;
-    if (!hit && a.t > a.life) hit = true;
-    if (hit) {
-      burst(nx, Math.max(0.1, ny), nz, 18, [0.35, 1, 0.2], 4, 0.5, 0.07, 6, 1.3);
-      for (let k = 0; k < 3; k++) emit(nx, Math.max(0.05, ny), nz, rand(-1, 1), rand(0.2, 1), rand(-1, 1), rand(0.4, 0.8), [0.35, 0.9, 0.15], -rand(0.05, 0.12), 4, 0.8, 0);
-      ZPROJ.splice(i, 1); continue;
-    }
-    a.x = nx; a.y = ny; a.z = nz;
-  }
-}
-function drawZProj() { for (const a of ZPROJ) drawItem(MESH.sphere, M4.trs(poolM(), a.x, a.y, a.z, 0, 0, 0, 0.09, 0.09, 0.09), [0.35, 0.9, 0.15], [0.5, 1.6, 0.2]); }
-function updateSpitter(z, dt, P) {
-  const dx = P.x - z.x, dz = P.z - z.z, dist = Math.hypot(dx, dz) || 1e-3;
-  let hold = false, spdK = 1;
-  if (dist<=18 && (z.losT-=dt)<=0) { z.losT=.21; z.los=hasLineOfSight(z,P); }
-  if (dist<=18 && !z.los) spdK=zRoute(z,dt,P,dist,1.6,false);
-  else if (dist < 8) { _rt[0] = z.x - dx; _rt[1] = z.z - dz; } else if (dist <= 16) { hold = true; _rt[0] = P.x; _rt[1] = P.z; } else spdK = zRoute(z, dt, P, dist, 1.6, false);
-  const spd = z.speed * zSlowK(z) * (z.wade || 1) * (1 - z.flinch * 0.6) * (hold ? 0.12 : 1) * spdK;
-  // inside its engagement band it keeps its aim on the player, backing off or edging in without turning away
-  zLocomote(z, dt, _rt[0], _rt[1], spd, dist >= 6 && dist <= 18 ? P : null, 2.2);
-  z.phase += dt * 5.2 * (z.mv > 0.1 ? 1 : 0.2);
-  z.spitCd -= dt;
-  if (z.state === 'walk' && dist >= 6 && dist <= 18 && z.spitCd <= 0 && GAME.state === 'playing' && hasLineOfSight(z, P)) { infectedCall(z, 'rattle', 3); z.spitAim={x:P.x,y:P.y,z:P.z}; z.state = 'attack'; z.atkT = 0; z.hitDone = false; }
-  if (z.state === 'attack') {
-    z.atkT += dt / 1.1 * zAtkK(z);
-    if (!z.hitDone && z.atkT > 0.5) { z.hitDone = true; spitAt(z, z.spitAim); z.spitCd = rand(2.6, 4.2); }
-    if (z.atkT >= 1) z.state = 'walk';
-  }
-}
 function screamPulse(z) {
   infectedCall(z, 'shriek', 3); AUD.scream(PLAYER.at(z.x, z.z, infectedHeight(z))); shakeNear(z, 0.15); flashLight(z.x, 1.6, z.z, [1.3, 0.4, 1.6], 12, 0.5);
   for (const o of zombieCandidates(z.x - 9, z.x + 9, z.z - 9, z.z + 9)) { if (o === z || o.dead || o.state === 'drop' || o.type === 'boss') continue; if (Math.hypot(o.x - z.x, o.z - z.z) < 9) o.buffT = Math.max(o.buffT, 6); }
@@ -34741,6 +34772,332 @@ function localize(z, part, pw, dir, up=SHAFT_UP) {
 }
 function drawZombieFramesOnly(z) {
   const saved = DRAW_SUPPRESS.on; DRAW_SUPPRESS.on = true; drawZombie(z, GAME.time); DRAW_SUPPRESS.on = saved;
+}
+
+// A Spitter can see through a shutter gap that its lob can't clear.
+// Choose the arc before the wind-up. If neither path works, move to
+// another firing position. The target stays fixed from the first cue.
+const ZPROJ=[];
+function lobClear(x,y,z,target,speed){
+  const dx=target.x-x,dz=target.z-z,dy=target.y+1.1-y;
+  const duration=Math.hypot(dx,dz)/speed;
+  // Keep the gap between each chord and the ballistic curve under 8 mm.
+  const n=Math.ceil(duration*13);
+  let ox=x,oy=y,oz=z;
+  for(let i=1;i<=n;i++){
+    const f=i/n;
+    const px=x+dx*f,py=y+dy*f+4.75*duration*duration*f*(1-f),pz=z+dz*f;
+    const u=px-ox,v=py-oy,w=pz-oz;
+    if(rayWorld(ox,oy,oz,u,v,w,Math.hypot(u,v,w))!==null)return false;
+    ox=px;oy=py;oz=pz;
+  }
+  return true;
+}
+function lobSpeed(z,p,x=z.x,w=z.z){
+  const d=Math.hypot(x-p.x,w-p.z);
+  const h=z.y+1.47*z.scale;
+  if(lobClear(x,h,w,p,13))return 13;
+  const low=Math.min(18,d/.46);
+  return low>13.1&&lobClear(x,h,w,p,low)?low:0;
+}
+function spitLane(z,p,retreat){
+  const dx=p.x-z.x,dz=p.z-z.z,d=Math.hypot(dx,dz)||.001;
+  for(const side of [z.side,-z.side]){
+    const x=z.x+(side*dz-(retreat?.32:0)*dx)*1.95/d;
+    const w=z.z+(-side*dx-(retreat?.32:0)*dz)*1.95/d;
+    if(!walkLane(z.x,z.z,z.y,x,w,.318))continue;
+    if(retreat||lobSpeed(z,p,x,w))return {x,z:w,t:1.32};
+  }
+  return null;
+}
+function updateSpitter(z,dt,p){
+  const dx=p.x-z.x,dz=p.z-z.z,dist=Math.hypot(dx,dz)||.001;
+  const inRange=dist>=6&&dist<=18;
+  const aim=z.state==='attack'&&z.spitAim;
+  z.spitCd-=dt;
+  if(dist<=18&&(z.losT-=dt)<=0){
+    z.losT=.21;z.los=hasLineOfSight(z,p);
+    if(!aim&&dist<7.7&&z.los&&!z.firingLane&&
+        !walkLane(z.x,z.z,z.y,z.x-dx*1.36/dist,z.z-dz*1.36/dist,.318)){
+      z.firingLane=spitLane(z,p,true);
+    }
+  }
+  let spdK=1;
+  if(z.firingLane&&((z.firingLane.t-=dt)<=0||Math.hypot(z.firingLane.x-z.x,z.firingLane.z-z.z)<.35))
+    z.firingLane=null;
+  if(aim){
+    spdK=0;_rt[0]=aim.x;_rt[1]=aim.z;
+  }else if(z.firingLane){
+    _rt[0]=z.firingLane.x;_rt[1]=z.firingLane.z;
+  }else if(dist>18||!z.los||z.closeLane>0){
+    z.closeLane=Math.max(0,(z.closeLane||0)-dt);
+    spdK=zRoute(z,dt,p,dist,1.6,false);
+  }else if(dist<8){
+    _rt[0]=z.x-dx;_rt[1]=z.z-dz;
+  }else if(dist<=16){
+    spdK=.12;_rt[0]=p.x;_rt[1]=p.z;
+  }else spdK=zRoute(z,dt,p,dist,1.6,false);
+  const spd=z.speed*zSlowK(z)*(z.wade||1)*(1-z.flinch*.6)*spdK;
+  zLocomote(z,dt,_rt[0],_rt[1],spd,aim||(dist<=18&&z.los?p:null),2.2);
+  z.phase+=dt*5.2*(z.mv>.1?1:.2);
+  if(z.state==='walk'&&inRange&&z.spitCd<=0&&z.los&&zAtkK(z)>0&&
+      GAME.state==='playing'&&Math.abs(wrapA(Math.atan2(dx,dz)-z.yaw))<.57&&hasLineOfSight(z,p)){
+    const speed=lobSpeed(z,p);
+    if(!speed){
+      z.firingLane=spitLane(z,p,false);
+      if(!z.firingLane)z.closeLane=.67;
+      z.spitCd=.45;
+      return;
+    }
+    z.firingLane=null;z.closeLane=0;
+    infectedCall(z,'rattle',3);
+    z.spitAim={x:p.x,y:p.y,z:p.z,speed};
+    z.state='attack';z.atkT=0;z.hitDone=false;
+  }
+  if(z.state!=='attack')return;
+  const k=zAtkK(z)/1.1;
+  z.atkT+=dt*k;
+  if(!z.hitDone&&z.atkT>=.5){
+    z.hitDone=true;
+    z.spitDelay=k>0?clamp(dt-(z.atkT-.5)/k,0,dt):dt;
+    z.spitCd=rand(2.6,4.2);
+  }
+  if(z.atkT>=1){z.state='walk';z.spitAim=null}
+}
+function acidMouth(z){
+  const r=z.rig,f=r?.mz?.face;
+  if(f)return M4.pt(r.B.neck.matrixWorld.elements,f[0],f[5]-.011,f[6]+.012,[0,0,0]);
+  const d=.21*z.scale;
+  return [z.x+Math.sin(z.yaw)*d,z.y+1.48*z.scale,z.z+Math.cos(z.yaw)*d];
+}
+// Incline the jaw towards the initial tangent of the selected arc.
+// Work in the neck parent's frame so a leaned torso and individual
+// shoulder rolls don't redirect the launch. Use the finished head pose
+// for damage, the valve and the actual mouth position.
+function aimLob(z,r){
+  const p=z.spitAim,t=z.atkT;
+  const phase=zEase(t,.21,.467)*(1-zEase(t,.56,.914));
+  if(!p||phase<=0)return;
+  const b=r.B.neck,[x,y,w]=acidMouth(z);
+  const dx=p.x-x,dz=p.z-w,dt=Math.hypot(dx,dz)/p.speed;
+  const U=r.mouthFrame??={
+    normal:new THREE.Vector3(),tangent:new THREE.Vector3(),basis:new THREE.Matrix4(),
+    turn:new THREE.Quaternion(),offset:new THREE.Quaternion()
+  };
+  const local=U.basis.copy(b.parent.matrixWorld).invert();
+  U.normal.set(0,0,1).applyQuaternion(b.quaternion);
+  U.tangent.set(dx,p.y+1.1-y+4.75*dt*dt,dz).transformDirection(local);
+  U.turn.setFromUnitVectors(U.normal,U.tangent);
+  const off=U.offset.identity(),angle=off.angleTo(U.turn);
+  const weight=phase*(1-z.flinch*.78)*Math.min(1,.817/Math.max(.001,angle));
+  b.quaternion.premultiply(off.slerp(U.turn,weight));
+  b.updateMatrix();b.updateMatrixWorld(true);
+}
+// Release after the current tick's pose, even if this body is behind
+// the camera. Never steer the projectile once it leaves the mouth.
+function releaseSpit(z){
+  const p=z.spitAim,delay=z.spitDelay;
+  z.spitDelay=null;
+  if(!p||z.dead||z.state!=='attack'||zAtkK(z)<=0)return;
+  const [x,y,w]=acidMouth(z);
+  const dx=p.x-x,dz=p.z-w,t=Math.max(.08,Math.hypot(dx,dz)/p.speed);
+  const vx=dx/t,vz=dz/t,vy=(p.y+1.1-y)/t+4.75*t;
+  ZPROJ.push({x,y,z:w,vx,vy,vz,t:0,delay,dmg:9*(1+Math.max(0,GAME.wave-1)*.02)});
+  AUD.spit(PLAYER.at(x,w,y));
+  for(let i=0;i<4;i++)
+    fxVapour(x,y,w,vx*.18,vy*.1+.52,vz*.18,.32,.051,.39,ACID_MIST,.49);
+}
+// First contact along a chord. Use relative velocity when both bodies
+// move. Intersecting two paths at different times is still a miss.
+function acidEntry(x,y,z,u,v,w,r){
+  const c=x*x+y*y+z*z-r*r;
+  if(c<=0)return 0;
+  const b=x*u+y*v+z*w;
+  if(b>=0)return Infinity;
+  const a=u*u+v*v+w*w,d=b*b-a*c;
+  return d>=0?c/(-b+Math.sqrt(d)):Infinity;
+}
+// Use this chord's share of the player's movement, including both cap
+// heights during a crouch. A near miss on a long frame should also be
+// a near miss when the same dodge is played back at a higher tick rate.
+function acidPlayer(x,y,z,u,v,w,lo,hi,dl,dh){
+  const t=acidEntry(x,0,z,u,0,w,.44);
+  if(t<=1&&y+(v-dl)*t>=lo&&y+(v-dh)*t<=hi)return t;
+  return Math.min(acidEntry(x,y-lo,z,u,v-dl,w,.44),acidEntry(x,y-hi,z,u,v-dh,w,.44));
+}
+// Find the first solid or player along each flight before tracing any
+// arrows. This bounds the shared interval even on a long render frame.
+function prepareAcid(dt,X=PLAYER.x,Y=PLAYER.y,Z=PLAYER.z,H=PLAYER.eyeH){
+  const f=dt>0?1/dt:0;
+  const vx=(PLAYER.x-X)*f,vy=(PLAYER.y-Y)*f,vz=(PLAYER.z-Z)*f;
+  const high=(PLAYER.eyeH-H)*f+vy;
+  for(const a of ZPROJ){
+    a.stop=Math.max(0,Math.min(dt-a.delay,3-a.t));
+    a.hit=a.t+a.stop>=3?'spent':null;
+    let x=a.x,y=a.y,z=a.z;
+    for(let l=0;l<a.stop;){
+      const end=Math.min(l+1/90,a.stop),s=end-l;
+      const u=a.vx*s,v=(a.vy-4.75*(end+l))*s,w=a.vz*s;
+      const d=Math.hypot(u,v,w);
+      const wall=rayWorld(x,y,z,u,v,w,d);
+      let first=wall===null?Infinity:wall/d;
+      if(y<=.02)first=0;
+      else if(y+v<=.02)first=Math.min(first,(.02-y)/v);
+      if(GAME.state==='playing'&&!PLAYER.dead){
+        const age=a.delay+l;
+        const qx=X+age*vx,qz=Z+age*vz,lo=Y+.29+vy*age,hi=Y+H-.11+high*age;
+        const t=acidPlayer(x-qx,y,z-qz,u-vx*s,v,w-vz*s,lo,hi,vy*s,high*s);
+        if(t<first&&t<=1){
+          const px=x+t*u,py=y+t*v,pz=z+t*w;
+          const dx=qx+vx*t*s-px,dz=qz+vz*t*s-pz;
+          const dy=clamp(py,lo+vy*t*s,hi+high*t*s)-py;
+          if(rayWorld(px,py,pz,dx,dy,dz,Math.hypot(dx,dy,dz))===null){
+            a.stop=l+s*t;a.hit='player';break;
+          }
+        }
+      }
+      if(first<=1){a.stop=l+s*first;a.hit='wall';break}
+      x+=u;y+=v;z+=w;l=end;
+    }
+  }
+}
+// A cut does not count as a kill, deflect the arrow, consume its
+// through-shot or prematurely set off an explosive arrow.
+function cutAcid(shaft,offset,elapsed,g){
+  for(const a of ZPROJ){
+    const lo=Math.max(a.delay,offset),hi=Math.min(a.delay+a.stop,offset+elapsed);
+    if(hi<=lo)continue;
+    const t=lo-a.delay,s=lo-offset,d=hi-lo;
+    const ox=a.x+a.vx*t,oy=a.y+(a.vy-4.75*t)*t,oz=a.z+a.vz*t;
+    const x=shaft.x+shaft.vx*s-ox,y=shaft.y+(shaft.vy-.5*g*s)*s-oy,z=shaft.z+shaft.vz*s-oz;
+    const u=shaft.vx-a.vx,v=shaft.vy-g*(s+.5*d)-a.vy+9.5*(t+.5*d),w=shaft.vz-a.vz;
+    // Moving surface radius including folds and the cutting edges.
+    const tau=acidEntry(x,y,z,u,v,w,.105);
+    if(tau>d)continue;
+    const dx=x+tau*u,dy=y+tau*v,dz=z+tau*w;
+    if(rayWorld(ox+a.vx*tau,oy+(a.vy-9.5*t-4.75*tau)*tau,oz+a.vz*tau,
+        dx,dy,dz,Math.hypot(dx,dy,dz))!==null)continue;
+    a.stop=t+tau;a.hit='cut';
+  }
+}
+function updateZProj(){
+  for(let i=ZPROJ.length-1;i>=0;i--){
+    const a=ZPROJ[i],t=a.stop;
+    a.x+=a.vx*t;a.y+=(a.vy-4.75*t)*t;a.z+=a.vz*t;
+    a.vy-=9.5*t;a.delay=0;
+    const last=a.t;
+    a.t+=t;
+    if(a.hit){
+      if(a.hit==='player')PLAYER.hurt(a.dmg,a.x,a.z,'Spitter acid');
+      if(a.hit!=='spent')acidSplash(a);
+      ZPROJ.splice(i,1);continue;
+    }
+    if(Math.floor(last*42)!==Math.floor(a.t*42)){
+      acidDrop(a.x,a.y,a.z,a.vx*.28+fxRange(-.6,.6),a.vy*.28+fxRange(-.62,.52),
+        a.vz*.28+fxRange(-.6,.6),fxRange(.009,.023),.24);
+    }
+  }
+}
+const ACID_DROPS=[.36,.74,.093],ACID_MIST=[.344,.512,.109];
+function acidDrop(x,y,z,vx,vy,vz,size,life){
+  const p=emit(x,y,z,vx,vy,vz,life,ACID_DROPS,size,9.81,.69,0,.87);
+  const shade=fxRange(.56,1.39);
+  p.r*=shade;p.g*=shade;p.b*=shade;
+  p.mode=FX_SPRAY;p.floor=groundAt(x,z,y-.29,.006)+.01;
+}
+function acidSplash(a){
+  const {x,y,z,vx,vy,vz}=a,cut=a.hit==='cut';
+  const r=1/Math.hypot(vx,vy,vz),dir=[vx*r,vy*r,vz*r];
+  let normal=dir.map(v=>-v),spot=null;
+  if(a.hit==='wall'){
+    spot=contactSurface(x,y,z,dir,.22);
+    if(spot){
+      const {nx,ny,nz}=spot;
+      normal=[nx,ny,nz];
+      const w=.546+fxRand()*.073;
+      if(Math.abs(ny)<.81){
+        // Local up points against projected gravity, even on slopes.
+        const down=new THREE.Vector3(nx*ny,ny*ny-1,nz*ny).normalize();
+        const q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),new THREE.Vector3(nx,ny,nz));
+        const delta=.343*w;
+        const mark={...spot,x:spot.x+delta*down.x,y:spot.y+delta*down.y,z:spot.z+delta*down.z};
+        down.applyQuaternion(q.invert());
+        imprint(mark,w,w*1.72,Math.atan2(down.x,-down.y),13,1,1,.86,6.7);
+      }else imprint(spot,w,w,fxRand()*TAU,12,1,1,.86,6.7);
+    }
+  }
+  const [nx,ny,nz]=normal;
+  const spread=cut?.9:1;
+  const ox=spot?.x??x,oy=spot?.y??y,oz=spot?.z??z;
+  for(let i=0;i<18;i++){
+    const u=fxRange(-2.84,2.84),v=fxRange(-2.12,3.56),w=fxRange(-2.84,2.84);
+    const b=cut?0:Math.max(0,-u*nx-v*ny-w*nz)+fxRange(.24,1.72);
+    acidDrop(ox,oy,oz,u+nx*b,v+ny*b,w+nz*b,fxRange(.014,.038)*spread,fxRange(.19,.44));
+  }
+  for(let i=0;i<6;i++){
+    const k=fxRand();
+    fxVapour(ox+.041*nx,oy+.041*ny,oz+.041*nz,
+      .36*nx+fxRange(-.48,.48),.27+.68*k+.38*ny,.36*nz+fxRange(-.48,.48),
+      .38+.31*k,.086+.12*k,.74,ACID_MIST,cut?.47:.34);
+  }
+  flashLight(ox+.08*nx,oy+.08*ny,oz+.08*nz,[.44,.96,.166],cut?3.7:2.36,.18);
+  AUD.sizzle(PLAYER.at(ox,oz,oy),cut);
+}
+// One pinched, irregular surface, with a rounded front and a thinning
+// ligament at the rear. A shared ring at every section keeps the normals
+// continuous across the folds. Material 60 uses transmitted light.
+function acidMesh(){
+  const g=new Geo(),sides=24,profile=[
+    [.638,0],[.62,.142],[.546,.282],[.438,.37],[.293,.432],
+    [.139,.47],[-.012,.486],[-.17,.437],[-.289,.416],
+    [-.438,.321],[-.52,.247],[-.659,.192],[-.796,.119],
+    [-.889,.058],[-1.051,.053],[-1.127,.089],[-1.214,.066],[-1.27,0]
+  ];
+  let last=0;
+  for(let j=0;j<profile.length;j++){
+    const [z,r]=profile[j],tail=Math.max(0,-z),row=g.n;
+    const cx=tail*(.056*Math.cos(8*z)+.078),cy=.046*Math.sin(z*5)+.015*Math.cos(z*13);
+    for(let i=0;i<(r?sides:1);i++){
+      const a=i*TAU/sides;
+      const fold=Math.sin(a*3+z*4)*.094+Math.cos(a*5-z*3)*.068+Math.sin(a*7+z*8)*.042;
+      const radius=r*(1+fold);
+      const crest=.5+.5*Math.cos(a*3+z*4);
+      g._vert(null,cx+radius*Math.cos(a),cy+radius*Math.sin(a),
+        z+r*.08*Math.cos(a*4+z*3),0,0,1,[.68+.21*crest,.78+.28*crest,.49],.56+.39*crest,60);
+    }
+    if(j)for(let i=0;i<sides;i++){
+      const k=(i+1)%sides;
+      if(j===1)g.i.push(last,row+i,row+k);
+      else if(!r)g.i.push(last+i,row,last+k);
+      else g.i.push(last+i,row+i,last+k,last+k,row+i,row+k);
+    }
+    last=row;
+  }
+  const shape=g.build();
+  shape.computeVertexNormals();
+  return shape;
+}
+MESH.acid=acidMesh();
+function drawZProj(){
+  for(const a of ZPROJ){
+    const {vx,vy,vz,t}=a;
+    const yaw=Math.atan2(vx,vz),speed=Math.hypot(vx,vz);
+    // Constrict at the lips and spread on leaving the mouth. Detached
+    // droplets lose horizontal speed and fall behind the larger mass.
+    for(let i=0;i<7;i++){
+      const k=i===0?0:.0089+i*.00597;
+      if(k>t)break;
+      const wave=Math.sin(19*t+i*2.72);
+      const size=(i===0?.156:.056-i*.0059)*(.46+.54*zEase(t,.001,.04));
+      const side=i?(i%2?-1:1)*(.058+.024*wave+i*.011):0;
+      const h=i?.077*Math.sin(i*4+t*.47)-i*.007:0;
+      const roll=i*3.82+t*6.41;
+      const m=M4.trs(poolM(),a.x-vx*k+Math.cos(yaw)*side,a.y-(vy+4.75*k)*k+h,a.z-vz*k-Math.sin(yaw)*side,
+        -Math.atan2(vy+9.5*k,speed),yaw,roll,
+        size*(1+.092*wave),size*(1-.092*wave),size*(i?.69:1.03-.085*wave));
+      drawItem(MESH.acid,m,[.245,.408,.018],[.429,.974,.057]);
+    }
+  }
 }
 
 // Strike clock drives both the root step and the pose. Contact runs after
@@ -35141,7 +35498,7 @@ function defeatClue(cause=''){
   if(cause.endsWith('grab'))return 'Back away when both arms rise. A jump can break a grab.';
   if(cause.endsWith('hook'))return 'Check the ground for crawlers. Jump over the low sweep.';
   switch(cause){
-    case 'Spitter acid':return 'Move sideways as the spitter winds up. The acid lands where you were.';
+    case 'Spitter acid':return 'Sidestep when the Spitter leans back, or shoot the acid out of the air.';
     case 'Climber pounce':return 'Listen for the shriek above you. Step sideways when the climber jumps.';
     case 'Warden slam':return 'Jump when the ring turns gold or move behind solid cover.';
     case 'Warden blast':return 'Leave the orange ring or take cover before the core bursts.';
@@ -41650,6 +42007,7 @@ function poseZombieRig(z, dt, time) {
   if(dying)fallLimits(z,r);
   else if(driven||z.vault)checkTread(z,r);
   if(driven&&z.moveName)pressStrike(z,r);
+  if(driven&&z.type==='spitter'&&z.state==='attack')aimLob(z,r);
   r.poseN++;
   if(!dying&&z.type==='brute'&&r.mz?.name==='brute')valveMist(z,r,dt);
   // ---------- hit volumes from the skeleton ----------
@@ -43797,7 +44155,7 @@ function warmShaders() {
   // single invisible instance during the warm-up. Uploading even the rare batches here avoids first-use buffer allocation
   // during a fight. The bow's batches are built the same way by drawing it once now.
   // Reserve busy-wave capacity so a resize cannot invalidate the warmed passes.
-  for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MESH.nqShaft, 128], [MESH.nqTail, 128], [MESH.windForm, 32], [MESH.windLeaf, 80], [MESH.medPouch, 24], [MESH.quiverBag, 40], [MESH.chargeCage, 24], [MESH.tankDial,20], [MESH.tankWreck,10], [MESH.tankScrap,80], [MESH.broodRoot,1], [MESH.broodPort,5], [MESH.broodSac,10], [MESH.broodLeaf,10], [MESH.holoRing, 3], [MESH.holoCore,1], [MESH.holoFan,1], [MODEL.jaw, 16], [MODEL.brute_helmet, 16], [MESH.breachShell, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
+  for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.acid,42], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MESH.nqShaft, 128], [MESH.nqTail, 128], [MESH.windForm, 32], [MESH.windLeaf, 80], [MESH.medPouch, 24], [MESH.quiverBag, 40], [MESH.chargeCage, 24], [MESH.tankDial,20], [MESH.tankWreck,10], [MESH.tankScrap,80], [MESH.broodRoot,1], [MESH.broodPort,5], [MESH.broodSac,10], [MESH.broodLeaf,10], [MESH.holoRing, 3], [MESH.holoCore,1], [MESH.holoFan,1], [MODEL.jaw, 16], [MODEL.brute_helmet, 16], [MESH.breachShell, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
   // Reserve for the most detailed special and the charge panel before the first swap.
   for (const [geo, cap] of [[MESH.box,96], [MESH.metal,80], [MESH.cyl,64], [MESH.cone,12], [MESH.ring,12], [MESH.sphere,8]]) growBatch(batchFor(geo, true), cap);
   growBatch(batchFor(MESH.nqFieldRiser,true),1);
@@ -45818,7 +46176,7 @@ function updateProjectiles(dt) {
 // Spend the entire interval in flight, including the part after a glass
 // strike, a through-shot or a fan opening. Long frames trace short chords
 // of the ballistic arc. Velocity and drop use the exact constant-g step.
-function flyShaft(a,remaining){
+function flyShaft(a,remaining,frame=remaining){
   const A=ARROWS[a.type],g=shaftGravity(a.type);
   if(a.age+remaining>(a.life||6))return false;
   while(remaining>1e-9){
@@ -45871,6 +46229,7 @@ function flyShaft(a,remaining){
       best=t;hitKind='w';hitSurface=van;dial=null;signal=_so.bar?van:null;
     }
     const elapsed=dt*(hitKind?clamp(best,0,1):1);
+    if(ZPROJ.length)cutAcid(a,frame-remaining,elapsed,g);
     a.age+=elapsed;remaining-=elapsed;
     a.vy-=g*elapsed;
     const sl=Math.hypot(a.vx,a.vy,a.vz);
@@ -45883,7 +46242,7 @@ function flyShaft(a,remaining){
         const first=PROJ.length;
         splitArrow(a);
         for(let k=PROJ.length-1;k>=first;k--){
-          if(!flyShaft(PROJ[k],remaining))PROJ.splice(k,1);
+          if(!flyShaft(PROJ[k],remaining,frame))PROJ.splice(k,1);
         }
         return false;
       }
@@ -46918,6 +47277,7 @@ function step(dt) {
   GAME.time += dt; STEPN.n++;
   if (GAME.state === 'playing' || GAME.state === 'shop') GAME.playT += dt;   // the run's own clock: stops while paused
   const t = GAME.time;
+  const startX=PLAYER.x,startY=PLAYER.y,startZ=PLAYER.z,eye=PLAYER.eyeH;
   AUD.listen(PLAYER.x, PLAYER.y + PLAYER.eyeH, PLAYER.z, PLAYER.yaw); audioFrame();
   if (GAME.state === 'playing') { updatePlayer(dt); updateBow(dt, INPUT); archerStride(dt); stepFromBoot(); }
   else if (GAME.state === 'over') { PLAYER.deathT += dt; }
@@ -46942,9 +47302,13 @@ function step(dt) {
       if(z.rig&&z.state==='walk'&&!z.moveName&&!z.vault&&!z.crawl&&z.climbState==='ground'&&
           !(t-z.snapAt<.45)&&((zd2>58**2&&phase%4)||(zd2>(SETTINGS.quality===1?21:31)**2&&phase%2)))continue;
       poseZombieRig(z, z.chill > 0 && z.chillK <= 0 && !z.dead ? 0 : z._pdt, t); z._pdt = 0; } }
-    for (const z of ZOMBIES) if (z.moveName) zContact(z,PLAYER);
+    for (const z of ZOMBIES){
+      if(z.moveName)zContact(z,PLAYER);
+      if(z.spitDelay!=null)releaseSpit(z);
+    }
     if(GAME.state==='playing')tickAlarms(dt);
-    updateProjectiles(dt); updateArcs(dt); updateZProj(dt); updateFires(dt); updatePickups(dt); updateDebris(dt);
+    if(ZPROJ.length)prepareAcid(dt,startX,startY,startZ,eye);
+    updateProjectiles(dt); updateArcs(dt); updateZProj(); updateFires(dt); updatePickups(dt); updateDebris(dt);
     updateWindfall(dt);
   }
   if (GAME.state !== 'paused') { updateParticles(dt); updateLights(dt); updateFloats(dt); updateDecals(dt); }
@@ -47369,7 +47733,7 @@ async function boot() {
 window.NQ = {
   sakura: {shore:SAKURA_SHORE, deep:SAKURA_DEEP, trail:SAKURA_TRAIL, links:SAKURA_LINKS, crosses:sakuraCrosses, inside:sakuraInside, limit:sakuraLimit, water:SAKURA_WATER, map:MINI},
   rainClock,RAIN_U,rainLines,STEAM,CASCADE,stepRings,PART,DLIGHTS,FLOATS,SHAKE,WINDFALL,resetWindfall,stirWindfall,scuffWindfall,updateWindfall,looseClear,looseHeight,
-  FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT, rescueBars, ALARM, rescueHit, GLASS_BAYS,
+  FLOOR_NAV, groundAt, buildWorldSpatialIndex, acidMouth, navUpdate, navIdx, navSpawnPoint, INPUT, rescueBars, ALARM, rescueHit, GLASS_BAYS,
   ARCHER, ARCHER_LIGHT, RIG_LIGHT, CONTACTS, contactSurface, SKY_VOLUME, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, SHOP_VIEW, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, surfaceIDs, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },
   fire(t, power = 1) { BOW.type = t; fireArrow(power); },

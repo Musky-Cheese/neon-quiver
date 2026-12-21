@@ -11,7 +11,7 @@ function defeatClue(cause=''){
   if(cause.endsWith('grab'))return 'Back away when both arms rise. A jump can break a grab.';
   if(cause.endsWith('hook'))return 'Check the ground for crawlers. Jump over the low sweep.';
   switch(cause){
-    case 'Spitter acid':return 'Move sideways as the spitter winds up. The acid lands where you were.';
+    case 'Spitter acid':return 'Sidestep when the Spitter leans back, or shoot the acid out of the air.';
     case 'Climber pounce':return 'Listen for the shriek above you. Step sideways when the climber jumps.';
     case 'Warden slam':return 'Jump when the ring turns gold or move behind solid cover.';
     case 'Warden blast':return 'Leave the orange ring or take cover before the core bursts.';

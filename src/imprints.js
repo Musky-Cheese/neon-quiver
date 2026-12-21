@@ -216,11 +216,12 @@ function buildImprints(){
   mat.outputNode=Fn(()=>{
     const info=attribute('iPrint','vec4');
     const loc=vec2(mix(uv().x,uv().x.oneMinus(),stepT(0,info.w)),uv().y);
+    const printWidth=max(fwidth(loc).x,fwidth(loc).y);
     const at=loc.mul(.976).add(.012).add(info.xy).div(vec2(4,2));
     const masks=texture(map,at).rgb.toVar();
     const d=length(positionWorld.sub(cameraPosition));
     const fade=info.z.mul(smoothstep(10,22,d).oneMinus()).toVar();
-    If(info.y.lessThan(-.5),()=>{
+    If(info.y.lessThan(-.5).and(info.y.greaterThan(-1.5)),()=>{
       // Scorch consumes reflected light instead of laying an opaque
       // disc over the road. Char follows the hot gases out of the pad.
       const p=loc.sub(.5).mul(2),r=length(p).toVar(),u=positionWorld.xz;
@@ -236,7 +237,55 @@ function buildImprints(){
     const sky=PRU.ambHi.mul(.43).add(PRU.ambLo.mul(.36)).add(vec3(.008));
     const light=sky.add(PRU.day.mul(.18)).mul(abs(info.w));
     const lit=light.mul(masks.g.mul(.58).add(masks.b.mul(.22)));
-    return vec4(lit.mul(fade),masks.r.mul(fade));
+    const out=vec4(lit.mul(fade),masks.r.mul(fade)).toVar();
+    If(info.y.lessThan(-1.5),()=>{
+      // Store the age in the fourth channel of the decal attributes.
+      // Vertical hits have a longer apron beneath the centre of impact.
+      const age=info.w;
+      const p=loc.sub(.5).mul(2).toVar();
+      If(info.x.greaterThan(.5),()=>p.y.assign(p.y.mul(1.72).sub(.686)));
+      const q=p.add(fract(info.x).mul(27)).toVar();
+      const pores=vn(q.mul(38)).toVar();
+      const n=vn(q.mul(5)).mul(.54).add(vn(q.mul(13)).mul(.32)).add(pores.mul(.14)).toVar();
+      const r=length(p),edge=r.add(n.sub(.5).mul(.686));
+      const patch=smoothstep(.36,.445,edge).oneMinus();
+      const speck=smoothstep(.649,.72,n).mul(smoothstep(.64,.98,r).oneMinus());
+      const wet=max(patch,speck).toVar();
+      If(info.x.greaterThan(.5),()=>{
+        const along=p.y.negate();
+        const lane=p.x.add(n.sub(.5).mul(.093)).mul(6).add(info.x.sub(1).mul(.77));
+        const cell=floor(lane);
+        const flow=h21(vec2(cell.mul(3.721),info.x.mul(13.7))).toVar();
+        const travel=flow.mul(1.63).add(.31);
+        const end=travel.mul(smoothstep(.018,flow.mul(.679).add(1.47),age)).add(.183);
+        const bead=smoothstep(.016,.071,abs(end.sub(along))).oneMinus();
+        const radius=bead.mul(.115).add(flow.mul(.059)).add(.027);
+        const trail=smoothstep(radius,radius.add(.086),abs(fract(lane).sub(.357).sub(flow.mul(.329)))).oneMinus();
+        wet.assign(max(wet,trail.mul(smoothstep(end,end.add(.036),along).oneMinus())
+            .mul(stepT(.124,along)).mul(stepT(abs(cell.add(.5)),1.55))));
+      });
+      // Bubbles grow under the skin, catch a pin of light and pop.
+      // Fade the pores before they get smaller than a screen pixel.
+      const bloom=vec2(q.x.mul(24).sub(q.y.mul(10)),q.y.mul(24).add(q.x.mul(10))).add(n.mul(1.16)).toVar();
+      const id=floor(bloom);
+      const seed=h21(id).toVar(),phase=fract(age.mul(seed.mul(.413).add(.568)).add(seed.mul(6.6)));
+      const uv=fract(bloom).sub(.5).add(vec2(h21(id.add(3)),h21(id.add(7))).sub(.5).mul(.429));
+      const at=uv.div(phase.mul(seed).mul(.269).add(.081)).toVar(),R=length(at);
+      const focus=smoothstep(.0019,.0102,printWidth).oneMinus();
+      const live=smoothstep(.013,.27,phase).mul(smoothstep(.96,1,phase).oneMinus()).mul(focus);
+      const bubble=smoothstep(.81,1.1,R).oneMinus().mul(live);
+      const pearl=smoothstep(.095,.44,length(at.sub(vec2(-.32,.51)))).oneMinus().mul(live);
+      const lip=smoothstep(.63,.95,R).mul(smoothstep(.95,1.24,R).oneMinus()).mul(live);
+      const film=n.add(pores.sub(.5).mul(.426)).toVar();
+      const edgeLight=smoothstep(.292,.399,edge).mul(film.mul(.527).add(.29));
+      const body=film.mul(.37).add(.028).add(edgeLight).add(lip.mul(1.07))
+        .mul(bubble.mul(.54).oneMinus()).mul(smoothstep(0,5,age).mul(.81).oneMinus());
+      const glint=smoothstep(.751,.88,film).mul(.171).mul(focus).add(pearl.mul(.86));
+      const tint=vec3(.164,.301,.019).mul(body).add(vec3(.56,.72,.48).mul(glint));
+      wet.mulAssign(fade);
+      out.assign(vec4(tint.mul(wet),wet.mul(film.mul(.36).add(.426))));
+    });
+    return out;
   })();
   const mesh=CONTACTS.mesh=new THREE.InstancedMesh(g,mat,cap);
   mesh.name='foot-and-impact-marks';mesh.renderOrder=5;mesh.count=0;
@@ -316,7 +365,7 @@ function syncImprints(){
     const fade=q.tile<4?1-smooth(t/q.life):Math.min(1,(q.life-t)*.22);
     mesh.instanceMatrix.array.set(q.m,count*16);
     // Canvas y=0 is v=1. The toe of the print faces local -Z.
-    info.setXYZW(count++,q.tile%4,1-Math.floor(q.tile/4),q.opacity*fade*depth,q.side*q.light);
+    info.setXYZW(count++,q.tile%4+(q.tile>=12?.192+.18*Math.sin(q.start*148):0),1-Math.floor(q.tile/4),q.opacity*fade*depth,q.tile>=12?t+.0001:q.side*q.light);
   }
   if(!count&&R3.warming){mesh.instanceMatrix.array.fill(0,0,16);info.setXYZW(0,0,0,0,0);count=1}
   mesh.count=count;mesh.visible=count>0;
