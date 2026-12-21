@@ -262,7 +262,10 @@ const SPOTS = [];      // pool of spot lights parked on the nearest street lamps
 const N_SPOTS = 6, N_SHADOW_SPOTS = 4;
 const SHADOW_CACHE = { sunX: Infinity, sunZ: Infinity, frame: -1, high: false, lamps: 0 };
 const PL_K = Math.PI * 0.142;   // matches the old (1-d/r)^2 falloff with decay=1 lights
-function setPL(l, p, c, r) { l.position.set(p[0], p[1], p[2]); l.color.setRGB(c[0], c[1], c[2]); l.distance = r; l.intensity = PL_K * r; }
+function setPL(l, p, c, r, source=0) {
+  l.userData.emitterRadius2=source*source;
+  l.position.set(p[0], p[1], p[2]); l.color.setRGB(c[0], c[1], c[2]); l.distance = r; l.intensity = PL_K * r;
+}
 function buildLights() {
   for (let i = 0; i < N_SPOTS; i++) {
     const s = new THREE.SpotLight(0xffffff, 0, 28, 1.2, 0.55, 1); s.layers.enableAll();
@@ -286,9 +289,9 @@ const _dyn = [], _stat = [], _lampsNear = [];
 // dynamic light candidates come from a reused pool (no per-frame objects); p is either the source's own
 // position array (flashes, the Warden's core) or the entry's own scratch array
 const _dynPool = []; let _dynN = 0;
-function dynE() { let e = _dynPool[_dynN]; if (!e) e = _dynPool[_dynN] = { p: null, own: [0, 0, 0], r: 0, c: [0, 0, 0], d: 0 }; _dynN++; return e; }
+function dynE() { let e = _dynPool[_dynN]; if (!e) e = _dynPool[_dynN] = { p: null, own: [0, 0, 0], r: 0, c: [0, 0, 0], d: 0 }; _dynN++; e.source=0; return e; }
 function dynL(p, r, cr, cg, cb) { const e = dynE(); e.p = p; e.r = r; e.c[0] = cr; e.c[1] = cg; e.c[2] = cb; }
-function dynP(x, y, z, r, cr, cg, cb) { const e = dynE(); e.p = e.own; e.own[0] = x; e.own[1] = y; e.own[2] = z; e.r = r; e.c[0] = cr; e.c[1] = cg; e.c[2] = cb; }
+function dynP(x, y, z, r, cr, cg, cb, source=0) { const e = dynE(); e.source=source; e.p = e.own; e.own[0] = x; e.own[1] = y; e.own[2] = z; e.r = r; e.c[0] = cr; e.c[1] = cg; e.c[2] = cb; }
 const byD = (a, b) => a.d - b.d;
 const d2c = (p, cam) => (p[0] - cam[0]) * (p[0] - cam[0]) + (p[2] - cam[2]) * (p[2] - cam[2]);
 // Static lights (shops, rooms, doorways) outnumber the pool indoors. Picking the N nearest every frame made rooms
@@ -389,16 +392,18 @@ function updateLights3(cam) {
     const g = ARROWS[a.type].glow, k = a.type===AT.SCATTER && !a.split ? .14 : .5;
     dynP(a.x,a.y,a.z,7,g[0]*k,g[1]*k,g[2]*k);
   }
+  // A flame spreads its haze over a wider source than a bare lamp.
+  // Keep the effective emitter width separate from its lighting range.
   for (const f of FIRES) {
     const k = Math.min(1,f.t*1.5) * (.72+.12*Math.sin(f.x+f.t*9.7)+.07*Math.sin(f.t*25+f.z));
-    dynP(f.x,.52,f.z,5.5,2.1*k,.69*k,.134*k);
+    dynP(f.x,.52,f.z,5.5,2.1*k,.69*k,.134*k,.82);
   }
   for (const t of WORLD.tanks) if (!t.alive && t.burnT>0) {
     const k = Math.min(1,t.burnT/6) * (.87+.12*Math.sin(t.burnT*13.1+t.z));
-    dynP(t.x,2.26,t.z,11,2.9*k,.98*k,.15*k);
+    dynP(t.x,2.26,t.z,11,2.9*k,.98*k,.15*k,1.59);
   }
-  for (const f of nearbyWorld('fires', cam[0], cam[2], 42)) if ((f.x - cam[0]) * (f.x - cam[0]) + (f.z - cam[2]) * (f.z - cam[2]) < 40 * 40) { const tt = NQU.uTime.value, fl = 0.72 + 0.18 * Math.sin(tt * 17 + f.x) * Math.sin(tt * 7.3 + f.z) + 0.1 * Math.sin(tt * 31 + f.z * 3); dynP(f.x, f.y + 0.6, f.z, 9, 2.2 * fl, 0.95 * fl, 0.25 * fl); }
-  for (const z of ZOMBIES) if (z.burn > 0) dynP(z.x, z.y + 1.2 * z.scale, z.z, 5, 1.55, .54, .106);
+  for (const f of nearbyWorld('fires', cam[0], cam[2], 42)) if ((f.x - cam[0]) * (f.x - cam[0]) + (f.z - cam[2]) * (f.z - cam[2]) < 40 * 40) { const tt = NQU.uTime.value, fl = 0.72 + 0.18 * Math.sin(tt * 17 + f.x) * Math.sin(tt * 7.3 + f.z) + 0.1 * Math.sin(tt * 31 + f.z * 3); dynP(f.x, f.y + 0.6, f.z, 9, 2.2 * fl, 0.95 * fl, 0.25 * fl, .805); }
+  for (const z of ZOMBIES) if (z.burn > 0) dynP(z.x, z.y + 1.2 * z.scale, z.z, 5, 1.55, .54, .106,.562);
   if(OBJ.cur?.type==='nest'&&(OBJ.cur.x-cam[0])**2+(OBJ.cur.z-cam[2])**2<43**2){
     const o=OBJ.cur,lit=broodOpen(o),k=.65+.13*Math.sin(3.1*o.t)+o.flash;
     for(const port of BROOD_PORTS){
@@ -433,14 +438,14 @@ function updateLights3(cam) {
       pl.color.lerp(_emergency,inside*.89);pl.intensity+=l.fw*inside*2.3;
     }
   }
-  for (const d of _dyn) { if (n >= lightCap) break; setPL(PL[n++], d.p, d.c, d.r); }
+  for (const d of _dyn) { if (n >= lightCap) break; setPL(PL[n++], d.p, d.c, d.r, d.source); }
   for (; n < MAX_PL; n++) PL[n].intensity = 0;
   let count=0;
   for(const l of PL){
     const k=l.intensity;
     if(k<=0)continue;
     AIR.pos[count].set(l.position.x,l.position.y,l.position.z,l.distance);
-    AIR.col[count].set(l.color.r*k,l.color.g*k,l.color.b*k,0);
+    AIR.col[count].set(l.color.r*k,l.color.g*k,l.color.b*k,l.userData.emitterRadius2);
     count++;
   }
   AIR.count.value=count;

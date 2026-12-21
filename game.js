@@ -1657,7 +1657,13 @@ function gpuSyncTextures() {
 }
 // point lights for the glowing air (world position + range, colour x intensity): r3.js updateLights3 fills them
 const AIR = { pos: Array.from({ length: MAX_PL }, () => new THREE.Vector4()), col: Array.from({ length: MAX_PL }, () => new THREE.Vector4()) };
+// RGB holds colour times intensity. W holds the squared emitter radius.
+AIR.fog=uniform(1).setGroup(renderGroup);
 AIR.count = uniform(0, 'int').setGroup(renderGroup);
+// Performance, cube views and wet reflections have no depth-aware
+// atmosphere pass. Only the main High/Ultra camera defers scattering.
+AIR.deferred=uniform(0).setGroup(renderGroup)
+  .onRenderUpdate(frame=>frame.camera===camera&&GPOST.shaft?1:0);
 AIR.posN = uniformArray(AIR.pos, 'vec4').setGroup(renderGroup); AIR.colN = uniformArray(AIR.col, 'vec4').setGroup(renderGroup);
 
 /* ---- noise: real shader functions, not inlined at each of the ~60 call sites ---- */
@@ -4234,23 +4240,9 @@ function nqFog(material, out) {
     const bank=smoothstep(126,402,W.y).mul(NQN.uRain.mul(.157).add(.137));
     c.assign(mix(c,NQN.uFogCol.mul(.867),bank));
   }else c.assign(mix(c, NQN.uFogCol.mul(1.3), smoothstep(120, 320, W.y).mul(0.6)));
-  if (material.nqKind !== 'vm') If(NQN.uAirK.greaterThan(0.0001), () => {
-    // light scattered by the rain haze between the eye and this surface, integrated along the view ray per point light
-    const P = W.sub(cameraPosition), t = length(P), v = P.div(max(t, 1e-4)), air = vec3(0).toVar();
-    Loop(AIR.count, ({ i }) => {
-      const lp=AIR.posN.element(i),lc=AIR.colN.element(i).rgb;
-      const Lp=lp.xyz.sub(cameraPosition),b=dot(v,Lp);
-      const h2=max(dot(Lp,Lp).sub(b.mul(b)),0).add(.06).toVar(),rng=lp.w;
-      If(rng.lessThanEqual(0).or(h2.lessThan(rng.mul(rng))),()=>{
-        // Subtract the two endpoint angles in one atan2. Positive path
-        // length puts the result in [0,pi] even when the lamp lies between
-        // the endpoints. This also avoids two reciprocals near the axis.
-        const h=sqrt(h2), I=atan(t.mul(h),h2.add(b.mul(b.sub(t)))).div(h);
-        const w=select(rng.greaterThan(0),clampT(h.div(rng).oneMinus(),0,1),float(1));
-        air.addAssign(lc.mul(I).mul(w).mul(w));
-      });
-    });
-    c.addAssign(air.mul(NQN.uAirK));
+  if (material.nqKind!=='vm') If(AIR.deferred.lessThan(.5).and(NQN.uAirK.greaterThan(.0001)),()=>{
+    const P=W.sub(cameraPosition).toVar(),t=length(P).toVar();
+    c.addAssign(streetScatter(cameraPosition,P.div(max(t,1e-4)),t));
   });
   if (material.nqKind==='zombie') {
     // Preserve the response of the lit material during an impact. The
@@ -5062,7 +5054,7 @@ function buildPostGPU(q) {
   }
   const shaft=q>=2 ? buildShafts(world,q) : null;
   if(shaft)col=col.add(shaft.composite);
-  const meter=makeMeter(world);
+  const meter=makeMeter(world,shaft);
   const vm = vmP.getTextureNode('output').sample(cameraUV(passUV));
   // Shoulder rolloff for the close-up composite. Retain the hue of the LEDs.
   const peak = max(vm.r,max(vm.g,vm.b));
@@ -6455,7 +6447,9 @@ const SHAFT={
   inverse:uniform(new THREE.Matrix4()),pose:uniform(new THREE.Matrix4()),
   mist:uniform(new THREE.Vector3())
 };
-function makeMeter(world) {
+function makeMeter(world,shaft) {
+  // Keep the meter on the scene plus airborne light, before the bow and grade.
+  const haze=shaft?texture(shaft.light.renderTarget.texture):null;
   const pair=[0,1].map(()=>new THREE.RenderTarget(1,1,{depthBuffer:false,type:THREE.HalfFloatType,
     minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter}));
   const mat=new THREE.NodeMaterial(),source=texture(world.getTexture('output'));
@@ -6465,7 +6459,8 @@ function makeMeter(world) {
     Loop(96,({i})=>{
       const y=floor(float(i).div(12)),x=float(i).sub(y.mul(12));
       const st=vec2(x,y).add(.5).div(vec2(12,8)).mul(.88).add(.06);
-      const rgb=source.sample(cameraUV(st)).level(0).rgb;
+      const surface=source.sample(cameraUV(st)).level(0).rgb;
+      const rgb=haze?surface.add(haze.sample(st).level(0).rgb):surface;
       const Y=dot(rgb,vec3(.2126,.7152,.0722));
       const logY=THREE.TSL.log2(select(Y.greaterThan(.001),min(Y,1),float(.001)));
       const center=abs(x.sub(5.5)).lessThan(3).and(abs(y.sub(3.5)).lessThan(2));
@@ -6528,6 +6523,8 @@ function updateEye(T) {
   }
   ADAPT.inside=inside;
   const shade=ADAPT.shade=skyShelter(p[12],p[13],p[14]);
+  // A covered doorway gradually transitions to the cleaner air inside.
+  AIR.fog.value= .851*(1-.481*inside)*(1-.043*shade);
   const gain=1+shade*(T.pr?.387:.155);
   const goal=lerp(gain,T.interior*(T.pr?1:.94),inside);
   const tau=goal>ADAPT.scale?.62:.244;
@@ -6540,6 +6537,32 @@ function updateEye(T) {
   SHAFT.mist.value.set(T.mist,(1-.89*inside)*(1-.44*shade),T.horizon);
   return ADAPT.scale;
 }
+// Analytic integration along a segment through the point lights.
+function streetScatter(eye,v,t){
+  const air=vec3(0).toVar();
+  Loop(AIR.count, ({ i }) => {
+    const lp=AIR.posN.element(i),lc=AIR.colN.element(i);
+    const Lp=lp.xyz.sub(eye),b=dot(v,Lp);
+    const h2=max(dot(Lp,Lp).sub(b.mul(b)),0).add(max(.06,lc.w)).toVar(),rng=lp.w;
+    // Integrate (1 - r^2 / R^2)^2 / r^2 over the part of the
+    // segment inside the light. h is the closest approach to its
+    // softened emitter. In coordinates along the ray r^2 = h^2 + s^2.
+    const R2=rng.mul(rng).toVar();
+    If(h2.lessThan(R2).and(b.greaterThan(rng.negate())).and(b.lessThan(t.add(rng))),()=>{
+      const extent=sqrt(R2.sub(h2)).toVar(),invR=float(1).div(R2);
+      const h=sqrt(h2),lo=max(b.negate(),extent.negate()).toVar(),hi=min(t.sub(b),extent).toVar();
+      const span=max(0,hi.sub(lo)).toVar();
+      // Evaluate the endpoint angles as a single atan2. The two
+      // polynomial terms are the falloff integrated over the chord.
+      const angle=atan(span.mul(h),h2.add(hi.mul(lo))).div(h);
+      const avg=lo.mul(lo).add(hi.mul(lo)).add(hi.mul(hi)).mul(1/3).add(h2).mul(invR);
+      const I=max(angle.sub(span.mul(invR).mul(float(2).sub(avg))),0);
+      air.addAssign(lc.rgb.mul(I));
+    });
+  });
+  return air.mul(NQN.uAirK).mul(AIR.fog);
+}
+
 // Interleaved gradient jitter stays put when the camera stops. Integrate only
 // up to opaque depth. Light-space coordinates vary linearly along each ray.
 function buildShafts(world,q) {
@@ -6577,7 +6600,12 @@ function buildShafts(world,q) {
     const steam=steamIntegrate(STEAM.volume,eye,ray,travel,jitter,q===3?20:14);
     const colour=SHAFT.colour.mul(scattering).add(steam).add(lampShaft(eye,ray,travel))
       .add(gantryScatter(eye,ray,travel,search,searchMatrix));
-    return vec4(colour,min(D,100));
+    // Attenuate once per ray, including signs and gaps in the skyline.
+    const lamps=vec3(0).toVar();
+    If(NQN.uAirK.greaterThan(.0001),()=>{
+      lamps.assign(streetScatter(eye,ray,length(dir).mul(D).toVar()));
+    });
+    return vec4(colour.add(lamps),min(D,100));
   })(),null,null,{depthBuffer:false,resolutionScale:.5});
   light.name='Sun shafts';
   const composite=Fn(()=>{
@@ -7412,8 +7440,10 @@ function fillLampGrid(grid,cam,air,near,reach){
     }
     n++;
     // Bin the actual float32 sphere seen by the shader. The radius
-    // includes a millimetre for rounding on a cell edge.
-    const x=(data[a]-grid.x)/6,y=data[a+1]/6+1,z=(data[a+2]-grid.z)/6,r=(data[a+3]+.001)/6;
+    // includes a millimetre for rounding on a cell edge. Split
+    // just above curb height, so the road doesn't test lamps that
+    // only reach the walls and ceilings of the storey above it.
+    const x=(data[a]-grid.x)/6,y=(data[a+1]-.1875)/6+1,z=(data[a+2]-grid.z)/6,r=(data[a+3]+.001)/6;
     const low=Math.max(0,Math.min(5,Math.floor(y-r)));
     const high=Math.max(0,Math.min(5,Math.floor(y+r)));
     for(let j=low;j<=high;j++){
@@ -7486,7 +7516,7 @@ function shadeLampGrid(builder,node,lm,pbr){
     const W=T.positionWorld;
     const surface=pbr?T.cameraWorldMatrix.mul(T.vec4(T.normalView,0)).xyz.toVar():null;
     const p=T.ivec2(clamp(T.floor(W.xz.sub(g.origin.xy).div(6)),0,31));
-    const deck=int(clamp(T.floor(W.y.div(6)).add(1),0,5));
+    const deck=int(clamp(T.floor(W.y.sub(.1875).div(6)).add(1),0,5));
     const header=load(p.x.add(p.y.mul(32)),deck.add(2));
     const start=int(header.x).toVar(),count=int(header.y).toVar();
     const rough=pbr?T.roughness.pow2().max(.002).toVar():null;
@@ -43216,7 +43246,10 @@ const SPOTS = [];      // pool of spot lights parked on the nearest street lamps
 const N_SPOTS = 6, N_SHADOW_SPOTS = 4;
 const SHADOW_CACHE = { sunX: Infinity, sunZ: Infinity, frame: -1, high: false, lamps: 0 };
 const PL_K = Math.PI * 0.142;   // matches the old (1-d/r)^2 falloff with decay=1 lights
-function setPL(l, p, c, r) { l.position.set(p[0], p[1], p[2]); l.color.setRGB(c[0], c[1], c[2]); l.distance = r; l.intensity = PL_K * r; }
+function setPL(l, p, c, r, source=0) {
+  l.userData.emitterRadius2=source*source;
+  l.position.set(p[0], p[1], p[2]); l.color.setRGB(c[0], c[1], c[2]); l.distance = r; l.intensity = PL_K * r;
+}
 function buildLights() {
   for (let i = 0; i < N_SPOTS; i++) {
     const s = new THREE.SpotLight(0xffffff, 0, 28, 1.2, 0.55, 1); s.layers.enableAll();
@@ -43240,9 +43273,9 @@ const _dyn = [], _stat = [], _lampsNear = [];
 // dynamic light candidates come from a reused pool (no per-frame objects); p is either the source's own
 // position array (flashes, the Warden's core) or the entry's own scratch array
 const _dynPool = []; let _dynN = 0;
-function dynE() { let e = _dynPool[_dynN]; if (!e) e = _dynPool[_dynN] = { p: null, own: [0, 0, 0], r: 0, c: [0, 0, 0], d: 0 }; _dynN++; return e; }
+function dynE() { let e = _dynPool[_dynN]; if (!e) e = _dynPool[_dynN] = { p: null, own: [0, 0, 0], r: 0, c: [0, 0, 0], d: 0 }; _dynN++; e.source=0; return e; }
 function dynL(p, r, cr, cg, cb) { const e = dynE(); e.p = p; e.r = r; e.c[0] = cr; e.c[1] = cg; e.c[2] = cb; }
-function dynP(x, y, z, r, cr, cg, cb) { const e = dynE(); e.p = e.own; e.own[0] = x; e.own[1] = y; e.own[2] = z; e.r = r; e.c[0] = cr; e.c[1] = cg; e.c[2] = cb; }
+function dynP(x, y, z, r, cr, cg, cb, source=0) { const e = dynE(); e.source=source; e.p = e.own; e.own[0] = x; e.own[1] = y; e.own[2] = z; e.r = r; e.c[0] = cr; e.c[1] = cg; e.c[2] = cb; }
 const byD = (a, b) => a.d - b.d;
 const d2c = (p, cam) => (p[0] - cam[0]) * (p[0] - cam[0]) + (p[2] - cam[2]) * (p[2] - cam[2]);
 // Static lights (shops, rooms, doorways) outnumber the pool indoors. Picking the N nearest every frame made rooms
@@ -43343,16 +43376,18 @@ function updateLights3(cam) {
     const g = ARROWS[a.type].glow, k = a.type===AT.SCATTER && !a.split ? .14 : .5;
     dynP(a.x,a.y,a.z,7,g[0]*k,g[1]*k,g[2]*k);
   }
+  // A flame spreads its haze over a wider source than a bare lamp.
+  // Keep the effective emitter width separate from its lighting range.
   for (const f of FIRES) {
     const k = Math.min(1,f.t*1.5) * (.72+.12*Math.sin(f.x+f.t*9.7)+.07*Math.sin(f.t*25+f.z));
-    dynP(f.x,.52,f.z,5.5,2.1*k,.69*k,.134*k);
+    dynP(f.x,.52,f.z,5.5,2.1*k,.69*k,.134*k,.82);
   }
   for (const t of WORLD.tanks) if (!t.alive && t.burnT>0) {
     const k = Math.min(1,t.burnT/6) * (.87+.12*Math.sin(t.burnT*13.1+t.z));
-    dynP(t.x,2.26,t.z,11,2.9*k,.98*k,.15*k);
+    dynP(t.x,2.26,t.z,11,2.9*k,.98*k,.15*k,1.59);
   }
-  for (const f of nearbyWorld('fires', cam[0], cam[2], 42)) if ((f.x - cam[0]) * (f.x - cam[0]) + (f.z - cam[2]) * (f.z - cam[2]) < 40 * 40) { const tt = NQU.uTime.value, fl = 0.72 + 0.18 * Math.sin(tt * 17 + f.x) * Math.sin(tt * 7.3 + f.z) + 0.1 * Math.sin(tt * 31 + f.z * 3); dynP(f.x, f.y + 0.6, f.z, 9, 2.2 * fl, 0.95 * fl, 0.25 * fl); }
-  for (const z of ZOMBIES) if (z.burn > 0) dynP(z.x, z.y + 1.2 * z.scale, z.z, 5, 1.55, .54, .106);
+  for (const f of nearbyWorld('fires', cam[0], cam[2], 42)) if ((f.x - cam[0]) * (f.x - cam[0]) + (f.z - cam[2]) * (f.z - cam[2]) < 40 * 40) { const tt = NQU.uTime.value, fl = 0.72 + 0.18 * Math.sin(tt * 17 + f.x) * Math.sin(tt * 7.3 + f.z) + 0.1 * Math.sin(tt * 31 + f.z * 3); dynP(f.x, f.y + 0.6, f.z, 9, 2.2 * fl, 0.95 * fl, 0.25 * fl, .805); }
+  for (const z of ZOMBIES) if (z.burn > 0) dynP(z.x, z.y + 1.2 * z.scale, z.z, 5, 1.55, .54, .106,.562);
   if(OBJ.cur?.type==='nest'&&(OBJ.cur.x-cam[0])**2+(OBJ.cur.z-cam[2])**2<43**2){
     const o=OBJ.cur,lit=broodOpen(o),k=.65+.13*Math.sin(3.1*o.t)+o.flash;
     for(const port of BROOD_PORTS){
@@ -43387,14 +43422,14 @@ function updateLights3(cam) {
       pl.color.lerp(_emergency,inside*.89);pl.intensity+=l.fw*inside*2.3;
     }
   }
-  for (const d of _dyn) { if (n >= lightCap) break; setPL(PL[n++], d.p, d.c, d.r); }
+  for (const d of _dyn) { if (n >= lightCap) break; setPL(PL[n++], d.p, d.c, d.r, d.source); }
   for (; n < MAX_PL; n++) PL[n].intensity = 0;
   let count=0;
   for(const l of PL){
     const k=l.intensity;
     if(k<=0)continue;
     AIR.pos[count].set(l.position.x,l.position.y,l.position.z,l.distance);
-    AIR.col[count].set(l.color.r*k,l.color.g*k,l.color.b*k,0);
+    AIR.col[count].set(l.color.r*k,l.color.g*k,l.color.b*k,l.userData.emitterRadius2);
     count++;
   }
   AIR.count.value=count;
@@ -48605,7 +48640,7 @@ window.NQ = {
   pose(o) { Object.assign(PLAYER, o); },
   occMap() { return NQU.uOcc.value; },
   bow(state, draw, type) { Object.assign(BOW, { state, draw, type, nextType: -1, t: 0, hold: 0 }); },
-  GPOST, GRADE_U, NEON_L, CL, GL_BINS, EYE:ADAPT, REFLECT, TEXN, NQP, NQN, GPU_PROF, TSL: THREE.TSL, buildPostGPU, BLACK_TEX: () => GPU_BLACK,
+  AIR, streetScatter, GPOST, GRADE_U, NEON_L, CL, GL_BINS, EYE:ADAPT, REFLECT, TEXN, NQP, NQN, GPU_PROF, TSL: THREE.TSL, buildPostGPU, BLACK_TEX: () => GPU_BLACK,
   clear() { GAME.breach=null; ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; },
   DEBRIS, wearsHelmet, shellBottom, LAMP, GANTRY,
   shootAt(x, y, z, type = 0, power = 1) { const d = [x - PLAYER.x, y - (PLAYER.y + PLAYER.eyeH), z - PLAYER.z]; const L = Math.hypot(...d); const spd = (40 + 64 * power) * ARROWS[type].speed; PROJ.push({ x: PLAYER.x + d[0] / L * 2, y: PLAYER.y + 1.5 + d[1] / L * 2, z: PLAYER.z + d[2] / L * 2, vx: d[0] / L * spd, vy: d[1] / L * spd, vz: d[2] / L * spd, type, power, pierce: 5, hits: [], age: 0, stuck: false, stuckT: 0, dir: [d[0] / L, d[1] / L, d[2] / L] }); },

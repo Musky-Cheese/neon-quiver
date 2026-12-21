@@ -7,7 +7,9 @@ const SHAFT={
   inverse:uniform(new THREE.Matrix4()),pose:uniform(new THREE.Matrix4()),
   mist:uniform(new THREE.Vector3())
 };
-function makeMeter(world) {
+function makeMeter(world,shaft) {
+  // Keep the meter on the scene plus airborne light, before the bow and grade.
+  const haze=shaft?texture(shaft.light.renderTarget.texture):null;
   const pair=[0,1].map(()=>new THREE.RenderTarget(1,1,{depthBuffer:false,type:THREE.HalfFloatType,
     minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter}));
   const mat=new THREE.NodeMaterial(),source=texture(world.getTexture('output'));
@@ -17,7 +19,8 @@ function makeMeter(world) {
     Loop(96,({i})=>{
       const y=floor(float(i).div(12)),x=float(i).sub(y.mul(12));
       const st=vec2(x,y).add(.5).div(vec2(12,8)).mul(.88).add(.06);
-      const rgb=source.sample(cameraUV(st)).level(0).rgb;
+      const surface=source.sample(cameraUV(st)).level(0).rgb;
+      const rgb=haze?surface.add(haze.sample(st).level(0).rgb):surface;
       const Y=dot(rgb,vec3(.2126,.7152,.0722));
       const logY=THREE.TSL.log2(select(Y.greaterThan(.001),min(Y,1),float(.001)));
       const center=abs(x.sub(5.5)).lessThan(3).and(abs(y.sub(3.5)).lessThan(2));
@@ -80,6 +83,8 @@ function updateEye(T) {
   }
   ADAPT.inside=inside;
   const shade=ADAPT.shade=skyShelter(p[12],p[13],p[14]);
+  // A covered doorway gradually transitions to the cleaner air inside.
+  AIR.fog.value= .851*(1-.481*inside)*(1-.043*shade);
   const gain=1+shade*(T.pr?.387:.155);
   const goal=lerp(gain,T.interior*(T.pr?1:.94),inside);
   const tau=goal>ADAPT.scale?.62:.244;
@@ -92,6 +97,32 @@ function updateEye(T) {
   SHAFT.mist.value.set(T.mist,(1-.89*inside)*(1-.44*shade),T.horizon);
   return ADAPT.scale;
 }
+// Analytic integration along a segment through the point lights.
+function streetScatter(eye,v,t){
+  const air=vec3(0).toVar();
+  Loop(AIR.count, ({ i }) => {
+    const lp=AIR.posN.element(i),lc=AIR.colN.element(i);
+    const Lp=lp.xyz.sub(eye),b=dot(v,Lp);
+    const h2=max(dot(Lp,Lp).sub(b.mul(b)),0).add(max(.06,lc.w)).toVar(),rng=lp.w;
+    // Integrate (1 - r^2 / R^2)^2 / r^2 over the part of the
+    // segment inside the light. h is the closest approach to its
+    // softened emitter. In coordinates along the ray r^2 = h^2 + s^2.
+    const R2=rng.mul(rng).toVar();
+    If(h2.lessThan(R2).and(b.greaterThan(rng.negate())).and(b.lessThan(t.add(rng))),()=>{
+      const extent=sqrt(R2.sub(h2)).toVar(),invR=float(1).div(R2);
+      const h=sqrt(h2),lo=max(b.negate(),extent.negate()).toVar(),hi=min(t.sub(b),extent).toVar();
+      const span=max(0,hi.sub(lo)).toVar();
+      // Evaluate the endpoint angles as a single atan2. The two
+      // polynomial terms are the falloff integrated over the chord.
+      const angle=atan(span.mul(h),h2.add(hi.mul(lo))).div(h);
+      const avg=lo.mul(lo).add(hi.mul(lo)).add(hi.mul(hi)).mul(1/3).add(h2).mul(invR);
+      const I=max(angle.sub(span.mul(invR).mul(float(2).sub(avg))),0);
+      air.addAssign(lc.rgb.mul(I));
+    });
+  });
+  return air.mul(NQN.uAirK).mul(AIR.fog);
+}
+
 // Interleaved gradient jitter stays put when the camera stops. Integrate only
 // up to opaque depth. Light-space coordinates vary linearly along each ray.
 function buildShafts(world,q) {
@@ -129,7 +160,12 @@ function buildShafts(world,q) {
     const steam=steamIntegrate(STEAM.volume,eye,ray,travel,jitter,q===3?20:14);
     const colour=SHAFT.colour.mul(scattering).add(steam).add(lampShaft(eye,ray,travel))
       .add(gantryScatter(eye,ray,travel,search,searchMatrix));
-    return vec4(colour,min(D,100));
+    // Attenuate once per ray, including signs and gaps in the skyline.
+    const lamps=vec3(0).toVar();
+    If(NQN.uAirK.greaterThan(.0001),()=>{
+      lamps.assign(streetScatter(eye,ray,length(dir).mul(D).toVar()));
+    });
+    return vec4(colour.add(lamps),min(D,100));
   })(),null,null,{depthBuffer:false,resolutionScale:.5});
   light.name='Sun shafts';
   const composite=Fn(()=>{

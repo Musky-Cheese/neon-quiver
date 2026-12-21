@@ -52,7 +52,13 @@ function gpuSyncTextures() {
 }
 // point lights for the glowing air (world position + range, colour x intensity): r3.js updateLights3 fills them
 const AIR = { pos: Array.from({ length: MAX_PL }, () => new THREE.Vector4()), col: Array.from({ length: MAX_PL }, () => new THREE.Vector4()) };
+// RGB holds colour times intensity. W holds the squared emitter radius.
+AIR.fog=uniform(1).setGroup(renderGroup);
 AIR.count = uniform(0, 'int').setGroup(renderGroup);
+// Performance, cube views and wet reflections have no depth-aware
+// atmosphere pass. Only the main High/Ultra camera defers scattering.
+AIR.deferred=uniform(0).setGroup(renderGroup)
+  .onRenderUpdate(frame=>frame.camera===camera&&GPOST.shaft?1:0);
 AIR.posN = uniformArray(AIR.pos, 'vec4').setGroup(renderGroup); AIR.colN = uniformArray(AIR.col, 'vec4').setGroup(renderGroup);
 
 /* ---- noise: real shader functions, not inlined at each of the ~60 call sites ---- */
@@ -2629,23 +2635,9 @@ function nqFog(material, out) {
     const bank=smoothstep(126,402,W.y).mul(NQN.uRain.mul(.157).add(.137));
     c.assign(mix(c,NQN.uFogCol.mul(.867),bank));
   }else c.assign(mix(c, NQN.uFogCol.mul(1.3), smoothstep(120, 320, W.y).mul(0.6)));
-  if (material.nqKind !== 'vm') If(NQN.uAirK.greaterThan(0.0001), () => {
-    // light scattered by the rain haze between the eye and this surface, integrated along the view ray per point light
-    const P = W.sub(cameraPosition), t = length(P), v = P.div(max(t, 1e-4)), air = vec3(0).toVar();
-    Loop(AIR.count, ({ i }) => {
-      const lp=AIR.posN.element(i),lc=AIR.colN.element(i).rgb;
-      const Lp=lp.xyz.sub(cameraPosition),b=dot(v,Lp);
-      const h2=max(dot(Lp,Lp).sub(b.mul(b)),0).add(.06).toVar(),rng=lp.w;
-      If(rng.lessThanEqual(0).or(h2.lessThan(rng.mul(rng))),()=>{
-        // Subtract the two endpoint angles in one atan2. Positive path
-        // length puts the result in [0,pi] even when the lamp lies between
-        // the endpoints. This also avoids two reciprocals near the axis.
-        const h=sqrt(h2), I=atan(t.mul(h),h2.add(b.mul(b.sub(t)))).div(h);
-        const w=select(rng.greaterThan(0),clampT(h.div(rng).oneMinus(),0,1),float(1));
-        air.addAssign(lc.mul(I).mul(w).mul(w));
-      });
-    });
-    c.addAssign(air.mul(NQN.uAirK));
+  if (material.nqKind!=='vm') If(AIR.deferred.lessThan(.5).and(NQN.uAirK.greaterThan(.0001)),()=>{
+    const P=W.sub(cameraPosition).toVar(),t=length(P).toVar();
+    c.addAssign(streetScatter(cameraPosition,P.div(max(t,1e-4)),t));
   });
   if (material.nqKind==='zombie') {
     // Preserve the response of the lit material during an impact. The
@@ -3457,7 +3449,7 @@ function buildPostGPU(q) {
   }
   const shaft=q>=2 ? buildShafts(world,q) : null;
   if(shaft)col=col.add(shaft.composite);
-  const meter=makeMeter(world);
+  const meter=makeMeter(world,shaft);
   const vm = vmP.getTextureNode('output').sample(cameraUV(passUV));
   // Shoulder rolloff for the close-up composite. Retain the hue of the LEDs.
   const peak = max(vm.r,max(vm.g,vm.b));

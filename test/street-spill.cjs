@@ -15,9 +15,10 @@ module.exports=async(page,save)=>{
       const row={name,api:n.backend(),quality:n.SETTINGS.quality,count:src.length,
         pool:lights.pool.length,neon:src.filter(s=>s.rad).length};
       if(g){
-        const center=((Math.floor(x/6)-g.x/6)+32*(Math.floor(z/6)-g.z/6)+1024);
+        const paving=Math.floor(x/6)-g.x/6+32*(Math.floor(z/6)-g.z/6);
+        const center=paving+1024;
         Object.assign(row,{active:g.active,over:g.overflow,width:g.tex.image.width,
-          peak:Math.max(...g.counts),central:g.counts[center],packed:g.packed,
+          peak:Math.max(...g.counts),central:g.counts[center],road:g.counts[paving],packed:g.packed,
           dfg:g.dfg,eligible:g.origin.value.z});
       }
       rows.push(row);
@@ -34,6 +35,7 @@ module.exports=async(page,save)=>{
       assert.equal(r.width,1024);assert.equal(r.dfg,true);
       assert.equal(r.eligible,r.quality===3?0:1);
       assert.equal(r.over,0,r.name+' fell back to scanning every light');
+      assert.ok(r.road>=0&&r.road<=r.active&&r.central>=0&&r.central<=r.active);
       assert.ok(r.packed>8192&&r.packed<=32768);
       assert.ok(r.active<=r.count+16&&r.peak<=r.active&&r.peak>0);
     }

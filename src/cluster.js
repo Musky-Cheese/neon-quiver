@@ -292,8 +292,10 @@ function fillLampGrid(grid,cam,air,near,reach){
     }
     n++;
     // Bin the actual float32 sphere seen by the shader. The radius
-    // includes a millimetre for rounding on a cell edge.
-    const x=(data[a]-grid.x)/6,y=data[a+1]/6+1,z=(data[a+2]-grid.z)/6,r=(data[a+3]+.001)/6;
+    // includes a millimetre for rounding on a cell edge. Split
+    // just above curb height, so the road doesn't test lamps that
+    // only reach the walls and ceilings of the storey above it.
+    const x=(data[a]-grid.x)/6,y=(data[a+1]-.1875)/6+1,z=(data[a+2]-grid.z)/6,r=(data[a+3]+.001)/6;
     const low=Math.max(0,Math.min(5,Math.floor(y-r)));
     const high=Math.max(0,Math.min(5,Math.floor(y+r)));
     for(let j=low;j<=high;j++){
@@ -366,7 +368,7 @@ function shadeLampGrid(builder,node,lm,pbr){
     const W=T.positionWorld;
     const surface=pbr?T.cameraWorldMatrix.mul(T.vec4(T.normalView,0)).xyz.toVar():null;
     const p=T.ivec2(clamp(T.floor(W.xz.sub(g.origin.xy).div(6)),0,31));
-    const deck=int(clamp(T.floor(W.y.div(6)).add(1),0,5));
+    const deck=int(clamp(T.floor(W.y.sub(.1875).div(6)).add(1),0,5));
     const header=load(p.x.add(p.y.mul(32)),deck.add(2));
     const start=int(header.x).toVar(),count=int(header.y).toVar();
     const rough=pbr?T.roughness.pow2().max(.002).toVar():null;

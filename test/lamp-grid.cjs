@@ -32,7 +32,7 @@ function check(cam,light,count,reach=1){
     const p=4*i,v=i<count?1:.5;
     assert.deepEqual(Array.from(data.subarray(p,p+4)),light[i].map((x,j)=>Math.fround(j===3&&i>=count&&!(i%2)?x*reach:x)));
     assert.deepEqual(Array.from(data.subarray(4096+p,4100+p)),[i*v,(i+.25)*v,(i+.5)*v,i<count||i%2?1:-1.75]);
-    spheres.push([data[p]-grid.x,data[p+1]+6,data[p+2]-grid.z,(data[p+3]+.001)**2]);
+    spheres.push([data[p]-grid.x,data[p+1]+6-.1875,data[p+2]-grid.z,(data[p+3]+.001)**2]);
   }
   const delta=(i,v,n)=>v<i*6&&i>0?i*6-v:v>(i+1)*6&&i+1<n?v-(i+1)*6:0;
   let failed=0;
@@ -69,6 +69,12 @@ for(const n of [656,1,0,113,16,0,514,42,639]){
   check([x,1.62,z],batch,Math.min(16,n),n%2?.64:1);
 }
 assert.equal(overflow,0);
+// A ceiling light belongs to the storey above the pavement. The
+// small point on the split must still illuminate both sides.
+check([0,1.62,0],[[.5,3,.5,2.72],[1,.1875,1,.003],[.5,-1.25,.5,.58]],3);
+assert.equal(grid.counts[16*32+16],2);
+assert.equal(grid.counts[1024+16*32+16],2);
+assert.equal(grid.overflow,0);
 // Crowding and a larger-than-normal range exercise both fallback paths.
 // A fresh sparse row must ignore every stale index from the previous draw.
 check([0,0,0],Array.from({length:656},(_,i)=>[.5+i*.0001,0,-.5,10]),16);
