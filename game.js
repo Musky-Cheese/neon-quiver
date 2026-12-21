@@ -6543,6 +6543,28 @@ const CL = { NX: 40, NY: 22, NZ: 36, PER: 96, MAX: 1024, ZN: 2.1, ZF: 120 };
 // fragment program without changing the grid size or the compute budget.
 CL.CHUNKS = CL.PER / 2;
 const _clV = new THREE.Vector3(), _clSize = new THREE.Vector2();
+// A stable radix sort on the same Float32 depths used for the grid.
+// Positive view Z comes first, in descending order. Behind the sign
+// bit, negative depths already sort from nearest to farthest.
+function clusterOrder(node,n){
+  const words=node._bits,keys=node._keys,order=node._order,counts=node._counts,aux=node._aux;
+  for(let i=0;i<n;i++){
+    const b=words[i]===0x80000000?0:words[i]; // tie both signs of zero
+    keys[i]=b&0x80000000?b:b^0x7fffffff;
+  }
+  for(let pass=0;pass<4;pass++){
+    const inOrder=pass%2?aux:order,output=pass%2?order:aux,shift=pass*8;
+    counts.fill(0);
+    for(let i=0;i<n;i++)counts[(keys[i]>>>shift)&255]++;
+    for(let i=0,k=0;i<256;i++){
+      const step=counts[i];counts[i]=k;k+=step;
+    }
+    for(let i=0;i<n;i++){
+      const id=inOrder[i];
+      output[counts[(keys[id]>>>shift)&255]++]=id;
+    }
+  }
+}
 class NQClusterNode extends THREE.LightsNode {
   static get type() { return 'NQClusterNode'; }
   constructor() {
@@ -6554,7 +6576,14 @@ class NQClusterNode extends THREE.LightsNode {
     this._zData = new Float32Array(CL.NZ * 4);
     this._zTexture = new THREE.DataTexture(this._zData, CL.NZ, 1, THREE.RGBAFormat, THREE.FloatType);
     this._positions = new Float32Array(CL.MAX*3);
+    this._start = new Float64Array(CL.MAX);
+    this._end = new Float64Array(CL.MAX);
+    this._edge = new Float64Array(CL.NZ);
+    for(let z=0;z<CL.NZ;z++)this._edge[z]=this._sliceNear(z);
     this._viewZ = new Float32Array(CL.MAX); this._order = []; this._active = [];
+    this._bits=new Uint32Array(this._viewZ.buffer);
+    this._keys=new Uint32Array(CL.MAX);this._aux=new Uint16Array(CL.MAX);
+    this._counts=new Uint16Array(256);
     this._count = T.uniform(0, 'int');
     const G = (n, v, t) => T.uniform(v, t).setName(n).setGroup(T.renderGroup);
     this._zn = G('clZn', CL.ZN); this._zf = G('clZf', CL.ZF); this._far = G('clFar', 1000);
@@ -6574,26 +6603,45 @@ class NQClusterNode extends THREE.LightsNode {
     this._count.value = n;
     // Transform once per emitter and view. The grid builder and fragment
     // shader can both read the same camera-space positions directly.
-    const xyz=this._positions;
+    const xyz=this._positions,first=this._start,last=this._end,far=camera.far;
     for (let i=0;i<n;i++) {
       _clV.setFromMatrixPosition(act[i].matrixWorld).applyMatrix4(camera.matrixWorldInverse);
       _clV.toArray(xyz,3*i); vz[i]=_clV.z; ord[i]=i;
     }
-    ord.sort((a, b) => vz[b] - vz[a]);   // nearest first (view z is negative in front)
+    if(n>160)clusterOrder(this,n);
+    else ord.sort((a, b) => vz[b] - vz[a]);   // nearest first (view z is negative in front)
     for (let i = 0; i < n; i++) {
       const l = act[ord[i]], o = i * 4, k = l.intensity, s = l.userData.src;
       const j=ord[i]*3;
+      const d=-vz[ord[i]],radius=l.distance||far;
+      first[i]=d-radius;last[i]=d+radius;
       data[o]=xyz[j];data[o+1]=xyz[j+1];data[o+2]=xyz[j+2];data[o+3]=l.distance;
       data[line + o] = l.color.r * k; data[line + o + 1] = l.color.g * k; data[line + o + 2] = l.color.b * k; data[line + o + 3] = s ? -s : l.decay;
     }
     this._lightsTexture.needsUpdate = true;
-    const zr = this._zData, far = camera.far;
-    for (let z = 0; z < CL.NZ; z++) {
-      const sn = -this._sliceNear(z), sf = -this._sliceFar(z, far);
-      let a = n, b = 0;
-      for (let i = 0; i < n; i++) { const v = vz[ord[i]], r = act[ord[i]].distance || far; if (v + r >= sf && v - r <= sn) { if (i < a) a = i; b = i + 1; } }
-      if (a >= n) { a = 0; b = 0; }
-      zr[z * 4] = a; zr[z * 4 + 1] = b;
+    // Find the first and last overlapping light in each depth slice.
+    // Sweep toward the far plane, retiring a prefix only when it cannot
+    // reach any later slice. Do the symmetric pass for the suffix. A
+    // large radius may reach across a gap in centre order.
+    const zr=this._zData,edge=this._edge;
+    let lo=0,hi=n-1,prev=Infinity;
+    for(let z=0;z<CL.NZ;z++){
+      const a=edge[z],b=z===CL.NZ-1?far:edge[z+1];
+      while(lo<n&&last[lo]<a)lo++;
+      let i=lo;
+      while(i<n&&(first[i]>b||last[i]<a))i++;
+      zr[z*4]=i;
+    }
+    for(let z=CL.NZ-1;z>=0;z--){
+      const a=edge[z],b=z===CL.NZ-1?far:edge[z+1];
+      // Short-range cameras may clip before the last fixed slice.
+      if(b>prev)hi=n-1;
+      prev=b;
+      while(hi>=0&&first[hi]>b)hi--;
+      if(zr[z*4]===n){zr[z*4]=zr[z*4+1]=0;continue}
+      let i=hi;
+      while(i>=0&&(last[i]<a||first[i]>b))i--;
+      zr[z*4+1]=i+1;
     }
     this._zTexture.needsUpdate = true;
   }

@@ -9,6 +9,41 @@ module.exports=async(page,save)=>{
    const T=N.THREE;
    C.inspect=(node,camera,grid)=>{view={node,camera,grid,projection:camera.projectionMatrix.clone()}};
    const {NX,NY,NZ,PER}=C;
+   // Compare every depth interval with an exhaustive search. Independently
+   // sort signed view depths keeping original order at ties.
+   function verifySlices(node){
+     const old=node.clusteredLights,items=[];
+     const camera=new T.PerspectiveCamera(70,1.5,.02,120);
+     let seed=9334;
+     const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+     for(let i=0;i<C.MAX+84;i++)items.push({
+       visible:true,intensity:.5,distance:random()*23+.01,color:new T.Color(),userData:{},decay:1,
+       matrixWorld:new T.Matrix4().makeTranslation(i*.01,0,i%7===0?0:165*(random()-.74))
+     });
+     try{
+       for(let k=0;k<348;k++){
+         const size=k<8?[0,1,159,160,161,255,1024,1081][k]:Math.floor(random()*items.length);
+         camera.far=[5.6,50,110,120,1400][k%5];
+         camera.matrixWorldInverse.makeRotationY(k%3===1?0:random()*Math.PI*2);
+         const active=node.clusteredLights=items.slice(0,size);
+         node.updateLightsTexture(camera);
+         const v=new T.Vector3();
+         const sorted=active.slice(0,C.MAX).map((light,i)=>({
+           i,r:light.distance,d:-Math.fround(v.setFromMatrixPosition(light.matrixWorld).applyMatrix4(camera.matrixWorldInverse).z)
+         })).sort((a,b)=>a.d-b.d);
+         if(node._order.length!==sorted.length||sorted.some((p,i)=>p.i!==node._order[i]))throw Error('Depth order '+k);
+         for(let z=0;z<NZ;z++){
+           const near=node._sliceNear(z),far=node._sliceFar(z,camera.far);
+           let a=-1,b=0;
+           for(let i=0;i<sorted.length;i++){
+             const {d,r}=sorted[i];
+             if(d+r>=near&&d-r<=far){if(a<0)a=i;b=i+1}
+           }
+           if(node._zData[4*z]!==Math.max(0,a)||node._zData[4*z+1]!==b)throw Error('Depth sweep '+k+' slice '+z);
+         }
+       }
+     }finally{node.clusteredLights=old}
+   }
    async function read(blank){
      const {node,camera,grid}=view;
      const list=new Int32Array(await R.getArrayBufferAsync(grid));
@@ -79,6 +114,7 @@ module.exports=async(page,save)=>{
        try{node.clusteredLights=[];node.updateBefore({renderer:R,camera});results.push(await read(true));}
        finally{node.clusteredLights=old;node.updateBefore({renderer:R,camera});}
      }
+     verifySlices(view.node);
    } finally{delete C.inspect;N.DBG.noVM=false;}
    return results;
  });
