@@ -1105,10 +1105,15 @@ function nqSurface(material, builder) {
       // Diffusers on the viaduct remain lit under the concrete in daylight.
       emis.assign(base.mul(mx).mul(max(NQN.uNeon,PRU.day.mul(.86).add(.245))));
     });
-    const p=fcW.mul(vec2(60,1.5)),grain=vnSlope(p).toVar(),br=grain.x;
+    const p=fcW.mul(vec2(60,1.5)),grain=vnSlope(p).toVar();
+    // A pixel across the grain can span several machining grooves.
+    // Integrate their roughness and normal together in the far field.
+    const cell=fwidth(p).toVar();
+    const unresolved=smoothstep(0.31,1.32,max(cell.x,cell.y)).toVar();
+    const br=mix(grain.x,0.55,unresolved);
     rough.assign(br.mul(.174).add(.268).sub(wet1.mul(.052))); metal.assign(.72); rimK.assign(1);
     if(facadeOn){
-      const g=grain.yz.mul(smoothstep(.57,2.7,fwidth(p)).oneMinus()).mul(.0015).toVar();
+      const g=grain.yz.mul(smoothstep(.57,2.7,cell).oneMinus()).mul(unresolved.mul(-0.8).add(1)).mul(.0015).toVar();
       NQP.filmSlope.assign(vec2(dot(g,dFdx(p)),dot(g,dFdy(p))));
     }else bumpH.assign(br.mul(.0015));
     base.mulAssign(vn(W.xz.mul(2.1).add(W.y)).mul(0.2).add(0.9));
@@ -3551,29 +3556,31 @@ function buildPostGPU(q) {
     });
     const lens = OPTICS.lens, radius=dot(cc.mul(cc),lens.yz).toVar();
     const u = lensUV(u0.add(lOff)).toVar();
-    // Map the lens footprint once. A mild cubic phase correction recovers
-    // contrast lost to the second linear filter away from pixel centres.
-    // Work on the scene alone, before bloom and lens water. A shared luma
-    // gain keeps fine wires and the coloured edges of signs neutral.
+    // Keep the projected position fixed. Five bilinear reads give the
+    // interpolated centre and the second difference on each axis. A
+    // separable cubic adds half a second difference times f*(1-f).
+    // Correct the loss of detail where the lens lands between pixels.
     const px=vec2(1).div(U.uRes).toVar(), phase=fract(u.mul(U.uRes).sub(.5)).toVar();
-    const curve=phase.mul(phase).mul(vec2(3).sub(phase.mul(2)));
-    const uvDetail=u.add(curve.sub(phase).mul(px).mul(U.uSharp).mul(.76)).toVar();
     const image=pt=>comb.sample(cameraUV(pt)).rgb.toVar();
-    const c=image(uvDetail);
+    const c=image(u);
     {
       const y=rgb=>dot(rgb,vec3(.2126,.7152,.0722)).toVar();
       const dx=vec2(px.x,0),dy=vec2(0,px.y);
-      const a=y(c), n=y(image(uvDetail.add(dy))),s=y(image(uvDetail.sub(dy))),
-        e=y(image(uvDetail.add(dx))),w=y(image(uvDetail.sub(dx)));
-      const lo=min(min(n,s),min(e,w)).toVar(),hi=max(max(n,s),max(e,w)).toVar();
-      const range=max(a,hi).sub(min(a,lo)).toVar();
-      const edge=range.div(max(hi,a).add(.006));
-      const detail=a.sub(n.add(s).add(e).add(w).mul(.25));
-      // Limit overshoot in linear light. Skip flat dark patches and avoid
-      // magnifying specular sparkle or drawing a black halo round emitters.
-      const gain=U.uSharp.mul(1.35).mul(smoothstep(.00035,.004,a))
-        .mul(smoothstep(.38,1,edge).mul(-.67).add(1));
-      const bound=min(range.mul(.24),a.mul(.34)).toVar();
+      const a=y(c),n=y(image(u.add(dy))),s=y(image(u.sub(dy))),
+        e=y(image(u.add(dx))),w=y(image(u.sub(dx)));
+      const lo=min(a,min(min(n,s),min(e,w))).toVar();
+      const hi=max(a,max(max(n,s),max(e,w))).toVar();
+      const range=hi.sub(lo).toVar(),edge=range.div(hi.add(.006));
+      const bend=vec2(a.sub(e).add(a.sub(w)),a.sub(n).add(a.sub(s))).toVar();
+      const weights=phase.mul(phase.oneMinus()).mul(1.87).add(0.18);
+      const detail=dot(bend,weights);
+      // Protect isolated peaks and valleys. Preserve the local RGB
+      // ratio before bloom, so a fine coloured edge stays neutral.
+      const level=a.sub(lo).div(range.add(.000075)).toVar();
+      const response=level.mul(level.oneMinus()).mul(1.84).add(0.54);
+      const gain=U.uSharp.mul(response).mul(smoothstep(.00035,.004,a))
+        .mul(smoothstep(.38,1,edge).mul(-0.23).add(1));
+      const bound=min(range.mul(0.24),a.mul(0.34)).toVar();
       const delta=clampT(detail.mul(gain),bound.negate(),bound);
       c.mulAssign(delta.div(max(.0002,a)).add(1));
     }

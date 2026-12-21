@@ -2710,10 +2710,15 @@ function nqSurface(material, builder) {
       // Diffusers on the viaduct remain lit under the concrete in daylight.
       emis.assign(base.mul(mx).mul(max(NQN.uNeon,PRU.day.mul(.86).add(.245))));
     });
-    const p=fcW.mul(vec2(60,1.5)),grain=vnSlope(p).toVar(),br=grain.x;
+    const p=fcW.mul(vec2(60,1.5)),grain=vnSlope(p).toVar();
+    // A pixel across the grain can span several machining grooves.
+    // Integrate their roughness and normal together in the far field.
+    const cell=fwidth(p).toVar();
+    const unresolved=smoothstep(0.31,1.32,max(cell.x,cell.y)).toVar();
+    const br=mix(grain.x,0.55,unresolved);
     rough.assign(br.mul(.174).add(.268).sub(wet1.mul(.052))); metal.assign(.72); rimK.assign(1);
     if(facadeOn){
-      const g=grain.yz.mul(smoothstep(.57,2.7,fwidth(p)).oneMinus()).mul(.0015).toVar();
+      const g=grain.yz.mul(smoothstep(.57,2.7,cell).oneMinus()).mul(unresolved.mul(-0.8).add(1)).mul(.0015).toVar();
       NQP.filmSlope.assign(vec2(dot(g,dFdx(p)),dot(g,dFdy(p))));
     }else bumpH.assign(br.mul(.0015));
     base.mulAssign(vn(W.xz.mul(2.1).add(W.y)).mul(0.2).add(0.9));
@@ -5156,29 +5161,31 @@ function buildPostGPU(q) {
     });
     const lens = OPTICS.lens, radius=dot(cc.mul(cc),lens.yz).toVar();
     const u = lensUV(u0.add(lOff)).toVar();
-    // Map the lens footprint once. A mild cubic phase correction recovers
-    // contrast lost to the second linear filter away from pixel centres.
-    // Work on the scene alone, before bloom and lens water. A shared luma
-    // gain keeps fine wires and the coloured edges of signs neutral.
+    // Keep the projected position fixed. Five bilinear reads give the
+    // interpolated centre and the second difference on each axis. A
+    // separable cubic adds half a second difference times f*(1-f).
+    // Correct the loss of detail where the lens lands between pixels.
     const px=vec2(1).div(U.uRes).toVar(), phase=fract(u.mul(U.uRes).sub(.5)).toVar();
-    const curve=phase.mul(phase).mul(vec2(3).sub(phase.mul(2)));
-    const uvDetail=u.add(curve.sub(phase).mul(px).mul(U.uSharp).mul(.76)).toVar();
     const image=pt=>comb.sample(cameraUV(pt)).rgb.toVar();
-    const c=image(uvDetail);
+    const c=image(u);
     {
       const y=rgb=>dot(rgb,vec3(.2126,.7152,.0722)).toVar();
       const dx=vec2(px.x,0),dy=vec2(0,px.y);
-      const a=y(c), n=y(image(uvDetail.add(dy))),s=y(image(uvDetail.sub(dy))),
-        e=y(image(uvDetail.add(dx))),w=y(image(uvDetail.sub(dx)));
-      const lo=min(min(n,s),min(e,w)).toVar(),hi=max(max(n,s),max(e,w)).toVar();
-      const range=max(a,hi).sub(min(a,lo)).toVar();
-      const edge=range.div(max(hi,a).add(.006));
-      const detail=a.sub(n.add(s).add(e).add(w).mul(.25));
-      // Limit overshoot in linear light. Skip flat dark patches and avoid
-      // magnifying specular sparkle or drawing a black halo round emitters.
-      const gain=U.uSharp.mul(1.35).mul(smoothstep(.00035,.004,a))
-        .mul(smoothstep(.38,1,edge).mul(-.67).add(1));
-      const bound=min(range.mul(.24),a.mul(.34)).toVar();
+      const a=y(c),n=y(image(u.add(dy))),s=y(image(u.sub(dy))),
+        e=y(image(u.add(dx))),w=y(image(u.sub(dx)));
+      const lo=min(a,min(min(n,s),min(e,w))).toVar();
+      const hi=max(a,max(max(n,s),max(e,w))).toVar();
+      const range=hi.sub(lo).toVar(),edge=range.div(hi.add(.006));
+      const bend=vec2(a.sub(e).add(a.sub(w)),a.sub(n).add(a.sub(s))).toVar();
+      const weights=phase.mul(phase.oneMinus()).mul(1.87).add(0.18);
+      const detail=dot(bend,weights);
+      // Protect isolated peaks and valleys. Preserve the local RGB
+      // ratio before bloom, so a fine coloured edge stays neutral.
+      const level=a.sub(lo).div(range.add(.000075)).toVar();
+      const response=level.mul(level.oneMinus()).mul(1.84).add(0.54);
+      const gain=U.uSharp.mul(response).mul(smoothstep(.00035,.004,a))
+        .mul(smoothstep(.38,1,edge).mul(-0.23).add(1));
+      const bound=min(range.mul(0.24),a.mul(0.34)).toVar();
       const delta=clampT(detail.mul(gain),bound.negate(),bound);
       c.mulAssign(delta.div(max(.0002,a)).add(1));
     }
@@ -22790,24 +22797,33 @@ function pressureJets(){
   m.outputNode=Fn(()=>{
     const W=positionWorld,V=normalize(cameraPosition.sub(W)),d=length(cameraPosition.sub(W));
     const f=attr.x,day=PRU.day;
-    const fine=smoothstep(.23,1.09,fwidth(clock)).oneMinus();
+    // One raster pixel covers most of a distant jet. Filter the
+    // transverse capillary ripples before evaluating its narrow glints.
+    const scale=cameraProjectionMatrix.element(1).element(1).mul(THREE.TSL.viewportSize.y);
+    const pitch=positionView.z.mul(-2).div(scale);
+    const width=smoothstep(0.004,0.024,pitch).toVar();
+    const fine=smoothstep(.23,1.09,fwidth(clock)).oneMinus().mul(width.mul(-0.356).add(1));
     const breakup=smoothstep(.079,.771,f);
     const rnd=vn(vec2(clock.mul(1.12),attr.w)).toVar();
-    const micro=vn(vec2(clock.mul(6.68).add(attr.y.mul(3.84)),attr.z.mul(6.13).add(attr.w)));
+    const cap=vn(vec2(clock.mul(6.68).add(attr.y.mul(3.84)),attr.z.mul(6.13).add(attr.w)));
+    const flow=vn(vec2(clock.mul(1.63).add(attr.y.mul(.736)),attr.z.mul(.661).add(attr.w)));
+    const micro=mix(cap,flow.mul(.62).add(.19),width.mul(0.82)).toVar();
     const chop=mix(vn(vec2(clock.mul(.963),attr.z.mul(3.4).add(attr.w))),micro,fine.mul(.482)).toVar();
     const bend=vec3(sin(clock.mul(.77)),rnd.sub(.5),cos(clock.mul(1.85))).mul(.32);
     const N=normalize(frame.add(bend.mul(breakup.mul(.73).add(.32))));
     const mu=abs(dot(N,V));
     const R=THREE.TSL.reflect(V.negate(),N).toVar();
-    const sky=localRadiance(W,R,float(.131),NQN.uFogCol.mul(1.62));
+    const sky=localRadiance(W,R,width.mul(0.291).add(.131),NQN.uFogCol.mul(1.62));
     const glint=pow(max(0,dot(normalize(sun),R)),91);
-    const rim=pow(clampT(mu,0,1).oneMinus(),3);
+    const rim=mix(pow(clampT(mu,0,1).oneMinus(),3),.15,width.mul(.389));
     const white=pow(clampT(rnd.add(chop).add(micro.mul(.43)).sub(.466),0,1),7);
-    const flash=mix(.119,white,fine);
+    const roll=pow(smoothstep(.273,.899,flow),3);
+    const flash=mix(roll.mul(0.296).add(.057),white,fine);
     const scatter=flash.mul(2.7).add(chop.mul(.476)).add(rim.mul(.73)).add(.149);
     const light=mix(vec3(.176,.516,.687),vec3(.38,.473,.487),day);
     const lum=scatter.mul(smoothstep(.071,.85,f).mul(.36).add(.47)).mul(mix(.71,1,day));
-    const col=sky.mul(.82).add(light.mul(lum)).add(disc.mul(glint).mul(.52));
+    const col=sky.mul(.82).add(light.mul(lum)).add(disc.mul(glint).mul(.52).mul(width.mul(-.74).add(1)))
+      .add(light.mul(width).mul(0.084));
     const cut=mix(.605,smoothstep(.191,.672,rnd.mul(.65).add(micro.mul(.35))),fine);
     const opacity=mix(1,cut,breakup).mul(rim.mul(.5).add(chop.mul(.47)).add(.346));
     const a=opacity.mul(smoothstep(.992,1.035,W.y)).mul(c.running).mul(smoothstep(32,56,d).oneMinus());

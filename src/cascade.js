@@ -366,24 +366,33 @@ function pressureJets(){
   m.outputNode=Fn(()=>{
     const W=positionWorld,V=normalize(cameraPosition.sub(W)),d=length(cameraPosition.sub(W));
     const f=attr.x,day=PRU.day;
-    const fine=smoothstep(.23,1.09,fwidth(clock)).oneMinus();
+    // One raster pixel covers most of a distant jet. Filter the
+    // transverse capillary ripples before evaluating its narrow glints.
+    const scale=cameraProjectionMatrix.element(1).element(1).mul(THREE.TSL.viewportSize.y);
+    const pitch=positionView.z.mul(-2).div(scale);
+    const width=smoothstep(0.004,0.024,pitch).toVar();
+    const fine=smoothstep(.23,1.09,fwidth(clock)).oneMinus().mul(width.mul(-0.356).add(1));
     const breakup=smoothstep(.079,.771,f);
     const rnd=vn(vec2(clock.mul(1.12),attr.w)).toVar();
-    const micro=vn(vec2(clock.mul(6.68).add(attr.y.mul(3.84)),attr.z.mul(6.13).add(attr.w)));
+    const cap=vn(vec2(clock.mul(6.68).add(attr.y.mul(3.84)),attr.z.mul(6.13).add(attr.w)));
+    const flow=vn(vec2(clock.mul(1.63).add(attr.y.mul(.736)),attr.z.mul(.661).add(attr.w)));
+    const micro=mix(cap,flow.mul(.62).add(.19),width.mul(0.82)).toVar();
     const chop=mix(vn(vec2(clock.mul(.963),attr.z.mul(3.4).add(attr.w))),micro,fine.mul(.482)).toVar();
     const bend=vec3(sin(clock.mul(.77)),rnd.sub(.5),cos(clock.mul(1.85))).mul(.32);
     const N=normalize(frame.add(bend.mul(breakup.mul(.73).add(.32))));
     const mu=abs(dot(N,V));
     const R=THREE.TSL.reflect(V.negate(),N).toVar();
-    const sky=localRadiance(W,R,float(.131),NQN.uFogCol.mul(1.62));
+    const sky=localRadiance(W,R,width.mul(0.291).add(.131),NQN.uFogCol.mul(1.62));
     const glint=pow(max(0,dot(normalize(sun),R)),91);
-    const rim=pow(clampT(mu,0,1).oneMinus(),3);
+    const rim=mix(pow(clampT(mu,0,1).oneMinus(),3),.15,width.mul(.389));
     const white=pow(clampT(rnd.add(chop).add(micro.mul(.43)).sub(.466),0,1),7);
-    const flash=mix(.119,white,fine);
+    const roll=pow(smoothstep(.273,.899,flow),3);
+    const flash=mix(roll.mul(0.296).add(.057),white,fine);
     const scatter=flash.mul(2.7).add(chop.mul(.476)).add(rim.mul(.73)).add(.149);
     const light=mix(vec3(.176,.516,.687),vec3(.38,.473,.487),day);
     const lum=scatter.mul(smoothstep(.071,.85,f).mul(.36).add(.47)).mul(mix(.71,1,day));
-    const col=sky.mul(.82).add(light.mul(lum)).add(disc.mul(glint).mul(.52));
+    const col=sky.mul(.82).add(light.mul(lum)).add(disc.mul(glint).mul(.52).mul(width.mul(-.74).add(1)))
+      .add(light.mul(width).mul(0.084));
     const cut=mix(.605,smoothstep(.191,.672,rnd.mul(.65).add(micro.mul(.35))),fine);
     const opacity=mix(1,cut,breakup).mul(rim.mul(.5).add(chop.mul(.47)).add(.346));
     const a=opacity.mul(smoothstep(.992,1.035,W.y)).mul(c.running).mul(smoothstep(32,56,d).oneMinus());
