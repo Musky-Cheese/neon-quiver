@@ -30911,7 +30911,27 @@ class RenderObject {
 	 */
 	getBindings() {
 
-		return this._bindings || ( this._bindings = this.getNodeBuilderState().createBindings() );
+		if ( this._bindings !== null ) return this._bindings;
+
+		const state = this.getNodeBuilderState();
+		if ( this.object.nqView === this.material && this.object.receiveShadow && ! this.object.matrixAutoUpdate && ! this.object.isBatchedMesh ) {
+
+			// These NQ meshes are already in world space. All moving data
+			// lives in vertex and instance buffers, not object bindings.
+			const views = state.nqViews || ( state.nqViews = new WeakMap() );
+			let group = views.get( this.camera );
+			if ( group === undefined || group.material !== this.material ) {
+
+				group = { material: this.material, bindings: state.createBindings() };
+				views.set( this.camera, group );
+
+			}
+
+			this.nqView = group;
+			return this._bindings = group.bindings;
+
+		}
+		return this._bindings = state.createBindings();
 
 	}
 
@@ -65576,8 +65596,29 @@ class Renderer {
 
 			this._geometries.updateForRender( renderObject );
 
-			this._nodes.updateForRender( renderObject );
-			this._bindings.updateForRender( renderObject );
+			// NQ: restrict reuse to an uninterrupted call on this camera.
+			// A nested pass can update lights and render-group uniforms even
+			// though Three restores the parent's renderId when it returns.
+			const shared = renderObject.nqView;
+			const frame = this._nodes.nodeFrame;
+			if ( shared !== undefined && shared.pass === frame.renderId && shared.calls === this.info.calls && shared.frame === frame.frameId ) {
+
+				// Register every owner with the normal binding lifetime.
+				this._bindings.getForRender( renderObject );
+
+			} else {
+
+				this._nodes.updateForRender( renderObject );
+				this._bindings.updateForRender( renderObject );
+				if ( shared !== undefined ) {
+
+					shared.pass = frame.renderId;
+					shared.calls = this.info.calls;
+					shared.frame = frame.frameId;
+
+				}
+
+			}
 
 		} else if ( refreshType === RenderObjectRefreshType.SHARED ) {
 

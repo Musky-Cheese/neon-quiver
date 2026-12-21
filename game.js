@@ -9642,7 +9642,7 @@ function installDressing() {
     geo.computeBoundingBox();geo.computeBoundingSphere();
     const m=new THREE.Mesh(geo,MAT.static);
     m.name='dressing-'+kind+'-'+DRESS.groups.length;
-    m.matrixAutoUpdate=false;m.receiveShadow=true;
+    m.matrixAutoUpdate=false;m.receiveShadow=true;m.nqView=m.material;
     // Occluders in the daylight export. No extra cost in the live shadow cascades.
     m.userData.streamRadius=radius;
     DRESS.groups.push(m);scene.add(m);WORLD_MESHES.push(m);
@@ -9805,7 +9805,7 @@ function buildStreetDetail(){
     geo.computeBoundingBox();geo.computeBoundingSphere();
     const m=new THREE.Mesh(geo,MAT.static);
     m.name='street-detail-'+key;m.matrixAutoUpdate=false;
-    m.castShadow=kind==='structure';m.receiveShadow=true;
+    m.castShadow=kind==='structure';m.receiveShadow=true;m.nqView=m.material;
     m.userData.streamRadius=kind==='structure'?81:kind==='flora'?43:kind==='counter'?28:34;
     m.userData.density=kind;
     scene.add(m);WORLD_MESHES.push(m);d.meshes.push(m);
@@ -40937,6 +40937,9 @@ function growBatch(b, need) {
   if(projected)im.renderOrder=4;
   g.instanceCount=0;
   im.frustumCulled = false; im.castShadow = !b.vm&&!projected; im.receiveShadow=!projected; im.matrixAutoUpdate = false;   // identity, never moves
+  // nqView opts in only for identity meshes with no per-object uniforms.
+  // Transforms, colour and motion arrive with the instance attributes.
+  if(!projected)im.nqView=im.material;
   if (b.vm) {
     im.layers.set(LAYER_VM);
     // The depth-only scene borrows the colour geometry and the same
@@ -41676,6 +41679,9 @@ function addWorldChunks(geo, castShadow, receiveShadow, name, packed) {
   }
   for (let i = 0; i < chunks.length; i++) {
     const mesh = new THREE.Mesh(chunks[i], park||chunks[i].userData.leaves ? MAT.park : MAT.static);
+    // As with the streamed instances, all positions are already in
+    // world space. A material override must still get its own bindings.
+    if(receiveShadow)mesh.nqView=mesh.material;
     if(name==='near')prepareStreetRange(mesh);
     // Opaque skyline last, after nearby geometry has populated the depth buffer.
     if (name === 'far') mesh.renderOrder = 1;

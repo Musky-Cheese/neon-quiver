@@ -46,6 +46,9 @@ function growBatch(b, need) {
   if(projected)im.renderOrder=4;
   g.instanceCount=0;
   im.frustumCulled = false; im.castShadow = !b.vm&&!projected; im.receiveShadow=!projected; im.matrixAutoUpdate = false;   // identity, never moves
+  // nqView opts in only for identity meshes with no per-object uniforms.
+  // Transforms, colour and motion arrive with the instance attributes.
+  if(!projected)im.nqView=im.material;
   if (b.vm) {
     im.layers.set(LAYER_VM);
     // The depth-only scene borrows the colour geometry and the same
@@ -785,6 +788,9 @@ function addWorldChunks(geo, castShadow, receiveShadow, name, packed) {
   }
   for (let i = 0; i < chunks.length; i++) {
     const mesh = new THREE.Mesh(chunks[i], park||chunks[i].userData.leaves ? MAT.park : MAT.static);
+    // As with the streamed instances, all positions are already in
+    // world space. A material override must still get its own bindings.
+    if(receiveShadow)mesh.nqView=mesh.material;
     if(name==='near')prepareStreetRange(mesh);
     // Opaque skyline last, after nearby geometry has populated the depth buffer.
     if (name === 'far') mesh.renderOrder = 1;

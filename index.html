@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Neon Quiver</title>
 <meta name="description" content="Neon Quiver: a first-person archery survival game. Roam a quarantined cyberpunk city and hold off endless zombie waves, right in your browser.">
-<script type="importmap">{"imports":{"three":"./vendor/three.webgpu.js?v=8b5df13e47","three/webgpu":"./vendor/three.webgpu.js?v=8b5df13e47","three/tsl":"./vendor/three.tsl.js","three/addons/":"./vendor/addons/"}}</script>
-<link rel="modulepreload" href="game.js?v=63f4728016">
-<link rel="modulepreload" href="vendor/three.webgpu.js?v=8b5df13e47">
+<script type="importmap">{"imports":{"three":"./vendor/three.webgpu.js?v=a9e26d43e6","three/webgpu":"./vendor/three.webgpu.js?v=a9e26d43e6","three/tsl":"./vendor/three.tsl.js","three/addons/":"./vendor/addons/"}}</script>
+<link rel="modulepreload" href="game.js?v=f8c162b7bb">
+<link rel="modulepreload" href="vendor/three.webgpu.js?v=a9e26d43e6">
 <link rel="modulepreload" href="vendor/three.core.js">
 <link rel="canonical" href="https://musky-cheese.github.io/neon-quiver/">
 <meta property="og:type" content="website">
@@ -1039,7 +1039,7 @@ button, select, input { font-family: var(--f); }
    ?gpu=webgl forces the WebGL2 backend (tests, and checking the fallback); ?gpu=webgpu skips the probe.
    ============================================================ */
 (function () {
-  var GAME_JS = "game.js?v=63f4728016";   // build.py: 'game.js?v=…'
+  var GAME_JS = "game.js?v=f8c162b7bb";   // build.py: 'game.js?v=…'
   var q = new URLSearchParams(location.search), forced = q.get('gpu');
   var B = window.NQ_BOOT = { forceWebGL: false, why: '', backend: null };   // backend: set by engine.js once the renderer is up
 
