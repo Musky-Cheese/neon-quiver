@@ -452,8 +452,13 @@ function handPose(z,r,time) {
     const side=k==='R'?1:-1,t=time*2.7+z.seed*2+side;
     const flex=alive?.065*Math.sin(t+.42*Math.sin(.71*t))+.028*Math.sin(t*2.32):0;
     const lag=clamp(z.motion?.turn||0,-3,3)*.019;
-    r.B['wrist'+k].quaternion.copy(qEuler(hold?-.14:.05+flex-.19*grab,
-      -lag+side*(.063+grab*.08),side*(.053+flex-.14*recoil)));
-    r.B['grip'+k].quaternion.copy(qEuler(flex,0,-side*(.09+flex+(hold?.26:.31*grab)+recoil*.085)));
+    const m=z.motion, free=r.driven&&!hold&&alive ? 1-grab : 0;
+    const close=free*(m?.reaching||0)*(z.gaitProfile.lead===side?1:.28);
+    const run=free*(z.type==='runner'?m?.run||0:0);
+    const trail=run*side*Math.sin((m?.phase||0)*TAU-.32);
+    r.B['wrist'+k].quaternion.copy(qEuler(hold?-.14:.05+flex-.19*grab+.128*trail+.105*close,
+      -lag+side*(.063+grab*.08+.077*run),side*(.053+flex-.14*recoil-.15*run+.104*close)));
+    const tension=(.466*run+.078*trail)*(1-.87*close);
+    r.B['grip'+k].quaternion.copy(qEuler(flex,0,-side*(.09+flex+(hold?.26:.31*grab)+recoil*.085+tension+.31*close)));
   }
 }

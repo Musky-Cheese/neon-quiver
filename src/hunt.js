@@ -107,10 +107,16 @@ function huntApproach(z, p, d, reach, dt) {
 
 // Layer over the captured upper body before the terrain and foot solve.
 // No root translations here. Hit boxes follow the same skeleton as the mesh.
-function huntPose(z, B, m) {
+function huntPose(z, B, m, dt) {
   const h = z.hunt;
-  if (!h?.style || z.moveName || z.burn > 0 || z.stun || z.chill || z.flinch || GAME.state !== 'playing') return;
-  const s = z.side, a = h.load, b = h.push, w = m.energy;
+  if (!h?.style || z.burn > 0 || z.stun || z.chill || z.flinch || GAME.state !== 'playing') return;
+  const free = z.moveName ? 1 - zEase(z.atkT, 0, .18) * (1 - zEase(z.atkT, .81, 1)) : 1;
+  // Let the dragging shoulder settle after the weak foot releases. The
+  // underlying body speed still follows the unfiltered attack clock.
+  if (h.style === 'drag') m.dragging = lerp(m.dragging, h.load, 1 - Math.exp(-dt * 12));
+  if (!free) return;
+  const s = z.side, a = (h.style === 'drag' ? m.dragging : h.load) * free;
+  const b = h.push * free, w = m.energy * free;
   const arm = s > 0 ? B.shoulderR : B.shoulderL, elbow = s > 0 ? B.elbowR : B.elbowL;
   if (h.style === 'press') {
     const reach = w * (.65 + .18 * Math.cos(TAU * m.phase - .25));

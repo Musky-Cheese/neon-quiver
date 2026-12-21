@@ -423,10 +423,11 @@ function flyShaft(a,remaining){
 }
 /* height of the highest walkable top under a footprint of radius rad. Only tops you are already level
    with (or just below, so a jump that clips an edge still lands) count; taller things stay walls. */
-function groundAt(x, z, y, rad) {
+function groundAt(x, z, y, rad, near) {
   if (WORLD.labGround) return WORLD.labGround(x,z,y);
   let h = 0; const lim = y + 0.32;
-  const [boxes, circles] = worldCandidates(x - rad, x + rad, z - rad, z + rad);
+  // Adjacent shoe samples may share one broad query until the next world lookup.
+  const [boxes, circles] = near || worldCandidates(x - rad, x + rad, z - rad, z + rad);
   for (const b of boxes) {
     if (b.y1 > lim || (!b.walkable && b.y1 > 2.5) || b.y1 <= h) continue;
     if (x + rad < b.x0 || x - rad > b.x1 || z + rad < b.z0 || z - rad > b.z1) continue;

@@ -66,17 +66,18 @@ function addAnkles(geo, bones, inverses, B) {
       // Some sculpts store the knee in a later weight slot.
       if (!Number.isFinite(bottom)) bottom = 0;
       const depth = 0.097,
-        pivot = bottom + depth;
+        pivot = bottom + depth, samples = [];
       for (let i = 0; i < p.count; i++) {
         if (p.getY(i) > pivot + 0.075) continue;
         let w = 0;
         for (let j = 0; j < 4; j++) if (id.getComponent(i, j) === joint) w += weight.getComponent(i, j);
         if (w < 0.85) continue;
         const a = 1 - zEase(p.getY(i), pivot - 0.044, pivot + 0.073);
+        if (p.getY(i) < bottom+.041) samples.push(p.getX(i)-bind[12],p.getY(i)-pivot,p.getZ(i)-bind[14]);
         id.setXYZW(i, joint, ankle, 0, 0);
         weight.setXYZW(i, 1 - a, a, 0, 0);
       }
-      shoes[k] = { depth, shin: bind[13] - pivot, toe: clamp(toe, 0.13, 0.29), heel: clamp(heel, 0.045, 0.135) };
+      shoes[k] = { samples:new Float32Array(samples), depth, shin: bind[13] - pivot, toe: clamp(toe, 0.13, 0.29), heel: clamp(heel, 0.045, 0.135) };
     }
     id.needsUpdate = weight.needsUpdate = true;
     shoeCache.set(geo, shoes);
@@ -106,6 +107,7 @@ function newStep() {
     roll: 0,
     floor: 0,
     progress: 0,
+    driving: false,
   };
 }
 // Draw once from a private stream. A long step needn't imply a fast
@@ -143,6 +145,10 @@ function gaitState(z) {
     bank: 0,
     offset: 0,
     travel: 0,
+    attention: 0,
+    reaching: 0,
+    pushSide: 0,
+    dragging: 0,
   };
 }
 function footCurve(track, u, j) {
@@ -228,6 +234,58 @@ function gatherStride(z, m, dt) {
   m.yaw = z.yaw;
   z.gaitU = m.phase;
 }
+
+// Keep the backswing outside the leg even through a cut. Work in pelvis
+// space after foot placement. The arm can be twisted around the humeral
+// head, never stretched, and gives up this constraint before contact.
+const swingTip = new THREE.Vector3(), swingHand = new THREE.Vector3(), swingWrist = new THREE.Vector3(),
+  swingLeg = new THREE.Vector3(), swingLever = new THREE.Vector3(),
+  swingOut = new THREE.Vector3(), swingAxis = new THREE.Vector3(),
+  swingTurn = new THREE.Quaternion();
+function swingPoint(v,elbow,shoulder,spine) {
+  v.multiply(elbow.scale).applyQuaternion(elbow.quaternion).add(elbow.position)
+    .multiply(shoulder.scale).applyQuaternion(shoulder.quaternion);
+  swingLever.copy(v);
+  return v.add(shoulder.position).multiply(spine.scale).applyQuaternion(spine.quaternion).add(spine.position);
+}
+function swingGap(v,hip,side,d2) {
+  // The sagittal projection avoids swapping sides when the wrist
+  // passes behind the thigh. Taper the clearance towards the knee.
+  const y = v.y-hip.y, z = v.z-hip.z;
+  const t = clamp((swingLeg.y*y+swingLeg.z*z)/d2, 0, 1);
+  const dy=y-t*swingLeg.y, dz=z-t*swingLeg.z;
+  const radius=.16-.034*t;
+  return radius - (dy*dy+dz*dz)/(.36-.067*t) - side*(v.x-hip.x-t*swingLeg.x);
+}
+function clearSwing(z,r) {
+  const free = z.moveName ? 1-zEase(z.atkT,0,.19)*(1-zEase(z.atkT,.81,1)) : 1;
+  if (!free || z.motion.air) return;
+  const B=r.B,spine=B.spine;
+  for (const {k} of r.mz.hands) {
+    const side=k==='R'?1:-1;
+    const upper=B['shoulder'+k], el=B['elbow'+k], wrist=B['wrist'+k];
+    const hip=B['hip'+k], grip=B['grip'+k];
+    swingPoint(swingWrist.copy(wrist.position),el,upper,spine);
+    swingTip.set(0,-.083,0).applyQuaternion(grip.quaternion).add(grip.position)
+      .applyQuaternion(wrist.quaternion).add(wrist.position);
+    swingPoint(swingTip,el,upper,spine);
+    swingHand.copy(grip.position).applyQuaternion(wrist.quaternion).add(wrist.position);
+    swingPoint(swingHand,el,upper,spine);
+    swingLeg.copy(B['knee'+k].position).applyQuaternion(hip.quaternion);
+    const d2 = Math.max(.0001,swingLeg.y*swingLeg.y+swingLeg.z*swingLeg.z);
+    const clearance = Math.max(1.17*swingGap(swingWrist,hip.position,side,d2),
+      swingGap(swingHand,hip.position,side,d2),.92*swingGap(swingTip,hip.position,side,d2));
+    // Keep the high arm beside the face on the recovery stroke.
+    const gap = Math.max(clearance,.091-side*swingHand.x-.81*Math.max(0,.326-swingHand.y));
+    if (gap < -.021) continue;
+    // Round the onset so the hand doesn't change speed on grazing contact.
+    const slide = gap < .021 ? (gap+.021)**2/.084 : gap;
+    swingOut.set(side,0,0).applyQuaternion(swingTurn.copy(spine.quaternion).invert()).multiply(spine.scale);
+    swingAxis.crossVectors(swingLever,swingOut);
+    const angle = Math.min(.51, slide/Math.max(.22,swingAxis.length()))*free;
+    upper.quaternion.premultiply(swingTurn.setFromAxisAngle(swingAxis.normalize(),angle));
+  }
+}
 // A shared support clock drives both the recorded performance and the IK.
 // Remove absolute camera-facing offsets before applying actor yaw and aim.
 function gaitBody(z, r, m, dt, time) {
@@ -248,16 +306,40 @@ function gaitBody(z, r, m, dt, time) {
   const sway = w * Math.sin(u - 0.26) * (1 - 0.66 * run);
   const droop = w * lead * stiff * (0.075 + 0.045 * lead * Math.sin(u - 0.7));
   const shiver = Math.max(0,Math.cos(time*1.81+z.seed*7))**24*Math.sin(time*19+z.seed);
-  const look = z.los && !z.moveName
-    ? clamp(wrapA(Math.atan2(PLAYER.x - z.x, PLAYER.z - z.z) - z.yaw), -0.74, 0.74) : 0;
-  z.look += (look - z.look) * (1 - Math.exp(-dt * 5));
+  // Keep the head on the last believable target, even on a crossing
+  // step. A discarded line of sight never supplies a new player bearing.
+  const rush = z.type === 'runner', heavy = z.type === 'brute';
+  const focus = z.signal || PLAYER;
+  const visible = z.titleYaw === undefined && (z.los || z.signal) && !z.moveName;
+  const clue = !visible && !z.moveName && z.focus > 0 && !z.los;
+  const dx = (clue ? z.mx : focus.x) - z.x, dz = (clue ? z.mz : focus.z) - z.z;
+  const az = visible || clue ? wrapA(Math.atan2(dx, dz) - z.yaw) : 0;
+  const d = visible ? Math.hypot(dx, dz) : Infinity;
+  const watch = Math.abs(az) < 1.91 && d < 24;
+  const sight = z.signal ? ALARM.y : PLAYER.y + PLAYER.eyeH;
+  const eye = z.y + (r.restY + .625 - .094 * run) * z.scale;
+  const level = watch ? clamp(Math.atan2(eye - sight, Math.max(d, .6)), -.58, .56) : 0;
+  const follow = 1 - Math.exp(-dt * (rush ? 11 : heavy ? 5.3 : 7.7));
+  const look = Math.abs(az) < 1.91 ? clamp(az, -.83, .83) : 0;
+  z.look = lerp(z.look, look, follow);
+  z.lookP = lerp(z.lookP, level, follow);
+  m.attention = lerp(m.attention, watch ? 1 : 0, follow);
+  const pressing = watch && !z.signal && MELEE_TYPES[z.type] && !z.stun && !z.balance &&
+    !z.burn && !z.flinch && !z.stumble && !m.air && !(z.braceEnd > GAME.playT);
+  const urge = pressing ? (1 - zEase(d, rush ? 4.2 : heavy ? 2.8 : 2.1,
+    rush ? 8.35 : heavy ? 5.6 : 5.1)) * (1 - zEase(Math.abs(az), .64, 1.32)) : 0;
+  m.reaching = lerp(m.reaching, urge, follow);
+  // The strike owns the shoulders and chest at commitment. In particular
+  // there is no tracking correction in the swept contact interval.
+  const close = m.reaching * (z.moveName ? 1 - zEase(z.atkT, 0, .22) : 1);
+  const sprint = rush ? zEase(m.speed, .63, 3.29) * (1 - .39*m.injury) : 0;
   const intent = Math.cos(u - 0.22);
   const hipTwist = (c[3] * (0.88 - 0.48 * run) + intent * (0.063 + 0.09 * run)) * w + m.offset * 0.52;
   const tilt = c[4] * w + transfer;
   const lean = lerp(0.24, c[5] * 0.78 + 0.16 - 0.09 * run, w)
     + 0.08 * load + m.lean + (fast?.022:.014) * breath + .032*settle + 0.043 * Math.sin(z.seed * 2.7)
     + w * (0.08 * heft + 0.1 * (reach - 0.5));
-  const yaw = w * (0.75 * c[6] - 0.045 * intent) + 0.22 * z.look;
+  const yaw = w * (0.75 * c[6] - 0.045 * intent) + 0.22 * z.look - lead * .143 * close;
   const roll = m.bank + 0.82 * c[7] * w + 0.095 * weak * load - transfer*.55 - droop + .045 * heft * sway;
   const bob = c[1] * (1.04 - 0.15 * run) - 0.011 * Math.cos(2 * u - 0.52);
   const drop = 0.034 + .013*settle + w * (0.035 + 0.027 * run - bob) + 0.045 * load;
@@ -267,10 +349,11 @@ function gaitBody(z, r, m, dt, time) {
     w * c[2] * 0.44,
   );
   B.pelvis.quaternion.copy(qEuler(0, hipTwist, tilt));
-  B.spine.quaternion.copy(qEuler(lean, yaw - hipTwist, roll - tilt));
+  const pitch = lean + (rush ? .07 : .149) * close;
+  B.spine.quaternion.copy(qEuler(pitch, yaw - hipTwist, roll - tilt));
   B.neck.quaternion.copy(qEuler(
-    0.172 + w * (0.43 * (c[8] - 0.51) - 0.16 * run) - lean * 0.88,
-    z.look * 0.65 - yaw * 0.73 + .024*shiver, -roll * 0.66 + 0.085 * Math.sin(z.seed),
+    0.172 + w * (0.43 * (c[8] - 0.51) - 0.16 * run) - pitch * .88 - .161 * m.attention + .84 * z.lookP,
+    z.look * .88 - yaw * .79 + .024*shiver, -roll * .66 + .085 * Math.sin(z.seed),
   ));
   B.jaw.quaternion.copy(qEuler(0.18 + z.jaw * 0.32 + 0.045 * breath, 0, 0));
   for (const k of LEG_SIDES) {
@@ -285,14 +368,32 @@ function gaitBody(z, r, m, dt, time) {
     const drive = (0.91 * c[j] + pump) * (1 - 0.48 * brace) + bias * (1 - 0.64 * run) + 0.095 - 0.34 * run;
     const flex = clamp(c[j + 2] * 0.54 + 0.15 + run * 0.56 - pump * 0.21 + brace * (0.46 - 0.58 * reach), 0.105, 1.74);
     const spread = clamp(0.105 + 0.53 * side * c[j + 1], 0.15, 0.47);
-    B['shoulder' + k].quaternion.copy(qEuler(
-      lerp(-0.19, drive, w) - lean + hang + .04*side*breath + .026*shiver, side * 0.02, side * lerp(0.19, spread - 0.015 * run, w),
+    // Pump opposite the striking foot. Shorten the lever on recovery
+    // before the elbow drives through, then open on the backswing.
+    const beat = side * Math.cos(u + .31 - .22*brace);
+    const pull = .113 + .55*bias + .31*(c[j]-.53) - (.738-.054*brace)*beat;
+    const bend = clamp(1.279 + .21*c[j+2] + .22*beat - .096*side*Math.sin(u) + .13*(brace - stiff*.61), 1.013, 1.824);
+    const active = leading ? .91-.11*stiff : rush ? .072 : .28-.16*stiff;
+    const take = close * active;
+    const poised = (rush ? .27 : .12) * (1-w) * (leading ? 1 : -.71);
+    const stride = lerp(-.19, lerp(drive, pull, sprint), w) - lean - poised + hang + .04*side*breath + .026*shiver;
+    const angle = heavy ? -.92 : rush ? -1.176 : -1.43;
+    const extend = angle - pitch + .117*breath + .24*z.lookP - .111*beat*w;
+    const arc = lerp(lerp(.19, spread - .015*run, w), .238-.091*beat, sprint);
+    const reachSide = (heavy ? .296 : .169) + .082*reach;
+    const shoulder = B['shoulder'+k], elbow = B['elbow'+k];
+    shoulder.quaternion.copy(qEuler(
+      lerp(stride, extend, take), side * (.02 + .115*sprint) + (.478*z.look + side*.044)*take,
+      side * lerp(arc, reachSide, take),
     ));
-    B['elbow' + k].quaternion.copy(qEuler(
-      -lerp(0.29, flex, w), -side * (0.17 + 0.11 * run), -0.053 * side + c[j + 3] * 0.24 * w,
+    const curl = lerp(.29 + (leading ? .22 : 0), lerp(flex, bend, sprint), w);
+    const grip = (rush ? .51 : heavy ? .726 : .32) + .19*stiff + .081*beat;
+    elbow.quaternion.copy(qEuler(
+      -lerp(curl, grip, take), -side * (.17 + .11*run - .216*sprint - .046*take), -.053*side + c[j+3]*.24*w*(1-take),
     ));
-    // Roll about the forearm's own long axis, after flexion. Applying
-    // pronation in shoulder space would sweep the hand across the chest.
-    if (run > 0.001) addRot(B['elbow' + k], 0, -side * (0.77 + 0.46 * zEase(flex, 0.59, 1.34)) * run, 0);
+    // Roll about the forearm after flexion, never in shoulder space.
+    const rollIn = lerp((.77 + .46*zEase(flex, .59, 1.34))*run, .528 + .218*beat, sprint);
+    const pronate = lerp(rollIn, 1.24, take);
+    if (pronate > .001) addRot(elbow, 0, -side*pronate, 0);
   }
 }

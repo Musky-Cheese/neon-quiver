@@ -106,12 +106,14 @@ function zStrike(z, dt, p, reach) {
     }
   }
 }
+function stepFraction(z,t) {
+  return zEase(t,z.moveName==='drive'?.225:.29,.61);
+}
 function zDrive(z, dt) {
   const t = z.atkT,
     u = t + (dt * zAtkK(z)) / z.duration;
-  const launch=z.moveName==='drive'?.225:.29;
   const miss=z.overreach&&!z.obstructed&&!z.crawl?(z.moveName==='drive'?.354:.132)*z.overreach:0;
-  const step=z.stepDistance*(zEase(u,launch,.61)-zEase(t,launch,.61))+
+  const step=z.stepDistance*(stepFraction(z,u)-stepFraction(z,t))+
     miss*(zEase(u,.76,.997)-zEase(t,.76,.997));
   z.x += Math.sin(z.yaw) * step;
   z.z += Math.cos(z.yaw) * step;
@@ -209,10 +211,19 @@ function zStrikePose(z, B) {
   }
   if (!low) {
     blendRot(B.spine, w, lerp(drive ? 0.47 : -0.18, heavy ? 0.88 : 0.56, snap), twist, -twist * 0.32);
-    blendRot(B.neck, w, lerp(0.12, -0.4, snap), -0.45 * twist, 0);
+    blendRot(B.neck, w, lerp(drive ? -.391 : .12, drive ? -.575 : -.4, snap), -.45*twist, 0);
     B.pelvis.position.z-=.084*w*(1-snap);
     B.pelvis.position.x-=s*.055*w*(1-snap);
     B.pelvis.position.y -= w * (drive ? 0.14 : heavy ? 0.09 : 0.05) * (1 - 0.6 * snap);
+    if (drive) {
+      // Rise off the braced leg, then absorb the landing through the
+      // hips. Leave the axis, distance and time of the attack untouched.
+      const flight = zEase(t,.238,.372)*(1-zEase(t,.397,.568));
+      const land = zEase(t,.527,.622)*(1-zEase(t,.627,.781));
+      B.pelvis.position.y += .083*flight - .044*land;
+      addRot(B.spine,.078*load,0,0);
+      addRot(B.neck,-.076*load,0,0);
+    }
   }
   for (const side of [-1, 1]) {
     const arm = side < 0 ? B.shoulderL : B.shoulderR,
@@ -224,6 +235,19 @@ function zStrikePose(z, B) {
     const cock = heavy ? -2.88 : drive ? 0.54 : low ? -1.6 : -1.05;
     const end = low ? -2.56 : heavy ? -1.78 : -2.02;
     const yaw = side * (name === 'rake' ? 1.08 - 1.98 * across : lerp(0.44, -0.27, snap));
+    if (drive && t < .5) {
+      // A tucked guard unfolds into the two-handed shove. Both paths
+      // join at half time, before a full length charge reaches contact.
+      const front = side === s;
+      const hold = 1 - zEase(t,.348,.5);
+      const guard = front ? 1.35 + .24*load : .19 - .11*load;
+      const pitch = lerp(cock,end,snap) - guard*hold;
+      const bend = lerp(-1.02,-.1,snap) - (front ? .624 : .231)*hold;
+      blendRot(arm,w,pitch,yaw-side*(front ? .32 : .398)*hold,
+        side*(.09+(front ? .516 : .486)*hold));
+      blendRot(el,w,bend,front ? -.236*side*hold : 0,0);
+      continue;
+    }
     blendRot(arm, w, lerp(cock, end, snap), yaw, side * 0.09);
     blendRot(el, w, lerp(-1.02, -0.1, snap), 0, 0);
     if (!low) {

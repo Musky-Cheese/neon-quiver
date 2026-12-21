@@ -239,8 +239,13 @@ function poseZombieRig(z, dt, time) {
       (z.type === 'screamer' && z.state === 'roar'));
   const motion = z.motion || (z.motion = gaitState(z));
   // Never drag a foot down the side of a tall ledge or hold the old floor on landing.
-  const airborne = driven && z.y - z.floor > (motion.air ? 0.015 : 0.27);
-  if (motion.air && !airborne) motion.landing = 0.24;
+  const airborne = driven && z.y - z.floor > (motion.air ? .107*z.scale : .27);
+  if (motion.air && !airborne) {
+    motion.landing = 0.24;
+    // dropLegs gathers the right knee, so land on the extended left
+    // foot instead of continuing whatever phase ran in midair.
+    if (driven) motion.phase=0;
+  }
   motion.air = airborne;
   motion.landing = Math.max(0, (motion.landing || 0) - dt);
   // A pounce has its own trajectory. Discard its speed before the first
@@ -271,7 +276,7 @@ function poseZombieRig(z, dt, time) {
       (motion.energy < 0.08 ? 'idle' : motion.run > 0.55 ? 'run' : motion.injury > 0.4 ? 'limp' : 'walk');
     gaitBody(z, r, motion, dt, time);
     breedPose(z, B, motion);
-    huntPose(z, B, motion);
+    huntPose(z, B, motion, dt);
     if(z.titleYaw!==undefined) plazaIdle(z,B,time-OPENING.start);
   } else if (z.crawl && !z.labClip && !z.dead && !z.vault) {
     // All local joints are solved by crawlPose. Avoid a redundant mixer pass.
@@ -474,6 +479,7 @@ function poseZombieRig(z, dt, time) {
   }
   if(r.mz?.face&&!z.labClip)animateFace(z,r,time,dt);
   if(r.mz)handPose(z,r,time);
+  if (driven && r.mz && (z.type==='runner'||z.type==='walker')) clearSwing(z,r);
   decayTransition(r, dt);
   // ---------- root transform ----------
   const m = r.mesh;
@@ -487,6 +493,7 @@ function poseZombieRig(z, dt, time) {
   for (const o of r.nodes) o.updateMatrix(); // same result as the renderer's auto-update, done once here
   m.updateMatrixWorld(true);
   if(dying)fallLimits(z,r);
+  else if(driven)checkTread(z,r);
   r.poseN++;
   if(!dying&&z.type==='brute'&&r.mz?.name==='brute')valveMist(z,r,dt);
   // ---------- hit volumes from the skeleton ----------

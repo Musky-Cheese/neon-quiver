@@ -23,6 +23,8 @@ function beginTransition(z, r, driven, dt) {
   const b = r.B.pelvis;
   if (key !== 'gait') {
     z.motion.L.locked = z.motion.R.locked = z.motion.L.ready = z.motion.R.ready = false;
+    z.motion.pushSide = 0;
+    z.motion.L.driving = z.motion.R.driving = false;
   }
   if (r.mode !== key) r.deathFrom=null;
   if (r.mode && r.mode !== key && key !== 'raw') {
