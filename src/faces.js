@@ -139,7 +139,10 @@ function sculptFace(name,geo,skel) {
     if(name==='walker'||name==='walker_dock'||name==='walker_vendor'){
       const hem=zEase(y,-.727,-.61)*(1-zEase(y,-.59,-.4))*zEase(x,.09,.154)*
         (1-zEase(x,.18,.221))*zEase(z,.025,.09);
-      sway=Math.max(sway,.67*hem);
+      // A sleeve or fingertip can share these bind-space coordinates
+      // with the hem. Only the trunk and skirt follow the loose fabric.
+      const joint=id.getX(i);
+      if(joint<5||joint>8)sway=Math.max(sway,.67*hem);
     }
     color.setXYZW(i,sx*3.1/spacing,dy*100,dz*100,sway>.01?-sway:face);
     if(!face)continue;

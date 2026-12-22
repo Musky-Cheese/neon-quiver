@@ -1345,10 +1345,16 @@ function nqSurface(material, builder) {
       // Anchor everything to the bind pose. The scan already has individual
       // scars, lips and fabric. Its luminance carries the intact fine detail.
       const L=attribute('position','vec3'), q=L.mul(7).add(zRef('uSeed','float'));
-      const tissue=materialReference('dermis','texture').rgb.toVar();
+      const tissue=materialReference('dermis','texture').toVar();
       const signals=zRef('uPE','vec3'),focus=signals.element(int(3)),eye=signals.element(int(4));
       const face=clampT(C.w,0,1);
-      const dyeMask=smoothstep(.691,.802,tissue.g).mul(smoothstep(.18,.54,tissue.b).oneMinus()).mul(face.oneMinus());
+      // Skin, hardware and textile blend through the same mip levels
+      // as the scan. A change in roughness, a wound or a bright shirt
+      // button cannot turn an exposed hand into woven fabric.
+      const finish=tissue.a.sub(.75).mul(4);
+      const cloth=clampT(finish.negate(),0,1).mul(face.oneMinus()).toVar();
+      const neutral=smoothstep(.115,.367,max(nqTex.r,nqTex.g));
+      const dyeMask=cloth.mul(smoothstep(.18,.54,tissue.b).oneMinus()).mul(neutral.mul(-.94).add(1));
       const tx=nqTex.mul(mix(vec3(1),zRef('uDye','vec3'),dyeMask));
       const lum=dot(tx,vec3(.299,.587,.114));
       // Upward-facing cloth and faces pick up sky even when backlit.
@@ -1395,17 +1401,17 @@ function nqSurface(material, builder) {
         const close=smoothstep(1.35,4.8,length(W.sub(cameraPosition))).oneMinus();
         const fleck=micro.mul(close);
         const mud=smoothstep(.05,.75,L.y).oneMinus().mul(vn(q.xz.add(2.7))).mul(.35);
-        const cloth=smoothstep(.64,.79,tissue.g).mul(face.oneMinus());
+        const exposed=max(face,clampT(finish,0,1)).toVar();
         const fibre=visible.mul(cloth).toVar();
         const thread=sin(weave.x).mul(sin(weave.y)).mul(fibre);
         const slope=vec2(cos(weave.x).mul(sin(weave.y)),cos(weave.y).mul(sin(weave.x)))
-          .mul(fibre).mul(.000071);
+          .mul(fibre).mul(.000048);
         NQP.filmSlope.assign(vec2(dot(slope,wx),dot(slope,wy)));
         // A little capillary colour on exposed cheeks. Desaturate the cold
         // cast of the lights in deep tissue without colouring teeth or cloth.
         const tissueTint=mix(vec3(.96,1.015,1.04),vec3(1.085,.98,.921),skin.z);
         const clothTint=mix(vec3(.78,.86,.96),vec3(1.11,1,.87),skin.z);
-        const variation=mottled.mul(.119).add(pigment.mul(.126)).add(fleck.mul(.185)).add(thread.mul(.052));
+        const variation=mottled.mul(.119).add(pigment.mul(.126)).add(fleck.mul(.185)).add(thread.mul(.034));
         base.assign(tx.mul(tint).mul(mix(tissueTint,clothTint,cloth)).mul(variation.add(1)));
         base.mulAssign(mix(vec3(1),vec3(1.145,.963,.897),face.mul(mottled.add(.66))));
         base.assign(mix(base,vec3(.082,.067,.048),mud));
@@ -1446,7 +1452,7 @@ function nqSurface(material, builder) {
         base.addAssign(vec3(.021,.024,.028).mul(nap).mul(cavity));
         const fray=smoothstep(.002,.009,abs(hit.sub(.015))).oneMinus().mul(cloth);
         base.mulAssign(fray.mul(thread.mul(.38).sub(.25)).add(1));
-        const slick=smoothstep(.295,.67,lum.add(.16).add(mottled.mul(.34))).mul(face).mul(rain);
+        const slick=smoothstep(.295,.67,lum.add(.16).add(mottled.mul(.34))).mul(mix(exposed,face,.78)).mul(rain);
         const seam=clothFold.sample.mul(.63).add(pigment.mul(.33));
         const dark=smoothstep(.19,.57,seam).mul(cloth).mul(rain);
         base.mulAssign(dark.mul(-.218).add(1));
@@ -1522,12 +1528,12 @@ function nqSurface(material, builder) {
         const key=pow(max(0,dot(R,vec3(-.413,.805,.426))),13);
         const side=pow(max(0,dot(R,vec3(.845,.343,.409))),17);
         const sheen=vec3(.19,.22,.255).mul(key).add(vec3(.144,.099,.075).mul(side));
-        emis.addAssign(sheen.mul(slick.add(.25).mul(face)).mul(cavity).mul(NQN.uZRim).mul(1.4));
+        emis.addAssign(sheen.mul(slick.add(.25).mul(mix(exposed,face,.32))).mul(cavity).mul(NQN.uZRim).mul(1.4));
         emis.addAssign(eyeTint.mul(focus.z).mul(iris.mul(.72).add(.28)).mul(pupil.mul(-.66).add(1))
           .add(reflect).mul(socket));
         // Bind-space mottling, tiny branching vessels and folded creases at
         // close range. Restrict these to estimated bare skin, never the mask.
-        const bare=face.mul(smoothstep(.54,.76,tissue.g).oneMinus()).mul(close);
+        const bare=exposed.mul(smoothstep(.54,.76,tissue.g).oneMinus()).mul(close);
         const vessel=abs(pigment.add(mottled.mul(.28)).add(fleck.mul(.07)));
         const vein=smoothstep(.012,.061,vessel).oneMinus().mul(smoothstep(.08,.37,mottled)).mul(bare);
         const fold=sin(C.y.mul(13).add(pigment.mul(2.2)).add(x.mul(x).mul(.6)));

@@ -379,8 +379,8 @@ function buildAnatomy(name,geo,close,skel,logical){
     if(y>ey+7&&y<ey+16&&Math.abs(ax-sep)<16&&z>dl-8&&n.getZ(j)>.4&&name!=='boss'&&name!=='climber'&&random()<.47)
       ribbon(x,y,z,side*4,-1.85,1.3,side*1.55,.65,tone(locks,1.2+random()));
   }
-  // Extend each ragged cuff and lower hem from outer-facing vertices only.
-  // Use the same binding as the root so folds follow the arm.
+  // Torn jacket hems. The vest fabric here must stay off the arms,
+  // including their exposed skin and rolled shirtsleeves.
   if(name!=='climber'&&name!=='boss'){
     const cloth=name==='walker_dock'?[.265,.061,.016]:name==='spitter'?[.18,.15,.033]:
       name==='walker_vendor'?[.115,.073,.045]:[.029,.024,.022];
@@ -388,8 +388,8 @@ function buildAnatomy(name,geo,close,skel,logical){
     for(let j=0;j<p.count&&count<36;j++){
       const x=X(j),y=Y(j),z=Z(j);
       if(y> -428||y< -627||Math.abs(x)<109||z<15||n.getZ(j)<.2||wt.getX(j)<.82||random()>.124)continue;
-      const joint=skel.bones[id.getX(j)];
-      if(logical(joint.name).startsWith('elbow')&&p.getY(j)<joint.matrixWorld.elements[13]-.244)continue;
+      const joint=logical(skel.bones[id.getX(j)].name);
+      if(joint.startsWith('elbow')||joint.startsWith('shoulder'))continue;
       const side=Math.sign(x);
       ribbon(x,y+2,z-1,side*(4+random()*9),-15-random()*44,7+random()*7,3*side,
         1.2+random()*5.5,tone(cloth,.7+random()),7,id.getX(j),part.getX(j),j);count++;
@@ -469,6 +469,28 @@ function buildAnatomy(name,geo,close,skel,logical){
       const back=(name==='alpha'||name==='walker'&&k==='L')?zEase(side*(p.getX(j)-wrist.x),-.009,.025):Math.max(0,side*n.getX(j));
       p.setX(j,p.getX(j)+side*.0018*tendons*roll*(1-curl)*back);
       if(y<tip+.049&&depth(n.getX(j),n.getZ(j))>.51&&Math.abs(n.getY(j))<.66)nails.push(j);
+    }
+    // Bind the broken threads after assigning wrist weights. Align
+    // them with the sleeve rather than extending a coat panel over
+    // the palm. The tape of the outer vest ends well above each cuff.
+    const cuff={
+      walker:        [957,944,.026,.025,.023],
+      walker_dock:   [919,915,.039,.036,.031],
+      walker_vendor: [1101,1112,.106,.087,.083],
+      alpha:         [818,816,.176,.163,.124],
+      spitter:       [935,932,.103,.088,.035]
+    }[name];
+    if(cuff){
+      const seam=cuff[side>0?1:0];
+      const loose=mulberry(19293+bone+name.length*35+seam);
+      let count=0;
+      for(const j of arm){
+        if(Math.abs(p.getY(j)*1000-seam)>12||n.getZ(j)<.21||loose()>.36)continue;
+        const x=X(j),y=Y(j),z=Z(j),length=4+loose()*12;
+        ribbon(x,y,z,n.getX(j)*4.4+loose()*4-2,-length,1.5+4*loose(),side*(1+loose()),
+          .28+loose()*.89,tone(cuff.slice(2),.69+loose()*.8),7,bone,part.getX(j),j);
+        if(++count>=9)break;
+      }
     }
     // Small stained plates on the outward surfaces of separated tips.
     // A fused or gloved hand may have no suitable nail beds.

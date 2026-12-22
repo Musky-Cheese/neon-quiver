@@ -53,7 +53,7 @@ function stitch(pos,normal,idx,bone,weight){
     [forearm[1],[10868,10846,10845]],[forearm[2],[2373,2377,2376]],
     [forearm[3],[11765,11763,11760]],[forearm[4],[2391,2387,2390]]
   ]);
-  for(const [triangles,cx,cy] of [[palm,355,980],[forearm,386,234]]){
+  for(const [triangles,cx,cy] of [[palm,484,878],[forearm,386,234]]){
     for(const t of triangles){
       if(atlas.has(t)){
         for(const [k,q] of atlas.get(t).entries()){
@@ -62,11 +62,14 @@ function stitch(pos,normal,idx,bone,weight){
         }
         continue;
       }
+      // Distinct albedo on the recessed thumb pad, webbing and
+      // metacarpals. Keep each patch on the same material as its rim.
+      const [x,y]=t===palm[11]?[743,686]:t===palm[12]?[355,980]:[cx,cy];
       const [a,b,c]=t.map(point),u=unit(sub(b,a)),face=unit(cross(u,sub(c,a))),v=cross(face,u);
       const center=scale(add(a,add(b,c)),1/3);
       for(const j of t){
         const p=point(j),d=sub(p,center);
-        const tex=[u,v].map((axis,i)=>(i?cy:cx)+Math.max(-6,Math.min(6,d.reduce((s,x,k)=>s+x*axis[k],0)*247)));
+        const tex=[u,v].map((axis,i)=>(i?y:x)+Math.max(-6,Math.min(6,d.reduce((s,x,k)=>s+x*axis[k],0)*247)));
         const n=Array.from(normal.subarray(4*j,4*j+3),a=>a/32767);
         indices.push(vert(p,n,tex,j));
       }
@@ -101,15 +104,16 @@ function stitch(pos,normal,idx,bone,weight){
     return [x+(w+fold)*c,y+p*d*s+1.37*sin(a*3+.16*t),z+(d+fold)*s];
   }
   const N=24;
-  const rings=profile.map((row,t)=>Array.from({length:N},(_,j)=>{
+  const ring=(t,slot)=>Array.from({length:N},(_,j)=>{
     const a=tau*j/N;
     const u=sub(mould(t,a+.001),mould(t,a-.001));
     const v=sub(mould(Math.min(profile.length-1,t+1),a),mould(Math.max(0,t-1),a));
-    const tex=row[7]===0?[413+10*cos(a),228+5*sin(a)+t]:
-      row[7]===1?[383+5*cos(a),231+3*sin(a)]:
+    const tex=slot===0?[413+10*cos(a),228+5*sin(a)+t]:
+      slot===1?[383+5*cos(a),231+3*sin(a)]:
       [292+(3+.49*(t-8))*cos(a),399+(6+.86*(t-8))*sin(a)];
     return vert(scale(mould(t,a),.001),cross(u,v),tex);
-  }));
+  });
+  const rings=profile.map((row,t)=>ring(t,row[7]));
   // Each original cut has a different, irregular number of sides.
   // Allow the two rings to advance independently in angular order.
   function boundary(cycle,x,z,outer){
@@ -125,7 +129,11 @@ function stitch(pos,normal,idx,bone,weight){
   const loops=[boundary(coat,-.168,-.05,true),
     ...rings.map(r=>r.map((i,j)=>({i,t:j/N}))),boundary(wrist,-.182,-.033,false)];
   for(let r=1;r<loops.length;r++){
-    const a=loops[r-1],b=loops[r];
+    const a=loops[r-1];
+    // The thin turnbacks meet the lining on split UV seams. Do not
+    // interpolate through unrelated regions of the texture atlas.
+    const split=r>=2&&r<=profile.length&&profile[r-2][7]!==profile[r-1][7];
+    const b=split?ring(r-1,profile[r-2][7]).map((i,j)=>({i,t:j/N})):loops[r];
     const at=(list,i)=>list[i%list.length].i;
     const step=(list,i)=>list[(i+1)%list.length].t+(i+1>=list.length?1:0);
     let i=0,j=0;
@@ -141,6 +149,9 @@ function stitch(pos,normal,idx,bone,weight){
 // Append to each original vertex stream before re-encoding it. No
 // second quantization of the old normals, texture coordinates or weights.
 function pack(b,J){
+  // The new UVs reuse existing chart space. Exclude them during
+  // material rasterization so their coordinates keep the same finish.
+  J.extras.nq.chartVertices=J.accessors[0].count;
   const source=b.subarray(28+b.readUInt32LE(12));
   const views=J.bufferViews;
   const stream=i=>views[i].extensions[ext];

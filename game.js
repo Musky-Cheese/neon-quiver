@@ -8,12 +8,12 @@ import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js?v=c6d9332c09';
 const RIG_VER = "022d61ecc2";   // content hash: a new model always busts the browser cache
 const TREE_VER = "0cb8844f20";   // Meshy tree model cache key
-const MODEL_VER = {"car_sedan": "0e9bc6a2db", "car_van": "f512e336b8", "prop_azalea": "eb6d8826af", "prop_boxwood": "a5c9e2479d", "prop_hedge": "6c473192e7", "prop_hydrangea": "70d3437940", "prop_kasuga": "72dbace22f", "prop_shrub": "5c77b1f0f1", "prop_yukimi": "346cd219c0", "mz_alpha": "843a39ee17", "mz_boss": "ac90a22418", "mz_brute": "58c7adc5eb", "mz_climber": "9470c1c702", "mz_runner": "6756387ec3", "mz_screamer": "38b33c76b5", "mz_spitter": "b511ca4b18", "mz_walker": "2af23bed15", "mz_walker_dock": "809ca22381", "mz_walker_vendor": "a739d66bcb", "street_ambulance": "4a024e1b60", "street_cart": "e8540bd4e6", "street_chair": "cbb13c10c6", "street_forklift": "11a7fcdfa2", "street_gurney": "0a76b73448", "street_police": "a835773354", "street_pump": "462b7003c6", "street_scanner": "6cb685ddb8", "street_scooter": "67a870cfb0", "street_vending": "9a7a59883d"};   // Meshy cars, props and zombies: cache key per file
+const MODEL_VER = {"car_sedan": "0e9bc6a2db", "car_van": "f512e336b8", "prop_azalea": "eb6d8826af", "prop_boxwood": "a5c9e2479d", "prop_hedge": "6c473192e7", "prop_hydrangea": "70d3437940", "prop_kasuga": "72dbace22f", "prop_shrub": "5c77b1f0f1", "prop_yukimi": "346cd219c0", "mz_alpha": "843a39ee17", "mz_boss": "ac90a22418", "mz_brute": "58c7adc5eb", "mz_climber": "9470c1c702", "mz_runner": "6756387ec3", "mz_screamer": "38b33c76b5", "mz_spitter": "b511ca4b18", "mz_walker": "0f59ba1281", "mz_walker_dock": "809ca22381", "mz_walker_vendor": "a739d66bcb", "street_ambulance": "4a024e1b60", "street_cart": "e8540bd4e6", "street_chair": "cbb13c10c6", "street_forklift": "11a7fcdfa2", "street_gurney": "0a76b73448", "street_police": "a835773354", "street_pump": "462b7003c6", "street_scanner": "6cb685ddb8", "street_scooter": "67a870cfb0", "street_vending": "9a7a59883d"};   // Meshy cars, props and zombies: cache key per file
 const PROP_MODELS = ["azalea", "boxwood", "hedge", "hydrangea", "kasuga", "shrub", "yukimi"];
 const MZ_TYPES = ["alpha", "boss", "brute", "climber", "runner", "screamer", "spitter", "walker", "walker_dock", "walker_vendor"];
 const TEX_VER = "bf99664010";   // same for the Ultra texture strips
-const BODY_VER = {"alpha": "2b71b7b5e3", "boss": "d6cf4020bd", "brute": "72a5708824", "climber": "3c43d21fab", "runner": "bb9a872c29", "screamer": "c4387b7604", "spitter": "4d26d1bf3c", "walker": "453dbefa26", "walker_dock": "c265644c0b", "walker_vendor": "d43c0c5c2b"};
-const DERMIS_VER = {"alpha": "3205819841", "boss": "a7c6facf81", "brute": "91a14920c2", "climber": "35d9cf17c5", "runner": "438b327c30", "screamer": "d6702a3685", "spitter": "77abbfeb6c", "walker": "a5c0c20f88", "walker_dock": "38ad892130", "walker_vendor": "4cec8befbc"};
+const BODY_VER = {"alpha": "2b71b7b5e3", "boss": "d6cf4020bd", "brute": "72a5708824", "climber": "3c43d21fab", "runner": "bb9a872c29", "screamer": "c4387b7604", "spitter": "4d26d1bf3c", "walker": "feb606e8ef", "walker_dock": "c265644c0b", "walker_vendor": "d43c0c5c2b"};
+const DERMIS_VER = {"alpha": "edbe954d6e", "boss": "45fa8e3ad8", "brute": "95821c5b0e", "climber": "0c2efd25dd", "runner": "aa897cea92", "screamer": "ba1d5d08d3", "spitter": "675dce26d3", "walker": "8ab2308965", "walker_dock": "29e777fe35", "walker_vendor": "4da9542937"};
 const PACKAGING_VER = "ddab6e135c";
 const SND_SETS = {"flesh": 10, "foley": 1, "horde": 1, "infected": 1, "step": 5, "thunk": 8, "zgroan": 10, "zpain": 8};   // takes per recorded sound set
 const SND_VER = "5ec1804030";
@@ -2950,10 +2950,16 @@ function nqSurface(material, builder) {
       // Anchor everything to the bind pose. The scan already has individual
       // scars, lips and fabric. Its luminance carries the intact fine detail.
       const L=attribute('position','vec3'), q=L.mul(7).add(zRef('uSeed','float'));
-      const tissue=materialReference('dermis','texture').rgb.toVar();
+      const tissue=materialReference('dermis','texture').toVar();
       const signals=zRef('uPE','vec3'),focus=signals.element(int(3)),eye=signals.element(int(4));
       const face=clampT(C.w,0,1);
-      const dyeMask=smoothstep(.691,.802,tissue.g).mul(smoothstep(.18,.54,tissue.b).oneMinus()).mul(face.oneMinus());
+      // Skin, hardware and textile blend through the same mip levels
+      // as the scan. A change in roughness, a wound or a bright shirt
+      // button cannot turn an exposed hand into woven fabric.
+      const finish=tissue.a.sub(.75).mul(4);
+      const cloth=clampT(finish.negate(),0,1).mul(face.oneMinus()).toVar();
+      const neutral=smoothstep(.115,.367,max(nqTex.r,nqTex.g));
+      const dyeMask=cloth.mul(smoothstep(.18,.54,tissue.b).oneMinus()).mul(neutral.mul(-.94).add(1));
       const tx=nqTex.mul(mix(vec3(1),zRef('uDye','vec3'),dyeMask));
       const lum=dot(tx,vec3(.299,.587,.114));
       // Upward-facing cloth and faces pick up sky even when backlit.
@@ -3000,17 +3006,17 @@ function nqSurface(material, builder) {
         const close=smoothstep(1.35,4.8,length(W.sub(cameraPosition))).oneMinus();
         const fleck=micro.mul(close);
         const mud=smoothstep(.05,.75,L.y).oneMinus().mul(vn(q.xz.add(2.7))).mul(.35);
-        const cloth=smoothstep(.64,.79,tissue.g).mul(face.oneMinus());
+        const exposed=max(face,clampT(finish,0,1)).toVar();
         const fibre=visible.mul(cloth).toVar();
         const thread=sin(weave.x).mul(sin(weave.y)).mul(fibre);
         const slope=vec2(cos(weave.x).mul(sin(weave.y)),cos(weave.y).mul(sin(weave.x)))
-          .mul(fibre).mul(.000071);
+          .mul(fibre).mul(.000048);
         NQP.filmSlope.assign(vec2(dot(slope,wx),dot(slope,wy)));
         // A little capillary colour on exposed cheeks. Desaturate the cold
         // cast of the lights in deep tissue without colouring teeth or cloth.
         const tissueTint=mix(vec3(.96,1.015,1.04),vec3(1.085,.98,.921),skin.z);
         const clothTint=mix(vec3(.78,.86,.96),vec3(1.11,1,.87),skin.z);
-        const variation=mottled.mul(.119).add(pigment.mul(.126)).add(fleck.mul(.185)).add(thread.mul(.052));
+        const variation=mottled.mul(.119).add(pigment.mul(.126)).add(fleck.mul(.185)).add(thread.mul(.034));
         base.assign(tx.mul(tint).mul(mix(tissueTint,clothTint,cloth)).mul(variation.add(1)));
         base.mulAssign(mix(vec3(1),vec3(1.145,.963,.897),face.mul(mottled.add(.66))));
         base.assign(mix(base,vec3(.082,.067,.048),mud));
@@ -3051,7 +3057,7 @@ function nqSurface(material, builder) {
         base.addAssign(vec3(.021,.024,.028).mul(nap).mul(cavity));
         const fray=smoothstep(.002,.009,abs(hit.sub(.015))).oneMinus().mul(cloth);
         base.mulAssign(fray.mul(thread.mul(.38).sub(.25)).add(1));
-        const slick=smoothstep(.295,.67,lum.add(.16).add(mottled.mul(.34))).mul(face).mul(rain);
+        const slick=smoothstep(.295,.67,lum.add(.16).add(mottled.mul(.34))).mul(mix(exposed,face,.78)).mul(rain);
         const seam=clothFold.sample.mul(.63).add(pigment.mul(.33));
         const dark=smoothstep(.19,.57,seam).mul(cloth).mul(rain);
         base.mulAssign(dark.mul(-.218).add(1));
@@ -3127,12 +3133,12 @@ function nqSurface(material, builder) {
         const key=pow(max(0,dot(R,vec3(-.413,.805,.426))),13);
         const side=pow(max(0,dot(R,vec3(.845,.343,.409))),17);
         const sheen=vec3(.19,.22,.255).mul(key).add(vec3(.144,.099,.075).mul(side));
-        emis.addAssign(sheen.mul(slick.add(.25).mul(face)).mul(cavity).mul(NQN.uZRim).mul(1.4));
+        emis.addAssign(sheen.mul(slick.add(.25).mul(mix(exposed,face,.32))).mul(cavity).mul(NQN.uZRim).mul(1.4));
         emis.addAssign(eyeTint.mul(focus.z).mul(iris.mul(.72).add(.28)).mul(pupil.mul(-.66).add(1))
           .add(reflect).mul(socket));
         // Bind-space mottling, tiny branching vessels and folded creases at
         // close range. Restrict these to estimated bare skin, never the mask.
-        const bare=face.mul(smoothstep(.54,.76,tissue.g).oneMinus()).mul(close);
+        const bare=exposed.mul(smoothstep(.54,.76,tissue.g).oneMinus()).mul(close);
         const vessel=abs(pigment.add(mottled.mul(.28)).add(fleck.mul(.07)));
         const vein=smoothstep(.012,.061,vessel).oneMinus().mul(smoothstep(.08,.37,mottled)).mul(bare);
         const fold=sin(C.y.mul(13).add(pigment.mul(2.2)).add(x.mul(x).mul(.6)));
@@ -41963,8 +41969,8 @@ function buildAnatomy(name,geo,close,skel,logical){
     if(y>ey+7&&y<ey+16&&Math.abs(ax-sep)<16&&z>dl-8&&n.getZ(j)>.4&&name!=='boss'&&name!=='climber'&&random()<.47)
       ribbon(x,y,z,side*4,-1.85,1.3,side*1.55,.65,tone(locks,1.2+random()));
   }
-  // Extend each ragged cuff and lower hem from outer-facing vertices only.
-  // Use the same binding as the root so folds follow the arm.
+  // Torn jacket hems. The vest fabric here must stay off the arms,
+  // including their exposed skin and rolled shirtsleeves.
   if(name!=='climber'&&name!=='boss'){
     const cloth=name==='walker_dock'?[.265,.061,.016]:name==='spitter'?[.18,.15,.033]:
       name==='walker_vendor'?[.115,.073,.045]:[.029,.024,.022];
@@ -41972,8 +41978,8 @@ function buildAnatomy(name,geo,close,skel,logical){
     for(let j=0;j<p.count&&count<36;j++){
       const x=X(j),y=Y(j),z=Z(j);
       if(y> -428||y< -627||Math.abs(x)<109||z<15||n.getZ(j)<.2||wt.getX(j)<.82||random()>.124)continue;
-      const joint=skel.bones[id.getX(j)];
-      if(logical(joint.name).startsWith('elbow')&&p.getY(j)<joint.matrixWorld.elements[13]-.244)continue;
+      const joint=logical(skel.bones[id.getX(j)].name);
+      if(joint.startsWith('elbow')||joint.startsWith('shoulder'))continue;
       const side=Math.sign(x);
       ribbon(x,y+2,z-1,side*(4+random()*9),-15-random()*44,7+random()*7,3*side,
         1.2+random()*5.5,tone(cloth,.7+random()),7,id.getX(j),part.getX(j),j);count++;
@@ -42053,6 +42059,28 @@ function buildAnatomy(name,geo,close,skel,logical){
       const back=(name==='alpha'||name==='walker'&&k==='L')?zEase(side*(p.getX(j)-wrist.x),-.009,.025):Math.max(0,side*n.getX(j));
       p.setX(j,p.getX(j)+side*.0018*tendons*roll*(1-curl)*back);
       if(y<tip+.049&&depth(n.getX(j),n.getZ(j))>.51&&Math.abs(n.getY(j))<.66)nails.push(j);
+    }
+    // Bind the broken threads after assigning wrist weights. Align
+    // them with the sleeve rather than extending a coat panel over
+    // the palm. The tape of the outer vest ends well above each cuff.
+    const cuff={
+      walker:        [957,944,.026,.025,.023],
+      walker_dock:   [919,915,.039,.036,.031],
+      walker_vendor: [1101,1112,.106,.087,.083],
+      alpha:         [818,816,.176,.163,.124],
+      spitter:       [935,932,.103,.088,.035]
+    }[name];
+    if(cuff){
+      const seam=cuff[side>0?1:0];
+      const loose=mulberry(19293+bone+name.length*35+seam);
+      let count=0;
+      for(const j of arm){
+        if(Math.abs(p.getY(j)*1000-seam)>12||n.getZ(j)<.21||loose()>.36)continue;
+        const x=X(j),y=Y(j),z=Z(j),length=4+loose()*12;
+        ribbon(x,y,z,n.getX(j)*4.4+loose()*4-2,-length,1.5+4*loose(),side*(1+loose()),
+          .28+loose()*.89,tone(cuff.slice(2),.69+loose()*.8),7,bone,part.getX(j),j);
+        if(++count>=9)break;
+      }
     }
     // Small stained plates on the outward surfaces of separated tips.
     // A fused or gloved hand may have no suitable nail beds.
@@ -42322,7 +42350,10 @@ function sculptFace(name,geo,skel) {
     if(name==='walker'||name==='walker_dock'||name==='walker_vendor'){
       const hem=zEase(y,-.727,-.61)*(1-zEase(y,-.59,-.4))*zEase(x,.09,.154)*
         (1-zEase(x,.18,.221))*zEase(z,.025,.09);
-      sway=Math.max(sway,.67*hem);
+      // A sleeve or fingertip can share these bind-space coordinates
+      // with the hem. Only the trunk and skirt follow the loose fabric.
+      const joint=id.getX(i);
+      if(joint<5||joint>8)sway=Math.max(sway,.67*hem);
     }
     color.setXYZW(i,sx*3.1/spacing,dy*100,dz*100,sway>.01?-sway:face);
     if(!face)continue;
