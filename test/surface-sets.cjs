@@ -40,6 +40,12 @@ module.exports=async(page,save)=>{
   assert.deepEqual(result.missed,[],'a material finish was pruned from its geometry');
   assert.ok(Object.entries(result.groups).some(([k,v])=>k.includes('NQ_PARK')&&v[14]),'no cutout canopy');
   assert.ok(!result.groups['static '][14],'canopy in opaque city');
+  const street=result.groups['static NQ_PAVERS'];
+  assert.equal(street[2],1,'the two squares should share one draw');
+  assert.ok(street[3]>0,'missing road and stencil pass');
+  for(const id of [1,2,3,9])assert.ok(!result.groups['static '][id],'mixed finish '+id);
+  const panels=result.groups['static NQ_WALL'];
+  assert.ok(panels[1]&&panels[9],'window finish missing');
   assert.ok(Object.keys(result.groups).length>=10);
   console.log('Geometry backing stores',Math.round(Object.values(result.geoBytes).reduce((a,b)=>a+b,0)/1e6),'MB');
 };

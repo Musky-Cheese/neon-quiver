@@ -175,7 +175,9 @@ function pondContactMap(){
 function sakuraWaterMaterial() {
   const m = basicGPU({ depthTest: true, depthWrite: true, side: THREE.FrontSide });
   m.name = 'Sakura water';
-  const tile = texture(sakuraWaterTile()),rim = texture(pondContactMap());
+  const surface=sakuraWaterTile();
+  if(!WORLD.labGround)installCascade(surface);
+  const tile=texture(surface),rim=texture(pondContactMap());
   // World and projected coordinates are already final. Skip eleven identity
   // UV matrices while leaving the backend's render-target Y flip intact.
   const read = (source, st) => source.sample(st).setUpdateMatrix(false);

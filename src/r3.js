@@ -46,7 +46,18 @@ function growBatch(b, need) {
   if(projected)im.renderOrder=4;
   g.instanceCount=0;
   im.frustumCulled = false; im.castShadow = !b.vm&&!projected; im.receiveShadow=!projected; im.matrixAutoUpdate = false;   // identity, never moves
-  if (b.vm) im.layers.set(LAYER_VM);
+  // nqView opts in only for identity meshes with no per-object uniforms.
+  // Transforms, colour and motion arrive with the instance attributes.
+  if(!projected)im.nqView=im.material;
+  if (b.vm) {
+    im.layers.set(LAYER_VM);
+    // The depth-only scene borrows the colour geometry and the same
+    // streamed attributes. Growth replaces both references together.
+    if(b.caster)ARCHER_LIGHT.world.remove(b.caster);
+    const caster=b.caster=new THREE.Mesh(g,ARCHER_LIGHT.material);
+    caster.matrixAutoUpdate=false;caster.frustumCulled=false;
+    ARCHER_LIGHT.world.add(caster);
+  }
   if (b.im) { scene.remove(b.im); b.im.geometry.dispose(); }
   scene.add(im); b.im = im; b.cap = cap;
 }
@@ -67,6 +78,7 @@ function flushList(list, vm) {
   for (const b of map.values()) {
     if (!b.im) continue;
     b.im.geometry.instanceCount = b.n; b.im.visible = b.n > 0;
+    if(b.caster)b.caster.visible=b.im.visible||R3.warming||R3.primeBatches;
     if (b.n) {   // upload only the instances in use, not the whole (up to 2x) capacity
       const g = b.im.geometry, n = b.n;
       upRange(b.matrix, n * 16); upRange(g.attributes.iTint, n * 4); upRange(g.attributes.iEmit, n * 3); upRange(g.attributes.iSkin, n * 3);
@@ -100,7 +112,32 @@ const PLANE = new THREE.PlaneGeometry(1, 1);
 // become per-instance attributes.
 const SIGNS = [];          // { s: WORLD.signs entry, b: its batch, layer, vis }
 const SIGN_BATCHES = [];   // { mesh, list }
+// The light is emitted at the front edge of each solid letter. Ordinary
+// signs retain the artwork, distance culling and clustered light budget.
+function buildFasciaLights(){
+  const faces=[];
+  for(const s of WORLD.signs)if(s.letters){
+    faces.push(s.letters);
+    s.letters=null;
+  }
+  if(!faces.length)return;
+  const tex=signArrayGPU(faces.map(f=>f.tex));
+  tex.onUpdate=releaseStaticPixels;
+  const geo=new THREE.BufferGeometry();
+  geo.index=PLANE.index;
+  for(const k of ['position','normal','uv'])geo.setAttribute(k,PLANE.attributes[k]);
+  const data=new THREE.InstancedBufferAttribute(new Float32Array(2*faces.length),2);
+  geo.setAttribute('channel',data);
+  const m=new THREE.InstancedMesh(geo,fasciaLight(tex),faces.length);
+  for(const [j,l] of faces.entries()){
+    m.instanceMatrix.array.set(l.m,j*16);
+    data.setXY(j,j,l.power);
+  }
+  m.name='letter-faces';m.frustumCulled=false;m.matrixAutoUpdate=false;m.renderOrder=5;
+  scene.add(m);
+}
 function buildSigns() {
+  buildFasciaLights();
   const groups = new Map();
   for (const s of WORLD.signs) {
     const k = s.tex.image.width + 'x' + s.tex.image.height + (s.add ? '+' : '');
@@ -192,29 +229,43 @@ function syncDecals() {
 const partPoints = particlesGPU(PART.data), partBuf = partPoints.userData.buf, partGeo = partPoints.geometry, partMat = partPoints.material;
 partPoints.frustumCulled = false; partPoints.renderOrder = 10; partPoints.matrixAutoUpdate = false; scene.add(partPoints);
 
-const rainGeo = (function () {
-  const p = new Float32Array(RAIN_N * 2 * 3), a = new Float32Array(RAIN_N * 2 * 2);
-  for (let i = 0; i < RAIN_N; i++) { const x = Math.random() * 50, z = Math.random() * 50, y = Math.random() * 36, s = Math.random(); for (let e = 0; e < 2; e++) { const o = i * 2 + e; p[o * 3] = x; p[o * 3 + 1] = z; p[o * 3 + 2] = y; a[o * 2] = s; a[o * 2 + 1] = e; } }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aP2', new THREE.BufferAttribute(a, 2)); return g;
-})();
-const rainMat = rainGPU(rainGeo);
-const rainLines = new THREE.LineSegments(rainGeo, rainMat); rainLines.frustumCulled = false; rainLines.renderOrder = 11; rainLines.matrixAutoUpdate = false; scene.add(rainLines);
-// snow: soft flakes that drift, swirl and ride the wind (same drop buffer, one point per drop)
-const snowPts = snowGPU(rainGeo, RAIN_N), snowMat = snowPts.material;
+const rainLines=rainGPU(),rainMat=rainLines.material;
+rainLines.frustumCulled=false;rainLines.renderOrder=11;rainLines.matrixAutoUpdate=false;
+scene.add(rainLines);
+const snowPts=snowGPU(2600),snowMat=snowPts.material;
 let snowDriftT = 0;   // last frame time, for adding up the snow's wind drift
 snowPts.frustumCulled = false; snowPts.renderOrder = 11; snowPts.matrixAutoUpdate = false; scene.add(snowPts);
 
 /* ---------------- lights ---------------- */
 const hemi = new THREE.HemisphereLight(0xffffff, 0x000000, Math.PI); hemi.layers.enableAll(); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, Math.PI); sun.layers.enableAll(); scene.add(sun); scene.add(sun.target);
-sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -52, right: 52, top: 52, bottom: -52, near: 1, far: 260 }); sun.shadow.bias = -.00024; sun.shadow.normalBias = .032; sun.shadow.radius = 2.35;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -52, right: 52, top: 52, bottom: -52, near: 1, far: 260 }); sun.shadow.bias = -.00024; sun.shadow.normalBias = .032;
+// Project a 3x3 tent at a continuous light-space coordinate. Pair
+// neighbouring comparisons into hardware PCF taps. The filter moves with
+// the light, so a pan cannot rotate a screen-space pattern over a wall.
+const fixedSunFilter=Fn(({depthTexture,shadowCoord,shadow})=>{
+  const size=THREE.TSL.reference('mapSize','vec2',shadow).setGroup(THREE.TSL.renderGroup);
+  const px=shadowCoord.xy.mul(size).sub(.5).toVar(),u=fract(px).toVar();
+  const w0=vec2(3).sub(u.mul(2)).toVar(),w1=vec2(4).sub(w0).toVar();
+  const centre=floor(px).add(.5).toVar();
+  const lo=centre.add(u.sub(1).div(w0)).div(size).toVar();
+  const hi=centre.add(u.div(w1).add(1)).div(size).toVar();
+  const tap=(x,y)=>texture(depthTexture,vec2(x,y)).compare(shadowCoord.z);
+  const a=tap(lo.x,lo.y).mul(w0.x).add(tap(hi.x,lo.y).mul(w1.x));
+  const b=tap(lo.x,hi.y).mul(w0.x).add(tap(hi.x,hi.y).mul(w1.x));
+  return a.mul(w0.y).add(b.mul(w1.y)).mul(.0625);
+});
+sun.shadow.filterNode=fixedSunFilter;
 const PL = [];
 for (let i = 0; i < MAX_PL; i++) { const l = new THREE.PointLight(0xffffff, 0, 10, 1); l.userData.nqPool=true; l.layers.enableAll(); scene.add(l); PL.push(l); }
 const SPOTS = [];      // pool of spot lights parked on the nearest street lamps / floodlights
 const N_SPOTS = 6, N_SHADOW_SPOTS = 4;
 const SHADOW_CACHE = { sunX: Infinity, sunZ: Infinity, frame: -1, high: false, lamps: 0 };
 const PL_K = Math.PI * 0.142;   // matches the old (1-d/r)^2 falloff with decay=1 lights
-function setPL(l, p, c, r) { l.position.set(p[0], p[1], p[2]); l.color.setRGB(c[0], c[1], c[2]); l.distance = r; l.intensity = PL_K * r; }
+function setPL(l, p, c, r, source=0) {
+  l.userData.emitterRadius2=source*source;
+  l.position.set(p[0], p[1], p[2]); l.color.setRGB(c[0], c[1], c[2]); l.distance = r; l.intensity = PL_K * r;
+}
 function buildLights() {
   for (let i = 0; i < N_SPOTS; i++) {
     const s = new THREE.SpotLight(0xffffff, 0, 28, 1.2, 0.55, 1); s.layers.enableAll();
@@ -238,9 +289,9 @@ const _dyn = [], _stat = [], _lampsNear = [];
 // dynamic light candidates come from a reused pool (no per-frame objects); p is either the source's own
 // position array (flashes, the Warden's core) or the entry's own scratch array
 const _dynPool = []; let _dynN = 0;
-function dynE() { let e = _dynPool[_dynN]; if (!e) e = _dynPool[_dynN] = { p: null, own: [0, 0, 0], r: 0, c: [0, 0, 0], d: 0 }; _dynN++; return e; }
+function dynE() { let e = _dynPool[_dynN]; if (!e) e = _dynPool[_dynN] = { p: null, own: [0, 0, 0], r: 0, c: [0, 0, 0], d: 0 }; _dynN++; e.source=0; return e; }
 function dynL(p, r, cr, cg, cb) { const e = dynE(); e.p = p; e.r = r; e.c[0] = cr; e.c[1] = cg; e.c[2] = cb; }
-function dynP(x, y, z, r, cr, cg, cb) { const e = dynE(); e.p = e.own; e.own[0] = x; e.own[1] = y; e.own[2] = z; e.r = r; e.c[0] = cr; e.c[1] = cg; e.c[2] = cb; }
+function dynP(x, y, z, r, cr, cg, cb, source=0) { const e = dynE(); e.source=source; e.p = e.own; e.own[0] = x; e.own[1] = y; e.own[2] = z; e.r = r; e.c[0] = cr; e.c[1] = cg; e.c[2] = cb; }
 const byD = (a, b) => a.d - b.d;
 const d2c = (p, cam) => (p[0] - cam[0]) * (p[0] - cam[0]) + (p[2] - cam[2]) * (p[2] - cam[2]);
 // Static lights (shops, rooms, doorways) outnumber the pool indoors. Picking the N nearest every frame made rooms
@@ -252,6 +303,7 @@ const STAT_PL = 11, DYN_MIN = 2, STAT_FADE = 4, STAT_STICK = 0.6;
 const _statLit = []; let _statT = 0;
 const byFD = (a, b) => a.fd - b.fd, byLD = (a, b) => a.ld - b.ld;
 function updateLights3(cam) {
+  updateLamp(cam);
   const T = THEME;
   ROOM_LIGHT.ambient.value.set(...T.ambHi,T===THEMES.blackout?.032:T.pr?.37:T===THEMES.neon?.228:.246);
   const m=camera.matrixWorld.elements, beam=DREAD.on&&GAME.state!=='title';
@@ -286,8 +338,14 @@ function updateLights3(cam) {
     sun.shadow.needsUpdate = true; SHADOW_CACHE.sunX = ox; SHADOW_CACHE.sunZ = oz; SHADOW_CACHE.frame = R3.tick;
   }
   SHADOW_CACHE.lamps = 0;
+  const sweep=gantryFrame(cam,T);
   for (let i = 0; i < SPOTS.length; i++) {
-    const sp = SPOTS[i], s = sp.s, l = _lampsNear[i-(beam?1:0)];
+    const sp = SPOTS[i], s = sp.s;
+    if(i===GANTRY.slot){
+      if(sweep){gantrySpot(sp,i);continue}
+      if(s.userData.gantry)resetGantrySlot(sp);
+    }
+    const l=_lampsNear[i-(beam?1:0)-(sweep&&i>GANTRY.slot?1:0)];
     if(i===0){
       if(beam){handLight(sp,cam);continue}
       s.angle=1.2;s.penumbra=.55;s.decay=1;
@@ -334,16 +392,18 @@ function updateLights3(cam) {
     const g = ARROWS[a.type].glow, k = a.type===AT.SCATTER && !a.split ? .14 : .5;
     dynP(a.x,a.y,a.z,7,g[0]*k,g[1]*k,g[2]*k);
   }
+  // A flame spreads its haze over a wider source than a bare lamp.
+  // Keep the effective emitter width separate from its lighting range.
   for (const f of FIRES) {
     const k = Math.min(1,f.t*1.5) * (.72+.12*Math.sin(f.x+f.t*9.7)+.07*Math.sin(f.t*25+f.z));
-    dynP(f.x,.52,f.z,5.5,2.1*k,.69*k,.134*k);
+    dynP(f.x,.52,f.z,5.5,2.1*k,.69*k,.134*k,.82);
   }
   for (const t of WORLD.tanks) if (!t.alive && t.burnT>0) {
     const k = Math.min(1,t.burnT/6) * (.87+.12*Math.sin(t.burnT*13.1+t.z));
-    dynP(t.x,2.26,t.z,11,2.9*k,.98*k,.15*k);
+    dynP(t.x,2.26,t.z,11,2.9*k,.98*k,.15*k,1.59);
   }
-  for (const f of nearbyWorld('fires', cam[0], cam[2], 42)) if ((f.x - cam[0]) * (f.x - cam[0]) + (f.z - cam[2]) * (f.z - cam[2]) < 40 * 40) { const tt = NQU.uTime.value, fl = 0.72 + 0.18 * Math.sin(tt * 17 + f.x) * Math.sin(tt * 7.3 + f.z) + 0.1 * Math.sin(tt * 31 + f.z * 3); dynP(f.x, f.y + 0.6, f.z, 9, 2.2 * fl, 0.95 * fl, 0.25 * fl); }
-  for (const z of ZOMBIES) if (z.burn > 0) dynP(z.x, z.y + 1.2 * z.scale, z.z, 5, 1.55, .54, .106);
+  for (const f of nearbyWorld('fires', cam[0], cam[2], 42)) if ((f.x - cam[0]) * (f.x - cam[0]) + (f.z - cam[2]) * (f.z - cam[2]) < 40 * 40) { const tt = NQU.uTime.value, fl = 0.72 + 0.18 * Math.sin(tt * 17 + f.x) * Math.sin(tt * 7.3 + f.z) + 0.1 * Math.sin(tt * 31 + f.z * 3); dynP(f.x, f.y + 0.6, f.z, 9, 2.2 * fl, 0.95 * fl, 0.25 * fl, .805); }
+  for (const z of ZOMBIES) if (z.burn > 0) dynP(z.x, z.y + 1.2 * z.scale, z.z, 5, 1.55, .54, .106,.562);
   if(OBJ.cur?.type==='nest'&&(OBJ.cur.x-cam[0])**2+(OBJ.cur.z-cam[2])**2<43**2){
     const o=OBJ.cur,lit=broodOpen(o),k=.65+.13*Math.sin(3.1*o.t)+o.flash;
     for(const port of BROOD_PORTS){
@@ -378,21 +438,21 @@ function updateLights3(cam) {
       pl.color.lerp(_emergency,inside*.89);pl.intensity+=l.fw*inside*2.3;
     }
   }
-  for (const d of _dyn) { if (n >= lightCap) break; setPL(PL[n++], d.p, d.c, d.r); }
+  for (const d of _dyn) { if (n >= lightCap) break; setPL(PL[n++], d.p, d.c, d.r, d.source); }
   for (; n < MAX_PL; n++) PL[n].intensity = 0;
   let count=0;
   for(const l of PL){
     const k=l.intensity;
     if(k<=0)continue;
     AIR.pos[count].set(l.position.x,l.position.y,l.position.z,l.distance);
-    AIR.col[count].set(l.color.r*k,l.color.g*k,l.color.b*k,0);
+    AIR.col[count].set(l.color.r*k,l.color.g*k,l.color.b*k,l.userData.emitterRadius2);
     count++;
   }
   AIR.count.value=count;
-  if (CLUSTERED) updateNeonLights(cam, fdt);
+  updateNeonLights(cam, fdt);
 }
 
-/* ---------------- the neon lights the street (WebGPU: cluster.js) ----------------
+/* ---------------- the neon lights the street (cluster.js) ----------------
    Every glowing tube, trim, awning strip and sign becomes light: the corner strips wash the walls and the wet ground
    in their colour, a sign tints the pavement under it. A long tube is cut into pieces a few metres long, each a soft
    glowing body (cluster.js: 1 / (d^2 + r^2)) as wide as its piece, held off the wall it hangs on so the light spreads
@@ -418,8 +478,11 @@ function neonPush(x, y, z, c, area, rad, kind, ref) {
   const k = _nk(Math.floor(x / NEON_L.cell), Math.floor(z / NEON_L.cell)); let a = NEON_L.grid.get(k); if (!a) NEON_L.grid.set(k, a = []); a.push(s);
 }
 function buildNeonLights() {
-  if (!CLUSTERED) return;
-  for (let i = 0; i < NEON_L.N; i++) { const l = new THREE.PointLight(0xffffff, 0, 1, 1); l.layers.enableAll(); l.castShadow = false; l.matrixAutoUpdate = false; scene.add(l); NEON_L.pool.push(l); }
+  if(CLUSTERED)for(let i=0;i<NEON_L.N;i++){
+    const l=new THREE.PointLight(0xffffff,0,1,1);
+    l.layers.enableAll();l.castShadow=false;l.matrixAutoUpdate=false;
+    scene.add(l);NEON_L.pool.push(l);
+  }
   for (const e of WORLD.emit || []) {
     const m = e.m, ax = [[m[0], m[1], m[2]], [m[4], m[5], m[6]], [m[8], m[9], m[10]]], L = ax.map(v => Math.hypot(v[0], v[1], v[2]));
     const o = [0, 1, 2].sort((a, b) => L[b] - L[a]), long = L[o[0]], wide = L[o[1]];
@@ -451,6 +514,7 @@ function buildNeonLights() {
   }
 }
 const byNW = (a, b) => b.pri - a.pri;
+const stripGrid=new Array(4096);
 function updateNeonLights(cam, fdt) {
   const T = THEME, U = SETTINGS.quality >= 3, R = U ? 90 : 60, near = NEON_L.near; near.length = 0;
   const S = NEON_L.cell, i0 = Math.floor((cam[0] - R) / S), i1 = Math.floor((cam[0] + R) / S), j0 = Math.floor((cam[2] - R) / S), j1 = Math.floor((cam[2] + R) / S);
@@ -482,11 +546,30 @@ function updateNeonLights(cam, fdt) {
       (T.pr ? (l.daylight==null && !l.room ? .12 : 1) : circuitGain(l.p)*(1-(l.room?.085:.31)*DREAD.inside.value)); e.pri = 1e3 / Math.max(1, d * d); near.push(e);
   }
   if (near.length > NEON_L.N) { near.sort(byNW); near.length = NEON_L.N; }
+  if(!CLUSTERED){gridFill(cam,near);return}
   let n = 0;
+  stripGrid.fill(null);
   for (const s of near) {
+    // Some paired signs resolve to exactly the same spot on the
+    // facade. Combine only their radiance after selection and fade,
+    // with identical reach, shape and location in every camera.
+    if(s.k<=0)continue;
+    let slot=-1;
+    const p=s.p;
+    if(s.rad){
+      slot=((p[0]*1973|0)^(p[1]*269|0)^(p[2]*421|0))&4095;
+      const q=stripGrid[slot];
+      if(q&&q.distance===s.r&&q.userData.src===s.rad&&
+         q.position.x===p[0]&&q.position.y===p[1]&&q.position.z===p[2]){
+        q.color.r+=s.c[0]*s.k;q.color.g+=s.c[1]*s.k;q.color.b+=s.c[2]*s.k;
+        continue;
+      }
+    }
     const l = NEON_L.pool[n++];
-    l.position.set(s.p[0], s.p[1], s.p[2]); l.updateMatrix(); l.matrixWorld.copy(l.matrix);
-    l.color.setRGB(s.c[0], s.c[1], s.c[2]); l.intensity = s.k; l.distance = s.r; l.decay = 1; l.userData.src = s.rad || 0;
+    if(slot!==-1)stripGrid[slot]=l;
+    l.position.set(p[0],p[1],p[2]);l.updateMatrix();l.matrixWorld.copy(l.matrix);
+    l.color.setRGB(s.c[0]*s.k,s.c[1]*s.k,s.c[2]*s.k);
+    l.intensity=1;l.distance=s.r;l.decay=1;l.userData.src=s.rad||0;
   }
   for (; n < NEON_L.N; n++) NEON_L.pool[n].intensity = 0;
 }
@@ -531,19 +614,26 @@ function weldVerts(geo) {
   }
   return canon;
 }
-function spatialChunks(geo, size = WORLD_CHUNK_SIZE, splitLeaves = false) {
-  if (!geo || !geo.index || !geo.attributes.position) return geo ? [geo] : [];
+function spatialChunks(geo, size, splitLeaves) {
   for (const k in geo.attributes) { const a = geo.attributes[k].array; if (a.BYTES_PER_ELEMENT !== 4) throw new Error('spatialChunks: 32-bit attributes only'); }
-  const pos = geo.attributes.position, src = geo.index.array, buckets = new Map(), leaf = splitLeaves && geo.attributes.nqm.array;
+  const pos = geo.attributes.position, xyz=pos.array, src = geo.index.array, buckets = new Map(), leaf = splitLeaves && geo.attributes.nqm.array;
   for (let i = 0; i < src.length; i += 3) {
     const a = src[i], b = src[i + 1], c = src[i + 2];
-    const cx = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3;
-    const cz = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
+    const cx = (xyz[3*a] + xyz[3*b] + xyz[3*c]) / 3;
+    const cz = (xyz[3*a+2] + xyz[3*b+2] + xyz[3*c+2]) / 3;
     // Signed 16-bit grid coordinates. Avoid a string allocation per triangle.
     // Leaves cut holes at glancing angles. Keep discard out of every
     // opaque city shader so the GPU can reject covered walls early.
     let key = (Math.floor(cx / size) << 16) | (Math.floor(cz / size) & 65535);
-    if(leaf&&leaf[2*a+1]===14)key+=4294967296;
+    const tag=leaf?leaf[2*a+1]:0;
+    if(tag===14)key+=4294967296;
+    // Broad, sparse surfaces share one draw per source geometry.
+    // Keep the material variants (including the painted stencils) in
+    // the original vertex data. Mixed triangles stay in the city.
+    else if(tag>.5&&tag<9.5&&tag===leaf[2*b+1]&&tag===leaf[2*c+1]){
+      if(tag>1.5&&tag<3.5)key=2**33;
+      else if(tag<1.5||tag>8.5)key=2**34;
+    }
     let out = buckets.get(key); if (!out) { out = []; buckets.set(key, out); }
     out.push(a, b, c);
   }
@@ -554,15 +644,15 @@ function spatialChunks(geo, size = WORLD_CHUNK_SIZE, splitLeaves = false) {
   for (const [key, I] of buckets) {
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < I.length; i++) {
-      const k = I[i], x = pos.getX(k), y = pos.getY(k), z = pos.getZ(k);
+      const k = I[i]*3, x = xyz[k], y = xyz[k+1], z = xyz[k+2];
       if (x < x0) x0 = x; if (x > x1) x1 = x;
       if (y < y0) y0 = y; if (y > y1) y1 = y;
       if (z < z0) z0 = z; if (z > z1) z1 = z;
     }
-    const center = new THREE.Vector3((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5);
+    const mx=(x0+x1)*.5,my=(y0+y1)*.5,mz=(z0+z1)*.5;
     let r2 = 0;
     for (let i = 0; i < I.length; i++) {
-      const k = I[i], dx = pos.getX(k) - center.x, dy = pos.getY(k) - center.y, dz = pos.getZ(k) - center.z;
+      const k = I[i]*3, dx = xyz[k]-mx, dy = xyz[k+1]-my, dz = xyz[k+2]-mz;
       r2 = Math.max(r2, dx * dx + dy * dy + dz * dz);
     }
     // welded, non-degenerate triangles in their original order, re-indexed into a compact local vertex list
@@ -577,21 +667,82 @@ function spatialChunks(geo, size = WORLD_CHUNK_SIZE, splitLeaves = false) {
     const verts = vertsAll.subarray(0, nv), tri = triAll.subarray(0, nt);
     for (const v of verts) local[v] = -1;
     if (!nt) continue;
-    const g = new THREE.BufferGeometry();
+    const attributes = {};
     for (const [name, attr] of attrs) {
       const s = attr.itemSize, from = attr.array, to = new from.constructor(verts.length * s);
       for (let j = 0; j < verts.length; j++) for (let q = 0, o = verts[j] * s; q < s; q++) to[j * s + q] = from[o + q];
-      g.setAttribute(name, new THREE.BufferAttribute(to, s, attr.normalized));
+      attributes[name]={array:to,itemSize:s,normalized:attr.normalized};
     }
-    g.setIndex(new THREE.BufferAttribute(nv < 65535 ? new Uint16Array(tri) : tri.slice(), 1));
-    g.boundingBox = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
-    g.boundingSphere = new THREE.Sphere(center, Math.sqrt(r2));
-    g.userData.cullBox = g.boundingBox;
-    g.userData.leaves = key>2147483647;
-    g.userData.chunkX = key >> 16; g.userData.chunkZ = (key << 16) >> 16;
-    chunks.push(g);
+    const index=nv<65535 ? new Uint16Array(tri) : tri.slice();
+    chunks.push({attributes,index,key,bounds:[x0,y0,z0,x1,y1,z1],radius:Math.sqrt(r2)});
   }
   return chunks;
+}
+function unpackWorldCell({attributes,index,key,bounds,radius}){
+  const g=new THREE.BufferGeometry();
+  for(const [name,a] of Object.entries(attributes))
+    g.setAttribute(name,new THREE.BufferAttribute(a.array,a.itemSize,a.normalized));
+  g.setIndex(new THREE.BufferAttribute(index,1));
+  g.boundingBox=new THREE.Box3(new THREE.Vector3().fromArray(bounds),new THREE.Vector3().fromArray(bounds,3));
+  g.boundingSphere=new THREE.Sphere(g.boundingBox.getCenter(new THREE.Vector3()),radius);
+  g.userData.cullBox=g.boundingBox;
+  g.userData.pavers=key===2**33;
+  g.userData.facade=key===2**34;
+  g.userData.leaves=!g.userData.facade&&!g.userData.pavers&&key>2147483647;
+  g.userData.chunkX=key>>16; g.userData.chunkZ=(key<<16)>>16;
+  return g;
+}
+function worldCellSize(name){
+  return name==='props'?36:name==='far'?WORLD_FAR_CHUNK:WORLD_CHUNK_SIZE;
+}
+// Keep this function and the two numerical kernels independent of Three.
+// The worker owns its compact outputs and transfers them without another copy.
+function packWorldJob({data}){
+  const cells=spatialChunks(...data), buffers=[];
+  for(const c of cells){
+    buffers.push(c.index.buffer);
+    for(const a of Object.values(c.attributes))buffers.push(a.array.buffer);
+  }
+  self.postMessage(cells,buffers);
+}
+// One queue per group. Keep the originals on the main thread until we
+// have compact buffers, so even a partial failure loses no triangles.
+// Restrict concurrent copies to desktop-class memory and core counts.
+async function prepareWorldCells(meshes){
+  const result=new Map();
+  if(typeof Worker!=='function'||navigator.hardwareConcurrency<6||navigator.deviceMemory<8)return result;
+  let worker,url,timer;
+  try{
+    const code=[weldVerts,spatialChunks,packWorldJob].map(fn=>fn.toString()).join('\n')+'\nself.onmessage=packWorldJob;';
+    url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+    worker=new Worker(url);
+    const packets=[];
+    for(const [name,g] of Object.entries(meshes)){
+      if(!g?.index||!g.attributes.position)continue;
+      const attributes={};
+      for(const [key,{array,count,itemSize,normalized}] of Object.entries(g.attributes))
+        attributes[key]={array,count,itemSize,normalized};
+      const packet={attributes,index:{array:g.index.array}};
+      packets.push({g,job:[packet,worldCellSize(name),name!=='garden'&&name!=='forest']});
+    }
+    if(packets.length)await new Promise(resolve=>{
+      let j=0;
+      worker.onmessage=({data})=>{
+        if(!Array.isArray(data))return resolve();
+        result.set(packets[j++].g,data);
+        if(j===packets.length)resolve();
+      };
+      worker.onerror=e=>{e.preventDefault();resolve()};
+      worker.onmessageerror=()=>resolve();
+      timer=setTimeout(resolve,4100);
+      for(const {job} of packets)worker.postMessage(job);
+    });
+  }catch{ /* The same kernel runs on the main thread for any missing groups. */ }
+  finally{
+    clearTimeout(timer); worker?.terminate();
+    if(url)URL.revokeObjectURL(url);
+  }
+  return result;
 }
 // The same lossless clean-up for a geometry that stays whole (the car models): bit-identical vertices welded, zero-area
 // triangles dropped, 16-bit indices when they fit. carParts gives every triangle its own corners so material ids never blend
@@ -623,10 +774,58 @@ function weldGeometry(geo) {
 const _cullBoxW = new THREE.Box3();
 {
   const F = THREE.Frustum.prototype, sphereTest = F.intersectsObject;
+  // A long ground cell can touch both side planes at opposite ends
+  // while missing their common edge by an entire block. Form additional
+  // half spaces along those edges. Both weights are positive, so every
+  // point inside the original six planes is inside these as well.
+  const setProjection=F.setFromProjectionMatrix;
+  const identity=new THREE.Matrix4();
+  F.setFromProjectionMatrix=function(m,system,rev){
+    setProjection.call(this,m,system,rev);
+    const edges=this.cityEdges??=new Float64Array(120);
+    const p=this.planes;
+    let n=0;
+    for(let i=0;i<5;i++){
+      const a=p[i],u=a.normal;
+      for(let j=i+1;j<6;j++){
+        const b=p[j],v=b.normal;
+        if((i^1)===j)continue;
+        for(let k=0;k<2;k++){
+          const s=k?u.z:u.x,t=k?v.z:v.x;
+          if(s*t>=-1e-9)continue;
+          const A=Math.abs(t),B=Math.abs(s);
+          edges[n++]=A*u.x+B*v.x;
+          edges[n++]=A*u.y+B*v.y;
+          edges[n++]=A*u.z+B*v.z;
+          // Allow another metre for wind-driven cloth and foliage.
+          edges[n++]=A*a.constant+B*b.constant+A+B;
+        }
+      }
+    }
+    this.edgeN=n;
+    return this;
+  };
+  for(const key of ['set','copy']){
+    const assign=F[key];
+    F[key]=function(...args){
+      this.edgeN=0;
+      return assign.apply(this,args);
+    };
+  }
+  function outsideCorner(f,b){
+    const e=f.cityEdges,l=b.min,h=b.max;
+    for(let i=0;i<f.edgeN;i+=4){
+      const x=e[i],y=e[i+1],z=e[i+2];
+      if(x*(x<0?l.x:h.x)+y*(y<0?l.y:h.y)+z*(z<0?l.z:h.z)+e[i+3]<-.021)return true;
+    }
+    return false;
+  }
   F.intersectsObject = function (object) {
     if (!sphereTest.call(this, object)) return false;
     const b = object.geometry && object.geometry.userData.cullBox;
-    return !b || this.intersectsBox(_cullBoxW.copy(b).applyMatrix4(object.matrixWorld));
+    if(!b)return true;
+    const box=object.matrixWorld.equals(identity)?b:_cullBoxW.copy(b).applyMatrix4(object.matrixWorld);
+    return this.intersectsBox(box)&&!outsideCorner(this,box);
   };
 }
 
@@ -659,6 +858,7 @@ function shadowStreetShell(mesh){
   const g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.Float32BufferAttribute(V,3));
   g.setIndex(I);g.computeBoundingSphere();
+  g.computeBoundingBox();g.userData.cullBox=g.boundingBox;
   const S=STREET_CAST;
   if(!S.material)S.material=new THREE.MeshBasicNodeMaterial({side:THREE.DoubleSide});
   const proxy=new THREE.Mesh(g,S.material);
@@ -666,7 +866,28 @@ function shadowStreetShell(mesh){
   proxy.castShadow=true;proxy.matrixAutoUpdate=false;
   scene.add(proxy);S.meshes.push(proxy);S.triangles+=I.length/3;
 }
-function addWorldChunks(geo, castShadow, receiveShadow, name) {
+// The same opaque shells hide much of the detailed city from both the
+// main view and the wet-street mirror. Fill depth before either shades
+// hidden facades. The coarse index prefix is present at every street LOD.
+// Reuse the actual buffers, winding and vertex motion, including cloth.
+// These children follow the source chunk out of view and cast no shadows.
+const streetDepthMaterial=new THREE.MeshBasicNodeMaterial({colorWrite:false,fog:false});
+streetDepthMaterial.positionNode=MAT.static.positionNode;
+function fillStreetDepth(mesh,props=false){
+  const count=props?mesh.geometry.index.count:mesh.userData.coarseCount;
+  if(!count||(mesh.material!==MAT.static&&mesh.material!==MAT.pavers&&mesh.material!==MAT.wall))return;
+  const src=mesh.geometry,g=new THREE.BufferGeometry();
+  for(const key of ['position','nqm','normal'])g.setAttribute(key,src.getAttribute(key));
+  g.setIndex(src.index);g.setDrawRange(0,count);
+  g.boundingSphere=src.boundingSphere;g.boundingBox=src.boundingBox;
+  g.userData.cullBox=src.userData.cullBox;
+  const fill=new THREE.Mesh(g,streetDepthMaterial);
+  fill.name='fill-'+mesh.name;fill.renderOrder=-10;fill.matrixAutoUpdate=false;
+  mesh.add(fill);
+  if(props)mesh.nqLocalDepth=fill;
+}
+function addWorldChunks(geo, castShadow, receiveShadow, name, packed) {
+  if(!geo)return;
   // Keep tower shells against the horizon. Dense ground details disappear
   // beyond the rain haze, with a whole chunk radius of overlap for streaming.
   const streamRadius = name === 'far' ? 900 : name === 'near' ? 420 :
@@ -675,18 +896,30 @@ function addWorldChunks(geo, castShadow, receiveShadow, name) {
   // reach the depth test in a different order, and where skyline faces overlap that moves a few distant pixels (0.03% of
   // the Sakura Gardens view). Use ?farchunk=56 to compare the previous grouping.
   const park=name==='garden'||name==='forest';
-  const chunks = spatialChunks(geo, name === 'props' ? 36 : name === 'far' ? WORLD_FAR_CHUNK : WORLD_CHUNK_SIZE,!park);
+  const chunks=geo.index && geo.attributes.position
+    ? (packed.get(geo)||spatialChunks(geo,worldCellSize(name),!park)).map(unpackWorldCell)
+    : [geo];
+  packed.delete(geo);
   // Chunks own compact copies. Keep the source count for build statistics,
   // not a second copy of every triangle in the city.
-  if(geo.index)geo.index.array=null;
-  for (const k of Object.keys(geo.attributes)) geo.deleteAttribute(k);
+  if(chunks[0]!==geo){
+    if(geo.index)geo.index.array=null;
+    for (const k of Object.keys(geo.attributes))geo.deleteAttribute(k);
+  }
   for (let i = 0; i < chunks.length; i++) {
-    const mesh = new THREE.Mesh(chunks[i], park||chunks[i].userData.leaves ? MAT.park : MAT.static);
+    const g=chunks[i],{leaves,pavers,facade}=g.userData;
+    const mesh=new THREE.Mesh(g,park||leaves?MAT.park:pavers?MAT.pavers:facade?MAT.wall:MAT.static);
+    // As with the streamed instances, all positions are already in
+    // world space. A material override must still get its own bindings.
+    if(receiveShadow)mesh.nqView=mesh.material;
     if(name==='near')prepareStreetRange(mesh);
     // Opaque skyline last, after nearby geometry has populated the depth buffer.
     if (name === 'far') mesh.renderOrder = 1;
     mesh.name = name + '-' + i; mesh.castShadow = castShadow; mesh.receiveShadow = receiveShadow;
-    if(name==='near')shadowStreetShell(mesh);
+    if(name==='near'){
+      shadowStreetShell(mesh);
+      fillStreetDepth(mesh);
+    }else if(name==='props')fillStreetDepth(mesh,true);
     mesh.userData.streamRadius = streamRadius;
     mesh.matrixAutoUpdate = false; mesh.frustumCulled = true; scene.add(mesh); WORLD_MESHES.push(mesh);
   }
@@ -1050,7 +1283,7 @@ async function loadMeshyTrees() {
       batch.setColorAt(id, c.setRGB(s.tint, s.tint, s.tint));
     }
     batch.computeBoundingSphere();
-    batch.name = 'meshy-trees'; batch.castShadow = true; batch.receiveShadow = true; batch.userData.streamRadius = 1e5; batch.matrixAutoUpdate = false;
+    batch.nqFixedBatch = true; batch.name = 'meshy-trees'; batch.castShadow = true; batch.receiveShadow = true; batch.userData.streamRadius = 1e5; batch.matrixAutoUpdate = false;
     scene.add(batch); WORLD_MESHES.push(batch);
     updateWorldStreaming([PLAYER.x, PLAYER.y, PLAYER.z], true); REFL_CACHE.valid = false;
   } catch (e) { console.warn('tree load failed', e); }
@@ -1115,7 +1348,7 @@ async function loadMeshyProps() {
         batch.setColorAt(id,c.setRGB(s.tint*(1+tone),s.tint,s.tint*(1-tone)));
       }
       batch.computeBoundingSphere();
-      batch.name = 'meshy-' + kind; batch.castShadow = true; batch.receiveShadow = true; batch.userData.streamRadius = 1e5; batch.matrixAutoUpdate = false;
+      batch.nqFixedBatch = true; batch.name = 'meshy-' + kind; batch.castShadow = true; batch.receiveShadow = true; batch.userData.streamRadius = 1e5; batch.matrixAutoUpdate = false;
       scene.add(batch); WORLD_MESHES.push(batch);
     } catch (e) { console.warn('prop load failed', kind, e); }
   }));
@@ -1152,6 +1385,14 @@ function updateWorldStreaming(cam, force = false) {
     const s = m.geometry.boundingSphere; if (!s) { m.visible = true; active++; continue; } const r = detailRange(m, m.userData.streamRadius);
     const d2 = (s.center.x - x) ** 2 + (s.center.z - z) ** 2;
     m.visible = d2 <= (r + s.radius) ** 2;
+    if(m.visible&&m.nqLocalDepth){
+      // Up close, the fronts of dense racks and furniture hide a
+      // substantial part of the pavement. Skip this extra draw when
+      // the whole block is distant, even if its colour pass is live.
+      const b=m.geometry.boundingBox;
+      const dx=Math.max(0,b.min.x-x,x-b.max.x),dz=Math.max(0,b.min.z-z,z-b.max.z);
+      m.nqLocalDepth.visible=dx*dx+dz*dz<30*30;
+    }
     if (m.visible) active++;
   }
   streamDressing(x,z);
@@ -1162,15 +1403,16 @@ function updateWorldStreaming(cam, force = false) {
   REFL_CACHE.valid = false;   // newly resident geometry must appear in the next mirror refresh
 }
 
-async function buildWorld3(sky) {
+async function buildWorld3(sky,packed) {
+  R3.packed=packed.size;
   const t0 = performance.now();
-  addWorldChunks(WORLD.meshProps, true, true, 'props');
-  addWorldChunks(WORLD.mesh, false, true, 'near');
+  addWorldChunks(WORLD.meshProps, true, true, 'props', packed);
+  addWorldChunks(WORLD.mesh, false, true, 'near', packed);
   await bootStep('Assembling the districts',.378,.55);
-  addWorldChunks(WORLD.meshFar, false, true, 'far');
-  addWorldChunks(WORLD.meshGarden, true, true, 'garden');
-  addWorldChunks(WORLD.meshForest, false, true, 'forest');
-  addWorldChunks(WORLD.meshSub, true, true, 'suburbs');
+  addWorldChunks(WORLD.meshFar, false, true, 'far', packed);
+  addWorldChunks(WORLD.meshGarden, true, true, 'garden', packed);
+  addWorldChunks(WORLD.meshForest, false, true, 'forest', packed);
+  addWorldChunks(WORLD.meshSub, true, true, 'suburbs', packed);
   buildProjection();
   if (!WORLD.labGround) installDressing();
   installSakuraWater();
@@ -1492,7 +1734,18 @@ function updateEnv(cam) {
     renderer.setRenderTarget(prev);
     ENV.live=pmrem.fromCubemap(capRT.texture);
     scene.environment=ENV.live.texture;
-    for (let f=0;f<6;f++) envFace(f);
+    if(canPrimeWorld())primeWorld(false);
+    // Three creates the first set of shadow uniforms while building
+    // the first lit surface. Let the smaller pavement shader carry
+    // that one-off layout. The remaining cube and street programs
+    // can then share the same linked GLSL. Only change the dry run.
+    const start=R3.prime==='cube'&&NQ_BACKEND==='webgl2'?WORLD_MESHES.find(m=>m.material===MAT.pavers):null;
+    if(start){
+      const {visible,frustumCulled,renderOrder}=start;
+      start.frustumCulled=false;start.visible=true;start.renderOrder=-20;
+      try{envFace(0)}finally{Object.assign(start,{visible,frustumCulled,renderOrder})}
+    }else envFace(0);
+    for (let f=1;f<6;f++) envFace(f);
     ENV.job.face=6;
   }
   if (ENV.job.face < 6) { envFace(ENV.job.face++); return; }
@@ -1724,11 +1977,13 @@ function releaseStaticPixels(t){
 }
 function applyQuality3(q) {
   GRASS_RANGE.value=q>=3?52:q===1?19:33;
-  if (!R3.prime) { loadUltraTextures(); loadClouds(); }
+  if(!R3.prime){
+    loadUltraTextures(); loadClouds();
+    if(q>1)loadSteam();
+  }
   NQU.uTexOn.value = NQU.uTexA.value ? NQU.uTexA.value.image.depth / 8 : 0;
   // Preserve the archer and the thin silhouettes of poles over the local street.
   const U=q>=3,sm=U?4096:q===1?1024:NQ_BACKEND==='webgpu'?3072:2048,box=U?68:q===1?36:49;
-  sun.shadow.radius=U?1.48:q===1?1.7:1.35;
   sun.shadow.normalBias=q===1?.037:sm>2048?.018:.024;
   // The renderer resizes its targets from mapSize on the next shadow update.
   sun.shadow.mapSize.set(sm, sm); sun.shadow.needsUpdate = true;
@@ -1769,10 +2024,7 @@ function selectSpotLights(q) {
 /* ---------------- shader warm-up: compile every program at load, not on first use in play ---------------- */
 // every shadow map redraws in the warm-up frame, so the shadow-pass pipelines of the stand-ins are built too
 function warmShadows() { sun.shadow.needsUpdate = true; for (const { s } of SPOTS) s.shadow.needsUpdate = true; renderer.shadowMap.needsUpdate = true; }
-// Scene passes draw into render targets, whose program keys differ from the screen's, so compile against one.
-// Materials that may have no object yet (the bow viewmodel, instanced items) get a throwaway stand-in mesh.
-function warmShaders() {
-  const t0 = performance.now(), progs = () => renderer.info.memory.programs, before = progs();
+function warmGarden(){
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(9), 3));
   g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(9), 3)); g.setAttribute('nqm', new THREE.BufferAttribute(new Float32Array(6), 2));
@@ -1786,13 +2038,23 @@ function warmShaders() {
   // The outer park uses the same material but has no lightmap chart.
   // Match its vertex layout in the shadow pass before the first approach.
   const park=g.clone();park.deleteAttribute('uv1');
-  const stand=[new THREE.Mesh(g,MAT.park),new THREE.Mesh(g,prChartMaterial()),new THREE.Mesh(park,MAT.park)];
+  const stand=[new THREE.Mesh(g,prChartMaterial()),new THREE.Mesh(park,MAT.park)];
   for(const m of stand){m.receiveShadow=m.castShadow=true;m.frustumCulled=false;scene.add(m)}
+  return stand;
+}
+function releaseGarden(stand){
+  for(const m of stand){scene.remove(m);m.geometry.dispose()}
+}
+// Draw into targets with exactly the same layouts as the actual game.
+// Keep throwaway meshes for materials that may have no object yet.
+function warmShaders() {
+  const t0 = performance.now(), progs = () => renderer.info.memory.programs, before = progs();
+  const stand=warmGarden();
   // Every instanced batch the game can ever draw exists from here on, sized for a busy wave, and flushList draws each one as a
   // single invisible instance during the warm-up. Uploading even the rare batches here avoids first-use buffer allocation
   // during a fight. The bow's batches are built the same way by drawing it once now.
   // Reserve busy-wave capacity so a resize cannot invalidate the warmed passes.
-  for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MESH.nqShaft, 128], [MESH.windForm, 32], [MESH.windLeaf, 80], [MESH.medPouch, 24], [MESH.quiverBag, 40], [MESH.chargeCage, 24], [MESH.tankDial,20], [MESH.tankWreck,10], [MESH.tankScrap,80], [MESH.broodRoot,1], [MESH.broodPort,5], [MESH.broodSac,10], [MESH.broodLeaf,10], [MESH.holoRing, 3], [MESH.holoCore,1], [MESH.holoFan,1], [MODEL.jaw, 16], [MODEL.brute_helmet, 16], [MESH.breachShell, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
+  for (const [geo, cap] of [[MESH.box, 640], [MESH.cyl, 288], [MESH.sphere, 512], [MESH.acid,42], [MESH.cone, 96], [MESH.metal, 512], [MESH.ring, 48], [MESH.nqShaft, 128], [MESH.nqTail, 128], [MESH.windForm, 32], [MESH.windLeaf, 80], [MESH.medPouch, 24], [MESH.quiverBag, 40], [MESH.chargeCage, 24], [MESH.tankDial,20], [MESH.tankWreck,10], [MESH.tankScrap,80], [MESH.broodRoot,1], [MESH.broodPort,5], [MESH.broodSac,10], [MESH.broodLeaf,10], [MESH.holoRing, 3], [MESH.holoCore,1], [MESH.holoFan,1], [MODEL.jaw, 16], [MODEL.brute_helmet, 16], [MESH.breachShell, 16]]) if (geo) growBatch(batchFor(geo, false), cap);
   // Reserve for the most detailed special and the charge panel before the first swap.
   for (const [geo, cap] of [[MESH.box,96], [MESH.metal,80], [MESH.cyl,64], [MESH.cone,12], [MESH.ring,12], [MESH.sphere,8]]) growBatch(batchFor(geo, true), cap);
   growBatch(batchFor(MESH.nqFieldRiser,true),1);
@@ -1816,7 +2078,7 @@ function warmShaders() {
     emit(0, -60, 0, 0, 0, 0, 0.05, [0, 0, 0], 0.1); emit(0, -60, 0, 0, 0, 0, 0.05, [0, 0, 0], -0.1); updateParticles(0.001);
     R3.warming = true; warmShadows(); render(GAME.time);
   } catch (e) { console.warn('shader warm-up', e); }
-  finally { R3.warming = false; GAME.showBowInTitle = showBow; renderer.setRenderTarget(prev); for (const m of stand) scene.remove(m); park.dispose(); g.dispose(); if (wz) { wz.rig.mesh.frustumCulled = true; releaseRig(wz); } for (const [i,b] of batches.entries()) { b.visible = visibility[i]; b.frustumCulled = true; b.perObjectFrustumCulled = true; } }
+  finally { R3.warming = false; GAME.showBowInTitle = showBow; renderer.setRenderTarget(prev); releaseGarden(stand); if (wz) { wz.rig.mesh.frustumCulled = true; releaseRig(wz); } for (const [i,b] of batches.entries()) { b.visible = visibility[i]; b.frustumCulled = true; b.perObjectFrustumCulled = true; } }
   warmMeshyZombies();   // every breed and outfit that has landed so far
   R3.warm = { programs: progs() - before, ms: Math.round(performance.now() - t0) };
 }
@@ -1881,10 +2143,10 @@ function render3(time,W,H,fov,cam,viewW,viewH) {
   if(canvas.width!==R3.outW||canvas.height!==R3.outH)renderer.setSize(R3.outW,R3.outH,false);
   // cameras
   camera.matrixWorld.fromArray(camM); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
-  camera.fov = fov; camera.aspect = W / H; camera.updateProjectionMatrix();
+  camera.fov = fov; camera.aspect = FIELD_CAM.aspect; camera.updateProjectionMatrix();
   updateWorldStreaming(cam); streamGroundCover(cam); updateStreetLODs(cam); updateCommerceLODs(cam); syncTankModels();
   vmCamera.matrixWorld.copy(camera.matrixWorld); vmCamera.matrixWorldInverse.copy(camera.matrixWorldInverse);
-  vmCamera.fov = cameraFov(VM_FOV); vmCamera.aspect = W / H; vmCamera.updateProjectionMatrix();
+  vmCamera.fov = cameraFov(VM_FOV); vmCamera.aspect = FIELD_CAM.aspect; vmCamera.updateProjectionMatrix();
   M4.mul(_vp, camera.projectionMatrix.elements, camera.matrixWorldInverse.elements);
   skyMesh.position.set(cam[0], cam[1], cam[2]);
   // theme + shared uniforms
@@ -1899,6 +2161,8 @@ function render3(time,W,H,fov,cam,viewW,viewH) {
   // weather (weather.js) on top of the Look: how much falls, rain or snow, wind, how wet or white the streets are, lightning
   const rk = wxRainK(), sk = wxSnowK(), wetK = T.rain > 0.2 ? 1 : 0.5;
   rainMat.uniforms.uAlpha.value = Math.max(0.35, T.rain) * (0.75 + 0.45 * rk); rainMat.uniforms.uRainCol.value.setRGB(...T.rainCol); rainMat.uniforms.uDens.value = rk * wetK; rainMat.uniforms.uWind.value.set(WX.flowX,WX.flowZ);
+  RAIN_U.speed.value.set(PLAYER.vx,PLAYER.vy,PLAYER.vz).clampLength(0,12);
+  RAIN_U.rate.value.set(FIELD_CAM.angular.x,-FIELD_CAM.angular.y).multiplyScalar(.582);
   snowMat.uniforms.uDens.value = sk;
   {
     const dt=Math.min(Math.max(time-snowDriftT,0),.1),v=snowMat.uniforms.uDrift.value;
@@ -1915,11 +2179,11 @@ function render3(time,W,H,fov,cam,viewW,viewH) {
   syncProbes(); updateLights3(cam);
   // dynamic geometry
   flushList(WORLD_ITEMS, false); flushList(VM_ITEMS, true);
-  const count = fuelRunoff(cam,time,fxCombustion(time,cam,fov,W/H));
+  const count = shelterRunoff(cam,time,fuelRunoff(cam,time,fxCombustion(time,cam,fov,FIELD_CAM.aspect)));
   partBuf.needsUpdate = true; partBuf.updateRanges.length = 0; partBuf.addUpdateRange(0, Math.max(1, count) * FX_STRIDE);
   partGeo.instanceCount = count;   // 0 skips the draw
   partMat.uniforms.uH.value = H / (2 * Math.tan(fov * Math.PI / 360));
-  syncDecals(); syncImprints(); updateFootShade(); syncCaseLamps();
+  syncDecals(); syncImprints(); updateFootShade(); syncCaseLamps(); syncCascade(time);
   GPU_PROF.tag = 'env map';
   updateEnv(cam);
   GPU_PROF.tag = null;
@@ -1962,19 +2226,61 @@ function updateLens(T, time) {
 }
 /* ---- the frame: wet-street mirror, then the RenderPipeline (gpu.js buildPostGPU) ---- */
 const _clr = new THREE.Color();
+// Project the actual deformed batches from the sun and a second
+// direction weighted by nearby fixtures. The player's arrow light is
+// deliberately omitted from that estimate. It moves with the nock.
+function archerLight(T){
+  const a=ARCHER_LIGHT;
+  a.gain.value.set(0,0);
+  if(SETTINGS.quality===1||!vmCamera.layers.isEnabled(LAYER_VM))return;
+  const m=vmCamera.matrixWorld.elements;
+  const c=a.center.set(m[12]-.45*m[8],m[13]-.45*m[9]-.12,m[14]-.45*m[10]);
+  a.sky.value.set(...T.sunDir).normalize();
+  const axis=a.axis.value;
+  a.gain.value.set(1,nearLightAxis(c,axis,T,a.scratch,true));
+  const target=a.target,r=renderer,current=r.getRenderTarget(),s=ARM_TILE;
+  target.viewport.set(0,0,2*s,s);r.setRenderTarget(target);r.clear(false,true,false);
+  try{
+    for(let i=0;i<2;i++){
+      const l=a.light,dir=i?axis:a.sky.value,mat=i?a.local.value:a.solar.value;
+      l.up.set(0,0,1).applyQuaternion(a.turn.setFromUnitVectors(a.pole,dir));
+      l.position.copy(c).addScaledVector(dir,2.1);l.lookAt(c);l.updateMatrixWorld(true);
+      mat.multiplyMatrices(l.projectionMatrix,l.matrixWorldInverse);
+      target.viewport.set(i*s,0,s,s);r.setRenderTarget(target);
+      r.render(a.world,l);
+      a.casts++;
+    }
+  }finally{
+    target.viewport.set(0,0,2*s,s);
+    r.setRenderTarget(current);
+  }
+}
 function renderGPU(T, W, H, time) {
   if (!GPOST.pipe || GPOST.key !== postKey(SETTINGS.quality)) buildPostGPU(SETTINGS.quality);
   gpuSyncTextures();
   const nf = renderer._nodes.nodeFrame; nf.update(); renderer.info.frame = nf.frameId;   // one node frame per game frame: every pass redraws
   const U = GRADE_U;
   U.uTime.value = time; U.uDmg.value = PLAYER.dmgFlash; U.uLow.value = GAME.state === 'playing' || GAME.state === 'over' ? clamp(1 - PLAYER.hp / PLAYER.maxHp / 0.35, 0, 1) : 0;
+  if(PLAYER.dmgFlash>0){
+    let x=0,y=0,total=0;
+    for(const h of PLAYER.hurtDirs){
+      const w=Math.max(0,h.t-.62);
+      x+=w*Math.sin(h.ang-PLAYER.yaw);
+      y+=w*Math.cos(h.ang-PLAYER.yaw);
+      total+=w;
+    }
+    U.uHurt.value.set(x,y).multiplyScalar(1/Math.max(.03,total));
+  }
   U.uVig.value=T.pr?.875:.824;
   U.uDisplay.value.set(R3.outW,R3.outH);
   OPTICS.sensor.value.set(...T.sensor);
   U.uExpo.value = T.expo * updateEye(T) * (1 + WX.flash * .64);
   adaptPasses();
   if(GPOST.shaft && sun.shadow.map)GPOST.shaft.map.value=sun.shadow.map.depthTexture;
-  U.uSat.value = T.sat; U.uGrade.value.set(...T.grade); U.uLift.value.set(...T.lift); U.uAberr.value = 0; U.uFocus.value = GAME.state === 'playing' && BOW.state === 'drawing' ? easeOut(BOW.draw) : 0; U.uRes.value.set(W, H); U.uSharp.value = SETTINGS.sharpness;
+  const projection=SPOTS[GANTRY.slot].caster.shadow.map;
+  if(GPOST.shaft&&projection)GPOST.shaft.search.value=projection.depthTexture;
+  U.uSat.value = T.sat; U.uGrade.value.set(...T.grade); U.uLift.value.set(...T.lift);
+  U.uRes.value.set(W, H); U.uSharp.value = SETTINGS.sharpness;
   U.uStreak.value = T.streak; U.uStreakThr.value = T.streakThr;
   U.uHal.value = T.halation; U.uWhite.value = T.white;
   updateLens(T, time);
@@ -1982,6 +2288,10 @@ function renderGPU(T, W, H, time) {
   vmCamera.layers.set((VM_ITEMS.n > 0 && !DBG.noVM) || R3.warming || R3.primeBatches ? LAYER_VM : 30);
   scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false;
   try {
+    GPU_PROF.tag='archer';
+    archerLight(T);
+    GPU_PROF.tag='infected';
+    drawRigLight(T);
     GPU_PROF.tag = 'reflection';
     const view=camera.matrixWorld.elements;
     const closedHall=Math.abs(view[12])<7.41&&view[14]>213.12&&view[14]<222.94&&view[13]<4.42&&view[10]<-.72;

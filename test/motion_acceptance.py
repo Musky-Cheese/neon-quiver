@@ -35,6 +35,14 @@ for key in ("walk", "run", "start", "turn", "injured", "rough", "stairs", "slope
 for key in ("car", "vault"):
     check(key + " peak sole penetration, cm", rows[tag, key]["peakPen_cm"], 0, 3)
 
+# Cross a step at an angle, sprint uphill and accelerate out of a charge.
+# The per-vertex minimum catches an outside toe over the next riser.
+for key in ("diagonal", "uphill", "stairRush"):
+    row = rows[tag, key]
+    check(key + " peak sole penetration, cm", row["peakPen_cm"], 0, 1)
+    check(key + " peak knee excursion, cm", row["kneeMax_cm"], 0, 21)
+    check(key + " peak segment ratio", row["lengthRatio"], .995, 1.005)
+
 check("stationary wall phase, cycles/s", rows[tag, "block"]["stationaryCycles_s"], 0, .02)
 check("turn peak angular acceleration, rad/s^2", rows[tag, "turn"]["angularAccelMax"], 0, 30)
 check("start/stop peak braking, m/s^2", rows[tag, "start"]["peakBraking"], 0, 6)

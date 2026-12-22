@@ -8,15 +8,16 @@ A first-person archery survival game for desktop browsers. Sector 7 is under qua
 
 New players start on **High** with **Auto** resolution, a compact HUD and the body camera. The camera defaults to **Stabilized** when reduced motion is requested. Choose any of seven Looks on the title screen. Use Settings or pause to adjust the camera, HUD, graphics and audio.
 
-**Clear Sight** adds a quieter field recurve, Quick Nock and new ways to turn the street against the infected. Open **Field guide** on the title or pause screen for eight illustrated tactics, including how to knock a brute’s helmet off. Try hitting the roof lights on a rescue van before crossing the plaza.
+**Breakwater** pairs a helmeted Brute with a Runner in the opening wave. Shoot the helmet at full draw, watch the flank and line up the exposed head. Both bows have new hand and arrow motion, and the street stays clearer during fast turns in the rain. Open **Field guide** on the title or pause screen for eight illustrated tactics, including how to knock a brute’s helmet off. Try hitting the roof lights on a rescue van before crossing the plaza.
 
 For the sharpest native view, try **High** with **100%** resolution. Check the internal pixel dimensions under Display. **Sharpness** defaults to 65% and is independent of the resolution setting.
 
+- [Breakwater notes](docs/breakwater.md) cover the encounter, difficulty, graphics and release tests.
 - [Shoreline notes](docs/shoreline.md) cover armor, scene resolution, Sakura Gardens, browser tests and the light bake.
 - [Clear Sight notes](docs/clear-sight.md) cover the earlier release, tests and limitations.
 - [Rendering guide](docs/camera-and-lighting.md) covers the camera, physical materials, lighting, weather, quality settings and checks for the current scene.
 - [Animation review](ANIMATION.md) and [motion credits](MOTION-CREDITS.md) explain the rig. Run `python tools/animlab.py` to inspect it locally.
-- The game loads its own three.js r186 build, shaders, fonts and scenes from this repository. A fresh desktop High session through the start of the first wave requested about 54 MB of data before HTTP compression. Caching and Looks affect transfer size.
+- The game loads its own three.js r186 build, shaders, fonts and scenes from this repository. A fresh desktop High session through the start of the first wave requested about 55 MB of data before HTTP compression. Caching and Looks affect transfer size.
 - A keyboard and mouse are required. The renderer uses WebGPU when available and falls back to WebGL2. Settings shows the active renderer.
 - First load includes shader compilation and preparing the city. Changing quality can require another compilation. Lighting Looks can be changed independently.
 

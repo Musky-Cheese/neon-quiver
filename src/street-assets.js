@@ -50,7 +50,7 @@ async function loadTransitAssets() {
 }
 
 function loadStreetAssets() {
-  return Promise.all([loadTransitAssets(), loadStreetModels()]);
+  return Promise.all([loadTransitAssets(), loadStreetModels(), loadPackaging()]);
 }
 async function loadStreetModels() {
   const loader = new GLBLoader();
@@ -135,6 +135,7 @@ function placeStreetAsset(kind, x, z, yaw, y=0, scale=1) {
 }
 
 function buildStreetAssets() {
+  buildPackaging();
   // All Last Transit models share one material and vertex format, so use one batch.
   function build(kind, keys) {
     const models = keys.map(k => STREET_ASSETS.get(k)).filter(m => m?.spots.length);
@@ -155,6 +156,7 @@ function buildStreetAssets() {
       model.batch = batch;
       model.geos = null; // BatchedMesh owns copies of the attributes now.
     }
+    batch.nqFixedBatch = true;
     batch.name = 'street-asset-' + kind;
     batch.matrixAutoUpdate = false; batch.castShadow = true; batch.receiveShadow = true;
     batch.computeBoundingSphere(); batch.userData.streamRadius = 1e5;
@@ -165,6 +167,7 @@ function buildStreetAssets() {
 }
 
 function updateStreetLODs(cam) {
+  stockDistance(cam);
   // Hysteresis keeps the main, mirror and shadow passes on the same mesh at a boundary.
   const factor = SETTINGS.quality === 1 ? 0.72 : SETTINGS.quality === 3 ? 1.24 : 1;
   for (const [kind, model] of STREET_ASSETS) {

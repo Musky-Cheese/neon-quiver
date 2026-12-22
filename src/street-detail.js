@@ -112,7 +112,7 @@ function buildStreetDetail(){
     geo.computeBoundingBox();geo.computeBoundingSphere();
     const m=new THREE.Mesh(geo,MAT.static);
     m.name='street-detail-'+key;m.matrixAutoUpdate=false;
-    m.castShadow=kind==='structure';m.receiveShadow=true;
+    m.castShadow=kind==='structure';m.receiveShadow=true;m.nqView=m.material;
     m.userData.streamRadius=kind==='structure'?81:kind==='flora'?43:kind==='counter'?28:34;
     m.userData.density=kind;
     scene.add(m);WORLD_MESHES.push(m);d.meshes.push(m);

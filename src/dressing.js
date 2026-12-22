@@ -209,7 +209,7 @@ function installDressing() {
     geo.computeBoundingBox();geo.computeBoundingSphere();
     const m=new THREE.Mesh(geo,MAT.static);
     m.name='dressing-'+kind+'-'+DRESS.groups.length;
-    m.matrixAutoUpdate=false;m.receiveShadow=true;
+    m.matrixAutoUpdate=false;m.receiveShadow=true;m.nqView=m.material;
     // Occluders in the daylight export. No extra cost in the live shadow cascades.
     m.userData.streamRadius=radius;
     DRESS.groups.push(m);scene.add(m);WORLD_MESHES.push(m);

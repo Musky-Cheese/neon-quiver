@@ -83,6 +83,18 @@ module.exports=async(p,shot)=>{
     await select('camera',val);
     assert.equal(await p.locator('#camera2').inputValue(),val);
   }
+  // A pre-Breakwater save has no difficulty key.
+  const checkDifficulty=async expected=>{
+    assert.equal(await p.inputValue('#difficulty'),expected);
+    assert.equal(await p.inputValue('#difficulty2'),expected);
+    assert.equal(await p.evaluate(()=>NQ.SETTINGS.difficulty),expected);
+    assert.equal(await p.evaluate(()=>JSON.parse(localStorage.nq_settings).difficulty),expected);
+    const line=await p.textContent('#damageInfo');
+    assert.equal(line,await p.textContent('#damageInfo2'));
+    assert.ok(line.includes({standard:'100%',assisted:'75%',veteran:'125%'}[expected]),line);
+  };
+  await checkDifficulty('standard');
+  await select('difficulty','assisted');await checkDifficulty('assisted');
   await checkQuality('', ['1','3','2']);
   await select('readout','minimal');await click('closeDetails');
   await click('playBtn');
@@ -95,6 +107,8 @@ module.exports=async(p,shot)=>{
   await shot('full');await p.keyboard.up('m');assert.equal(await mode(),'minimal');
   await key('p');assert.equal(await state(),'paused');
   assert.equal(await p.locator('#readout2').inputValue(),'minimal');
+  await checkDifficulty('assisted');
+  await select('difficulty2','veteran');await checkDifficulty('veteran');
   await checkQuality('2', ['3','1','2']);
   await select('readout2','field');await click('pausedControls');
   await key('p');assert.equal(await state(),'paused');
@@ -109,5 +123,6 @@ module.exports=async(p,shot)=>{
   assert.equal(await state(),'title');
   assert.equal(await p.evaluate(()=>JSON.parse(localStorage.nq_settings).readout),'field');
   assert.equal(await p.locator('#readout').inputValue(),'field');
+  await checkDifficulty('veteran');
   await shot('returned');
 };

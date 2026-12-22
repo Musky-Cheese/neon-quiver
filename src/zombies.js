@@ -68,7 +68,7 @@ function spawnZombie(type, x, z, wave) {
     slamCd: 4, summonCd: 10, roarT: 0, jaw: 0, vx: 0, vz: 0,
     // locomotion (zLocomote): forward speed, carried velocity, a lane to walk in, a side to flank from, the melee token
     sp: 0, mvx: 0, mvz: 0, lane: rand(-1, 1), flank: Math.random() < 0.35 ? (Math.random() < 0.5 ? -1 : 1) : 0,
-    los: false, losT: rand(0, 0.3), tok: false, tokCd: 0, atkN: 0, slotA: 0, holdR: rand(0, 0.8),
+    overCover: false, detour: null, los: false, losT: rand(0, 0.3), tok: false, tokCd: 0, atkN: 0, slotA: 0, holdR: rand(0, 0.8),
     // spitter/screamer/climber state
     spitCd: rand(2.5, 4.5), screamCd: rand(5, 9), buffT: 0, climbState: 'ground', climbCd: rand(3, 6), climbT: 0, perchT: 0, pounceT: 0,
     // hit reactions (damped springs): head pitch, torso pitch, torso yaw, leg buckle
@@ -106,7 +106,8 @@ function pushOutCircle(o, rad) {
   const [boxes, circles] = worldCandidates(o.x - rad - 0.5, o.x + rad + 0.5, o.z - rad - 0.5, o.z + rad + 0.5);
   for (const b of boxes) {
     if (o.y > b.y1 - 0.02) continue;   // standing on top of it
-    if ((o.grounded || o.T) && b.y1 - (o.y || 0) < (o.T ? 0.45 : 0.33)) continue;   // a step you can walk up (zombies wade over low ones)
+    if ((o.grounded || o.T) && b.y1 - (o.y || 0) < (o.T ? 0.45 : 0.33) &&
+        !(o.vaultCd>0&&!o.vault&&o.y>o.floor+.1)) continue;   // a step you can walk up (zombies wade over low ones)
     if (b.y0 > o.y + 2.2) continue;     // overhead (upper floors above a walk-in shop, the manor roof)
     const cx = clamp(o.x, b.x0, b.x1), cz = clamp(o.z, b.z0, b.z1);
     const dx = o.x - cx, dz = o.z - cz, d2 = dx * dx + dz * dz;
@@ -165,13 +166,20 @@ function damageZombie(z, dmg, part, hitPos, dir, arrowType, power = 1, explosive
   }
   if (dir && z.type !== 'boss') { const kb = z.type === 'brute' ? 0.15 : 0.45; z.vx += dir[0] * kb * 6 * power; z.vz += dir[2] * kb * 6 * power; }
   if (dir) z.sp *= 1 - 0.45 * k;   // a hit knocks the stride out of it: it has to build its speed back up
-  if (hitPos && dmg > 3) bloodBurst(hitPos[0], hitPos[1], hitPos[2], dir, part === 'head' ? 26 : 14, 1, z.type === 'boss' ? 2 : 1);
+  if(hitPos&&dmg>3){
+    const medium=explosive?'flesh':impactMedium(z,part);
+    if(medium!=='plate')bloodBurst(...hitPos,dir,part==='head'?26:medium==='cloth'?8:14,
+      medium==='cloth'?.72:1,z.type==='boss'?2:1);
+  }
   // enough damage to the legs drops walkers and runners to a crawl
   if (!z.crawl && part === 'legs' && (z.type === 'walker' || z.type === 'runner') && z.legDmg >= 0.4 * z.maxHp && z.hp > 0) {
     z.down=0; zBreak(z); z.crawl = true; z.crawlT = 0; z.state = 'walk'; z.speed *= 0.34; bloodBurst(z.hipL[0], z.hipL[1], z.hipL[2], null, 16);
   }
   if(z.hp>0&&part==='head'&&dir&&power>=.94&&(arrowType===AT.STD||arrowType===AT.PIERCE)){
-    releaseHelmet(z,dir);
+    if(wearsHelmet(z)){
+      releaseHelmet(z,dir,hitPos,power);
+      unseatBrute(z);
+    }
   }
   if (z.hp <= 0) { killZombie(z, part, dir, arrowType, hitPos, power, explosive); return true; }
   return false;
@@ -182,7 +190,7 @@ function killZombie(z, part, dir, arrowType, hitPos, power = 1, explosive = fals
   // penetrating and explosive hits can still separate damaged armour.
   // head trauma
   if (part === 'head' && z.type !== 'boss') {
-    if(wearsHelmet(z))releaseHelmet(z,dir);
+    if(wearsHelmet(z))releaseHelmet(z,dir,hitPos,power);
     else if(arrowType===AT.BLAST||arrowType===AT.PIERCE&&power>.87){
       if(fxRand()<.5){z.jawGone = true; spawnDebris(MODEL.jaw, z.head, [(dir?.[0]||0)*3+fxRange(-1,1), 2.5, (dir?.[2]||0)*3+fxRange(-1,1)], z.scale, z.skin, z.skin, null); bloodBurst(z.head[0], z.head[1] - 0.08, z.head[2], dir, 30, 1.2); }
       else {z.headless=true;z.neckBleed=1.6;bloodBurst(...z.head,dir,48,1.39,1.13);}
@@ -334,8 +342,12 @@ function updateZombies(dt, time) {
           z.lastCallAt=GAME.playT+6.2+z.holdR;
         }
       }
-      spd *= huntApproach(z, P, dist, reach, dt);
-      if(z.type!=='boss')spd*=packApproach(z,dt,dist);
+      const formation=followEdge(z,P,dist,dt,reach)?1:
+        z.escort||z.braceEnd>GAME.playT?escortApproach(z,P,dist,dt):null;
+      if(formation===null){
+        spd*=huntApproach(z,P,dist,reach,dt);
+        if(z.type!=='boss')spd*=packApproach(z,dt,dist);
+      }else spd*=formation;
       if(z.balance>0)spd*=1-zEase(z.balance/z.balanceTime,.06,.91);
       if(z.down)spd=0;
       else if(!z.crawl)spd*=(1-.68*z.legDmg/z.maxHp)*(z.fury>0?1.16:1);
@@ -418,6 +430,8 @@ function zRoute(z, dt, P, dist, reach, melee) {
     z.losT = dist>36 ? .64+.3*z.holdR : dist<6 ? .11 : rand(.18,.3);
     const oy = z.y + 0.9, dx = P.x - z.x, dy = (P.y || 0) + 0.9 - oy, dz = P.z - z.z, L = Math.hypot(dx, dy, dz) || 1e-3;
     z.los = dist < 34 && Math.abs(dy) < 1.4 && (() => { const t = rayWorld(z.x, oy, z.z, dx, dy, dz, L); return t === null || t > L - 0.4; })();
+    z.overCover=melee && !z.los && seesOver(z,P,dist);
+    if(z.hunt?.style==='cut')readStride(z,P,dist);
   }
   if(z.type!=='boss'){
     const k=zSense(z,P,dt,dist);
@@ -433,7 +447,9 @@ function zRoute(z, dt, P, dist, reach, melee) {
       const lx = _nc[0] + fz / fl * o, lz = _nc[1] - fx / fl * o;
       if (navOpen(lx, lz)) { _rt[0] = lx; _rt[1] = lz; } else { _rt[0] = _nc[0]; _rt[1] = _nc[1]; }
     }
-    return there && Math.abs(z.y-P.y)<1.4 ? 0 : 1;
+    // Proximity across a wall is not arrival. Keep following the
+    // route until a clear slot or an actual strike is available.
+    return 1;
   }
   const ux = (P.x - z.x) / dist, uz = (P.z - z.z) / dist;
   if (melee && !z.crawl && z.type !== 'boss' && dist < 7.5 && (z.tok || MELEE_TYPES[z.type])) {
@@ -442,6 +458,7 @@ function zRoute(z, dt, P, dist, reach, melee) {
       if (navOpen(sx, sz)) { _rt[0] = sx; _rt[1] = sz; }
       const ds = Math.hypot(_rt[0] - z.x, _rt[1] - z.z);
       _rt[3] = ds;
+      if(z.intercept)leadStride(z,dist,ux,uz,dt);
       return ds < 0.25 ? 0 : 1;
     }
     // waiting ring: a second row half a step outside reach, swaying, shuffling round to make room
@@ -508,9 +525,9 @@ function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
       if(OBJ.cur?.type==='nest')avoidHive(z,dx,dz);
       z.steerX=_sep[0];z.steerZ=_sep[1];
     }
-    const steerGain = z.pathMetres != null ? .38 : 1;
+    const steerGain = z.detour?.active ? .27 : z.pathMetres != null ? .38 : 1;
     dx+=z.steerX*steerGain;dz+=z.steerZ*steerGain;
-    if (z.stuckT > 0.5) { const px = dz * z.side * 0.9, pz = -dx * z.side * 0.9; dx += px; dz += pz; }
+    if (!z.detour?.active && z.stuckT > 0.5) { const px = dz * z.side * 0.9, pz = -dx * z.side * 0.9; dx += px; dz += pz; }
     const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
   }
   if (zSlowK(z) <= 0) { z.sp = 0; z.mvx = 0; z.mvz = 0; }   // frozen solid / stunned: no sliding
@@ -542,10 +559,12 @@ function zLocomote(z, dt, tx, tz, spd, face, strafeMax, rem = Infinity) {
   if (z.moveName) zDrive(z,dt);
   z.x += (z.mvx + z.vx) * dt; z.z += (z.mvz + z.vz) * dt; z.vx *= Math.max(0, 1 - 6 * dt); z.vz *= Math.max(0, 1 - 6 * dt);
   for (const o of zombieCandidates(z.x - 2.2, z.x + 2.2, z.z - 2.2, z.z + 2.2)) { if (o === z || o.dead || o.state === 'drop' || Math.abs(z.y-o.y)>1.8) continue; const sx = z.x - o.x, sz = z.z - o.z, d2 = sx * sx + sz * sz, R = 0.55 * (z.scale + o.scale); if (d2 < R * R && d2 > 1e-6) { const d = Math.sqrt(d2), k = (R - d) / d * (z.tok === o.tok ? 0.5 : z.tok ? 0.2 : 0.8); z.x += sx * k; z.z += sz * k; } }
+  const shear=GAME.state==='playing'&&brushPast(z,PLAYER,dt);
   // and none walks into the player's body: momentum stops at the skin
   if (GAME.state !== 'title') { const P = PLAYER, ax = z.x - P.x, az = z.z - P.z, d = Math.hypot(ax, az), R = 0.4 + 0.3 * z.scale;
     if (d < R && d > 1e-4 && Math.abs((P.y || 0) - z.y) < 1.4) { const nx = ax / d, nz = az / d, vn = z.mvx * nx + z.mvz * nz; z.x = P.x + nx * R; z.z = P.z + nz * R; if (vn < 0) { z.mvx -= vn * nx; z.mvz -= vn * nz; } } }
   pushOutCircle(z, 0.32 * z.scale);
+  settlePressure(z,dt,shear);
   const moved = Math.hypot(z.x - z.lastX, z.z - z.lastZ);
   z.mv = dt ? moved/dt : 0;
   z.odometer = (z.odometer||0)+moved;
@@ -570,12 +589,17 @@ function zStallCheck(z, dt, dist, engaged) {
   }
   if(engaged||z.progressX===undefined||pd<(z.bestD??1e9)-1){
     z.progressX=z.x;z.progressZ=z.z;
+    z.extraTurn=false;
+  } else if(!z.extraTurn && z.progT>9 && (z.x-z.progressX)**2+(z.z-z.progressZ)**2 > 8*8 && z.stuckT<.3){
+    // On a long walk around a fence the quantized street distance can
+    // increase for a while. Grant a single extension for real travel.
+    z.progT=0;z.extraTurn=true;
   }
   if (engaged || pd < (z.bestD ?? 1e9) - 1) { z.bestD = pd; z.progT = 0; } else z.progT = (z.progT || 0) + dt;
   if ((z.progT > (z.crawl ? 30 : 12) && dist > 5) || !isFinite(z.x + z.z)) {
     const s = navSpawnPoint();
     z.floor = z.y = groundAt(s[0],s[1],.15,.2);
-    z.x = s[0]; z.z = s[1]; z.lastX = z.x; z.lastZ = z.z; z.bestD = 1e9; z.progT = 0; z.progressX=z.x; z.progressZ=z.z; z.stuckT = 0; z.vx = z.vz = 0; z.sp = z.mvx = z.mvz = 0; z.tok = false;
+    z.x = s[0]; z.z = s[1]; z.lastX = z.x; z.lastZ = z.z; z.bestD = 1e9; z.progT = 0; z.progressX=z.x; z.progressZ=z.z; z.detour=null; z.stuckT = 0; z.vx = z.vz = 0; z.sp = z.mvx = z.mvz = 0; z.tok = false;
     if (z.type === 'climber') { z.climbState = 'ground'; z.y = 0; z.climbCd = rand(2, 4); }
   }
 }
@@ -722,57 +746,6 @@ function hasLineOfSight(z, P) {
   const ox = z.x, oy = z.y + 1.3 * z.scale, oz = z.z, dx = P.x - ox, dy = (P.y || 0) + 1.2 - oy, dz = P.z - oz, L = Math.hypot(dx, dy, dz) || 1e-3;
   const t = rayWorld(ox, oy, oz, dx, dy, dz, L);
   return t === null || t > L - 0.5;
-}
-const ZPROJ = [];
-function spitAt(z, P) {
-  const ox = z.x, oy = z.y + 1.35 * z.scale, oz = z.z;
-  const dx = P.x - ox, dz = P.z - oz, dist = Math.hypot(dx, dz) || 1e-3, spd = 13, t = dist / spd;
-  const vx = dx / t, vz = dz / t, vy = ((P.y || 0) + 1.1 - oy) / t + 0.5 * 9.5 * t;
-  ZPROJ.push({ x: ox, y: oy, z: oz, vx, vy, vz, t: 0, life: 3, dmg: 9 * (1 + Math.max(0, GAME.wave - 1) * 0.02) });
-  AUD.spit(PLAYER.at(z.x, z.z));
-  emit(ox, oy, oz, vx * 0.08, vy * 0.08 + 1, vz * 0.08, 0.3, [0.4, 0.9, 0.15], 0.06, 0, 1, 0.4);
-}
-function updateZProj(dt) {
-  for (let i = ZPROJ.length - 1; i >= 0; i--) {
-    const a = ZPROJ[i]; a.t += dt; a.vy -= 9.5 * dt;
-    const nx = a.x + a.vx * dt, ny = a.y + a.vy * dt, nz = a.z + a.vz * dt;
-    if (Math.random() < dt * 40) emit(lerp(a.x, nx, 0.5), lerp(a.y, ny, 0.5), lerp(a.z, nz, 0.5), rand(-0.2, 0.2), rand(-0.1, 0.1), rand(-0.2, 0.2), 0.3, [0.4, 0.9, 0.15], 0.05, 1, 2, 0.1);
-    const stepLen = Math.hypot(a.vx,a.vy,a.vz)*dt;
-    let hit = rayWorld(a.x,a.y,a.z,a.vx,a.vy,a.vz,stepLen)!==null;
-    if (!hit && GAME.state === 'playing' && !PLAYER.dead) {
-      const h = clamp(ny,PLAYER.y+.29,PLAYER.y+PLAYER.eyeH-.11);
-      if (Math.hypot(nx-PLAYER.x,ny-h,nz-PLAYER.z)<.44 && zClear(a,PLAYER,h)) {
-        PLAYER.hurt(a.dmg,a.x,a.z,'Spitter acid'); hit=true;
-      }
-    }
-    if (!hit && ny <= 0.05) hit = true;
-    if (!hit && a.t > a.life) hit = true;
-    if (hit) {
-      burst(nx, Math.max(0.1, ny), nz, 18, [0.35, 1, 0.2], 4, 0.5, 0.07, 6, 1.3);
-      for (let k = 0; k < 3; k++) emit(nx, Math.max(0.05, ny), nz, rand(-1, 1), rand(0.2, 1), rand(-1, 1), rand(0.4, 0.8), [0.35, 0.9, 0.15], -rand(0.05, 0.12), 4, 0.8, 0);
-      ZPROJ.splice(i, 1); continue;
-    }
-    a.x = nx; a.y = ny; a.z = nz;
-  }
-}
-function drawZProj() { for (const a of ZPROJ) drawItem(MESH.sphere, M4.trs(poolM(), a.x, a.y, a.z, 0, 0, 0, 0.09, 0.09, 0.09), [0.35, 0.9, 0.15], [0.5, 1.6, 0.2]); }
-function updateSpitter(z, dt, P) {
-  const dx = P.x - z.x, dz = P.z - z.z, dist = Math.hypot(dx, dz) || 1e-3;
-  let hold = false, spdK = 1;
-  if (dist<=18 && (z.losT-=dt)<=0) { z.losT=.21; z.los=hasLineOfSight(z,P); }
-  if (dist<=18 && !z.los) spdK=zRoute(z,dt,P,dist,1.6,false);
-  else if (dist < 8) { _rt[0] = z.x - dx; _rt[1] = z.z - dz; } else if (dist <= 16) { hold = true; _rt[0] = P.x; _rt[1] = P.z; } else spdK = zRoute(z, dt, P, dist, 1.6, false);
-  const spd = z.speed * zSlowK(z) * (z.wade || 1) * (1 - z.flinch * 0.6) * (hold ? 0.12 : 1) * spdK;
-  // inside its engagement band it keeps its aim on the player, backing off or edging in without turning away
-  zLocomote(z, dt, _rt[0], _rt[1], spd, dist >= 6 && dist <= 18 ? P : null, 2.2);
-  z.phase += dt * 5.2 * (z.mv > 0.1 ? 1 : 0.2);
-  z.spitCd -= dt;
-  if (z.state === 'walk' && dist >= 6 && dist <= 18 && z.spitCd <= 0 && GAME.state === 'playing' && hasLineOfSight(z, P)) { infectedCall(z, 'rattle', 3); z.spitAim={x:P.x,y:P.y,z:P.z}; z.state = 'attack'; z.atkT = 0; z.hitDone = false; }
-  if (z.state === 'attack') {
-    z.atkT += dt / 1.1 * zAtkK(z);
-    if (!z.hitDone && z.atkT > 0.5) { z.hitDone = true; spitAt(z, z.spitAim); z.spitCd = rand(2.6, 4.2); }
-    if (z.atkT >= 1) z.state = 'walk';
-  }
 }
 function screamPulse(z) {
   infectedCall(z, 'shriek', 3); AUD.scream(PLAYER.at(z.x, z.z, infectedHeight(z))); shakeNear(z, 0.15); flashLight(z.x, 1.6, z.z, [1.3, 0.4, 1.6], 12, 0.5);
@@ -1055,11 +1028,12 @@ function zFrame(z, part) { // 'head' -> neck frame, else torso frame (world matr
   if (ZRIG.ready && z.rig) return (part === 'head' ? z.rig.B.neck : z.rig.B[part] || z.rig.B.spine).matrixWorld.elements;
   return part === 'head' ? _F.neck : _F.tor;
 }
-function localize(z, part, pw, dir) {
+function localize(z, part, pw, dir, up=SHAFT_UP) {
   ensurePose(z);
   const F = zFrame(z, part);
   const inv = M4.invert(M4.create(), F); if (!inv) return null;
-  return { lp: M4.pt(inv, pw[0], pw[1], pw[2], [0, 0, 0]), ld: M4.dir(inv, dir[0], dir[1], dir[2], [0, 0, 0]) };
+  return { lp: M4.pt(inv, pw[0], pw[1], pw[2], [0, 0, 0]), ld: M4.dir(inv, dir[0], dir[1], dir[2], [0, 0, 0]),
+    lu: M4.dir(inv,...up,[0,0,0]) };
 }
 function drawZombieFramesOnly(z) {
   const saved = DRAW_SUPPRESS.on; DRAW_SUPPRESS.on = true; drawZombie(z, GAME.time); DRAW_SUPPRESS.on = saved;

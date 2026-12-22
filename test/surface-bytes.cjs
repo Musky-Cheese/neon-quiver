@@ -19,7 +19,23 @@ const {chromium}=require('playwright');
     const src=fs.readFileSync('src/surface-pack.js','utf8');
     await page.addScriptTag({content:'const TEX_VER="test",TEX_LAYERS=Array(18);\n'+src});
     const result=await page.evaluate(async()=>{
+      function gradients({a,n,w,depth,wear}){
+        const tile=w*w*4;
+        if(a.length!==depth*tile||n.length!==(depth+1)*tile)throw Error('Surface slice count');
+        // Sample both axes on either side of each wrap seam as well as
+        // the interior. A missing weather strip must be perfectly level.
+        const points=[0,1,w-2,w-1];
+        for(let i=0;i<w;i+=7)points.push(i);
+        for(const y of points)for(const x of points)for(const L of [0,1]){
+          const at=(u,v)=>a[L*tile+4*((v+w)%w*w+(u+w)%w)+3];
+          const i=depth*tile+4*(y*w+x)+L*2;
+          const code=d=>wear?Math.min(255,Math.max(0,128+d)):128;
+          if(n[i]!==code(at(x+1,y)-at(x-1,y))||n[i+1]!==code(at(x,y+1)-at(x,y-1)))
+            throw Error('Wear gradient '+[w,depth,x,y,L]);
+        }
+      }
       const describe=async data=>{
+        gradients(data);
         const digest=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),
           n=>n.toString(16).padStart(2,'0')).join('');
         const {depth,w,wear,tracks,windows,means}=data;
@@ -38,7 +54,9 @@ const {chromium}=require('playwright');
       const optional=[];
       for(const missing of [3,7,9,10,11]){
         const strips=root.slice();strips[missing]=null;
-        const {depth,wear,windows,tracks}=await packSurfaces(strips,128,18);
+        const data=await packSurfaces(strips,128,18);
+        gradients(data);
+        const {depth,wear,windows,tracks}=data;
         optional.push([depth,wear,windows,tracks]);
       }
       const empty=root.slice();empty[1]=null;

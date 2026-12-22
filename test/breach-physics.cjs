@@ -26,6 +26,29 @@ async function run(){
  assert.ok(await api.loadModels());
  const count=180;
  for(const scan of [true,false]){
+  // Equal hits must reproduce the same flight even after consuming
+  // unrelated particle randomness. Centre, high and off-axis strikes
+  // exercise the direction of roll and the speed of the pitch.
+  const matrixWorld=new THREE.Matrix4().compose(new THREE.Vector3(0,2,0),
+    new THREE.Quaternion(),new THREE.Vector3(1.5,1.5,1.5));
+  function launch(side,height,d,dir=[0,0,-1]){
+    const z={rig:{mz:scan&&{geo:{userData:{shell:true}}},B:{neck:{matrixWorld}}},type:'brute'};
+    const p=[scan?-.012:0,2+1.5*(scan?.278:.17),1.5*(scan?.052:.015)];
+    p[0]+=side;p[1]+=height;
+    api.setup([[],[]]);
+    api.releaseHelmet(z,dir,p.map((x,i)=>x+d*dir[i]),1);
+    const {shell:s,v}=api.DEBRIS[0];
+    return [...v,...s.angular.toArray()];
+  }
+  const l=launch(-.146,0,0),r=launch(.146,0,0),m=launch(0,0,0);
+  for(let j=0;j<23;j++)R(-1,1);
+  assert.deepEqual(r,launch(.146,0,0));
+  assert.ok(l[0]<m[0]&&r[0]>m[0]&&l[4]<0&&r[4]>0&&l[5]<0&&r[5]>0,'symmetric strike');
+  assert.ok(launch(0,.136,0)[3]<m[3]&&launch(0,-.136,0)[3]>m[3],'crown torque');
+  for(const dir of [[.36,.48,-.8],[-.8,.6,0],[0,-1,0],[0,1,0]]){
+    const a=launch(.047,.038,.162,dir),b=launch(.047,.038,-.21,dir);
+    assert.ok(a.every((v,i)=>Math.abs(v-b[i])<1e-8),'invariance along the ray');
+  }
   const stats=[];
   for(let trial=0;trial<count;trial++){
    const kind=trial%5,base=kind===2 ? .67 : 0;
@@ -46,6 +69,12 @@ async function run(){
    api.releaseHelmet(z,[0,0,-1]);
    assert.equal(api.DEBRIS.length,1);
    const d=api.DEBRIS[0],s=d.shell,hz=[20,24,30,60,90,120,144,240][trial%8];
+   if(scan&&trial===0){
+    const a=d.mesh.attributes.position.array;
+    const radius=s.radius/Math.max(s.scale.x,s.scale.y,s.scale.z);
+    for(let j=0;j<a.length;j+=3)
+     assert.ok(Math.hypot(a[j],a[j+1],a[j+2])<radius,'Fitting outside collision radius');
+   }
    let clearance=10,tilt,inside=0,t=0,top=0;
    for(let i=0;i<6*hz;i++){
     t=(i+1)/hz;

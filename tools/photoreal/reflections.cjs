@@ -1,6 +1,7 @@
 // Run with test/rebirth.cjs and PROBE_BAKE=1. Write the four filtered CubeUV bands
 // from Three's own 128px PMREM, in the same orientation as the runtime sampler.
 const sharp=require('sharp'),fs=require('fs');
+const {elevation}=require('./elevations.cjs');
 module.exports=async(p,save)=>{
  const {tiles,W,H}=await p.evaluate(()=>{
    const {centres,tile,W,H}=window.probeTools();
@@ -63,6 +64,8 @@ module.exports=async(p,save)=>{
    if(slot%48===47)console.log(k,slot+1,'/',tiles.length,new Date().toISOString());
   }
   save('captures-'+k,summary);
+  // All six cube bands must be in place before filling their gaps.
+  await elevation(p,k,data);
   const info=await sharp(data,{raw:{width:W,height:H,channels:3}}).webp({quality:96,smartSubsample:true}).toFile(out+'/'+k+'.webp');
   console.log(k,info.size);
  }

@@ -52,7 +52,7 @@ const tours={
   if(process.env.NORMAL_REFERENCE&&u.pathname==='/game.js')
     return r.fulfill({contentType:'text/javascript',body:require('./normal-packing.cjs').instrument(fs.readFileSync(fn,'utf8'))});
   if(process.env.PROBE_BAKE&&u.pathname==='/game.js')
-    return r.fulfill({contentType:'text/javascript',body:fs.readFileSync(fn,'utf8')+'\nwindow.probeTools=()=>({centres:REF_CENTRES,tile:reflectionTile,W:REF_W,H:REF_H,cubeCam,envFace,pmrem,capRT,PL,AIR});'});
+    return r.fulfill({contentType:'text/javascript',body:fs.readFileSync(fn,'utf8')+'\nwindow.probeTools=()=>({centres:REF_CENTRES,tile:reflectionTile,W:REF_W,H:REF_H,cubeCam,envFace,envHide,pmrem,capRT,PL,AIR});'});
   if(process.env.KEY_TRACE&&u.pathname==='/game.js')
     return r.fulfill({contentType:'text/javascript',body:require('./overcharge-trace.cjs').instrument(fs.readFileSync(fn,'utf8'))});
   if(process.env.SURVEY&&u.pathname==='/game.js')

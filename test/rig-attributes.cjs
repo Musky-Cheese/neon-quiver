@@ -5,6 +5,16 @@ module.exports=async(p,save)=>{
   const results=await p.evaluate(()=>Object.values(NQ.MZ).map(m=>{
     const {position,normal,skinWeight:w,skinIndex:b,color,part,uv}=m.close.attributes;
     let unit=0,weights=0,invalid=0,details=0,wardrobe=0,off=0,rim=0,seams=0;
+    // Two ankles plus a wrist, grip and finger joint per hand.
+    // All ten scans must fit the same GPU matrix layout.
+    const cap=m.boneNames.length+2+3*m.hands.length;
+    if(cap!==21)throw Error(m.name+' unexpected palette');
+    for(let i=0;i<2;i++){
+      let influenced=0;
+      const finger=m.boneNames.length+4+3*i;
+      for(let j=0;j<position.count;j++)if(b.getW(j)===finger&&w.getW(j)>.75)influenced++;
+      if(influenced<32)throw Error(m.name+' unbound knuckle '+i);
+    }
     for(let i=0;i<position.count;i++){
       const tag=color.getW(i);
       if(tag<1.5)continue;
@@ -14,7 +24,6 @@ module.exports=async(p,save)=>{
       if(!Number.isFinite(length)||Math.abs(length-1)>.012)unit++;
       const sum=w.getX(i)+w.getY(i)+w.getZ(i)+w.getW(i);
       if(!Number.isFinite(sum)||Math.abs(sum-1)>.006)weights++;
-      const cap=m.boneNames.length+2+m.hands.length*2;
       for(let j=0;j<4;j++)if(b.getComponent(i,j)>=cap||w.getComponent(i,j)<0)invalid++;
       if(!(Math.hypot(position.getX(i),position.getY(i),position.getZ(i))<=3)||
          !Number.isFinite(part.getX(i)+uv.getX(i)+uv.getY(i)))off++;

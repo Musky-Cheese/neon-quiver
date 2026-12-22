@@ -177,7 +177,11 @@ function glanceAtBay(b,a,x,y,z){
   const dir=u>=0?1:-1;
   const tx=b.x+u*b.c+v*b.s,tz=b.z-u*b.s+v*b.c;
   const floor=bayFloor(tx,tz);
-  a.drop={bay:b,x,y,z,tx,tz,floor,axis:a.dir.slice(),dir,done:false,flight:Math.sqrt(2*Math.max(.031,y-floor)/9.81)};
+  fallFromFixture(a,x,y,z,tx,tz,floor,b.c,b.s,dir);
+  a.drop.bay=b;
+}
+function fallFromFixture(a,x,y,z,tx,tz,floor,c,s,dir){
+  a.drop={x,y,z,tx,tz,floor,c,s,axis:a.dir.slice(),dir,done:false,flight:Math.sqrt(2*Math.max(.031,y-floor)/9.81)};
 }
 function bayFloor(x,z){
   let floor=Math.max(.02,groundAt(x,z,.035,.042));
@@ -185,7 +189,7 @@ function bayFloor(x,z){
   if(surface?.ny>.91)floor=Math.max(surface.y,floor);
   return floor+.023;
 }
-function updatePaneArrow(a){
+function updateFallingShaft(a){
   const q=a.drop,t=a.stuckT;
   if(q.done)return;
   const u=clamp(t/q.flight,0,1),s=smooth(u),move=1-(1-u)**2;
@@ -193,7 +197,7 @@ function updatePaneArrow(a){
   a.x=lerp(q.x,q.tx,move);a.z=lerp(q.z,q.tz,move);
   a.y=lerp(q.y,q.floor,u*u)+.187*rebound*(1-rebound);
   const tilt=-.39*Math.sin(Math.PI*u)-.036*Math.sin(rebound*TAU);
-  const dx=lerp(q.axis[0],q.bay.c*q.dir,s),dz=lerp(q.axis[2],-q.bay.s*q.dir,s);
+  const dx=lerp(q.axis[0],q.c*q.dir,s),dz=lerp(q.axis[2],-q.s*q.dir,s);
   const dy=lerp(q.axis[1],tilt,s),inv=1/Math.max(.0001,Math.hypot(dx,dy,dz));
   a.dir[0]=dx*inv;a.dir[1]=dy*inv;a.dir[2]=dz*inv;
   if(u===1&&!q.bounced){
@@ -268,8 +272,17 @@ function strikeBay(b,a,x,y,z){
   }else{
     shatterBay(b,x,y,z,v);
   }
-  fxSurfaceHit(x,y,z,a.dir,'glass');
-  if(!broken)AUD.thunk(PLAYER.at(x,z,y),'glass');
+  if(broken)fxSurfaceHit(x,y,z,a.dir,'glass');
+  else{
+    // Lamination catches most fragments until the second strike.
+    for(let i=0;i<5*fxBudget();i++){
+      const d=fxRange(.14,.73),r=fxRange(-.97,.97);
+      const p=fxChip(x,y,z,b.c*r-b.s*d*v,fxRange(-.5,1.05),-b.s*r-b.c*d*v,
+        FX_CHIPS.glass,fxRange(.014,.047),fxRange(.13,.43));
+      p.mode=FX_GLASS;p.a=.68;
+    }
+    AUD.thunk(PLAYER.at(x,z,y),'glass');
+  }
   zNoise(x,z,broken?27:14);
   if(a.type===AT.PIERCE){
     fxPierce(x,y,z,a.dir,true);

@@ -29,6 +29,9 @@ const scenes = {
   turn: { demo: 'Turn 180', view: 'side' },
   turn90: { demo: 'Turn 90', view: 'top' },
   stairs: { floor: 'Stairs' },
+  diagonal: { floor: 'Stairs', speed: 1.47, dir: 15 },
+  uphill: { floor: 'Stairs', breed: 'runner', speed: 5.93, dir: -10 },
+  stairRush: { demo: 'Attack', floor: 'Stairs', breed: 'runner', speed: 5.5 },
   slope: { floor: 'Slope' },
   rough: { floor: 'Uneven' },
   injured: { demo: 'Injured' },
@@ -170,7 +173,9 @@ const scenes = {
           move: z.moveName, atk: z.atkT,
           hands: ['L','R'].map(k => {
             const palm = z.motion?.prone?.[k], el = B['elbow' + k];
-            const point = new V(0, -(palm?.reach || 0.342), 0).applyMatrix4(el.matrixWorld);
+            const wrist = z.vault && B['wrist' + k];
+            const point = wrist ? new V().setFromMatrixPosition(wrist.matrixWorld) :
+              new V(0, -(palm?.reach || 0.342), 0).applyMatrix4(el.matrixWorld);
             const grip = z.motion?.[k];
             const hold = grip?.gripW > 0.99 && !palm;
             return [...point.toArray(), palm?.support || hold ? 1 : 0,
@@ -271,6 +276,15 @@ const scenes = {
     }
     if (mode === 'ui') {
       await p.screenshot({ path: path.join(dir, 'lab.png') });
+      // Manual captures can submit multiple poses in one browser frame.
+      await p.evaluate(() => {
+        for (let i=0; i<8; i++) {
+          lab.tick();
+          lab.draw();
+          const r=lab.getActor().rig;
+          if (r.skelN !== r.poseN) throw Error('Stale skin at lab step '+i);
+        }
+      });
       for (const s of ['Turn 90', 'Walk / run', 'Traverse', 'Climb', 'Pack 8', 'Crowd 200']) {
         await p.selectOption('#demo', s);
         await p.click('#step');

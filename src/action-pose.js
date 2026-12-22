@@ -23,9 +23,15 @@ function beginTransition(z, r, driven, dt) {
   const b = r.B.pelvis;
   if (key !== 'gait') {
     z.motion.L.locked = z.motion.R.locked = z.motion.L.ready = z.motion.R.ready = false;
+    z.motion.pushSide = 0;
+    z.motion.L.driving = z.motion.R.driving = false;
   }
   if (r.mode !== key) r.deathFrom=null;
-  if (r.mode && r.mode !== key && key !== 'raw') {
+  // An arrow can break a swing or a hold while the locomotion
+  // controller keeps driving the feet. Decay the interrupted pose too.
+  const freed=key==='gait'&&r.mode===key&&r.swing&&!z.moveName&&z.atkT<1;
+  r.swing=!!z.moveName;
+  if (freed || (r.mode && r.mode !== key && key !== 'raw')) {
     const bones = r.mesh.skeleton.bones;
     const fade =
       r.fade ||
@@ -36,6 +42,14 @@ function beginTransition(z, r, driven, dt) {
       });
     for (let i = 0; i < bones.length; i++) fade.q[i].copy(bones[i].quaternion);
     fade.start.copy(b.position);
+    fade.release=freed&&r.reachingGrip;
+    if(fade.release){
+      for(const k of LEG_SIDES){
+        const arm=r.B['shoulder'+k];
+        fade[k]??=new THREE.Vector3();
+        fade[k].subVectors(arm.position,arm.socket||arm.position);
+      }
+    }
     if(key==='dead')r.deathFrom=fade;
     // The collider has already begun to fall. Carry the last supported
     // height into the takeoff blend while the trailing heel clears the lip.
@@ -57,8 +71,15 @@ function beginTransition(z, r, driven, dt) {
               : key === 'gait'
                 ? 0.18
                 : 0.13;
+    // Out of an overhead commitment, the heavy arms have farther to
+    // travel than the chest. Let the hit move the torso immediately.
+    fade.overhead=freed&&z.type==='brute';
+    if(fade.overhead){
+      fade.duration=.224+.148*zEase(z.atkT,.054,.168)*(1-zEase(z.atkT,.384,.546));
+      fade.arms??=bones.map(b=>LEG_SIDES.some(k=>b===r.B['shoulder'+k]||b===r.B['elbow'+k]));
+    }
     fade.prone = key === 'crawl' || r.mode === 'crawl';
-    fade.landing = key === 'gait' && r.mode === 'air';
+    fade.landing = key === 'gait' && (r.mode === 'air' || (r.mode==='vault'&&z.motion.landing>0));
     if (fade.prone) fade.duration = key === 'crawl' ? 0.54 : 0.64;
     fade.t = 0;
     fade.first = true;
@@ -78,12 +99,17 @@ function decayTransition(r, dt) {
     f.start.sub(r.B.pelvis.position);
   }
   f.t += dt;
-  const t = Math.min(1, f.t / f.duration),
+  const t = Math.min(1, f.t / (f.overhead?.18:f.duration)),
     weight = 1 - t * t * (3 - 2 * t);
+  const arm=f.overhead?1-zEase(f.t,0,f.duration):weight;
   for (let i = 0; i < bones.length; i++)
-    bones[i].quaternion.multiply(transitionQ.copy(neutralQ).slerp(f.q[i], weight));
+    bones[i].quaternion.multiply(transitionQ.copy(neutralQ).slerp(f.q[i], f.overhead&&f.arms[i]?arm:weight));
   const pelvis = r.B.pelvis;
   pelvis.position.addScaledVector(f.start, weight).addScaledVector(f.velocity, f.t * (1 - t) ** 2);
+  if(f.release){
+    for(const k of LEG_SIDES)r.B['shoulder'+k].position.addScaledVector(f[k],weight);
+    r.reachingGrip=true;
+  }
   if (f.prone) {
     // Interpolating the leg angles alone drives the trailing shin below
     // ground. Follow the longer arc over the knee and push off the palms.
@@ -150,6 +176,7 @@ function braceHand(z, B, k, x, y, zz, w, width = 0.235, reach = 0.342, load = 0)
   el.quaternion.slerp(foreRot, 1 - w);
 }
 function climbContacts(z, r) {
+  if(z.vault?.fast)return vaultFlight(z,r,z.vault);
   const B = r.B, p = B.pelvis, s = z.scale;
   if (!z.vault) {
     // Establish a contact while the root is still, then pull past each
@@ -198,6 +225,11 @@ function climbContacts(z, r) {
   const deck = (v.landing - progress) / s;
   p.position.set(-0.052 * tuck, r.restY - 0.045 - (0.153 + 0.246 * pull - 0.085 * high * (1 - pull)) * tuck,
     (0.015 + 0.088 * pull) * tuck);
+  if(z.type==='brute'){
+    const weight=tuck*(1-zEase(t,.354,.62));
+    p.position.z+=.153*weight;
+    p.position.y-=.083*weight;
+  }
   p.quaternion.copy(qEuler(0, 0.17 * tuck, 0.044 * tuck));
   B.spine.quaternion.copy(qEuler(0.28 + (0.56 + 0.47 * pull - 0.33 * high * (1 - pull)) * tuck, -0.19 * tuck, 0.05 * tuck));
   B.neck.quaternion.copy(qEuler(-0.14 - (0.36 + 0.32 * pull) * tuck, 0, 0));
@@ -206,14 +238,19 @@ function climbContacts(z, r) {
     const release = zEase(t, lead ? 0.413 : 0.457, lead ? 0.55 : 0.597);
     B['shoulder' + k].quaternion.copy(qEuler(-0.46 - 0.88 * tuck, 0, side * 0.32));
     B['elbow' + k].quaternion.copy(qEuler(-0.36, 0, 0));
-    braceHand(z, B, k, v.x, v.gripY + 0.025, v.z, plant * (1 - release));
+    if(!B['wrist'+k])braceHand(z, B, k, v.x, v.gripY + 0.025, v.z, plant * (1 - release));
     const hip = B['hip' + k], knee = B['knee' + k], shoe = r.shoes[k];
     handBase.copy(hip.position).applyQuaternion(p.quaternion).add(p.position);
     const gather = lead ? zEase(t, 0.21, 0.57) : zEase(t, 0.4, 0.76);
     const plantW = lead ? zEase(t, 0.55, 0.74) : zEase(t, 0.696, 0.926);
     const clearing = 1 - zEase(t, lead ? 0.59 : 0.74, lead ? 0.72 : 0.93);
     const roll = lead ? 0 : 0.82 * tuck * (1 - plantW);
-    const toe = shoe.depth * Math.cos(roll) + shoe.toe * Math.sin(roll);
+    const co=Math.cos(roll),si=Math.sin(roll);
+    let toe=shoe.depth*co+shoe.toe*si;
+    if(roll>.05){
+      const points=shoe.samples;
+      for(let i=0;i<points.length;i+=3)toe=Math.max(toe,si*points[i+2]-co*points[i+1]);
+    }
     const surface = (v.top - z.y) / s;
     const h = lead ? Math.min(0.35, surface + 0.115) * gather :
       Math.max(-0.25, (v.from - z.y) / s) * (1 - gather) + 0.13 * gather;

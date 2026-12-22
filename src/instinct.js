@@ -56,13 +56,13 @@ function zSense(z, p, dt, dist) {
     z.sleep -= dt;
     if (dist < 6 * z.nerve || z.hp < z.maxHp) z.sleep = 0;
     else {
-      z.los = false;
+      z.los = z.overCover = false;
       _rt[0] = z.x;
       _rt[1] = z.z;
       return 0;
     }
   }
-  if (z.los) {
+  if (z.los||z.overCover) {
     if (z.mode !== 'pursue' && z.alertCd <= 0) {
       z.alertCd = 4;
       if (dist < 16 && !z.moveName && z.type !== 'brute' && z.hunt?.style !== 'watch')
@@ -77,7 +77,7 @@ function zSense(z, p, dt, dist) {
   }
   if (z.focus > 0) {
     if (z.mode === 'pursue') z.mode = 'lastSeen';
-    const d = Math.hypot(z.mx - z.x, z.mz - z.z);
+    let d = Math.hypot(z.mx - z.x, z.mz - z.z);
     if (d < 1.15 && z.mode !== 'search') {
       z.mode = 'search';
       z.focus = 1.65 * z.nerve;
@@ -87,6 +87,7 @@ function zSense(z, p, dt, dist) {
       if (navOpen(x, y)) {
         z.mx = x;
         z.mz = y;
+        d = Math.hypot(z.mx - z.x, z.mz - z.z);
       }
     }
     if (z.stuckT < 0.45 && rayWorld(z.x, z.y + 0.8, z.z, z.mx - z.x, 0, z.mz - z.z, d) === null) {

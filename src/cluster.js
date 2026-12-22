@@ -17,6 +17,28 @@ const CL = { NX: 40, NY: 22, NZ: 36, PER: 96, MAX: 1024, ZN: 2.1, ZF: 120 };
 // fragment program without changing the grid size or the compute budget.
 CL.CHUNKS = CL.PER / 2;
 const _clV = new THREE.Vector3(), _clSize = new THREE.Vector2();
+// A stable radix sort on the same Float32 depths used for the grid.
+// Positive view Z comes first, in descending order. Behind the sign
+// bit, negative depths already sort from nearest to farthest.
+function clusterOrder(node,n){
+  const words=node._bits,keys=node._keys,order=node._order,counts=node._counts,aux=node._aux;
+  for(let i=0;i<n;i++){
+    const b=words[i]===0x80000000?0:words[i]; // tie both signs of zero
+    keys[i]=b&0x80000000?b:b^0x7fffffff;
+  }
+  for(let pass=0;pass<4;pass++){
+    const inOrder=pass%2?aux:order,output=pass%2?order:aux,shift=pass*8;
+    counts.fill(0);
+    for(let i=0;i<n;i++)counts[(keys[i]>>>shift)&255]++;
+    for(let i=0,k=0;i<256;i++){
+      const step=counts[i];counts[i]=k;k+=step;
+    }
+    for(let i=0;i<n;i++){
+      const id=inOrder[i];
+      output[counts[(keys[id]>>>shift)&255]++]=id;
+    }
+  }
+}
 class NQClusterNode extends THREE.LightsNode {
   static get type() { return 'NQClusterNode'; }
   constructor() {
@@ -28,7 +50,14 @@ class NQClusterNode extends THREE.LightsNode {
     this._zData = new Float32Array(CL.NZ * 4);
     this._zTexture = new THREE.DataTexture(this._zData, CL.NZ, 1, THREE.RGBAFormat, THREE.FloatType);
     this._positions = new Float32Array(CL.MAX*3);
+    this._start = new Float64Array(CL.MAX);
+    this._end = new Float64Array(CL.MAX);
+    this._edge = new Float64Array(CL.NZ);
+    for(let z=0;z<CL.NZ;z++)this._edge[z]=this._sliceNear(z);
     this._viewZ = new Float32Array(CL.MAX); this._order = []; this._active = [];
+    this._bits=new Uint32Array(this._viewZ.buffer);
+    this._keys=new Uint32Array(CL.MAX);this._aux=new Uint16Array(CL.MAX);
+    this._counts=new Uint16Array(256);
     this._count = T.uniform(0, 'int');
     const G = (n, v, t) => T.uniform(v, t).setName(n).setGroup(T.renderGroup);
     this._zn = G('clZn', CL.ZN); this._zf = G('clZf', CL.ZF); this._far = G('clFar', 1000);
@@ -48,32 +77,52 @@ class NQClusterNode extends THREE.LightsNode {
     this._count.value = n;
     // Transform once per emitter and view. The grid builder and fragment
     // shader can both read the same camera-space positions directly.
-    const xyz=this._positions;
+    const xyz=this._positions,first=this._start,last=this._end,far=camera.far;
     for (let i=0;i<n;i++) {
       _clV.setFromMatrixPosition(act[i].matrixWorld).applyMatrix4(camera.matrixWorldInverse);
       _clV.toArray(xyz,3*i); vz[i]=_clV.z; ord[i]=i;
     }
-    ord.sort((a, b) => vz[b] - vz[a]);   // nearest first (view z is negative in front)
+    if(n>160)clusterOrder(this,n);
+    else ord.sort((a, b) => vz[b] - vz[a]);   // nearest first (view z is negative in front)
     for (let i = 0; i < n; i++) {
       const l = act[ord[i]], o = i * 4, k = l.intensity, s = l.userData.src;
       const j=ord[i]*3;
+      const d=-vz[ord[i]],radius=l.distance||far;
+      first[i]=d-radius;last[i]=d+radius;
       data[o]=xyz[j];data[o+1]=xyz[j+1];data[o+2]=xyz[j+2];data[o+3]=l.distance;
       data[line + o] = l.color.r * k; data[line + o + 1] = l.color.g * k; data[line + o + 2] = l.color.b * k; data[line + o + 3] = s ? -s : l.decay;
     }
     this._lightsTexture.needsUpdate = true;
-    const zr = this._zData, far = camera.far;
-    for (let z = 0; z < CL.NZ; z++) {
-      const sn = -this._sliceNear(z), sf = -this._sliceFar(z, far);
-      let a = n, b = 0;
-      for (let i = 0; i < n; i++) { const v = vz[ord[i]], r = act[ord[i]].distance || far; if (v + r >= sf && v - r <= sn) { if (i < a) a = i; b = i + 1; } }
-      if (a >= n) { a = 0; b = 0; }
-      zr[z * 4] = a; zr[z * 4 + 1] = b;
+    // Find the first and last overlapping light in each depth slice.
+    // Sweep toward the far plane, retiring a prefix only when it cannot
+    // reach any later slice. Do the symmetric pass for the suffix. A
+    // large radius may reach across a gap in centre order.
+    const zr=this._zData,edge=this._edge;
+    let lo=0,hi=n-1,prev=Infinity;
+    for(let z=0;z<CL.NZ;z++){
+      const a=edge[z],b=z===CL.NZ-1?far:edge[z+1];
+      while(lo<n&&last[lo]<a)lo++;
+      let i=lo;
+      while(i<n&&(first[i]>b||last[i]<a))i++;
+      zr[z*4]=i;
+    }
+    for(let z=CL.NZ-1;z>=0;z--){
+      const a=edge[z],b=z===CL.NZ-1?far:edge[z+1];
+      // Short-range cameras may clip before the last fixed slice.
+      if(b>prev)hi=n-1;
+      prev=b;
+      while(hi>=0&&first[hi]>b)hi--;
+      if(zr[z*4]===n){zr[z*4]=zr[z*4+1]=0;continue}
+      let i=hi;
+      while(i>=0&&(last[i]<a||first[i]>b))i--;
+      zr[z*4+1]=i+1;
     }
     this._zTexture.needsUpdate = true;
   }
   updateBefore(frame) {
     const { renderer, camera } = frame, rt = renderer.getRenderTarget();
-    if (rt) this._target.value.set(rt.width, rt.height); else { renderer.getDrawingBufferSize(_clSize); this._target.value.copy(_clSize); }
+    if (rt?.nqCrop) this._target.value.set(rt.viewport.z,rt.viewport.w);
+    else if (rt) this._target.value.set(rt.width, rt.height); else { renderer.getDrawingBufferSize(_clSize); this._target.value.copy(_clSize); }
     this.updateLightsTexture(camera);
     this._far.value = camera.far;
     this._proj.value = camera.projectionMatrix;
@@ -147,6 +196,7 @@ class NQClusterNode extends THREE.LightsNode {
     const lm = builder.context.reflectedLight; lm.directDiffuse.toStack(); lm.directSpecular.toStack();
     const pbr = builder.material && builder.material.isMeshStandardMaterial === true;
     super.setupLights(builder, lightNodes);
+    lampLight(builder,this);
     Fn(() => {
       const base=this._cluster.mul(CL.CHUNKS).toVar();
       Loop(CL.CHUNKS, ({ i }) => {
@@ -192,11 +242,180 @@ class NQClusterLighting extends THREE.Lighting {
   createNode(lights = []) { return new NQClusterNode().setLights(lights); }
 }
 
-// The WebGL2 path has a fixed pool of sixteen point lights shared
-// with the air pass. Use the existing arrays so the compiler emits one
-// physical lobe per material. This pool has finite ranges,
-// unit decay and the same layer mask across all cameras.
-// Spotlights and shadow casters stay on their ordinary Three.js path.
+// WebGL2 has no storage buffers. Keep one grid in world space for
+// the street, reflections, bow, cube cameras and dynamic actors.
+// Each row of 1024 cells is a 32 by 32 slice through the city.
+// The first and last cells include the exterior on every axis.
+function newLampGrid(){
+  // Rows 0 / 1 hold the 656 position and radiance records.
+  // Rows 2..7 are the grid. Rows 8..31 contain lists of indices.
+  const cells=32*32*6;
+  const data=new Float32Array(1024*32*4);
+  // The last 82 texels of the radiance row are a dense identity
+  // list for a pathological crowd. All cells use the same decoder.
+  for(let i=0;i<656;i+=2)data[1966*4+i/2]=i+(i+1)*1024;
+  return {data,slots:new Uint16Array(cells*224),
+    indices:new Int16Array(4096),counts:new Uint16Array(cells),x:0,z:0,packed:0,overflow:0};
+}
+function fillLampGrid(grid,cam,air,near,reach){
+  const {data,counts,slots}=grid;
+  grid.x=(Math.floor(cam[0]/6)-16)*6;
+  grid.z=(Math.floor(cam[2]/6)-16)*6;
+  counts.fill(0);
+  const live=air.count.value;
+  if(live+near.length>656)throw Error('Lamp grid capacity exceeded');
+  let n=0;
+  const seen=grid.indices;
+  seen.fill(-1);
+  for(let src=0;src<live+near.length;src++){
+    const i=n,a=i*4,b=a+4096;
+    if(src<live){
+      const p=air.pos[i],c=air.col[i];
+      data[a]=p.x;data[a+1]=p.y;data[a+2]=p.z;data[a+3]=p.w;
+      data[b]=c.x;data[b+1]=c.y;data[b+2]=c.z;data[b+3]=1;
+    }else{
+      const s=near[src-live],p=s.p,c=s.c,k=s.k;
+      data[a]=p[0];data[a+1]=p[1];data[a+2]=p[2];data[a+3]=s.rad?s.r*reach:s.r;
+      data[b]=c[0]*k;data[b+1]=c[1]*k;data[b+2]=c[2]*k;data[b+3]=s.rad?-s.rad:1;
+      // Co-located strips can share one lobe if both radii match.
+      // Hash collisions only miss an optimisation.
+      if(s.rad){
+        const key=((data[a]*1973|0)^(data[a+1]*269|0)^(data[a+2]*421|0))&4095;
+        const h=seen[key],u=h+4096;
+        if(h>=0&&data[h]===data[a]&&data[h+1]===data[a+1]&&data[h+2]===data[a+2]&&
+            data[h+3]===data[a+3]&&data[u+3]===data[b+3]){
+          data[u]+=data[b];data[u+1]+=data[b+1];data[u+2]+=data[b+2];
+          continue;
+        }
+        seen[key]=a;
+      }
+    }
+    n++;
+    // Bin the actual float32 sphere seen by the shader. The radius
+    // includes a millimetre for rounding on a cell edge. Split
+    // just above curb height, so the road doesn't test lamps that
+    // only reach the walls and ceilings of the storey above it.
+    const x=(data[a]-grid.x)/6,y=(data[a+1]-.1875)/6+1,z=(data[a+2]-grid.z)/6,r=(data[a+3]+.001)/6;
+    const low=Math.max(0,Math.min(5,Math.floor(y-r)));
+    const high=Math.max(0,Math.min(5,Math.floor(y+r)));
+    for(let j=low;j<=high;j++){
+      const dy=Math.max(j?j-y:0,j<5?y-j-1:0,0);
+      const r2=r*r-dy*dy;
+      if(r2<=0)continue;
+      const rz=Math.sqrt(r2);
+      const start=Math.max(0,Math.min(31,Math.floor(z-rz)));
+      const end=Math.max(0,Math.min(31,Math.floor(z+rz)));
+      for(let k=start;k<=end;k++){
+        const dz=Math.max(k?k-z:0,k<31?z-k-1:0,0);
+        const r3=r2-dz*dz;
+        if(r3<=0)continue;
+        const rx=Math.sqrt(r3);
+        const row=j*1024+k*32;
+        const left=row+Math.max(0,Math.min(31,Math.floor(x-rx)));
+        const right=row+Math.max(0,Math.min(31,Math.floor(x+rx)));
+        for(let p=left;p<=right;p++){
+          const h=counts[p]++;
+          if(h<224)slots[p*224+h]=i;
+        }
+      }
+    }
+  }
+  // Store two ten-bit indices per lane, eight per fetch. Counts are
+  // authoritative. The last fetch can include unused entries. A cell
+  // over budget falls back to testing the full bounded list.
+  let w=8*4096,overflow=0;
+  for(let j=0;j<counts.length;j++){
+    const p=8192+4*j,c=counts[j];
+    data[p]=w/4;
+    if(c>224||w+((c+7)>>3)*4>data.length){
+      data[p]=1966;data[p+1]=n;overflow++;
+      continue;
+    }
+    data[p+1]=c;
+    const end=j*224+c;
+    for(let k=j*224;k<end;k+=2)data[w++]=slots[k]+1024*slots[k+1];
+    w=(w+3)&~3;
+  }
+  grid.active=n;
+  grid.overflow=overflow;
+  grid.packed=w/4;
+}
+const GL_BINS=NQ_BACKEND==='webgpu'?null:(()=>{
+  const g=newLampGrid();
+  g.tex=new THREE.DataTexture(g.data,1024,32,THREE.RGBAFormat,THREE.FloatType);
+  g.tex.needsUpdate=true;
+  g.map=cityMap(g.tex);
+  g.origin=THREE.TSL.uniform(new THREE.Vector3()).setGroup(THREE.TSL.renderGroup);
+  return g;
+})();
+function gridFill(cam,near){
+  const g=GL_BINS;
+  // Only shorten glowing strips. Match the full falloff for fixtures,
+  // arrows, flashes and Ultra. The third component selects the shoulder.
+  const q=SETTINGS.quality;
+  fillLampGrid(g,cam,AIR,near,q===3 ? 1 : q===2 ? .72 : .64);
+  g.origin.value.set(g.x,g.z,q===3?0:1);
+  g.tex.needsUpdate=true;
+}
+// The direct BRDF and source width match the clustered pass. Test in
+// world space, then transform the surviving rays for the current pass.
+// A puddle reads exactly the same lights as its surroundings.
+function shadeLampGrid(builder,node,lm,pbr){
+  const T=THREE.TSL,{Fn,If,Loop,dot,int,ivec2,ivec4,float,max,clamp,bitAnd,shiftRight}=T;
+  const g=GL_BINS;
+  const load=(x,y)=>g.map.load(ivec2(x,y)).toVar();
+  Fn(()=>{
+    const W=T.positionWorld;
+    const surface=pbr?T.cameraWorldMatrix.mul(T.vec4(T.normalView,0)).xyz.toVar():null;
+    const p=T.ivec2(clamp(T.floor(W.xz.sub(g.origin.xy).div(6)),0,31));
+    const deck=int(clamp(T.floor(W.y.sub(.1875).div(6)).add(1),0,5));
+    const header=load(p.x.add(p.y.mul(32)),deck.add(2));
+    const start=int(header.x).toVar(),count=int(header.y).toVar();
+    const rough=pbr?T.roughness.pow2().max(.002).toVar():null;
+    const packed=ivec4(0).toVar();
+    const pairs=shiftRight(count.add(1),1);
+    Loop({start:int(0),end:pairs,type:'int',condition:'<'},({i})=>{
+      const x=i.mul(int(2)).toVar();
+      If(bitAnd(i,3).equal(0),()=>{
+        const addr=start.add(shiftRight(i,2)).toVar();
+        packed.assign(ivec4(load(bitAnd(addr,1023),shiftRight(addr,10))));
+      });
+      const pair=packed.x.toVar();
+      const links=ivec2(bitAnd(pair,1023),shiftRight(pair,10)).toVar();
+      packed.assign(ivec4(packed.yzw,pair));
+      const one=load(links.x,0),two=load(links.y,0);
+      const radiance1=load(links.x,1),radiance2=load(links.y,1);
+      const light=(a,b)=>{
+        const v=a.xyz.sub(W).toVar(),d2=dot(v,v).toVar(),r2=a.w.mul(a.w);
+        const inside=d2.lessThan(r2);
+        If(pbr?inside.and(dot(surface,v).greaterThan(0)):inside,()=>{
+          const lv=T.cameraViewMatrix.mul(T.vec4(v,0)).xyz.toVar();
+          const u=d2.div(r2).pow2().toVar();
+          // Keep inverse-square decay at the source. An eighth-power
+          // shoulder retains the spill at midrange and has zero value
+          // and slope at the shortened boundary.
+          const tube=u.pow2().oneMinus().pow2().mul(float(1).add(u.mul(g.origin.z)));
+          const win=T.select(b.w.lessThan(0).and(g.origin.z.greaterThan(0)),tube,u.oneMinus().pow2());
+          const inv=T.inverseSqrt(d2.max(.0001));
+          const gain=T.select(b.w.lessThan(0),float(1).div(d2.add(b.w.mul(b.w))),inv);
+          const spec=pbr?lm.directSpecular.toVar():null;
+          builder.lightsNode.setupDirectLight(builder,node,{
+            lightDirection:lv.normalize(),lightColor:b.rgb.mul(win.mul(gain))
+          });
+          if(pbr){
+            const width=rough.add(max(b.w.negate(),0).mul(inv).mul(.5)).min(1);
+            lm.directSpecular.assign(spec.add(lm.directSpecular.sub(spec).mul(rough.div(width).pow2())));
+          }
+        });
+      };
+      light(one,radiance1);
+      If(x.add(1).greaterThanEqual(count),()=>{T.Break()});
+      light(two,radiance2);
+    });
+  },'void')();
+}
+// Keep shadow casters on the ordinary path. Only pool the unshadowed
+// points that also feed the air pass. Other scenes can omit the pool.
 class NQForwardNode extends THREE.LightsNode {
   static get type(){return 'NQForwardNode'}
   constructor(){
@@ -216,28 +435,12 @@ class NQForwardNode extends THREE.LightsNode {
   getBuiltinLights(){return this.fixed}
   setupLights(builder, nodes){
     if(!this.pooled)return super.setupLights(builder,nodes);
-    const T=THREE.TSL,{Fn,Loop,dot,If}=T;
     const lm=builder.context.reflectedLight;
     lm.directDiffuse.toStack();lm.directSpecular.toStack();
     const pbr=!!builder.material?.isMeshStandardMaterial;
     super.setupLights(builder,nodes);
-    Fn(()=>{
-      Loop(AIR.count,({i})=>{
-        // Use this pass's camera for the bow, street, mirror and cube faces.
-        const a=AIR.posN.element(i).toVar();
-        const lv=T.cameraViewMatrix.mul(T.vec4(a.xyz,1)).xyz.sub(T.positionView).toVar();
-        const d2=dot(lv,lv).toVar(), radius2=a.w.mul(a.w);
-        const inside=d2.lessThan(radius2);
-        If(pbr?inside.and(dot(T.normalView,lv).greaterThan(0)):inside,()=>{
-          // Unit decay with the engine's smooth fourth-power cutoff.
-          const w=d2.div(radius2),fade=w.mul(w).oneMinus().clamp().pow2();
-          const gain=T.inverseSqrt(d2.max(.0001)).mul(fade);
-          builder.lightsNode.setupDirectLight(builder,this,{
-            lightDirection:lv.normalize(),lightColor:AIR.colN.element(i).rgb.mul(gain)
-          });
-        });
-      });
-    },'void')();
+    lampLight(builder,this);
+    shadeLampGrid(builder,this,lm,pbr);
   }
 }
 class NQForwardLighting extends THREE.Lighting {

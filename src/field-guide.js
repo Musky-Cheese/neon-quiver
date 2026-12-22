@@ -35,8 +35,8 @@ const FIELD_GUIDE=[
     id:'helmet',name:'Brute helmets',location:'Sakura Gardens',
     alt:'An armored brute with an orange stripe across the side of its helmet.',
     title:'Knock the helmet off',
-    text:'Draw a standard arrow or Piercer all the way and hit the head. Watch for the helmet to come off. Each headshot after that deals 35% more damage.',
-    tip:'If the brute closes in, back away as you nock. Its chest armor still holds.'
+    text:'Fully draw a standard arrow or Piercer. A headshot knocks the helmet loose and staggers the Brute. All later headshots deal 35% more damage.',
+    tip:'If a Runner follows the Brute, it breaks wide when the helmet cracks. Pick it off first or step back as you nock.'
   },{
     id:'nest',name:'Hives',location:'Field objective',
     alt:'The armored plates of a hive open to expose two bright golden vents.',

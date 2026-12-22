@@ -14,10 +14,41 @@ const INJURY = {
   boss:          [35,14,22, 2,0x111,6.1,1.2,.35]
 };
 
+// Fit a transverse bend axis through the middle knuckles of each hand.
+// Roll, finger slope (radians), reach, depth correction and falloff (mm),
+// and maximum additional curl. Left and right scans are asymmetric.
+// The Runner instead hinges two surviving fingers separately at the palm.
+const DIGIT_FIT={
+  walker_dock:   [[.343,.57,43.3,-12.1,35.5,.646],[.315,.57,38.5,-13.2,36,.637]],
+  walker:        [[.177,.367,33.1,-7.7,36,.624],[.02,.117,36.3,-4.4,35.6,.635]],
+  walker_vendor: [[.302,.42,37.7,-10.8,36,.576],[.285,.42,37.7,-12.2,36,.604]],
+  alpha:         [[-.614,.18,60.9,14.6,35.2,.725],[-.624,.117,59.2,18.8,33,.746]],
+  climber:       [[.27,.633,35,-9.5,36,.432],[.237,.57,36.7,-7.6,36,.521]],
+  boss:          [[.696,.639,54,-17.2,36,.291],[.032,.57,72,-9,30.1,.577]],
+  spitter:       [[.238,.42,36,-5.5,36,.482],[.173,.367,33.3,-6.3,36,.537]],
+  screamer:      [[-.047,.42,30.3,-10.6,36,.434],[-.096,.449,29,-12.3,36,.459]],
+  brute:         [[.311,.82,58.5,-8.1,36,.515],[.334,.82,61.9,-7.5,36,.483]]
+};
+function fitDigit(name,side,knuckle){
+  const fit=DIGIT_FIT[name];
+  if(!fit)return null;
+  const [axis,angle,reach,offset,width,limit]=fit[side>0?1:0];
+  const c=Math.cos(angle),s=Math.sin(angle);
+  const u=side*Math.cos(axis),v=Math.sin(axis);
+  const d=(-s*reach-c*offset)*.001;
+  const joint=new THREE.Vector3(u*d,(-c*reach+s*offset)*.001,v*d);
+  const x=knuckle.x+joint.x,y=knuckle.y+joint.y,z=knuckle.z+joint.z;
+  return {joint,axis,limit,weight(a,b,f){
+    const t=(y-b)*c+((x-a)*u+(z-f)*v)*s;
+    return zEase(t,-.001*width,.001*width);
+  }};
+}
+
 // Extend the shared buffers once at template load. None of this runs when a
 // body spawns. Only the close index addresses the oral cavity and lids.
-// COLOR.w tags 2..10 distinguish wet tissue, enamel, cornea, lid, hair,
-// cloth, metal, reflective tape and glass. Each triangle has one material.
+// COLOR.w tags 2..11 distinguish wet tissue, enamel, cornea, lid, hair,
+// cloth, metal, reflective tape, glass and the lamp lens. Tags between 7.125
+// and 7.5 use panel UVs for glove materials. Each triangle has one material.
 function buildAnatomy(name,geo,close,skel,logical){
   const [cx,sep,ey,dl,dr,my,mz]=LANDMARKS[name];
   const [width,height,recess,skew,lost,aperture]=INJURY[name];
@@ -244,8 +275,8 @@ function buildAnatomy(name,geo,close,skel,logical){
   }else{
     // The Brute's intact respirator seals the mouth. A flexible valve sits
     // inside the centre vent. Its grille stays fixed to the mask.
-    oval(0,my,mz,20,20,4,[.023,.023,.02],8,0,14,6);
-    for(let j=-2;j<=2;j++)oval(0,my+j*5,mz+4,15-j*j,1.3,1.5,[.112,.095,.074],8,.07,7,3);
+    oval(0,my,mz,20,20,4,[.023,.023,.02],8,.23,14,6);
+    for(let j=-2;j<=2;j++)oval(0,my+j*5,mz+4,15-j*j,1.3,1.5,[.112,.095,.074],8,0,7,3);
     for(const i of src)index.push(i);
   }
   // A convex, almond-shaped exposed cornea. The two lid margins meet on
@@ -348,8 +379,8 @@ function buildAnatomy(name,geo,close,skel,logical){
     if(y>ey+7&&y<ey+16&&Math.abs(ax-sep)<16&&z>dl-8&&n.getZ(j)>.4&&name!=='boss'&&name!=='climber'&&random()<.47)
       ribbon(x,y,z,side*4,-1.85,1.3,side*1.55,.65,tone(locks,1.2+random()));
   }
-  // Extend each ragged cuff and lower hem from outer-facing vertices only.
-  // Use the same binding as the root so folds follow the arm.
+  // Torn jacket hems. The vest fabric here must stay off the arms,
+  // including their exposed skin and rolled shirtsleeves.
   if(name!=='climber'&&name!=='boss'){
     const cloth=name==='walker_dock'?[.265,.061,.016]:name==='spitter'?[.18,.15,.033]:
       name==='walker_vendor'?[.115,.073,.045]:[.029,.024,.022];
@@ -357,8 +388,8 @@ function buildAnatomy(name,geo,close,skel,logical){
     for(let j=0;j<p.count&&count<36;j++){
       const x=X(j),y=Y(j),z=Z(j);
       if(y> -428||y< -627||Math.abs(x)<109||z<15||n.getZ(j)<.2||wt.getX(j)<.82||random()>.124)continue;
-      const joint=skel.bones[id.getX(j)];
-      if(logical(joint.name).startsWith('elbow')&&p.getY(j)<joint.matrixWorld.elements[13]-.244)continue;
+      const joint=logical(skel.bones[id.getX(j)].name);
+      if(joint.startsWith('elbow')||joint.startsWith('shoulder'))continue;
       const side=Math.sign(x);
       ribbon(x,y+2,z-1,side*(4+random()*9),-15-random()*44,7+random()*7,3*side,
         1.2+random()*5.5,tone(cloth,.7+random()),7,id.getX(j),part.getX(j),j);count++;
@@ -366,6 +397,16 @@ function buildAnatomy(name,geo,close,skel,logical){
   }
   // Each bind pose has a different arm length. Measure two narrow slices
   // under each elbow for the carpus and the shared finger flexion axis.
+  // Measured angles (pronation, palm pitch and knuckle flexion) of each
+  // open hand under load. The imported arms have different rest rolls
+  // on the two sides. Fit to the heel, thumb and outside fingers.
+  const support={
+    runner:       [[-.903,.138,.389],[-.903,.127,.251]],
+    walker:       [[.207,-.623,.788],[.248,-.346,.342]],
+    walker_dock:  [[.485,-.323,.817],[.47,-.278,.76]],
+    walker_vendor:[[.485,.02,.413],[.464,.032,.364]],
+    brute:        [[.526,.334,.213],[.568,.25,.337]]
+  }[name];
   const hands=[];
   for(const k of LEG_SIDES){
     const side=k==='R'?1:-1,bone=skel.bones.findIndex(b=>logical(b.name)==='elbow'+k);
@@ -384,27 +425,113 @@ function buildAnatomy(name,geo,close,skel,logical){
     };
     const wrist=pivot(tip+(offset.y-tip)*.386),knuckle=pivot(tip+.086);
     // addAnkles appends two joints before the hand hierarchy.
-    const first=skel.bones.length+2+2*hands.length;
-    hands.push({k,bone,w:wrist.clone().sub(offset),f:knuckle.clone().sub(wrist)});
+    const separate=name==='runner',arc=separate?(side>0?.709:.814):0;
+    const digit=fitDigit(name,side,knuckle);
+    const first=skel.bones.length+2+3*hands.length;
+    // Palm support along a flattened wrist and curled fingertip.
+    // Include the skin weights of the shared knuckle joint.
+    const [roll,pitch,flex]=support?.[side>0?1:0]||[0,.321,-.534];
+    const rx=side*Math.cos(roll),rz=Math.sin(roll);
+    const depth=(x,z)=>x*rx+z*rz;
+    const transverse=i=>(p.getZ(i)-wrist.z)*Math.cos(roll)-side*(p.getX(i)-wrist.x)*rz;
+    // The two long fingers land at different angles from the torn
+    // outer finger and thumb. Ramp influence across the webbing.
+    function digitWeight(i){
+      if(!separate)return 0;
+      const u=transverse(i);
+      return zEase(u,-.044,-.037)*(1-zEase(u,.019,.032))*lerp(side>0?.6:.68,1,zEase(u,-.013,-.006));
+    }
+    const ap=Math.cos(pitch+flex-arc),as=Math.sin(pitch+flex-arc);
+    const cp=Math.cos(pitch),sp=Math.sin(pitch),cf=Math.cos(pitch+flex),sf=Math.sin(pitch+flex);
+    const base=depth(wrist.x-knuckle.x,wrist.z-knuckle.z)*cp+(knuckle.y-wrist.y)*sp;
+    let pad=0;
+    for(const i of arm){
+      const y=p.getY(i);
+      if(y>wrist.y-.033)continue;
+      const middle=depth(wrist.x-p.getX(i),wrist.z-p.getZ(i))*cp+(y-wrist.y)*sp;
+      const tip=base+depth(knuckle.x-p.getX(i),knuckle.z-p.getZ(i))*cf+(y-knuckle.y)*sf;
+      const curl=1-zEase(y,knuckle.y-.035,knuckle.y+.021);
+      const centre=base+depth(knuckle.x-p.getX(i),knuckle.z-p.getZ(i))*ap+(y-knuckle.y)*as;
+      pad=Math.max(pad,lerp(middle,lerp(tip,centre,digitWeight(i)),curl));
+    }
+    hands.push({k,bone,w:wrist.clone().sub(offset),f:knuckle.clone().sub(wrist),pad:pad+.003,roll,pitch,flex,arc,digit});
     const nails=[];
     for(const j of arm){
       const y=p.getY(j),roll=1-zEase(y,wrist.y-.046,wrist.y+.049);
       if(roll<=0)continue;
       const curl=1-zEase(y,knuckle.y-.035,knuckle.y+.021);
-      id.setXYZW(j,bone,first,first+1,0);wt.setXYZW(j,1-roll,roll*(1-curl),roll*curl,0);
+      const press=digit?digit.weight(p.getX(j),y,p.getZ(j)):digitWeight(j);
+      id.setXYZW(j,bone,first,first+1,press?first+2:0);
+      wt.setXYZW(j,1-roll,roll*(1-curl),roll*curl*(1-press),roll*curl*press);
       const tendons=Math.cos((p.getZ(j)-wrist.z)*283+side*y*16);
-      p.setX(j,p.getX(j)+side*.0018*tendons*roll*(1-curl)*Math.max(0,side*n.getX(j)));
-      if(y<tip+.049&&n.getX(j)*side>.46&&Math.abs(n.getY(j))<.75)nails.push(j);
+      // Some wrist panels have split normals at the atlas cuts. Give copies
+      // of a vertex the same relief so the skin stays watertight.
+      const back=(name==='alpha'||name==='walker'&&k==='L')?zEase(side*(p.getX(j)-wrist.x),-.009,.025):Math.max(0,side*n.getX(j));
+      p.setX(j,p.getX(j)+side*.0018*tendons*roll*(1-curl)*back);
+      if(y<tip+.049&&depth(n.getX(j),n.getZ(j))>.51&&Math.abs(n.getY(j))<.66)nails.push(j);
+    }
+    // Bind the broken threads after assigning wrist weights. Align
+    // them with the sleeve rather than extending a coat panel over
+    // the palm. The tape of the outer vest ends well above each cuff.
+    const cuff={
+      walker:        [957,944,.026,.025,.023],
+      walker_dock:   [919,915,.039,.036,.031],
+      walker_vendor: [1101,1112,.106,.087,.083],
+      alpha:         [818,816,.176,.163,.124],
+      spitter:       [935,932,.103,.088,.035]
+    }[name];
+    if(cuff){
+      const seam=cuff[side>0?1:0];
+      const loose=mulberry(19293+bone+name.length*35+seam);
+      let count=0;
+      for(const j of arm){
+        if(Math.abs(p.getY(j)*1000-seam)>12||n.getZ(j)<.21||loose()>.36)continue;
+        const x=X(j),y=Y(j),z=Z(j),length=4+loose()*12;
+        ribbon(x,y,z,n.getX(j)*4.4+loose()*4-2,-length,1.5+4*loose(),side*(1+loose()),
+          .28+loose()*.89,tone(cuff.slice(2),.69+loose()*.8),7,bone,part.getX(j),j);
+        if(++count>=9)break;
+      }
     }
     // Small stained plates on the outward surfaces of separated tips.
     // A fused or gloved hand may have no suitable nail beds.
+    if(name==='brute'){
+      fitBruteGlove({arm,side,bone,first,wrist,geo,ox,oy,oz,X,Y,Z,extra,vertex,tone,grid,index,fine});
+      continue;
+    }
     if(name==='alpha')continue;
     const beds=[];
     for(const j of nails.sort((a,b)=>p.getY(a)-p.getY(b))){
-      if(beds.some(i=>Math.abs(Z(j)-Z(i))<17)||beds.length===4)continue;
+      if(beds.some(i=>Math.abs(transverse(j)-transverse(i))<.017)||beds.length===4)continue;
       beds.push(j);
-      oval(X(j)-.8*side,Y(j)+2,Z(j),2.3,6.8,4.3,[.196,.148,.105],3,0,6,3,
-        side*(.08+.24*random()),first+1,part.getX(j));
+      // Centre the nail on the dorsum, just behind the tapered tip.
+      // Orient it in the actual tangent plane, not the bind-pose axes.
+      let at=j,score=Infinity;
+      for(const i of nails){
+        const d=transverse(i)-transverse(j);
+        if(Math.abs(d)>.009)continue;
+        const cost=Math.abs(Y(i)-Y(j)-7.3)+450*Math.abs(d)+3*Math.abs(n.getY(i));
+        if(cost<score){at=i;score=cost}
+      }
+      const norm=new THREE.Vector3().fromBufferAttribute(n,at).normalize();
+      const long=new THREE.Vector3(0,1,0).addScaledVector(norm,-norm.y).normalize();
+      const width=new THREE.Vector3().crossVectors(norm,long);
+      const sd=new THREE.Vector3(),point=new THREE.Vector3();
+      // A narrow crescent at the torn edge catches light.
+      grid(6,3,(u,v)=>{
+        const a=u*TAU,b=Math.PI*(v-.5),flat=Math.cos(b);
+        const tx=Math.sin(a)*flat,ty=Math.sin(b),tz=Math.cos(a)*flat;
+        point.set(X(at),Y(at),Z(at)).addScaledVector(norm,tx*1.95-.61)
+          .addScaledVector(long,ty*6.23).addScaledVector(width,tz*4.16);
+        sd.copy(norm).multiplyScalar(tx/1.95).addScaledVector(long,ty/6.23).addScaledVector(width,tz/4.16);
+        const i=vertex(point.x,point.y,point.z,sd.x,sd.y,sd.z,
+          tone([.178,.123,.077],ty<-.7?1.46:.88+.16*tz),3,0,part.getX(at),u,v,first+1);
+        const index=(i-p.count)*4;
+        for(let w=0;w<4;w++){
+          extra.skinIndex[index+w]=id.getComponent(at,w);
+          extra.skinWeight[index+w]=wt.getComponent(at,w);
+        }
+        return i;
+      });
     }
   }
   const fittings=[];
@@ -432,9 +559,10 @@ function buildAnatomy(name,geo,close,skel,logical){
 
 // The same axes and inverse bind transforms are used by every instance.
 function fitHands(profile,bones,inverses,B) {
-  for(const {k,bone,w,f} of profile){
+  for(const {k,bone,w,f,digit} of profile){
     let parent=bone;
-    for(const [label,offset] of [['wrist',w],['grip',f]]){
+    const joints=[['wrist',w],['grip',f],['finger',digit?.joint||new THREE.Vector3()]];
+    for(const [label,offset] of joints){
       const b=new THREE.Bone();
       b.name=label+k;b.position.copy(offset);B[b.name]=b;
       bones[parent].add(b);
@@ -448,12 +576,45 @@ function handPose(z,r,time) {
   const hold=z.climbState==='perch'||z.crawl,alive=!z.dead;
   const recoil=alive?Math.min(1,Math.abs(z.R.h)*3):0;
   const grab=alive&&z.moveName?zEase(z.atkT,.18,.49)*(1-zEase(z.atkT,.63,.96)):0;
-  for(const {k} of r.mz.hands){
+  for(const {k,roll,arc,digit} of r.mz.hands){
     const side=k==='R'?1:-1,t=time*2.7+z.seed*2+side;
     const flex=alive?.065*Math.sin(t+.42*Math.sin(.71*t))+.028*Math.sin(t*2.32):0;
     const lag=clamp(z.motion?.turn||0,-3,3)*.019;
-    r.B['wrist'+k].quaternion.copy(qEuler(hold?-.14:.05+flex-.19*grab,
-      -lag+side*(.063+grab*.08),side*(.053+flex-.14*recoil)));
-    r.B['grip'+k].quaternion.copy(qEuler(flex,0,-side*(.09+flex+(hold?.26:.31*grab)+recoil*.085)));
+    const m=z.motion, free=r.driven&&!hold&&alive ? 1-grab : 0;
+    const close=free*(m?.reaching||0)*(z.gaitProfile.lead===side?1:.28);
+    const run=free*(z.type==='runner'?m?.run||0:0);
+    const trail=run*side*Math.sin((m?.phase||0)*TAU-.32);
+    r.B['wrist'+k].quaternion.copy(qEuler(hold?-.14:.05+flex-.19*grab+.128*trail+.105*close,
+      -lag+side*(.063+grab*.08+.077*run),side*(.053+flex-.14*recoil-.15*run+.104*close)));
+    const tension=(.466*run+.078*trail)*(1-.87*close);
+    // Close around the shoulder after contact. The second hand follows
+    // the first, then peels away earlier as the captor loses purchase.
+    const contact=z.hitDone&&z.touchPoint&&z.moveName&&!hold&&alive;
+    const beat=contact?(z.atkT-z.touchPoint.phase)*z.duration:0;
+    const bind=contact&&z.moveName==='snare';
+    const catchW=beat>0?zEase(beat,side===z.handSide?.003:.034,bind?.132:.093)*
+      (1-zEase(z.atkT,(bind?.792:.672)+(side===z.handSide?.021:-.017),.947)):0;
+    if(catchW)addRot(r.B['wrist'+k],-.108*catchW,side*(bind?-.25:.106)*catchW,side*.083*catchW);
+    const squeeze=(bind?.448:z.moveName==='maul'?.319:-.128)*catchW;
+    const bend=.09+flex+(hold?.26:.31*grab)+recoil*.085+tension+.31*close+squeeze;
+    const grip=r.B['grip'+k].quaternion;
+    if(!arc){
+      // Part the fingers on the reach. The knuckles close a beat after
+      // the palm makes contact. An interrupted grip never finishes.
+      const reach=Math.max(grab,close);
+      const rest=.216+.084*Math.sin(t*1.044)+.056*Math.sin(t*2.7);
+      const hook=contact?(bind?.978:z.moveName==='maul'?.828:.632)*catchW*
+        zEase(beat,side===z.handSide?.01:.046,bind?.181:.132):0;
+      const load=alive?lerp(rest,.012,reach)+hook+.125*recoil:0;
+      grip.copy(qEuler(flex,0,-side*(bend-.169*hook)));
+      const joint=r.B['finger'+k],angle=clamp(load,0,1)*digit.limit;
+      joint.quaternion.copy(qEuler(0,-side*digit.axis,0))
+        .multiply(qEuler(0,0,-side*angle)).multiply(qEuler(0,side*digit.axis,0));
+    }
+    else {
+      grip.copy(qEuler(flex,-side*roll,0)).multiply(qEuler(0,0,-side*bend)).multiply(qEuler(0,side*roll,0));
+      r.B['finger'+k].quaternion.copy(qEuler(0,-side*roll,0))
+        .multiply(qEuler(0,0,-side*(.054*run+.13*grab+.117*close))).multiply(qEuler(0,side*roll,0));
+    }
   }
 }

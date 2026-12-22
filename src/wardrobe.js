@@ -58,11 +58,11 @@ function fitWardrobe(name,geo,X,Y,Z,extra,vertex,primary,detail){
     for(const e of joints)e[1]/=total;
     return {x,y,z:best,nx,ny,joints};
   }
-  function point(x,y,d,col,tag,sx=0,sy=0){
+  function point(x,y,d,col,tag,sx=0,sy=0,flex=0){
     const f=frame||sample(x,y);
     if(!f)return -1;
     const z=f.z+d-(frame?(x-f.x)*f.nx+(y-f.y)*f.ny:0);
-    const a=vertex(x,y,z*face,f.nx+sx,f.ny+sy,face,col,tag,0,part);
+    const a=vertex(x,y,z*face,f.nx+sx,f.ny+sy,face,col,tag,0,part,0,flex);
     const j=extra.skinWeight.length-4;
     for(let i=0;i<4;i++){
       const b=f.joints[i];
@@ -234,6 +234,34 @@ function fitWardrobe(name,geo,X,Y,Z,extra,vertex,primary,detail){
       for(let i=0;i<3;i++)plate(149+i*9,-122-i,4,21,8.5,[.464,.306,.086],9,-.423);
     });
   }
+  if(name==='runner'){
+    // Uneven lengths and a missing aglet. Both drawcords share the
+    // hood's bind weights at the eyelet and gain inertia toward the tip.
+    for(const k of [-1,1]){
+      const x=k*74,y=-21,len=k===1?82:124;
+      fixed(x,y,k*.37,.08,()=>{
+        lathe(x,y,[[8,0,oil,7],[7,4,steel,8],[5.5,5,aluminium,8],[4.5,4,rubber,7],[0,4,rubber,7]],10);
+      });
+      const at=t=>[x-k*(7*t+Math.sin(t*2.84)*5),y-len*t];
+      const cord=(i,j,radius,c,n)=>{
+        patch(n,3,(u,v,a,b)=>{
+          const t=lerp(i,j,u),[xx,yy]=at(t),e=[-1,-.55,.55,1][b];
+          const d=6.3+Math.sin(t*2.017)*7.69+radius*Math.sqrt(1-e*e);
+          return point(xx+e*radius,yy,d,tint(c,b===0||b===3?.49:1),7,e*1.1,0,t*.79);
+        });
+      };
+      cord(0,.93,2.85,[.073,.061,.054],12);
+      if(k===1)cord(.93,1,3.25,tint(ivory,.63),2);
+      else cord(.93,.993,2.17,oil,2);
+      idx=detail;
+      for(let i=1;i<16;i++)cord(i*.056,i*.056+.011,2.97,steel,1);
+      idx=primary;
+      // Reflective seam at the shoulder gives the banking silhouette
+      // a readable lateral cue as it crosses a lit shop front.
+      strip([[k*92,14],[k*136,-8],[k*152,-26],[k*149,-58],[k*142,-95]],6,3,oil);
+      strip([[k*95,13],[k*132,-7],[k*148,-26],[k*145,-52]],2.7,5,tint(ivory,.45),9);
+    }
+  }
   if(name==='brute'){
     part=5;
     // Rolled respirator rims and recessed aluminium intake grids.
@@ -259,6 +287,79 @@ function fitWardrobe(name,geo,X,Y,Z,extra,vertex,primary,detail){
       });
       part=5;
     }
+    part=0;
+    // Civil response carrier. Let the webbing drape across the scan, with
+    // each bar-tack and the elastic edge following the local skin weights.
+    // Only the mic and the buckle hardware use a rigid tangent frame.
+    const web=[.037,.043,.042],edge=[.085,.083,.067],body=[.021,.026,.028];
+    for(const side of [-1,1]){
+      const x=125*side;
+      const route=[[x+side*9,46],[x,-6],[x-side*11,-70],[x-side*19,-132],[x-side*9,-206]];
+      strip(route,34,4.5,web);
+      strip(route,26,6.4,body);
+      for(const h of [-1,1])strip(route.map(([u,v])=>[u+h*13,v]),1.85,8.1,edge);
+      // Orange tear tabs, folded back under the keeper.
+      fixed(x-side*7,-58,side*.153,-.137,()=>{
+        const turn=-side*.172;
+        plate(x-side*7,-58,28,28,10,oil,7,turn,1.04);
+        plate(x-side*7,-59,23,10,11.8,bloodOrange,9,turn,.4);
+        plate(x-side*6,-53,27,4,12,steel,8,turn,.51);
+      });
+    }
+    // Three rows of stitched loops, worn edges, soft folds between tacks.
+    for(let j=0;j<3;j++){
+      const y=-169-j*35;
+      const line=[[-124,y+7],[-76,y+2],[-38,y],[0,y-1],[38,y],[76,y+2],[124,y+7]];
+      strip(line,23,3.2,web);
+      idx=detail;
+      strip(line.map(([x,y])=>[x,y+8]),1.1,5.12,edge);
+      for(let i=-3;i<=3;i++){
+        const x=37*i,a=y-1+i*i*.75;
+        strip([[x,a-10],[x,a+10]],4.6,5.14,body);
+        strip([[x+.8,a-7],[x+.8,a+7]],.96,6,edge);
+      }
+      idx=primary;
+    }
+    // Weathered unit patch with cloth piping, a stencil and a torn bar
+    // of retroreflective tape. Its stitching only enters the close mesh.
+    const path=[[-53,-87],[-18,-89],[19,-89],[54,-87]];
+    strip(path,46,4.62,body);
+    strip(path,38,6.17,[.053,.052,.041]);
+    strip([[-46,-87],[-30,-88]],27,8.1,umber);
+    strip([[-45,-86],[-32,-87]],19,9.68,bloodOrange,9);
+    const mark=tint(ivory,.576);
+    // Negative space in the two numerals is cut out in geometry.
+    for(const s of [-1,1]){
+      strip([[-8+s*8,-99],[-8+s*8,-77]],4.4,8.95,mark);
+      strip([[-16,-88+11*s],[0,-88+11*s]],4.1,8.95,mark);
+    }
+    strip([[8,-77],[26,-77]],4.1,8.96,mark);
+    strip([[25,-77],[13,-99]],4.44,9.05,mark);
+    strip([[33,-98],[39,-76]],2.37,9.2,umber);
+    idx=detail;
+    for(let i=-7;i<=7;i++)for(const s of [-1,1]){
+      const y=-89+s*17.7+i*i*.039;
+      strip([[i*6.4-2,y],[i*6.4+2,y]],.82,8.25,edge);
+    }
+    idx=primary;
+    // Push-to-talk microphone. A flexible lead seated in the shoulder
+    // turns down inside the carrier. Leave the throat and filters clear.
+    const lead=[[153,39],[166,22],[174,1],[176,-26],[178,-63],[171,-81],[143,-102]];
+    strip(lead,9,6.6,rubber);
+    strip(lead,2.3,8.81,steel);
+    fixed(128,-109,.306,.026,()=>{
+      const u=(x,y,w,h,d,c,t=7,b=.7)=>plate(128+x+.119*y,-109+y-.119*x,w,h,d,c,t,-.119,b);
+      u(0,0,57,73,10,rubber);u(0,1,52,68,15,oil);
+      u(-27,8,6,26,16,steel,8);
+      u(14,37,11,12,14,oil);
+      u(-12,34,14,6,15,bloodOrange);
+      u(0,4,38,32,16,rubber);
+      u(0,-22,23,4,16.6,tint(ivory,.48));
+      idx=detail;
+      for(let j=-2;j<=2;j++)u(0,j*5.4+4,38,2.74,17,steel,8,.59);
+      for(const k of [-1,1])stud(125+18*k,-134-2*k,16,2.2,steel);
+    });
+    idx=primary;
   }
   if(name==='screamer'){
     // A plated chain and small keepsake caught on the neckline.
@@ -286,5 +387,162 @@ function fitWardrobe(name,geo,X,Y,Z,extra,vertex,primary,detail){
     part=5;
     for(const [x,y] of [[19,283],[59,254],[65,205],[48,171],[29,169],[13,221]])
       stud(x,y,2.34,4.2,[.36,.241,.093]);
+  }
+}
+
+// Stitch the guards directly to the Brute's knuckles. Slice across the
+// curled hand, then cast outward from each digit. The two sides have
+// different resting spreads and the index finger ends considerably higher.
+function fitBruteGlove({arm,side,bone,first,wrist,geo,ox,oy,oz,X,Y,Z,extra,vertex,tone,grid,index,fine}){
+  const {position:p,normal:n,skinIndex:id,skinWeight:wt,part}=geo.attributes;
+  // Use the 32 degree resting roll and 58 degree bend measured in bind
+  // space. In this frame section height increases towards the fingertips.
+  const c=.8480481,s=.5299193,a=.5299193,d=.8480481;
+  const points=new Array(p.count),bins=new Map();
+  const x0=(wrist.x-ox)*1000,y0=(wrist.y-oy)*1000,z0=(wrist.z-oz)*1000;
+  for(const j of arm){
+    const x=side*(X(j)-x0),y=y0-Y(j),z=Z(j)-z0;
+    const depth=x*c+z*s;
+    points[j]=[z*c-x*s,y*a-depth*d,y*d+depth*a,wt.getX(j),wt.getY(j),wt.getZ(j),wt.getW(j)];
+  }
+  // On the two near meshes use the original triangles for the glove
+  // backing. Share their positions and weights with the cuff. No
+  // coincident second surface under the pads or extra skinning joints.
+  const glove=new Map();
+  function backing(j){
+    if(glove.has(j))return glove.get(j);
+    const [u,v,w]=points[j];
+    const shade=.86+.104*Math.cos(u*1.26-v*.33+w*.08);
+    const i=vertex(X(j),Y(j),Z(j),n.getX(j),n.getY(j),n.getZ(j),
+      tone([.033,.032,.031],shade),7.1875,0,part.getX(j),.032*(u+.46*w),.029*(v-.47*w),bone);
+    const dst=(i-p.count)*4;
+    for(let k=0;k<4;k++){
+      extra.skinIndex[dst+k]=id.getComponent(j,k);
+      extra.skinWeight[dst+k]=wt.getComponent(j,k);
+    }
+    glove.set(j,i);
+    return i;
+  }
+  for(let j=0;j<index.length;j+=3){
+    const e=index[j],f=index[j+1],g=index[j+2];
+    const u=points[e],v=points[f],w=points[g];
+    if(!(u&&v&&w))continue;
+    const start=Math.floor(Math.min(u[1],v[1],w[1])/8);
+    const end=Math.floor(Math.max(u[1],v[1],w[1])/8);
+    const tri=[u,v,w];
+    for(let b=start;b<=end;b++){
+      if(!bins.has(b))bins.set(b,[]);
+      bins.get(b).push(tri);
+    }
+    if(Math.max(Y(e),Y(f),Y(g))<y0+7){
+      index[j]=backing(e);index[j+1]=backing(f);index[j+2]=backing(g);
+    }
+  }
+  const partId=part.getX(arm[0]),slices=new Map();
+  const edgeStart=fine.length,padStart=extra.part.length;
+  let fitted=true;
+  function section(y){
+    if(slices.has(y))return slices.get(y);
+    const segments=[];
+    for(const f of bins.get(Math.floor(y/8))||[]){
+      if((f[0][1]>y)===(f[1][1]>y)&&(f[0][1]>y)===(f[2][1]>y))continue;
+      for(let j=0;j<3;j++){
+        const b=f[j],e=f[(j+1)%3];
+        if((b[1]>y)===(e[1]>y))continue;
+        const t=(y-b[1])/(e[1]-b[1]);
+        segments.push(b.map((v,k)=>v+(e[k]-v)*t));
+      }
+    }
+    slices.set(y,segments);
+    return segments;
+  }
+  const mould=[.058,.057,.055];
+  const right=side>0;
+  const fingers=[
+    // centre at 148, proximal and distal lateral slope, bend, rest depth
+    [-25,.056,.358,78,.219,-.194,134,188,-.28],
+    [4,.269,.379,95,.157,-.154,135,196,-.104],
+    [36,.389,.408,104,.084,-.143,125,196,-.012],
+    [80,.451,.385,104,-.04,-.136,112,166,.106]
+  ];
+  const centre=(i,y)=>{
+    const [x,lo,hi,z,up,down]=fingers[i],t=y-148;
+    return [x+(t<0?lo:hi)*t-(right?i+2:0),z+(t<0?up:down)*t-(right?i<3?5.5:3.2:0)-Math.max(0,117-y)*.492];
+  };
+  const base=(u,v,w)=>[side*(c*(w*a-v*d)-u*s),-v*a-w*d,s*(w*a-v*d)+u*c];
+  // Nearest crossing from inside a finger, outermost for the back
+  // of the palm. Blend skin weights along the intersected edge.
+  function stitch(y,cx,cz,angle,relief,q,h,col,tag=7,flat=false,u=0,v=0){
+    const x=Math.sin(angle),z=Math.cos(angle),ring=section(y);
+    let radius=Infinity,lo,hi,m;
+    for(let j=0;j<ring.length;j+=2){
+      const l=ring[j],r=ring[j+1],bx=l[0]-cx,bz=l[2]-cz;
+      const dx=r[0]-l[0],dz=r[2]-l[2],det=z*dx-x*dz;
+      if(Math.abs(det)<1e-7)continue;
+      const mix=(x*bz-z*bx)/det;
+      if(mix<-.0001||mix>1.0001)continue;
+      const reach=(bx+dx*mix)*x+(bz+dz*mix)*z;
+      if(reach<=0||lo&&(flat?reach<=radius:reach>=radius))continue;
+      radius=reach;lo=l;hi=r;m=clamp(mix,0,1);
+    }
+    if(!lo){fitted=false;return 0}
+    const [X1,Y1,Z1]=base(cx+x*(radius+relief),y,cz+z*(radius+relief));
+    const normal=base(x+z*q,h,z-x*q);
+    const j=vertex(x0+X1,y0+Y1,z0+Z1,...normal,col,tag,0,partId,u,v,bone);
+    const i=(j-p.count)*4;
+    extra.skinIndex[i+1]=first;extra.skinIndex[i+2]=first+1;extra.skinIndex[i+3]=first+2;
+    for(let k=0;k<4;k++)extra.skinWeight[i+k]=lerp(lo[3+k],hi[3+k],m);
+    return j;
+  }
+  function armour(i,from,to,angle,span,lift,colour,material,style){
+    // Bevel the transition between the leather, the seam and each
+    // moulded pad. Vary the corner radii on the hand side of a joint.
+    const rows=[0,.038,.115,.207,.373,.464,.549,.713,.872,.946,1];
+    const cols=[0,.069,.158,.264,.387,.5,.614,.742,.842,.931,1];
+    grid(10,10,(u,v,j,k)=>{
+      const t=rows[k],y=lerp(from,to,t),[mx,mz]=centre(i,y);
+      const e=Math.min(j,10-j),b=Math.min(k,10-k);
+      const l=(cols[j]-.5)*2;
+      const taper=b===0?.61:b===1?.812:b===2?.961:1;
+      const theta=angle+l*span*taper*(.967+Math.sin(t*3.1)*.06)+.084*(t-.5);
+      const edge=Math.min(e,b),rib=style&&edge>2&&(k===4||k===7);
+      const face=edge===0?-.68:edge===1?.35:edge===2?.75:1-.117*l*l;
+      const q=Math.sign(u-.5)*(e===0?1.21:e===1?.75:e===2?.21:.026);
+      const h=Math.sign(v-.5)*(b===0?1.36:b===1?.65:b===2?.231:0);
+      const shade=edge===0?.216:edge===1?.48:edge===2?1.17:.932+.13*Math.sin(j*7+k*.712+i);
+      return stitch(y,mx,mz,theta,face*lift+(rib?-.91:0),q,h-(rib?.17:0),
+        tone(colour,shade*(rib?.51:1)),material,false,cols[j],t);
+    },side<0);
+  }
+  const ribbed=[.038,.036,.035],rubber=[.026,.021,.019];
+  for(let i=0;i<4;i++){
+    const f=fingers[i],lo=f[6],hi=f[7],u=f[8],mid=lo+.527*(hi-lo);
+    armour(i,lo-2,mid-.72,u,1.217,2.649,ribbed,7.34,true);
+    armour(i,mid+2,hi,u,1.155,1.925,mould,7.25,false);
+    const hinge=[116,118,109,98][i];
+    armour(i,hinge-19,lo-5,[-.645,-.489,-.279,.058][i],.656,4.66,mould,i===3?7.475:7.43,true);
+  }
+  // Protective leather over the tendons, tucked beneath the sleeve.
+  function dorsal(x0,x1,y0,y1,lift,col,tag,over){
+    grid(20,15,(u,v,j,k)=>{
+      const y=lerp(y0,y1,v);
+      const e=Math.min(j,20-j),b=Math.min(k,15-k),edge=Math.min(b,e);
+      const f=(b===0?.641:b===1?.899:b===2?.976:1)*(.812+.214*v);
+      const x=lerp(x0,x1,.5+(u-.5)*f)+v*9+(right?-4:0);
+      const q=Math.sign(u-.5)*(e===0?1.1:e===1?.39:0);
+      const h=Math.sign(v-.5)*(b===0?1.36:b===1?.63:0);
+      const w=edge===0?(over?.25:-.31):edge===1?.77:1;
+      const shade=edge===0?.53:edge===1?1.18:edge===2?.712:.91+Math.sin(x+y)*.11;
+      const rib=over?.79*Math.cos(25.133*u)*Math.sin(v*Math.PI):0;
+      return stitch(y,x,12+(right?-5:0),0,lift*w+rib,q+.346*(u-.5),h-.543,tone(col,shade),tag,true,u,v);
+    },side<0);
+  }
+  dorsal(-34,45,9,81,3.014,rubber,7.25,false);
+  dorsal(-29,39,23,69,5.742,mould,7.43,true);
+  if(!fitted){
+    // A replacement scan may lack one of these digits. Keep just the
+    // glove surface when the guards no longer fit.
+    fine.length=edgeStart;
+    for(const [k,a] of Object.entries(geo.attributes))extra[k].length=padStart*a.itemSize;
   }
 }

@@ -3,6 +3,7 @@
  * Copyright 2010-2026 Three.js Authors
  * SPDX-License-Identifier: MIT
  */
+import { BatchedMesh } from './three.core.js';
 import { DynamicDrawUsage, RenderObjectRefreshType, Color, Vector2, Vector3, Vector4, Matrix2, Matrix3, Matrix4, error, UnsignedIntType, IntType, RedFormat, RedIntegerFormat, DepthFormat, DepthStencilFormat, AlphaFormat, RGFormat, RGIntegerFormat, RGBFormat, RGBIntegerFormat, EventDispatcher, MathUtils, warn, WebGLCoordinateSystem, WebGPUCoordinateSystem, ColorManagement, SRGBTransfer, NoToneMapping, StaticDrawUsage, InterleavedBufferAttribute, InterleavedBuffer, NoColorSpace, log as log$1, warnOnce, Texture, Compatibility, LessCompare, LessEqualCompare, GreaterCompare, GreaterEqualCompare, NearestFilter, Sphere, BackSide, DoubleSide, CubeTexture, CubeReflectionMapping, CubeRefractionMapping, TangentSpaceNormalMap, NoNormalPacking, NormalRGPacking, NormalGAPacking, ObjectSpaceNormalMap, RED_GREEN_RGTC2_Format, RG11_EAC_Format, InstancedBufferAttribute, InstancedInterleavedBuffer, DataTexture, RGBAFormat, FloatType, DataArrayTexture, FramebufferTexture, LinearMipmapLinearFilter, DepthTexture, Material, LineBasicMaterial, LineDashedMaterial, NoBlending, MeshNormalMaterial, SRGBColorSpace, RenderTarget, BoxGeometry, Mesh, Scene, LinearFilter, CubeCamera, EquirectangularReflectionMapping, EquirectangularRefractionMapping, AddOperation, MixOperation, MultiplyOperation, MeshBasicMaterial, MeshLambertMaterial, MeshPhongMaterial, HalfFloatType, ClampToEdgeWrapping, BufferGeometry, OrthographicCamera, PerspectiveCamera, LinearSRGBColorSpace, CubeUVReflectionMapping, BufferAttribute, MeshStandardMaterial, MeshPhysicalMaterial, MeshToonMaterial, MeshMatcapMaterial, SpriteMaterial, PointsMaterial, ShadowMaterial, Uint32BufferAttribute, Uint16BufferAttribute, ByteType, UnsignedByteType, ShortType, UnsignedShortType, UnsignedShort4444Type, UnsignedShort5551Type, UnsignedInt248Type, UnsignedInt5999Type, UnsignedInt101111Type, NormalBlending, SrcAlphaFactor, OneMinusSrcAlphaFactor, AddEquation, MaterialBlending, Object3D, LinearMipMapLinearFilter, Plane, Float32BufferAttribute, UVMapping, VSMShadowMap, PCFShadowMap, BasicShadowMap, CubeDepthTexture, SphereGeometry, LinearMipmapNearestFilter, NearestMipmapLinearFilter, Float16BufferAttribute, yieldToMain, REVISION, ArrayCamera, PlaneGeometry, FrontSide, CustomBlending, ZeroFactor, CylinderGeometry, Quaternion, WebXRController, RAD2DEG, PCFSoftShadowMap, FrustumArray, Frustum, RGBAIntegerFormat, TimestampQuery, createCanvasElement, MaxEquation, MinEquation, ReverseSubtractEquation, SubtractEquation, OneMinusConstantAlphaFactor, ConstantAlphaFactor, OneMinusConstantColorFactor, ConstantColorFactor, OneMinusDstAlphaFactor, OneMinusDstColorFactor, OneMinusSrcColorFactor, DstAlphaFactor, DstColorFactor, SrcAlphaSaturateFactor, SrcColorFactor, OneFactor, CullFaceNone, CullFaceBack, CullFaceFront, MultiplyBlending, SubtractiveBlending, AdditiveBlending, NotEqualDepth, GreaterDepth, GreaterEqualDepth, EqualDepth, LessEqualDepth, LessDepth, AlwaysDepth, NeverDepth, ReversedDepthFuncs, RGB_S3TC_DXT1_Format, RGBA_S3TC_DXT1_Format, RGBA_S3TC_DXT3_Format, RGBA_S3TC_DXT5_Format, RGB_PVRTC_4BPPV1_Format, RGB_PVRTC_2BPPV1_Format, RGBA_PVRTC_4BPPV1_Format, RGBA_PVRTC_2BPPV1_Format, RGB_ETC1_Format, RGB_ETC2_Format, RGBA_ETC2_EAC_Format, R11_EAC_Format, SIGNED_R11_EAC_Format, SIGNED_RG11_EAC_Format, RGBA_ASTC_4x4_Format, RGBA_ASTC_5x4_Format, RGBA_ASTC_5x5_Format, RGBA_ASTC_6x5_Format, RGBA_ASTC_6x6_Format, RGBA_ASTC_8x5_Format, RGBA_ASTC_8x6_Format, RGBA_ASTC_8x8_Format, RGBA_ASTC_10x5_Format, RGBA_ASTC_10x6_Format, RGBA_ASTC_10x8_Format, RGBA_ASTC_10x10_Format, RGBA_ASTC_12x10_Format, RGBA_ASTC_12x12_Format, RGBA_BPTC_Format, RGB_BPTC_SIGNED_Format, RGB_BPTC_UNSIGNED_Format, RED_RGTC1_Format, SIGNED_RED_RGTC1_Format, SIGNED_RED_GREEN_RGTC2_Format, MirroredRepeatWrapping, RepeatWrapping, NearestMipmapNearestFilter, NotEqualCompare, EqualCompare, AlwaysCompare, NeverCompare, LinearTransfer, getByteLength, isTypedArray, NotEqualStencilFunc, GreaterStencilFunc, GreaterEqualStencilFunc, EqualStencilFunc, LessEqualStencilFunc, LessStencilFunc, AlwaysStencilFunc, NeverStencilFunc, DecrementWrapStencilOp, IncrementWrapStencilOp, DecrementStencilOp, IncrementStencilOp, InvertStencilOp, ReplaceStencilOp, ZeroStencilOp, KeepStencilOp, SpotLight, PointLight, DirectionalLight, RectAreaLight, AmbientLight, HemisphereLight, LightProbe, LinearToneMapping, ReinhardToneMapping, CineonToneMapping, ACESFilmicToneMapping, AgXToneMapping, NeutralToneMapping, Group, Loader, FileLoader, MaterialLoader, ObjectLoader } from './three.core.js';
 export { AdditiveAnimationBlendMode, AnimationAction, AnimationClip, AnimationLoader, AnimationMixer, AnimationObjectGroup, AnimationUtils, ArcCurve, ArrowHelper, AttachedBindMode, Audio, AudioAnalyser, AudioContext, AudioListener, AudioLoader, AxesHelper, BasicDepthPacking, BatchedMesh, BezierInterpolant, Bone, BooleanKeyframeTrack, Box2, Box3, Box3Helper, BoxHelper, BufferGeometryLoader, Cache, Camera, CameraHelper, CanvasTexture, CapsuleGeometry, CatmullRomCurve3, CircleGeometry, Clock, ColorKeyframeTrack, CompressedArrayTexture, CompressedCubeTexture, CompressedTexture, CompressedTextureLoader, ConeGeometry, Controls, CubeTextureLoader, CubicBezierCurve, CubicBezierCurve3, CubicInterpolant, CullFaceFrontBack, Curve, CurvePath, CustomToneMapping, Cylindrical, Data3DTexture, DataTextureLoader, DataUtils, DefaultLoadingManager, DetachedBindMode, DirectionalLightHelper, DiscreteInterpolant, DodecahedronGeometry, DynamicCopyUsage, DynamicReadUsage, EdgesGeometry, EllipseCurve, Euler, ExternalTexture, ExtrudeGeometry, Fog, FogExp2, GLBufferAttribute, GLSL1, GLSL3, GridHelper, HTMLTexture, HemisphereLightHelper, IcosahedronGeometry, ImageBitmapLoader, ImageLoader, ImageUtils, InstancedBufferGeometry, InstancedMesh, Int16BufferAttribute, Int32BufferAttribute, Int8BufferAttribute, Interpolant, InterpolateBezier, InterpolateDiscrete, InterpolateLinear, InterpolateSmooth, InterpolationSamplingMode, InterpolationSamplingType, KeyframeTrack, LOD, LatheGeometry, Layers, Light, LightShadow, Line, Line3, LineCurve, LineCurve3, LineLoop, LineSegments, LinearInterpolant, LinearMipMapNearestFilter, LoaderUtils, LoadingManager, LoopOnce, LoopPingPong, LoopRepeat, MOUSE, MeshDepthMaterial, MeshDistanceMaterial, NearestMipMapLinearFilter, NearestMipMapNearestFilter, NormalAnimationBlendMode, NumberKeyframeTrack, OctahedronGeometry, Path, PlaneHelper, PointLightHelper, Points, PolarGridHelper, PolyhedronGeometry, PositionalAudio, PropertyBinding, PropertyMixer, QuadraticBezierCurve, QuadraticBezierCurve3, QuaternionKeyframeTrack, QuaternionLinearInterpolant, RGBADepthPacking, RGBDepthPacking, RGDepthPacking, RawShaderMaterial, Ray, Raycaster, RenderTarget3D, RingGeometry, ShaderMaterial, Shape, ShapeGeometry, ShapePath, ShapeUtils, Skeleton, SkeletonHelper, SkinnedMesh, Source, Spherical, SphericalHarmonics3, SplineCurve, SpotLightHelper, Sprite, StaticCopyUsage, StaticReadUsage, StereoCamera, StreamCopyUsage, StreamDrawUsage, StreamReadUsage, StringKeyframeTrack, TOUCH, TetrahedronGeometry, TextureLoader, TextureSource, TextureUtils, Timer, TorusGeometry, TorusKnotGeometry, Triangle, TriangleFanDrawMode, TriangleStripDrawMode, TrianglesDrawMode, TubeGeometry, Uint8BufferAttribute, Uint8ClampedBufferAttribute, Uniform, UniformsGroup, VectorKeyframeTrack, VideoFrameTexture, VideoTexture, WebGL3DRenderTarget, WebGLArrayRenderTarget, WebGLRenderTarget, WireframeGeometry, WrapAroundEnding, ZeroCurvatureEnding, ZeroSlopeEnding, getConsoleFunction, setConsoleFunction } from './three.core.js';
 
@@ -19205,17 +19206,31 @@ const batch = /*@__PURE__*/ Fn( ( [ batchMesh ], builder ) => {
 
 	const batchingIdNode = builder.getDrawIndex() === null ? instanceIndex : drawIndex;
 
-	const indirectId = getIndirectIndex( batchMesh._indirectTexture, int( batchingIdNode ) );
+	// NQ: stationary scenery changes the visible indirect list and LOD,
+	// never the local transforms. Rebind all three object-local textures
+	// on each draw, just as the skinning path rebinds a bone texture.
+	const fixed = batchMesh.nqFixedBatch === true;
+	const binding = key => {
+
+		if ( ! fixed ) return batchMesh[ key ];
+
+		const node = texture( batchMesh[ key ] );
+		OnObjectUpdate( ( { object } ) => { node.value = object[ key ]; } );
+		return node;
+
+	};
+
+	const indirectId = getIndirectIndex( binding( '_indirectTexture' ), int( batchingIdNode ) );
 
 	batchIndirectIndex.assign( indirectId );
 
-	const batchingMatrix = createBatchingMatrixNode( batchMesh._matricesTexture, indirectId );
+	const batchingMatrix = createBatchingMatrixNode( binding( '_matricesTexture' ), indirectId );
 
 	const colorsTexture = batchMesh._colorsTexture;
 
 	if ( colorsTexture !== null ) {
 
-		const color = getBatchingColor( colorsTexture, indirectId );
+		const color = getBatchingColor( binding( '_colorsTexture' ), indirectId );
 
 		batchColor.assign( color );
 
@@ -19225,7 +19240,11 @@ const batch = /*@__PURE__*/ Fn( ( [ batchMesh ], builder ) => {
 
 	positionLocal.assign( batchingMatrix.mul( positionLocal ) );
 
-	if ( builder.needsPreviousData() ) {
+	if ( fixed && builder.needsPreviousData() ) {
+
+		positionPrevious.assign( batchingMatrix.mul( positionPrevious ).xyz );
+
+	} else if ( builder.needsPreviousData() ) {
 
 		OnAfterObjectUpdate( ( { object } ) => {
 
@@ -25946,7 +25965,9 @@ class PhysicalLightingModel extends LightingModel {
 		//
 
 		const dotNV = normalView.dot( positionViewDirection ).clamp();
-		this.dfg = DFGLUT( { roughness, dotNV } ).toConst( 'dfg' );
+		// Optional shared storage for backends with a tight sampler budget.
+		const dfg = this.sharedDFG ? this.sharedDFG( roughness, dotNV, DATA ) : DFGLUT( { roughness, dotNV } );
+		this.dfg = dfg.toConst( 'dfg' );
 
 		// Multi-scattering energy compensation for direct lighting
 		// Based on "Practical Multiple Scattering Compensation for Microfacet Models"
@@ -30892,7 +30913,27 @@ class RenderObject {
 	 */
 	getBindings() {
 
-		return this._bindings || ( this._bindings = this.getNodeBuilderState().createBindings() );
+		if ( this._bindings !== null ) return this._bindings;
+
+		const state = this.getNodeBuilderState();
+		if ( this.object.nqView === this.material && this.object.receiveShadow && ! this.object.matrixAutoUpdate && ! this.object.isBatchedMesh ) {
+
+			// These NQ meshes are already in world space. All moving data
+			// lives in vertex and instance buffers, not object bindings.
+			const views = state.nqViews || ( state.nqViews = new WeakMap() );
+			let group = views.get( this.camera );
+			if ( group === undefined || group.material !== this.material ) {
+
+				group = { material: this.material, bindings: state.createBindings() };
+				views.set( this.camera, group );
+
+			}
+
+			this.nqView = group;
+			return this._bindings = group.bindings;
+
+		}
+		return this._bindings = state.createBindings();
 
 	}
 
@@ -31288,7 +31329,13 @@ class RenderObject {
 
 		}
 
-		if ( object.isBatchedMesh ) {
+		if ( object.isBatchedMesh && object.nqFixedBatch === true ) {
+
+			// NQ: only batches using the per-object bindings above opt in.
+			// Attribute layout, material maps, pass and lighting still key the graph.
+			cacheKey += object._colorsTexture === null ? 'fixed,' : 'fixedRGB,';
+
+		} else if ( object.isBatchedMesh ) {
 
 			cacheKey += object._matricesTexture.uuid + ',';
 
@@ -58481,6 +58528,11 @@ class NodeManager extends DataMap {
 	 */
 	updateBefore( renderObject ) {
 
+		// Neon Quiver: a light can render its shadows recursively below.
+		// BatchedMesh uses one mutable list for every view. Remember the
+		// revision chosen by the caller's onBeforeRender.
+		const object = renderObject.object;
+		const revision = object.isBatchedMesh ? object._indirectTexture.version : - 1;
 		const nodeBuilder = renderObject.getNodeBuilderState();
 
 		for ( const node of nodeBuilder.updateBeforeNodes ) {
@@ -58488,6 +58540,15 @@ class NodeManager extends DataMap {
 			// update frame state for each node
 
 			this.getNodeFrameForRender( renderObject ).updateBeforeNode( node );
+
+		}
+
+		if ( revision !== - 1 && revision !== object._indirectTexture.version ) {
+
+			// Rebuild the draw ranges AND indirect indices for the original
+			// camera before uploading bindings. Don't replay user callbacks.
+			BatchedMesh.prototype.onBeforeRender.call( object, this.renderer,
+				renderObject.scene, renderObject.camera, object.geometry, renderObject.material );
 
 		}
 
@@ -65537,8 +65598,29 @@ class Renderer {
 
 			this._geometries.updateForRender( renderObject );
 
-			this._nodes.updateForRender( renderObject );
-			this._bindings.updateForRender( renderObject );
+			// NQ: restrict reuse to an uninterrupted call on this camera.
+			// A nested pass can update lights and render-group uniforms even
+			// though Three restores the parent's renderId when it returns.
+			const shared = renderObject.nqView;
+			const frame = this._nodes.nodeFrame;
+			if ( shared !== undefined && shared.pass === frame.renderId && shared.calls === this.info.calls && shared.frame === frame.frameId ) {
+
+				// Register every owner with the normal binding lifetime.
+				this._bindings.getForRender( renderObject );
+
+			} else {
+
+				this._nodes.updateForRender( renderObject );
+				this._bindings.updateForRender( renderObject );
+				if ( shared !== undefined ) {
+
+					shared.pass = frame.renderId;
+					shared.calls = this.info.calls;
+					shared.frame = frame.frameId;
+
+				}
+
+			}
 
 		} else if ( refreshType === RenderObjectRefreshType.SHARED ) {
 
@@ -72534,6 +72616,22 @@ class WebGLTextureUtils {
 
 			renderContextData.renderBufferStorageSetup = undefined;
 
+			// Neon Quiver: temporary multisample buffers can belong to two
+			// consecutive passes. The ordinary targets always remain private.
+			const pair = renderContextData.nqSamples;
+			if ( pair ) {
+
+				delete renderContextData.nqSamples;
+				if ( -- pair.users > 0 ) {
+
+					delete renderContextData.msaaFrameBuffer;
+					delete renderContextData.msaaRenderbuffers;
+					delete renderContextData.depthRenderbuffer;
+
+				}
+
+			}
+
 			if ( renderContextData.framebuffers ) {
 
 				for ( const cacheKey in renderContextData.framebuffers ) {
@@ -76499,6 +76597,22 @@ class WebGLBackend extends Backend {
 
 			if ( samples > 0 && useMultisampledRTT === false && ! renderTarget.multiview ) {
 
+				if ( msaaFb === undefined && renderTarget.nqSamples && descriptor.textures.length === 1 && depthBuffer && ! stencilBuffer && descriptor.depthTexture ) {
+
+					const format = this.get( descriptor.textures[ 0 ] ).glInternalFormat;
+					const pair = renderTarget.nqSamples( gl, descriptor.width, descriptor.height, samples, format, descriptor.depthTexture.type );
+					renderTargetContextData.nqSamples = pair;
+
+					if ( pair.framebuffer ) {
+
+						msaaFb = renderTargetContextData.msaaFrameBuffer = pair.framebuffer;
+						renderTargetContextData.msaaRenderbuffers = pair.color;
+						renderTargetContextData.depthRenderbuffer = pair.depth;
+
+					}
+
+				}
+
 				if ( msaaFb === undefined ) {
 
 					msaaFb = gl.createFramebuffer();
@@ -76535,6 +76649,15 @@ class WebGLBackend extends Backend {
 						this.textureUtils.setupRenderBufferStorage( depthRenderbuffer, descriptor, samples );
 
 						renderTargetContextData.depthRenderbuffer = depthRenderbuffer;
+
+					}
+
+					const pair = renderTargetContextData.nqSamples;
+					if ( pair ) {
+
+						pair.framebuffer = msaaFb;
+						pair.depth = depthRenderbuffer;
+						pair.color = msaaRenderbuffers;
 
 					}
 
@@ -79751,7 +79874,13 @@ class WebGPUTextureUtils {
 
 			} else {
 
-				textureData.msaaTexture = backend.device.createTexture( msaaTextureDescriptorGPU );
+				// Neon Quiver: only the discarded colour attachment can be
+				// shared. Each pass owns its resolve target and depth texture.
+				const pair = isMSAA && renderTarget.nqSamples && renderTarget.storeMultisampledColorBuffer === false ?
+					renderTarget.nqSamples( backend.device, width, height, samples, format, msaaTextureDescriptorGPU.usage ) : null;
+				textureData.nqSamples = pair;
+				textureData.msaaTexture = pair?.color || backend.device.createTexture( msaaTextureDescriptorGPU );
+				if ( pair ) pair.color = textureData.msaaTexture;
 
 			}
 
@@ -79776,7 +79905,7 @@ class WebGPUTextureUtils {
 
 		if ( textureData.texture !== undefined && isDefaultTexture === false && texture.isExternalTexture !== true && textureData.externalTexture !== true ) textureData.texture.destroy();
 
-		if ( textureData.msaaTexture !== undefined ) textureData.msaaTexture.destroy();
+		if ( textureData.msaaTexture !== undefined && ( ! textureData.nqSamples || -- textureData.nqSamples.users === 0 ) ) textureData.msaaTexture.destroy();
 
 		if ( textureData.msaaTextures !== undefined ) {
 

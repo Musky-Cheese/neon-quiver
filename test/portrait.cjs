@@ -33,6 +33,12 @@ module.exports=async(p,save)=>{
     if(N.SETTINGS.quality>1&&rig.mesh.geometry!==m.close)throw Error('Missing close mesh '+name);
     if(!m.mid||!m.remote||m.remote.index.count>=m.far.index.count)throw Error('Incomplete levels '+name);
     if(!rig.B.wristL||!rig.B.gripR||m.hands.length!==2)throw Error('Hand binding '+name);
+    const bones=rig.mesh.skeleton.bones;
+    if(bones.length!==m.boneNames.length+2+6)throw Error('Hand hierarchy '+name);
+    for(const k of ['L','R']){
+     if(!bones.includes(rig.B['finger'+k])||rig.B['finger'+k].parent!==rig.B['grip'+k])
+      throw Error(name+' finger '+k);
+    }
     const tags=new Set();
     for(const i of close.array)tags.add(attr.color.getW(i));
     for(const t of (name==='brute'?[4,5,8]:[2,3,4,5]))if(!tags.has(t))throw Error('Missing surface '+name+' '+t);

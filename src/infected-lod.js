@@ -95,17 +95,7 @@ function adaptPasses(){
   if(PERF.pressure>.55)PERF.reduced=true;
   if(PERF.pressure<.21)PERF.reduced=false;
   const k=R3.inputScale;
-  if(GPOST.world.nqScale!==k){
-    GPOST.world.nqScale=k;
-    GPOST.world.setResolutionScale(k);
-    GPOST.vm.setResolutionScale(k);
-    GPOST.pre?.setResolutionScale(k);
-    GPOST.san?.setResolutionScale(k);
-    GPOST.comb.setResolutionScale(k);
-    GPOST.bloom.setResolutionScale(k*.5);
-    GPOST.contact?.raw.setResolutionScale(k*.5);
-    GPOST.streak.forEach((n,i)=>n.setResolutionScale(i?k*.5:k));
-  }
+  sizePostTargets(k);
   const shaft=GPOST.shaft?.light;
   if(shaft){
     // Bound scattering independently of the scene. At 4K this saves

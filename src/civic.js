@@ -49,6 +49,15 @@ function civicDetail(){
     p.box(0,1.016,1.068,.25,.084,.33,C.hull,4);
     p.post(0,1.049,1.098,.091,.085,C.black,4,10);
     p.post(0,1.092,1.098,.072,.012,C.cyan,0,12,0,0,.86);
+    // Sealed bronze neck on a folded foot. The streams leave the
+    // throat at just over one metre, outside the ceramic trim.
+    p.box(0,.998,1.359,.174,.088,.212,C.hull,4);
+    const a=p.at(0,1.067,1.397,0,.567);
+    a.post(0,-.019,0,.074,.063,C.copper,4,10);
+    a.post(0,.013,0,.058,.024,C.gold,4,10);
+    a.post(0,.027,0,.038,.011,C.black,15,10);
+    a.post(0,.034,0,.029,.01,C.cyan,0,10,0,0,.61);
+    for(const s of [-1,1])p.post(s*.068,1.042,1.303,.012,.009,C.tin,4,6);
     if(j%2===0){
       p.box(0,1.354,.612,.205,.419,.063,C.hull,4);
       p.wire([[0,1.48,.636],[0,1.23,.791],[-.03,1.087,.811],[-.07,1.041,1.046]],.031,C.black,15);
@@ -89,12 +98,23 @@ function civicDetail(){
         }
       }
     }
-    for(const side of [-1,1]){
-      const p=lane.at(0,0,0);
-      for(let j=0;j<3;j++){
-        p.box(.235*side,.025,17.884+j*.26,.554,.007,.093,j===0?C.chalk:C.gold,0,-side*.496);
-      }
+    // The chipped chevrons are ink on the blocks in streetMaterial.
+    // Only the access hardware should lift off the face of the paving.
+  }
+  // Recess and fasten the existing amber lenses. Dark partitions break
+  // up a rectangular emitter without adding more lights to the grid.
+  for(let i=0;i<16;i++){
+    const a=i*TAU/16;
+    const p=new Site(16*Math.sin(a),0,16*Math.cos(a),a);
+    p.box(0,.023,0,1.463,.009,.29,C.black,15);
+    p.box(0,.029,0,1.412,.008,.237,C.hull,4);
+    p.box(0,.035,0,1.273,.005,.189,[.179,.073,.027],4);
+    for(const s of [-1,1]){
+      p.box(0,.034,s*.105,1.339,.005,.019,C.zinc,4);
+      p.box(.653*s,.036,0,.055,.011,.196,C.grey,4);
+      for(const v of [-1,1])p.post(.659*s,.043,.068*v,.014,.006,C.tin,4,6);
     }
+    for(let j=-3;j<=3;j++)p.box(j*.167,.042,0,j%2?.014:.009,.007,.179,C.dark,4);
   }
   const shelters=[[-3.4,12.5],[3.4,12.5],[-3.4,-12.5],[3.4,-12.5]];
   for(let i=0;i<shelters.length;i++){
@@ -115,6 +135,64 @@ function civicDetail(){
     discardedForms(p,.022,random);
   }
 }
+// Collect water from the four shelter roofs. The launch points are
+// the mouths modelled in civicShelter. Each nozzle is turned toward the
+// outside platform. Splash and sheet share one trajectory and phase.
+// Use the remainder of the foreground ribbon buffer after combat and fire.
+function shelterRunoff(cam,time,n){
+  const rate=wxRainK()*Math.min(1,THEME.rain*2.5),limit=MAXP+FX_RESERVE;
+  if(rate<.042||THEME.pr||WORLD.labGround||Math.abs(cam[0])>19||
+     Math.abs(Math.abs(cam[2])-12.5)>18||n>=limit)return n;
+  const d=PART.data,budget=fxBudget(),flow=clamp(rate*1.46,0,1);
+  const fade=clamp((rate-.042)*5,0,1);
+  function ribbon(x,y,z,size,a,dx,dy,dz,hot,mode=FX_DROP){
+    if(n>=limit||a<.002)return;
+    const i=n++*FX_STRIDE;
+    d[i]=x;d[i+1]=y;d[i+2]=z;
+    d[i+3]=hot?.94:.48;d[i+4]=hot?.579:.792;d[i+5]=hot?.32:.956;d[i+6]=a;
+    d[i+7]=size;d[i+8]=mode;d[i+9]=dx;d[i+10]=dy;d[i+11]=dz;
+  }
+  for(let i=0;i<4;i++){
+    const side=i%2?1:-1,s=i<2?1:-1,bx=side*2.459,bz=s*13.108;
+    const dist=Math.hypot(cam[0]-bx,cam[2]-bz),hot=!i;
+    if(dist>=16)continue;
+    const k=fade*clamp((16-dist)*.125,0,1);
+    const count=Math.ceil(budget*(9+21*flow)*(dist<8?1:.53));
+    for(let j=0;j<count;j++){
+      const seed=i*11.12+j*8.87,noise=.5+.5*Math.sin(seed*1.47);
+      // A few long falls off the gutter lip. The fractured canopy
+      // drips at the torn seam as well as its surviving outer edge.
+      const edge=j%5===0;
+      const x=edge?3.4*side+(j%10?1.481:hot?-.857:-1.479):bx+.024*Math.sin(seed);
+      const z=edge?s*13.578:bz;
+      const y=edge?3.004:.095+.009*Math.cos(seed);
+      const vx=edge?WX.flowX*.277+.052*Math.sin(seed):.117*Math.sin(seed);
+      const vz=edge?.081*s+WX.flowZ*.249:s*(.862+flow*.61+.19*noise);
+      const vy=edge?.415+noise:.094+noise*.128;
+      const flight=(Math.sqrt(vy*vy+19.62*(y-.026))-vy)/9.81;
+      const period=flight+(edge?.81:.212)+noise*.129;
+      const t=(time+seed*.76+1.77)%period,opacity=k*(.087+.276*flow)*(.64+.67*noise);
+      if(t<flight){
+        const span=Math.min(flight-t,edge?.013:.066);
+        ribbon(x+t*vx,y-t*(vy+4.905*t),z+t*vz,edge?.006:.013+noise*.009,
+          opacity,span*vx,-span*(vy+4.905*(2*t+span)),span*vz,hot);
+      }else{
+        const age=t-flight,tx=x+flight*vx,tz=z+flight*vz;
+        if(age<.38&&j%5===0){
+          const u=age/.38;
+          ribbon(tx,.029,tz,.041+.414*Math.sqrt(u),opacity*.186*(1-u),0,u,1,hot,FX_WAVE);
+        }
+        const up=(edge?.766:.282)+noise*.53;
+        if(age*9.81>=2*up)continue;
+        const ax=Math.sin(seed)*(.39+noise*.56),az=Math.cos(seed)*.572+vz*.264;
+        ribbon(tx+age*ax,.03+age*(up-4.905*age),tz+age*az,.012+.007*noise,
+          opacity,.021*ax,.021*(up-age*9.81),.021*az,hot,FX_BEAM);
+      }
+    }
+  }
+  return n;
+}
+
 // A cast frame set slightly below the block face, with a rolled lip,
 // recessed lifting slots and two foundry patterns. One seeded roll per lid.
 function manhole(site,y,R){
@@ -234,8 +312,11 @@ function transitMap(ctx,closed){
   ctx.globalAlpha=1;
 }
 function civicShelter(s,p,i,R){
-  s.cover(0,3.028,0,3.11,2.072);
-  const C=FERRIC,broken=i===0,hot=broken?C.amber:C.cyan,side=broken||i===3?1:-1;
+  if(i===0){
+    s.cover(-1.196,3.028,0,.71,2.072);s.cover(.854,3.028,0,1.397,2.072);
+    for(const k of [-1,1])s.cover(-.338,3.028,k*.967,1.02,.139);
+  }else s.cover(0,3.028,0,3.11,2.072);
+  const C=FERRIC,broken=i===0,side=broken||i===3?1:-1;
   for(const u of [-1,1]){
     const x=u*.82;
     s.box(x,.099,.275,.215,.158,.252,C.hull,4);
@@ -246,7 +327,17 @@ function civicShelter(s,p,i,R){
       p.box(x,y,.269,.144,.062,.185,C.zinc,4);
       p.post(x,y,.371,.018,.023,C.dark,4,6,Math.PI/2);
     }
+    // Deep cast shoes transfer the sign's weight to the cantilever.
     p.box(x,2.84,.286,.194,.042,1.21,C.hull,4);
+    if(i!==2){
+      p.box(x,2.64,.266,.231,.116,.239,C.hull,4);
+      p.box(x,2.639,.266,.174,.103,.258,C.grey,4);
+      for(const a of [-1,1]){
+        p.box(x,2.696,.273+a*.103,.135,.187,.039,C.hull,4);
+        for(const r of [-1,1])p.post(x+r*.051,2.668,.273+a*.137,.015,.039,C.tin,4,6,Math.PI/2);
+        p.box(x,2.756,.273+a*.103,.185,.029,.054,C.zinc,4);
+      }
+    }
     p.wire([[x-.019,.147,.191],[x-.018,2.67,.191],[x-.018,2.768,.128],[x-.018,2.789,-.862]],.019,C.black,15);
     p.box(x,2.63,.197,.17,.171,.088,C.grey,4);
     s.box(1.526*u,2.955,0,.077,.179,2.089,C.hull,4);
@@ -261,6 +352,21 @@ function civicShelter(s,p,i,R){
     p.box(x,3.04,1.09,.041,.174,.028,C.hull,4);
     p.post(x,3.082,1.111,.015,.02,C.zinc,4,6,Math.PI/2);
     p.box(x,2.756,.991,.024,.127,.181,C.black,15);
+    p.box(x,2.693,.994,.037,.016,.19,C.grey,4);
+    p.box(x,2.811,1.073,.036,.113,.017,C.hull,4);
+    p.post(x,2.828,1.085,.009,.021,C.tin,4,6,Math.PI/2);
+    p.box(x,2.822,-.89,.031,.112,.088,C.hull,4);
+    p.box(x,2.771,-.891,.024,.014,.098,C.grey,4);
+  }
+  // Sill, end caps and reflector above the second row of diffusers.
+  for(const u of [-1,1]){
+    p.box(0,2.748,.995+u*.081,2.871,.042,.012,C.hull,4);
+    p.box(1.45*u,2.742,.996,.061,.108,.191,C.hull,4);
+    p.box(1.453*u,2.701,1.006,.043,.016,.159,C.grey,4);
+    p.box(0,2.831,-.89+u*.039,2.852,.067,.011,C.hull,4);
+    p.box(u*1.416,2.82,-.89,.052,.085,.087,C.dark,15);
+    p.box(0,2.893,-.89+u*.068,2.867,.032,.091,C.zinc,4,0,u*.72);
+    p.box(0,2.837,.987+u*.091,3.111,.064,.026,C.hull,4);
   }
   const sp=side*.941;
   // Tucked rain leader with crimped couplers, brackets, a kick and a shoe.
@@ -274,7 +380,7 @@ function civicShelter(s,p,i,R){
   p.post(sp,.102,.591,.051,.021,C.tin,4,10,Math.PI/2);
   p.post(sp,.102,.603,.039,.011,C.black,0,9,Math.PI/2);
   // The lamp supply wire passes through a damaged section of the cowl.
-  p.sag([-.814,2.821,.127],[.814,2.823,.127],broken?.284:.091,.019,C.black,15,14);
+  p.sag([-.814,2.821,.207],[.814,2.823,.207],broken?.284:.091,.019,C.black,15,14);
   p.sag([-.827,2.834,.145],[.855,2.871,.182],broken?.385:.052,.009,C.copper,15,12,.035);
   if(broken){
     for(let j=0;j<4;j++){
@@ -283,34 +389,15 @@ function civicShelter(s,p,i,R){
       p.post(x+.151,2.43-j*.061,z+.11,.012,.037,C.copper,4,6);
     }
     p.beam([-.869,2.929,-.851],[-.195,2.694,-.873],.05,.053,C.zinc);
-    p.beam([.171,2.938,.826],[-.402,2.395,.471],.052,.046,C.hull);
+    p.beam([-.438,2.938,.826],[-1.215,2.643,.557],.052,.046,C.hull);
+    p.box(-1.215,2.643,.557,.063,.074,.079,C.zinc,4,0,0,.31);
   }
-  // Route sheets printed on both sides. A recessed intercom next to
-  // the map has a hood, a perforated speaker grille and a guarded switch.
-  const x=broken?-.442:.488,y=broken?1.368:1.534;
-  s.box(x,y,.286,.619,.662,.094,C.hull,4);
-  p.box(x,y,.34,.585,.631,.027,C.tin,4);
-  p.box(x,y+.33,.318,.655,.039,.211,C.grey,4,0,.078);
-  for(const side of [-1,1]){
-    p.box(x+side*.31,y,.309,.027,.618,.121,C.grey,4);
-    p.label(x,y,side>0?.358:.231,.549,.581,'city-transit-'+(broken?1:0),c=>transitMap(c,broken),.429,side>0?0:Math.PI);
-  }
-  p.box(0,y,.275,1.666,.044,.052,C.hull,4);
-  const q=p.at(-.755*Math.sign(x),1.385,.385);
-  q.round(0,0,0,.226,.434,.172,.023,C.grey,4);
-  q.box(0,.032,.085,.207,.399,.019,C.hull,4);
-  q.box(0,.236,.081,.247,.036,.14,C.grey,4,0,.091);
-  q.box(0,.134,.101,.168,.108,.018,C.black);
-  for(let j=-2;j<=2;j++)q.box(0,.133+j*.019,.112,.129,.007,.004,C.zinc,4);
-  q.box(0,.048,.104,.087,.018,.012,hot,0,0,0,0,.53);
-  q.post(0,-.061,.112,.068,.023,C.tin,4,14,Math.PI/2);
-  q.post(0,-.061,.131,.049,.027,C.red,4,14,Math.PI/2);
   if(broken||i===2){
-    warningTape(p,[-.836,.741,.481],[.838,1.269,.486],.121,.67);
+    warningTape(p,[-.836,.741,.481],[.838,1.112,.486],.121,.67);
     warningTape(p,[-.836,1.049,.448],[.838,.667,.46],.058,.32);
-    p.box(.826,1.269,.348,.184,.093,.269,C.gold,35,0,0,.21);
+    p.box(.826,1.112,.348,.184,.093,.269,C.gold,35,0,0,.21);
     p.box(-.827,.731,.348,.167,.093,.266,C.gold,35,0,0,-.042);
-    warningTape(p,[.825,1.27,.478],[1.006,.734,.502],.027,1.21);
+    warningTape(p,[.825,1.111,.478],[1.006,.734,.502],.027,1.21);
   }
   if(i===1){
     const bag=p.at(.24,.489,-.082,.27);

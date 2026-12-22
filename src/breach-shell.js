@@ -1,6 +1,7 @@
 // Fitted to the textured brute's neck frame. Millimetres, +Z forward.
 // Every ring is split along the same meridians so the rim stays closed.
 // The body draws the same shell at distance with fewer fittings.
+const BREACH_LAMP={point:[54,285,168],axis:[-.089,-.22,.97143811],right:[.99582,0,.091236]};
 function breachShell(){
   const points=[], shell=[], trim=[], fine=[];
   let dst=shell;
@@ -173,6 +174,33 @@ function breachShell(){
     const u=R()*.31-.18,v=.167+.317*R();
     patch(u,u+.004+R()*.035,v,v+.004+R()*.012,slate,1.74,7,.008);
   }
+  // An old sealed rescue light. The ridged bezel, recessed reflector and
+  // emitter follow a single optical axis in both the worn and loose shell.
+  dst=shell;
+  const {point:lamp,axis:d,right:u}=BREACH_LAMP,
+    up=[d[1]*u[2],d[2]*u[0]-d[0]*u[2],-d[1]*u[0]];
+  let A;
+  function band(depth,r,c,tag=8,slant=0){
+    const B=[];
+    for(let i=0;i<16;i++){
+      const a=i*tau/16;
+      const h=u.map((x,j)=>x*Math.cos(a)+up[j]*Math.sin(a));
+      B.push(pt(lamp.map((x,j)=>x+d[j]*depth+h[j]*r),
+        h.map((x,j)=>x+d[j]*slant),c,tag));
+    }
+    if(A)for(let i=0;i<16;i++){const j=(i+1)%16;quad(A[i],A[j],B[j],B[i])}
+    A=B;
+  }
+  band(-57,17,black,7);band(-31,21,edge,7);band(-18,21,black,7);
+  band(-17,20.5,edge);band(-14,21.5,iron);band(-9,21.5,edge);
+  band(-7,20,black);band(-6,21.5,steel);band(-3,21.5,iron);
+  band(-1.3,20.7,iron,8,.72);band(0,18.25,alloy,8,4);band(0,16,edge,8,4);
+  band(-1,15.1,black,7,4);band(-3,15.1,steel,8,5);
+  A=null;const lens=[.52,.21,.027];
+  band(-3,15.1,lens,11,2);band(-2.1,12.3,lens,11,3.6);
+  band(-1.4,7.3,white,11,5);band(-1,4.8,white,11,8);
+  const led=pt(lamp.map((x,j)=>x-d[j]*.8),d,alloy,11);
+  for(let i=0;i<16;i++)dst.push(A[i],A[(i+1)%16],led);
   return {points,shell,trim,fine};
 }
 
@@ -183,14 +211,17 @@ const BREACH_CENTER=[-.008,.278,.052];
 function prepareBreachShell(){
   const {points,shell,trim,fine}=breachShell(),g=new Geo();
   const tags=new Uint8Array(points.length);
+  let radius=0;
   for(const [x,y,z,nx,ny,nz,red,green,blue,tag] of points){
     tags[g.n]=tag;
+    // Collide the outer rim of the lamp as well as the crown, at any spin.
+    radius=Math.max(radius,Math.hypot(x*.001,y*.001-BREACH_CENTER[1],z*.001-BREACH_CENTER[2]));
     g._vert(null,x*.001,y*.001-BREACH_CENTER[1],z*.001-BREACH_CENTER[2],
-      nx,ny,nz,[red,green,blue],0,tag===8?49:48);
+      nx,ny,nz,[red,green,blue],tag===11?11:-7,tag===8?49:48);
   }
   g.i=shell.concat(trim,fine);
   const mesh=g.build();
-  mesh.userData.plate={tags,shell:shell.length,trim:shell.length+trim.length};
+  mesh.userData.plate={tags,radius:radius+.001,shell:shell.length,trim:shell.length+trim.length};
   return mesh;
 }
 MESH.breachShell=prepareBreachShell();
@@ -219,7 +250,7 @@ function wearsHelmet(z){
   const model=z.rig?.mz;
   return model?!!model.geo.userData.shell:!!MODEL.brute_helmet;
 }
-function releaseHelmet(z,dir){
+function releaseHelmet(z,dir,hit=null,power=1){
   if(!wearsHelmet(z))return;
   ensurePose(z);
   z.helmetGone=true;
@@ -231,13 +262,33 @@ function releaseHelmet(z,dir){
   // authored around its own centre so both can follow the same trajectory.
   const center=scan?BREACH_CENTER:[0,.17,.015];
   const p=origin.fromArray(center).applyMatrix4(frame).toArray();
-  const side=fxRand()<.5?-1:1, x=dir?.[0]||0, w=dir?.[2]||0;
-  const v=[x*3.13-w*side,3.21+.46*(dir?.[1]||0),w*3.13+x*side];
+  // A crown strike rolls the shell back about the lip. Lateral
+  // displacement adds yaw and roll. Project the lever onto the plane
+  // perpendicular to the incoming ray so a point farther along the
+  // same shaft cannot change the torque.
+  const x=dir?.[0]||0,y=dir?.[1]||0,w=dir?.[2]||0,r=Math.hypot(x,w);
+  const sideX=r>1e-6?-w/r:1,sideZ=r>1e-6?x/r:0;
+  const a=hit?hit[0]-p[0]:0,b=hit?hit[1]-p[1]:0,c=hit?hit[2]-p[2]:0;
+  const radius=Math.max(.01,.141*scale.x);
+  const lateral=clamp((a*sideX+c*sideZ)/radius,-1,1);
+  const vertical=clamp((b*r-y*(sideZ*a-sideX*c))/radius,-1,1);
+  const force=clamp(.45+.55*power,.64,1.09);
+  const kick=1.36*lateral*force;
+  const v=[x*3.12*force+sideX*kick+.57*(z.mvx||0),
+    (3.12+.23*vertical+.43*y)*force,w*3.12*force+sideZ*kick+.57*(z.mvz||0)];
   const pivot=scan?new THREE.Vector3():new THREE.Vector3(...center);
-  const axis=new THREE.Vector3(w*1.3+side*.42,side*.39,-x*1.3+side*.27).normalize();
-  const shell={q,scale,axis,pivot,origin,frame,turn:new THREE.Quaternion(),step:0,mask:!scan,
-    neck:z.rig?.B?.neck,center,age:0,rest:0,launch:v[1],angular:axis.clone().multiplyScalar(fxRange(6.5,10.3)),
-    radius:(scan ? .136 : .175)*Math.max(scale.x,scale.y,scale.z),sleep:false,sounded:false};
+  const up=new THREE.Vector3(0,1,0).applyQuaternion(q);
+  const angular=up.cross(new THREE.Vector3(x,y,w)).multiplyScalar(7.88+1.83*vertical);
+  const torque=1.16*lateral;
+  // Roll from the upward reaction of the liner on that same side.
+  const roll=torque*(4.4+2*y);
+  angular.x-=sideZ*roll;angular.z+=sideX*roll;
+  angular.y+=torque*r*6.18;
+  angular.multiplyScalar(force).clampLength(0,12.4);
+  const axis=angular.clone().normalize();
+  const shell={q,scale,axis,pivot,origin,frame,lamp:scan&&!!z.lamp,turn:new THREE.Quaternion(),step:0,mask:!scan,
+    neck:z.rig?.B?.neck,center,age:0,rest:0,launch:v[1],angular,
+    radius:(scan?mesh.userData.plate.radius:.175)*Math.max(scale.x,scale.y,scale.z),sleep:false,sounded:false};
   const d={mesh,p,v,t:0,shell,tint:scan?UNPAINTED:[.2,.19,.22],skin:scan?null:[.1,.1,.12]};
   poseHelmet(d);
   DEBRIS.push(d);

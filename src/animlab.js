@@ -408,6 +408,11 @@ body{margin:0;display:block;background:#0b121e}
     cam.updateMatrixWorld();
     key.target.position.copy(target);
     key.position.copy(target).add(new V(5, 8, 4));
+    // Like the game, advance skinning once per rendered frame. Frame
+    // stepping and capture can draw several poses in one browser tick.
+    const frame = renderer._nodes.nodeFrame;
+    frame.update();
+    renderer.info.frame = frame.frameId;
     renderer.render(scene, cam);
     ctx.clearRect(0, 0, innerWidth, innerHeight);
     const project = (v) => {

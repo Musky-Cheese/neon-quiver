@@ -45,11 +45,25 @@ module.exports=async(p,save)=>{
     await p.waitForFunction(k=>NQ.REFLECT.key===k&&NQ.REFLECT.ready,id,{timeout:45000});
     const r=await p.evaluate(()=>{
       NQ.renderOnce();const a=NQ.REFLECT,t=a.tex.value;
-      return {key:a.key,uuid:t.uuid,error:NQ.renderer.backend.gl?.getError()||0,active:a.cache.get(a.key)===t,retained:[...a.cache.keys()],
+      // An old or partly filled atlas can have the right dimensions.
+      // Inspect the interior of all four filtered elevations, including
+      // the tiles in the shorter PMREM rows.
+      const canvas=new OffscreenCanvas(384,864),ctx=canvas.getContext('2d');
+      ctx.drawImage(t.image,0,0,384,864);
+      const pixels=ctx.getImageData(0,0,384,864).data;
+      let lowest=255,highest=0;
+      for(let i=0;i<228;i++){
+        const x=i%16*24+12,y=i<192?48+(i>>4)*64:784+((i-192)>>4)*32;
+        let sum=0;
+        for(let j=1;j<15;j++)for(let k=1;k<11;k++)sum+=pixels[((y+j)*384+x+k)*4+1];
+        lowest=Math.min(lowest,sum/140);highest=Math.max(highest,sum/140);
+      }
+      return {key:a.key,uuid:t.uuid,lowest,highest,error:NQ.renderer.backend.gl?.getError()||0,active:a.cache.get(a.key)===t,retained:[...a.cache.keys()],
         size:[t.image.width,t.image.height],bytes:snap().length,gain:a.gain.value};
     });
     assert.equal(r.key,id);assert.equal(r.error,0);assert.deepEqual(r.size,[1536,3456]);
     assert.ok(r.active&&r.retained.length<=2&&r.bytes>20000&&r.gain>0);
+    assert.ok(r.lowest>7&&r.highest-r.lowest>5,'Empty or flat elevation tiles for '+id);
     results.push(r);
   }
   assert.equal(new Set(results.map(v=>v.uuid)).size,2,'Two persistent probe slots');

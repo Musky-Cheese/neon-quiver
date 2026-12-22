@@ -57,6 +57,7 @@ function updateParticles(dt) {
       }
     }
     if (p.y < p.floor && p.grav > 0) {
+      if(p.mode===FX_SPRAY){p.alive=false;PART.alive--;continue}
       p.y = p.floor; p.vy *= -0.3; p.vx *= 0.6; p.vz *= 0.6;
     }
     p.size += p.grow * dt * Math.sign(p.size || 1);
@@ -236,11 +237,14 @@ function fxCombustion(time, cam, fov, aspect) {
 }
 // Every ribbon ends at the resolved collision, never at a predicted point behind it.
 function fxTrail(a, x, y, z) {
+  // The standard shaft carries its own light pipe. A particle per
+  // physics step would leave a stationary bright disc near the eye.
+  if(!a.type)return;
   const dx=x-a.x, dy=y-a.y, dz=z-a.z, length=Math.hypot(dx,dy,dz);
   if (length<.01 || (a.x-PLAYER.x)**2+(a.z-PLAYER.z)**2>120**2) return;
   const rail=a.type===AT.PIERCE, split=a.type===AT.SCATTER, scan=a.type===AT.TRACER, frost=a.type===AT.FROST;
   const glow=ARROWS[a.type].glow, n=Math.max(1,Math.round(Math.min(8,length*1.6)*fxBudget()));
-  if (a.type) {
+  {
     const w=rail ? .062 : split ? .027 : .036;
     fxBeam(a.x,a.y,a.z,dx,dy,dz,w,rail ? .23 : .125,glow,rail ? .67 : .34);
     if (rail && SETTINGS.quality>1) {
@@ -254,13 +258,13 @@ function fxTrail(a, x, y, z) {
       }
     }
   }
-  for (let i=0;i<(a.type?n:1);i++) {
-    const t=(i+fxRand())/(a.type?n:1), px=a.x+t*dx, py=a.y+t*dy, pz=a.z+t*dz;
+  for (let i=0;i<n;i++) {
+    const t=(i+fxRand())/n, px=a.x+t*dx, py=a.y+t*dy, pz=a.z+t*dz;
     if (frost) fxSmoke(px,py,pz,0,-.19,0,.39,.055,.56,FX_COLD,.32);
     else if (scan) fxBeam(px-.039,py,pz,.078,0,0,.019,.32,glow,.38);
     else {
-      const p=emit(px,py,pz,fxRange(-.31,.31),fxRange(-.19,.31),fxRange(-.31,.31),a.type ? .29 : .18,
-        glow,a.type ? .052 : .037,.28,1,.036,a.type ? .54 : .22);
+      const p=emit(px,py,pz,fxRange(-.31,.31),fxRange(-.19,.31),fxRange(-.31,.31),.29,
+        glow,.052,.28,1,.036,.54);
       if (split) p.ember=true;
     }
   }
@@ -299,9 +303,15 @@ function fxCrystalBurst(x,y,z,k) {
     if (i%3===0) fxSmoke(x,y,z,Math.sin(a)*v*.61,-.31,Math.cos(a)*v*.61,1.09,.48,.59,FX_COLD,.49);
   }
 }
+function inBasin(x,y,z){
+  if(y<.931||y>1.041||WORLD.labGround)return false;
+  const r2=x*x+z*z;
+  return r2>1.314**2&&r2<3.48**2;
+}
 // Collision snapshots predate material tags. Match real glass panels in panel-local
 // space at the hit only. Decorative panes never change the collision or stop a shot.
 function fxSurface(hit,x,y,z) {
+  if(hit?.fountain)return inBasin(x,y,z)?'water':'metal';
   if (hit?.surface) return hit.surface;
   if (!hit) {
     if (waterAt(x,z)) return 'water';
@@ -329,7 +339,74 @@ function fxSurface(hit,x,y,z) {
 }
 const FX_CHIPS = {asphalt:[.051,.054,.061], concrete:[.34,.32,.29], wood:[.52,.29,.13],
   glass:[.51,1.22,1.48], metal:[.19,.21,.24], ice:[.86,1.46,1.77]};
+// Use the same confirmed contact for the visible reaction and the spatial
+// source. Rain on the road still carries a short strike against the stone.
+function groundResponse(spot,x,y,z,material){
+  if(spot?.kind==='glass')return 'glass';
+  if(material!=='asphalt'&&material!=='concrete')return material;
+  const deck=spot?spot.ny>.76&&spot.y<.43:y<.09;
+  if(!deck||WX.cover>.15||WX.wet<.53||THEME.rain<.18||shelteredAt(x,y,z))return material;
+  return 'wet';
+}
+function fxStrike([x,y,z],dir,medium,power,stripped){
+  const steel=medium==='plate',force=.47+.53*power;
+  const count=(steel?stripped?19:12:9)*fxBudget();
+  for(let i=0;i<count;i++){
+    const v=force*(steel?fxRange(1.54,5.6):fxRange(.46,1.82));
+    const s=fxRange(-1,1),a=fxRange(.19,.64);
+    const dx=v*(s*dir[2]-dir[0]*a),dz=v*(-s*dir[0]-dir[2]*a);
+    const dy=v*(fxRange(-.31,.91)-dir[1]*.43);
+    if(steel&&i%3!==1){
+      // A very short fan beyond the entry point. Clear the head before
+      // the wearer plants his feet, even with a piercing arrow.
+      const white=i%4===0?[4.36,3.87,2.61]:FX_SPARK;
+      fxBeam(x,y,z,dx*.038,dy*.038,dz*.038,.013,.071,white,.89);
+      fxEmber(x,y,z,dx,dy,dz,fxRange(.12,.29),fxRange(.017,.035),10,white);
+    }else{
+      const c=steel?i%2?[.41,.372,.31]:[.08,.09,.11]:i%3?[.039,.041,.045]:[.414,.371,.304];
+      const p=fxChip(x,y,z,dx,dy,dz,c,fxRange(.012,.039),fxRange(.19,.45));
+      if(!steel){p.drag=4.12;p.grav=3.41;p.a=.89}
+    }
+  }
+  if(stripped)flashLight(x,y,z,[1.62,.893,.319],1.27,.058);
+}
+const FX_SPLASH=[.206,.326,.421],FX_GLINT=[.68,.889,.963];
+function waterFleck(x,y,z,vx,vy,vz,glint){
+  // A short, tapered droplet follows its actual velocity through the
+  // frame. End on contact with the street, including on raised walkways.
+  const life=Math.min(.43,vy*.201+.018);
+  const p=emit(x,y+.022,z,vx,vy,vz,life,glint?FX_GLINT:FX_SPLASH,
+    fxRange(.007,.018),9.81,.58,0,glint?.83:.73);
+  p.mode=FX_SPRAY;p.floor=y+.001;
+}
 function fxSurfaceHit(x,y,z,dir,material) {
+  if(material==='water'&&inBasin(x,y,z)){
+    // A broad crown, with a narrower column over the head of the arrow.
+    // The drop underneath is only a few centimetres, not a flooded road.
+    disturbFilm(x,.992,z,dir[0],dir[2],-1.62);
+    const n=41*fxBudget();
+    for(let i=0;i<n;i++){
+      const a=i*2.39996,column=i%4===0;
+      const speed=fxRange(.41,1.39)*(column?.36:1);
+      const push=column?.116:.634;
+      const dx=Math.sin(a)*speed+dir[0]*push,dz=Math.cos(a)*speed+dir[2]*push;
+      const up=(column?fxRange(2.28,3.02):fxRange(.41,2.04))-dir[1]*.377;
+      waterFleck(x,.996,z,dx,up,dz,i%3===1);
+    }
+    return;
+  }
+  if(material==='wet'){
+    disturbFilm(x,y,z,dir[0],dir[2],-1.27);
+    const n=23*fxBudget();
+    for(let i=0;i<n;i++){
+      const a=i*2.4,r=fxRange(.25,1.5);
+      const dx=Math.sin(a)*r+dir[0]*1.11,dz=Math.cos(a)*r+dir[2]*1.11;
+      const dy=fxRange(.34,1.68)-dir[1]*.68;
+      waterFleck(x,y,z,dx,dy,dz,i%3===0);
+      if(i%4===0)fxChip(x,y,z,dx*.47,dy*.69,dz*.47,FX_CHIPS.asphalt,fxRange(.015,.042),.22);
+    }
+    return;
+  }
   const wet=material==='water', metal=material==='metal', wood=material==='wood', glass=material==='glass'||material==='ice';
   const k=fxBudget(), tint=FX_CHIPS[material];
   if (wet) fxWave(x,.084,z,.81,.56,[.24,.46,.61]);
@@ -368,8 +445,6 @@ function fxFrostShards(z,time) {
     drawItem(MESH.cone,m,[.44,.68,.78],[.071,.35,.55]);
   }
 }
-// particle + rain GPU objects live in r3.js
-const RAIN_N = 2600;
 
 // dynamic lights (short-lived flashes + attached)
 const DLIGHTS = [];

@@ -93,7 +93,8 @@ function buildCity() {
   GEO_EMIT = [];   // engine.js Geo.box collects the glowing boxes from here to the end (WORLD.emit)
   const R = mulberry(7);
   const r = (a, b) => a + R() * (b - a);
-  const gNear = new Geo(), gFar = new Geo(), gProps = new Geo(), gGarden = new Geo(), gForest = new Geo(), gSub = new Geo(); let g = gNear;   // near: facades + ground (receive shadows); props: cast shadows too; far: skyline
+  const gNear=new Geo(1720000), gFar=new Geo(305000), gProps=new Geo(1220000),
+    gGarden=new Geo(425000), gForest=new Geo(250000), gSub=new Geo(265000); let g = gNear;   // near: facades + ground (receive shadows); props: cast shadows too; far: skyline
   const M = M4.create();
   const B = (x, y, z, sx, sy, sz, c, e = 0, mat = 0, ry = 0) => g.box(M4.trs(M, x, y, z, 0, ry, 0, sx, sy, sz), c, e, mat);
   const solid = (x0, x1, y0, y1, z0, z1, surface) => WORLD.boxes.push({ x0, x1, y0, y1, z0, z1, surface });
@@ -396,6 +397,8 @@ function buildCity() {
     else { fx = x1 + 0.02; fz = cz; ry = Math.PI / 2; tx = 0; tz = 1; span = d; }
     const nx = face === '-x' ? -1 : face === '+x' ? 1 : 0, nz = face === '-z' ? -1 : face === '+z' ? 1 : 0;
     const P = (along, y, out) => [fx + tx * along + nx * out, y, fz + tz * along + nz * out];
+    if(!opt.tenement&&!opt.industrial&&Math.max(Math.abs(cx),Math.abs(cz))<RING)
+      highRise(g,fx,fz,ry,face,span,h0,h,tw,td,sty,opt.shop);
     const fullSpan=span;
     if(cut){ fz-=cut.side*cut.width/2;span-=cut.width; }
     if (GEO_EMIT && !opt.railWall) DRESS.plots.push({fx,fz,face,span,height:h0,industrial:opt.industrial,tenement:opt.tenement});
@@ -656,10 +659,7 @@ function buildCity() {
     if (mx < 130) solid(x - w / 2, x + w / 2, 0, h, z - d / 2, z + d / 2);
   }
   // the Spire — megatower at the end of the north avenue
-  B(0, 210, -520, 44, 420, 44, [0.06, 0.06, 0.09], 0, 1);
-  B(0, 450, -520, 28, 60, 28, [0.05, 0.05, 0.08], 0, 1);
-  for (let i = 0; i < 6; i++) B(0, 60 + i * 70, -520, 46, 1.2, 46, NEON.mag, 2.2);
-  B(0, 500, -520, 2, 40, 2, NEON.white, 4);
+  northSpire(g);
   // monorail track crossing over the plaza
   // Terminate inside the Port Seven exchange, clear of the approach to the quay.
   B(-173, 24, -24, 654, 0.9, 2.2, [0.08, 0.08, 0.1], 0, 4);
@@ -684,7 +684,7 @@ function buildCity() {
   // holo fountain
   g.cyl(M4.trs(M, 0, 0.45, 0, 0, 0, 0, 8.4, 0.9, 8.4), [0.1, 0.1, 0.13], 0, 4, 32);
   g.cyl(M4.trs(M, 0, 0.92, 0, 0, 0, 0, 7.4, 0.04, 7.4), [0.024, 0.16, 0.22], 0.36, 0, 32);
-  g.ring(M4.trs(M, 0, 0.92, 0, 0, 0, 0, 4.2, 1, 4.2), [0.05, 0.62, 0.86], 1.4, 0, 1, 0.05, 48, 4);
+  g.ring(M4.trs(M, 0, .864, 0, 0, 0, 0, 4.341, 1, 4.341), [0.05, 0.62, 0.86], 1.76, 0, 1, .0071, 96, 6);
   // Recessed lens in a stepped alloy housing. All rings share the static plaza batch.
   const bezel = [0.31, 0.36, 0.4], rubber = [0.025, 0.03, 0.045];
   g.lathe(M4.trs(M, 0, 0, 0, 0, 0, 0, 1, 1, 1), [
@@ -696,7 +696,7 @@ function buildCity() {
   for (const [radius, height, tube, power] of [[0.69, 1.83, 0.027, 1.5], [1.15, 0.945, 0.024, 0.82], [3.37, 0.945, 0.022, 0.68]]) {
     g.ring(M4.trs(M, 0, height, 0, 0, 0, 0, radius, 1, radius), NEON.cyan, power, 0, 1, tube / radius, 64, 6);
   }
-  WORLD.circles.push({ x: 0, z: 0, r: 4.3, h: 1.0 }, { x: 0, z: 0, r: 0.8, h: 2.1 });
+  WORLD.circles.push({ x: 0, z: 0, r: 4.3, h: 1.0, fountain:true }, { x: 0, z: 0, r: 0.8, h: 2.1, fountain:true });
   WORLD.lights.push({ p: [0, 3.5, 0], r: 18, c: [0.4, 1.6, 2.2], kind: 'fountain' });
   // Projector cooling fins, ceramic insulators and in-ground path markers.
   for (let i=0;i<48;i++) {
@@ -710,7 +710,7 @@ function buildCity() {
   for (const [x,z] of CIVIC_DRAINS) {
     B(x,.021,z,1.614,.007,.694,[.008,.009,.011]);
     for (let i=-7;i<=7;i++) B(x+i*.1,.028,z,.054,.011,.66,steel,0,4);
-    if (Math.abs(x)<7 && Math.abs(z)<15) WORLD.steam.push([x,0.08,z]);
+    if(Math.abs(x)<16)WORLD.steam.push([x,.08,z]);
   }
   // crashed hover-cars (props.js)
   propHoverCar(g, R, 15, -17, 0.55, [0.25, 0.05, 0.12], 1);
@@ -754,7 +754,9 @@ function buildCity() {
   adsBuildWorld(g);   // sponsor slots (ads.js): claim their billboards, hang a flyer by each terminal
 
   dressStreets(gProps, B);
-  WORLD.mesh = gNear.build(); WORLD.meshFar = gFar.build(); WORLD.meshProps = gProps.build(); WORLD.meshGarden = gGarden.build(); WORLD.meshForest = gForest.build(); WORLD.meshSub = gSub.build();
+  WORLD.mesh=gNear.finishGroup(); WORLD.meshFar=gFar.finishGroup();
+  WORLD.meshProps=gProps.finishGroup(); WORLD.meshGarden=gGarden.finishGroup();
+  WORLD.meshForest=gForest.finishGroup(); WORLD.meshSub=gSub.finishGroup();
 
   WORLD.train = { x: 34, wait: 0 };   // stalled over the plaza since the outbreak
   WORLD.emit = GEO_EMIT; GEO_EMIT = null;
@@ -765,7 +767,11 @@ function drawCityDynamic(time) {
   if (Math.max(...THEME.fountain) === 0) return;
   if (PLAYER.x * PLAYER.x + PLAYER.z * PLAYER.z > 190 * 190) return;
   for (let i = 0; i < 3; i++) {
-    const m = M4.trs(poolM(), 0, 4.5 + i * 0.3, 0, 0.5 + i * 0.4 + Math.sin(time * 0.5 + i) * 0.2, time * (0.4 + i * 0.25), 0.3 * i, 2.2 + i * 0.7, 2.2 + i * 0.7, 2.2 + i * 0.7);
+    const radius=2.2+i*.7;
+    const m=M4.trs(poolM(),0,4.5+i*.3,0,.5+i*.4+Math.sin(time*.5+i)*.2,
+      time*(.4+i*.25),.3*i,radius,radius,radius);
+    // Reflect the very same tilted plane in the catch basin.
+    CASCADE.orbits[i].set(m[4]/radius,m[5]/radius,m[6]/radius,radius);
     const k = 1 - i * 0.17;
     drawItem(MESH.holoRing, m, [0.025, 0.19, 0.26], [0.056 * k, 1.17 * k, 1.86 * k]);
   }

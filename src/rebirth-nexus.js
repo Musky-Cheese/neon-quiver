@@ -146,6 +146,9 @@ function buildNexus(C) {
   function workstation(x,y,z,kind){
     const g=getG(),shell=[.033,.047,.063],keys=[.103,.134,.159];
     const part=(u,h,v,w,t,d,c,m=4,e=0)=>B(x+u,y+h,z+v,w,t,d,c,e,m);
+    // The screen and its stand also stop arrows, hooks and a high step.
+    solid(x-.4055,x+.4055,y+1.171,y+1.657,z-.036,z+.032,'metal');
+    solid(x-.042,x+.042,y+.95,y+1.366,z+.038,z+.096,'metal');
     // Low-profile foot, neck and hinge. The display faces the north aisle.
     part(0,.964,.053,.335,.025,.232,shell);
     part(0,.979,.053,.302,.008,.196,slate);
@@ -182,15 +185,23 @@ function buildNexus(C) {
     g.rbox(pT(M,x-.316,y+.977,z-.264),.07,.041,.116,.019,slate,0,4,2);
     part(-.316,.997,-.241,.009,.009,.026,ink);
   }
-  function desk(x,y,z,w){
-    wall(x,y+.44,z,w,.88,.86,slate,4);B(x,y+.915,z,w+.08,.07,.96,bone,0,4);
-    for(let i=0;i<Math.floor(w/.72);i++){
+  function desk(x,y,z,w,entry=0){
+    // Both admissions stations share one unbroken worktop. Keep the
+    // clinical benches clear of climbing hands where equipment sits.
+    B(x,y+.44,z,w,.88,.86,slate,0,4);
+    if(!entry){
+      B(x,y+.915,z,w+.08,.07,.96,bone,0,4);
+      WORLD.boxes.push({x0:x-w/2-.04,x1:x+w/2+.04,y0:y,y1:y+.95,
+        z0:z-.48,z1:z+.48,surface:'metal',gripHalfX:0});
+    }
+    if(!entry)for(let i=0;i<Math.floor(w/.72);i++){
       const a=x-w/2+.37+i*.72;
       B(a,y+.45,z-.44,.68,.73,.036,alum,0,4);B(a,y+.68,z-.475,.33,.042,.045,enamel,0,4);
     }
-    if(typeof STREET_DETAIL!=='undefined')STREET_DETAIL.desks.push([x,y,z,w]);
-    workstation(x,y,z,y>0?2:x<-104?0:1);
-    for(let i=0;i<5;i++)B(x+w*.33,y+.96+.007*i,z-.08,.22,.009,.31,enamel,0,0,R()*.45);
+    if(typeof STREET_DETAIL!=='undefined')STREET_DETAIL.desks.push([x,y,z,w,entry]);
+    workstation(x+entry*.45,y,z,y>0?2:x<-104?0:1);
+    const tray=entry?entry*1.687:w*.33;
+    for(let i=0;i<5;i++)B(x+tray,y+.96+.007*i,z-(entry?.152:.08),.22,.009,.31,enamel,0,0,R()*.45);
   }
   function vital(x,y,z,on){
     roll(x,y+.83,z,.045,1.64,alum);
@@ -406,10 +417,24 @@ function buildNexus(C) {
     }
   }
   light(-104,6.1,102,12,[.28,1.41,1.53]);
-  for(const x of [-107,-101])desk(x,0,104,5.95);
-  B(-104,.45,103.51,11.8,.78,.11,jade,0,4);
-  B(-104,.78,103.44,11.8,.043,.068,sea,.74);
-  board(-104,1.66,103.22,3.5,.8,pi,'ADMISSIONS','←   SELF CHECK-IN   →');
+  for(const k of [-1,1]){
+    desk(-104+3*k,0,104,5.95,k);
+    const x=-104+k*4.927;
+    solid(x-.048,x+.048,.95,2.19,103.979,104.075,'metal');
+    solid(x-.524,x+.524,2.177,3.261,103.889,104.078,'metal');
+    // Two suspension rods rise through the centre of the ECG rings.
+    const u=-104+k*1.46;
+    roll(u,8.506,103.22,.03,7.788,alum);
+    for(const y of [4.69,12.31])roll(u,y,103.22,.097,.164,slate);
+  }
+  B(-104,.915,104,12.03,.07,.96,bone,0,4);
+  WORLD.boxes.push({x0:-110.015,x1:-97.985,y0:0,y1:.95,z0:103.52,z1:104.48,
+    surface:'metal',gripHalfX:2.64});
+  B(-104,.45,103.568,11.8,.78,.092,jade,0,4);
+  B(-104,.78,103.52,11.8,.043,.036,sea,.74);
+  board(-104,4.16,103.22,3.5,.8,pi,'ADMISSIONS','←   SELF CHECK-IN   →');
+  solid(-105.862,-102.138,3.717,4.662,103.11,103.394,'metal');
+  solid(-106.028,-101.972,3.444,3.717,103.314,103.576,'metal');
   for(const x of [-117,-91])for(const z of [95.3,97])seats(x,z,5);
   for(const [x,z,yaw] of [[-108.5,99,-.59],[-99.4,110,2.39],[-88,98,1.1],[-128,116,-1.3]])
     asset('chair',x,.03,z,yaw,.69,1.05,1.08);

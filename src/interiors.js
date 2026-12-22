@@ -72,7 +72,14 @@ function interiorKit(L, type) {
   K.blob = (a, dd, y, rx, ry, rz, c, e = 0) => g.blob(M(a, dd, y, R() * 6), rx, ry, rz, 0.25, Math.floor(R() * 999), c, e, 14, 10, 7);
   const PK = [[0.8, 0.1, 0.08], [0.1, 0.32, 0.8], [0.95, 0.72, 0.1], [0.1, 0.52, 0.25], [0.88, 0.88, 0.84], [0.5, 0.1, 0.52], [0.95, 0.42, 0.1], [0.16, 0.16, 0.18], [0.25, 0.72, 0.85], [0.95, 0.5, 0.62]];
   const retail = type==='conbini' || type==='kiosk';
+  K.ink=typeof shelfInk==='function'?shelfInk(L,type):null;
   K.pack = (a, dd, y, w, d, h, ry = 0) => { const c = pk(PK);
+    if(K.ink&&ry===0){
+      if(retail)return snackPack(K,a,dd,y,w,d,h);
+      // Preserve the sequence of shelf placements and room lighting.
+      if(h>.12&&R()<.7)pk(PK);
+      return partCarton(K,a,dd,y,w,d,h);
+    }
     if (retail) {
       const seam=[.73,.64,.47], ink=[.038,.032,.043];
       const finish=c.map(v=>v*.46);
@@ -96,6 +103,12 @@ function interiorKit(L, type) {
     K.box(a, dd, y + h / 2, w, d, h, c, 0, 15, ry); if (h > 0.12 && R() < 0.7) K.box(a, dd, y + h * 0.62, w * 1.02, d * 1.02, h * 0.22, pk(PK), 0, 15, ry); };
   K.can = (a, dd, y, h = 0.12, c = pk(PK)) => {
     if (!retail) return K.cyl(a,dd,y+h/2,h*.28,h,c,0,4,7);
+    if(K.ink){
+      const r=.246*h;
+      K.lat(a,dd,y,[[r*.9,0],[r,.036*h],[r,.87*h],[r*.821,h*.94],[r*.881,h]],K.finish.chrome,0,4,10);
+      drinkBand(K,a,dd,y+.461*h,h*.8,r*1.061,dd>D-.9);
+      return;
+    }
     const r=h*.268, tin=[.47,.49,.52], lacquer=c.map(v=>v*.43);
     K.lat(a,dd,y,[[r*.89,0,tin],[r,h*.06,lacquer],[r,h*.4,lacquer],[r,h*.44,tin],[r,h*.56,tin],[r,h*.59,lacquer],[r,h*.87,lacquer],[r*.82,h*.93,tin],[r*.9,h,tin]],tin,0,4,7);
   };
@@ -124,7 +137,10 @@ function interiorKit(L, type) {
           const pa=a+fw*((j+.5)/6-.5)*.89;
           if((i+k)%3!==1) K.bottle(pa,D-.65,y,.29,c,.095);
           else K.can(pa,D-.65,y,.172,c);
-          if((i+k)%3!==1)K.cyl(pa,D-.65,y+.105,.041,.059,[.58,.54,.43],.06,15,7);
+          if((i+k)%3!==1){
+            if(K.ink)drinkBand(K,pa,D-.65,y+.114,.107,.0408,true);
+            else K.cyl(pa,D-.65,y+.105,.041,.059,[.58,.54,.43],.06,15,7);
+          }
         }
       }
       L.glass(a,face+.006,1.21,fw-.095,.014,1.95,[.22,.51,.6]);
@@ -381,6 +397,7 @@ const INTERIORS = {
     }
     for (const s of [-1, 1]) {   // pegboards of boxed gear and coiled cable
       const a = s * (W / 2 - 0.05); K.box(a, D / 2 - 0.5, 1.6, 0.03, D - 3, 2.2, [0.55, 0.5, 0.42], 0, 13);
+      pegWall(K,a,D/2-.5,1.6,D-3,2.2,-s);
       for (let y = 0.8; y < 2.6; y += 0.4) for (let dd = 1.6; dd < D - 2; dd += 0.3) if (R() < 0.8) K.pack(a - s * 0.07, dd, y - 0.15, 0.1, 0.22, rr(0.2, 0.3));
       for (let k = 0; k < 3; k++) { const dd = 1.8 + k * 1.2; for (let t = 0; t < 3; t++) g_ring(K, a - s * 0.1, dd, 2.55 - t * 0.05); }
       Sl(a - 0.25, a + 0.25, 1.5, D - 2, 0, 2.7);
@@ -772,6 +789,7 @@ const INTERIORS = {
       if(R()<.12)return;
       if(R()<.6){
         const lacquer=pk([[.546,.51,.428],[.423,.046,.018],[.035,.153,.284],[.684,.43,.037],[.058,.264,.12]]);
+        if(K.ink)return paintTin(K,a,dd,y);
         K.lat(a,dd,y,[[.077,0],[.086,.022],[.084,.176],[.089,.185],[.084,.201],[0,.201]],lacquer,0,4,8);
         K.cyl(a,dd,y+.091,.086,.069,ivory,0,15,8);
         K.cyl(a,dd,y+.194,.089,.021,chrome,0,4,8);
@@ -780,10 +798,9 @@ const INTERIORS = {
     K.shelf(-W / 2 + 0.35, 1.8 + (D - 3) / 2, D - 3, 0.55, 2.3, 5, 'd', paint);
     for (const s of [-1, 1]) K.shelf(s * 1.6, 2.6 + (D - 4.8) / 2, D - 4.8, 0.8, 1.6, 4, 'd', paint, true, [0.5, 0.35, 0.1]);
     const pa = W / 2 - 0.106; K.box(pa, D / 2 - 0.2, 1.5, 0.03, D - 3.5, 2.0, [0.6, 0.5, 0.35], 0, 13);   // pegboard of tools
-    for (let dd = 1.7; dd < D - 2; dd += 0.28) for (let y = 0.8; y < 2.4; y += 0.4) { const kind = Math.floor(R() * 3);
-      if (kind === 0) { K.box(pa - 0.06, dd, y, 0.03, 0.03, 0.3, [0.6, 0.35, 0.1], 0, 13); K.box(pa - 0.06, dd, y + 0.16, 0.05, 0.12, 0.05, [0.4, 0.4, 0.42], 0, 4); }
-      else if (kind === 1) K.box(pa - 0.05, dd, y, 0.02, 0.05, 0.25, [0.7, 0.7, 0.72], 0, 4);
-      else K.pack(pa - 0.08, dd, y - 0.15, 0.06, 0.2, 0.28); }
+    pegWall(K,pa,D/2-.2,1.5,D-3.5,2,-1);
+    for(let dd=1.7;dd<D-2;dd+=.28)
+      for(let y=.8;y<2.4;y+=.4)hangTool(K,pa,dd,y,Math.floor(R()*3));
     Sl(W / 2 - 0.3, W / 2, 1.6, D - 2, 0, 2.5);
     K.print('lumber',0,D-.198,2.948,3.648,.912,iron,1.196);
     for(let i=0;i<4;i++){
@@ -802,7 +819,11 @@ const INTERIORS = {
         K.box(side*1.6,2.537,.283+i*.362,.776,.051,.089,i===3?brass:chrome,0,4);
         K.box(side*1.607,2.504,.283+i*.362,.189,.021,.07,ivory,0,15);
       }
-      for(let j=0;j<4;j++)K.box(side*1.184,4.2,.176+j*.449,.031,3.17,.046,iron,0,4);
+      for(let j=0;j<4;j++){
+        const y=.174+j*.45;
+        K.cyl(side*1.193,4.2,y,.006,3.164,chrome,0,4,6,Math.PI*.5);
+        for(const d of [2.638,4.2,5.764])K.box(side*1.195,d,y-.046,.019,.024,.116,iron,0,4);
+      }
       for(let j=0;j<3;j++){
         K.box(side*2.739,D-.121,.867+j*.776,1.32,.117,.693,iron,0,8);
         for(let t=0;t<4;t++){
@@ -815,6 +836,7 @@ const INTERIORS = {
     for (const a of [-1.6, 1.6]) K.box(a, D - 0.3, 1.1, 0.06, 0.5, 2.2, [0.3, 0.3, 0.32], 0, 4); Sl(-1.8, 1.8, D - 0.6, D, 0, 2.2);
     for (const s of [-1, 1]) K.box(W / 2 - 1.4 + s * 0.22, 1.9, 1.1, 0.05, 0.05, 2.3, [0.75, 0.6, 0.2], 0, 4, 0, 0.3); for (let y = 0.3; y < 2.1; y += 0.3) K.box(W / 2 - 1.4, 1.9 + (y - 1.1) * Math.tan(.3), y, 0.44, 0.04, 0.04, [0.75, 0.6, 0.2], 0, 4);   // ladder
     const ca = 0; K.rb(ca, 1.3, 0.5, 2.2, 0.6, 1.0, 0.03, [0.2, 0.2, 0.22], 0, 15); Sl(ca - 1.1, ca + 1.1, 1.0, 1.6, 0, 1.05);
+    hardwareDesk(L,K);
     for (const a of [-2.2, 0, 2.2]) K.fluor(a, D / 2, D - 1.2, 'd');
     light(0, D * 0.4, RH - 0.5, 9, [1.5, 1.45, 1.3]); light(0, D * 0.8, RH - 0.5, 8, [1.4, 1.35, 1.2]);
   },

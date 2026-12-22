@@ -50,6 +50,36 @@ module.exports=async(page,save)=>{
       const error=Math.abs(actual-Math.hypot(a.vx,a.vz)/hz);
       result.pierce.push({hz,actual,error,broken:b.broken});
     }
+    // Decode the very matrices submitted for a real arrow on wet
+    // paving. The free end should overshoot in both directions but
+    // neither the entry point nor the embedded tip can move with it.
+    result.bends=[];
+    for(const recurve of [false,true]){
+      reset([1.11,19.38,0,-.594]);N.pose({pitch:-.594});
+      const a=release(0,recurve);
+      for(let j=0;j<24&&!a.stuck;j++)N.step(1/240);
+      if(!a.contact)throw Error('Expected road contact');
+      const at=[a.contact.x,a.contact.y,a.contact.z],d=a.dir.slice();
+      for(const t of [0,.017,.052,.1,.133,.26,.5,.75]){
+        a.stuckT=t;N.renderOnce();
+        const draw=N.WORLD_ITEMS;
+        const station=.5-a.embed/.78;
+        let error=Infinity,marker=0;
+        for(const {m} of draw.a.slice(0,draw.n)){
+          if(Math.abs(Math.hypot(m[4],m[5],m[6])-.78)>1e-5)continue;
+          const delta=s=>d.map((v,j)=>m[12+j]+m[4+j]*s+m[j*4+3]*Math.max(0,m[15]-s)**2
+            -at[j]-v*(s-station)*.78);
+          const drift=Math.max(Math.hypot(...delta(station)),Math.hypot(...delta(.5)));
+          if(drift>1e-5)continue;
+          marker++;
+          if(drift>=error)continue;
+          error=drift;
+          const end=delta(-.5),mid=delta((station-.5)*.5);
+          result.bends.push({recurve,t,drift,end,mid});
+        }
+        if(marker!==2)throw Error('Shaft and nock lost contact at '+t+' s');
+      }
+    }
     return result;
   });
   save('shaft-clock',data);
@@ -71,4 +101,15 @@ module.exports=async(page,save)=>{
   }
   assert.ok(data.pierce.every(r=>r.error<.00001),'Piercer lost part of a step');
   assert.ok(data.pierce[0].broken);
+  for(const recurve of [false,true]){
+    const series=data.bends.filter(a=>a.recurve===recurve);
+    assert.equal(series.length,8);
+    const mags=series.map(a=>Math.hypot(...a.end));
+    assert(mags[1]>.025&&mags[1]<.048&&mags[6]<.001&&mags[7]<.00001);
+    assert(series[1].end.reduce((s,v,k)=>s+v*series[2].end[k],0)<0,'No rebound');
+    for(const pose of series){
+      const n=Math.hypot(...pose.end),h=Math.hypot(...pose.mid);
+      assert(pose.drift<.00001&&Math.abs(n*.25-h)<.00001,'Contact slid or whole arrow pivoted');
+    }
+  }
 };

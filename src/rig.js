@@ -239,8 +239,13 @@ function poseZombieRig(z, dt, time) {
       (z.type === 'screamer' && z.state === 'roar'));
   const motion = z.motion || (z.motion = gaitState(z));
   // Never drag a foot down the side of a tall ledge or hold the old floor on landing.
-  const airborne = driven && z.y - z.floor > (motion.air ? 0.015 : 0.27);
-  if (motion.air && !airborne) motion.landing = 0.24;
+  const airborne = driven && z.y - z.floor > (motion.air ? .107*z.scale : .27);
+  if (motion.air && !airborne) {
+    motion.landing = 0.24;
+    // dropLegs gathers the right knee, so land on the extended left
+    // foot instead of continuing whatever phase ran in midair.
+    if (driven) motion.phase=0;
+  }
   motion.air = airborne;
   motion.landing = Math.max(0, (motion.landing || 0) - dt);
   // A pounce has its own trajectory. Discard its speed before the first
@@ -251,10 +256,27 @@ function poseZombieRig(z, dt, time) {
     motion.z = z.z;
     motion.odo = z.odometer;
     motion.phase = 0.03;
+    if(z.touchdown){
+      motion.phase=z.touchdown===1?.5:0;
+      motion.speed=z.sp;motion.energy=.75;motion.run=.62;
+      motion.x-=z.mvx*dt;motion.z-=z.mvz*dt;
+      motion.landing=.235;
+      motion.firstStep=z.touchdown;
+      z.touchdown=0;
+    }
     motion.offset = motion.bank = 0;
   }
   if (GAME.state === 'lab') motion.L.gripW = motion.R.gripW = 0;
   beginTransition(z, r, driven, dt);
+  // Restore the neutral shoulder sockets even if the previous grip was
+  // interrupted by an attack or the rig has just changed owner.
+  if(r.reachingGrip){
+    for(const k of LEG_SIDES){
+      const arm=r.B['shoulder'+k];
+      if(arm.socket)arm.position.copy(arm.socket);
+    }
+    r.reachingGrip=false;
+  }
   gatherStride(z, motion, dt);
   if (driven) {
     if (!r.driven || motion.air) {
@@ -271,7 +293,7 @@ function poseZombieRig(z, dt, time) {
       (motion.energy < 0.08 ? 'idle' : motion.run > 0.55 ? 'run' : motion.injury > 0.4 ? 'limp' : 'walk');
     gaitBody(z, r, motion, dt, time);
     breedPose(z, B, motion);
-    huntPose(z, B, motion);
+    huntPose(z, B, motion, dt);
     if(z.titleYaw!==undefined) plazaIdle(z,B,time-OPENING.start);
   } else if (z.crawl && !z.labClip && !z.dead && !z.vault) {
     // All local joints are solved by crawlPose. Avoid a redundant mixer pass.
@@ -435,6 +457,7 @@ function poseZombieRig(z, dt, time) {
     if (z.moveName && !dying) zStrikePose(z, B);
     if (!dying&&!z.crawl&&!z.down&&!z.vault&&(z.balance>0||z.moveName&&z.overreach))
       missPose(z,B);
+    if(!dying&&!z.crawl&&!z.vault&&!z.down&&(z.escort||z.braceEnd>GAME.playT))breakwaterPose(z,B);
     if (motion.air) dropLegs(r);
     else if (driven) solveSupport(z, r, motion, dt);
     else if (z.climbState==='pounce'&&z.dvy<0) prepareLanding(z,r);
@@ -473,7 +496,9 @@ function poseZombieRig(z, dt, time) {
   }
   if(r.mz?.face&&!z.labClip)animateFace(z,r,time,dt);
   if(r.mz)handPose(z,r,time);
+  if (driven && r.mz && (z.type==='runner'||z.type==='walker')) clearSwing(z,r);
   decayTransition(r, dt);
+  if(z.vault&&r.mz&&!dying)vaultPalm(z,r,z.vault);
   // ---------- root transform ----------
   const m = r.mesh;
   const cushion = dying ? collapseFollow(z, r, P, dt, w) : 0;
@@ -486,7 +511,11 @@ function poseZombieRig(z, dt, time) {
   for (const o of r.nodes) o.updateMatrix(); // same result as the renderer's auto-update, done once here
   m.updateMatrixWorld(true);
   if(dying)fallLimits(z,r);
+  else if(driven||z.vault)checkTread(z,r);
+  if(driven&&z.moveName)pressStrike(z,r);
+  if(driven&&z.type==='spitter'&&z.state==='attack')aimLob(z,r);
   r.poseN++;
+  if(!dying&&z.type==='brute'&&r.mz?.name==='brute')valveMist(z,r,dt);
   // ---------- hit volumes from the skeleton ----------
   const hs = z.type === 'boss' ? 0.85 : 1;
   const nq = r.mz && r.mz.nq.head ? r.mz.nq : null;
@@ -656,9 +685,9 @@ function drawZombieRig(z, time) {
   // ---------- stuck arrows ----------
   for (const sa of z.stuck) {
     if (sa.part === 'head' && z.headless) continue;
-    const F = zFrame(z, sa.part);
-    const a = entryPosition(z,sa,woundPos);
-    const d=M4.dir(F,...sa.ld,[0,0,0]);
-    drawShaft(a[0],a[1],a[2],d,sa.type,time-(sa.since??time),.175);
+    const a=entryPosition(z,sa,woundPos);
+    aimEmbeddedShaft(z,sa);
+    const bed=shaftBed(z,sa,a);
+    drawShaft(a[0],a[1],a[2],pinDir,sa.type,time-(sa.since??time),sa.embed??.175,sa.spin,pinUp,ARROW_LEN,1,bed);
   }
 }

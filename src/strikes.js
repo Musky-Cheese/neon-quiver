@@ -26,13 +26,13 @@ function zBreak(z) {
 }
 function zStrike(z, dt, p, reach) {
   if (GAME.state !== 'playing') return;
-  if (z.wakeBlend > 0 || z.sleep > 0 || zSlowK(z) <= 0 || z.down > 0 || z.stumble > 0.42) {
+  if (z.braceEnd>GAME.playT || z.wakeBlend > 0 || z.sleep > 0 || zSlowK(z) <= 0 || z.down > 0 || z.stumble > 0.42) {
     zBreak(z);
     return;
   }
   if (
     z.state === 'walk' &&
-    z.atkCd <= 0 &&
+    z.atkCd <= 0 && z.detour?.active!==DETOUR.OVER &&
     (!MELEE_TYPES[z.type] || z.tok || z.crawl) &&
     (!z.crawl || z.crawlT > 0.82)
   ) {
@@ -40,6 +40,15 @@ function zStrike(z, dt, p, reach) {
       dz = p.z - z.z,
       d = Math.hypot(dx, dz);
     const charge = z.type === 'runner' && !z.crawl && d > 1.8 && z.mv > 2.2;
+    let commit=d;
+    if(charge&&z.intercept?.applied===STEPN.n){
+      const a=z.intercept,t=.512*a.confidence;
+      const lead=Math.hypot(dx+a.vx*t,dz+a.vz*t);
+      // Take the extra stride if the crossing will open the range.
+      // Keep both the normal maximum charge and its warning time.
+      if(lead>3.27&&d>1.98)return;
+      commit=Math.max(d,lead);
+    }
     if (
       d > (charge ? 3.35 : reach) ||
       Math.abs(wrapA(Math.atan2(dx, dz) - z.yaw)) > 0.53 ||
@@ -67,10 +76,10 @@ function zStrike(z, dt, p, reach) {
     // the step, but a dodge can never move the endpoint afterwards.
     const cap=STRIKES[z.moveName].step;
     const base=z.moveName==='drive'?1.15:1.01;
-    z.stepDistance=clamp(d-base*z.scale,0,cap*(charge?1.28:1.14));
+    z.stepDistance=clamp(commit-base*z.scale,0,cap*(charge?1.28:1.14));
     z.state = 'attack';
     z.atkT = 0;
-    z.hitDone = false;
+    z.hitDone = false;z.touchPoint=null;
     z.prevHand = null;z.overreach=0;z.obstructed=false;
     z.duration = STRIKES[z.moveName].length * (0.94 + 0.12 * z.holdR) * (z.fury > 0 ? 0.9 : 1);
     z.mvx *= 0.2;
@@ -106,12 +115,14 @@ function zStrike(z, dt, p, reach) {
     }
   }
 }
+function stepFraction(z,t) {
+  return zEase(t,z.moveName==='drive'?.225:.29,.61);
+}
 function zDrive(z, dt) {
   const t = z.atkT,
     u = t + (dt * zAtkK(z)) / z.duration;
-  const launch=z.moveName==='drive'?.225:.29;
   const miss=z.overreach&&!z.obstructed&&!z.crawl?(z.moveName==='drive'?.354:.132)*z.overreach:0;
-  const step=z.stepDistance*(zEase(u,launch,.61)-zEase(t,launch,.61))+
+  const step=z.stepDistance*(stepFraction(z,u)-stepFraction(z,t))+
     miss*(zEase(u,.76,.997)-zEase(t,.76,.997));
   z.x += Math.sin(z.yaw) * step;
   z.z += Math.cos(z.yaw) * step;
@@ -161,11 +172,102 @@ function zContact(z, p) {
       zClear(z, p, z.y + (z.crawl ? 0.25 : 0.86))
     ) {
       z.hitDone = true;
+      if(z.rig?.mz&&!z.crawl&&z.moveName!=='rake'){
+        const hit=z.touchPoint={phase:t,last:t,x:p.x,y:p.y+p.eyeH,z:p.z};
+        for(const {k} of z.rig.mz.hands){
+          const p=B['finger'+k];
+          hit[k]=pressIK.tip.set(0,-.083,0).sub(p.position).applyMatrix4(p.matrixWorld).y;
+        }
+      }
       const hp = p.hp;
-      p.hurt(z.T.dmg * z.dmgK * STRIKES[z.moveName].power * (z.buffT > 0 ? 1.2 : 1), z.x, z.z,attackSource(z));
+      const side=(zPalm[0]-p.x)*Math.cos(p.yaw)-(zPalm[2]-p.z)*Math.sin(p.yaw);
+      const contact=p.at(zPalm[0],zPalm[2],clamp(zPalm[1],zLow[1],zHigh[1]));
+      p.hurt(z.T.dmg * z.dmgK * STRIKES[z.moveName].power * (z.buffT > 0 ? 1.2 : 1),
+        z.x,z.z,attackSource(z),contact,z.moveName);
+      if(hp>p.hp)bowImpact(z,clamp(side*2.54,-1,1));
       if (z.moveName === 'snare' && hp > p.hp && !p.captor) p.captor = z;
       return;
     }
+  }
+}
+// After contact the palms brace on the target and the elbows absorb
+// the rest of the step. The attack has already scored. A miss never
+// changes direction, and the hand cannot pull the target onto the swing.
+const pressIK={
+  frame:new THREE.Matrix4(),inverse:new THREE.Matrix4(),
+  goal:new THREE.Vector3(),tip:new THREE.Vector3(),hinge:new THREE.Vector3(),
+  high:new THREE.Vector3(),low:new THREE.Vector3(),direction:new THREE.Vector3(),pole:new THREE.Vector3(),
+  turn:new THREE.Quaternion(),upper:new THREE.Quaternion(),lower:new THREE.Quaternion()
+};
+function pressStrike(z,r){
+  const hit=z.touchPoint,move=z.moveName;
+  if(!z.hitDone||!hit||!move||!r.mz||z.dead||z.crawl||z.vault)return;
+  const catchHold=move==='snare',heavy=move==='maul';
+  if(!catchHold&&!heavy&&move!=='drive')return;
+  const time=(z.atkT-hit.phase)*z.duration;
+  const step=z.atkT-hit.last;
+  if(catchHold&&PLAYER.captor===z&&step>0){
+    const dt=step*z.duration,x=PLAYER.x-hit.x,y=PLAYER.y+PLAYER.eyeH-hit.y,l=PLAYER.z-hit.z;
+    const k=Math.min(1-Math.exp(-dt*22),dt*3.67/Math.max(.0001,Math.hypot(x,y,l)));
+    hit.x+=x*k;hit.y+=y*k;hit.z+=l*k;
+  }
+  hit.last=z.atkT;
+  const stop=1-(1-clamp(time/(catchHold?.125:heavy?.105:.086),0,1))**2;
+  if(!stop||z.atkT>.991)return;
+  const {frame,inverse,goal,tip,hinge,high,low,direction,pole,turn,upper,lower}=pressIK;
+  const B=r.B,dx=Math.sin(z.yaw),dz=Math.cos(z.yaw);
+  const recoil=zEase(time,.057,heavy?.37:.278),drag=zEase(time,.055,.34);
+  for(const {k} of r.mz.hands){
+    const side=k==='L'?-1:1,first=side===z.handSide;
+    const w=stop*(1-zEase(z.atkT,(catchHold?.799:.695)+(first?.024:-.016),first?.994:.976));
+    if(w<.0001)continue;
+    const arm=B['shoulder'+k],el=B['elbow'+k],p=B['finger'+k];
+    // Track the two long fingers. All rotations are local to the
+    // shoulder socket, including the scanned body's nonuniform scale.
+    tip.set(0,-.083,0).sub(p.position).applyMatrix4(p.matrixWorld);
+    inverse.copy(el.matrixWorld).invert();
+    low.copy(tip).applyMatrix4(inverse).multiply(el.scale).applyQuaternion(el.quaternion);
+    const wide=side*(catchHold?.176:heavy?.238+.115*recoil:.195+.126*recoil);
+    const front=(catchHold?.254:heavy?.313+.062*recoil:.331+.042*recoil)+(first?-.009:.017);
+    const down=(catchHold?.264+.091*drag:heavy?.37+.313*recoil:.391+.098*recoil)+(first?-.052:.061);
+    const duration=catchHold?.166:heavy?.114:.136;
+    const height=lerp(hit[k],hit.y-down,zEase(time,-.012,duration));
+    goal.set(hit.x+dz*wide-dx*front,height,hit.z-dx*wide-dz*front);
+    frame.copy(arm.parent.matrixWorld).invert();
+    goal.applyMatrix4(frame).sub(arm.position);
+    const l=goal.length();
+    if(l<.0001)continue;
+    direction.copy(goal).multiplyScalar(1/l);
+    pole.set(dz*side*.839,-.964,-dx*side*.839).transformDirection(frame);
+    pole.addScaledVector(direction,-pole.dot(direction)).normalize();
+    high.copy(el.position).multiply(arm.scale).applyQuaternion(arm.quaternion);
+    const a=high.length(),b=low.length();
+    let span=hinge.copy(low).multiply(arm.scale).length();
+    const slide=Math.min(.058,Math.max(0,l-a-span+.015));
+    if(slide){
+      arm.socket??=arm.position.clone();
+      r.reachingGrip=true;
+      arm.position.addScaledVector(direction,slide*w);
+    }
+    // The effective lower length varies with the direction through a
+    // scaled parent. Correct it after each change of the elbow plane.
+    for(let j=0;j<3;j++){
+      const target=l-slide;
+      const margin=a+span-target;
+      const d=margin<.044?a+span-.004-.04*Math.exp((margin-.044)/.04):Math.max(target,Math.abs(a-span)+.018);
+      const along=(a*a+d*d-span*span)/(2*d);
+      const height=Math.sqrt(Math.max(0,a*a-along*along));
+      hinge.copy(direction).multiplyScalar(along).addScaledVector(pole,height);
+      turn.setFromUnitVectors(goal.copy(high).normalize(),tip.copy(hinge).normalize());
+      upper.multiplyQuaternions(turn,arm.quaternion);
+      goal.copy(direction).multiplyScalar(d).sub(hinge).normalize()
+        .applyQuaternion(turn.copy(upper).invert()).divide(arm.scale);
+      span=b/goal.length();
+    }
+    turn.setFromUnitVectors(low.normalize(),goal.normalize());
+    lower.multiplyQuaternions(turn,el.quaternion);
+    arm.quaternion.slerp(upper,w);el.quaternion.slerp(lower,w);
+    arm.updateMatrix();el.updateMatrix();arm.updateMatrixWorld(true);
   }
 }
 function zGrip(p) {
@@ -209,10 +311,19 @@ function zStrikePose(z, B) {
   }
   if (!low) {
     blendRot(B.spine, w, lerp(drive ? 0.47 : -0.18, heavy ? 0.88 : 0.56, snap), twist, -twist * 0.32);
-    blendRot(B.neck, w, lerp(0.12, -0.4, snap), -0.45 * twist, 0);
+    blendRot(B.neck, w, lerp(drive ? -.391 : .12, drive ? -.575 : -.4, snap), -.45*twist, 0);
     B.pelvis.position.z-=.084*w*(1-snap);
     B.pelvis.position.x-=s*.055*w*(1-snap);
     B.pelvis.position.y -= w * (drive ? 0.14 : heavy ? 0.09 : 0.05) * (1 - 0.6 * snap);
+    if (drive) {
+      // Rise off the braced leg, then absorb the landing through the
+      // hips. Leave the axis, distance and time of the attack untouched.
+      const flight = zEase(t,.238,.372)*(1-zEase(t,.397,.568));
+      const land = zEase(t,.527,.622)*(1-zEase(t,.627,.781));
+      B.pelvis.position.y += .083*flight - .044*land;
+      addRot(B.spine,.078*load,0,0);
+      addRot(B.neck,-.076*load,0,0);
+    }
   }
   for (const side of [-1, 1]) {
     const arm = side < 0 ? B.shoulderL : B.shoulderR,
@@ -224,7 +335,27 @@ function zStrikePose(z, B) {
     const cock = heavy ? -2.88 : drive ? 0.54 : low ? -1.6 : -1.05;
     const end = low ? -2.56 : heavy ? -1.78 : -2.02;
     const yaw = side * (name === 'rake' ? 1.08 - 1.98 * across : lerp(0.44, -0.27, snap));
-    blendRot(arm, w, lerp(cock, end, snap), yaw, side * 0.09);
+    if (drive && t < .5) {
+      // A tucked guard unfolds into the two-handed shove. Both paths
+      // join at half time, before a full length charge reaches contact.
+      const front = side === s;
+      const hold = 1 - zEase(t,.348,.5);
+      const guard = front ? 1.35 + .24*load : .19 - .11*load;
+      const pitch = lerp(cock,end,snap) - guard*hold;
+      const bend = lerp(-1.02,-.1,snap) - (front ? .624 : .231)*hold;
+      blendRot(arm,w,pitch,yaw-side*(front ? .32 : .398)*hold,
+        side*(.09+(front ? .516 : .486)*hold));
+      blendRot(el,w,bend,front ? -.236*side*hold : 0,0);
+      continue;
+    }
+    if(heavy&&t<.27){
+      // Pass through the front guard on the way overhead. Some trailing
+      // shoulders start more than half a turn away. A direct spherical
+      // blend switches hemispheres there and flips the arm behind the back.
+      const first=zEase(t,0,.158),lift=zEase(t,.07,.27);
+      blendRot(arm,first,-1.47,side*.34,side*.385);
+      blendRot(arm,lift,cock,yaw,side*.09);
+    }else blendRot(arm, w, lerp(cock, end, snap), yaw, side * 0.09);
     blendRot(el, w, lerp(-1.02, -0.1, snap), 0, 0);
     if (!low) {
       addRot(arm, (side === s ? 0.24 : -0.11) * load, 0, side * 0.12 * settle);

@@ -1,5 +1,5 @@
 // Street dressing shares the existing spatial batches, sign arrays and lamp pool.
-// Build after sponsor placement. No changes to the city's layout RNG or nav geometry.
+// Build after sponsor placement. Keep its random rolls independent of the city layout.
 function dressStreets(g, B) {
   const m = M4.create(),
     random = mulberry(6047);
@@ -28,9 +28,9 @@ function dressStreets(g, B) {
     const key = code + title + sub;
     if (!panels.has(key)) {
       const cv = document.createElement('canvas');
-      cv.width = 512;
-      cv.height = 128;
-      const ctx = cv.getContext('2d');
+      cv.width=512;
+      cv.height=128;
+      const ctx=cv.getContext('2d');
       ctx.fillStyle = '#08131b';
       ctx.fillRect(0, 0, 512, 128);
       ctx.fillStyle = ink;
@@ -46,7 +46,7 @@ function dressStreets(g, B) {
       ctx.fillText(title, 129, 65, 361);
       ctx.fillStyle = ink;
       ctx.font = '700 26px "Quiver Cn",sans-serif';
-      ctx.fillText(sub, 131, 105, 350);
+      ctx.fillText(sub, 131, 105, 315);
       for (let i = 0; i < 7; i++) ctx.fillRect(505 - i * 6, 92, 3, 21);
       // Condensation trails, worn corners, slotted fasteners and a cracked cover.
       const wear = mulberry(576 + title.charCodeAt(0) * 29 + code.charCodeAt(1));
@@ -100,6 +100,7 @@ function dressStreets(g, B) {
       });
   }
   evacuation(g,B,board);
+  platformBoard(g,panels,-3.4,2.235,12.77,2.574,'A3',1.18);
   dressCrossings({B,bar,wire,board,pool});
   // The shelters use the existing bench footprints. Cantilevered ribs carry
   // laminated roof panels. One southern canopy lost three panels during evacuation.
@@ -114,9 +115,10 @@ function dressStreets(g, B) {
   ]) {
     const s = Math.sign(z),
       broken = x < 0 && z > 0;
-    // A torn-off route board and two travel cases tucked into the bench footprint.
+    platformContacts(g,x,z,broken);
+    // An exposed diagonal brace and two abandoned travel cases.
     if (broken) {
-      bar([x + 0.82, 2.65, z + 0.26], [x + 0.39, 1.87, z + 0.26], 0.042, brass);
+      bar([x + 0.82, 2.633, z + 0.2], [x + 0.399, 2.899, z + 0.24], 0.042, brass);
       for (const dx of [-0.52, 0.16]) {
         const px = x + dx,
           color = dx < 0 ? brass : iron;
@@ -128,7 +130,7 @@ function dressStreets(g, B) {
     }
     for (const a of [-0.82, 0.82]) {
       B(x + a, 1.47, z + s * 0.27, 0.105, 2.9, 0.13, iron, 0, 4);
-      bar([x + a, 2.14, z + s * 0.27], [x + a, 2.86, z - s * 0.68], 0.08);
+      bar([x + a, 2.668, z + s * 0.235], [x + a, 2.82, z - s * 0.68], 0.072);
       B(x + a, 2.87, z, 0.11, 0.16, 2.05, iron, 0, 4);
       B(x + a, 1.76, z + s * 0.35, 0.045, 1.14, 0.042, broken ? fire : ice, shelterTrim);
     }
@@ -136,9 +138,9 @@ function dressStreets(g, B) {
     for (let j = -4; j <= 4; j++)
       if (!broken || j < -2 || j > 0) B(x + j * 0.34, 2.98, z, 0.326, 0.082, 2.04, j % 3 === 0 ? iron : tar);
     B(x, 2.86, z + s * 0.99, 3.16, 0.24, 0.14, iron);
-    B(x, 2.73, z + s * 0.995, 2.85, 0.055, 0.16, broken ? fire : ice, shelterRear);
-    B(x, 2.81, z - s * 0.89, 2.8, 0.074, 0.075, ivory, shelterFront);
-    if (x > 0) board(x, 2.27, z + s * 0.36, 0, 2.36, '07', 'SHELTER', 'EVACUATED', '#ff9156', 0.95);
+    B(x, 2.73, z + s * 0.995, 2.85, 0.055, 0.16, broken ? fire : ice, shelterRear, 4.25);
+    B(x, 2.81, z - s * 0.89, 2.8, 0.074, 0.075, ivory, shelterFront, 4.25);
+    if (x > 0) platformBoard(g,panels,x,2.303,z+s*.27,2.39,'07',.95);
     pool(x, 2.42, z + s * 0.8, broken ? [1.3, 0.4, 0.13] : [0.17, 0.47, 0.68], 4.2);
   }
   // Traction cables and insulators. Restore the vertical scale over the plaza.

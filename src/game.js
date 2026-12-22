@@ -13,7 +13,7 @@ function drawItem(mesh, m, col, emit, flash = 0, list = WORLD_ITEMS, skin) { if 
 
 /* ---------------- settings (per-viewer) ---------------- */
 // quality: 1 = Performance, 2 = High, 3 = Ultra. res: 'auto' (resolution scales itself when frames run slow) or a fixed percentage
-const SETTINGS = { sens: 1, sharpness: .65, music: true, volMaster: 1, volSfx: 1, volMusic: 1, volAmb: 1, quality: 2, res: 'auto', look: 'noir', readout: 'field', camera: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'steady' : 'body', v: 2 };
+const SETTINGS = { sens: 1, sharpness: .65, music: true, volMaster: 1, volSfx: 1, volMusic: 1, volAmb: 1, quality: 2, res: 'auto', look: 'noir', difficulty:'standard', readout: 'field', camera: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'steady' : 'body', v: 2 };
 const QUALITY_NAMES = { 1: 'Performance', 2: 'High', 3: 'Ultra' }, RES_STEPS = [100, 85, 75, 67, 50];
 function loadLS(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
 function saveLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
@@ -26,6 +26,7 @@ if (SAVED_SETTINGS.v !== 2) {   // from the Fast/Laptop/Balanced/Sharp/Ultra + A
 if (![1, 2, 3].includes(SETTINGS.quality)) SETTINGS.quality = 2;
 if (SETTINGS.res !== 'auto' && !RES_STEPS.includes(SETTINGS.res)) SETTINGS.res = 'auto';
 if (!['body','steady','classic'].includes(SETTINGS.camera)) SETTINGS.camera='steady';
+if (typeof SETTINGS.difficulty!=='string'||!Object.hasOwn(ENCOUNTER,SETTINGS.difficulty)) SETTINGS.difficulty='standard';
 if (!['field','full','minimal'].includes(SETTINGS.readout)) SETTINGS.readout='field';
 if (!Number.isFinite(SETTINGS.sharpness) || SETTINGS.sharpness < 0 || SETTINGS.sharpness > 1) SETTINGS.sharpness=.65;
 if (!THEME_ORDER.includes(SETTINGS.look)) SETTINGS.look = 'noir';
@@ -49,11 +50,11 @@ const PLAYER = {
   dmgFlash: 0, hurtDirs: [], vmIn: 0, fov: 78, lastHurt: 0, dead: false, deathT: 0, beat: 0,
   // where a sound happens, for AUD's 3D panner (height defaults to roughly head level)
   at(x, z, y) { return { x, y: y === undefined ? this.y + 1.4 : y, z }; },
-  hurt(d, fx, fz, cause='Infected') {
+  hurt(d, fx, fz, cause='Infected', contact, move) {
     if (this.dead || GAME.state !== 'playing') return;
-    d *= 1 - this.armor;   // Armor Plating
+    d *= (1-this.armor)*encounterRules().damage;   // Armor Plating
     this.lastHit={cause,damage:Math.ceil(d),t:GAME.playT};
-    this.hp -= d; this.lastHurt = GAME.playT; this.dmgFlash = Math.min(1, this.dmgFlash + 0.35 + d / 60); shake(0.25 + d / 80); AUD.hurt();
+    this.hp -= d; this.lastHurt = GAME.playT; this.dmgFlash = Math.min(1, this.dmgFlash + 0.35 + d / 60); shake(0.25 + d / 80); AUD.hurt(contact,move);
     const ang = Math.atan2(fx - this.x, fz - this.z); this.hurtDirs.push({ ang, t: 1.2 });
     if (this.hp <= 0) { this.hp = 0; GAME.gameOver(); }
   },
@@ -153,6 +154,7 @@ function selectSlot(n) {
 /* ---------------- projectiles ---------------- */
 const PROJ = [];
 const GRAV = 9.5;
+function shaftGravity(type){return GRAV*(type===AT.PIERCE?.35:1)}
 const _cf = [0, 0, 0], _cr = [0, 0, 0], _cu = [0, 0, 0];
 function camBasis(swX = 0, swY = 0) {
   const yaw = PLAYER.yaw + swX, pitch = PLAYER.pitch + swY;
@@ -174,11 +176,15 @@ function fireArrow(power) {
     pierce: type === AT.PIERCE ? UPG.pierce[upLv('piercer')] : 0,
     split: type === AT.SCATTER ? UPG.split[upLv('splitter')] : 0, tok: null,
   };
-  a.flight={counted:false,impact:BOW.recurve?FIELD_BOW.impact:1};
-  if(BOW.state==='release'&&power===1&&BOW.quick)a.quick=BOW.quick;
+  a.flight={counted:false,up:_cu.slice(),impact:BOW.recurve?FIELD_BOW.impact:1};
+  if(BOW.state==='release'){
+    a.depart=stringStroke(power,type,BOW.recurve);
+    BOW.transfer=a;
+    if(power===1&&BOW.quick)a.quick=BOW.quick;
+  }
   if (type === 0) a.tok = recToken(a);   // standard arrows can be picked up again
   PROJ.push(a);
-  AUD.release(power,type,BOW.recurve);shake((.04+power*.05)*(BOW.recurve?.78:1));
+  AUD.release(power,type,BOW.recurve,a);shake((.04+power*.05)*(BOW.recurve?.78:1));
   zNoise(PLAYER.x,PLAYER.z,BOW.recurve?FIELD_BOW.noise:11);
   GAME.shots++;
   if (PLAYER.ammo[type] <= 0) { const nx = firstLoaded(); if (nx !== type && PLAYER.ammo[nx] > 0) BOW.nextType = nx; }
@@ -249,12 +255,21 @@ function updateRecovery() {
   }
 }
 const _seg0 = [0, 0, 0], _seg1 = [0, 0, 0], _so = { s: 0 };
-const LEG_SEGS = ['hipL', 'knL', 'knL', 'ftL', 'hipR', 'knR', 'knR', 'ftR'];
 function updateProjectiles(dt) {
   for (let i = PROJ.length - 1; i >= 0; i--) {
     const a = PROJ[i];
-    if (a.stuck) { a.stuckT += dt; if(a.drop&&!a.drop.done){if(a.drop.bay)updatePaneArrow(a);else updateAlarmArrow(a)} if (a.stuckT > (a.tok ? 40 : 14) || (a.stuckZ && a.stuckZ.dead && a.stuckZ.dieT > 4)) PROJ.splice(i, 1); continue; }
-    if(!flyShaft(a,dt))PROJ.splice(i,1);
+    if(a.stuck){
+      a.stuckT+=dt;
+      if(a.drop&&!a.drop.done){
+        if(a.drop.flight!=null)updateFallingShaft(a);
+        else updateAlarmArrow(a);
+      }
+      if(a.stuckT>(a.tok?40:14)||(a.stuckZ?.dead&&a.stuckZ.dieT>4))PROJ.splice(i,1);
+      continue;
+    }
+    const active=flyShaft(a,dt);
+    if(AUD.flight?.a===a)AUD.followShaft(!active||a.stuck);
+    if(!active)PROJ.splice(i,1);
     else if(a.stuck){
       const trimmed=trimShafts(a);
       if(trimmed>=0&&trimmed<i)i--;
@@ -264,8 +279,8 @@ function updateProjectiles(dt) {
 // Spend the entire interval in flight, including the part after a glass
 // strike, a through-shot or a fan opening. Long frames trace short chords
 // of the ballistic arc. Velocity and drop use the exact constant-g step.
-function flyShaft(a,remaining){
-  const A=ARROWS[a.type],g=GRAV*(a.type===AT.PIERCE?.35:1);
+function flyShaft(a,remaining,frame=remaining){
+  const A=ARROWS[a.type],g=shaftGravity(a.type);
   if(a.age+remaining>(a.life||6))return false;
   while(remaining>1e-9){
     const dt=Math.min(remaining,1/60,a.split?Math.max(0,.04-a.age):Infinity);
@@ -275,21 +290,15 @@ function flyShaft(a,remaining){
     let hitSurface=null,dial=null;
     // --- find earliest hit
     let best = 1.01, hitKind = null, hitZ = null, hitPart = null; const segL = Math.hypot(nx - a.x, ny - a.y, nz - a.z) || 1e-3;
-    // zombies
-    const zPad = 4;
-    for (const z of zombieCandidates(Math.min(a.x, nx) - zPad, Math.max(a.x, nx) + zPad, Math.min(a.z, nz) - zPad, Math.max(a.z, nz) + zPad)) {
-      if (z.dead || z.state === 'drop' || a.hits.includes(z)) continue;
-      const sc = z.scale;
-      if (Math.abs(z.x - a.x) > 20 || Math.abs(z.z - a.z) > 20) continue;
+    shotMatch.t=Infinity;shotMatch.z=null;
+    const zPad=4;
+    const from=(frame-remaining)/frame,span=dt/frame;
+    for(const z of zombieCandidates(Math.min(a.x,nx)-zPad,Math.max(a.x,nx)+zPad,
+        Math.min(a.z,nz)-zPad,Math.max(a.z,nz)+zPad)){
+      if(z.dead||z.state==='drop'||a.hits.includes(z))continue;
+      if(Math.abs(z.x-a.x)>8||Math.abs(z.z-a.z)>8)continue;
       ensurePose(z);
-      if (Math.abs(z.x - nx) > 12 && Math.abs(z.x - a.x) > 12) continue;
-      if (!z.headless) { const hr = 0.19 * sc * (z.type === 'boss' ? 0.8 : 1); if (segPointDist2(_seg0, _seg1, z.head, _so) < hr * hr && _so.s < best) { best = _so.s; hitKind = 'z'; hitZ = z; hitPart = 'head'; } }
-      if (z.type === 'boss') { const cr = 0.16 * sc; if (segPointDist2(_seg0, _seg1, z.core, _so) < cr * cr && _so.s < best) { best = _so.s; hitKind = 'z'; hitZ = z; hitPart = 'core'; } }
-      const br = (z.type === 'brute' ? 0.33 : z.type === 'boss' ? 0.3 : 0.24) * sc, lr = (z.type === 'brute' ? 0.11 : 0.085) * sc;
-      // a clean line through the head wins over grazing the top of the torso capsule
-      const mg = hitZ === z && hitPart === 'head' ? Math.max(0.02, 0.3 / segL) : 0.02;
-      if (segSegDist2(_seg0, _seg1, z.a, z.b, _so) < br * br && _so.s < best - mg) { best = _so.s; hitKind = 'z'; hitZ = z; hitPart = 'body'; }
-      for (let L = 0; L < 8; L += 2) if (segSegDist2(_seg0, _seg1, z[LEG_SEGS[L]], z[LEG_SEGS[L + 1]], _so) < lr * lr && _so.s < best - 0.02) { best = _so.s; hitKind = 'z'; hitZ = z; hitPart = 'legs'; }
+      shotTrace(z,_seg0,_seg1,from,span,segL,shotMatch);
     }
     // the hive nest (field objective)
     { const t=objNestHit(_seg0,_seg1,_so); if(t>=0&&t<best){best=t;hitKind='n';hitPart=_so.port} }
@@ -316,27 +325,36 @@ function flyShaft(a,remaining){
       if(t>=best)continue;
       best=t;hitKind='w';hitSurface=van;dial=null;signal=_so.bar?van:null;
     }
+    if(Math.max(a.y,ny)>GANTRY.y-.82){
+      const t=gantryHit(_seg0,_seg1);
+      if(t<best){best=t;hitKind='w';hitSurface=GANTRY;signal=dial=null}
+    }
+    if(shotMatch.t<best&&(!shotMatch.hold||hitKind||a.held===shotMatch.z)){
+      best=shotMatch.t;hitKind='z';hitZ=shotMatch.z;hitPart=shotMatch.part;
+    }
+    a.held=!hitKind&&shotMatch.t<=1&&shotMatch.hold?shotMatch.z:null;
     const elapsed=dt*(hitKind?clamp(best,0,1):1);
+    if(ZPROJ.length)cutAcid(a,frame-remaining,elapsed,g);
     a.age+=elapsed;remaining-=elapsed;
     a.vy-=g*elapsed;
     const sl=Math.hypot(a.vx,a.vy,a.vz);
     a.dir[0]=a.vx/sl;a.dir[1]=a.vy/sl;a.dir[2]=a.vz/sl;
     if(!hitKind){
-      fxTrail(a,nx,ny,nz);a.x=nx;a.y=ny;a.z=nz;
+      stirSteam(a,nx,ny,nz);fxTrail(a,nx,ny,nz);a.x=nx;a.y=ny;a.z=nz;
       if(a.split&&a.age>=.04-1e-9){
         // Only the parent splits. Children inherit the release token and
         // run the fraction of this frame after the 40 ms fuse expires.
         const first=PROJ.length;
         splitArrow(a);
         for(let k=PROJ.length-1;k>=first;k--){
-          if(!flyShaft(PROJ[k],remaining))PROJ.splice(k,1);
+          if(!flyShaft(PROJ[k],remaining,frame))PROJ.splice(k,1);
         }
         return false;
       }
       continue;
     }
     const hx = a.x + (nx - a.x) * best, hy = a.y + (ny - a.y) * best, hz = a.z + (nz - a.z) * best;
-    fxTrail(a,hx,hy,hz);
+    stirSteam(a,hx,hy,hz);fxTrail(a,hx,hy,hz);
     if(hitKind==='w'&&hitSurface?.pane){
       const b=GLASS_BAYS[hitSurface.pane-1];
       if(!b.broken&&hy>b.base+.004){
@@ -360,27 +378,32 @@ function flyShaft(a,remaining){
       const dmg = dmgBase * mult * (exposed?1.35:1);
       const dir = a.dir.slice();
       const wasAlive = !z.dead;
-      const armor = z.type==='brute' && (hitPart==='body' || hitPart==='head' && wearsHelmet(z));
+      const medium=impactMedium(z,hitPart),armor=medium==='plate';
       if (hitPart === 'head' || hitPart === 'core') GAME.hitMarker(true);
       else GAME.hitMarker(false);
       GAME.hits++;
       // stick arrow into zombie (not rail)
-      arrowContact(z,hitPart,[hx,hy,hz],dir,a,sl);
+      const strike=shotMatch.point.slice();
+      const entry=arrowContact(z,hitPart,strike,dir,a,sl,medium)||strike;
       if (a.tok) { a.tok.proj = null; a.tok.z = z; z.quiver++; (z.toks || (z.toks = [])).push(a.tok); a.tok = null; }   // carried until it drops
-      const killed = damageZombie(z, dmg, hitPart, [hx, hy, hz], dir, a.type, a.power);
+      const killed = damageZombie(z,dmg,hitPart,strike,dir,a.type,a.power);
       const stripped=armor&&hitPart==='head'&&z.helmetGone&&!killed;
-      const number=stripped?Math.round(dmg)+' · HELMET OFF':Math.round(dmg).toString();
-      floatText(hx, hy + 0.2, hz, number, hitPart !== 'body' ? '#ffd23a' : '#ffffff', hitPart !== 'body' ? 1.3 : 1);
-      if (armor) fxSurfaceHit(hx,hy,hz,dir,'metal');
+      if(!stripped){
+        const number=Math.round(dmg)+(exposed?'  +35%':'');
+        floatText(hx,hy+(exposed?.46:.2),hz,number,hitPart!=='body'?'#ffd23a':'#ffffff',hitPart!=='body'?1.3:1);
+      }
+      if(armor||medium==='cloth')fxStrike(entry,dir,medium,a.power,stripped);
       if (z.chill>0 && a.type!==AT.FROST) fxCrystalBurst(hx,hy,hz,9);
       if (a.type===AT.PIERCE) fxPierce(hx,hy,hz,dir,a.pierce>0);
       if (a.type===AT.SCATTER) fxChip(hx,hy,hz,-dir[0]*2,1,-dir[2]*2,A.glow,.098,.28);
-      AUD.hit(hitPart !== 'body', PLAYER.at(hx, hz, hy), armor);
+      AUD.hit(hitPart!=='body'&&hitPart!=='legs',PLAYER.at(entry[0],entry[2],entry[1]),armor,medium==='cloth',a.power);
       if (killed) { GAME.hitMarker(true, true); } else if (wasAlive && !z.dead && Math.random() < 0.6) infectedCall(z, z.type === 'brute' || z.type === 'boss' ? 'bellow' : 'choke', 2);
-      if (a.type === AT.FROST) { cryoAt(hx, hy, hz, z); return false; }
-      if (a.type === AT.SHOCK) { shockAt(hx, hy, hz, z, dmg); return false; }
-      if (a.type === AT.TRACER) { tracerAt(hx, hz, z); return false; }
-      if (a.type === AT.BLAST) { blastAt(hx, hy, hz); return false; }
+      // Effects on a direct hit keep the struck tissue as their origin.
+      // The padded outer radius is only a timing and ordering boundary.
+      if(a.type===AT.FROST){cryoAt(...strike,z);return false}
+      if(a.type===AT.SHOCK){shockAt(...strike,z,dmg);return false}
+      if(a.type===AT.TRACER){tracerAt(strike[0],strike[2],z);return false}
+      if(a.type===AT.BLAST){blastAt(...strike);return false}
       if(a.type===AT.PIERCE&&a.pierce>0){
         AUD.pierce(PLAYER.at(hx,hz,hy));a.pierce--;
         // hits[] excludes this body on the next sweep, so a nearby
@@ -395,11 +418,13 @@ function flyShaft(a,remaining){
       const material = fxSurface(hitSurface,hx,hy,hz);
       if(hy<.68&&a.type!==AT.BLAST)stirWindfall(hx,hy,hz,.81,.776+1.78*a.power);
       if(hitSurface?.dial!=null)a.tank=hitSurface.dial;
-      const spot=a.contact=signal||dial?{x:hx,y:hy,z:hz}:impactSite(hx,hy,hz,a.dir,material);
+      const spot=a.contact=signal||dial||hitSurface===GANTRY?{x:hx,y:hy,z:hz}:impactSite(hx,hy,hz,a.dir,material,hitSurface);
+      if(hitSurface===GANTRY)tripGantry(a,hx,hy,hz);
       if(dial)tripDial(dial,a,hx,hy,hz);
       if(signal){countShot(a);hitAlarm(signal,a,hx,hy,hz)}
-      a.embed=material==='wood'?.115:material==='metal'?.031:.058;
-      fxSurfaceHit(spot?.x??hx,spot?.y??hy,spot?.z??hz,a.dir,spot?.kind==='glass'?'glass':material);
+      a.embed=spot?.edge ? .041 : material==='wood'?.115:material==='metal'?.031:.058;
+      const response=groundResponse(spot,hx,hy,hz,material);
+      fxSurfaceHit(spot?.x??hx,spot?.y??hy,spot?.z??hz,a.dir,response);
       if (a.type===AT.PIERCE) fxPierce(hx,hy,hz,a.dir,false);
       if (a.type===AT.SCATTER) fxChip(hx,hy,hz,-a.dir[0]*2,1,-a.dir[2]*2,A.glow,.098,.29);
       if (a.type === AT.BLAST) { blastAt(a.x,Math.max(.12,a.y),a.z); return false; }
@@ -407,8 +432,9 @@ function flyShaft(a,remaining){
       if (a.type === AT.SHOCK) shockAt(hx, hy + 0.2, hz, null, arrowDamage(a, A));
       if (a.type === AT.TRACER) tracerAt(hx, hz, null);
       if (a.type === AT.SCATTER) { return false; }   // shards shatter on walls
-      zNoise(hx,hz,14);
-      AUD.thunk(PLAYER.at(hx, hz, hy), material);
+      const call=hitSurface?.handset&&callBox(hitSurface,hx,hy,hz);
+      zNoise(hx,hz,call?19:14);
+      AUD.thunk(PLAYER.at(spot?.x??hx,spot?.z??hz,spot?.y??hy),response==='water'&&hitSurface?.fountain?'basin':response);
       return true;
     }
   }
@@ -416,10 +442,11 @@ function flyShaft(a,remaining){
 }
 /* height of the highest walkable top under a footprint of radius rad. Only tops you are already level
    with (or just below, so a jump that clips an edge still lands) count; taller things stay walls. */
-function groundAt(x, z, y, rad) {
+function groundAt(x, z, y, rad, near) {
   if (WORLD.labGround) return WORLD.labGround(x,z,y);
   let h = 0; const lim = y + 0.32;
-  const [boxes, circles] = worldCandidates(x - rad, x + rad, z - rad, z + rad);
+  // Adjacent shoe samples may share one broad query until the next world lookup.
+  const [boxes, circles] = near || worldCandidates(x - rad, x + rad, z - rad, z + rad);
   for (const b of boxes) {
     if (b.y1 > lim || (!b.walkable && b.y1 > 2.5) || b.y1 <= h) continue;
     if (x + rad < b.x0 || x - rad > b.x1 || z + rad < b.z0 || z - rad > b.z1) continue;
@@ -652,35 +679,93 @@ function drawPickups(time) {
       drawItem(mesh,M4.trs(poolM(),p.x,y+high*.5,p.z,0,yaw,0,.312,high,.223),type<0?MED_CASE:KIT.slate);
       drawItem(mesh,M4.trs(poolM(),p.x,y+high*.73,p.z,0,yaw,0,.321,.066,.234),c,light);
     }
-    p.beacon = reach;
+    // The finder comes on as the case hits the street. Lighting it on
+    // spawn would send a vertical beam through the collapsing torso.
+    p.beacon=reach*smooth((p.t-.46)/.31);
     p.sourceY = y + high;
   }
 }
-// One physical shaft for the free arrow, a struck surface and a moving
-// target. Oscillate the nock in two damped transverse modes about the fixed
-// contact. The graphics offset never alters the pickup or damage volume.
-function drawShaft(x,y,z,d,type,age,depth=0){
+// The vanes spin up over the first metres. Anchor the phase to
+// flight time so a through-shot or a low refresh rate can't change it.
+// The near lens projects the serving at brace height and the tip at
+// the front of the shaft. Capture both just once at string separation,
+// even if the archer keeps turning. Positions in the simulation never
+// follow the camera, and a contact always wins over this correction.
+const REST_BLEND=1.92;
+function leaveRest(a,cam){
+  const t=a.age-a.depart;
+  if(t<0||a.exit||a.hits.length||a.stuck)return;
+  const g=shaftGravity(a.type),v=[a.vx,a.vy+g*t,a.vz],speed=Math.hypot(...v);
+  if(t*speed>=REST_BLEND)return;
+  const head=[],rear=[];
+  vmToWorld(cam,[.014,.02,BRACE-ARROW_LEN],head);
+  vmToWorld(cam,[.014,.02,BRACE],rear);
+  // Rewind the free flight to the instant of separation, not to the
+  // beginning of the current display frame.
+  const tip=[a.x-v[0]*t,a.y-v[1]*t+.5*g*t*t,a.z-v[2]*t];
+  const shift=head.map((x,i)=>x-tip[i]);
+  const end=rear.map((x,i)=>x-tip[i]+v[i]*ARROW_LEN/speed);
+  if(Math.hypot(...shift)>ARROW_LEN||Math.hypot(...end)>.92)return;
+  const width=VM_SCALE*Math.tan(PLAYER.fov*Math.PI/360)/Math.tan(VM_FOV*Math.PI/360);
+  a.exit={shift,end,speed,width,up:[_bm[4]/VM_SCALE,_bm[5]/VM_SCALE,_bm[6]/VM_SCALE]};
+}
+function clearRest(a){
+  const {shift,end,up,speed,width}=a.exit;
+  const k=1-fingerEase((a.age-a.depart)*speed,0,REST_BLEND);
+  if(!k||a.hits.length)return;
+  const d=a.dir.map((x,i)=>x+(shift[i]-end[i])*k/ARROW_LEN);
+  const basis=a.flight.up.map((x,i)=>lerp(x,up[i],k));
+  return {x:a.x+shift[0]*k,y:a.y+shift[1]*k,z:a.z+shift[2]*k,
+    d,up:basis,span:ARROW_LEN*Math.hypot(...d),width:lerp(1,width,k),spin:1-k};
+}
+function shaftSpin(a){
+  const age=a.age||0;
+  return (.312*Math.hypot(a.vx||0,a.vz||0,a.vy||0))*(age+.052*Math.expm1(-age/.052));
+}
+const SHAFT_UP=[0,1,0];
+// Keep the arrow's centreline and feather basis in the impacted
+// object's frame. Only the free part bends, including on moving bones.
+// The affine rows still put the contact exactly on the surface.
+function drawShaft(x,y,z,d,type,age,depth=0,spin=0,up=SHAFT_UP,length=ARROW_LEN,width=1,bed=-Infinity){
   const k=1/(Math.hypot(...d)||1),dx=d[0]*k,dy=d[1]*k,dz=d[2]*k;
-  let vx=dx,vy=dy,vz=dz;
-  if(depth>0&&age>=0&&age<.66){
-    const amp=.053*Math.exp(-9.25*age),v=amp*Math.sin(81*age),u=.6*amp*Math.sin(67*age);
-    vx+=u*dz-dx*dy*v;vy+=v*(1-dy*dy);vz-=u*dx+dz*dy*v;
-    const m=1/(Math.hypot(vx,vy,vz)||1);vx*=m;vy*=m;vz*=m;
+  const len=length-depth,bx=x-dx*len,by=y-dy*len,bz=z-dz*len;
+  const m=M4.align(poolM(),bx,by,bz,x+depth*dx,y+depth*dy,z+depth*dz,width,width,...up);
+  const s=Math.sin(spin),c=Math.cos(spin);
+  for(let i=0;i<3;i++){
+    const a=m[i],b=m[8+i];
+    m[i]=a*c-b*s;m[8+i]=a*s+b*c;
   }
-  const len=.78-depth,bx=x-vx*len,by=y-vy*len,bz=z-vz*len;
-  drawItem(MESH.nqShaft,M4.align(poolM(),bx,by,bz,x+depth*vx,y+depth*vy,z+depth*vz,1,1),UNPAINTED);
-  const A=ARROWS[type],fl=depth?Math.max(.24,1-age/14):1;
-  drawItem(MESH.cyl,M4.align(poolM(),bx,by,bz,bx+vx*.047,by+vy*.047,bz+vz*.047,.015,.015),
-    A.color,A.glow.map(v=>v*.56*fl));
+  if(depth>0&&age>=0&&age<.72){
+    // A shorter free span rings faster. Two transverse modes decay
+    // independently. The last row carries the curvature and station of
+    // the clamp to the shared world and shadow vertex program.
+    const span=len/.78,rate=.85/(span*span);
+    const v=.043*span*Math.exp(-9.81*age)*Math.sin(86*age*rate);
+    const u=.023*span*Math.exp(-12.2*age)*Math.sin(73*age*rate);
+    for(let i=0;i<3;i++)m[4*i+3]=(u*m[i]+v*m[8+i])/(span*span);
+    // Limit the downward lobe by the remaining fletching clearance.
+    m[7]=Math.max(m[7],(bed-by)/(span*span));
+    m[15]=span-.5;
+  }
+  drawItem(MESH.nqShaft,m,UNPAINTED);
+  const A=ARROWS[type],fl=depth?Math.max(.29,1-age/14):1;
+  drawItem(MESH.nqTail,m,A.color,A.glow.map(v=>v*(type?.41:.248)*fl));
   if(!depth&&type)drawItem(MESH.cyl,M4.align(poolM(),x-dx*.076,y-dy*.076,z-dz*.076,
     x-dx*.052,y-dy*.052,z-dz*.052,.024,.024),A.color,A.glow);
 }
 function drawProjectiles() {
   for(const a of PROJ){
     const d=a.dir;
-    if(!a.stuck||a.drop){drawShaft(a.x,a.y,a.z,d,a.type,0);continue}
+    if(!a.stuck&&a.age<a.depart&&!a.hits.length)continue;
+    const spin=shaftSpin(a),up=a.flight?.up;
+    if(a===BOW.transfer&&!a.stuck){
+      leaveRest(a,camM);
+      const p=a.exit&&clearRest(a);
+      if(p){drawShaft(p.x,p.y,p.z,p.d,a.type,0,0,spin*p.spin,p.up,p.span,p.width);continue}
+    }
+    if(!a.stuck||a.drop){drawShaft(a.x,a.y,a.z,d,a.type,0,0,spin,up);continue}
     const h=a.contact;
-    drawShaft(h?.x??a.x+d[0]*.05,h?.y??a.y+d[1]*.05,h?.z??a.z+d[2]*.05,d,a.type,a.stuckT,a.embed||.048);
+    drawShaft(h?.x??a.x+d[0]*.05,h?.y??a.y+d[1]*.05,h?.z??a.z+d[2]*.05,d,a.type,a.stuckT,a.embed||.048,spin,up);
   }
 }
 
@@ -691,11 +776,11 @@ const GAME = {
   boss: null, bossPending: 0, breach:null, hm: { t: 0, head: false, kill: false }, startT: 0, toasts: [],
   newGame() {
     resetBudget();
-    infectedReset(); resetCameraRig(); resetAlarms(); resetGlassBays(); resetWindfall(); resetImpacts();
+    infectedReset(); resetCameraRig(); resetAlarms(); resetSteam(); resetGlassBays(); resetWindfall(); resetImpacts();
     AUD.setMusicScreen(false);
     for (const k of ['wave', 'score', 'scrap', 'kills', 'headshots', 'shots', 'hits', 'onTarget', 'combo', 'comboT', 'bossCount']) this[k] = 0;
     PLAYER.lastHit=null;PLAYER.captor=null;this.front=this.previousFront=null;this.breach=null;
-    this.finishPursuit=false;this.lastKillAt=this.playT;
+    this.finishPursuit=false;this.lastKillAt=this.playT;this.offerEscort=false;
     loadoutReset(); RECQ.length = 0; ARCS.length = 0; this.lastType = 0;
     ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; DECALS.length = 0; resetImprints(); DEBRIS.length = 0; this.boss = null; this.intermission = false; this.interT = 0; for (const sp of WORLD.supplies) sp.cd = 0; this.clearedShown = false; this.bossPending = 0; this.toasts = []; this.bannerT = 0; this.toSpawn = 0; document.getElementById('bossbar').hidden = true;
     Object.assign(PLAYER, { x: 0, y: 0, z: 14, vx: 0, vz: 0, vy: 0, yaw: 0, pitch: 0.02, dead: false, deathT: 0, dmgFlash: 0, vmIn: 0, hurtDirs: [] });
@@ -712,7 +797,7 @@ const GAME = {
     }
     applyUpgrades(); PLAYER.hp = PLAYER.maxHp; PLAYER.lastHurt = -99; PLAYER.captor=null; PLAYER.fling = false; PLAYER.peakY = 0; HOOK.state = 'idle'; HOOK.cd = 0;
     PLAYER.ammo = newAmmo(); PLAYER.ammo[0] = PLAYER.quiverMax; Object.assign(PLAYER, { stam: PLAYER.stamMax, stamT: 0, winded: false, crouch: 0, eyeH: EYE, swayX: 0, swayY: 0 });
-    Object.assign(BOW, { draw: 0, redrawing:false, swapFrom:0, quick:null, carryOld:false, relFrom:0, state: 'ready', t: 0, type: 0, nextType: -1, hold: 0, walkPhase:0, walkAmt:0, sprintAmt:0, lagX:0,lagY:0,kick:0 });
+    Object.assign(BOW, { draw: 0, redrawing:false, swapFrom:0, quick:null, impact:null, transfer:null, carryOld:false, relFrom:0, state: 'ready', t: 0, type: 0, nextType: -1, hold: 0, walkPhase:0, walkAmt:0, sprintAmt:0, lagX:0,lagY:0,kick:0 });
     PLAYER.fov=78; PLAYER.roll=0; resetArcher();
     this.state = 'playing'; this.startT = this.time; setScreen(null); updateQuiverHUD(); hudScore(); hudWave();
     objReset(); wxReset(); resetBlackout(); hazReset(); PLAYER.sink = 0;
@@ -727,15 +812,17 @@ const GAME = {
     const n = Math.round((10 + this.wave * 5) * (boss ? (this.wave >= 10 ? 0.75 : 0.55) : 1) * (M ? M.count : 1));
     Object.assign(PACE,{rest:0,lastPeak:-99,stamp:this.playT,shots:this.shots,heat:0});
     this.front=chooseFront(this,M);
+    this.offerEscort=!boss&&!M&&(this.wave===1||this.wave%3===0);
     this.lastKillAt=this.playT; this.finishPursuit=false;
     this.toSpawn = n; this.spawnT = 1.2; this.clearT = 0;
-    this.showBanner(`WAVE ${this.wave}`, boss ? 'THE WARDEN IS COMING' : M ? `SECTOR ALERT · ${M.name} · ${M.sub}` : this.wave === 1 ? 'SURVIVE THE NIGHT' : this.front ? `${this.front.name} · ${n} INFECTED` : `${n} INFECTED INBOUND`, boss ? '#ff3df0' : M ? M.col : '#ff2e88');
+    this.showBanner(`WAVE ${this.wave}`, boss ? 'THE WARDEN IS COMING' : M ? `SECTOR ALERT · ${M.name} · ${M.sub}` : this.wave === 1 ? 'AIM FOR THE HEAD  ·  HOLD TO DRAW' : this.front ? `${this.front.name} · ${n} INFECTED` : `${n} INFECTED INBOUND`, boss ? '#ff3df0' : M ? M.col : '#ff2e88');
     AUD.waveHorn(boss); AUD.intensity = boss ? 1 : Math.min(0.9, 0.55 + this.wave * 0.05);
     if (boss) this.bossPending = 4;
     objWaveStart(this.wave);
     hudWave();
   },
   spawnOne() {
+    if(this.offerEscort&&openEscort(this))return;
     const w = this.wave;
     const r = Math.random();
     // the mix keeps shifting toward runners and brutes well past wave 10, and elites start showing up from wave 8
@@ -818,8 +905,12 @@ const GAME = {
     const scrap = z.T.scrap * (z.elite ? 2 : 1) + (head ? 2 : 0);   // scrap per kill: see ZTYPES in zombies.js
     this.score += pts; this.scrap += scrap; this.kills++; if (head) this.headshots++;
     AUD.kill(); objOnKill(z); mutOnKill(z);
-    floatText(z.x, (z.y + 2.1) * 1, z.z, `+${pts}`, head ? '#ffd23a' : '#29e7ff', head ? 1.2 : 1, 1.2);
-    if (head) this.toast(`HEADSHOT  +${pts}`, '#ffd23a'); else if (z.elite) this.toast(`ELITE DOWN  +${pts}`, '#f4f0ff'); else if (z.type === 'brute') this.toast(`BRUTE DOWN  +${pts}`, '#ff2e88');
+    // Move kill confirmations up to the scrap readout, leaving room
+    // for the damage amount and a second pursuer at the point of aim.
+    if(head)this.toast(`HEADSHOT  +${pts}`,'#ffd23a',true);
+    else if(z.elite)this.toast(`ELITE DOWN  +${pts}`,'#f4f0ff',true);
+    else if(z.type==='brute')this.toast(`BRUTE DOWN  +${pts}`,'#ff8ca4',true);
+    else floatText(z.x,z.y+2.1,z.z,`+${pts}`,'#29e7ff',1,1.2);
     // drops
     const r = Math.random();
     if (z.type === 'boss') {
@@ -832,7 +923,7 @@ const GAME = {
     hudScore();
   },
   hitMarker(head, kill) { this.hm.t = 0.18; this.hm.head = !!head; this.hm.kill = !!kill; },
-  toast(text, color) { this.toasts.unshift({ text, color, t: 1.6 }); if (this.toasts.length > 4) this.toasts.pop(); },
+  toast(text, color, score=false) { this.toasts.unshift({ text, color, score, t: 1.6 }); if (this.toasts.length > 4) this.toasts.pop(); },
   showBanner(title, sub, color) { this.banner = { title, sub, color }; this.bannerT = 3; },
   openShop() {
     if (this.state !== 'playing') return;
@@ -939,6 +1030,64 @@ function toScreen(x, y, z, W, H, distort=true) {
 function sceneDensityLimit(w,h){
   return Math.min(Math.sqrt((3840*2160)/Math.max(1,w*h)),8192/Math.max(1,w,h));
 }
+// Put the tension indicator below the flight line. A full circle can cover
+// the brim of a helmet and the next target at the same time.
+function tensionSight(cx,cy,col,full,minimal){
+  const b=BOW, draw=b.state==='drawing'?b.draw:0, d=easeOut(draw);
+  const gap=lerp(full?17:12,full?6:5,d), len=full?6:4;
+  hx.save();
+  hx.shadowBlur=0;
+  if(!minimal){
+    hx.beginPath();
+    for(const side of [-1,1]){
+      hx.moveTo(cx+side*gap,cy);hx.lineTo(cx+side*(gap+len),cy);
+    }
+    hx.moveTo(cx,cy+gap);hx.lineTo(cx,cy+gap+len);
+    hx.strokeStyle='#020a11bb';hx.lineWidth=3.36;hx.stroke();
+    hx.strokeStyle=col;hx.lineWidth=full?1.8:1.38;hx.stroke();
+  }
+  hx.beginPath();hx.arc(cx,cy,minimal?1.76:1.43,0,TAU);
+  hx.strokeStyle='#01090dc7';hx.lineWidth=1.95;hx.stroke();
+  hx.fillStyle='#fff';hx.fill();
+  const r=full?37:minimal?20:29;
+  if(draw>0){
+    const span=minimal?.665:.992,mid=Math.PI*.5;
+    const angle=k=>mid+span*(1-2*k);
+    const arc=(k,width,ink)=>{
+      hx.beginPath();hx.arc(cx,cy,r,angle(0),angle(k),true);
+      hx.lineWidth=width;hx.strokeStyle=ink;hx.stroke();
+    };
+    const notch=(k,h,ink)=>{
+      const a=angle(k),x=Math.cos(a),y=Math.sin(a);
+      hx.beginPath();hx.moveTo(cx+x*(r-h),cy+y*(r-h));hx.lineTo(cx+x*(r+h),cy+y*(r+h));
+      hx.strokeStyle=ink;hx.lineWidth=1.46;hx.stroke();
+    };
+    const fatigued=b.hold>2.2, tone=fatigued?'#ffc78d':col;
+    const width=full?2.42:1.83;
+    hx.globalAlpha=draw<1?1:lerp(1,full?.83:.61,smooth(clamp((b.hold-.126)*4,0,1)));
+    arc(1,width+2,'#00080db5');arc(1,width,'#eeeefa46');
+    arc(draw,width,tone);
+    if(draw<1)notch(.2,2.65,draw<.2?'#fffa':'#e8fcff');
+    if(draw===1&&!minimal){
+      const height=2.45+2.45*(1-clamp(b.hold/.22,0,1));
+      notch(0,height,tone);notch(1,height,tone);
+    }
+    if(inQuickWindow(b)&&upLv('quick'))arc(1-b.hold*4,width+.4,'#ffb752');
+    if(full||fatigued&&!minimal){
+      const message=draw<1?'':fatigued?'STEADY…':'FULL DRAW';
+      if(message){
+        hx.font='700 11px "Quiver Cn", sans-serif';hx.fillStyle=tone;
+        hx.shadowBlur=3;hx.shadowColor='#020609';hx.globalAlpha=.94;
+        hx.fillText(message,cx,cy+r+13);
+      }
+    }
+  }
+  if(b.quick?.rate>1&&!minimal){
+    hx.fillStyle='#ffc175';hx.font='700 11px "Quiver Cn", sans-serif';
+    hx.fillText('QUICK NOCK',cx,cy+r+13);
+  }
+  hx.restore();
+}
 function drawHUD2D(time) {
   const W = hud.clientWidth, H = hud.clientHeight;
   // Match high-density desktops up through 4K without reducing the HUD
@@ -953,9 +1102,24 @@ function drawHUD2D(time) {
   // hp bars over damaged zombies
   if(!minimal) for (const z of ZOMBIES) {
     if (z.dead || z.hpBarT <= 0 || z.type === 'boss') continue;
-    const p = toScreen(z.x, z.y + 2.15 * z.scale, z.z, W, H); if (!p) continue;
-    const w = clamp(600 / p[2], 18, 70), k = z.hp / z.maxHp; hx.globalAlpha = Math.min(1, z.hpBarT);
-    hx.fillStyle = 'rgba(8,6,16,0.7)'; hx.fillRect(p[0] - w / 2 - 1, p[1] - 1, w + 2, 5); hx.fillStyle = k > 0.5 ? '#a6ff3a' : k > 0.25 ? '#ffb52e' : '#ff3040'; hx.fillRect(p[0] - w / 2, p[1], w * k, 3);
+    const brace=z.braceEnd>GAME.playT&&z.los;
+    const p=toScreen(z.x,z.y+2.15*z.scale,z.z,W,H);
+    if(!p)continue;
+    const w=clamp(600/p[2],brace?50:18,70), k=clamp(z.hp/z.maxHp,0,1);
+    const x=Math.round(p[0]-w*.5),y=Math.round(p[1]);
+    hx.globalAlpha=brace?1:Math.min(1,z.hpBarT);
+    hx.fillStyle='rgba(8,6,16,0.76)';hx.fillRect(x-1,y-1,w+2,brace?9:5);
+    hx.fillStyle=k>.5?'#a6ff3a':k>.25?'#ffb52e':'#ff3040';hx.fillRect(x,y,w*k,3);
+    if(brace){
+      // The brace runs out. Extra head damage lasts for the rest of its life.
+      const remaining=z.braceEnd-GAME.playT;
+      const text=z.braceTime-remaining<.84?'HELMET OFF':'HEAD  +35%';
+      hx.fillStyle='#ffc570';hx.fillRect(x,y+5,w*remaining/z.braceTime,2);
+      hx.font='700 12px "Quiver Cn", sans-serif';
+      hx.fillStyle='#071019de';hx.fillRect(x+w*.5-36,y-18,72,17);
+      hx.textAlign='center';hx.textBaseline='middle';
+      hx.fillStyle='#ffd38e';hx.fillText(text,x+w*.5,y-9);
+    }
   }
   hx.globalAlpha = 1;
   let actionHint=false;
@@ -978,38 +1142,7 @@ function drawHUD2D(time) {
   if (GAME.state === 'playing') {
     // the crosshair rides the aim sway, so what you see is where the arrow goes
     const [cx,cy] = reticlePosition(W,H);
-    const d = BOW.state === 'drawing' ? easeOut(BOW.draw) : 0;
-    const gap=full?lerp(22,5,d):lerp(12,4,d), len=full?lerp(9,7,d):lerp(6,4,d), ring=full?34:minimal?15:22;
-    hx.strokeStyle=col; hx.lineWidth=full?2:1.4; hx.shadowColor=full?col:'#020609'; hx.shadowBlur=full?8*d:3;
-    hx.beginPath();
-    hx.moveTo(cx - gap - len, cy); hx.lineTo(cx - gap, cy); hx.moveTo(cx + gap, cy); hx.lineTo(cx + gap + len, cy);
-    hx.moveTo(cx, cy + gap); hx.lineTo(cx, cy + gap + len); hx.moveTo(cx, cy - gap - len * 0.6); hx.lineTo(cx, cy - gap);
-    if(!minimal)hx.stroke();
-    hx.fillStyle='#fff'; hx.beginPath(); hx.arc(cx,cy,minimal?1.7:1.45,0,TAU); hx.fill();
-    // Arc follows projectile energy input. The contracted sight still
-    // follows the eye, so zoom and launch direction stay independent.
-    if (d > 0) { hx.lineWidth = full?3:1.7; hx.globalAlpha = 0.9; hx.beginPath(); hx.arc(cx, cy, ring, -Math.PI / 2, -Math.PI / 2 + TAU * BOW.draw); hx.stroke();
-      hx.globalAlpha = 0.18; hx.beginPath(); hx.arc(cx, cy, ring, 0, TAU); hx.stroke(); hx.globalAlpha = 1;
-      if(BOW.draw<1){
-        // First notch marks minimum release power.
-        const a=TAU*.2-Math.PI*.5, ux=Math.cos(a),uy=Math.sin(a);
-        hx.lineWidth=1.6;hx.globalAlpha=BOW.draw>=.2?.79:.52;
-        hx.beginPath();hx.moveTo(cx+ux*(ring-2.3),cy+uy*(ring-2.3));hx.lineTo(cx+ux*(ring+2.3),cy+uy*(ring+2.3));hx.stroke();hx.globalAlpha=1;
-      }else if(BOW.hold<.22){
-        const k=BOW.hold/.22;
-        hx.lineWidth=1.3;hx.globalAlpha=(1-k)*.78;
-        hx.beginPath();hx.arc(cx,cy,ring+3.4+3*k,0,TAU);hx.stroke();hx.globalAlpha=1;
-      }
-      if(inQuickWindow(BOW)&&upLv('quick')){
-        hx.lineWidth=2.45; hx.strokeStyle='#ffc175'; hx.beginPath();
-        hx.arc(cx,cy,ring,-Math.PI/2,-Math.PI/2+TAU*(1-BOW.hold*4)); hx.stroke();
-      }
-      if (BOW.draw >= 1 && (full || BOW.hold>2.2)) { hx.font = '700 11px "Quiver Cn", sans-serif'; hx.fillStyle = col; hx.fillText(BOW.hold > 2.2 ? 'STEADY…' : 'FULL DRAW', cx, cy + ring + 16); } }
-    hx.shadowBlur = 0;
-    if(BOW.quick?.rate>1&&!minimal){
-      hx.fillStyle='#ffc175';hx.font='700 11px "Quiver Cn", sans-serif';
-      hx.fillText('QUICK NOCK',cx,cy+ring+15);
-    }
+    tensionSight(cx,cy,col,full,minimal);
     // hit marker
     if (GAME.hm.t > 0) { const k = GAME.hm.t / 0.18, r0 = 8 + (1 - k) * 4, r1 = r0 + 7; hx.strokeStyle = GAME.hm.kill ? '#ff3040' : GAME.hm.head ? '#ffd23a' : '#ffffff'; hx.lineWidth = GAME.hm.kill ? 3 : 2; hx.globalAlpha = k;
       hx.beginPath(); for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { hx.moveTo(cx + sx * r0, cy + sy * r0); hx.lineTo(cx + sx * r1, cy + sy * r1); } hx.stroke(); hx.globalAlpha = 1; }
@@ -1027,12 +1160,19 @@ function drawHUD2D(time) {
     drawHookHUD(hx, W / 2, H / 2, W, H);
     // toasts
     hx.font = '600 13px "IBM Plex Mono", monospace';
-    GAME.toasts.forEach((t,i) => {
-      const w = Math.min(W*.78, hx.measureText(t.text).width + 22);
-      const y = H / 2 + (actionHint?101:84) + i * 25 + Math.max(0,t.t-1.45)*30;
-      hx.globalAlpha = Math.min(1,t.t*3) * (1-i*.12);
-      hx.fillStyle = '#071220d9'; hx.fillRect(cx-w/2,y-11,w,22);
-      hx.fillStyle = t.color; hx.fillRect(cx-w/2,y-11,2,22); hx.fillText(t.text,cx,y,w-14);
+    let points=0,hints=0;
+    GAME.toasts.forEach(t=>{
+      if(minimal&&t.score)return;
+      const side=t.score&&W>=650;
+      const i=side?points++:hints++;
+      const w=Math.min(side?W*.285:W*.78,hx.measureText(t.text).width+22);
+      const x=side?W-24-w/2:cx;
+      const top=side?(full||W<=800?94:66):H/2+Math.max(actionHint?101:84,Math.min(H*.18,H/2-171));
+      const y=top+i*25+Math.max(0,t.t-1.45)*30;
+      hx.globalAlpha=Math.min(1,t.t*3)*(1-i*.12);
+      hx.fillStyle='#071220d9';hx.fillRect(x-w/2,y-11,w,22);
+      hx.fillStyle=t.color;hx.fillRect(x+(side?w/2-2:-w/2),y-11,2,22);
+      hx.fillText(t.text,x,y,w-14);
     });
     hx.globalAlpha = 1;
   }
@@ -1120,7 +1260,7 @@ function drawLogo(cv, text = 'NEON QUIVER', color = '#ff2e88', sub = true, left 
 
 /* ---------------- main update ---------------- */
 function updatePlayer(dt) {
-  const P = PLAYER;
+  const P = PLAYER,fromX=P.x,fromZ=P.z;
   // look
   const drawSlow = BOW.state === 'drawing' && BOW.draw >= 1 ? 0.7 : 1;
   const sens = 0.0022 * SETTINGS.sens * drawSlow;
@@ -1179,7 +1319,18 @@ function updatePlayer(dt) {
     P.y = gy; P.vy = 0; P.grounded = true; P.peakY = gy;
   }
   else if (P.y > gy + 0.03) P.grounded = false;
-  pushOutCircle(P, 0.42);
+  // A long frame can step past the nearest face of a narrow corner.
+  // Slide along the solids in increments smaller than the body radius.
+  const travel=Math.hypot(P.x-fromX,P.z-fromZ);
+  if(!hooked&&P.grounded&&travel>.149){
+    const n=Math.min(8,Math.ceil(travel/.148));
+    const sx=(P.x-fromX)/n,sz=(P.z-fromZ)/n;
+    P.x=fromX;P.z=fromZ;
+    for(let j=0;j<n;j++){
+      P.x+=sx;P.z+=sz;
+      pushOutCircle(P,.42);
+    }
+  }else pushOutCircle(P, 0.42);
   if(hooked)settleHook(P,dt);
   P.x = clamp(P.x, WORLD_BOUNDS.x0, WORLD_BOUNDS.x1); P.z = clamp(P.z, WORLD_BOUNDS.z0, WORLD_BOUNDS.z1);
   if (P.x > 226.5) clampPortEdge(P);
@@ -1190,6 +1341,7 @@ function updatePlayer(dt) {
   else if (P.z > 75.5 && !(P.x > 50 && P.z > 110.3 && P.z < 121.7)) {   // the suburbs' woods; east of them, the refinery road and the plant inside its fence
     if (P.x > 104) { P.x = Math.max(P.x, 108.4); P.z = Math.min(P.z, 143.6); } else P.x = clamp(P.x, -59, 59);
   }
+  if(P.blockedAt!=null&&P.blockedAt===STEPN.n-1&&P.grounded&&!hooked)pinchStep(P,fromX,fromZ);
   const hs = Math.hypot(P.vx, P.vz);
   // aim sway at draw: grows if you hold a full draw too long; Steady Aim scales it down
   { const dk = BOW.state === 'drawing' ? easeOut(BOW.draw) : 0, hold = BOW.hold > 2.2 ? Math.min(1, (BOW.hold - 2.2) / 2) : 0;
@@ -1201,7 +1353,7 @@ function updatePlayer(dt) {
   if (P.grounded && hs > 1.5 && Math.floor(ph0 / Math.PI) !== Math.floor(BOW.walkPhase / Math.PI)) { AUD.step(0.5 + BOW.sprintAmt * 0.7); P.stepSide=Math.floor(BOW.walkPhase/Math.PI)%2?1:-1; }   // footsteps
   cameraMotion(dt,turnX,turnY);
   P.roll = lerp(P.roll, -fx * 0.012 + Math.sin(BOW.walkPhase) * 0.014 * BOW.sprintAmt, Math.min(1, dt * 6));
-  P.fov = lerp(P.fov, 78 - (BOW.state === 'drawing' ? easeOut(BOW.draw) * 14 : 0) + BOW.sprintAmt * 6, Math.min(1, dt * 10));
+  P.fov = lerp(P.fov, 78 - sightWeight(BOW)*14 + BOW.sprintAmt * 6, Math.min(1, dt * 10));
   P.dmgFlash = Math.max(0, P.dmgFlash - dt * 1.4);
   for (let i = P.hurtDirs.length - 1; i >= 0; i--) { P.hurtDirs[i].t -= dt; if (P.hurtDirs[i].t <= 0) P.hurtDirs.splice(i, 1); }
   P.vmIn = Math.min(1, P.vmIn + dt * 2.5);
@@ -1236,11 +1388,13 @@ function step(dt) {
   GAME.time += dt; STEPN.n++;
   if (GAME.state === 'playing' || GAME.state === 'shop') GAME.playT += dt;   // the run's own clock: stops while paused
   const t = GAME.time;
+  const startX=PLAYER.x,startY=PLAYER.y,startZ=PLAYER.z,eye=PLAYER.eyeH;
   AUD.listen(PLAYER.x, PLAYER.y + PLAYER.eyeH, PLAYER.z, PLAYER.yaw); audioFrame();
   if (GAME.state === 'playing') { updatePlayer(dt); updateBow(dt, INPUT); archerStride(dt); stepFromBoot(); }
   else if (GAME.state === 'over') { PLAYER.deathT += dt; }
   else if (GAME.state === 'title') { updateBow(dt, INPUT); }
   if (GAME.state !== 'paused' && GAME.state !== 'shop') {
+    sampleShotVolumes(dt);
     updateZombies(dt, t); if (ZRIG.ready) { syncRigs(); for (const z of ZOMBIES) if (z.state !== 'drop' || z.y < 30) {
       // Animation LOD: full rate close up; progressively lower only where distance and fog hide the difference.
       z._pdt = (z._pdt || 0) + dt;
@@ -1260,13 +1414,17 @@ function step(dt) {
       if(z.rig&&z.state==='walk'&&!z.moveName&&!z.vault&&!z.crawl&&z.climbState==='ground'&&
           !(t-z.snapAt<.45)&&((zd2>58**2&&phase%4)||(zd2>(SETTINGS.quality===1?21:31)**2&&phase%2)))continue;
       poseZombieRig(z, z.chill > 0 && z.chillK <= 0 && !z.dead ? 0 : z._pdt, t); z._pdt = 0; } }
-    for (const z of ZOMBIES) if (z.moveName) zContact(z,PLAYER);
+    for (const z of ZOMBIES){
+      if(z.moveName)zContact(z,PLAYER);
+      if(z.spitDelay!=null)releaseSpit(z);
+    }
     if(GAME.state==='playing')tickAlarms(dt);
-    updateProjectiles(dt); updateArcs(dt); updateZProj(dt); updateFires(dt); updatePickups(dt); updateDebris(dt);
+    if(ZPROJ.length)prepareAcid(dt,startX,startY,startZ,eye);
+    updateProjectiles(dt); updateArcs(dt); updateZProj(); updateFires(dt); updatePickups(dt); updateDebris(dt);
     updateWindfall(dt);
   }
   if (GAME.state !== 'paused') { updateParticles(dt); updateLights(dt); updateFloats(dt); updateDecals(dt); }
-  if (NAV.ready) { NAV.t -= dt; if (NAV.t <= 0 && GAME.state !== 'title') { NAV.t = 0.3; navUpdate(PLAYER.x, PLAYER.z); } }
+  if (NAV.ready) { NAV.t -= dt; if (NAV.t <= 0 && GAME.state !== 'title') { NAV.t = 0.3; navUpdate(PLAYER.x, PLAYER.z, PLAYER.y); } }
   if (GAME.state !== 'paused' && GAME.state !== 'shop') { updateSupplies(dt); updateAmbient(dt); updateObjectives(dt); updateWeather(dt); blackoutFrame(dt); updateHazards(dt); }
   const dnow = districtAt(PLAYER.x, PLAYER.z); if (dnow !== PLAYER.district) { const first = !PLAYER.district; PLAYER.district = dnow; if (!first && GAME.state === 'playing') GAME.toast(dnow.name, '#bff6ff'); }
   GAME.update(dt);
@@ -1445,15 +1603,19 @@ function render(time) {
   R3.inputScale=k;
   const W=Math.max(1,Math.floor(R3.outW*k)),H=Math.max(1,Math.floor(R3.outH*k));
   mpi = 0; WORLD_ITEMS.n = 0; VM_ITEMS.n = 0;
-  setOptics(W,H);
+  // The displayed rectangle determines the ray through a pixel. A
+  // fractional scene scale can round each axis in a different direction.
+  // Let the render targets resize without widening the field of view.
+  setOptics(cw,ch);
   const cam = setCamera(time);
   const fov = GAME.state === 'title' ? OPENING.fov : PLAYER.fov;
   // ---- collect draws (rigs of zombies that left the list were released in step's syncRigs)
   drawCityDynamic(time);
   for (const z of ZOMBIES) if(bodyLOD(z,cam))drawZombie(z, time);
   drawDebris(); drawWindfall(cam);
-  drawProjectiles(); drawArcs(); drawZProj(); drawSlamWarning(); drawCoreWarning(); drawPickups(time); drawSupplies(time); drawObjectives(time); drawHazards(time); drawHook();
+  drawArcs(); drawZProj(); drawSlamWarning(); drawCoreWarning(); drawPickups(time); drawSupplies(time); drawObjectives(time); drawHazards(time); drawHook();
   if (GAME.state === 'playing' || GAME.state === 'paused' || GAME.state === 'shop' || (GAME.state === 'over' && PLAYER.deathT < 0.6) || GAME.showBowInTitle) drawBowViewmodel(camM, time, PLAYER);
+  drawProjectiles();
   drawArcher();
   // Measure against physical window pixels, even if Performance or the
   // resolution cap has made the final canvas itself smaller.
@@ -1490,6 +1652,23 @@ function wireUI() {
     });
   }
   for (const id of ['look', 'look2']) { const s = $(id); s.innerHTML = THEME_ORDER.map(k => `<option value="${k}">${THEMES[k].name}</option>`).join(''); s.value = initialLook; s.addEventListener('change', () => { SETTINGS.look = s.value; setTheme(s.value); $('look').value = $('look2').value = s.value; saveLS('nq_settings', SETTINGS); }); }
+  function difficultyInfo(){
+    const rule=encounterRules();
+    const message=Math.round(rule.damage*100)+'% damage taken · Brute stagger '+rule.brace.toFixed(2)+' s';
+    for(const suffix of ['', '2']){
+      $('difficulty'+suffix).value=SETTINGS.difficulty;
+      $('damageInfo'+suffix).textContent=message;
+    }
+  }
+  difficultyInfo();
+  for(const id of ['difficulty','difficulty2']){
+    const picker=$(id);
+    picker.addEventListener('change',()=>{
+      SETTINGS.difficulty=picker.value;
+      difficultyInfo();
+      saveLS('nq_settings',SETTINGS);
+    });
+  }
   for (const id of ['camera','camera2']) {
     const select=$(id); select.value=SETTINGS.camera;
     select.addEventListener('change',()=>{
@@ -1514,7 +1693,7 @@ function wireUI() {
 }
 function toTitle() {
   GAME.saveBest(); objReset(); GAME.intermission = false; GAME.interT = 0; GAME.toSpawn = 0; GAME.bossPending = 0; GAME.breach=null; HOOK.state = 'idle'; HOOK.aiming = false;
-  GAME.state = 'title'; resetAlarms(); resetGlassBays(); resetWindfall(); resetImpacts(); ZOMBIES.length = 0; DECALS.length = 0; resetImprints(); DEBRIS.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; GAME.boss = null; $('bossbar').hidden = true; hazReset();
+  GAME.state = 'title'; resetAlarms(); resetSteam(); resetGlassBays(); resetWindfall(); resetImpacts(); ZOMBIES.length = 0; DECALS.length = 0; resetImprints(); DEBRIS.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; GAME.boss = null; $('bossbar').hidden = true; hazReset();
   stagePlaza();
   setScreen('title'); updateTitleStats(); AUD.intensity = 0.35; AUD.setMusicScreen(true);
 }
@@ -1568,15 +1747,20 @@ async function boot() {
   await bootStep('Building the city', 0.16, 1.5);
   buildCity();
   const skyline=prepareSkyline();
+  const districts=prepareWorldCells({
+    far:WORLD.meshFar,garden:WORLD.meshGarden,forest:WORLD.meshForest,suburbs:WORLD.meshSub
+  });
   await bootStep('Fitting the street lights',.26,.78);
   preparePublicLight();
   preparePublicLight(COURT_LIGHT);
+  // Lighting wrote the final chart coordinates for these two meshes.
+  const streets=prepareWorldCells({props:WORLD.meshProps,near:WORLD.mesh});
   // Sheltered lights and steam must be present when the tile lists are built.
   if (!WORLD.labGround) buildStreetDetail();
   lightCheckpoints(); buildWorldSpatialIndex(); buildNav(); prepareGlassBays(); prepareAlarms();
   const walkers=loadMeshyZombies(t => t.startsWith('walker'));
   await bootStep('Wiring the neon', 0.34, .85);
-  await buildWorld3(skyline);
+  await buildWorld3(skyline,new Map([...(await streets),...(await districts)]));
   // Deriving the chart coordinates changes the garden vertex buffers.
   // Do it before the renderer sees them, including for later Look swaps.
   const daylight=prepareDaylight();
@@ -1612,7 +1796,7 @@ async function boot() {
   }
   await bootStep('Preparing city lighting',.50,.1);
   const warmStart=performance.now(), initialPrograms=renderer.info.memory.programs;
-  await prepareTitle();
+  await prepareTitle(breeds);
   const prepared=performance.now(), preparedPrograms=renderer.info.memory.programs;
   render(GAME.time);
   const replay=performance.now();
@@ -1660,9 +1844,9 @@ async function boot() {
 /* ---------------- capture / debug API (used to render ad assets) ---------------- */
 window.NQ = {
   sakura: {shore:SAKURA_SHORE, deep:SAKURA_DEEP, trail:SAKURA_TRAIL, links:SAKURA_LINKS, crosses:sakuraCrosses, inside:sakuraInside, limit:sakuraLimit, water:SAKURA_WATER, map:MINI},
-  PART,DLIGHTS,FLOATS,SHAKE,WINDFALL,resetWindfall,stirWindfall,scuffWindfall,updateWindfall,looseClear,looseHeight,
-  FLOOR_NAV, groundAt, navUpdate, navIdx, navSpawnPoint, INPUT, rescueBars, ALARM, rescueHit, GLASS_BAYS,
-  ARCHER, CONTACTS, contactSurface, SKY_VOLUME, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, SHOP_VIEW, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, surfaceIDs, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
+  rainClock,RAIN_U,rainLines,STEAM,CASCADE,stepRings,PART,DLIGHTS,FLOATS,SHAKE,WINDFALL,resetWindfall,stirWindfall,scuffWindfall,updateWindfall,looseClear,looseHeight,
+  FLOOR_NAV, groundAt, buildWorldSpatialIndex, acidMouth, navUpdate, navIdx, navSpawnPoint, INPUT, rescueBars, ALARM, rescueHit, GLASS_BAYS,
+  ARCHER, ARCHER_LIGHT, RIG_LIGHT, CONTACTS, contactSurface, SKY_VOLUME, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, SHOP_VIEW, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, surfaceIDs, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },
   fire(t, power = 1) { BOW.type = t; fireArrow(power); },
   OBJ, objStart, MUT, MUTS, mutRoll, AUD, infectedCall, ADS, HOOK, hookFire, hookAim, ULTRA, NQU, WX, LENS, HAZ, waterAt, districtAt, DISTRICTS, WORLD_BOUNDS,
@@ -1679,9 +1863,9 @@ window.NQ = {
   pose(o) { Object.assign(PLAYER, o); },
   occMap() { return NQU.uOcc.value; },
   bow(state, draw, type) { Object.assign(BOW, { state, draw, type, nextType: -1, t: 0, hold: 0 }); },
-  GPOST, GRADE_U, NEON_L, CL, EYE:ADAPT, REFLECT, TEXN, NQP, NQN, GPU_PROF, TSL: THREE.TSL, buildPostGPU, BLACK_TEX: () => GPU_BLACK,
+  AIR, streetScatter, GPOST, GRADE_U, NEON_L, CL, GL_BINS, EYE:ADAPT, REFLECT, TEXN, NQP, NQN, GPU_PROF, TSL: THREE.TSL, buildPostGPU, BLACK_TEX: () => GPU_BLACK,
   clear() { GAME.breach=null; ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; },
-  DEBRIS, wearsHelmet, shellBottom,
+  DEBRIS, wearsHelmet, shellBottom, LAMP, GANTRY,
   shootAt(x, y, z, type = 0, power = 1) { const d = [x - PLAYER.x, y - (PLAYER.y + PLAYER.eyeH), z - PLAYER.z]; const L = Math.hypot(...d); const spd = (40 + 64 * power) * ARROWS[type].speed; PROJ.push({ x: PLAYER.x + d[0] / L * 2, y: PLAYER.y + 1.5 + d[1] / L * 2, z: PLAYER.z + d[2] / L * 2, vx: d[0] / L * spd, vy: d[1] / L * spd, vz: d[2] / L * spd, type, power, pierce: 5, hits: [], age: 0, stuck: false, stuckT: 0, dir: [d[0] / L, d[1] / L, d[2] / L] }); },
 };
 if (new URLSearchParams(location.search).get('animlab')==='1') launchAnimLab().catch(e=>{console.error(e);window.NQ_FATAL?.(e)});

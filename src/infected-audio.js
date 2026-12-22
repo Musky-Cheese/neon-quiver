@@ -108,6 +108,18 @@ function infectedCall(z, kind, priority) {
     INFECTED_MIX.murmurAt = AUD.now() + .68;
   }
 }
+// Hand on a hard lip. Share the footfall pool, so a whole pack
+// crossing together cannot steal an attack cue or play over it.
+function vaultSlap(z,v) {
+  if(!AUD.ctx||GAME.state!=='playing')return;
+  const side=(v.hand||0)*.304*z.scale;
+  const pos=PLAYER.at(v.x+v.dz*side,v.gripY??v.top,v.z-v.dx*side);
+  const heavy=z.type==='brute';
+  if(!infectedSound(z,'tread',heavy?.184:.129,heavy?.81:1.39,.3,pos))return;
+  const t=AUD.now(),o=AUD.at(pos,3,AUD.sfx);
+  AUD.burst('bandpass',2640,710,.9,.065,heavy?.13:.098,o,t,.001);
+  AUD.tone('sine',heavy?105:174,66,.085,heavy?.115:.069,o,t,.002);
+}
 function infectedStep(z, side, anchor) {
   if(!z.dead&&!z.down&&z.mv>.24)wetStep(anchor.x,anchor.y,anchor.z,z.yaw+Math.PI,z,side);
   if (!AUD.ctx || z.down || z.moveName || z.vault || z.mv < .22 || !z.hunt ||

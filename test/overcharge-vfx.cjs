@@ -19,6 +19,12 @@ const runtime=[
   const PLAYER={x:0,z:0}, PERF={pressure:0}, SETTINGS={quality:3}, WX={wind:.7,gust:.4};
   const WORLD={glass:[],propSpots:[],floods:[],tanks:[],flares:[],fires:[]}, ZOMBIES=[], FIRES=[];
   let raised=0;
+  const THEME={rain:.81},GAME={time:1};
+  const THREE={Vector4:class{
+    constructor(...v){this.set(...v)}
+    set(x,y,z,w){Object.assign(this,{x,y,z,w})}
+  }},uniform=value=>({value}),placeTread=()=>{},scuffWindfall=()=>{};
+  ${src('traces').split('function traceBody')[0].slice(src('traces').indexOf('const stepRings='))}
   const nearbyWorld=k=>WORLD[k], groundAt=x=>x<1?raised:0, shelteredAt=()=>false, inKoiPond=()=>false, upLv=()=>3;
   const heat=[], FX_HEAT={value:{set(...v){heat.splice(0,4,...v)}}};
   let blocked=false;
@@ -34,7 +40,7 @@ const runtime=[
     if (type) {
       assert.equal(modes()[0],FX_BEAM);
       assert.deepEqual(Array.from(PART.data.subarray(9,12)),[1,.5,-2]);
-    } else assert.ok(!modes().includes(FX_BEAM));
+    } else assert.equal(PART.alive,0,'Standard left a floating tracer');
     flush();
   }
   fxFan({x:0,y:1,z:0,split:5},1,0);
@@ -68,6 +74,26 @@ const runtime=[
   assert.ok(Math.abs(PART.data[3]-.2)<1e-6 && PART.data[4]===2);
   for(const s of [...Object.keys(FX_CHIPS),'water'])fxSurfaceHit(1,1,2,[0,-1,0],s);
   tick();flush();
+  // Test a near-vertical shot and a wake on a raised walkway. Even
+  // three or more steps on the same tick must not steal the impact.
+  Object.assign(WX,{wet:1,cover:0});
+  fxSurfaceHit(1,.31,2,[0,-1,0],'wet');
+  const contact=stepRings[0];
+  assert.equal(contact.origin.value.w,.31);
+  assert.equal(contact.drive.value.z,0);
+  tick();assert(modes().filter(m=>m===FX_SPRAY).length>=18);
+  assert(PART.p.every(p=>!p.alive||p.mode!==FX_SPRAY||!p.blood&&p.floor>.3));
+  flush();
+  for(const i of [2,4,8,12,1])wetStep(-i,.24,1,Math.PI*.5);
+  assert.equal(contact.origin.value.x,1);assert(contact.drive.value.w<0);
+  assert.deepEqual(stepRings.slice(1).map(r=>r.origin.value.x).sort((a,b)=>a-b),[-4,-2,-1]);
+  tick();assert(modes().every(m=>m===FX_SPRAY));
+  assert(PART.p.every(p=>!p.alive||p.floor>.23));
+  flush();
+  GAME.time=2;
+  wetStep(-4,0,1,Math.PI);
+  assert.equal(stepRings[1].origin.value.z,2);
+  flush();
   const z={chill:2,chillK:0,frostStart:1};
   assert.ok(fxFrostAmount(z,1.3)>fxFrostAmount(z,1));
   z.chill=0;assert.equal(fxFrostAmount(z,1.31),0);

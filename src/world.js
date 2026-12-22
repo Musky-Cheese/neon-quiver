@@ -110,9 +110,63 @@ function buildNav() {
 // Dijkstra with a binary heap settles every cell once; the old label-correcting FIFO re-expanded cells many times
 // and gave the same field. Cells at or past maxCost are never expanded, so the field is identical either way.
 const NB_DI = new Int32Array([1, -1, 0, 0, 1, 1, -1, -1]), NB_DJ = new Int32Array([0, 0, 1, -1, 1, -1, 1, -1]), NB_C = new Int32Array([10, 10, 10, 10, 14, 14, 14, 14]);
+// Sight lines can clear a bench or bollard the shoulders
+// cannot. Sweep a body over the walkable step, including its width.
+function walkLane(x,z,y,tx,tz,r) {
+  const dx=tx-x,dz=tz-z,l2=dx*dx+dz*dz;
+  if(l2<.0001)return true;
+  const x0=Math.min(x,tx)-r,x1=Math.max(x,tx)+r;
+  const z0=Math.min(z,tz)-r,z1=Math.max(z,tz)+r;
+  const [boxes,circles]=worldCandidates(x0,x1,z0,z1);
+  for(const b of boxes){
+    if(b.y1-y<.45||b.y0>y+2.2||x1<=b.x0||x0>=b.x1||z1<=b.z0||z0>=b.z1)continue;
+    let lo=0,hi=1;
+    if(dx){
+      const t=(b.x0-r-x)/dx,u=(b.x1+r-x)/dx;
+      lo=Math.max(lo,Math.min(t,u));hi=Math.min(hi,Math.max(t,u));
+    }
+    if(dz){
+      const t=(b.z0-r-z)/dz,u=(b.z1+r-z)/dz;
+      lo=Math.max(lo,Math.min(t,u));hi=Math.min(hi,Math.max(t,u));
+    }
+    if(hi>lo+.00001)return false;
+  }
+  for(const b of circles){
+    if(y>b.h-.02)continue;
+    const ox=b.x-x,oz=b.z-z;
+    const t=clamp((ox*dx+oz*dz)/l2,0,1);
+    if((ox-t*dx)**2+(oz-t*dz)**2<(b.r+r)**2)return false;
+  }
+  return true;
+}
+// A nearest cell picked in scan order can be on the far side of a
+// fence. End the shared street route on the accessible side.
+function approachCell(x,z,y) {
+  const k=navIdx(x,z);
+  const saved=navSource(x,z);
+  if(k<0||!NAV.block[k]||y>.46||z>220)return saved;
+  if(saved>=0){
+    const px=NAV.halls.get(saved)??NAV.x0+(saved%NAV.w+.5)*NAV.cell;
+    const pz=NAV.z0+(Math.floor(saved/NAV.w)+.5)*NAV.cell;
+    if(walkLane(x,z,y,px,pz,.29))return saved;
+  }
+  const col=k%NAV.w,row=Math.floor(k/NAV.w);
+  let best=-1,cost=8*8;
+  for(let j=Math.max(0,row-5);j<=Math.min(NAV.h-1,row+5);j++){
+    for(let i=Math.max(0,col-5);i<=Math.min(NAV.w-1,col+5);i++){
+      const u=j*NAV.w+i;
+      if(NAV.block[u])continue;
+      const px=NAV.halls.get(u)??NAV.x0+(i+.5)*NAV.cell,pz=NAV.z0+(j+.5)*NAV.cell;
+      const d=(px-x)**2+(pz-z)**2;
+      if(d<cost&&walkLane(x,z,y,px,pz,.301)){best=u;cost=d}
+    }
+  }
+  return best<0?saved:best;
+}
+
 // Some rooftops and interior pockets are wider than the five-cell
 // steering search. Anchor a flood to the closest reachable street in
-// those rare cases. This path runs once per flood, never per pursuer.
+// those rare cases. Local turns normally use the precomputed lookup.
 function navSource(px,pz){
   const k=navIdx(px,pz);
   if(k>=0&&NAV.free[k]>=0&&!NAV.block[NAV.free[k]])return NAV.free[k];
@@ -124,10 +178,10 @@ function navSource(px,pz){
   }
   return nearest;
 }
-function navUpdate(px, pz) {
+function navUpdate(px, pz, py=0) {
   updateFloorNav(px,pz);
   const D = NAV.dist, B = NAV.block, W = NAV.w, H = NAV.h, touched = NAV.touched;
-  const s=navSource(px,pz);
+  const s=approachCell(px,pz,py);
   if (s === NAV.lastS && s >= 0) return;   // same start cell as the last flood over a static grid: the field is unchanged
   for (let i = 0; i < touched.length; i++) D[touched[i]] = NAV_INF;
   touched.length = 0; NAV.lastS = s; NAV.gen++;
@@ -164,8 +218,9 @@ function navDistAt(x, z) { const k = navIdx(x, z); if (k < 0) return 1e9; const 
 // steering target for a zombie: a point two cells down the distance field. It depends only on the zombie's cell and
 // the current field, so each cell's answer is kept until the next flood (zombies share cells and stay in one for a while)
 const _nc = [0, 0, 0];
-function navTarget(x, z, out) {
-  const k0 = navIdx(x, z); if (k0 < 0) return false;
+function navTarget(x, z, out, sameSide=false) {
+  const k0 = sameSide ? approachCell(x,z,0) : navIdx(x,z);
+  if (k0 < 0) return false;
   const D = NAV.dist; let k;
   if (NAV.tgtGen[k0] === NAV.gen) k = NAV.tgt[k0];
   else {
@@ -275,6 +330,8 @@ function drawSupplies(time) {
 /* ---------------- ambient emitters: steam vents, burn barrels, rain splashes ---------------- */
 function updateAmbient(dt) {
   const px = PLAYER.x, pz = PLAYER.z;
+  const water=GAME.state!=='title'&&!WORLD.labGround&&Math.max(...THEME.fountain)>0;
+  AUD.fountain(water?clamp((17-Math.hypot(px,pz))*.114,0,1):0,GAME.time);
   AUD.harbour(GAME.state === 'title' ? 0 : clamp((px - 150) / 30, 0, 1) * clamp((60 - Math.abs(pz + 4)) / 20, 0, 1), dt);   // water, horns, cranes near the Docks
   // steam vents breathe: a steady plume that swells in pulses, billows as it rises, leans with the wind,
   // takes the colour of the night air, and hangs thicker in the cold
@@ -286,15 +343,19 @@ function updateAmbient(dt) {
     if (Math.abs(s[0] - px) > 50 || Math.abs(s[2] - pz) > 50) continue;
     const pulse = 0.55 + 0.9 * Math.max(0, Math.sin(GAME.time * 0.8 + i * 2.3)) ** 2;
     const counter=s[1]>.85,shaft=counter?.34:1;
-    if(Math.random()<dt*30*pulse*cold){
+    if(!counter&&SETTINGS.quality>1&&STEAM.state==='ready'){
+      pushSteam(s,dt);
+      continue;
+    }
+    if(fxRand()<dt*30*pulse*cold){
       const drift=Math.sin(GAME.time*1.61+s[0])*.16;
-      fxVapour(s[0]+rand(-.23,.23)*shaft,s[1]+.065,s[2]+rand(-.15,.15)*shaft,
-        (rand(-.28,.28)+(counter?0:wx*.47)+drift)*shaft,rand(1.19,2.11)*(.72+.37*pulse)*(counter?.61:1),
-        (rand(-.19,.19)+(counter?0:wz*.47))*shaft,rand(1.6,3.08)*(counter?.68:1),rand(.29,.57)*shaft,
+      fxVapour(s[0]+fxRange(-.23,.23)*shaft,s[1]+.065,s[2]+fxRange(-.15,.15)*shaft,
+        (fxRange(-.28,.28)+(counter?0:wx*.47)+drift)*shaft,fxRange(1.19,2.11)*(.72+.37*pulse)*(counter?.61:1),
+        (fxRange(-.19,.19)+(counter?0:wz*.47))*shaft,fxRange(1.6,3.08)*(counter?.68:1),fxRange(.29,.57)*shaft,
         1.12*cold*shaft,stc,(counter?.142:.209)*Math.min(cold,1.45),!counter);
     }
-    if(Math.random()<dt*5*cold)fxVapour(s[0]+rand(-.74,.74)*shaft,s[1]+.086,s[2]+rand(-.73,.73)*shaft,
-      (rand(-.35,.35)+(counter?0:wx*.67))*shaft,rand(.04,.25),(rand(-.25,.25)+(counter?0:wz*.67))*shaft,rand(2.1,3.7),rand(.68,1.16)*shaft,
+    if(fxRand()<dt*5*cold)fxVapour(s[0]+fxRange(-.74,.74)*shaft,s[1]+.086,s[2]+fxRange(-.73,.73)*shaft,
+      (fxRange(-.35,.35)+(counter?0:wx*.67))*shaft,fxRange(.04,.25),(fxRange(-.25,.25)+(counter?0:wz*.67))*shaft,fxRange(2.1,3.7),fxRange(.68,1.16)*shaft,
       .49*shaft,stc,counter?.017:.084,false);
   }
   // Persistent combustion is drawn in fxCombustion. Airborne particles follow gusts.
@@ -308,14 +369,15 @@ function updateAmbient(dt) {
   // wading through a pond: little splashes round the ankles
   if (PLAYER.y < 0.05 && inPond(px, pz) && Math.hypot(PLAYER.vx, PLAYER.vz) > 1 && Math.random() < dt * 24)
     emit(px + rand(-0.3, 0.3), 0.05, pz + rand(-0.3, 0.3), rand(-0.8, 0.8), rand(1, 2), rand(-0.8, 0.8), 0.35, [0.45, 0.55, 0.62], 0.04, 9, 0, 0, 0.7);
-  // rain splashes on the ground around the camera
+  // Keep the distant impacts on elevated decks. At street level the
+  // near field and the ripple shader now share their impacts.
   const n = THEME.rain * wxRainK() * 1.4 * dt * 90;   // splashes follow the weather
   for (let i = 0; i < n; i++) {
     if (Math.random() > n - i) break;
     const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * 14, x = px + Math.cos(a) * r, z = pz + Math.sin(a) * r;
     const rc = THEME.rainCol;
     const y=groundAt(x,z,PLAYER.y,.045);
-    const covered=shelteredAt(x,y,z);
+    const covered=(r<8.2&&Math.abs(y)<.04)||shelteredAt(x,y,z);
     for (let k=0;k<2;k++){
       // Consume the same random draws for sheltered surfaces.
       const vx=rand(-.6,.6), vy=rand(.8,1.6), vz=rand(-.6,.6);
