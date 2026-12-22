@@ -15,7 +15,7 @@ const NQN = {};
 const KIT_WEATHER=uniform(new THREE.Vector2()),KIT_BIAS=uniform(new THREE.Vector3());
 for (const [k, t] of Object.entries({ uTime: 'float', uFogCol: 'color', uFogDen: 'float', uNeon: 'float', uWin: 'float', uWinWarm: 'float', uGrid: 'float', uDyn: 'float',
   uDynVM: 'float', uWet: 'float', uRimCol: 'color', uEnvK: 'float', uAirK: 'float', uZFill: 'float', uZRim: 'float', uWind: 'float', uReflOn: 'float', uRain: 'float',
-  uOccB: 'vec4', uPaper: 'float', uWindowTile:'float', uTexOn: 'float', uSnowCov: 'float', uUpCol: 'color' })) NQN[k] = uniform(NQU[k].value, t).setGroup(renderGroup).onRenderUpdate(() => NQU[k].value);
+  uOccB: 'vec4', uPaper: 'float', uWindowTile:'float', uTexOn: 'float', uSnowCov: 'float', uUpCol: 'color', uSunDir: 'vec3', uSunCol: 'color' })) NQN[k] = uniform(NQU[k].value, t).setGroup(renderGroup).onRenderUpdate(() => NQU[k].value);
 // shared by every draw: uploaded once per render pass, not once per object (the per-object path cost ~25 uniforms x every draw)
 NQN.uTexM = uniformArray(NQU.uTexM.value, 'vec4').setGroup(renderGroup); NQN.uTexS = uniformArray(NQU.uTexS.value, 'vec2').setGroup(renderGroup);
 // textures: one node each, pointed at whatever NQU holds (gpuSyncTextures, every frame)
@@ -441,7 +441,7 @@ class NQLighting extends THREE.PhysicalLightingModel {
       // at grazing angles. Suppress the continuous white sheet that the
       // ground plane's specular lobe would otherwise lay across a lawn.
       const light=c.reflectedLight;
-      const fiber=mat.nqKind==='turf'?float(.703):mat.defines.NQ_CARDS?float(.55):NQP.nap;
+      const fiber=mat.nqKind==='turf'?float(.62):mat.defines.NQ_CARDS?float(.26):NQP.nap;
       const glint=fiber.mul(NQP.wetRefl.mul(-.71).add(1)).oneMinus();
       light.directSpecular.mulAssign(glint);
       light.indirectSpecular.mulAssign(glint);
@@ -894,14 +894,17 @@ function nqSurface(material, builder) {
     base.mulAssign(mix(vec3(.813,.974,.867),vec3(1.194,1,.837),vn(W.xz.mul(.411))));
     base.mulAssign(variation.mul(wet1.mul(-.172).add(1)));
     const scatter=mx.mul(2.71).add(.14).mul(green.mul(.599).add(.52));
-    const sky=mix(vec3(.091,.089,.083),vec3(.49,.54,.32),PRU.day);
+    const V=normalize(cameraPosition.sub(W));
+    const backlit=pow(max(0,dot(V.negate(),NQN.uSunDir)),3.4);
+    const sunSSS=NQN.uSunCol.mul(vec3(.92,1.16,.44)).mul(backlit.mul(.42).add(.07)).mul(smoothstep(.02,.18,NQN.uSunDir.y));
+    const sky=mix(PRU.ambHi.mul(.58).add(vec3(.022,.026,.024)),vec3(.44,.52,.30),PRU.day);
     const high=smoothstep(.007,.058,W.y);
     const colour=mix(vec3(.436,.35,.216),vec3(1.072,1.02,.781),high);
     base.mulAssign(colour);
     // Light transmitted by the thin leaf tip carries its pigment even
     // when a blade points away from the sun and the centre is in shadow.
-    emis.assign(base.mul(scatter.mul(.745).add(high.mul(.29))).mul(sky).mul(nqOcc.mul(.63).add(.37)));
-    rough.assign(wet1.mul(-.201).add(.919));rimK.assign(.058);
+    emis.assign(base.mul(scatter.mul(.745).add(high.mul(.29))).mul(sky.add(sunSSS)).mul(nqOcc.mul(.68).add(.32)));
+    rough.assign(mix(wet1.mul(-.26).add(.76), .36, high.mul(wet1.mul(.55).add(.18))));rimK.assign(.09);
   }
   if(facadeOn&&ids.includes(1))branches=If(M(0.5, 1.5).or(M(8.5, 9.5)), () => {   // facades with windows (concrete panels or brick)
     If(abs(N0.y).lessThan(0.5), () => {
@@ -1172,12 +1175,25 @@ function nqSurface(material, builder) {
     base.assign(mix(base, vec3(0.05, 0.045, 0.04), dirt.mul(0.65)).add(scr.mul(0.1)));
     rough.assign(mix(0.24, 0.75, dirt).add(streak.mul(0.05).mul(wetK))); metal.assign(mix(0.3, 0.05, dirt)); envK.assign(NQN.uEnvK.mul(mix(1.8, 0.6, dirt))); rimK.assign(1); bumpH.assign(scr.mul(-0.0008));
   });
-  surface(11.5, 12.5, () => {    // bark: deep ridges, moss creeping up from the planter
+  surface(11.5, 12.5, () => {    // bark: plated pine/cedar/maple fissures, lichen, damp moss and wet sheen
     if (!city) return;
-    const rid = abs(vn(W.xz.mul(11).add(W.y.mul(1.7))).sub(0.5)).mul(2);
-    const moss = smoothstep(1.6, 0.4, W.y).mul(vn(W.xz.mul(5).add(W.y.mul(4))));
-    base.assign(mix(base.mul(rid.mul(0.6).add(0.55)), vec3(0.05, 0.09, 0.03), moss.mul(0.7)));
-    bumpH.assign(rid.mul(0.012)); rough.assign(0.92); rimK.assign(0.4);
+    const bCoord = vec2(W.x.mul(.82).add(W.z.mul(.57)).mul(6.8), W.y.mul(2.8)).toVar();
+    const bWarp = vn(bCoord.mul(.48)).sub(.5).mul(.45);
+    const furrow = abs(vn(bCoord.add(vec2(bWarp, bWarp.mul(.4))).mul(vec2(2.6, 1.35))).sub(0.5)).mul(2).toVar();
+    const plates = vn(bCoord.mul(vec2(6.4, 3.8)).add(bWarp));
+    const fineG = grainValue(bCoord.mul(vec2(22, 13)));
+    const bRes = smoothstep(.04, .18, max(fwidth(bCoord.x), fwidth(bCoord.y))).oneMinus();
+    const fissure = smoothstep(.08, .62, furrow.mul(.68).add(plates.mul(.32))).toVar();
+    const flake = smoothstep(.62, .90, plates.mul(.55).add(fineG.mul(.45))).mul(bRes);
+    const north = clampT(N0.z.negate().mul(.4).add(.5), 0, 1);
+    const moss = smoothstep(1.9, 0.2, W.y).mul(smoothstep(.32, .80, vn(W.xz.mul(4.5).add(W.y.mul(3.6))).add(north.mul(.22))));
+    const lichen = smoothstep(.68, .89, vn(W.xz.mul(14).add(W.y.mul(8.5)))).mul(smoothstep(.35, 1.6, W.y)).mul(bRes);
+    const barkBase = base.mul(mix(vec3(.48, .42, .40), vec3(1.12, 1.03, .95), fissure))
+      .add(vec3(.075, .064, .054).mul(flake).mul(.32));
+    const withMoss = mix(mix(barkBase, vec3(.14, .165, .12), lichen.mul(.28)), vec3(0.045, 0.088, 0.030), moss.mul(0.74));
+    base.assign(withMoss.mul(wet1.mul(-.26).add(1)));
+    bumpH.assign(fissure.mul(.0082).add(plates.mul(.0032)).add(fineG.mul(.0014).mul(bRes)));
+    rough.assign(mix(0.92, 0.48, wet1.mul(moss.mul(-.45).add(1)))); rimK.assign(0.22);
     // Cherry bark has horizontal lenticels across the longer longitudinal
     // cracks. The UV follows each tube so it also turns around bent limbs.
     If(mx.lessThan(-.04),()=>{
@@ -1776,18 +1792,32 @@ function nqSurface(material, builder) {
   surface(25.5, 26.5, () => {    // broadleaf trees and shrubs. Red vertex channel separates foliage from bark.
     if (!city) return;
     const leaf = mx, clump = vn(W.xz.mul(1.7).add(W.y.mul(1.3))).toVar();
-    // Blue ambient light all but extinguishes the dark green scan. Give only
-    // the masked leaves a soft jade bounce, retaining shadows in the texture.
+    const micro = vn(W.xz.mul(19).add(W.y.mul(15)));
     const veins = smoothstep(.006,.19,base.g).mul(.76).add(.24);
-    const fine=stepT(26.04,mat);
-    const jade=mix(vec3(.026,.105,.081),vec3(.15,.32,.092),clump).mul(fine.mul(-.716).add(1));
-    const density = smoothstep(.14,.83,clump.add(N0.y.mul(.12)));
-    base.addAssign(jade.mul(veins).mul(leaf).mul(density.mul(.7).add(.28)));
-    emis.assign(jade.mul(veins).mul(leaf).mul(density).mul(NQN.uNeon.mul(.16).add(.11)));
-    const transmitted=fine.mul(leaf).mul(PRU.day.mul(.236).add(.056));
-    emis.addAssign(base.mul(transmitted).mul(density.mul(.711).add(.419)));
+    const fine = stepT(26.04,mat);
+    const V = normalize(cameraPosition.sub(W));
+    const sunDir = NQN.uSunDir;
+    const density = smoothstep(.14,.83,clump.add(N0.y.mul(.14))).toVar();
+    // Subtle warm sunlit crown vs deeper emerald-blue inner canopy tint
+    const leafVar = mix(vec3(.78,.88,.82), vec3(1.16,1.10,.86), density);
+    base.mulAssign(mix(vec3(1), leafVar.mul(micro.mul(.12).add(.94)), leaf));
+    const jade = mix(vec3(.026,.105,.081),vec3(.14,.30,.088),clump).mul(fine.mul(-.72).add(1));
+    base.addAssign(jade.mul(veins).mul(leaf).mul(density.mul(.68).add(.26)));
+    // Physically motivated backlit sun subsurface scattering through thin leaf blades
+    const backlit = pow(max(0, dot(V.negate(), sunDir)), 3.2);
+    const wrapSun = clampT(dot(N0, sunDir).mul(.45).add(.55), 0, 1);
+    const sss = NQN.uSunCol.mul(vec3(.88, 1.18, .38)).mul(backlit.mul(.52).add(wrapSun.mul(.14))).mul(density.mul(.58).add(.42));
+    const skyBounce = PRU.ambHi.mul(smoothstep(-.3, .85, N0.y).mul(.45).add(.18));
+    emis.assign(jade.mul(veins).mul(leaf).mul(density).mul(NQN.uNeon.mul(.18).add(.08)));
+    emis.addAssign(base.mul(sss.mul(veins.mul(.65).add(.35)).add(skyBounce.mul(.32))).mul(leaf).mul(nqOcc.mul(.68).add(.32)));
     const wetBark = wet1.mul(leaf.oneMinus());
-    base.mulAssign(wetBark.mul(-0.25).add(1)); rough.assign(mix(mix(0.82, 0.55, wetBark), 0.92, leaf)); rimK.assign(mix(.3,.55,leaf).mul(fine.mul(-.796).add(1)));
+    base.mulAssign(wetBark.mul(-0.28).add(1));
+    // Waxy leaf cuticle catches grazing sun/sky reflections and slicks up in rain
+    const leafRough = mix(0.46, 0.20, wet1).add(micro.sub(.5).mul(.08));
+    rough.assign(mix(mix(0.84, 0.46, wetBark), leafRough, leaf));
+    envK.assign(NQN.uEnvK.mul(mix(.65, wet1.mul(.65).add(1.18), leaf)));
+    bumpH.assign(micro.sub(.5).mul(.0016).mul(leaf));
+    rimK.assign(mix(.24, .34, leaf).mul(fine.mul(-.55).add(1)));
   });
   surface(26.5, 27.5, () => {    // Meshy stone lantern (nqm.x: its paper fire box): weathered granite, darker in the rain, the paper lit from inside
     if (!city) return;
@@ -1915,12 +1945,28 @@ function nqSurface(material, builder) {
       const foliage = mat.greaterThan(35.5);
       // Vary canopy density in world space, keeping leaf clusters stable in motion.
       const crown = vn(W.xz.mul(.73).add(W.y.mul(.58))).mul(.65).add(vn(W.xz.mul(2.4).add(W.y.mul(1.55))).mul(.35));
-      const sunlit = smoothstep(.21,.84,crown.add(N0.y.mul(.09)));
-      base.mulAssign(mix(vec3(.59,.53,.62),vec3(1.16,1.10,1.03),sunlit));
-      emis.mulAssign(sunlit.mul(.61).add(.39));
-      rimK.assign(select(foliage,float(.035),float(0.19)));
-      emis.addAssign(base.mul(select(foliage,float(0),float(0.118))).mul(PRU.day));
-      rough.assign(select(foliage,float(.94),float(0.855)));
+      const sunlit = smoothstep(.21,.84,crown.add(N0.y.mul(.11))).toVar();
+      const V = normalize(cameraPosition.sub(W));
+      const sunDir = NQN.uSunDir;
+      const backlit = pow(max(0, dot(V.negate(), sunDir)), 3.5).toVar();
+      const wrapSun = clampT(dot(N0, sunDir).mul(.45).add(.55), 0, 1);
+      // Sunlit outer crowns lean warm; deep inner boughs cool into rich botanical shadow
+      const deepTint = select(foliage, vec3(.44,.52,.58), vec3(.66,.60,.68));
+      const warmTint = select(foliage, vec3(1.06,1.02,.84), vec3(1.10,1.06,1.04));
+      base.mulAssign(mix(deepTint, warmTint, sunlit));
+      emis.mulAssign(sunlit.mul(.56).add(.44));
+      // Subsurface transmission: pine/cedar/maple needles transmit subtle warm
+      // olive-gold sunlight when backlit; cherry petals scatter delicate rose-ivory.
+      const sssTint = select(foliage, vec3(.84, .94, .36), vec3(1.08, .90, .96));
+      const sssAmt = select(foliage, backlit.mul(.42).add(wrapSun.mul(.09)), backlit.mul(.48).add(wrapSun.mul(.20)));
+      const skyFill = PRU.ambHi.mul(select(foliage, float(.22), float(.46))).mul(sunlit.mul(.55).add(.45));
+      const sss = NQN.uSunCol.mul(sssTint).mul(sssAmt).mul(sunlit.mul(.55).add(.45));
+      emis.addAssign(base.mul(sss.add(skyFill)).mul(nqOcc.mul(.66).add(.34)));
+      emis.addAssign(base.mul(select(foliage, float(0), float(0.068))).mul(PRU.day));
+      rimK.assign(select(foliage, float(.09), float(.22)));
+      // Waxy pine needles and delicate petals catch sky/sun glints and slick up in rain
+      rough.assign(select(foliage, mix(.56, .24, wet1), mix(.64, .30, wet1)));
+      envK.assign(NQN.uEnvK.mul(select(foliage, wet1.mul(.62).add(.86), wet1.mul(.55).add(.85))));
     } else rimK.assign(1);
     if(ids===SURFACE_IDS.city)If(abs(mat.sub(.125)).lessThan(.002),()=>{emis.mulAssign(fasciaMix().oneMinus())});
   }
@@ -2275,9 +2321,12 @@ function nqSurface(material, builder) {
       base.mulAssign(vec3(1,.979,.931).add(vec3(.119,.032,-.093).mul(dry))
         .mul(thread.mul(0.141).add(rib.mul(0.246)).add(1)));
       // Light passing through a leaf is tinted, even on its shaded side.
-      const sky=mix(vec3(.022,.026,.034),vec3(.419,.461,.27),PRU.day);
-      emis.assign(base.mul(sky).mul(t.mul(.88).add(0.493)).mul(nqOcc.mul(.69).add(.31)));
-      rough.assign(wet1.mul(-.24).add(.755));rimK.assign(.132);
+      const V=normalize(cameraPosition.sub(W));
+      const backlit=pow(max(0,dot(V.negate(),NQN.uSunDir)),3.2);
+      const sunSSS=NQN.uSunCol.mul(vec3(.92,1.18,.42)).mul(backlit.mul(.48).add(.08));
+      const sky=mix(PRU.ambHi.mul(.52).add(vec3(.018,.024,.028)),vec3(.419,.461,.27),PRU.day);
+      emis.assign(base.mul(sky.add(sunSSS)).mul(t.mul(.88).add(0.493)).mul(nqOcc.mul(.69).add(.31)));
+      rough.assign(mix(wet1.mul(-.26).add(.58), .28, wet1));rimK.assign(.18);
     });
     if(ids.includes(0))If(M(.24,.26), () => {
       const fibres = vn(fcW.mul(vec2(31,78))).mul(.12).add(.94);

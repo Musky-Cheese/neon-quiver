@@ -103,6 +103,9 @@ function applyThemeUniforms() {
   const T = THEME;
   // Also used for the diffuse sky bounce on uncharted props at night.
   PRU.ambHi.value.setRGB(...T.ambHi); PRU.ambLo.value.setRGB(...T.ambLo);
+  const sd = T.sunDir, sl = Math.hypot(sd[0], sd[1], sd[2]) || 1;
+  NQU.uSunDir.value.set(sd[0] / sl, sd[1] / sl, sd[2] / sl);
+  NQU.uSunCol.value.setRGB(T.sun[0], T.sun[1], T.sun[2]);
   NQU.uFogCol.value.setRGB(T.fog[0], T.fog[1], T.fog[2]); NQU.uFogDen.value = T.fogDen;
   NQU.uUpCol.value.setRGB(T.glow[0], T.glow[1], T.glow[2]);   // the street's glow on the lower floors of every tower (gpu.js facades)
   NQU.uPaper.value = T.paper;
@@ -117,42 +120,71 @@ function applyThemeUniforms() {
 
 // Scene-referred light, scattering, metering and output transforms. The baked
 // daylight sun and albedos are unchanged. Meter targets are linear luminance.
+// Each Look is calibrated for a distinct, photographic lighting signature.
 Object.assign(THEMES.photo,{
-  middle:.121,interior:1.93,shaft:[.128,.103,.069],mist:.029,horizon:1.35,expo:.626,thr:1.28,
-  bloom:.105,sat:1.032,airK:.166,grade:[1.018,1.005,.991],practical:.46,fogDen:.00245,envK:.52,zFill:.154,zRim:.064
+  // Crisp golden-afternoon daylight after a rain shower: azure Rayleigh zenith,
+  // warm sunlight, cool blue shadow fill, clean aerial depth and subtle sun shafts.
+  zen:[.13,.29,.60],mid:[.54,.64,.77],cloud:[.94,.89,.82],fog:[.46,.52,.59],
+  sun:[3.45,2.56,1.62],ambHi:[.40,.52,.74],ambLo:[.21,.175,.142],
+  middle:.124,interior:1.93,shaft:[.175,.134,.082],mist:.032,horizon:1.52,expo:.635,thr:1.26,
+  bloom:.112,sat:1.068,airK:.175,grade:[1.022,1.006,.986],practical:.46,fogDen:.00215,envK:.56,zFill:.154,zRim:.064,
+  sensor:[.36,.42,.010,.008]
 });
 Object.assign(THEMES.neon,{
-  zFill:.132,middle:.052,interior:1.09,shaft:[.028,.045,.127],mist:.091,horizon:.91,fog:[.059,.042,.092],
-  ambLo:[.026,.025,.042],neon:.894,sign:.924,shop:.729,wet:1,lamp:[.87,1.2,1.77],bloom:.359,
-  thr:.766,expo:1.015,sat:1.022,halation:.59,streak:.122,lift:[.0015,.003,.007],
-  grade:[1.016,1.019,1.04],airK:.68,practical:.44,fogDen:.0068,ambHi:[.067,.085,.128],white:.35
+  // Electric cyberpunk night: vivid aurora skies, deep violet-indigo shadows,
+  // lush wet reflections and crisp cyan/magenta neon separation.
+  zen:[.009,.007,.028],mid:[.072,.024,.115],cloud:[.13,.048,.195],
+  zFill:.134,middle:.054,interior:1.09,shaft:[.036,.058,.165],mist:.098,horizon:1.02,fog:[.050,.036,.088],
+  ambLo:[.022,.022,.042],neon:.94,sign:.96,shop:.76,wet:1.08,lamp:[.84,1.22,1.88],bloom:.38,
+  thr:.74,expo:1.04,sat:1.08,halation:.62,streak:.145,lift:[.001,.002,.0055],
+  grade:[1.02,1.015,1.045],airK:.72,practical:.46,fogDen:.0062,ambHi:[.064,.086,.138],white:.32,
+  sensor:[.34,.15,.014,.012]
 });
 Object.assign(THEMES.noir,{
-  zFill:.149,middle:.039,interior:1.27,shaft:[.024,.039,.061],mist:.136,horizon:1.28,fog:[.037,.055,.075],
-  ambHi:[.042,.059,.079],lamp:[2.26,1.357,.696],rain:.925,airK:.86,neon:.265,sign:.476,expo:1.156,
-  sat:.846,grade:[1.008,1.012,1.037],lift:[.001,.003,.006],bloom:.364,halation:.75,thr:.807,
-  streak:.104,practical:.52,fogDen:.0089,ambLo:[.018,.02,.024],sun:[.068,.083,.097],wet:1.11
+  // Cinema neo-noir rain: cold moonlit slate-indigo sky and silver clouds,
+  // deep velvet shadows, drenched mirror asphalt, warm sodium streetlamps.
+  zen:[.006,.009,.018],mid:[.022,.030,.048],glow:[.095,.072,.050],cloud:[.048,.058,.082],
+  zFill:.150,middle:.040,interior:1.27,shaft:[.030,.048,.076],mist:.142,horizon:1.36,fog:[.030,.046,.068],
+  ambHi:[.038,.056,.082],lamp:[2.42,1.38,.66],rain:.94,airK:.90,neon:.28,sign:.50,expo:1.18,
+  sat:.88,grade:[1.01,1.012,1.042],lift:[.0005,.0015,.0035],bloom:.38,halation:.78,thr:.78,
+  streak:.118,practical:.55,fogDen:.0082,ambLo:[.014,.017,.023],sun:[.076,.096,.122],wet:1.22,
+  sensor:[.38,.23,.014,.015]
 });
 Object.assign(THEMES.blackout,{
-  middle:.016,interior:1.15,shaft:[.014,.022,.045],mist:.105,horizon:.48,fog:[.011,.019,.038],
-  ambLo:[.006,.009,.017],ambHi:[.026,.037,.063],sun:[.083,.106,.178],lamp:[2.27,.146,.072],shop:.13,
-  expo:1.08,sat:.926,bloom:.343,thr:.961,streak:.053,halation:.44,lift:[.00075,.001,.002],
-  zFill:.163,zRim:.28,practical:.138,fogDen:.0107,airK:.724
+  // Pitch-black grid failure: starry midnight sky, crisp silver moonlight on
+  // wet stone and water, stark crimson emergency pools, zero muddy wash.
+  zen:[.003,.005,.012],mid:[.009,.014,.028],glow:[.018,.014,.024],cloud:[.018,.024,.044],stars:1.55,
+  middle:.018,interior:1.18,shaft:[.022,.034,.068],mist:.095,horizon:.62,fog:[.008,.014,.030],
+  ambLo:[.005,.008,.016],ambHi:[.024,.036,.068],sun:[.115,.148,.245],lamp:[2.65,.135,.065],shop:.14,
+  expo:1.14,sat:.96,bloom:.36,thr:.90,streak:.065,halation:.48,lift:[.0002,.0005,.0012],
+  zFill:.165,zRim:.29,practical:.15,fogDen:.0094,airK:.76,wet:1.18,
+  sensor:[.22,.22,.005,.018]
 });
 Object.assign(THEMES.dawn,{
-  middle:.105,interior:1.32,shaft:[.11,.12,.14],mist:.117,horizon:1.76,fog:[.327,.397,.497],
-  glow:[.496,.226,.148],sun:[1.108,.84,.63],ambLo:[.151,.157,.172],expo:.906,sat:.86,grade:[.985,1.008,1.035],bloom:.214,
-  halation:.36,streak:.032,practical:.388,zFill:.154,zRim:.151,fogDen:.0043,ambHi:[.295,.341,.416],win:.105
+  // Alpine Cold Dawn: glacier-blue zenith & cool morning shadows paired with a
+  // delicate rose-apricot sunrise horizon, silver ground mist and dewy crispness.
+  zen:[.14,.25,.48],mid:[.36,.44,.58],glow:[.68,.27,.18],cloud:[.56,.58,.68],disc:[1.8,1.25,.88],
+  middle:.106,interior:1.32,shaft:[.165,.132,.128],mist:.135,horizon:1.88,fog:[.29,.37,.50],
+  sun:[1.22,.84,.60],ambLo:[.125,.142,.182],expo:.88,sat:.93,grade:[.985,1.005,1.045],bloom:.22,
+  halation:.40,streak:.042,practical:.38,zFill:.154,zRim:.151,fogDen:.0039,ambHi:[.26,.33,.45],win:.11,wet:.58,
+  sensor:[.38,.36,.012,.009]
 });
 Object.assign(THEMES.amber,{
-  zFill:.153,zRim:.168,zen:[.076,.104,.181],mid:[.268,.151,.111],cloud:[.29,.188,.147],
-  ambLo:[.095,.077,.081],middle:.065,interior:1.29,shaft:[.152,.075,.03],mist:.115,horizon:1.43,sun:[.898,.457,.155],
-  fog:[.27,.131,.061],expo:1.061,sat:.864,grade:[1.017,.992,.98],lift:[.004,.003,.004],bloom:.315,
-  halation:.72,streak:.089,practical:.363,fogDen:.0095,ambHi:[.185,.157,.161]
+  // Golden-hour dust & sunset: deep twilight-indigo zenith contrasting against
+  // blazing molten copper-gold horizon, long raking sun shafts and warm clouds.
+  zFill:.153,zRim:.168,zen:[.062,.092,.195],mid:[.29,.145,.092],glow:[.64,.22,.045],cloud:[.34,.195,.135],
+  disc:[2.2,1.18,.40],ambLo:[.088,.070,.082],middle:.066,interior:1.29,shaft:[.215,.102,.034],mist:.118,horizon:1.62,
+  sun:[1.14,.52,.162],fog:[.255,.120,.054],expo:1.01,sat:.94,grade:[1.030,.990,.968],lift:[.0018,.0016,.0026],bloom:.32,
+  halation:.78,streak:.105,practical:.38,fogDen:.0084,ambHi:[.175,.152,.172],wet:.32,
+  sensor:[.40,.32,.014,.011]
 });
 Object.assign(THEMES.smog,{
-  zFill:.149,zRim:.137,middle:.071,interior:1.27,shaft:[.068,.068,.051],mist:.174,horizon:.58,fog:[.143,.153,.119],
-  fogDen:.0152,ambLo:[.067,.071,.076],ambHi:[.138,.159,.163],sun:[.226,.192,.137],expo:1.013,sat:.662,
-  grade:[1.017,1.02,.965],lift:[.002,.003,.003],bloom:.217,halation:.42,streak:.045,practical:.339,
-  lamp:[1.47,1.185,.803],shop:.28
+  // Brutalist Smog: sculpted industrial storm-overcast with tactile foreground
+  // contrast, deep sulfur-olive atmospheric perspective and cutting sodium lamps.
+  zen:[.055,.068,.062],mid:[.105,.122,.106],glow:[.075,.062,.032],cloud:[.15,.168,.146],
+  zFill:.150,zRim:.142,middle:.074,interior:1.27,shaft:[.115,.112,.072],mist:.162,horizon:.86,fog:[.122,.138,.104],
+  fogDen:.0122,ambLo:[.052,.058,.060],ambHi:[.128,.154,.152],sun:[.34,.29,.185],expo:1.04,sat:.74,
+  grade:[1.022,1.022,.955],lift:[.0008,.0012,.001],bloom:.25,halation:.48,streak:.062,practical:.42,
+  lamp:[1.82,1.34,.78],shop:.34,wet:.68,
+  sensor:[.36,.34,.010,.012]
 });

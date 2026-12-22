@@ -7,11 +7,14 @@ const CLOUDS={
   active:'',want:'',generation:0,sources:new Map(),tick:-1, x:0, z:0, strength:0
 };
 const CLOUD_PROFILE={
-  // base opacity, diffuse component, warm/light-facing component
-  photo:[.896,.646, [1.37,1.24,1.14]], dawn:[.98,.74,[1.65,1.01,.61]],
-  smog:[.86,.79,[.23,.215,.177]], amber:[.957,.53,[1.419,.679,.27]],
-  neon:[.74,.56,[.115,.098,.21]], noir:[1,.57,[.074,.098,.132]],
-  blackout:[.86,.46,[.067,.094,.16]]
+  // base opacity, diffuse component, warm/light-facing silver-lining component
+  photo:[.91,.62, [1.56,1.38,1.22]],
+  dawn:[.94,.66,[1.92,1.12,.72]],
+  smog:[.92,.72,[.34,.32,.25]],
+  amber:[.96,.48,[1.85,.82,.26]],
+  neon:[.76,.52,[.16,.13,.31]],
+  noir:[.96,.52,[.11,.15,.22]],
+  blackout:[.82,.38,[.10,.15,.26]]
 };
 // The optical field is shared by day and night, with different strata for
 // unsettled skies and for the much higher, thinner dawn cloud deck.
@@ -98,11 +101,14 @@ function cloudLight(sky,d,md,h,cloudTint,glow,legacyOpacity,aurora){
     const cosSun=max(0,dot(d,md)).toVar();
     // Optical-depth channels G and B are integrated, premultiplied scattering.
     const light=clampT(low.g.div(max(.022,low.r)),0,1), bounce=clampT(low.b.div(max(.022,low.r)),0,1);
-    const indirect=cloudTint.mul(bounce.mul(.95).add(.39)).mul(params.y);
-    const edge=CLOUDS.sunlight.mul(light).mul(pow(cosSun,13).mul(1.7).add(.81)).mul(storm.oneMinus());
-    const base=indirect.add(edge).add(glow.mul(smoothstep(.08,.65,h).oneMinus()).mul(.47));
-    const cirrus=high.r.mul(.098).add(high.g.mul(.16)).mul(bank).mul(aurora.mul(-.82).add(1));
-    c.assign(mix(c,cloudTint.mul(1.27),cirrus));
+    const indirect=cloudTint.mul(bounce.mul(1.06).add(.31)).mul(params.y);
+    // Silver-lining forward scatter peaks along thin cloud rims facing the sun or moon.
+    const rimThin=low.r.oneMinus().mul(.65).add(.35);
+    const phase=pow(cosSun,38).mul(2.15).mul(rimThin).add(pow(cosSun,11).mul(1.45)).add(.76);
+    const edge=CLOUDS.sunlight.mul(light).mul(phase).mul(storm.oneMinus());
+    const base=indirect.add(edge).add(glow.mul(smoothstep(.05,.38,h).oneMinus()).mul(.24));
+    const cirrus=high.r.mul(.105).add(high.g.mul(.18)).mul(bank).mul(aurora.mul(-.82).add(1));
+    c.assign(mix(c,cloudTint.mul(1.25).add(CLOUDS.sunlight.mul(pow(cosSun,9).mul(.35))),cirrus));
     c.assign(mix(c,base,A));
     c.assign(mix(c,cloudTint.mul(high.b.mul(.54).add(.36)),high.r.mul(storm).mul(.77).mul(bank)));
     alpha.assign(clampT(A.add(cirrus).add(storm.mul(.34)),0,1));

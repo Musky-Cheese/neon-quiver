@@ -930,9 +930,10 @@ function addWorldChunks(geo, castShadow, receiveShadow, name, packed) {
    (a canvas atlas of nine variants drawn at load), lit by the world shader with the blossom's own soft glow and
    swaying with the foliage wind. Shadows come out flower-shaped too (three.js alpha-tests the shadow pass). */
 function blossomAtlas(){
-  const S=768,H=S/3,canvas=document.createElement('canvas');
+  const S=1536,H=256,canvas=document.createElement('canvas');
   canvas.width=canvas.height=S;
   const c=canvas.getContext('2d'),random=mulberry(68931),r=(a,b)=>a+(b-a)*random();
+  c.scale(2,2);
   const point=(p,a,d)=>[p[0]+Math.cos(a)*d,p[1]+Math.sin(a)*d];
   const tint=(v,m)=>'rgb('+v.map(t=>Math.max(0,Math.min(255,t*m|0))).join(',')+')';
   c.lineCap='round';c.lineJoin='round';
@@ -943,6 +944,18 @@ function blossomAtlas(){
   }
   function oval(x,y,a,b,rot,col){
     c.fillStyle=col;c.beginPath();c.ellipse(x,y,a,b,rot,0,TAU);c.fill();
+  }
+  // Tender emergent spring cherry leaves tucked beneath select flower clusters
+  function youngLeaf(p,a,size){
+    c.save();c.translate(...p);c.rotate(a);c.scale(size,size);
+    c.beginPath();c.moveTo(0,0);
+    c.bezierCurveTo(.28,-.26,.72,-.22,1.08,0);
+    c.bezierCurveTo(.72,.22,.28,.26,0,0);
+    const g=c.createLinearGradient(0,0,1.08,0);
+    g.addColorStop(0,'#4f6628');g.addColorStop(.55,'#76923c');g.addColorStop(1,'#9b6b46');
+    c.fillStyle=g;c.fill();
+    line([.05,0],[.95,0],.035,'rgba(225,240,170,.42)');
+    c.restore();
   }
   // A cluster starts just above the bud scales on last year's wood.
   function flower({p,a,size,slant,brightness,pale,bud}){
@@ -955,43 +968,43 @@ function blossomAtlas(){
       c.restore();return;
     }
     c.scale(1,slant);
-    const spin=r(0,TAU),warm=pale<.184?[253,183,202]:pale<.495?[255,220,227]:[255,232,242];
+    const spin=r(0,TAU),warm=pale<.184?[254,186,206]:pale<.495?[255,224,232]:[255,240,247];
     // Petal plates overlap in a shallow bowl. The base is coloured by
     // anthocyanin and the outer part catches the sky through a thin rim.
     for(let j=0;j<5;j++){
       const angle=spin+TAU*j/5+r(-.082,.082);
       c.save();c.rotate(angle);c.scale(r(.876,1.074),r(.83,1.111));
-      const key=brightness*(.951+.116*Math.cos(angle+a+.4)+r(-.062,.064));
+      const key=brightness*(.958+.12*Math.cos(angle+a+.4)+r(-.058,.062));
       c.beginPath();c.moveTo(0,.011);
       c.bezierCurveTo(.216,-.244,.374,-.497,.674,-.432);
       c.bezierCurveTo(.891,-.385,1.127,-.22,.987,-.066);
       c.lineTo(.887,.018);c.lineTo(.993,.082);
       c.bezierCurveTo(1.078,.171,.986,.381,.774,.419);
       c.bezierCurveTo(.467,.507,.331,.227,0,.011);
-      const tone=c.createRadialGradient(0,-.023,.02,.146,.057,.91);
-      tone.addColorStop(0,tint([125,33,55],key));
-      tone.addColorStop(.27,tint([237,122,157],key));
-      tone.addColorStop(.566,tint(warm,key*.954));
-      tone.addColorStop(.897,tint(warm,key*1.092));
-      tone.addColorStop(1,tint(warm,key*.876));
+      const tone=c.createRadialGradient(0,-.023,.02,.146,.057,.94);
+      tone.addColorStop(0,tint([132,34,58],key));
+      tone.addColorStop(.25,tint([240,126,162],key));
+      tone.addColorStop(.54,tint(warm,key*.975));
+      tone.addColorStop(.88,tint(warm,key*1.11));
+      tone.addColorStop(1,tint([255,246,250],key*.94));
       c.fillStyle=tone;c.fill();
-      c.strokeStyle='rgba(103,41,49,.416)';c.lineWidth=.014;c.stroke();
+      c.strokeStyle='rgba(116,44,54,.36)';c.lineWidth=.012;c.stroke();
       // Fold and branching veins follow the arc, tapering into the tip.
-      for(let k=-1;k<=1;k++){
-        const v=k*r(.163,.259);
-        line([.169,v*.26],[.822,v],.021,'rgba(163,36,85,.164)',v*.424);
+      for(let k=-2;k<=2;k++){
+        const v=k*r(.10,.145);
+        line([.14,v*.24],[.85,v],k===0?.022:.013,'rgba(175,42,92,.145)',v*.38);
       }
-      line([.318,.113],[.884,.057],.043,'rgba(255,243,221,.294)',.053);
+      line([.30,.105],[.89,.052],.036,'rgba(255,248,236,.34)',.048);
       c.restore();
     }
-    oval(0,0,.155,.141,0,'#9b4040');
-    for(let j=0;j<12;j++){
-      const angle=spin+TAU*j/12+r(-.157,.157);
-      const d=r(.237,.402),u=Math.cos(angle),w=Math.sin(angle);
-      line([u*.052,w*.052],[u*d,w*d],.022,'rgba(255,219,188,.805)',r(-.026,.026));
-      oval(u*d,w*d,.039,.027,angle,'#ffcd74');
+    oval(0,0,.155,.141,0,'#9b3a3e');
+    for(let j=0;j<14;j++){
+      const angle=spin+TAU*j/14+r(-.14,.14);
+      const d=r(.23,.415),u=Math.cos(angle),w=Math.sin(angle);
+      line([u*.05,w*.05],[u*d,w*d],.019,'rgba(255,226,198,.84)',r(-.024,.024));
+      oval(u*d,w*d,.038,.026,angle,'#ffd478');
     }
-    oval(.01,0,.076,.077,0,'#e4c28b');
+    oval(.01,0,.074,.075,0,'#ecd096');
     c.restore();
   }
   for(let k=0;k<9;k++){
@@ -1004,6 +1017,7 @@ function blossomAtlas(){
       const angle=spin+j*TAU/4+r(-.326,.326);
       const end=point([128+(k%2?21:-20),128+(k%3?27:-32)],angle,r(27,53));
       line(crotch,end,4.7,'#653a30',-3);
+      if(j%2===0)youngLeaf(end,angle+r(-.65,.65),r(18,27));
       for(let n=0;n<6;n++){
         const a=spin+j+n*2.405+r(-.39,.39),size=r(16.9,29.2);
         const p=point(end,a,n===0?0:r(16,37));

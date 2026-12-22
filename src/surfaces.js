@@ -779,16 +779,25 @@ function harbourFinish(W,T){
   const foam=abs(W.x.sub(251.014)).min(abs(W.x.sub(233.11))).min(abs(W.z.sub(29.46)));
   const hull=stepT(232.36,W.x).mul(stepT(W.x,251.67)).mul(stepT(-40,W.z)).mul(stepT(W.z,30.051));
   const edge=mix(abs(W.x.sub(229)),foam,hull);
-  const band=smoothstep(.028,.55,edge).oneMinus().mul(near);
-  const bubbles=smoothstep(.518,.744,capillary.add(lift.mul(.23)).add(crest.mul(.098))).mul(band);
+  const band=smoothstep(.028,.72,edge).oneMinus().mul(near);
+  const lace=vn(p.mul(vec2(11.4,13.7)).add(vec2(T.mul(.41),T.mul(-.29))));
+  const bubbles=smoothstep(.47,.73,capillary.mul(.65).add(lace.mul(.45)).add(lift.mul(.24)).add(crest.mul(.11))).mul(band);
   const shore=smoothstep(.11,2.56,edge);
-  const water=mix(vec3(.004,.024,.031),vec3(.019,.068,.075),lift);
+  const water=mix(vec3(.004,.022,.032),vec3(.016,.068,.082),lift);
   const oil=smoothstep(.586,.749,vn(p.mul(.169).add(vec2(T.mul(.036),0))));
   const iridescence=cos(vec3(.1,.393,.687).add(turbulence).mul(6.2831)).mul(.5).add(.5);
-  base.assign(water.mul(shore.mul(.44).add(.56)).add(iridescence.mul(oil).mul(near).mul(.022)));
-  base.assign(mix(base,vec3(.31,.435,.408),bubbles.mul(.726)));
-  emis.assign(ROOM_LIGHT.ambient.xyz.mul(water).mul(lift).mul(.52));
-  rough.assign(near.mul(-.071).add(.196).add(bubbles.mul(.19)).add(NQN.uRain.mul(.033)));
-  metal.assign(.025);envK.assign(NQN.uEnvK.mul(1.578));rimK.assign(0);
-  wetRefl.assign(middle.mul(.66).add(.13));
+  base.assign(water.mul(shore.mul(.44).add(.56)).add(iridescence.mul(oil).mul(near).mul(.024)));
+  base.assign(mix(base,vec3(.38,.49,.47),bubbles.mul(.78)));
+  // Subsurface oceanic emerald crest scatter + sun/moon wave-facet sparkle
+  const V=normalize(cameraPosition.sub(W));
+  const waveN=normalize(vec3(chop.mul(.14).add(crest.mul(.08)),1,current.mul(3.5).add(capillary.sub(.5).mul(.16))));
+  const R=THREE.TSL.reflect(V.negate(),waveN);
+  const sss=pow(max(0,dot(V.negate(),NQN.uSunDir)),3.5).mul(lift).mul(smoothstep(8,95,d).oneMinus());
+  const oceanGlint=pow(max(0,dot(R,NQN.uSunDir)),240).mul(.72).add(pow(max(0,dot(R,NQN.uSunDir)),42).mul(.07));
+  emis.assign(ROOM_LIGHT.ambient.xyz.mul(water).mul(lift).mul(.48)
+    .add(vec3(.018,.125,.115).mul(NQN.uSunCol).mul(sss).mul(.45))
+    .add(NQN.uSunCol.mul(oceanGlint).mul(bubbles.oneMinus()).mul(.65)));
+  rough.assign(near.mul(-.085).add(.165).add(bubbles.mul(.24)).add(NQN.uRain.mul(.032)));
+  metal.assign(.02);envK.assign(NQN.uEnvK.mul(1.75));rimK.assign(0);
+  wetRefl.assign(middle.mul(.72).add(.16));
 }

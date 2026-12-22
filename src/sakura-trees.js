@@ -4,90 +4,184 @@
 const LAKE_BOUGHS = [];
 function lakeSprigAtlas() {
   const canvas=document.createElement('canvas'), c=canvas.getContext('2d');
-  canvas.width=1024; canvas.height=512;
+  canvas.width=2048; canvas.height=1024;
+  c.scale(2,2);
   const random=mulberry(617214), r=(a,b)=>a+(b-a)*random();
-  const tone=(k,warm=0)=>{
-    const g=Math.max(0,Math.min(255,k|0));
-    return 'rgb('+Math.min(255,g+warm)+','+g+','+Math.max(0,g-warm)+')';
-  };
+  const rgb=(R,G,B)=>'rgb('+Math.max(0,Math.min(255,R|0))+','+Math.max(0,Math.min(255,G|0))+','+Math.max(0,Math.min(255,B|0))+')';
+  const barkTone=(v,s=1)=>rgb(v*1.12*s,v*.84*s,v*.64*s);
   function stem(x,y,u,v,width,value){
     c.beginPath();c.moveTo(x,y);c.lineTo(u,v);
-    c.lineWidth=width;c.strokeStyle=tone(value,14);c.stroke();
+    c.lineWidth=width;c.strokeStyle=barkTone(value,.92);c.stroke();
+    if(width>1.8){
+      c.beginPath();c.moveTo(x-.35*width,y);c.lineTo(u-.28*width,v);
+      c.lineWidth=width*.34;c.strokeStyle=barkTone(value,1.28);c.stroke();
+    }
   }
-  // A fan of fine needles or a palmately lobed maple leaf. Grouping the
-  // needles in one fill gives the mips a dense core and a fine fringe.
-  function tuft(x,y,a,l,value,maple){
-    c.beginPath();c.moveTo(x,y);
-    const n=maple?7:13;
+  // Botanical needle fascicles for black pine, layered feathery scale fronds
+  // for Japanese cedar, and serrated veined palmate leaves for Japanese maple.
+  // Radiating fine pine needles without a solid background pad preserve genuine
+  // needle-tip fringes and real sky slivers even at arm's length.
+  function pineFascicle(x,y,a,l,value){
+    c.lineCap='round';
+    // Tiny woody fascicle sheath at the bud base
+    c.fillStyle=barkTone(value*.66,1.05);
+    c.beginPath();c.ellipse(x+Math.cos(a)*l*.11,y+Math.sin(a)*l*.11,l*.13,l*.075,a,0,TAU);c.fill();
+    // Layer 1: deeper shadowed interior pine needles (cool blue-pine green)
+    const backN=15;
+    for(let i=0;i<backN;i++){
+      const t=i/(backN-1)-.5, b=a+t*2.18+r(-.08,.08);
+      const len=l*r(.82,1.22)*(1-t*t*.72);
+      const k=value*r(.52,.78);
+      const ex=x+Math.cos(b)*len, ey=y+Math.sin(b)*len;
+      c.strokeStyle=rgb(k*.58,k*.86,k*.58);
+      c.lineWidth=r(1.05,1.55);
+      c.beginPath();c.moveTo(x,y);c.lineTo(ex,ey);c.stroke();
+    }
+    // Layer 2: crisp individual stiff radiating outer pine needles with sky gaps
+    const frontN=22;
+    for(let i=0;i<frontN;i++){
+      const t=i/(frontN-1)-.5, b=a+t*2.32+r(-.06,.06);
+      const len=l*r(.88,1.38)*(1-t*t*.68);
+      const k=value*r(.76,1.14)*(0.86+0.24*(1-Math.abs(t)*1.2));
+      const ex=x+Math.cos(b)*len, ey=y+Math.sin(b)*len;
+      const mx=x+Math.cos(b)*len*.56, my=y+Math.sin(b)*len*.56;
+      c.strokeStyle=rgb(k*.68,k*.94,k*.56);
+      c.lineWidth=r(.82,1.28);
+      c.beginPath();c.moveTo(x+Math.cos(b)*l*.08,y+Math.sin(b)*l*.08);
+      c.quadraticCurveTo(mx+Math.sin(b)*l*.035,my-Math.cos(b)*l*.035,ex,ey);c.stroke();
+      // Subtle waxy sunlit needle-tip glint on outer needles
+      if(i%3===0){
+        c.strokeStyle=rgb(Math.min(255,k*.96),Math.min(255,k*1.12),k*.64);
+        c.lineWidth=.65;
+        c.beginPath();c.moveTo(mx,my);c.lineTo(ex,ey);c.stroke();
+      }
+    }
+  }
+  function cedarFrond(x,y,a,l,value){
+    const ux=Math.cos(a), uy=Math.sin(a);
+    c.lineCap='round';
+    c.strokeStyle=barkTone(value*.66,1);c.lineWidth=Math.max(.9,l*.058);
+    c.beginPath();c.moveTo(x,y);c.lineTo(x+ux*l*.84,y+uy*l*.84);c.stroke();
+    const pairs=8;
+    for(let i=0;i<pairs;i++){
+      const s=(i+.35)/pairs, bx=x+ux*l*s*.86, by=y+uy*l*s*.86;
+      const span=l*(1-s*.56)*r(.34,.56);
+      for(const side of [-1,1]){
+        const b=a+side*r(.44,.88), k=value*(.66+.42*s)*r(.80,1.14);
+        const tx=bx+Math.cos(b)*span, ty=by+Math.sin(b)*span;
+        c.fillStyle=rgb(k*.62,k*.92,k*.68);
+        c.beginPath();
+        c.moveTo(bx,by);
+        c.quadraticCurveTo(bx+Math.cos(b-.20)*span*.56,by+Math.sin(b-.20)*span*.56,tx,ty);
+        c.quadraticCurveTo(bx+Math.cos(b+.20)*span*.56,by+Math.sin(b+.20)*span*.56,bx,by);
+        c.fill();
+      }
+    }
+    const tipK=value*1.06;
+    c.fillStyle=rgb(tipK*.76,tipK*1.02,tipK*.64);
+    c.beginPath();c.ellipse(x+ux*l*.89,y+uy*l*.89,l*.15,l*.075,a,0,TAU);c.fill();
+  }
+  function mapleLeaf(x,y,a,l,value){
+    c.save();c.translate(x,y);c.rotate(a);
+    const lobes=7;
+    const warm=r(0,1);
+    const baseR=value*(.92+.24*warm), baseG=value*(1.05-.09*warm), baseB=value*(.64-.12*warm);
+    // Serrated 7-lobed palmate leaf silhouette
+    c.beginPath();c.moveTo(0,0);
+    for(let i=0;i<lobes;i++){
+      const t=i/(lobes-1)-.5, ang=t*2.82;
+      const len=l*r(.82,1.15)*(1-t*t*1.58);
+      const half=.165*(1-Math.abs(t)*.45);
+      const sx1=Math.cos(ang-half)*len*.52, sy1=Math.sin(ang-half)*len*.52;
+      const tx=Math.cos(ang)*len, ty=Math.sin(ang)*len;
+      const sx2=Math.cos(ang+half)*len*.52, sy2=Math.sin(ang+half)*len*.52;
+      const notch=Math.cos(ang+half*1.18)*len*.34, notchY=Math.sin(ang+half*1.18)*len*.34;
+      c.lineTo(sx1,sy1);c.lineTo(tx,ty);c.lineTo(sx2,sy2);
+      if(i<lobes-1)c.lineTo(notch,notchY);
+    }
+    c.closePath();
+    const grad=c.createRadialGradient(l*.22,0,l*.06,l*.36,0,l*1.05);
+    grad.addColorStop(0,rgb(baseR*.74,baseG*.80,baseB*.66));
+    grad.addColorStop(.55,rgb(baseR,baseG,baseB));
+    grad.addColorStop(1,rgb(Math.min(255,baseR*1.26),Math.min(255,baseG*1.18),baseB*.84));
+    c.fillStyle=grad;c.fill();
+    // Delicate translucent edge and palmate venation
+    c.strokeStyle='rgba(40,60,26,.34)';c.lineWidth=.65;c.stroke();
+    c.strokeStyle='rgba(232,245,176,.32)';c.lineWidth=.7;
+    for(let i=0;i<lobes;i++){
+      const t=i/(lobes-1)-.5, ang=t*2.82, len=l*.86*(1-t*t*1.58);
+      c.beginPath();c.moveTo(0,0);c.lineTo(Math.cos(ang)*len,Math.sin(ang)*len);c.stroke();
+    }
+    c.restore();
+  }
+  function tuft(x,y,a,l,value,kind){
+    if(kind===2)mapleLeaf(x,y,a,l,value);
+    else if(kind===0)pineFascicle(x,y,a,l,value);
+    else cedarFrond(x,y,a,l,value);
+  }
+  function spray(x,y,a,l,value,kind){
+    const u=Math.cos(a),v=Math.sin(a),b=l*.72;
+    stem(x,y,x+u*b,y+v*b,l*.052,value*.66);
+    const n=kind===2?7:9;
     for(let i=0;i<n;i++){
-      const t=i/(n-1)-.5,b=a+t*(maple?2.83:1.92);
-      const len=l*r(.74,1.2)*(1-t*t*(maple?1.65:.96));
-      c.lineTo(x+Math.cos(b)*len,y+Math.sin(b)*len);
-      c.lineTo(x+Math.cos(b+.092)*len*.49,y+Math.sin(b+.092)*len*.49);
+      const d=i*(.74/n)*l,side=(i%2?1:-1)*r(.12,.25)*l;
+      tuft(x+u*d-v*side*.45,y+v*d+u*side*.45,a+Math.sign(side)*r(.28,1.14),
+        l*r(.32,.51),value*r(.78,1.15),kind);
     }
-    c.closePath();c.fillStyle=tone(value);c.fill();
+    tuft(x+u*b,y+v*b,a,l*.38,value*1.15,kind);
   }
-  function spray(x,y,a,l,value,maple){
-    const u=Math.cos(a),v=Math.sin(a),b=l*.71;
-    stem(x,y,x+u*b,y+v*b,l*.056,value*.66);
-    for(let i=0;i<8;i++){
-      const d=i*.085*l,side=(i%2?1:-1)*r(.13,.25)*l;
-      tuft(x+u*d-v*side*.46,y+v*d+u*side*.46,a+Math.sign(side)*r(.25,1.12),
-        l*r(.31,.49),value*r(.76,1.12),maple);
-    }
-    tuft(x+u*b,y+v*b,a,l*.35,value*1.14,maple);
-  }
-  // Two pine fans, two tapering cedar sprays and two maple branches.
+  // Two pine fans (0), two tapering cedar sprays (1) and two maple branches (2).
   for(let tile=0;tile<6;tile++){
     c.save();c.translate(tile%4*256,(tile>>2)*256);
     c.beginPath();c.rect(3,3,250,250);c.clip();
-    const maple=tile>=4, pine=tile<2, lean=tile%2?15:-12;
+    const kind=tile>=4?2:tile<2?0:1, lean=tile%2?15:-12;
     const axis=t=>128+lean*Math.sin(t*2.12)+5*Math.sin(t*5);
     c.lineCap='round';
     for(let j=0;j<10;j++){
       const t=j*.1;
-      stem(axis(t),247-199*t,axis(t+.1),227-199*t,6-4.8*t,96);
+      stem(axis(t),247-199*t,axis(t+.1),227-199*t,6-4.8*t,98);
     }
-    const count=maple?19:pine?17:23;
+    const count=kind===2?19:kind===0?18:24;
     for(let j=0;j<count;j++){
       const t=(j+r(.2,.65))/count,f=(j%2?1:-1),x=axis(t),y=228-t*166;
-      const width=pine?Math.sin(.5+t*2.38):maple?.7+.28*Math.sin(t*4):1-.93*t;
-      const dx=f*width*r(41,70),dy=-r(12,32),v=140+68*t+r(-19,22);
-      stem(x,y,x+dx,y+dy,2.9-1.31*t,92);
-      spray(x+dx*.26,y+dy*.26,-1.57+f*r(.28,1),r(32,51),v*.85,maple);
-      spray(x+dx*.86,y+dy*.86,-1.57+f*r(.46,1.33),r(26,39),v,maple);
+      const width=kind===0?Math.sin(.5+t*2.38):kind===2?.72+.28*Math.sin(t*4):1-.92*t;
+      const dx=f*width*r(41,70),dy=-r(12,32),v=145+72*t+r(-18,22);
+      stem(x,y,x+dx,y+dy,2.9-1.31*t,94);
+      spray(x+dx*.26,y+dy*.26,-1.57+f*r(.28,1),r(32,51),v*.86,kind);
+      spray(x+dx*.86,y+dy*.86,-1.57+f*r(.46,1.33),r(26,40),v*1.04,kind);
     }
-    spray(axis(.93),64,-1.57,46,215,maple);
+    spray(axis(.93),64,-1.57,47,222,kind);
     c.restore();
   }
-  // Far trees get two irregular profiles. Paint actual lateral boughs and
-  // skip a few whole forks so slivers of sky survive the lower mip levels.
+  // Far trees get two irregular Japanese cedar profiles. Paint layered lateral
+  // boughs with sunlit upper tips and shadowed undersides so distant forest
+  // ridges retain natural volumetric depth and sky slivers across mip levels.
   for(let k=0;k<2;k++){
     c.save();c.translate(512+256*k,256);
     c.beginPath();c.rect(3,3,250,250);c.clip();
     const axis=t=>128+(k?8:-6)*Math.sin(t*4);
-    for(let i=0;i<25;i++)stem(axis(i/25),248-i*9.4,axis((i+1)/25),248-(i+1)*9.4,5-i*.152,108);
-    for(let i=0;i<52;i++){
-      const t=i/52,side=i%2?1:-1;
+    for(let i=0;i<25;i++)stem(axis(i/25),248-i*9.4,axis((i+1)/25),248-(i+1)*9.4,5-i*.152,110);
+    for(let i=0;i<54;i++){
+      const t=i/54,side=i%2?1:-1;
       if(i%9===k&&t<.82)continue;
       const x=axis(t),y=204-t*183;
       const reach=(1-t)**(k?.87:.58)*r(61,116);
       const drop=(k?1.1:.71)*(.19*reach+r(4,19));
-      const value=111+75*t+r(-30,31);
-      stem(x,y,x+side*reach,y+drop,3,value);
+      const value=112+80*t+r(-26,30);
+      stem(x,y,x+side*reach,y+drop,2.8,value*.82);
       for(let j=0;j<=8;j++){
         const s=j/8,dy=y+s*drop+Math.sin(s*3.14)*6;
-        const len=r(10,21)*(1-.54*t)*(1.17-.45*s);
-        tuft(x+reach*s*side,dy,-1.57+side*r(.01,.84),len,value*r(.83,1.15),false);
-        tuft(x+reach*s*side,dy,1.57-side*.48,len*.68,value*.81,false);
+        const len=r(11,22)*(1-.52*t)*(1.18-.44*s);
+        cedarFrond(x+reach*s*side,dy,-1.57+side*r(.05,.86),len,value*r(.88,1.18));
+        cedarFrond(x+reach*s*side,dy,1.57-side*.46,len*.68,value*.72);
       }
     }
-    tuft(axis(1),26,-1.57,19,214,false);
+    cedarFrond(axis(1),26,-1.57,21,220);
     c.restore();
   }
   const tex=new THREE.CanvasTexture(canvas);
   tex.colorSpace=THREE.SRGBColorSpace;
-  tex.anisotropy=4;
+  tex.anisotropy=8;
   return tex;
 }
 

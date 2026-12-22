@@ -20,26 +20,28 @@ function sakuraWaterTri(kind, a, b, c) {
   }
 }
 
-// Generate one small, tileable linear texture at load. RG stores signed
-// slopes of a directional wave spectrum. B stores a network of caustic arcs
-// and A stores the rounded pebbles of the stream bed. Mipmaps filter high
-// frequencies as the view approaches grazing incidence.
+// Generate a tileable 512x512 linear optical map at load. RG stores signed
+// slopes of a 48-component directional wave spectrum. B stores crisp optical
+// caustic filaments and A stores multi-scale rounded river pebbles and fine
+// stream gravel. Mipmaps filter high frequencies at grazing incidence.
 function sakuraWaterTile() {
-  const n = 256, px = new Uint8Array(n * n * 4);
+  const n = 512, px = new Uint8Array(n * n * 4);
   const dx = new Float32Array(n * n), dz = new Float32Array(n * n);
   const sx = new Float32Array(n), cx = new Float32Array(n);
   let seed = 7731;
   const rand = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
-  for (let i = 0; i < 32; i++) {
-    const k = 5 + 19 * rand(), angle = (rand() - .5) * 2.5;
+  for (let i = 0; i < 48; i++) {
+    const k = 4 + 34 * (rand() * rand()), angle = (rand() - .5) * 2.75;
     const u = Math.round(k * Math.cos(angle)), v = Math.round(k * Math.sin(angle));
+    if (!u && !v) continue;
+    const mag = Math.hypot(u, v), amp = 1 / Math.pow(mag, .88);
     const phase = rand() * Math.PI * 2, w = 2 * Math.PI / n;
     for (let x = 0; x < n; x++) {
       sx[x] = Math.sin(w * u * x + phase);
       cx[x] = Math.cos(w * u * x + phase);
     }
     for (let z = 0; z < n; z++) {
-      const sz = Math.sin(w * v * z) / k, cz = Math.cos(w * v * z) / k;
+      const sz = Math.sin(w * v * z) * amp, cz = Math.cos(w * v * z) * amp;
       for (let x = 0; x < n; x++) {
         const d = cx[x] * cz - sx[x] * sz, j = z * n + x;
         dx[j] += u * d;
@@ -47,23 +49,38 @@ function sakuraWaterTile() {
       }
     }
   }
-  const m = 16, sites = Array.from({ length: m * m }, () => [.06 + rand() * .88, .06 + rand() * .88, rand()]);
-  for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
-    const i = z * n + x, u = x * m / n, v = z * m / n;
-    let d1 = 9, d2 = 9, lift = 0;
+  const makeSites = m => Array.from({ length: m * m }, () => [.08 + rand() * .84, .08 + rand() * .84, rand(), .78 + rand() * .44]);
+  const m1 = 20, s1 = makeSites(m1);
+  const m2 = 44, s2 = makeSites(m2);
+  const cellEval = (sites, m, u, v) => {
+    let d1 = 9, d2 = 9, lift = 0, tone = .5;
     for (let b = Math.floor(v) - 1; b <= Math.floor(v) + 1; b++) {
       for (let a = Math.floor(u) - 1; a <= Math.floor(u) + 1; a++) {
         const p = sites[((b + m) % m) * m + (a + m) % m];
-        const du = u - a - p[0], dv = v - b - p[1], d = du * du + dv * dv;
-        if (d < d1) { d2 = d1; d1 = d; lift = p[2] * .43 + (dv - du) * .24; }
+        const du = (u - a - p[0]) * p[3], dv = (v - b - p[1]) / p[3], d = du * du + dv * dv;
+        if (d < d1) { d2 = d1; d1 = d; lift = p[2] * .44 + (dv - du) * .22; tone = p[2]; }
         else if (d < d2) d2 = d;
       }
     }
-    const seam = Math.max(0, 1 - (d2 - d1) * 5);
-    px[4*i] = clamp(128 + dx[i] * 13, 0, 255);
-    px[4*i+1] = clamp(128 + dz[i] * 13, 0, 255);
-    px[4*i+2] = 255 * seam * seam;
-    px[4*i+3] = 255 * clamp(.39 + lift - .76 * d1 - .18 * seam + .09 * rand(), 0, 1);
+    return [d1, d2, lift, tone];
+  };
+  for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) {
+    const i = z * n + x;
+    const [d1, d2, lift1] = cellEval(s1, m1, x * m1 / n, z * m1 / n);
+    const [e1, e2, lift2] = cellEval(s2, m2, x * m2 / n, z * m2 / n);
+    // Organic refracted caustic ribbons with soft optical falloff
+    const edge1 = Math.max(0, 1 - (Math.sqrt(d2) - Math.sqrt(d1)) * 4.4);
+    const edge2 = Math.max(0, 1 - (Math.sqrt(e2) - Math.sqrt(e1)) * 3.8);
+    const caus = clamp(Math.pow(edge1, 2.35) * .68 + Math.pow(edge2, 2.1) * .36, 0, 1);
+    // Blend large river cobbles with finer interstitial gravel and sand grain
+    const seam1 = Math.max(0, 1 - (d2 - d1) * 5.2);
+    const cobble = clamp(.40 + lift1 - .74 * d1 - .22 * seam1, 0, 1);
+    const pebble = clamp(.36 + lift2 - .68 * e1, 0, 1);
+    const bed = clamp(cobble * .68 + pebble * .32 + (rand() - .5) * .065, 0, 1);
+    px[4*i] = clamp(128 + dx[i] * 7.8, 0, 255);
+    px[4*i+1] = clamp(128 + dz[i] * 7.8, 0, 255);
+    px[4*i+2] = Math.round(255 * caus);
+    px[4*i+3] = Math.round(255 * bed);
   }
   const tile = new THREE.DataTexture(px, n, n);
   tile.name = 'Sakura water gradients';
@@ -71,7 +88,7 @@ function sakuraWaterTile() {
   tile.generateMipmaps = true;
   tile.minFilter = THREE.LinearMipmapLinearFilter;
   tile.magFilter = THREE.LinearFilter;
-  tile.anisotropy = 2;
+  tile.anisotropy = 8;
   tile.needsUpdate = true;
   return tile;
 }
@@ -240,73 +257,113 @@ function sakuraWaterMaterial() {
     // Absorption attenuates red first. Simulating the bottom in this
     // opaque pass avoids sampling a scene copy or sorting through the lawn.
     const path = depth.div(sqrt(v.y.mul(v.y).mul(.5625).add(.4375)));
-    const bent = v.xz.mul(-.75).add(slope.mul(1.7));
-    const bed = p.add(bent.mul(min(path, 2)));
-    const gravel = wave(bed.mul(.54).add(main.rg.mul(.009))).a;
-    const grit = wave(bed.mul(1.74)).a;
-    const caustic = wave(bed.mul(.24).add(crosswind.rg.mul(.054)).add(t.mul(.013))).b;
-    // A deeper blue below the lake's wooded shelf. Directional scattering
-    // keeps the wave faces legible even looking steeply down into deep water.
-    const shelf = exp(path.mul(-.37));
-    const basinBlue = mix(vec3(.004, .014, .044), vec3(.01, .061, .098), shelf);
-    const tint = mix(mix(vec3(.009, .041, .056), vec3(.011, .04, .045), river), basinBlue, lake);
-    const lightSlope = clampT(dot(normal.xz, discDir.xz).mul(7), -.27, .31);
+    const bent = v.xz.mul(-.75).add(slope.mul(1.75));
+    const bed = p.add(bent.mul(min(path, 2.2)));
+    const bedRot = vec2(bed.x.mul(.78).sub(bed.y.mul(.62)), bed.x.mul(.62).add(bed.y.mul(.78)));
+    const gravel = wave(bed.mul(.62).add(main.rg.mul(.009))).a.mul(.62)
+      .add(wave(bedRot.mul(1.18)).a.mul(.38));
+    const grit = wave(bed.mul(2.15)).a;
+    // Dual-layer wave-warped optical caustics with subtle RGB chromatic
+    // dispersion, driven by real direct sun/moon radiance and attenuated with depth.
+    const sunDir = NQN.uSunDir, sunLum = dot(NQN.uSunCol, vec3(.25, .6, .15));
+    const warp = main.rg.sub(.5).mul(.135).add(crosswind.rg.sub(.5).mul(.095));
+    const cUvA = bed.mul(.29).add(warp).add(vec2(t.mul(.021), t.mul(-.014)));
+    const cUvB = bedRot.mul(.47).sub(warp.mul(.85)).add(vec2(t.mul(-.017), t.mul(.019)));
+    const disp = vec2(.006, -.004).mul(smoothstep(.04, .9, depth));
+    const cR = wave(cUvA.add(disp)).b.mul(wave(cUvB.add(disp)).b.mul(1.25).add(.26));
+    const cG = wave(cUvA).b.mul(wave(cUvB).b.mul(1.25).add(.26));
+    const cB = wave(cUvA.sub(disp)).b.mul(wave(cUvB.sub(disp)).b.mul(1.25).add(.26));
+    const causticRGB = vec3(cR, cG, cB).mul(exp(depth.mul(-.68))).mul(open).mul(sky.mul(.75).add(.25));
+    const causticGain = clampT(sunLum.mul(.68), .03, 1.45);
+    const caustic = cG;
+    // A deeper blue-teal below the lake's wooded shelf. Directional scattering
+    // keeps wave faces legible even looking steeply down into deep water.
+    const shelf = exp(path.mul(-.36));
+    const basinBlue = mix(vec3(.004, .015, .042), vec3(.011, .058, .086), shelf);
+    const tint = mix(mix(vec3(.008, .038, .048), vec3(.011, .040, .042), river), basinBlue, lake);
+    const lightSlope = clampT(dot(normal.xz, sunDir.xz).mul(7), -.27, .34);
     const scatter = lightSlope.mul(lake.mul(.65).add(.49)).add(1);
-    const contact = smoothstep(.02, .27, depth.add(gravel.sub(.5).mul(.085)));
-    const shale=wave(bed.mul(.163).add(grit.mul(.012))).a;
-    const rock = mix(vec3(.057, .086, .087), vec3(.20, .247, .227), gravel)
-      .mul(grit.mul(.66).add(.61)).mul(caustic.mul(.56).add(.85)).mul(contact.mul(.46).add(.49));
-    const trans = exp(path.mul(vec3(-3.7, -2.48, -2.08)));
-    const body = mix(tint.mul(scatter), rock, trans).toVar();
+    const contact = smoothstep(.015, .24, depth.add(gravel.sub(.5).mul(.09)));
+    const shale = wave(bed.mul(.19).add(grit.mul(.012))).a;
+    const warmBed = mix(vec3(.058, .068, .062), vec3(.23, .225, .195), gravel)
+      .mul(grit.mul(.56).add(.66)).mul(contact.mul(.44).add(.52));
+    const sunLit = NQN.uSunCol.mul(max(0, sunDir.y).mul(.72).add(.18)).mul(open).mul(sky.mul(.72).add(.28));
+    const skyBed = PRU.ambHi.mul(.72).add(PRU.ambLo.mul(.28)).add(NQN.uFogCol.mul(.38));
+    const bedIllum = skyBed.add(sunLit.mul(.48)).add(NQN.uRimCol.mul(.14)).add(vec3(.02, .03, .04).mul(NQN.uNeon.mul(1.4).add(.25)));
+    const litRock = warmBed.mul(bedIllum).add(warmBed.mul(causticRGB).mul(NQN.uSunCol.add(PRU.ambHi.mul(.35))).mul(causticGain).mul(1.15));
+    const waterVolume = tint.mul(scatter).mul(skyBed.mul(.85).add(sunLit.mul(.36)).add(vec3(.012, .022, .032).mul(NQN.uNeon.add(.15))));
+    const trans = exp(path.mul(vec3(-3.35, -2.28, -1.96)));
+    const body = mix(waterVolume, litRock, trans).toVar();
+    // Subsurface emerald-turquoise glow through sunlit wave crests facing the eye
+    const waveBacklit = pow(max(0, dot(v.negate(), sunDir)), 4).mul(max(0, dot(normal.xz, v.xz.negate()).mul(6).add(.25)).clamp());
+    body.addAssign(vec3(.014, .095, .088).mul(NQN.uSunCol).mul(waveBacklit).mul(open).mul(sky).mul(.38));
     If(pond.greaterThan(.5),()=>{
-      const silt=shale.mul(.49).add(gravel.mul(.21)).add(.623);
-      const green=mix(vec3(.643,.848,.607),vec3(.973,.941,.849),shale);
-      const rockColour=mix(vec3(.061,.072,.047),vec3(.232,.191,.113),gravel);
-      const sandy=rockColour.mul(silt).mul(caustic.mul(.62).add(.638)).mul(contact);
-      const depthTint=vec3(.012,.04,.038).mul(scatter).mul(green).mul(grit.mul(.24).add(.829));
-      body.assign(mix(depthTint,sandy,exp(path.mul(vec3(-2.89,-2.17,-1.945)))));
+      const silt=shale.mul(.49).add(gravel.mul(.24)).add(.58);
+      const green=mix(vec3(.62,.86,.58),vec3(.96,.93,.84),shale);
+      const rockColour=mix(vec3(.062,.070,.048),vec3(.24,.198,.124),gravel);
+      const sandy=rockColour.mul(silt).mul(contact).mul(bedIllum)
+        .add(rockColour.mul(silt).mul(causticRGB).mul(NQN.uSunCol.add(PRU.ambHi.mul(.35))).mul(causticGain).mul(1.28));
+      const depthTint=vec3(.011,.038,.034).mul(scatter).mul(green).mul(grit.mul(.22).add(.84))
+        .mul(skyBed.mul(.92).add(sunLit.mul(.34)).add(vec3(.014,.024,.028).mul(NQN.uNeon.add(.15))));
+      body.assign(mix(depthTint,sandy,exp(path.mul(vec3(-2.65,-1.98,-1.82)))));
       body.mulAssign(boundary.g.mul(-.447).add(1).mul(shade.mul(-.74).add(1)));
     });
     If(pond.greaterThan(.5).and(close.greaterThan(.01)), () => {
       const q = p.add(bent.mul(.31)).sub(vec2(-11, 192)), aa = fp.mul(3.1).add(.023);
-      const k1 = sakuraKoi(q, t.mul(.116).add(.7), 4.5, 3.2, .233, vec3(.38, .083, .018), aa);
-      const k2 = sakuraKoi(q, t.mul(.146).add(2.14), 3.75, 2.64, .19, vec3(.28, .044, .033), aa);
-      const vis = close.mul(.69).mul(smoothstep(.26, .59, depth));
-      body.assign(mix(mix(body, k1.rgb, k1.a.mul(vis)), k2.rgb, k2.a.mul(vis)));
+      const k1 = sakuraKoi(q, t.mul(.116).add(.7), 4.5, 3.2, .233, vec3(.44, .095, .02), aa);
+      const k2 = sakuraKoi(q, t.mul(.146).add(2.14), 3.75, 2.64, .19, vec3(.32, .052, .036), aa);
+      const vis = close.mul(.76).mul(smoothstep(.24, .56, depth));
+      body.assign(mix(mix(body, k1.rgb.mul(bedIllum.mul(1.35)), k1.a.mul(vis)), k2.rgb.mul(bedIllum.mul(1.35)), k2.a.mul(vis)));
     });
-    const ambient = NQN.uFogCol.mul(1.55).add(NQN.uRimCol.mul(.35)).add(vec3(.26, .348, .424).mul(NQN.uNeon.mul(.83).add(.9)));
-    const indirect = vec3(.058, .026, .013).mul(light.b).add(vec3(.006, .03, .07).mul(light.a));
-    body.mulAssign(ambient.mul(sky.mul(.59).add(.41)).mul(open.mul(.55).add(.45)));
-    body.addAssign(indirect.mul(bank.mul(.44).add(.32)));
+    const ambient = skyBed;
+    const indirect = vec3(.068, .032, .015).mul(light.b).add(vec3(.008, .036, .082).mul(light.a));
+    body.addAssign(indirect.mul(bank.mul(.48).add(.36)));
+    // Soft wet-shoreline transition in the shallowest 10 cm so the polygonal
+    // lake & river edges dissolve organically into damp shore pebbles and silt.
+    const shoreBlend = smoothstep(.045, .145, depth).oneMinus().mul(pond.oneMinus());
+    const dampShore = mix(vec3(.11, .098, .078), vec3(.19, .17, .135), gravel).mul(bedIllum).mul(.62);
+    body.assign(mix(body, dampShore, shoreBlend.mul(.68)));
 
     // The tilt is expressed along the screen axes of the cached mirror.
     // Limit the highlight shoulder without bleaching a lantern's hue.
     const clip = mirrorVP.mul(vec4(p.x, 0, p.y, 1));
     const at = clip.xy.div(max(clip.w, .01)).mul(vec2(.5, -.5)).add(.5);
     const tilt = mirrorVP.mul(vec4(slope.x, 0, slope.y, 0));
-    const bend = vec2(tilt.x.mul(.14), tilt.w.mul(-.37)).mul(bank.mul(-.32).add(1));
+    const bend = vec2(tilt.x.mul(.145), tilt.w.mul(-.38)).mul(bank.mul(-.34).add(1));
     const coord = at.add(bend);
-    const spread = vec2(.00052, .0011).mul(fresnel.mul(.8).add(.62));
-    const reflected = mirror(coord).mul(.66).add(mirror(coord.add(spread)).add(mirror(coord.sub(spread))).mul(.17));
+    const spread = vec2(.00048, .00105).mul(fresnel.mul(.75).add(.55));
+    const reflected = mirror(coord).mul(.68).add(mirror(coord.add(spread)).add(mirror(coord.sub(spread))).mul(.16));
     const peak = max(max(reflected.r, reflected.g), reflected.b);
-    const rc = reflected.div(max(peak.sub(.18), 0).mul(.45).add(1));
+    const rc = reflected.div(max(peak.sub(.24), 0).mul(.36).add(1));
     const margin = min(coord, coord.oneMinus());
     const valid = smoothstep(0, .02, min(margin.x, margin.y)).mul(stepT(.01, clip.w)).mul(NQN.uReflOn);
-    const horizon=localRadiance(w,normal.mul(ndv.mul(2)).sub(v),float(.24),NQN.uFogCol.mul(.78));
-    const reflection = mix(horizon,rc,valid.mul(.93));
-    const sunlight = max(0, dot(normal.mul(ndv.mul(2)).sub(v), normalize(discDir)));
-    const glint = disc.mul(pow(sunlight, 325)).mul(.24).mul(open).mul(sky);
-    const amount = fresnel.mul(.69).add(.105).mul(bank.mul(-.22).add(1))
-      .mul(boundary.r.mul(-.548).add(1));
+    const R = normal.mul(ndv.mul(2)).sub(v);
+    const horizon = localRadiance(w, R, float(.2), NQN.uFogCol.mul(.78));
+    const reflection = mix(horizon, rc, valid.mul(.95));
+    // Dual-lobe sun/moon glitter path: crisp mirror sparkle + shimmering micro-facet sheen
+    const specDir = normalize(discDir);
+    const sunlight = max(0, dot(R, specDir));
+    const specCol = disc.mul(.42).add(NQN.uSunCol.mul(.85));
+    const sparkle = pow(sunlight, 520).mul(.78).add(pow(sunlight, 72).mul(.085));
+    const glint = specCol.mul(sparkle).mul(open).mul(sky.mul(.75).add(.25));
+    // True energy-conserving dielectric Fresnel: clear looking straight down,
+    // vivid true-colour mirror reflections of sky, clouds, aurora and lanterns at grazing angles.
+    const amount = clampT(fresnel.mul(.88).add(.045), 0, .96)
+      .mul(shoreBlend.mul(-.72).add(1))
+      .mul(boundary.r.mul(-.52).add(1));
     const glimmer = max(0, dot(rings, vec2(.73, -.64))).add(length(rings).mul(.34));
-    const colour = mix(body, reflection.mul(vec3(.86, .95, 1)), amount)
-      .add(glint).add(vec3(.044, .078, .104).mul(glimmer)).mul(boundary.r.mul(-.407).add(1)).toVar();
+    const colour = mix(body, reflection.mul(vec3(.96, .985, 1)), amount)
+      .add(glint).add(skyBed.mul(.38).add(vec3(.025, .042, .058)).mul(glimmer))
+      .mul(boundary.r.mul(-.38).add(1)).toVar();
+    // Delicate capillary foam where river currents eddy around rocks
+    const eddyFoam = smoothstep(.42, .85, eddy.mul(fine.a.mul(.75).add(.42)).mul(river.add(lake.mul(.55)))).mul(close);
+    colour.assign(mix(colour, skyBed.mul(.68).add(NQN.uSunCol.mul(.22)), eddyFoam.mul(.36)));
 
     // Narrow curl where water meets a rock. The contact blur covers a
     // few centimetres, with the brightest sliver on the water-facing side.
     const line=smoothstep(.147,.392,boundary.x).mul(smoothstep(.41,.551,boundary.x).oneMinus()).mul(close);
     const rimLight=sky.mul(.71).add(.13).mul(line).mul(normal.y).mul(caustic.mul(.66).add(.373));
-    colour.addAssign(reflection.mul(0.192).add(ambient.mul(0.031)).mul(rimLight));
+    colour.addAssign(reflection.mul(0.22).add(ambient.mul(0.05)).mul(rimLight));
 
     // Sparse floating petals with pointed base and a small notch, advected
     // through a jittered field. The largest is 36 mm across its long axis.
