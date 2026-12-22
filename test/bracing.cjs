@@ -7,6 +7,7 @@ module.exports=async(page,save)=>{
   const result=await page.evaluate(()=>{
     const n=NQ,p=n.PLAYER,g=n.GAME,b=n.BOW,i=n.INPUT;
     const random=Math.random,keys=i.keys,mouse=i.mouseDown,choice=n.SETTINGS.difficulty;
+    const tipsByMesh=new Map(),vertex=new n.THREE.Vector3();
     const rows=[],bad=[],check=(ok,caseId,name,info)=>{if(!ok)bad.push({caseId,name,info})};
     function run(hz,style,side,action,recurve=false){
       const name=[hz,style,side,action,recurve?'field':'compound'].join('/');
@@ -27,6 +28,7 @@ module.exports=async(page,save)=>{
       Object.assign(z,{outfit:type,yaw:0,los:true,losT:12,side:-side,lane:0,flank:0,
         scale:heavy?1.39:1,speed,seed:style==='snare'?1.334:.334,atkN:0,atkCd:0});
       z.hunt.style='';z.hunt.hold=.6;
+      let skinGap=Infinity,bend=0;
       let attack='',hand,after=0,hit=0,held=0,peak=0,post=0,gap=9,hp=100,t=0,last;
       let holdAtShot=false,shot=0,broken=false,wound=0,arm=0,jump=0,blow=0,cut=false;
       for(let j=0;j<hz*7;j++){
@@ -63,8 +65,36 @@ module.exports=async(page,save)=>{
         if(shot&&z.hp<z.maxHp&&!wound){wound=z.maxHp-z.hp;broken=!p.captor&&!z.moveName}
         if(b.impact)arm=Math.max(arm,Math.hypot(b.impact.x,b.impact.y));
         const B=z.rig.B;
-        const tips=['L','R'].map(k=>new n.THREE.Vector3(0,-.083,0)
-          .applyMatrix4((B['finger'+k]||B['grip'+k]).matrixWorld));
+        // Measure each finger from the original palm reference. The
+        // middle knuckle is already partway down that length.
+        const tips=['L','R'].map(k=>{
+          const joint=B['finger'+k];
+          const pos=new n.THREE.Vector3(0,-.083,0).sub(joint.position).applyMatrix4(joint.matrixWorld);
+          const open=new n.THREE.Vector3(0,-.083,0).applyMatrix4(B['grip'+k].matrixWorld);
+          if(hit)bend=Math.max(bend,pos.distanceTo(open)/z.scale);
+          return pos;
+        });
+        if(hit&&z.moveName){
+          const mesh=z.rig.mesh,g=mesh.geometry;
+          let hands=tipsByMesh.get(g);
+          if(!hands){
+            hands=[];
+            const {skinIndex:id,skinWeight:w}=g.attributes;
+            const bones=mesh.skeleton.bones;
+            for(const j of new Set(g.index.array)){
+              for(let k=0;k<4;k++){
+                if(w.getComponent(j,k)>.04&&/^(grip|wrist|finger)/.test(bones[id.getComponent(j,k)].name)){
+                  hands.push(j);break;
+                }
+              }
+            }
+            tipsByMesh.set(g,hands);
+          }
+          for(const j of hands){
+            mesh.getVertexPosition(j,vertex).applyMatrix4(mesh.matrixWorld);
+            skinGap=Math.min(skinGap,Math.hypot(vertex.x-p.x,vertex.y-p.y-p.eyeH,vertex.z-p.z));
+          }
+        }
         if(last)for(let k=0;k<2;k++){
           const speed=hz*tips[k].distanceTo(last[k]);
           peak=Math.max(peak,speed);
@@ -76,7 +106,7 @@ module.exports=async(page,save)=>{
         last=tips;
         if(after>hz*.414)break;
       }
-      const row={name,hp,attack,hit,held,shot,wound,broken,arm,peak,post,jump,gap,blow,travel:p.x};
+      const row={name,hp,attack,hit,held,shot,wound,broken,arm,peak,post,jump,gap,skinGap,bend,blow,travel:p.x};
       rows.push(row);
       check(attack===style&&hand===side&&after>0,name,'clock and side',row);
       check(peak<25&&jump<8,name,'continuous attack and return',row);
@@ -86,6 +116,8 @@ module.exports=async(page,save)=>{
       }else{
         check(hit===1&&arm>.24&&blow>=.42&&blow<=.76,name,'one hit at contact',row);
         check(gap>.185&&post<14,name,'arm stops outside the eye',row);
+        check(skinGap>.185&&Number.isFinite(skinGap),name,'skin clears the eye',row);
+        if(action==='hold')check(bend>(charge?.009:heavy?.02:.027)&&bend<.041,name,'fingers close on contact',row);
         if(style==='snare'){
           check(held&&!p.captor,name,'limited grip',row);
           if(action==='strafe')check(Math.abs(p.x)>.25,name,'partial movement',row);

@@ -403,7 +403,7 @@ function fitBruteGlove({arm,side,bone,first,wrist,geo,ox,oy,oz,X,Y,Z,extra,verte
   for(const j of arm){
     const x=side*(X(j)-x0),y=y0-Y(j),z=Z(j)-z0;
     const depth=x*c+z*s;
-    points[j]=[z*c-x*s,y*a-depth*d,y*d+depth*a,wt.getX(j),wt.getY(j),wt.getZ(j)];
+    points[j]=[z*c-x*s,y*a-depth*d,y*d+depth*a,wt.getX(j),wt.getY(j),wt.getZ(j),wt.getW(j)];
   }
   // On the two near meshes use the original triangles for the glove
   // backing. Share their positions and weights with the cuff. No
@@ -490,8 +490,8 @@ function fitBruteGlove({arm,side,bone,first,wrist,geo,ox,oy,oz,X,Y,Z,extra,verte
     const normal=base(x+z*q,h,z-x*q);
     const j=vertex(x0+X1,y0+Y1,z0+Z1,...normal,col,tag,0,partId,u,v,bone);
     const i=(j-p.count)*4;
-    extra.skinIndex[i+1]=first;extra.skinIndex[i+2]=first+1;
-    for(let k=0;k<3;k++)extra.skinWeight[i+k]=lerp(lo[3+k],hi[3+k],m);
+    extra.skinIndex[i+1]=first;extra.skinIndex[i+2]=first+1;extra.skinIndex[i+3]=first+2;
+    for(let k=0;k<4;k++)extra.skinWeight[i+k]=lerp(lo[3+k],hi[3+k],m);
     return j;
   }
   function armour(i,from,to,angle,span,lift,colour,material,style){

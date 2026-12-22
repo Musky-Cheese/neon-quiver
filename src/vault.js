@@ -240,7 +240,8 @@ function pressPalm(z,r,v,profile,plant,width,travel,lift) {
   vaultRoll.copy(qEuler(0,-profile.roll*side,0)).multiply(qEuler(0,0,profile.flex*side))
     .multiply(qEuler(0,profile.roll*side,0));
   B['grip'+k].quaternion.slerp(vaultRoll,plant);
-  if(profile.arc){
+  if(!profile.arc)B['finger'+k].quaternion.slerp(vaultRoll.identity(),plant);
+  else {
     vaultRoll.copy(qEuler(0,-profile.roll*side,0)).multiply(qEuler(0,0,-profile.arc*side))
       .multiply(qEuler(0,profile.roll*side,0));
     B['finger'+k].quaternion.slerp(vaultRoll,plant);

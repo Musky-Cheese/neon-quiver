@@ -8,11 +8,11 @@ import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js?v=c6d9332c09';
 const RIG_VER = "022d61ecc2";   // content hash: a new model always busts the browser cache
 const TREE_VER = "0cb8844f20";   // Meshy tree model cache key
-const MODEL_VER = {"car_sedan": "0e9bc6a2db", "car_van": "f512e336b8", "prop_azalea": "eb6d8826af", "prop_boxwood": "a5c9e2479d", "prop_hedge": "6c473192e7", "prop_hydrangea": "70d3437940", "prop_kasuga": "72dbace22f", "prop_shrub": "5c77b1f0f1", "prop_yukimi": "346cd219c0", "mz_alpha": "843a39ee17", "mz_boss": "ac90a22418", "mz_brute": "58c7adc5eb", "mz_climber": "9470c1c702", "mz_runner": "6756387ec3", "mz_screamer": "38b33c76b5", "mz_spitter": "b511ca4b18", "mz_walker": "dcb20406b0", "mz_walker_dock": "809ca22381", "mz_walker_vendor": "a739d66bcb", "street_ambulance": "4a024e1b60", "street_cart": "e8540bd4e6", "street_chair": "cbb13c10c6", "street_forklift": "11a7fcdfa2", "street_gurney": "0a76b73448", "street_police": "a835773354", "street_pump": "462b7003c6", "street_scanner": "6cb685ddb8", "street_scooter": "67a870cfb0", "street_vending": "9a7a59883d"};   // Meshy cars, props and zombies: cache key per file
+const MODEL_VER = {"car_sedan": "0e9bc6a2db", "car_van": "f512e336b8", "prop_azalea": "eb6d8826af", "prop_boxwood": "a5c9e2479d", "prop_hedge": "6c473192e7", "prop_hydrangea": "70d3437940", "prop_kasuga": "72dbace22f", "prop_shrub": "5c77b1f0f1", "prop_yukimi": "346cd219c0", "mz_alpha": "843a39ee17", "mz_boss": "ac90a22418", "mz_brute": "58c7adc5eb", "mz_climber": "9470c1c702", "mz_runner": "6756387ec3", "mz_screamer": "38b33c76b5", "mz_spitter": "b511ca4b18", "mz_walker": "2af23bed15", "mz_walker_dock": "809ca22381", "mz_walker_vendor": "a739d66bcb", "street_ambulance": "4a024e1b60", "street_cart": "e8540bd4e6", "street_chair": "cbb13c10c6", "street_forklift": "11a7fcdfa2", "street_gurney": "0a76b73448", "street_police": "a835773354", "street_pump": "462b7003c6", "street_scanner": "6cb685ddb8", "street_scooter": "67a870cfb0", "street_vending": "9a7a59883d"};   // Meshy cars, props and zombies: cache key per file
 const PROP_MODELS = ["azalea", "boxwood", "hedge", "hydrangea", "kasuga", "shrub", "yukimi"];
 const MZ_TYPES = ["alpha", "boss", "brute", "climber", "runner", "screamer", "spitter", "walker", "walker_dock", "walker_vendor"];
 const TEX_VER = "bf99664010";   // same for the Ultra texture strips
-const BODY_VER = {"alpha": "2b71b7b5e3", "boss": "d6cf4020bd", "brute": "72a5708824", "climber": "3c43d21fab", "runner": "bb9a872c29", "screamer": "c4387b7604", "spitter": "4d26d1bf3c", "walker": "d2df8c6206", "walker_dock": "c265644c0b", "walker_vendor": "d43c0c5c2b"};
+const BODY_VER = {"alpha": "2b71b7b5e3", "boss": "d6cf4020bd", "brute": "72a5708824", "climber": "3c43d21fab", "runner": "bb9a872c29", "screamer": "c4387b7604", "spitter": "4d26d1bf3c", "walker": "453dbefa26", "walker_dock": "c265644c0b", "walker_vendor": "d43c0c5c2b"};
 const DERMIS_VER = {"alpha": "3205819841", "boss": "a7c6facf81", "brute": "91a14920c2", "climber": "35d9cf17c5", "runner": "438b327c30", "screamer": "d6702a3685", "spitter": "77abbfeb6c", "walker": "a5c0c20f88", "walker_dock": "38ad892130", "walker_vendor": "4cec8befbc"};
 const PACKAGING_VER = "ddab6e135c";
 const SND_SETS = {"flesh": 10, "foley": 1, "horde": 1, "infected": 1, "step": 5, "thunk": 8, "zgroan": 10, "zpain": 8};   // takes per recorded sound set
@@ -36349,8 +36349,8 @@ function zContact(z, p) {
       if(z.rig?.mz&&!z.crawl&&z.moveName!=='rake'){
         const hit=z.touchPoint={phase:t,last:t,x:p.x,y:p.y+p.eyeH,z:p.z};
         for(const {k} of z.rig.mz.hands){
-          const m=(B['finger'+k]||B['grip'+k]).matrixWorld.elements;
-          hit[k]=m[13]-.083*m[5];
+          const p=B['finger'+k];
+          hit[k]=pressIK.tip.set(0,-.083,0).sub(p.position).applyMatrix4(p.matrixWorld).y;
         }
       }
       const hp = p.hp;
@@ -36395,10 +36395,10 @@ function pressStrike(z,r){
     const side=k==='L'?-1:1,first=side===z.handSide;
     const w=stop*(1-zEase(z.atkT,(catchHold?.799:.695)+(first?.024:-.016),first?.994:.976));
     if(w<.0001)continue;
-    const arm=B['shoulder'+k],el=B['elbow'+k],p=B['finger'+k]||B['grip'+k];
+    const arm=B['shoulder'+k],el=B['elbow'+k],p=B['finger'+k];
     // Track the two long fingers. All rotations are local to the
     // shoulder socket, including the scanned body's nonuniform scale.
-    tip.set(0,-.083,0).applyMatrix4(p.matrixWorld);
+    tip.set(0,-.083,0).sub(p.position).applyMatrix4(p.matrixWorld);
     inverse.copy(el.matrixWorld).invert();
     low.copy(tip).applyMatrix4(inverse).multiply(el.scale).applyQuaternion(el.quaternion);
     const wide=side*(catchHold?.176:heavy?.238+.115*recoil:.195+.126*recoil);
@@ -36958,7 +36958,8 @@ function pressPalm(z,r,v,profile,plant,width,travel,lift) {
   vaultRoll.copy(qEuler(0,-profile.roll*side,0)).multiply(qEuler(0,0,profile.flex*side))
     .multiply(qEuler(0,profile.roll*side,0));
   B['grip'+k].quaternion.slerp(vaultRoll,plant);
-  if(profile.arc){
+  if(!profile.arc)B['finger'+k].quaternion.slerp(vaultRoll.identity(),plant);
+  else {
     vaultRoll.copy(qEuler(0,-profile.roll*side,0)).multiply(qEuler(0,0,-profile.arc*side))
       .multiply(qEuler(0,profile.roll*side,0));
     B['finger'+k].quaternion.slerp(vaultRoll,plant);
@@ -41001,7 +41002,7 @@ function fitBruteGlove({arm,side,bone,first,wrist,geo,ox,oy,oz,X,Y,Z,extra,verte
   for(const j of arm){
     const x=side*(X(j)-x0),y=y0-Y(j),z=Z(j)-z0;
     const depth=x*c+z*s;
-    points[j]=[z*c-x*s,y*a-depth*d,y*d+depth*a,wt.getX(j),wt.getY(j),wt.getZ(j)];
+    points[j]=[z*c-x*s,y*a-depth*d,y*d+depth*a,wt.getX(j),wt.getY(j),wt.getZ(j),wt.getW(j)];
   }
   // On the two near meshes use the original triangles for the glove
   // backing. Share their positions and weights with the cuff. No
@@ -41088,8 +41089,8 @@ function fitBruteGlove({arm,side,bone,first,wrist,geo,ox,oy,oz,X,Y,Z,extra,verte
     const normal=base(x+z*q,h,z-x*q);
     const j=vertex(x0+X1,y0+Y1,z0+Z1,...normal,col,tag,0,partId,u,v,bone);
     const i=(j-p.count)*4;
-    extra.skinIndex[i+1]=first;extra.skinIndex[i+2]=first+1;
-    for(let k=0;k<3;k++)extra.skinWeight[i+k]=lerp(lo[3+k],hi[3+k],m);
+    extra.skinIndex[i+1]=first;extra.skinIndex[i+2]=first+1;extra.skinIndex[i+3]=first+2;
+    for(let k=0;k<4;k++)extra.skinWeight[i+k]=lerp(lo[3+k],hi[3+k],m);
     return j;
   }
   function armour(i,from,to,angle,span,lift,colour,material,style){
@@ -41597,6 +41598,36 @@ const INJURY = {
   boss:          [35,14,22, 2,0x111,6.1,1.2,.35]
 };
 
+// Fit a transverse bend axis through the middle knuckles of each hand.
+// Roll, finger slope (radians), reach, depth correction and falloff (mm),
+// and maximum additional curl. Left and right scans are asymmetric.
+// The Runner instead hinges two surviving fingers separately at the palm.
+const DIGIT_FIT={
+  walker_dock:   [[.343,.57,43.3,-12.1,35.5,.646],[.315,.57,38.5,-13.2,36,.637]],
+  walker:        [[.177,.367,33.1,-7.7,36,.624],[.02,.117,36.3,-4.4,35.6,.635]],
+  walker_vendor: [[.302,.42,37.7,-10.8,36,.576],[.285,.42,37.7,-12.2,36,.604]],
+  alpha:         [[-.614,.18,60.9,14.6,35.2,.725],[-.624,.117,59.2,18.8,33,.746]],
+  climber:       [[.27,.633,35,-9.5,36,.432],[.237,.57,36.7,-7.6,36,.521]],
+  boss:          [[.696,.639,54,-17.2,36,.291],[.032,.57,72,-9,30.1,.577]],
+  spitter:       [[.238,.42,36,-5.5,36,.482],[.173,.367,33.3,-6.3,36,.537]],
+  screamer:      [[-.047,.42,30.3,-10.6,36,.434],[-.096,.449,29,-12.3,36,.459]],
+  brute:         [[.311,.82,58.5,-8.1,36,.515],[.334,.82,61.9,-7.5,36,.483]]
+};
+function fitDigit(name,side,knuckle){
+  const fit=DIGIT_FIT[name];
+  if(!fit)return null;
+  const [axis,angle,reach,offset,width,limit]=fit[side>0?1:0];
+  const c=Math.cos(angle),s=Math.sin(angle);
+  const u=side*Math.cos(axis),v=Math.sin(axis);
+  const d=(-s*reach-c*offset)*.001;
+  const joint=new THREE.Vector3(u*d,(-c*reach+s*offset)*.001,v*d);
+  const x=knuckle.x+joint.x,y=knuckle.y+joint.y,z=knuckle.z+joint.z;
+  return {joint,axis,limit,weight(a,b,f){
+    const t=(y-b)*c+((x-a)*u+(z-f)*v)*s;
+    return zEase(t,-.001*width,.001*width);
+  }};
+}
+
 // Extend the shared buffers once at template load. None of this runs when a
 // body spawns. Only the close index addresses the oral cavity and lids.
 // COLOR.w tags 2..11 distinguish wet tissue, enamel, cornea, lid, hair,
@@ -41979,7 +42010,8 @@ function buildAnatomy(name,geo,close,skel,logical){
     const wrist=pivot(tip+(offset.y-tip)*.386),knuckle=pivot(tip+.086);
     // addAnkles appends two joints before the hand hierarchy.
     const separate=name==='runner',arc=separate?(side>0?.709:.814):0;
-    const first=skel.bones.length+2+(separate?3:2)*hands.length;
+    const digit=fitDigit(name,side,knuckle);
+    const first=skel.bones.length+2+3*hands.length;
     // Palm support along a flattened wrist and curled fingertip.
     // Include the skin weights of the shared knuckle joint.
     const [roll,pitch,flex]=support?.[side>0?1:0]||[0,.321,-.534];
@@ -42006,17 +42038,20 @@ function buildAnatomy(name,geo,close,skel,logical){
       const centre=base+depth(knuckle.x-p.getX(i),knuckle.z-p.getZ(i))*ap+(y-knuckle.y)*as;
       pad=Math.max(pad,lerp(middle,lerp(tip,centre,digitWeight(i)),curl));
     }
-    hands.push({k,bone,w:wrist.clone().sub(offset),f:knuckle.clone().sub(wrist),pad:pad+.003,roll,pitch,flex,arc});
+    hands.push({k,bone,w:wrist.clone().sub(offset),f:knuckle.clone().sub(wrist),pad:pad+.003,roll,pitch,flex,arc,digit});
     const nails=[];
     for(const j of arm){
       const y=p.getY(j),roll=1-zEase(y,wrist.y-.046,wrist.y+.049);
       if(roll<=0)continue;
       const curl=1-zEase(y,knuckle.y-.035,knuckle.y+.021);
-      const press=digitWeight(j);
+      const press=digit?digit.weight(p.getX(j),y,p.getZ(j)):digitWeight(j);
       id.setXYZW(j,bone,first,first+1,press?first+2:0);
       wt.setXYZW(j,1-roll,roll*(1-curl),roll*curl*(1-press),roll*curl*press);
       const tendons=Math.cos((p.getZ(j)-wrist.z)*283+side*y*16);
-      p.setX(j,p.getX(j)+side*.0018*tendons*roll*(1-curl)*Math.max(0,side*n.getX(j)));
+      // Some wrist panels have split normals at the atlas cuts. Give copies
+      // of a vertex the same relief so the skin stays watertight.
+      const back=(name==='alpha'||name==='walker'&&k==='L')?zEase(side*(p.getX(j)-wrist.x),-.009,.025):Math.max(0,side*n.getX(j));
+      p.setX(j,p.getX(j)+side*.0018*tendons*roll*(1-curl)*back);
       if(y<tip+.049&&depth(n.getX(j),n.getZ(j))>.51&&Math.abs(n.getY(j))<.66)nails.push(j);
     }
     // Small stained plates on the outward surfaces of separated tips.
@@ -42086,10 +42121,9 @@ function buildAnatomy(name,geo,close,skel,logical){
 
 // The same axes and inverse bind transforms are used by every instance.
 function fitHands(profile,bones,inverses,B) {
-  for(const {k,bone,w,f,arc} of profile){
+  for(const {k,bone,w,f,digit} of profile){
     let parent=bone;
-    const joints=[['wrist',w],['grip',f]];
-    if(arc)joints.push(['finger',new THREE.Vector3()]);
+    const joints=[['wrist',w],['grip',f],['finger',digit?.joint||new THREE.Vector3()]];
     for(const [label,offset] of joints){
       const b=new THREE.Bone();
       b.name=label+k;b.position.copy(offset);B[b.name]=b;
@@ -42104,7 +42138,7 @@ function handPose(z,r,time) {
   const hold=z.climbState==='perch'||z.crawl,alive=!z.dead;
   const recoil=alive?Math.min(1,Math.abs(z.R.h)*3):0;
   const grab=alive&&z.moveName?zEase(z.atkT,.18,.49)*(1-zEase(z.atkT,.63,.96)):0;
-  for(const {k,roll,arc} of r.mz.hands){
+  for(const {k,roll,arc,digit} of r.mz.hands){
     const side=k==='R'?1:-1,t=time*2.7+z.seed*2+side;
     const flex=alive?.065*Math.sin(t+.42*Math.sin(.71*t))+.028*Math.sin(t*2.32):0;
     const lag=clamp(z.motion?.turn||0,-3,3)*.019;
@@ -42126,7 +42160,19 @@ function handPose(z,r,time) {
     const squeeze=(bind?.448:z.moveName==='maul'?.319:-.128)*catchW;
     const bend=.09+flex+(hold?.26:.31*grab)+recoil*.085+tension+.31*close+squeeze;
     const grip=r.B['grip'+k].quaternion;
-    if(!arc)grip.copy(qEuler(flex,0,-side*bend));
+    if(!arc){
+      // Part the fingers on the reach. The knuckles close a beat after
+      // the palm makes contact. An interrupted grip never finishes.
+      const reach=Math.max(grab,close);
+      const rest=.216+.084*Math.sin(t*1.044)+.056*Math.sin(t*2.7);
+      const hook=contact?(bind?.978:z.moveName==='maul'?.828:.632)*catchW*
+        zEase(beat,side===z.handSide?.01:.046,bind?.181:.132):0;
+      const load=alive?lerp(rest,.012,reach)+hook+.125*recoil:0;
+      grip.copy(qEuler(flex,0,-side*(bend-.169*hook)));
+      const joint=r.B['finger'+k],angle=clamp(load,0,1)*digit.limit;
+      joint.quaternion.copy(qEuler(0,-side*digit.axis,0))
+        .multiply(qEuler(0,0,-side*angle)).multiply(qEuler(0,side*digit.axis,0));
+    }
     else {
       grip.copy(qEuler(flex,-side*roll,0)).multiply(qEuler(0,0,-side*bend)).multiply(qEuler(0,side*roll,0));
       r.B['finger'+k].quaternion.copy(qEuler(0,-side*roll,0))

@@ -34,10 +34,10 @@ module.exports=async(p,save)=>{
     if(!m.mid||!m.remote||m.remote.index.count>=m.far.index.count)throw Error('Incomplete levels '+name);
     if(!rig.B.wristL||!rig.B.gripR||m.hands.length!==2)throw Error('Hand binding '+name);
     const bones=rig.mesh.skeleton.bones;
-    if(bones.length!==m.boneNames.length+2+(name==='runner'?6:4))throw Error('Hand hierarchy '+name);
-    if(name==='runner')for(const k of ['L','R']){
+    if(bones.length!==m.boneNames.length+2+6)throw Error('Hand hierarchy '+name);
+    for(const k of ['L','R']){
      if(!bones.includes(rig.B['finger'+k])||rig.B['finger'+k].parent!==rig.B['grip'+k])
-      throw Error('Runner finger '+k);
+      throw Error(name+' finger '+k);
     }
     const tags=new Set();
     for(const i of close.array)tags.add(attr.color.getW(i));

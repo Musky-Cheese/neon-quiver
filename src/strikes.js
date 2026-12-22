@@ -175,8 +175,8 @@ function zContact(z, p) {
       if(z.rig?.mz&&!z.crawl&&z.moveName!=='rake'){
         const hit=z.touchPoint={phase:t,last:t,x:p.x,y:p.y+p.eyeH,z:p.z};
         for(const {k} of z.rig.mz.hands){
-          const m=(B['finger'+k]||B['grip'+k]).matrixWorld.elements;
-          hit[k]=m[13]-.083*m[5];
+          const p=B['finger'+k];
+          hit[k]=pressIK.tip.set(0,-.083,0).sub(p.position).applyMatrix4(p.matrixWorld).y;
         }
       }
       const hp = p.hp;
@@ -221,10 +221,10 @@ function pressStrike(z,r){
     const side=k==='L'?-1:1,first=side===z.handSide;
     const w=stop*(1-zEase(z.atkT,(catchHold?.799:.695)+(first?.024:-.016),first?.994:.976));
     if(w<.0001)continue;
-    const arm=B['shoulder'+k],el=B['elbow'+k],p=B['finger'+k]||B['grip'+k];
+    const arm=B['shoulder'+k],el=B['elbow'+k],p=B['finger'+k];
     // Track the two long fingers. All rotations are local to the
     // shoulder socket, including the scanned body's nonuniform scale.
-    tip.set(0,-.083,0).applyMatrix4(p.matrixWorld);
+    tip.set(0,-.083,0).sub(p.position).applyMatrix4(p.matrixWorld);
     inverse.copy(el.matrixWorld).invert();
     low.copy(tip).applyMatrix4(inverse).multiply(el.scale).applyQuaternion(el.quaternion);
     const wide=side*(catchHold?.176:heavy?.238+.115*recoil:.195+.126*recoil);
