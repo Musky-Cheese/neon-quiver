@@ -264,7 +264,7 @@ function buildLakeFoliage(){
     mesh.name=far?'forest-needles':'garden-boughs';
     mesh.matrixAutoUpdate=false;mesh.castShadow=!far;mesh.receiveShadow=true;
     mesh.userData.streamRadius=far?240:175;
-    scene.add(mesh);WORLD_MESHES.push(mesh);
+    scene.add(mesh);WORLD_MESHES.push(mesh);fastDrawRegister(mesh);
   }
   LAKE_BOUGHS.length=0;
 }

@@ -235,6 +235,8 @@ scene.add(rainLines);
 const snowPts=snowGPU(2600),snowMat=snowPts.material;
 let snowDriftT = 0;   // last frame time, for adding up the snow's wind drift
 snowPts.frustumCulled = false; snowPts.renderOrder = 11; snowPts.matrixAutoUpdate = false; scene.add(snowPts);
+const motesPts=motesGPU(720),motesMat=motesPts.material;
+motesPts.frustumCulled = false; motesPts.renderOrder = 11; motesPts.matrixAutoUpdate = false; scene.add(motesPts);
 
 /* ---------------- lights ---------------- */
 const hemi = new THREE.HemisphereLight(0xffffff, 0x000000, Math.PI); hemi.layers.enableAll(); scene.add(hemi);
@@ -821,6 +823,11 @@ const _cullBoxW = new THREE.Box3();
     return false;
   }
   F.intersectsObject = function (object) {
+    // A registered static chunk sits at the identity: test its world-space bounds directly.
+    if (object.userData.nqFast !== undefined) {
+      const g = object.geometry, c = g.userData.cullBox;
+      if (g.boundingSphere !== null && c) return this.intersectsSphere(g.boundingSphere) && this.intersectsBox(c) && !outsideCorner(this, c);
+    }
     if (!sphereTest.call(this, object)) return false;
     const b = object.geometry && object.geometry.userData.cullBox;
     if(!b)return true;
@@ -922,6 +929,8 @@ function addWorldChunks(geo, castShadow, receiveShadow, name, packed) {
     }else if(name==='props')fillStreetDepth(mesh,true);
     mesh.userData.streamRadius = streamRadius;
     mesh.matrixAutoUpdate = false; mesh.frustumCulled = true; scene.add(mesh); WORLD_MESHES.push(mesh);
+    // Keep garden chunks mutable for prLayout() geometry hashing and prApply() material/uv1 swaps.
+    if (name !== 'garden') fastDrawRegister(mesh);
   }
 }
 
@@ -1085,7 +1094,7 @@ function buildBlossoms() {
     geo.setIndex(new THREE.BufferAttribute(I, 1)); geo.computeBoundingBox(); geo.computeBoundingSphere();
     const mesh = new THREE.Mesh(geo, mat); mesh.name = 'blossoms'; mesh.castShadow = true; mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = false; mesh.frustumCulled = true; mesh.userData.streamRadius = 300;
-    scene.add(mesh); WORLD_MESHES.push(mesh);
+    scene.add(mesh); WORLD_MESHES.push(mesh); fastDrawRegister(mesh);
   }
 }
 
@@ -1696,8 +1705,8 @@ const cubeCam = new THREE.CubeCamera(0.5, 1200, capRT); scene.add(cubeCam);
 const faceCam = new THREE.PerspectiveCamera(90, 1, 0.5, 1200); faceCam.matrixAutoUpdate = false; faceCam.matrixWorldAutoUpdate = false;
 // Hide what must not be baked into the cube (particles, rain, zombies, instanced batches) for one face render.
 function envHide(on) {
-  if (on) { ENV.vis = partPoints.visible; partPoints.visible = false; rainLines.visible = false; snowPts.visible = false; ENV.refl = NQU.uReflOn.value; NQU.uReflOn.value = 0; }
-  else { partPoints.visible = ENV.vis; rainLines.visible = true; snowPts.visible = true; NQU.uReflOn.value = ENV.refl; }
+  if (on) { ENV.vis = partPoints.visible; partPoints.visible = false; rainLines.visible = false; snowPts.visible = false; motesPts.visible = false; ENV.refl = NQU.uReflOn.value; NQU.uReflOn.value = 0; }
+  else { partPoints.visible = ENV.vis; rainLines.visible = true; snowPts.visible = true; motesPts.visible = true; NQU.uReflOn.value = ENV.refl; }
   if(CONTACTS.mesh)CONTACTS.mesh.visible=!on&&CONTACTS.mesh.count>0;
   if(footShade)footShade.visible=!on&&footShade.count>0;
   for(const z of ZRIG.live)if(z.rig){
@@ -1922,7 +1931,7 @@ function renderReflection(r) {
   NQU.uReflOn.value = 0; TEXN.refl.value = GPU_MIRROR;   // a pass can't sample the target it draws into
   const f = THEME.fog; r.setRenderTarget(reflRT); r.setClearColor(new THREE.Color(f[0], f[1], f[2]), 1); r.clear(true, true, false);
   renderer.shadowMap.needsUpdate = false;
-  partPoints.visible = false; rainLines.visible = false; snowPts.visible = false;
+  partPoints.visible = false; rainLines.visible = false; snowPts.visible = false; motesPts.visible = false;
   const printVis=CONTACTS.mesh.visible;CONTACTS.mesh.visible=false;
   const decalVis = DECAL_POOL.map(m => m.visible); for (const m of DECAL_POOL) m.visible = false;
   const hiddenRigs = [];
@@ -1951,7 +1960,7 @@ function renderReflection(r) {
   for (const m of mirrorOff) m.visible = true;
   CONTACTS.mesh.visible=printVis;
   for (const m of hiddenRigs) m.visible = true; for (let i = 0; i < DECAL_POOL.length; i++) DECAL_POOL[i].visible = decalVis[i];
-  partPoints.visible = true; rainLines.visible = true; snowPts.visible = true;
+  partPoints.visible = true; rainLines.visible = true; snowPts.visible = true; motesPts.visible = true;
   NQU.uReflOn.value = 1;
   TEXN.refl.value = reflRT.texture;
   REFL_CACHE.valid = true; REFL_CACHE.frame = R3.tick; REFL_CACHE.matrix.copy(camera.matrixWorld);
@@ -2185,6 +2194,18 @@ function render3(time,W,H,fov,cam,viewW,viewH) {
   }
   snowMat.uniforms.uPx.value = H / 1000;
   snowMat.uniforms.uCol.value.setRGB(T.rainCol[0] * 0.8 + 0.25, T.rainCol[1] * 0.8 + 0.25, T.rainCol[2] * 0.8 + 0.27);
+  {
+    const MU = motesMat.uniforms, calm = Math.max(0, 1 - rk * 1.4) * Math.max(0, 1 - sk * 1.6);
+    const sunAmt = clamp((T.sun - 0.15) * 0.65, 0, 1);
+    MU.uSunK.value = SETTINGS.quality === 1 ? 0 : calm * (sunAmt * 0.78 + (T.name === 'Toxic Smog' ? 0.22 : 0));
+    MU.uPetalK.value = SETTINGS.quality === 1 ? 0 : (0.35 + sunAmt * 0.65) * Math.max(0.2, 1 - sk * 1.4);
+    MU.uDrift.value.copy(snowMat.uniforms.uDrift.value);
+    MU.uPx.value = H / 1000;
+    const sc = T.sunCol || [1, 0.94, 0.82];
+    MU.uDustCol.value.setRGB(sc[0] * 0.85 + 0.15, sc[1] * 0.85 + 0.12, sc[2] * 0.78 + 0.08);
+    MU.uPetalCol.value.setRGB(0.95 + sc[0] * 0.15, 0.66 + sc[1] * 0.14, 0.76 + sc[2] * 0.12);
+    motesPts.visible = MU.uSunK.value > 0.01 || MU.uPetalK.value > 0.01;
+  }
   NQU.uWet.value = T.wet * WX.wet * (1 - WX.cover * 0.85); NQU.uSnowCov.value = WX.cover;
   NQU.uEnvK.value = T.envK !== undefined ? T.envK : 0.5; NQU.uRain.value = T.rain * rk * 1.4;
   NQU.uAirK.value = 0.0078 * (0.6 + T.rain * (0.3 + rk + sk * 1.2)) * (T.airK !== undefined ? T.airK : 1);

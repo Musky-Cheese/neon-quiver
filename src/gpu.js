@@ -1004,7 +1004,8 @@ function nqSurface(material, builder) {
       });
       // lit windows hold steady (the random quarter-second blackouts read as flicker, not as a failing grid)
       const reveal = min(min(wx.sub(x0),x1.sub(wx)),min(f.y.sub(y0),y1.sub(f.y)));
-      const bevelShade=mix(1,smoothstep(.012,.071,reveal).mul(.51).add(.49),det);
+      const lintel = smoothstep(.005,.15,y1.sub(f.y)).mul(.32).add(.68);
+      const bevelShade=mix(1,smoothstep(.012,.082,reveal).mul(.56).add(.44).mul(lintel),det);
       const wk = glass.mul(lit).mul(access.mul(.52).add(.48)).mul(mull.mul(0.85).oneMinus()).mul(blind.mul(.88).oneMinus()).mul(room).mul(bevelShade);
       // Below ~3 px per window the lit cells are sub-pixel sparkle: every step moved the pixel grid onto different random
       // cells, so distant windows twinkled on and off. There the per-cell lights blend into the facade's mean window glow
@@ -1047,8 +1048,10 @@ function nqSurface(material, builder) {
       });
       // dirty water runs down from every sill; sheltered walls collect more soot (less of it sticks to the glazed spandrels)
       const sill = stepT(x0, wx).mul(stepT(wx, x1)).mul(stepT(f.y, y0)).mul(smoothstep(0, y0, f.y)).mul(vn(vec2(fc.x.mul(14), id.y.mul(3.1))).mul(0.7).add(0.3));
-      const grime = smoothstep(4, 0, fc.y).mul(0.35).add(streak.mul(0.5)).add(sill.mul(0.55)).add(nqOcc.oneMinus().mul(0.45));
-      wall.mulAssign(clampT(grime, 0, 1.4).mul(spd.mul(-0.5).add(1)).mul(-0.5).add(1));
+      const ledgeAO = smoothstep(0, 0.13, f.y).mul(0.14).add(0.86);
+      const bTone = mix(vec3(0.92, 0.94, 0.99), vec3(1.06, 1.01, 0.94), bseed);
+      const grime = smoothstep(4, 0, fc.y).mul(0.35).add(streak.mul(0.54)).add(sill.mul(0.62)).add(nqOcc.oneMinus().mul(0.45));
+      wall.mulAssign(bTone.mul(ledgeAO).mul(clampT(grime, 0, 1.45).mul(spd.mul(-0.5).add(1)).mul(-0.52).add(1)));
       // the faces of a block turned toward the moon's side of the sky (theme discDir) catch a little more of its light than the
       // ones turned away, so two sides of a tower part at the corner instead of reading as one flat grey cut-out
       wall.mulAssign(dot(N0.xz, vec2(-0.6, -0.8)).mul(0.24).add(1));
@@ -1073,6 +1076,17 @@ function nqSurface(material, builder) {
       base.assign(mix(mix(wall, select(brk, vec3(0.13, 0.12, 0.105), vec3(0.075, 0.08, 0.09)), frame), mix(gcol, vec3(0.05, 0.04, 0.034).mul(gh.add(0.5)), cur.mul(0.7)), glass));
       // Laminated panes carry a second, broader specular lobe.
       const plateau=max(abs(W.x),abs(W.z));
+      // Midground and skyline towers catch sky gradient & solar glint across tilted panes.
+      const Vwin=normalize(cameraPosition.sub(W));
+      const paneN=normalize(N0.add(vec3(glassTilt.y,glassTilt.z,glassTilt.y).mul(.55).add(vec3(gh.sub(.5),fabric.sub(.5),gh.sub(.5)).mul(.035))));
+      const Rwin=THREE.TSL.reflect(Vwin.negate(),paneN);
+      const fresWin=pow(clampT(abs(dot(paneN,Vwin)),0,1).oneMinus(),3.1).mul(.76).add(.14);
+      const skyRefl=mix(NQN.uFogCol.mul(.78),PRU.ambHi.mul(1.18).add(vec3(.07,.11,.17).mul(PRU.day)),smoothstep(-.08,.55,Rwin.y));
+      const sunGlint=NQN.uSunCol.mul(pow(max(0,dot(Rwin,NQN.uSunDir)),52)).mul(.58);
+      const outsideRing=mix(float(.28),float(1),smoothstep(64,82,plateau).max(smoothstep(95,132,W.y)));
+      const glassBoost=glass.mul(bevelShade).mul(mull.mul(-.92).add(1)).mul(unlit.mul(.65).add(.35));
+      emis.addAssign(skyRefl.mul(fresWin).mul(.32).add(sunGlint.mul(fresWin.mul(.5).add(.5)))
+        .mul(glassBoost).mul(mix(1,1.35,spd)).mul(outsideRing).mul(NQN.uEnvK.mul(.65).add(.35)));
       If(REFLECT.gain.greaterThan(.001).and(NQN.uEnvK.greaterThan(0))
         .and(plateau.greaterThan(40.91))
         .and(plateau.lessThan(79)).and(W.y.greaterThan(6.47)).and(W.y.lessThan(137))
@@ -1223,12 +1237,23 @@ function nqSurface(material, builder) {
       rough.assign(wet.mul(-.421).add(.852));rimK.assign(.11);
     });
   });
-  surface(12.5, 13.5, () => {    // wood slats: grain, darker and slicker when wet
+  surface(12.5, 13.5, () => {    // cedar/cypress wood slats: plank joints, flowing grain fibers, damp base splash, wet satin sheen
     if (!city) return;
-    const gr = vn(vec2(W.x.add(W.z).mul(3.1), W.y.mul(40))).mul(0.5).add(vn(W.xz.mul(23)).mul(0.5));
+    const horiz = abs(N0.y).greaterThan(0.5);
+    const along = select(horiz, W.x, W.y), across = select(horiz, W.z, fcW.x);
+    const plank = across.mul(6.2), plankId = floor(plank), pf = fract(plank);
+    const pWidth = max(0.015, fwidth(plank).mul(0.65));
+    const seam = smoothstep(0.008, pWidth.add(0.055), min(pf, pf.oneMinus())).oneMinus();
+    const plankTone = h21(vec2(plankId, floor(along.mul(0.35)))).mul(0.24).add(0.88);
+    const warp = vn(vec2(along.mul(1.2), across.mul(4.5).add(plankId.mul(3.7)))).mul(2.6);
+    const ring = vn(vec2(along.mul(2.8), across.mul(36).add(warp))).mul(0.55)
+      .add(vn(vec2(along.mul(9.5), across.mul(78).add(warp.mul(1.4)))).mul(0.45));
+    const splash = smoothstep(0.0, 0.58, W.y).oneMinus().mul(vn(vec2(across.mul(4.2), W.y.mul(3.5)))).mul(0.36);
     const up = wetK.mul(stepT(0.5, N0.y));
-    base.mulAssign(gr.mul(0.45).add(0.7).mul(mix(1, 0.72, up)));
-    bumpH.assign(gr.mul(0.002)); rough.assign(mix(0.62, 0.35, up)); rimK.assign(0.5);
+    base.mulAssign(plankTone.mul(ring.mul(0.42).add(0.74)).mul(seam.mul(-0.46).add(1)).mul(splash.oneMinus()).mul(mix(1, 0.68, up)));
+    bumpH.assign(ring.mul(0.0024).sub(seam.mul(0.0042)));
+    rough.assign(mix(ring.mul(-0.14).add(0.72), ring.mul(-0.10).add(0.28), max(up, wet1.mul(0.45))));
+    envK.mulAssign(mix(1, 1.45, up)); rimK.assign(0.48);
   });
   surface(13.5, 14.5, () => {    // foliage: mottled leaves, light glowing through the canopy
     if (!city) return;
@@ -1319,7 +1344,7 @@ function nqSurface(material, builder) {
       nqTS.assign(film.mul(-0.6).add(0.78));
     });
   });
-  surface(16.5, 17.5, () => {    // moss lawn strewn with fallen blossom
+  surface(16.5, 17.5, () => {    // moss lawn, alpine forest slopes & stratified mossy rock ledges
     if (!city) return;
     NQP.nap.assign(.956);
     const patch=vnSlope(W.xz.mul(7.3)).toVar(),fine=vnSlope(W.xz.mul(31)).toVar();
@@ -1327,22 +1352,53 @@ function nqSurface(material, builder) {
     base.mulAssign(n1.mul(0.5).add(0.6).add(n2.mul(0.25)).sub(n3.mul(0.15)));
     const bare = smoothstep(.45,.83,n1.mul(.61).add(n2.mul(.36)).add(n3.mul(.16)));
     base.assign(mix(base,vec3(.113,.077,.043).mul(n3.add(.36)),bare.mul(.54)));
+    // Sloped hills & mountain ridges: blend stratified mossy basalt/granite outcrops and woodland pine-needle duff
+    const slopeK = smoothstep(.955, .64, N0.y).toVar();
+    const elevK = smoothstep(.55, 4.8, W.y).toVar();
+    const macroR = vn(W.xz.mul(.24).add(vec2(W.y.mul(.18), 3.1)));
+    const rockK = smoothstep(.16, .58, slopeK.mul(1.15).add(elevK.mul(.28)).add(macroR.sub(.5).mul(.42))).toVar();
+    const duffK = elevK.mul(rockK.oneMinus()).mul(smoothstep(.28, .78, vn(W.xz.mul(.52).add(1.7))));
+    const strata = vn(vec2(W.x.mul(.38).add(W.z.mul(.31)), W.y.mul(2.35).add(macroR.mul(2.1))));
+    const crag = abs(vn(W.xz.mul(1.85).add(W.y.mul(1.45))).sub(.5)).mul(2);
+    const granite = vn(W.xz.mul(13.5).add(W.y.mul(11.2)));
+    const rockCol = mix(vec3(.095,.102,.108), vec3(.225,.218,.205), strata.mul(.62).add(granite.mul(.38)))
+      .mul(smoothstep(.04,.55,crag).mul(.56).add(.44));
+    const ledgeMoss = smoothstep(.56,.88,N0.y).mul(smoothstep(.34,.74,vn(W.xz.mul(1.35).add(W.y.mul(.75)))));
+    const cliff = mix(rockCol, vec3(.062,.108,.044).mul(n2.mul(.4).add(.75)), ledgeMoss.mul(.72));
+    const duffCol = mix(vec3(.095,.072,.042), vec3(.142,.105,.058), n2).mul(n3.mul(.36).add(.78));
+    base.assign(mix(base, duffCol, duffK.mul(.62)));
+    base.assign(mix(base, cliff.mul(wet1.mul(-.26).add(1)), rockK));
     const width=max(fwidth(W.xz).x,fwidth(W.xz).y);
     const slope=fine.yz.mul(.124).mul(smoothstep(.013,.074,width).oneMinus())
       .add(patch.yz.mul(.0438).mul(smoothstep(.064,.228,width).oneMinus())).toVar();
-    NQP.filmSlope.assign(vec2(dot(slope,dFdx(W.xz)),dot(slope,dFdy(W.xz)))); rough.assign(mix(0.9, 0.55, wet1.mul(0.6))); rimK.assign(0.2);
+    NQP.filmSlope.assign(vec2(dot(slope,dFdx(W.xz)),dot(slope,dFdy(W.xz))));
+    bumpH.assign(rockK.mul(strata.mul(.014).add(crag.mul(.009)).sub(.01)));
+    rough.assign(mix(mix(0.9, 0.55, wet1.mul(0.6)), mix(0.84, 0.36, wet1), rockK)); rimK.assign(0.2);
   });
-  surface(18.5, 19.5, () => {    // overgrown lawn: patchy weeds, bare mud, wet sheen
+  surface(18.5, 19.5, () => {    // overgrown lawn & forested mountain ridges: weeds, mud, mossy cliff strata
     if (!city) return;
     NQP.nap.assign(.929);
     const patch=vnSlope(W.xz.mul(6.1)).toVar(),fine=vnSlope(W.xz.mul(27)).toVar();
     const n1=vn(W.xz.mul(0.7)),n2=patch.x,n3=fine.x;
     base.mulAssign(n1.mul(0.6).add(0.5).add(n2.mul(0.3)).sub(n3.mul(0.15)));
     base.assign(mix(base, vec3(0.05, 0.04, 0.03), smoothstep(0.55, 0.75, vn(W.xz.mul(0.35).add(4.2))).mul(0.8)));
+    const slopeK = smoothstep(.95, .62, N0.y).toVar();
+    const elevK = smoothstep(.7, 5.2, W.y).toVar();
+    const macroR = vn(W.xz.mul(.22).add(vec2(W.y.mul(.16), 7.3)));
+    const rockK = smoothstep(.18, .60, slopeK.mul(1.15).add(elevK.mul(.24)).add(macroR.sub(.5).mul(.4))).toVar();
+    const strata = vn(vec2(W.x.mul(.34).add(W.z.mul(.29)), W.y.mul(2.1).add(macroR.mul(1.9))));
+    const crag = abs(vn(W.xz.mul(1.7).add(W.y.mul(1.35))).sub(.5)).mul(2);
+    const rockCol = mix(vec3(.088,.094,.102), vec3(.21,.204,.192), strata.mul(.65).add(n3.mul(.35)))
+      .mul(smoothstep(.04,.55,crag).mul(.56).add(.44));
+    const ledgeMoss = smoothstep(.54,.86,N0.y).mul(smoothstep(.35,.75,vn(W.xz.mul(1.25).add(W.y.mul(.7)))));
+    const cliff = mix(rockCol, vec3(.058,.098,.042).mul(n2.mul(.38).add(.78)), ledgeMoss.mul(.74));
+    base.assign(mix(base, cliff.mul(wet1.mul(-.26).add(1)), rockK));
     const width=max(fwidth(W.xz).x,fwidth(W.xz).y);
     const slope=fine.yz.mul(.135).mul(smoothstep(.013,.074,width).oneMinus())
       .add(patch.yz.mul(.0366).mul(smoothstep(.064,.228,width).oneMinus())).toVar();
-    NQP.filmSlope.assign(vec2(dot(slope,dFdx(W.xz)),dot(slope,dFdy(W.xz)))); rough.assign(mix(0.92, 0.6, wet1.mul(0.5))); rimK.assign(0.2);
+    NQP.filmSlope.assign(vec2(dot(slope,dFdx(W.xz)),dot(slope,dFdy(W.xz))));
+    bumpH.assign(rockK.mul(strata.mul(.014).add(crag.mul(.009)).sub(.01)));
+    rough.assign(mix(mix(0.92, 0.6, wet1.mul(0.5)), mix(0.84, 0.36, wet1), rockK)); rimK.assign(0.2);
   });
   surface(22.5, 23.5, () => {    // harbour: black oily water, long swell, rain rings, a rainbow fuel sheen
     if (!city) return;
@@ -1473,7 +1529,7 @@ function nqSurface(material, builder) {
         const dark=smoothstep(.19,.57,seam).mul(cloth).mul(rain);
         base.mulAssign(dark.mul(-.218).add(1));
         rough.assign(clampT(tissue.g.sub(rain.mul(mix(.147,.071,cloth))).add(fleck.mul(.092))
-          .sub(beads.mul(.153)).sub(wetCut.mul(.215)).sub(slick.mul(.163)).sub(dark.mul(.187)),.204,.93));
+          .sub(beads.mul(.153)).sub(wetCut.mul(.245)).sub(slick.mul(.185)).sub(dark.mul(.187)),.145,.93));
         base.mulAssign(rain.mul(cloth.mul(-.105).sub(.049)).add(1));
         const sculpt=pits.gradient.add(grain.gradient.mul(close))
           .add(clothFold.gradient).add(trickle.gradient.mul(flow));
@@ -1545,8 +1601,15 @@ function nqSurface(material, builder) {
         const side=pow(max(0,dot(R,vec3(.845,.343,.409))),17);
         const sheen=vec3(.19,.22,.255).mul(key).add(vec3(.144,.099,.075).mul(side));
         emis.addAssign(sheen.mul(slick.add(.25).mul(mix(exposed,face,.32))).mul(cavity).mul(NQN.uZRim).mul(1.4));
+        // Physically-motivated subsurface scattering across exposed flesh terminator & thin backlit edges
+        const ndL=dot(N0,NQN.uSunDir);
+        const wrapSSS=smoothstep(-.32,.42,ndL).mul(smoothstep(.68,-.05,ndL));
+        const backSSS=pow(max(0,dot(V.negate(),NQN.uSunDir)),2.8);
+        const fleshMask=mix(exposed,face,.52).mul(cavity).mul(skin.x.oneMinus());
+        emis.addAssign(vec3(.34,.072,.038).mul(NQN.uSunCol).mul(wrapSSS.mul(.52).add(backSSS.mul(.62))).mul(fleshMask));
+        const sunEye=NQN.uSunCol.mul(pow(max(0,dot(R,NQN.uSunDir)),72)).mul(.62).mul(detail);
         emis.addAssign(eyeTint.mul(focus.z).mul(iris.mul(.72).add(.28)).mul(pupil.mul(-.66).add(1))
-          .add(reflect).mul(socket));
+          .add(reflect).add(sunEye).mul(socket));
         // Bind-space mottling, tiny branching vessels and folded creases at
         // close range. Restrict these to estimated bare skin, never the mask.
         const bare=exposed.mul(smoothstep(.54,.76,tissue.g).oneMinus()).mul(close);
@@ -2220,8 +2283,9 @@ function nqSurface(material, builder) {
         const top=stepT(.5,fract(floor(u).add(floor(v)).mul(.25))).toVar();
         const stripe=select(top.greaterThan(.5),g.x,g.y).toVar();
         const k=smoothstep(.00058,.00163,px).oneMinus();
-        base.mulAssign(crossing.mul(top.mul(.47).add(.064)).sub(.19).mul(k).add(1));
-        rough.addAssign(crossing.mul(top.mul(-.151).add(.074)).add(stripe.mul(-.046)).mul(k));
+        base.mulAssign(crossing.mul(top.mul(.54).add(.072)).sub(.21).mul(k).add(1));
+        rough.addAssign(crossing.mul(top.mul(-.185).add(.082)).add(stripe.mul(-.062)).mul(k));
+        envK.mulAssign(top.mul(.38).add(1.06));
         const grd=sin(phase.mul(2)).mul(302*Math.PI).toVar();
         const tangent=grd.mul(r.mul(6).mul(mask.yx).mul(stripe.mul(.000027).add(.000017))
           .add(vec2(top,top.oneMinus()).mul(.000027).mul(crossing))).mul(k).toVar();
@@ -2233,12 +2297,20 @@ function nqSurface(material, builder) {
         rough.addAssign(grit.mul(.25));
         slope.addAssign(tread.yz.mul(resolved).mul(.041));
       });
+      // Tactile micro-sheen: crisp grazing reflection on machined alloy & carbon, soft microfiber rim on fabric/gloves
+      const Vvm=normalize(cameraPosition.sub(W));
+      const fresVM=pow(clampT(abs(dot(N0,Vvm)),0,1).oneMinus(),3.1);
+      const Rvm=THREE.TSL.reflect(Vvm.negate(),N0);
+      const sunVM=NQN.uSunCol.mul(pow(max(0,dot(Rvm,NQN.uSunDir)),select(alloy,float(42),float(24))));
+      const hardVM=select(alloy,float(1),select(fibre,float(.55),float(0)));
+      const clothVM=select(fabric.or(soft),float(1),float(0));
+      emis.addAssign(sunVM.mul(hardVM).mul(.18).add(PRU.ambHi.add(vec3(.04,.045,.05)).mul(fresVM).mul(clothVM.mul(.13).add(hardVM.mul(.09)))));
       NQP.filmSlope.assign(vec2(dot(slope,dx),dot(slope,dy)));
       If(finish.lessThan(41.5),()=>{
         const nick=smoothstep(.79,.95,vn(vec2(patch.x.add(patch.y.mul(.62)).mul(880),patch.y.mul(60))));
         const mark=nick.mul(resolved).mul(smoothstep(.23,.613,smooth));
-        base.addAssign(vec3(.16,.146,.13).mul(mark));
-        rough.subAssign(mark.mul(.14));
+        base.addAssign(vec3(.19,.175,.155).mul(mark));
+        rough.subAssign(mark.mul(.17));
       });
     }).ElseIf(M(5.5,7.5),()=>{
       const thread=sin(p.y.add(p.x).mul(217)).mul(cos(p.y.sub(p.z).mul(206)));

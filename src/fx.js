@@ -157,12 +157,12 @@ function fxFireAir(x, y, z, s, dt, heavy = false) {
       fxRange(2.6,4.5),fxRange(.55,.86)*s,fxRange(.57,.9)*Math.sqrt(s),FX_SOOT,heavy ? .88 : .72);
   }
   if (!near && !(heavy && d2<60**2)) return;
-  const pop = fxRand() < k * .56, n = pop ? 5 : fxRand() < k * 11 ? 1 : 0;
+  const pop = fxRand() < k * .88, n = pop ? 6 : fxRand() < k * 16 ? 1 : 0;
   for (let i = 0; i < n; i++) {
-    const v = pop ? 1.3 : .39;
-    fxEmber(x+fxRange(-.17,.17)*s,y+.11*s,z+fxRange(-.17,.17)*s,fxRange(-v,v)+(WX.flowX??WX.wind+WX.gust)*.44,
-      fxRange(1.1,3.8)*Math.sqrt(s),fxRange(-v,v)+(WX.flowZ||0)*.44,
-      pop?fxRange(.43,1.1):fxRange(.84,2.3),fxRange(.018,.044)*Math.sqrt(s),pop?5.2:-.4);
+    const v = pop ? 1.45 : .44;
+    fxEmber(x+fxRange(-.18,.18)*s,y+.12*s,z+fxRange(-.18,.18)*s,fxRange(-v,v)+(WX.flowX??WX.wind+WX.gust)*.52,
+      fxRange(1.2,4.2)*Math.sqrt(s),fxRange(-v,v)+(WX.flowZ||0)*.52,
+      pop?fxRange(.52,1.28):fxRange(1.05,2.75),fxRange(.019,.046)*Math.sqrt(s),pop?5.0:-.45);
   }
 }
 function fxCombustion(time, cam, fov, aspect) {

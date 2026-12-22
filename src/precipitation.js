@@ -4,6 +4,10 @@ const RAIN_U={
   rate:uniform(new THREE.Vector2()), speed:uniform(new THREE.Vector3())
 };
 const SNOW_U = { uAlpha: uniform(0.9), uCol: uniform(new THREE.Color()), uDens: uniform(0), uDrift: uniform(new THREE.Vector2()), uPx: uniform(1) };
+const MOTES_U = {
+  uSunK: uniform(0), uPetalK: uniform(0), uDrift: uniform(new THREE.Vector2()), uPx: uniform(1),
+  uDustCol: uniform(new THREE.Color(1, .94, .80)), uPetalCol: uniform(new THREE.Color(1, .76, .84))
+};
 // Evaluate the position in the same scope as the vertex transform, even
 // before the roof map is ready. A zero mapping scale means open sky.
 const indoorAt = (x,z,y) => stepT(.000001,NQN.uOccB.z).mul(stepT(max(y,float(.1)),
@@ -216,4 +220,67 @@ function snowGPU(n) {
     return vec4(U.uCol.mul(glow.mul(varying(K)).mul(U.uAlpha)),0);
   })(),12);
   m.uniforms = U; return new THREE.Mesh(g, m);
+}
+
+// Sunlit airborne pollen/dust motes across open air + backlit tumbling cherry petals
+// drifting around Sakura Gardens and the Plaza planters. Zero extra textures, zero CPU cost.
+function motesGPU(n) {
+  const g=new THREE.InstancedBufferGeometry();
+  g.index=SPRITE_QUAD.index;g.setAttribute('position',SPRITE_QUAD.attributes.position);
+  const p=new Float32Array(n*3),s=new Float32Array(n);
+  const rng=mulberry(0x5a4c91f);
+  for(let i=0;i<n;i++){
+    p[i*3]=rng()*28;p[i*3+1]=rng()*28;p[i*3+2]=rng()*14;s[i]=rng();
+  }
+  g.setAttribute('mpos',new THREE.InstancedBufferAttribute(p,3));
+  g.setAttribute('mseed',new THREE.InstancedBufferAttribute(s,1));
+  g.instanceCount=n;g.boundingSphere=new THREE.Sphere(new THREE.Vector3(),1e6);
+  const U=MOTES_U,m=basicGPU({transparent:true,depthWrite:false,...ADD});
+  const mCol=varyingProperty('vec3','moteCol');
+  const mShape=varyingProperty('vec3','moteShape'); // x=isPetal, y=spinAngle, z=tilt
+  m.vertexNode=Fn(()=>{
+    const P=attribute('mpos','vec3'),sd=attribute('mseed','float'),T=NQN.uTime,cp=cameraPosition,S=24;
+    const rnd=fract(sd.mul(9.71).add(P.x.mul(.19)).add(P.y.mul(.13)));
+    const isPetalSeed=stepT(.52,sd);
+    const sw=sin(T.mul(rnd.mul(.45).add(.35)).add(P.x.mul(2.1))).mul(1.15);
+    const sw2=cos(T.mul(rnd.mul(.38).add(.28)).add(P.y.mul(1.9))).mul(0.95);
+    const fallRate=mix(float(.08),float(.46),isPetalSeed).mul(rnd.mul(.55).add(.72));
+    const x=gmod(P.x.add(U.uDrift.x).add(sw).sub(cp.x),float(S)).sub(S*.5).add(cp.x);
+    const z=gmod(P.y.add(U.uDrift.y).add(sw2).sub(cp.z),float(S)).sub(S*.5).add(cp.z);
+    const y=gmod(P.z.sub(T.mul(fallRate)).sub(cp.y),float(12)).sub(2.4).add(cp.y);
+    const pos=vec3(x,y,z),diff=pos.sub(cp),dist=length(diff);
+    const ray=diff.div(max(.1,dist));
+    const nearGardens=smoothstep(138,164,z).max(smoothstep(42,24,max(abs(x),abs(z))));
+    const petalMask=isPetalSeed.mul(nearGardens).mul(U.uPetalK);
+    const dustMask=isPetalSeed.oneMinus().mul(U.uSunK);
+    const active=max(petalMask,dustMask);
+    const fade=smoothstep(.8,2.6,dist).mul(smoothstep(9.5,14.5,dist).oneMinus())
+      .mul(smoothstep(.15,.75,y)).mul(indoorAt(x,z,y).oneMinus());
+    const glint=pow(max(0,dot(ray,NQN.uSunDir)),4.5);
+    const shimmer=sin(T.mul(rnd.mul(2.2).add(1.1)).add(sd.mul(41))).mul(.32).add(.68);
+    const dustCol=U.uDustCol.mul(glint.mul(1.85).add(.28)).mul(shimmer).mul(.24);
+    const petalCol=U.uPetalCol.mul(glint.mul(1.35).add(.42)).mul(shimmer.mul(.35).add(.65)).mul(.44);
+    const isPetal=petalMask.greaterThan(dustMask);
+    mCol.assign(select(isPetal,petalCol,dustCol).mul(active).mul(fade));
+    const spin=T.mul(rnd.mul(1.8).add(.9)).add(sd.mul(27));
+    const tilt=sin(T.mul(rnd.mul(2.4).add(1.3)).add(P.x)).mul(.55).add(.62);
+    mShape.assign(vec3(select(isPetal,float(1),float(0)),spin,tilt));
+    const mv=cameraViewMatrix.mul(vec4(pos,1));
+    const basePx=select(isPetal,rnd.mul(28).add(20),rnd.mul(13).add(6.5));
+    const px=active.mul(fade).greaterThan(.002).select(clampT(U.uPx.mul(basePx).div(max(mv.z.negate(),.2)),1.2,U.uPx.mul(14)),float(0));
+    return spriteClip(mv,px);
+  })();
+  m.fragmentNode=taaReactive(Fn(()=>{
+    const q=attribute('position','vec3').xy;
+    const isP=mShape.x,ang=mShape.y,tilt=mShape.z;
+    const ca=cos(ang),sa=sin(ang);
+    const r=vec2(q.x.mul(ca).sub(q.y.mul(sa)),q.x.mul(sa).add(q.y.mul(ca)));
+    const petalDist=length(vec2(r.x.mul(1.15),r.y.div(max(.32,tilt)).mul(1.9)));
+    const notch=smoothstep(.45,.95,r.x).mul(smoothstep(.28,0,abs(r.y))).mul(.25);
+    const petalK=smoothstep(.92,.22,petalDist.add(notch));
+    const dustK=smoothstep(1,0,length(q)).pow2();
+    const mask=mix(dustK,petalK,isP);
+    return vec4(mCol.mul(mask),0);
+  })(),14);
+  m.uniforms=U;return new THREE.Mesh(g,m);
 }

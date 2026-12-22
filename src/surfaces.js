@@ -395,19 +395,23 @@ function residentialSurfaces(W,N,wall,T,wet,mat,mx,C,layer,strength){
   const {base,emis,bump,rough,envK,metal,rimK}=NQP;
   const dist=length(W.sub(cameraPosition)),near=smoothstep(21,69,dist).oneMinus().toVar();
   If(mat.lessThan(37.5),()=>{
-    const level=W.y.mul(6.36),id=floor(level);
-    const width=max(.013,fwidth(level).mul(.57)),joint=smoothstep(.01,width.add(.049),fract(level)).oneMinus().mul(near);
-    const grain=vn(wall.mul(vec2(1.095,44.57))),crust=vn(wall.mul(6.4));
-    const pigment=vn(vec2(wall.x.mul(.77),id.mul(39.4)));
-    const chips=smoothstep(.719,.857,crust.add(grain.mul(.074))).mul(near);
-    const green=smoothstep(.31,1.216,W.y).oneMinus().mul(crust);
-    const wash=vn(wall.mul(vec2(6.8,.537))).mul(.146).add(.881);
-    const tint=grain.mul(.097).add(pigment.mul(.197)).add(.842);
-    base.assign(mix(base.mul(tint),vec3(.079,.047,.025),chips.mul(.66))
-      .mul(wash).mul(joint.mul(-.52).add(1)).mul(wet.mul(-.16).add(1)));
-    base.assign(mix(base,vec3(.038,.055,.024),green.mul(.731)));
-    bump.assign(near.mul(fract(level).oneMinus().mul(.0072).sub(joint.mul(.0036)).add(grain.mul(.0021))));
-    rough.assign(wet.mul(-.29).add(.787));If(NQN.uTexOn.greaterThan(1.5),()=>{layer.assign(8);strength.assign(.51)});
+    const level=W.y.mul(6.36),id=floor(level),lf=fract(level);
+    const width=max(.013,fwidth(level).mul(.57)),joint=smoothstep(.01,width.add(.049),lf).oneMinus().mul(near);
+    const underLap=smoothstep(0,width.add(.16),lf).mul(.20).add(.80);
+    const grain=vn(wall.mul(vec2(1.095,44.57)));
+    const peelField=vn(wall.mul(vec2(1.45,17.8))).mul(.65).add(vn(wall.mul(vec2(5.1,.78))).mul(.35));
+    const pigment=vn(vec2(wall.x.mul(.48),id.mul(39.4)));
+    // Natural grain-aligned paint wear along lower board edges instead of spotted blotches
+    const edgeWear=smoothstep(.45,.04,lf).mul(.24).add(.76);
+    const chips=smoothstep(.76,.91,peelField.mul(edgeWear).add(grain.mul(.08))).mul(near);
+    const dampBase=smoothstep(.15,1.15,W.y).oneMinus().mul(vn(wall.mul(vec2(2.8,1.9))));
+    const wash=vn(wall.mul(vec2(4.4,.52))).mul(.12).add(.90);
+    const tint=grain.mul(.085).add(pigment.mul(.16)).add(.87);
+    base.assign(mix(base.mul(tint),vec3(.13,.095,.068),chips.mul(.34))
+      .mul(wash).mul(underLap).mul(joint.mul(-.56).add(1)).mul(wet.mul(-.18).add(1)));
+    base.assign(mix(base,vec3(.042,.056,.028),dampBase.mul(.46)));
+    bump.assign(near.mul(lf.oneMinus().mul(.0082).sub(joint.mul(.0042)).add(grain.mul(.0022))));
+    rough.assign(clampT(wet.mul(-.32).add(.74).sub(grain.mul(.07)),.28,.9));If(NQN.uTexOn.greaterThan(1.5),()=>{layer.assign(8);strength.assign(.51)});
   }).ElseIf(mat.lessThan(38.5),()=>{
     const u=W.x.mul(2.978),v=W.y.div(max(.26,abs(N.z))).mul(5.88);
     const row=floor(v),uni=u.add(fract(row.mul(.5)));
@@ -417,13 +421,14 @@ function residentialSurfaces(W,N,wall,T,wet,mat,mx,C,layer,strength){
     const a=h21(shingle),b=h21(shingle.add(54.21));
     const seam=smoothstep(.455,.491,q.y.add(delta.y.mul(.36)))
       .add(smoothstep(.484,.5,q.x).mul(.7)).mul(near).min(1);
-    const felt=vn(W.xz.mul(85)),lichen=smoothstep(.654,.892,vn(W.xz.mul(1.22)).add(felt.mul(.147)));
-    const aging=near.mul(a.mul(.381).sub(.154)).add(felt.mul(.187)).add(.874);
-    base.assign(mix(base.mul(aging).mul(seam.mul(-.586).add(1)),vec3(.071,.083,.036),lichen.mul(.577)));
+    const tabShadow=smoothstep(0,.20,fract(v)).mul(.22).add(.78);
+    const felt=vn(W.xz.mul(85)),lichen=smoothstep(.67,.90,vn(W.xz.mul(1.22)).add(felt.mul(.147)));
+    const aging=near.mul(a.mul(.34).sub(.13)).add(felt.mul(.187)).add(.88);
+    base.assign(mix(base.mul(aging).mul(tabShadow).mul(seam.mul(-.62).add(1)),vec3(.071,.083,.036),lichen.mul(.52)));
     base.mulAssign(wet.mul(-.346).add(1));
-    bump.assign(near.mul(fract(v).oneMinus().mul(.012).add(b.mul(.004)).add(felt.mul(.003)).sub(seam.mul(.007))));
-    rough.assign(mix(.844,.297,wet.mul(lichen.mul(-.546).add(1))));
-    metal.assign(.028);envK.assign(NQN.uEnvK.mul(1.12));If(NQN.uTexOn.greaterThan(1.5),()=>{layer.assign(12);strength.assign(.591)});
+    bump.assign(near.mul(fract(v).oneMinus().mul(.0135).add(b.mul(.004)).add(felt.mul(.0032)).sub(seam.mul(.0075))));
+    rough.assign(mix(.83,.28,wet.mul(lichen.mul(-.546).add(1))));
+    metal.assign(.028);envK.assign(NQN.uEnvK.mul(1.16));If(NQN.uTexOn.greaterThan(1.5),()=>{layer.assign(12);strength.assign(.591)});
   }).Else(()=>{
     // Local pane coordinates are independent of the house rotation. Intersect
     // the view ray with a box behind the sash, then project the curtains at
@@ -455,12 +460,17 @@ function residentialSurfaces(W,N,wall,T,wet,mat,mx,C,layer,strength){
     const glow=mix(.52,mix(ambient,fibres,opaque),near).mul(bevel);
     const beads=glazingFilm(wall,T,NQN.uRain).x.mul(near);
     const dirt=vn(wall.mul(vec2(7.45,.981)));
+    const fresH=pow(clampT(abs(dot(N,view.negate())),0,1).oneMinus(),3.1).mul(.72).add(.14);
+    const reflH=THREE.TSL.reflect(view,N);
+    const skyGlaze=mix(NQN.uFogCol.mul(.7),PRU.ambHi.mul(1.15).add(vec3(.06,.1,.15).mul(PRU.day)),smoothstep(-.05,.55,reflH.y));
+    const sunGlaze=NQN.uSunCol.mul(pow(max(0,dot(reflH,NQN.uSunDir)),48)).mul(.45);
     base.assign(mix(vec3(.018,.029,.036),vec3(.091,.091,.074),opaque.mul(.57))
       .mul(glow.mul(.834).add(.615)).add(dirt.mul(.009)).add(beads.mul(.057)));
     emis.assign(mix(vec3(.246,.421,.618),vec3(1.04,.468,.161),C.b.mul(.778).add(.219))
-      .mul(C.r).mul(glow).mul(NQN.uWin.mul(.829).add(.039)));
-    rough.assign(dirt.mul(.093).add(beads.mul(.083)).add(.076));metal.assign(.172);
-    envK.assign(NQN.uEnvK.mul(2.59));rimK.assign(.281);bump.assign(beads.mul(.00061));
+      .mul(C.r).mul(glow).mul(NQN.uWin.mul(.829).add(.039))
+      .add(skyGlaze.mul(fresH).mul(.24).add(sunGlaze.mul(fresH)).mul(bevel)));
+    rough.assign(dirt.mul(.093).add(beads.mul(.083)).add(.062));metal.assign(.172);
+    envK.assign(NQN.uEnvK.mul(2.75));rimK.assign(.281);bump.assign(beads.mul(.00061));
   });
 }
 
