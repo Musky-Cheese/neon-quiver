@@ -367,13 +367,17 @@ function gaitBody(z, r, m, dt, time) {
     w * c[2] * 0.44,
   );
   B.pelvis.quaternion.copy(qEuler(0, hipTwist, tilt));
-  const pitch = lean + (rush ? .07 : .149) * close;
-  B.spine.quaternion.copy(qEuler(pitch, yaw - hipTwist, roll - tilt));
+  // Asymmetric head cant, hunched spine, and uneven shoulder drop break up symmetrical silhouettes
+  const asymTilt = Math.sin(z.seed * 13.7) * (heavy ? .11 : .21);
+  const asymTwist = Math.cos(z.seed * 9.3) * (heavy ? .05 : .11);
+  const asymDrop = Math.sin(z.seed * 7.1) * (heavy ? .04 : .085);
+  const pitch = lean + (rush ? .09 : .165) * close + Math.abs(asymDrop) * .55;
+  B.spine.quaternion.copy(qEuler(pitch, yaw - hipTwist + asymTwist, roll - tilt + asymDrop));
   B.neck.quaternion.copy(qEuler(
-    0.172 + w * (0.43 * (c[8] - 0.51) - 0.16 * run) - pitch * .88 - .161 * m.attention + .84 * z.lookP,
-    z.look * .88 - yaw * .79 + .024*shiver, -roll * .66 + .085 * Math.sin(z.seed),
+    0.185 + w * (0.43 * (c[8] - 0.51) - 0.16 * run) - pitch * .86 - .161 * m.attention + .84 * z.lookP,
+    z.look * .88 - yaw * .79 - asymTwist * .45 + .024*shiver, -roll * .66 + asymTilt,
   ));
-  B.jaw.quaternion.copy(qEuler(0.18 + z.jaw * 0.32 + 0.045 * breath, 0, 0));
+  B.jaw.quaternion.copy(qEuler(0.24 + z.jaw * 0.34 + 0.055 * breath + .08 * close, 0, 0));
   const counter=z.detour;
   let prepare=0;
   if(counter&&counter.active===DETOUR.OVER&&!z.moveName&&z.vaultCd<=0){

@@ -584,8 +584,9 @@ function handPose(z,r,time) {
     const close=free*(m?.reaching||0)*(z.gaitProfile.lead===side?1:.28);
     const run=free*(z.type==='runner'?m?.run||0:0);
     const trail=run*side*Math.sin((m?.phase||0)*TAU-.32);
-    r.B['wrist'+k].quaternion.copy(qEuler(hold?-.14:.05+flex-.19*grab+.128*trail+.105*close,
-      -lag+side*(.063+grab*.08+.077*run),side*(.053+flex-.14*recoil-.15*run+.104*close)));
+    const asymWrist = alive ? Math.sin(z.seed * 11.3 + side * 2.1) * .16 : 0;
+    r.B['wrist'+k].quaternion.copy(qEuler(hold?-.14:.08+flex+asymWrist-.19*grab+.128*trail+.135*close,
+      -lag+side*(.078+grab*.08+.077*run)+asymWrist*.4,side*(.068+flex-.14*recoil-.15*run+.125*close)));
     const tension=(.466*run+.078*trail)*(1-.87*close);
     // Close around the shoulder after contact. The second hand follows
     // the first, then peels away earlier as the captor loses purchase.
@@ -596,7 +597,7 @@ function handPose(z,r,time) {
       (1-zEase(z.atkT,(bind?.792:.672)+(side===z.handSide?.021:-.017),.947)):0;
     if(catchW)addRot(r.B['wrist'+k],-.108*catchW,side*(bind?-.25:.106)*catchW,side*.083*catchW);
     const squeeze=(bind?.448:z.moveName==='maul'?.319:-.128)*catchW;
-    const bend=.09+flex+(hold?.26:.31*grab)+recoil*.085+tension+.31*close+squeeze;
+    const bend=.21+flex+(alive?.09*Math.abs(Math.sin(z.seed*5.7+side)):0)+(hold?.26:.31*grab)+recoil*.085+tension+.34*close+squeeze;
     const grip=r.B['grip'+k].quaternion;
     if(!arc){
       // Part the fingers on the reach. The knuckles close a beat after

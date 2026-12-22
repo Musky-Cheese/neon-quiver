@@ -3316,10 +3316,14 @@ function nqSurface(material, builder) {
         const slick=smoothstep(.295,.67,lum.add(.16).add(mottled.mul(.34))).mul(mix(exposed,face,.78)).mul(rain);
         const seam=clothFold.sample.mul(.63).add(pigment.mul(.33));
         const dark=smoothstep(.19,.57,seam).mul(cloth).mul(rain);
-        base.mulAssign(dark.mul(-.218).add(1));
-        rough.assign(clampT(tissue.g.sub(rain.mul(mix(.147,.071,cloth))).add(fleck.mul(.092))
-          .sub(beads.mul(.153)).sub(wetCut.mul(.245)).sub(slick.mul(.185)).sub(dark.mul(.187)),.145,.93));
-        base.mulAssign(rain.mul(cloth.mul(-.105).sub(.049)).add(1));
+        // Deepen cloth fold crevices so suits, shirts and vests gain real textile depth
+        const foldCrease=smoothstep(.22,.64,seam).mul(cloth).mul(cavity);
+        base.mulAssign(dark.mul(-.218).add(1).mul(foldCrease.mul(-.18).add(1)));
+        // Material separation: keep dry woven cloth truly matte (0.85..0.96) while skin stays waxy-damp and wounds stay glossy
+        const clothRough=mix(tissue.g,max(tissue.g,float(.88)),cloth.mul(rain.mul(-.38).add(1)));
+        rough.assign(clampT(clothRough.sub(rain.mul(mix(.155,.11,cloth))).add(fleck.mul(.092))
+          .sub(beads.mul(.153)).sub(wetCut.mul(.265)).sub(slick.mul(.195)),.14,.96));
+        base.mulAssign(rain.mul(cloth.mul(-.12).sub(.049)).add(1));
         const sculpt=pits.gradient.add(grain.gradient.mul(close))
           .add(clothFold.gradient).add(trickle.gradient.mul(flow));
         // Measure the cavity and wound relief about the pixel centre,
@@ -3376,9 +3380,14 @@ function nqSurface(material, builder) {
           .oneMinus().mul(detail).mul(eye.z);
         const eyeball=mix(vec3(.32,.3,.259),cornea,detail);
         const eyeZone=smoothstep(1,1.57,lid).oneMinus().mul(smoothstep(1.6,2.5,abs(C.z)).oneMinus());
+        // Sunken orbital shadow and gaunt cheek/jaw hollows break up smooth scanned head contours
+        const orbitalAO=smoothstep(.95,2.15,lid).oneMinus().mul(socket.oneMinus()).mul(smoothstep(1.5,2.6,abs(C.z)).oneMinus());
+        const gaunt=smoothstep(-1.9,-5.2,C.y).mul(smoothstep(1.15,3.5,abs(C.x))).mul(face).mul(socket.oneMinus());
         base.assign(mix(base,vec3(lum).mul(vec3(.78,.71,.64)),eyeZone.mul(.82)));
+        base.mulAssign(orbitalAO.mul(-.36).add(1).mul(gaunt.mul(-.24).add(1)));
+        nqOcc.mulAssign(orbitalAO.mul(-.32).add(1).mul(gaunt.mul(-.18).add(1)));
         base.assign(mix(base,eyeball,socket));
-        rough.assign(mix(rough,.206,socket));
+        rough.assign(mix(rough,.165,socket));
         bumpH.addAssign(socket.mul(.00084));
         const edge=abs(dot(N0,normalize(cameraPosition.sub(W)))).oneMinus();
         emis.assign(vec3(.029,.008,.004).mul(edge).mul(face).mul(cavity).mul(skin.x.oneMinus()));
@@ -3390,11 +3399,25 @@ function nqSurface(material, builder) {
         const side=pow(max(0,dot(R,vec3(.845,.343,.409))),17);
         const sheen=vec3(.19,.22,.255).mul(key).add(vec3(.144,.099,.075).mul(side));
         emis.addAssign(sheen.mul(slick.add(.25).mul(mix(exposed,face,.32))).mul(cavity).mul(NQN.uZRim).mul(1.4));
+        // Grazing cotton/wool microfiber sheen on matte cloth (replaces plastic specular)
+        const clothRim=pow(clampT(abs(dot(N0,V)),0,1).oneMinus(),3.1).mul(cloth).mul(cavity).mul(rain.mul(-.45).add(1));
+        emis.addAssign(PRU.ambHi.mul(.75).add(NQN.uSunCol.mul(.18)).add(vec3(.02)).mul(clothRim).mul(.13));
+        // Anisotropic strand breakup on scanned scalp hair (above brow, dark low-lum crown)
+        const scalp=smoothstep(1.35,2.65,C.y).mul(smoothstep(.24,.09,lum)).mul(face).mul(cloth.oneMinus()).mul(socket.oneMinus());
+        const strand=sin(C.x.mul(56).add(C.z.mul(46)).add(vn(C.xy.mul(8.5)).mul(5.2))).mul(close);
+        const Hhair=normalize(V.add(NQN.uSunDir));
+        const upH=select(abs(N0.y).greaterThan(.92),vec3(0,0,1),vec3(0,1,0));
+        const Thair=normalize(upH.sub(N0.mul(dot(upH,N0))));
+        const sinTH=sqrt(max(.001,float(1).sub(pow(dot(Hhair,Thair),2))));
+        const hairSpec=pow(sinTH,24).mul(strand.mul(.32).add(.72)).mul(scalp);
+        base.mulAssign(strand.mul(.14).mul(scalp).add(1));
+        bumpH.addAssign(strand.mul(.00095).mul(scalp));
+        emis.addAssign(NQN.uSunCol.mul(.45).add(PRU.ambHi.mul(.55)).mul(hairSpec).mul(.16).mul(cavity));
         // Physically-motivated subsurface scattering across exposed flesh terminator & thin backlit edges
         const ndL=dot(N0,NQN.uSunDir);
         const wrapSSS=smoothstep(-.32,.42,ndL).mul(smoothstep(.68,-.05,ndL));
         const backSSS=pow(max(0,dot(V.negate(),NQN.uSunDir)),2.8);
-        const fleshMask=mix(exposed,face,.52).mul(cavity).mul(skin.x.oneMinus());
+        const fleshMask=mix(exposed,face,.52).mul(cavity).mul(skin.x.oneMinus()).mul(scalp.oneMinus());
         emis.addAssign(vec3(.34,.072,.038).mul(NQN.uSunCol).mul(wrapSSS.mul(.52).add(backSSS.mul(.62))).mul(fleshMask));
         const sunEye=NQN.uSunCol.mul(pow(max(0,dot(R,NQN.uSunDir)),72)).mul(.62).mul(detail);
         emis.addAssign(eyeTint.mul(focus.z).mul(iris.mul(.72).add(.28)).mul(pupil.mul(-.66).add(1))
@@ -3474,6 +3497,13 @@ function nqSurface(material, builder) {
             base.mulAssign(mix(vec3(1.157,.932,.838),vec3(.67,.612,.585),dark));
             rough.assign(mix(.612,.199,meniscus));nqOcc.assign(.594);
             emis.assign(sheen.mul(meniscus).mul(eye.z).mul(NQN.uZRim).mul(1.27));
+          });
+          If(abs(tag.sub(6)).lessThan(.25),()=>{
+            // Anisotropic Kajiya-Kay strand shading on procedural hair tufts
+            const strand6=sin(st.x.mul(72).add(vn(st.mul(14)).mul(4.5))).mul(close);
+            base.mulAssign(strand6.mul(.18).add(.96));
+            rough.assign(clampT(float(.52).sub(rain.mul(.18)),.24,.72));
+            emis.addAssign(NQN.uSunCol.mul(.42).add(PRU.ambHi.mul(.58)).mul(pow(sinTH,22)).mul(strand6.mul(.35).add(.68)).mul(.17));
           });
           If(tag.greaterThan(7.5).or(tag.greaterThan(6.5).and(part.greaterThan(7.5))),()=>{
             const tape=abs(tag.sub(9)).lessThan(.25);
@@ -6735,7 +6765,11 @@ function buildFootShade() {
   g.setAttribute('iContact',new THREE.InstancedBufferAttribute(new Float32Array(128),1).setUsage(THREE.DynamicDrawUsage));
   mat.outputNode=Fn(()=>{
     const q=uv().sub(.5).mul(2),r2=dot(q,q);
-    const opacity=exp(r2.mul(-4.1)).mul(.54).mul(smoothstep(.69,1,r2).oneMinus()).mul(attribute('iContact','float'));
+    // Tight contact sole core + soft ambient skirt, slightly stronger in bright daylight so shoes plant with real weight
+    const core=exp(r2.mul(-9.5)).mul(.46);
+    const skirt=exp(r2.mul(-3.2)).mul(.42);
+    const dayBoost=PRU.day.mul(.26).add(.94);
+    const opacity=clampT(core.add(skirt).mul(dayBoost),0,.88).mul(smoothstep(.69,1,r2).oneMinus()).mul(attribute('iContact','float'));
     return vec4(0,0,0,opacity);
   })();
   const m=footShade=new THREE.InstancedMesh(g,mat,128);
@@ -6789,8 +6823,9 @@ function updateFootShade() {
         const contact=1-zEase((f[1]-y)/z.scale,.025,.185);
         if(contact<.04)continue;
         const yaw=step?.yaw??z.yaw,offset=.047*r;
-        shadePose.makeRotationY(yaw).scale(shadeSize.set(r*.345*contact,1,r*.58*contact))
+        shadePose.makeRotationY(yaw).scale(shadeSize.set(r*.37*contact,1,r*.62*contact))
           .setPosition(f[0]+offset*Math.sin(yaw),y+lift+.001,f[2]+offset*Math.cos(yaw));
+        opacity.setX(n,0.92+0.26*contact);
         m.setMatrixAt(n++,shadePose);
       }
     }
@@ -39800,13 +39835,17 @@ function gaitBody(z, r, m, dt, time) {
     w * c[2] * 0.44,
   );
   B.pelvis.quaternion.copy(qEuler(0, hipTwist, tilt));
-  const pitch = lean + (rush ? .07 : .149) * close;
-  B.spine.quaternion.copy(qEuler(pitch, yaw - hipTwist, roll - tilt));
+  // Asymmetric head cant, hunched spine, and uneven shoulder drop break up symmetrical silhouettes
+  const asymTilt = Math.sin(z.seed * 13.7) * (heavy ? .11 : .21);
+  const asymTwist = Math.cos(z.seed * 9.3) * (heavy ? .05 : .11);
+  const asymDrop = Math.sin(z.seed * 7.1) * (heavy ? .04 : .085);
+  const pitch = lean + (rush ? .09 : .165) * close + Math.abs(asymDrop) * .55;
+  B.spine.quaternion.copy(qEuler(pitch, yaw - hipTwist + asymTwist, roll - tilt + asymDrop));
   B.neck.quaternion.copy(qEuler(
-    0.172 + w * (0.43 * (c[8] - 0.51) - 0.16 * run) - pitch * .88 - .161 * m.attention + .84 * z.lookP,
-    z.look * .88 - yaw * .79 + .024*shiver, -roll * .66 + .085 * Math.sin(z.seed),
+    0.185 + w * (0.43 * (c[8] - 0.51) - 0.16 * run) - pitch * .86 - .161 * m.attention + .84 * z.lookP,
+    z.look * .88 - yaw * .79 - asymTwist * .45 + .024*shiver, -roll * .66 + asymTilt,
   ));
-  B.jaw.quaternion.copy(qEuler(0.18 + z.jaw * 0.32 + 0.045 * breath, 0, 0));
+  B.jaw.quaternion.copy(qEuler(0.24 + z.jaw * 0.34 + 0.055 * breath + .08 * close, 0, 0));
   const counter=z.detour;
   let prepare=0;
   if(counter&&counter.active===DETOUR.OVER&&!z.moveName&&z.vaultCd<=0){
@@ -42735,8 +42774,9 @@ function handPose(z,r,time) {
     const close=free*(m?.reaching||0)*(z.gaitProfile.lead===side?1:.28);
     const run=free*(z.type==='runner'?m?.run||0:0);
     const trail=run*side*Math.sin((m?.phase||0)*TAU-.32);
-    r.B['wrist'+k].quaternion.copy(qEuler(hold?-.14:.05+flex-.19*grab+.128*trail+.105*close,
-      -lag+side*(.063+grab*.08+.077*run),side*(.053+flex-.14*recoil-.15*run+.104*close)));
+    const asymWrist = alive ? Math.sin(z.seed * 11.3 + side * 2.1) * .16 : 0;
+    r.B['wrist'+k].quaternion.copy(qEuler(hold?-.14:.08+flex+asymWrist-.19*grab+.128*trail+.135*close,
+      -lag+side*(.078+grab*.08+.077*run)+asymWrist*.4,side*(.068+flex-.14*recoil-.15*run+.125*close)));
     const tension=(.466*run+.078*trail)*(1-.87*close);
     // Close around the shoulder after contact. The second hand follows
     // the first, then peels away earlier as the captor loses purchase.
@@ -42747,7 +42787,7 @@ function handPose(z,r,time) {
       (1-zEase(z.atkT,(bind?.792:.672)+(side===z.handSide?.021:-.017),.947)):0;
     if(catchW)addRot(r.B['wrist'+k],-.108*catchW,side*(bind?-.25:.106)*catchW,side*.083*catchW);
     const squeeze=(bind?.448:z.moveName==='maul'?.319:-.128)*catchW;
-    const bend=.09+flex+(hold?.26:.31*grab)+recoil*.085+tension+.31*close+squeeze;
+    const bend=.21+flex+(alive?.09*Math.abs(Math.sin(z.seed*5.7+side)):0)+(hold?.26:.31*grab)+recoil*.085+tension+.34*close+squeeze;
     const grip=r.B['grip'+k].quaternion;
     if(!arc){
       // Part the fingers on the reach. The knuckles close a beat after

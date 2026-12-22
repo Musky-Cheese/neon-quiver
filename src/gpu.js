@@ -1527,10 +1527,14 @@ function nqSurface(material, builder) {
         const slick=smoothstep(.295,.67,lum.add(.16).add(mottled.mul(.34))).mul(mix(exposed,face,.78)).mul(rain);
         const seam=clothFold.sample.mul(.63).add(pigment.mul(.33));
         const dark=smoothstep(.19,.57,seam).mul(cloth).mul(rain);
-        base.mulAssign(dark.mul(-.218).add(1));
-        rough.assign(clampT(tissue.g.sub(rain.mul(mix(.147,.071,cloth))).add(fleck.mul(.092))
-          .sub(beads.mul(.153)).sub(wetCut.mul(.245)).sub(slick.mul(.185)).sub(dark.mul(.187)),.145,.93));
-        base.mulAssign(rain.mul(cloth.mul(-.105).sub(.049)).add(1));
+        // Deepen cloth fold crevices so suits, shirts and vests gain real textile depth
+        const foldCrease=smoothstep(.22,.64,seam).mul(cloth).mul(cavity);
+        base.mulAssign(dark.mul(-.218).add(1).mul(foldCrease.mul(-.18).add(1)));
+        // Material separation: keep dry woven cloth truly matte (0.85..0.96) while skin stays waxy-damp and wounds stay glossy
+        const clothRough=mix(tissue.g,max(tissue.g,float(.88)),cloth.mul(rain.mul(-.38).add(1)));
+        rough.assign(clampT(clothRough.sub(rain.mul(mix(.155,.11,cloth))).add(fleck.mul(.092))
+          .sub(beads.mul(.153)).sub(wetCut.mul(.265)).sub(slick.mul(.195)),.14,.96));
+        base.mulAssign(rain.mul(cloth.mul(-.12).sub(.049)).add(1));
         const sculpt=pits.gradient.add(grain.gradient.mul(close))
           .add(clothFold.gradient).add(trickle.gradient.mul(flow));
         // Measure the cavity and wound relief about the pixel centre,
@@ -1587,9 +1591,14 @@ function nqSurface(material, builder) {
           .oneMinus().mul(detail).mul(eye.z);
         const eyeball=mix(vec3(.32,.3,.259),cornea,detail);
         const eyeZone=smoothstep(1,1.57,lid).oneMinus().mul(smoothstep(1.6,2.5,abs(C.z)).oneMinus());
+        // Sunken orbital shadow and gaunt cheek/jaw hollows break up smooth scanned head contours
+        const orbitalAO=smoothstep(.95,2.15,lid).oneMinus().mul(socket.oneMinus()).mul(smoothstep(1.5,2.6,abs(C.z)).oneMinus());
+        const gaunt=smoothstep(-1.9,-5.2,C.y).mul(smoothstep(1.15,3.5,abs(C.x))).mul(face).mul(socket.oneMinus());
         base.assign(mix(base,vec3(lum).mul(vec3(.78,.71,.64)),eyeZone.mul(.82)));
+        base.mulAssign(orbitalAO.mul(-.36).add(1).mul(gaunt.mul(-.24).add(1)));
+        nqOcc.mulAssign(orbitalAO.mul(-.32).add(1).mul(gaunt.mul(-.18).add(1)));
         base.assign(mix(base,eyeball,socket));
-        rough.assign(mix(rough,.206,socket));
+        rough.assign(mix(rough,.165,socket));
         bumpH.addAssign(socket.mul(.00084));
         const edge=abs(dot(N0,normalize(cameraPosition.sub(W)))).oneMinus();
         emis.assign(vec3(.029,.008,.004).mul(edge).mul(face).mul(cavity).mul(skin.x.oneMinus()));
@@ -1601,11 +1610,25 @@ function nqSurface(material, builder) {
         const side=pow(max(0,dot(R,vec3(.845,.343,.409))),17);
         const sheen=vec3(.19,.22,.255).mul(key).add(vec3(.144,.099,.075).mul(side));
         emis.addAssign(sheen.mul(slick.add(.25).mul(mix(exposed,face,.32))).mul(cavity).mul(NQN.uZRim).mul(1.4));
+        // Grazing cotton/wool microfiber sheen on matte cloth (replaces plastic specular)
+        const clothRim=pow(clampT(abs(dot(N0,V)),0,1).oneMinus(),3.1).mul(cloth).mul(cavity).mul(rain.mul(-.45).add(1));
+        emis.addAssign(PRU.ambHi.mul(.75).add(NQN.uSunCol.mul(.18)).add(vec3(.02)).mul(clothRim).mul(.13));
+        // Anisotropic strand breakup on scanned scalp hair (above brow, dark low-lum crown)
+        const scalp=smoothstep(1.35,2.65,C.y).mul(smoothstep(.24,.09,lum)).mul(face).mul(cloth.oneMinus()).mul(socket.oneMinus());
+        const strand=sin(C.x.mul(56).add(C.z.mul(46)).add(vn(C.xy.mul(8.5)).mul(5.2))).mul(close);
+        const Hhair=normalize(V.add(NQN.uSunDir));
+        const upH=select(abs(N0.y).greaterThan(.92),vec3(0,0,1),vec3(0,1,0));
+        const Thair=normalize(upH.sub(N0.mul(dot(upH,N0))));
+        const sinTH=sqrt(max(.001,float(1).sub(pow(dot(Hhair,Thair),2))));
+        const hairSpec=pow(sinTH,24).mul(strand.mul(.32).add(.72)).mul(scalp);
+        base.mulAssign(strand.mul(.14).mul(scalp).add(1));
+        bumpH.addAssign(strand.mul(.00095).mul(scalp));
+        emis.addAssign(NQN.uSunCol.mul(.45).add(PRU.ambHi.mul(.55)).mul(hairSpec).mul(.16).mul(cavity));
         // Physically-motivated subsurface scattering across exposed flesh terminator & thin backlit edges
         const ndL=dot(N0,NQN.uSunDir);
         const wrapSSS=smoothstep(-.32,.42,ndL).mul(smoothstep(.68,-.05,ndL));
         const backSSS=pow(max(0,dot(V.negate(),NQN.uSunDir)),2.8);
-        const fleshMask=mix(exposed,face,.52).mul(cavity).mul(skin.x.oneMinus());
+        const fleshMask=mix(exposed,face,.52).mul(cavity).mul(skin.x.oneMinus()).mul(scalp.oneMinus());
         emis.addAssign(vec3(.34,.072,.038).mul(NQN.uSunCol).mul(wrapSSS.mul(.52).add(backSSS.mul(.62))).mul(fleshMask));
         const sunEye=NQN.uSunCol.mul(pow(max(0,dot(R,NQN.uSunDir)),72)).mul(.62).mul(detail);
         emis.addAssign(eyeTint.mul(focus.z).mul(iris.mul(.72).add(.28)).mul(pupil.mul(-.66).add(1))
@@ -1685,6 +1708,13 @@ function nqSurface(material, builder) {
             base.mulAssign(mix(vec3(1.157,.932,.838),vec3(.67,.612,.585),dark));
             rough.assign(mix(.612,.199,meniscus));nqOcc.assign(.594);
             emis.assign(sheen.mul(meniscus).mul(eye.z).mul(NQN.uZRim).mul(1.27));
+          });
+          If(abs(tag.sub(6)).lessThan(.25),()=>{
+            // Anisotropic Kajiya-Kay strand shading on procedural hair tufts
+            const strand6=sin(st.x.mul(72).add(vn(st.mul(14)).mul(4.5))).mul(close);
+            base.mulAssign(strand6.mul(.18).add(.96));
+            rough.assign(clampT(float(.52).sub(rain.mul(.18)),.24,.72));
+            emis.addAssign(NQN.uSunCol.mul(.42).add(PRU.ambHi.mul(.58)).mul(pow(sinTH,22)).mul(strand6.mul(.35).add(.68)).mul(.17));
           });
           If(tag.greaterThan(7.5).or(tag.greaterThan(6.5).and(part.greaterThan(7.5))),()=>{
             const tape=abs(tag.sub(9)).lessThan(.25);

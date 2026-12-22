@@ -221,7 +221,11 @@ function buildFootShade() {
   g.setAttribute('iContact',new THREE.InstancedBufferAttribute(new Float32Array(128),1).setUsage(THREE.DynamicDrawUsage));
   mat.outputNode=Fn(()=>{
     const q=uv().sub(.5).mul(2),r2=dot(q,q);
-    const opacity=exp(r2.mul(-4.1)).mul(.54).mul(smoothstep(.69,1,r2).oneMinus()).mul(attribute('iContact','float'));
+    // Tight contact sole core + soft ambient skirt, slightly stronger in bright daylight so shoes plant with real weight
+    const core=exp(r2.mul(-9.5)).mul(.46);
+    const skirt=exp(r2.mul(-3.2)).mul(.42);
+    const dayBoost=PRU.day.mul(.26).add(.94);
+    const opacity=clampT(core.add(skirt).mul(dayBoost),0,.88).mul(smoothstep(.69,1,r2).oneMinus()).mul(attribute('iContact','float'));
     return vec4(0,0,0,opacity);
   })();
   const m=footShade=new THREE.InstancedMesh(g,mat,128);
@@ -275,8 +279,9 @@ function updateFootShade() {
         const contact=1-zEase((f[1]-y)/z.scale,.025,.185);
         if(contact<.04)continue;
         const yaw=step?.yaw??z.yaw,offset=.047*r;
-        shadePose.makeRotationY(yaw).scale(shadeSize.set(r*.345*contact,1,r*.58*contact))
+        shadePose.makeRotationY(yaw).scale(shadeSize.set(r*.37*contact,1,r*.62*contact))
           .setPosition(f[0]+offset*Math.sin(yaw),y+lift+.001,f[2]+offset*Math.cos(yaw));
+        opacity.setX(n,0.92+0.26*contact);
         m.setMatrixAt(n++,shadePose);
       }
     }
