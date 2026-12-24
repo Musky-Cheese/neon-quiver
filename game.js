@@ -2240,7 +2240,7 @@ class NQLighting extends THREE.PhysicalLightingModel {
 }
 // per-body values of the infected live on the mesh (rig.js), so one compiled pipeline serves every zombie, shadow pass included.
 // The arrays need a fixed name: WGSL names an unnamed array uniform after a fresh node id, which made each body's shader unique.
-const Z_ARRAYS = new Set(['uPT', 'uPS', 'uPE', 'uHide']);
+const Z_ARRAYS = new Set(['uPT', 'uPS', 'uPE', 'uHide', 'uMarks']);
 const zRef = (k, t) => { const r = reference('userData.u.' + k + '.value', t); return Z_ARRAYS.has(k) ? r.setName('z_' + k) : r; };
 // The same goes for three's skinning, which reads each skeleton's bones through an unnamed buffer: every body compiled its own
 // vertex program for every pass it entered (world, mirror, each shadow-casting lamp), a ~30 ms stall mid-wave each time. With a
@@ -3216,8 +3216,36 @@ function nqSurface(material, builder) {
       const finish=tissue.a.sub(.75).mul(4);
       const cloth=clampT(finish.negate(),0,1).mul(face.oneMinus()).toVar();
       const neutral=smoothstep(.115,.367,max(nqTex.r,nqTex.g));
-      const dyeMask=cloth.mul(smoothstep(.18,.54,tissue.b).oneMinus()).mul(neutral.mul(-.94).add(1));
-      const tx=nqTex.mul(mix(vec3(1),zRef('uDye','vec3'),dyeMask));
+      const unsoiled=cloth.mul(smoothstep(.18,.54,tissue.b).oneMinus());
+      const dyeMask=unsoiled.mul(neutral.mul(-.94).add(1));
+      // No two of them dressed alike. Dark cloth takes one dye above the
+      // waist and another below, light cloth a third. Complexion and hair
+      // are products over the scan too, so its own detail survives.
+      const garb=zRef('uGarb','vec3');
+      const legs=smoothstep(-3,3,C.y.sub(garb.x)).oneMinus().mul(smoothstep(24,31,abs(C.x)).oneMinus());
+      const crown=clampT(abs(finish),0,1).oneMinus().mul(smoothstep(-31,-23,C.y));
+      const bare=max(face,clampT(finish,0,1)).mul(crown.oneMinus());
+      const dye=mix(zRef('uDye','vec3'),zRef('uDye2','vec3'),legs);
+      const person=mix(vec3(1),dye,dyeMask)
+        .mul(mix(vec3(1),zRef('uShirt','vec3'),unsoiled.mul(neutral)))
+        .mul(mix(vec3(1),zRef('uFlesh','vec3'),bare)).mul(mix(vec3(1),zRef('uHair','vec3'),crown));
+      const tx=nqTex.mul(person).toVar();
+      // Black cloth has nothing to multiply. A lighter dye also lifts it a little.
+      tx.addAssign(max(dye.sub(1),vec3(0)).mul(dyeMask.mul(.02)));
+      // Old blood, from before it turned: where this one was held, and
+      // what it has eaten since. The lip line is measured per scan.
+      const blots=zRef('uMarks','vec3'),reach=zRef('uStainR','vec3');
+      const ragged=sin(L.y.mul(83).add(L.x.mul(57))).mul(sin(L.z.mul(71).sub(L.y.mul(29)))).mul(.021);
+      const blot=(i,r)=>smoothstep(.5,1,length(L.sub(blots.element(int(i)))).add(ragged).div(max(r,1e-4))).oneMinus();
+      const soiled=max(blot(0,reach.x),max(blot(1,reach.y),blot(2,reach.z))).mul(garb.y);
+      const lip=C.y.add(bodyTint.element(int(9)).z);
+      const spill=abs(C.x).sub(lip.mul(-.21));
+      const run=sin(C.x.mul(4.7).add(zRef('uSeed','float').mul(7))).mul(.5).add(.5);
+      const chin=smoothstep(-.7,1.2,lip).oneMinus().mul(smoothstep(-8.5,-5.5,lip)).mul(smoothstep(1.5,3.4,spill).oneMinus()).mul(face);
+      const bib=smoothstep(-8,-5,lip).oneMinus().mul(smoothstep(-23,-17,lip.add(run.mul(17))))
+        .mul(smoothstep(2.6,6.2,spill.sub(run)).oneMinus()).mul(smoothstep(-7,-2,C.z));
+      const gore=max(soiled,max(chin,bib.mul(.8)).mul(garb.z));
+      tx.assign(mix(tx,vec3(.098,.014,.01).mul(dot(tx,vec3(.299,.587,.114)).mul(1.5).add(.3)),gore.mul(.86)));
       const lum=dot(tx,vec3(.299,.587,.114));
       // Upward-facing cloth and faces pick up sky even when backlit.
       const skyFill=smoothstep(-.72,.59,N0.y).mul(.277).add(.412);
@@ -3295,6 +3323,35 @@ function nqSurface(material, builder) {
         const hit=nearest.add(pigment.mul(.023)).add(fleck.mul(.012)).sub(spread.mul(.014));
         const blood=select(plate,float(0),smoothstep(.012,.059,hit).oneMinus()), puncture=smoothstep(.002,.018,hit).oneMinus();
         const red=mix(vec3(.246,.012,.007),vec3(.061,.012,.008),dry).mul(lum.mul(1.6).add(.32)).mul(pigment.add(.73));
+        // A wound goes on bleeding. Cloth wicks it outward and skin lets
+        // it run, measured in the bind pose so it stays with the body.
+        const facing=attribute('normal','vec3');
+        const seep=float(0).toVar(),fresh=float(0).toVar();
+        // Most bodies are whole: one test on the draw's own values skips all three.
+        If(blots.element(int(12)).y.add(blots.element(int(13)).y).add(blots.element(int(14)).y).greaterThan(0),()=>{
+          for(let i=0;i<3;i++){
+            const K=blots.element(int(12+i)),down=blots.element(int(6+i)),side=blots.element(int(9+i));
+            const p=L.sub(blots.element(int(3+i))).toVar();
+            const outward=cross(side,down);
+            const along=dot(p,down),travel=max(K.x,1e-4),t=clampT(along.div(travel),0,1);
+            const soak=smoothstep(.42,1,length(p).add(pigment.mul(.05)).add(ragged.mul(.7)).add(fleck.mul(.008)).div(max(K.y,1e-4))).oneMinus();
+            const wander=sin(along.mul(47).add(K.y.mul(900))).mul(.0045).add(sin(along.mul(19).add(K.x.mul(77))).mul(.007)).mul(t);
+            const across=dot(p,side).add(wander).toVar();
+            const width=mix(.019,.008,t).add(pigment.mul(.005));
+            const bead=smoothstep(.45,1,abs(across).div(width)).oneMinus().mul(smoothstep(.86,1,along.div(travel)).oneMinus());
+            // A second, shorter thread leaves the wound to one side of the first.
+            const thread=smoothstep(.45,1,abs(across.add(.021).add(along.mul(.09))).div(width.mul(.55))).oneMinus()
+              .mul(smoothstep(.5,.62,along.div(travel)).oneMinus());
+            const trail=max(bead,thread.mul(.85)).mul(smoothstep(-.004,.006,along))
+              .mul(smoothstep(.05,.11,abs(dot(p,outward))).oneMinus()).mul(smoothstep(-.2,.3,dot(facing,outward)))
+              .mul(stepT(.002,K.x));
+            const mark=max(soak.mul(.88),trail);
+            seep.assign(max(seep,mark));fresh.assign(max(fresh,mark.mul(K.z)));
+          }
+        });
+        const shed=mix(vec3(.058,.012,.008),vec3(.25,.012,.007),fresh.div(max(seep,1e-3)))
+          .mul(lum.mul(1.6).add(.32)).mul(pigment.add(.73));
+        base.assign(mix(base,shed,seep.mul(mix(.9,.86,cloth))));
         base.assign(mix(base,red,blood.mul(.92)));
         base.mulAssign(puncture.mul(-.79).add(1));
         base.mulAssign(mix(vec3(1),vec3(1.08,.69,.61),stain.mul(skin.y).mul(.68)));
@@ -3307,7 +3364,7 @@ function nqSurface(material, builder) {
         const bead=clampT(trickle.sample.sub(.77).div(.17),0,1).toVar();
         const beads=bead.pow2().mul(bead.mul(-2).add(3)).mul(run);
         const flow=bead.mul(bead.oneMinus()).mul(6/.17).mul(run);
-        const wetCut=max(blood.mul(dry.mul(-.85).add(1)),stain.mul(.59));
+        const wetCut=max(max(blood.mul(dry.mul(-.85).add(1)),stain.mul(.59)),fresh.mul(.8));
         // Damp cloth scatters between the raised threads. A soft return
         // keeps the folds in the near-black vest visible under the gantry.
         const nap=smoothstep(.006,.054,lum).mul(smoothstep(.054,.25,lum).oneMinus()).mul(cloth);
@@ -3419,7 +3476,7 @@ function nqSurface(material, builder) {
         const wrapSSS=smoothstep(-.32,.42,ndL).mul(smoothstep(.68,-.05,ndL));
         const backSSS=pow(max(0,dot(V.negate(),NQN.uSunDir)),2.8);
         const fleshMask=mix(exposed,face,.52).mul(cavity).mul(skin.x.oneMinus()).mul(scalp.oneMinus());
-        emis.addAssign(vec3(.34,.072,.038).mul(NQN.uSunCol).mul(wrapSSS.mul(.52).add(backSSS.mul(.62))).mul(fleshMask));
+        emis.addAssign(vec3(.34,.072,.038).mul(NQN.uSunCol).mul(wrapSSS.mul(.52).add(backSSS.mul(.62))).mul(fleshMask).mul(zRef('uFlesh','vec3')));
         const sunEye=NQN.uSunCol.mul(pow(max(0,dot(R,NQN.uSunDir)),72)).mul(.62).mul(detail);
         emis.addAssign(eyeTint.mul(focus.z).mul(iris.mul(.72).add(.28)).mul(pupil.mul(-.66).add(1))
           .add(reflect).add(sunEye).mul(socket));
@@ -4618,7 +4675,16 @@ function nqMaterial(kind) {   // kind: 'static' | 'inst' | 'vm' | 'zombie'
     uPS:{value:Array.from({length:ZPARTS},()=>new THREE.Vector3())},
     uPE:{value:Array.from({length:ZPARTS},()=>new THREE.Vector3())},
     uHide:{value:new Array(ZPARTS).fill(0)},uFlash:{value:0},uSeed:{value:0},
-    uDye:{value:new THREE.Vector3(1,1,1)},uDamp:{value:0},uFrost:{value:0}
+    uDye:{value:new THREE.Vector3(1,1,1)},uDamp:{value:0},uFrost:{value:0},
+    // One scan, many people (infected-look.js): the second garment, light cloth, complexion and hair
+    // are products over the scan; uGarb is the waist line, old blood and blood at the mouth.
+    uDye2:{value:new THREE.Vector3(1,1,1)},uShirt:{value:new THREE.Vector3(1,1,1)},
+    uFlesh:{value:new THREE.Vector3(1,1,1)},uHair:{value:new THREE.Vector3(1,1,1)},
+    uGarb:{value:new THREE.Vector3(-80,0,0)},uStainR:{value:new THREE.Vector3()},
+    // Marks in the bind pose, three of each. An array is a uniform buffer of its own and a stage may bind twelve,
+    // so they share one: old blood [0-2], then per wound (traces.js) where it is [3-5], which way it runs [6-8],
+    // the direction across that [9-11] and how far it has got, how wide and how wet [12-14].
+    uMarks:{value:Array.from({length:15},(_,i)=>new THREE.Vector3(i>8&&i<12?1:0,i>2&&i<6?-200:i>5&&i<9?-1:0,0))}
   } : {};
   return m;
 }
@@ -22796,14 +22862,66 @@ function arrowContact(z,part,hit,dir,a,speed,medium=impactMedium(z,part)){
   if(!loc)return;
   const surface=surfaceEntry(z,hit,dir,part);
   if(surface)surface.rig=z.rig.mz;
-  const wound={surface,part:bone,lp:loc.lp,ld:loc.ld,lu:loc.lu,spin:shaftSpin(a),type:a.type,since:GAME.time,medium};
+  const wound={surface,part:bone,lp:loc.lp,ld:loc.ld,lu:loc.lu,spin:shaftSpin(a),type:a.type,since:GAME.time,medium,force:k};
   const cuts=z.cuts||(z.cuts=[]);
   if(cuts.length===3)cuts.shift();
   cuts.push(wound);
   if(a.type!==3&&a.type!==2&&a.type!==AT.SCATTER&&a.type!==AT.FROST&&z.stuck.length<8)z.stuck.push(wound);
   const at=entryPosition(z,wound,[]);
   pinShaft(z,wound,at,hit,dir,a.flight,speed);
+  bindWound(z,wound);
   return at;
+}
+// Where the wound sits on the unposed scan, and which way is down across
+// the skin there at the moment of the hit. Blood is drawn in that frame,
+// so it stays with the skin through every pose and never crosses to a
+// limb that only happens to be near.
+// Metres on a body of scale 1, at rest and per unit of the arrow's force: how far a wound soaks and how far it
+// runs, in cloth and on skin. Seconds for the soak to spread, the run to lengthen and the blood to start and finish drying.
+const SEEP={soak:{cloth:[.06,.05],flesh:[.03,.02]},run:{cloth:[.1,.1],flesh:[.2,.16]},spread:1.5,flow:3.2,dryFrom:5,dryOver:22};
+const seepInv=M4.create(),seepBind=M4.create(),seepLocal=[0,0,0],seepDir=[0,0,0];
+function bindWound(z,w){
+  const s=w.surface,m=z.rig?.mesh;
+  if(!s||!m||s.rig!==z.rig.mz)return;
+  const A=m.geometry.attributes,P=A.position.array,N=A.normal.array,bones=m.skeleton.bones,rest=m.skeleton.boneInverses;
+  const at=[0,0,0],n=[0,0,0],g=[0,0,0];
+  for(let j=0;j<3;j++){
+    const v=3*s.points[j],b=s.bary[j];
+    for(let c=0;c<3;c++){at[c]+=b*P[v+c];n[c]+=b*N[v+c]}
+    for(let k=0;k<4;k++){
+      const id=4*s.points[j]+k,weight=A.skinWeight.array[id]*b;
+      if(weight<=0)continue;
+      const i=A.skinIndex.array[id];
+      if(!M4.invert(seepInv,bones[i].matrixWorld.elements)||!M4.invert(seepBind,rest[i].elements))continue;
+      M4.dir(seepInv,0,-1,0,seepLocal);M4.dir(seepBind,...seepLocal,seepDir);
+      const size=Math.hypot(...seepDir)||1;
+      for(let c=0;c<3;c++)g[c]+=weight*seepDir[c]/size;
+    }
+  }
+  const nl=Math.hypot(...n)||1;for(let c=0;c<3;c++)n[c]/=nl;
+  const gl=Math.hypot(...g);
+  if(gl<1e-4){g[0]=0;g[1]=-1;g[2]=0}else for(let c=0;c<3;c++)g[c]/=gl;
+  // Blood follows the surface. Level skin holds a pool and no run.
+  const into=g[0]*n[0]+g[1]*n[1]+g[2]*n[2];
+  const run=[g[0]-n[0]*into,g[1]-n[1]*into,g[2]-n[2]*into],slope=Math.hypot(...run);
+  if(slope<.05){run[0]=n[1];run[1]=-n[0];run[2]=0;if(Math.hypot(...run)<.05){run[0]=0;run[1]=n[2];run[2]=-n[1]}}
+  const rl=Math.hypot(...run);for(let c=0;c<3;c++)run[c]/=rl;
+  w.bind={at,run,side:[run[1]*n[2]-run[2]*n[1],run[2]*n[0]-run[0]*n[2],run[0]*n[1]-run[1]*n[0]],slope:slope<.05?0:slope};
+}
+function syncSeep(z,r){
+  const u=r.u,hurt=z.hurt||0;
+  for(let i=0;i<3;i++){
+    const w=z.cuts?.[i],b=w?.bind,M=u.uMarks.value,K=M[12+i];
+    if(!b||w.surface.rig!==r.mz||w.medium==='plate'||w.part==='head'&&z.headless){K.set(0,0,0);M[3+i].set(0,-200,0);continue}
+    const age=Math.max(0,GAME.time-w.since),kind=w.medium==='cloth'?'cloth':'flesh',f=clamp(w.force??1,.35,1.5);
+    // It stops running once the body is down: down is no longer down.
+    const dead=z.state==='dying'?z.dieT||0:0,lived=Math.max(0,age-dead)+Math.min(dead,.4);
+    const soak=SEEP.soak[kind],flow=SEEP.run[kind];
+    K.set((flow[0]+flow[1]*f)*(1-Math.exp(-lived/SEEP.flow))*b.slope*(1+.5*hurt),
+      (soak[0]+soak[1]*f)*(.4+.6*(1-Math.exp(-lived/SEEP.spread)))*(1+.35*hurt),
+      1-smooth((age-SEEP.dryFrom)/SEEP.dryOver));
+    M[3+i].fromArray(b.at);M[6+i].fromArray(b.run);M[9+i].fromArray(b.side);
+  }
 }
 const woundPos=[0,0,0];
 function syncWounds(z,r) {
@@ -22820,6 +22938,7 @@ function syncWounds(z,r) {
     out.set(...woundPos);
   }
   r.u.uDamp.value=z.damp??WX.wet;
+  syncSeep(z,r);
 }
 // Protect a fresh arrow strike from a group of running feet. Reuse
 // the farthest fading wake first. No view change can move a contact.
@@ -40010,7 +40129,8 @@ function gatherStride(z, m, dt) {
   m.lean += k * (clamp((v - prev) * 0.13, -0.11, 0.12) - m.lean);
   m.bank += k * (clamp(-omega * m.speed * 0.021, -0.18, 0.18) - m.bank);
   const limp = clamp((z.legDmg / z.maxHp) * 2.5, 0, 1);
-  const drag = Math.max(limp, z.hunt?.style === 'drag' ? .58 : z.gait === 'walk_b' ? .36 : 0);
+  // A body that has lost most of its blood walks like one: the hurt cycle, at the pace it already had.
+  const drag = Math.max(limp, (z.hurt || 0) * .6, z.hunt?.style === 'drag' ? .58 : z.gait === 'walk_b' ? .36 : 0);
   m.injury = lerp(m.injury ?? drag, drag, k);
   const run = zEase(m.speed, 1.95, 3.65);
   m.run += k * (run - m.run);
@@ -43595,6 +43715,131 @@ function adaptPasses(){
 }
 
 /* ============================================================
+   Who each of the infected was. A breed has one scan (the walkers
+   three), so a street of them was a street of the same person. Each
+   body now draws its own clothes, hair, complexion and old blood from
+   its seed. Everything here is a product over the scan or a mark laid
+   on it (gpu.js, the NQ_ZTEX branch): no textures, meshes or draws.
+   Colours are multipliers on the scan's own albedo, so 1 is the scan
+   as it was made and a dark garment needs more than 2 to read as grey.
+   ============================================================ */
+const COMPLEXION = [
+  [4, [1, 1, 1]], [2, [1.1, 1.08, 1.05]], [2, [1.03, 1.03, .84]], [2, [.84, .92, 1.03]],
+  [1.5, [.88, .8, .66]], [2, [.76, .63, .53]], [1.5, [.63, .5, .43]], [1, [.92, .78, .86]]
+];
+// The breeds with a colouring of their own keep it: a Spitter is told by its green.
+const COMPLEXION_BREED = [[3, [1, 1, 1]], [1, [1.08, 1.07, 1.05]], [1, [.86, .93, 1.02]], [1, [1.02, 1.03, .86]], [1, [.84, .76, .68]]];
+const HAIR = [[3, [1, 1, 1]], [1.5, [.55, .55, .6]], [1.5, [1.9, 1.4, .95]], [1, [2.2, 1.15, .7]], [1.5, [2.4, 2.4, 2.5]], [1, [2.7, 2.2, 1.35]]];
+const CHARCOAL = [.944, .936, 1.011], BLACK_DYE = [.5, .5, .52], NAVY = [.76, .9, 1.4], GREY_DYE = [2.6, 2.6, 2.7];
+// waist: centimetres below the eye line where the upper garment ends (none: one cloth from collar to hem).
+// match: how often the lower garment is the same cloth. feeder: how many carry blood at the mouth.
+// cough: whether a dying one brings blood up (not through a mask). marks: 0 leaves the armoured breeds as scanned.
+const INFECTED_LOOK = {
+  walker: {
+    waist: -79, match: .6, feeder: .38, cough: 1, complexion: COMPLEXION, hair: HAIR,
+    upper: [[3, CHARCOAL], [2, [1.9, 1.3, .8]], [2, NAVY], [1, [1.9, .8, .7]], [1, [.7, 1.2, 1.1]], [2, GREY_DYE], [1.5, [3.2, 2.6, 1.8]], [1.5, BLACK_DYE], [1, [1.35, 1.4, .9]]],
+    lower: [[2, CHARCOAL], [2, BLACK_DYE], [1.5, [3, 2.6, 1.8]], [1, NAVY], [1, [1.9, 1.4, .95]], [1, [2.3, 2.3, 2.4]]],
+    light: [[4, [1, 1, 1]], [2, [.62, .78, 1]], [1.5, [1, .92, .74]], [1.5, [.62, .62, .65]], [1, [1, .72, .74]], [1, [.66, .92, .74]], [1, [.5, .56, .72]]]
+  },
+  // The hard hat sits where hair would: the dock crews wore yellow, white and orange.
+  walker_dock: {
+    waist: -76, match: .5, feeder: .3, cough: 1, complexion: COMPLEXION,
+    hair: [[5, [1, 1, 1]], [2, [1.2, 1.3, 3.4]], [1.5, [1.15, .52, .4]]],
+    upper: [[2, [.96, .78, .58]], [2, [1, 1, 1]], [1.5, [1.013, 1.71, .606]], [2, [1.21, .923, .861]], [1.5, NAVY], [1.5, [2.2, 2.2, 2.3]], [1, BLACK_DYE]],
+    lower: [[2, [1, 1, 1]], [1.5, BLACK_DYE], [1, NAVY], [1, [1.7, 1.3, .9]], [1, [2, 2, 2.1]]],
+    light: [[5, [1, 1, 1]], [2, [.95, 1.36, .8]], [1, [1.04, 1.18, 1.4]]]
+  },
+  // Her apron is mid-toned and crosses the waist, so the dark cloth is dyed as one piece.
+  walker_vendor: {
+    waist: -999, match: 1, feeder: .34, cough: 1, complexion: COMPLEXION, hair: HAIR,
+    upper: [[2, [1.06, .85, .668]], [2, [.759, 1.036, 1.158]], [2, [1, 1, 1]], [1.5, [1.17, 1.04, 1.14]], [1, [.6, .6, .63]], [1, [1.5, .85, .8]], [1, [.85, 1.2, .9]], [1, [1.6, 1.6, 1.65]]],
+    light: [[4, [1, 1, 1]], [1.5, [.8, .89, 1]], [1.5, [.84, .96, .84]], [1, [1, .85, .86]], [1, [.75, .75, .78]], [1, [1, .94, .74]]]
+  },
+  runner: {
+    waist: -68, match: 0, feeder: .42, cough: 1, complexion: COMPLEXION,
+    upper: [[2, [1, 1, 1]], [1.5, [.86, 1.04, 1.14]], [1.5, [1.31, .97, .83]], [1.5, GREY_DYE], [1.5, [2, .92, .82]], [1.5, [.86, 1, 1.55]], [1, [1.8, 2, .95]], [1, [2.4, 2, 1.45]]],
+    lower: [[3, [1, 1, 1]], [1, [1.9, 1.9, 2]], [1, [.86, .98, 1.42]], [1, [1.9, 1.6, 1.15]]]
+  },
+  spitter: { feeder: 0, cough: 1, complexion: COMPLEXION_BREED },
+  screamer: { feeder: .3, cough: 1, complexion: COMPLEXION_BREED },
+  climber: { feeder: .4, cough: 1, complexion: COMPLEXION_BREED },
+  brute: { feeder: 0, cough: 0, marks: 0 }, alpha: { feeder: 0, cough: 0, marks: 0 }, boss: { feeder: 0, cough: 0, marks: 0 }
+};
+// Where old blood sits: part way from one joint to the next in the bind pose, offset and sized in metres.
+const LOOK_SITES = [
+  ['elbowL', 'wristL', .5, 0, 0, 0, .12], ['elbowR', 'wristR', .5, 0, 0, 0, .12],
+  ['shoulderL', 'elbowL', .5, 0, 0, 0, .125], ['shoulderR', 'elbowR', .5, 0, 0, 0, .125],
+  ['shoulderL', 'neck', .15, 0, .03, 0, .15], ['shoulderR', 'neck', .15, 0, .03, 0, .15],
+  ['spine', 'pelvis', .45, .15, 0, .03, .17], ['spine', 'pelvis', .45, -.15, 0, .03, .17],
+  ['spine', 'pelvis', .6, 0, 0, .11, .19], ['spine', 'neck', .35, 0, 0, -.12, .2],
+  ['hipL', 'kneeL', .5, 0, 0, .02, .14], ['hipR', 'kneeR', .5, 0, 0, .02, .14],
+  ['kneeL', 'ankleL', .5, 0, 0, 0, .13], ['kneeR', 'ankleR', .5, 0, 0, 0, .13],
+  ['neck', 'spine', .2, 0, 0, .07, .12]
+];
+const lookRest = new THREE.Matrix4();
+function lookSites(r) {
+  const mz = r.mz;
+  if (mz.sites) return mz.sites;
+  const sk = r.mesh.skeleton, at = {};
+  for (const k in r.B) {
+    const i = sk.bones.indexOf(r.B[k]);
+    if (i < 0) continue;
+    const e = lookRest.copy(sk.boneInverses[i]).invert().elements;
+    at[k] = [e[12], e[13], e[14]];
+  }
+  return mz.sites = LOOK_SITES.map(([a, b, t, x, y, z, radius]) => at[a] && at[b] &&
+    { at: [lerp(at[a][0], at[b][0], t) + x, lerp(at[a][1], at[b][1], t) + y, lerp(at[a][2], at[b][2], t) + z], radius }).filter(Boolean);
+}
+const LOOK_PLAIN = [1, 1, 1];
+// One cast per body and scan. It reads nothing but the seed, so a body keeps its clothes
+// through a pooled rig, a level of detail or an Alpha's scan arriving late.
+function infectedLook(z, r) {
+  const name = r.mz.name;
+  if (z.cast && z.cast.name === name && z.cast.seed === z.seed) return z.cast;
+  const T = INFECTED_LOOK[name] || {}, random = mulberry(Math.floor(z.seed * 0x1000000) ^ 0x2545f491);
+  const pickOf = list => {
+    if (!list) return LOOK_PLAIN;
+    let total = 0; for (const e of list) total += e[0];
+    let x = random() * total;
+    for (const e of list) { x -= e[0]; if (x <= 0) return e[1]; }
+    return list[list.length - 1][1];
+  };
+  const upper = pickOf(T.upper), suit = random() < (T.match || 0), other = pickOf(T.lower);
+  const cast = {
+    name, seed: z.seed, waist: T.waist ?? -80, cough: T.cough ?? 1, upper, lower: suit ? upper : other,
+    light: pickOf(T.light), hair: pickOf(T.hair), flesh: pickOf(T.complexion), stains: [], old: 0, feeder: 0
+  };
+  const fed = random(), amount = random(), n = random(), strength = random();
+  if (fed < (T.feeder || 0)) cast.feeder = .55 + .45 * amount;
+  if (T.marks !== 0) {
+    const sites = lookSites(r).slice(), count = n < .22 ? 0 : n < .58 ? 1 : n < .86 ? 2 : 3;
+    for (let i = 0; i < count && sites.length; i++) {
+      const s = sites.splice(Math.floor(random() * sites.length), 1)[0];
+      cast.stains.push({ at: s.at, radius: s.radius * (.8 + .45 * random()) });
+    }
+    if (count) cast.old = .6 + .4 * strength;
+  }
+  return z.cast = cast;
+}
+// How badly it is hurt, as the body shows it: nothing for a graze, everything near the end.
+function infectedHurt(z, dt) {
+  const lost = z.maxHp > 0 ? clamp(1 - z.hp / z.maxHp, 0, 1) : 0;
+  z.hurt = (z.hurt || 0) + (smooth((lost - .25) / .6) - (z.hurt || 0)) * (1 - Math.exp(-dt * 2.5));
+  return z.hurt;
+}
+function syncLook(z, r) {
+  const c = infectedLook(z, r), u = r.u;
+  u.uDye.value.fromArray(c.upper); u.uDye2.value.fromArray(c.lower); u.uShirt.value.fromArray(c.light);
+  u.uFlesh.value.fromArray(c.flesh); u.uHair.value.fromArray(c.hair);
+  u.uGarb.value.set(c.waist, c.old, Math.max(c.feeder, c.cough * smooth(((z.hurt || 0) - .45) / .45)));
+  for (let i = 0; i < 3; i++) {
+    const s = c.stains[i];
+    if (s) u.uMarks.value[i].fromArray(s.at);
+    u.uStainR.value.setComponent(i, s ? s.radius : 0);
+  }
+}
+
+/* ============================================================
    Rigged infected: one skinned mesh per zombie, built from the Blender
    armature + clips (tools/make_rig.py -> models/zombie.glb).
    Clips drive the living body; hit reactions are layered on top as
@@ -43822,6 +44067,7 @@ function poseZombieRig(z, dt, time) {
   // the procedural pose only matters once dying (it drives the root tilt and the death blend); the living layers don't read it
   const P = z.state === 'dying' ? zPose(z, time) : _ZP_ALIVE,
     B = r.B;
+  const hurt = infectedHurt(z, dt);
   const driven =
     !z.labClip &&
     !z.dead &&
@@ -44027,6 +44273,15 @@ function poseZombieRig(z, dt, time) {
     addRot(B.neck, R.h, 0, 0);
     addRot(B.spine, R.t - z.flinch * 0.2 + 0.3 * legs, R.y, 0);
     addRot(B.jaw, z.jaw * 0.45, 0, 0);
+    // Carrying its wounds, over a captured walk as much as a clip: it folds over them, the head hangs,
+    // it leans to its weak side and no longer stands steady. A strike still gets its arms.
+    if (hurt > 0.001 && !z.crawl && z.type !== 'boss') {
+      const ache = hurt * (z.type === 'brute' ? 0.45 : z.type === 'runner' ? 0.55 : 1), weak = z.lame || z.side;
+      const reel = Math.sin(time * 1.7 + z.seed * 2) * ache;
+      addRot(B.spine, 0.3 * ache + 0.05 * Math.sin(time * 2.3 + z.seed) * ache, 0, 0.14 * ache * weak + 0.07 * reel);
+      addRot(B.neck, 0.24 * ache, 0, 0.16 * ache * weak + 0.05 * reel);
+      if (!z.moveName && z.state !== 'attack') { addRot(B.shoulderL, 0.3 * hurt, 0, 0); addRot(B.shoulderR, 0.3 * hurt, 0, 0); }
+    }
     if (driven) {
       B.pelvis.position.y -= 0.08 * legs;
     } else {
@@ -44209,14 +44464,6 @@ function zColours(z) {
   _cCloth[0] = cl[0] * k; _cCloth[1] = cl[1] * k; _cCloth[2] = cl[2] * k;
   _cPants[0] = pa[0] * k; _cPants[1] = pa[1] * k; _cPants[2] = pa[2] * k;
 }
-// The tone of the cloth belongs to the individual. Pigments are applied to
-// the rough textile regions of a scan, preserving skin, wounds and hardware.
-const GARMENT_DYES={
-  walker: [[.67,.89,1.57],[1.34,1.11,.89],[1.74,.815,.69],[.724,1.09,.99],[.944,.936,1.011]],
-  walker_dock:[[.96,.78,.58],[1,1,1],[1.013,1.71,.606],[1.21,.923,.861]],
-  walker_vendor:[[1.06,.85,.668],[.759,1.036,1.158],[1,1,1],[1.17,1.04,1.14]],
-  runner:[[.86,1.04,1.14],[1.31,.97,.83],[.83,1.06,1],[1,1,1]]
-};
 function drawZombieRig(z, time) {
   if (!z.rig || z._ps === undefined) poseZombieRig(z, 0, time);
   const r = z.rig, u = r.u, T = z.type, B = r.B;
@@ -44254,9 +44501,7 @@ function drawZombieRig(z, time) {
   if(r.mz)syncWounds(z,r);
   if(r.mz){
     const g=r.mesh.geometry;
-    const dyes=GARMENT_DYES[r.mz.name];
-    if(dyes)u.uDye.value.fromArray(dyes[Math.floor(Math.abs(z.seed*1549.7)%dyes.length)]);
-    else u.uDye.value.set(1,1,1);
+    syncLook(z,r);   // this body's own clothes, hair, complexion and old blood (infected-look.js)
     // Part 9 is unused by the scans. Carry the measured mouth height
     // and its offset below the eyes for the intermediate surface.
     const profile=INJURY[r.mz.name],landmarks=LANDMARKS[r.mz.name];
@@ -50020,7 +50265,7 @@ window.NQ = {
   ARCHER, ARCHER_LIGHT, RIG_LIGHT, CONTACTS, contactSurface, SKY_VOLUME, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, SHOP_VIEW, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, CAM_KICK, BITE, ROUSE, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, surfaceIDs, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },
   fire(t, power = 1) { BOW.type = t; fireArrow(power); },
-  OBJ, objStart, MUT, MUTS, mutRoll, AUD, infectedCall, infectedDeath, infectedMurmur, infectedHeight, INFECTED_MIX, BREED_VOICE, ADS, HOOK, hookFire, hookAim, ULTRA, NQU, WX, LENS, HAZ, waterAt, districtAt, DISTRICTS, WORLD_BOUNDS,
+  OBJ, objStart, MUT, MUTS, mutRoll, AUD, infectedCall, infectedDeath, infectedMurmur, infectedHeight, INFECTED_MIX, BREED_VOICE, INFECTED_LOOK, LOOK_SITES, SEEP, infectedLook, infectedHurt, ADS, HOOK, hookFire, hookAim, ULTRA, NQU, WX, LENS, HAZ, waterAt, districtAt, DISTRICTS, WORLD_BOUNDS,
   killTest(z, part, dir, hit, power, ex) { killZombie(z, part, dir, 0, hit, power, ex); },
   dmgTest(z, d, part, hit, dir) { return damageZombie(z, d, part, hit, dir, 0, 1); },
   DECALS, decalCount() { return DECALS.length; },

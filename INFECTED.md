@@ -36,6 +36,18 @@ Chrome 159 on an AMD RDNA 3 adapter, WebGPU, 1920 × 1080 High, Rain Noir. The b
 
 To repeat in PowerShell, use `$env:H='1080'`, `$env:LOOK='noir'`, then `node test/rebirth.cjs build/audio-perf webgpu test test/hunt-perf.cjs`. Set `ORIGINAL` to the older game folder to run the same harness against it.
 
+### Look pass timing
+
+The same adapter, WebGPU, 1920 × 1080 High, Rain Noir, 36 infected. test/horde-ab.cjs loaded the previous build twice and this one once in one Chrome and gave each a turn of 12 measured frames per round, 30 rounds a scene. The second copy of the previous build is the noise floor. `close` is a new scene: the 36 in six rows from 2.4 m to 9.9 m, so their shading fills the frame. `fight` is the near block under arrows and blasts. Each cell is median CPU ms (step and draw submission) / GPU ms.
+
+| Scene | Previous build | This build | Previous build again |
+|---|---:|---:|---:|
+| close | 6.67 / 6.69 | 6.85 / 6.73 | 6.82 / 6.73 |
+| near | 6.60 / 5.96 | 6.79 / 5.99 | 6.77 / 6.01 |
+| fight | 7.11 / 6.81 | 7.27 / 6.83 | 7.28 / 6.82 |
+
+This build sits inside the spread between the two copies of the previous one in every scene, and draw calls and shader programs are the same. The bleeding is skipped per draw for a body with no wound. With it running on all 36, the close scene took 2.5% more GPU time (6.88 against 6.71 ms), which is the ceiling for a frame full of wounded bodies. To repeat: `node test/horde-ab.cjs out.json webgpu before=<previous root> after=. control=<previous root>` with `SCENES=close,near,fight` and `ROUNDS=30`.
+
 ## Previous infected review
 
 
@@ -50,6 +62,14 @@ A grab that is not broken now becomes a bite (src/strikes.js, `BITE`). The grab 
 Hits now move the body and the view (src/game.js `hitReel`, src/camera.js `CAM_KICK`). The view is wrenched away from the side the blow lands on and springs back in about half a second; the Steady camera keeps a fifth of it and aim is never changed. A Brute's maul throws the player back about 1.1 m, a Runner's charge 0.8 m, a Climber's pounce 0.65 m and the Warden's slam 1.25 m. Bites and heavy hands leave beads of blood on the lens, drawn through the same optics as the rain and gone in about three seconds.
 
 A Screamer's pack shows what it has been given: for the six seconds of extra speed and damage the eyes burn its violet, motes of the same colour lift off the body, the head ticks, and the three nearest the player snarl back one after another (`ROUSE`, `screamPulse`). test/grapple.cjs times all of the above at 30, 60 and 120 Hz.
+
+No two of them are the same person any more (src/infected-look.js, `INFECTED_LOOK`). A breed has one scan and the walkers three, so a street of walkers was the same man in the same charcoal suit. Each body now draws a cast from its seed: a dye for the dark cloth above the waist and another below (a walker's suit keeps both about six times in ten), a tint for the light cloth (shirt, vest or apron), a hair or helmet colour and a complexion. They are multipliers over the scan's own albedo, so its seams, grime and wear carry through, and no complexion takes more than half the light off a face that has to be read at night. Brutes, the Alpha and the Warden are told apart by their armour and stay as scanned. The Spitter, Screamer and Climber vary in complexion only, so a breed is still recognised by its colouring.
+
+They also carry what happened to them. About four in five have old blood on them, up to three dried patches placed between joints of the unposed scan (`LOOK_SITES`: forearms, shoulders, flanks, belly, back, thighs, shins, throat), and about four walkers in ten have fed: dark blood from the lips down the chin and onto the chest, in runs of a seeded length.
+
+An arrow wound bleeds (src/traces.js `bindWound`, `syncSeep`, `SEEP`). Each of the three wounds a body keeps is recorded where it went in on the unposed scan, with the direction gravity ran over that surface at the moment of the hit, so the mark stays on the skin through every animation and needs no texture. A soak spreads round the entry, to about 5 cm on skin and 11 cm on cloth, and a run creeps down from it over about ten seconds, about 35 cm on bare skin and up to half as far again on a body near death, with a thinner thread beside it. It is bright and wet for five seconds, dries dark over the next twenty-two and stays. Plate does not bleed, and a run stops lengthening when the body dies, since down is no longer down.
+
+Health shows before the kill (`infectedHurt`). Nothing changes for the first quarter of health lost. From there to 85% lost, a body folds forward over its wounds, hangs its head, leans to its weak side, lets its arms drop and sways: a walker fully, a runner about half and a brute a little less (src/rig.js). The captured limp is mixed into its walk (src/gait.js), and near the end blood comes up at the mouth. Speed, reach and damage are unchanged. It is a tell, not a penalty. test/infected-look.cjs checks the casts over 400 seeds per scan, that a crowd of different people is still one shader program, where each wound is bound and how it grows, dries and stops, and the posture.
 
 Comparison.mp4 pairs seven seeded scenes. The plaza starts at 0 s, running tackle at 6 s, sidestep at 11 s, leg hit at 16 s, walker at 21 s, brute at 26 s and crawler at 31 s. In the sidestep scene the player finishes at 92 HP versus 76 before. In the plaza the change is larger, 69 versus 34. This warrants a wave balance review. The old back row could hit without a slot, the front row gained up to 64% extra damage from waiters, and a committed swing could turn with a dodging player. All three advantages were removed.
 

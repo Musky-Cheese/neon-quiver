@@ -11,6 +11,7 @@
 // <look>-pond, <look>-hall: opening combat volleys with 36 or 12 actors, using the cinema cameras.
 // near: the 36-actor block of test/rebirth-perf.cjs, 16-23 m in front of the plaza camera.
 // deep: the same 36 in six rows from 8 m to 53 m, so distance-based work has something to act on.
+// close: the same 36 in six rows from 2.4 m to 9.9 m, bodies filling the frame, for the cost of their own shading.
 // fight: the near block under fire, as the combat and combustion cases of test/rebirth-perf.cjs do it: an arrow of the
 //   next special type every 12 frames and a blast every 24, with turns four times as long so the effects build up.
 // Reported per build and scene: median and mean of step ms, render ms (draw submission) and their sum, draw calls,
@@ -85,7 +86,8 @@ async function open(b, spec) {
     R.backend.beginRender = ctx => { stack.push(P.shadowCams.has(ctx.camera) ? 'shadows' : P.tag || (ctx.camera === N.camera ? 'world' : ctx.camera.isPerspectiveCamera ? 'bow' : 'post')); return begin(ctx); };
     R.backend.finishRender = ctx => { stack.pop(); return finish(ctx); };
     R.backend.draw = (ro, info) => { const k = stack[stack.length - 1] || 'none', t = tally[k] || (tally[k] = [0, 0]); t[0]++; if (ro.object.isSkinnedMesh) t[1]++; if (ro.geometry.attributes.ppos) sprites += ro.geometry.instanceCount; return draw(ro, info); };
-    const SPOT = { near: i => [(i % 9 - 4) * 1.62, 7 + Math.floor(i / 9) * 2.21], deep: i => [(i % 6 - 2.5) * 1.9, 22 - Math.floor(i / 6) * 9] }; SPOT.fight = SPOT.near;
+    const SPOT = { near: i => [(i % 9 - 4) * 1.62, 7 + Math.floor(i / 9) * 2.21], deep: i => [(i % 6 - 2.5) * 1.9, 22 - Math.floor(i / 6) * 9],
+      close: i => [(i % 6 - 2.5) * 1.1, 27.6 - Math.floor(i / 6) * 1.5] }; SPOT.fight = SPOT.near;
     const home = { x: 0, z: 30, y: 0, yaw: 0, pitch: 0, roll: 0, vmIn: 1, vx: 0, vy: 0, vz: 0, grounded: true };
     window.__turn = async (scene, warm, frames) => {
       for (const k in window.__AB) if (k in N.R3) N.R3[k] = window.__AB[k];   // mirrorRigs~25
