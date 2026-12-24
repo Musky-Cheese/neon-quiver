@@ -5,7 +5,9 @@ const ADAPT={look:null,last:-1,scale:1,samples:0,inside:0,live:false};
 const SHAFT={
   colour:uniform(new THREE.Vector3()),direction:uniform(new THREE.Vector3()),
   inverse:uniform(new THREE.Matrix4()),pose:uniform(new THREE.Matrix4()),
-  mist:uniform(new THREE.Vector3())
+  mist:uniform(new THREE.Vector3()),
+  // The sunlit room nearest the eye. dust: extinction per metre, 0 in every Look without T.dust.
+  roomLo:uniform(new THREE.Vector3()),roomHi:uniform(new THREE.Vector3(1,1,1)),dust:uniform(0),soft:uniform(0)
 };
 function makeMeter(world,shaft) {
   // Keep the meter on the scene plus airborne light, before the bow and grade.
@@ -67,6 +69,28 @@ function makeMeter(world,shaft) {
     dispose(){for(const rt of pair)rt.dispose();mat.dispose()}
   };
 }
+// Street haze is tuned for 40 m sightlines, so the metre or two of lit air behind a doorway adds nothing visible.
+// Rooms get their own dustier air. Only one room is lit at a time: fade out before moving to another.
+const ROOM_AIR={box:null,k:0,last:0};
+function updateRoomAir(T,p,now,fixed){
+  const A=ROOM_AIR,dt=clamp(now-A.last,0,.1);A.last=now;
+  let best=null,near=24;
+  if(T.dust)for(const b of WORLD.indoor){
+    if((b.x1-b.x0)*(b.z1-b.z0)<40||b.y1<3||p[13]>b.y1+6)continue;
+    const d=Math.hypot(Math.max(b.x0-p[12],0,p[12]-b.x1),Math.max(b.z0-p[14],0,p[14]-b.z1));
+    if(d<near-(b===A.box?0:1.5)){near=d;best=b}
+  }
+  if(fixed){A.box=best;A.k=best?1:0}
+  else if(A.box!==best){A.k=Math.max(0,A.k-dt*3);if(!A.k)A.box=best}
+  else if(best)A.k=Math.min(1,A.k+dt*1.5);
+  SHAFT.soft.value=.1/(2*sun.shadow.camera.right);   // 10 cm in shadow-map units
+  const b=A.box;
+  if(b){
+    const d=Math.hypot(Math.max(b.x0-p[12],0,p[12]-b.x1),Math.max(b.z0-p[14],0,p[14]-b.z1));
+    SHAFT.roomLo.value.set(b.x0,0,b.z0);SHAFT.roomHi.value.set(b.x1,b.y1,b.z1);
+    SHAFT.dust.value=(T.dust||0)*A.k*clamp((24-d)/8,0,1);
+  }else SHAFT.dust.value=0;
+}
 function updateEye(T) {
   const now=performance.now()*.001,dt=clamp(now-ADAPT.last,0,.1),p=camera.matrixWorld.elements;
   const fixed=window.__NQ_CAPTURE&&!ADAPT.live;
@@ -90,6 +114,7 @@ function updateEye(T) {
   const tau=goal>ADAPT.scale?.62:.244;
   ADAPT.scale=fixed?goal:lerp(ADAPT.scale,goal,1-Math.exp(-dt/tau));
   steamUpdate(T,p);
+  updateRoomAir(T,p,now,fixed);
   SHAFT.inverse.value.copy(camera.projectionMatrixInverse);
   SHAFT.pose.value.copy(camera.matrixWorld);
   SHAFT.direction.value.set(...T.sunDir).normalize();
@@ -157,8 +182,34 @@ function buildShafts(world,q) {
     // still pick up the sun through gaps in buildings and foliage.
     const amount=smoothstep(1.2,23,travel).mul(.24).add(.59);
     const scattering=travel.mul(-.031).exp().oneMinus().mul(sum.div(steps)).mul(phase).mul(amount);
+    // Dust in a sunlit room: march only the stretch of the ray inside it, so a doorway's beam gets every sample.
+    const room=float(0).toVar();
+    If(SHAFT.dust.greaterThan(0),()=>{
+      const safe=select(abs(ray).lessThan(1e-4),vec3(1e-4),ray).toVar();
+      const p0=SHAFT.roomLo.sub(eye).div(safe),p1=SHAFT.roomHi.sub(eye).div(safe),lo=min(p0,p1),hi=max(p0,p1);
+      const t0=max(max(lo.x,max(lo.y,lo.z)),0).toVar(),t1=min(min(hi.x,min(hi.y,hi.z)),travel).toVar();
+      If(t1.greaterThan(t0),()=>{
+        const n=q===3?28:18,span=t1.sub(t0).toVar(),lit=float(0).toVar();
+        Loop(n,({i})=>{
+          const t=t0.add(span.mul(float(i).add(jitter).div(n))).toVar(),P=eye.add(ray.mul(t)).toVar();
+          const pt=a.add(b.mul(t.div(travel)));
+          // Thin out toward the open sides so the room has no visible outline from the garden.
+          const rim=min(min(P.x.sub(SHAFT.roomLo.x),SHAFT.roomHi.x.sub(P.x)),min(P.z.sub(SHAFT.roomLo.z),SHAFT.roomHi.z.sub(P.z)));
+          const wisp=sin(P.x.mul(1.7).add(P.y.mul(2.3)).add(NQN.uTime.mul(.21))).mul(sin(P.z.mul(2.1).sub(P.y.mul(1.3)).sub(NQN.uTime.mul(.16)))).mul(.22).add(1);
+          // Average over about 20 cm. The slits between shoji panels are thinner than a step and would alias into dots.
+          const sunlit=float(0).toVar();
+          for(const [x,y] of [[-1,-.4],[.4,-1],[1,.4],[-.4,1]])
+            sunlit.addAssign(map.sample(vec2(pt.x,pt.y.oneMinus()).add(SHAFT.soft.mul(vec2(x,y)))).compare(pt.z.sub(.00036)));
+          lit.addAssign(sunlit.mul(.25).mul(pow(smoothstep(0,3.2,rim),1.7)).mul(wisp));
+        });
+        // A wide loading door lights metres of air: level off early so it stays a beam, not a wall.
+        room.assign(span.div(n).mul(lit).mul(SHAFT.dust).div(-.42).exp().oneMinus().mul(.42));
+      });
+    });
+    // Dust is coarser than haze: still brightest toward the sun, but visible from the side.
+    const roomPhase=pow(max(dot(ray,SHAFT.direction),0),3).mul(1.5).add(.62);
     const steam=steamIntegrate(STEAM.volume,eye,ray,travel,jitter,q===3?20:14);
-    const colour=SHAFT.colour.mul(scattering).add(steam).add(lampShaft(eye,ray,travel))
+    const colour=SHAFT.colour.mul(scattering.add(room.mul(roomPhase))).add(steam).add(lampShaft(eye,ray,travel))
       .add(gantryScatter(eye,ray,travel,search,searchMatrix));
     // Attenuate once per ray, including signs and gaps in the skyline.
     const lamps=vec3(0).toVar();

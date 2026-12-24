@@ -126,7 +126,7 @@ Object.assign(THEMES.photo,{
   // warm sunlight, cool blue shadow fill, clean aerial depth and subtle sun shafts.
   zen:[.13,.29,.60],mid:[.54,.64,.77],cloud:[.94,.89,.82],fog:[.46,.52,.59],
   sun:[3.45,2.56,1.62],ambHi:[.40,.52,.74],ambLo:[.21,.175,.142],
-  middle:.124,interior:1.93,shaft:[.175,.134,.082],mist:.032,horizon:1.52,expo:.635,thr:1.26,
+  middle:.124,interior:1.93,shaft:[.175,.134,.082],dust:1.5,mist:.032,horizon:1.52,expo:.635,thr:1.26,
   bloom:.112,sat:1.068,airK:.175,grade:[1.022,1.006,.986],practical:.46,fogDen:.00215,envK:.56,zFill:.154,zRim:.064,
   sensor:[.36,.42,.010,.008]
 });
