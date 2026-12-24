@@ -10,6 +10,33 @@ const OPTICS = {
   lens:uniform(new THREE.Vector4()),
   sensor:uniform(new THREE.Vector4())
 };
+// A blow turns the head before the neck catches it: one damped spring per
+// axis, stepped on the simulation clock. Only the view moves. Aim, sway
+// and the reticle's launch direction keep their own values.
+const CAM_KICK = { yaw: 0, pitch: 0, roll: 0, vy: 0, vp: 0, vr: 0 };
+function kickCamera(side,front,force){
+  const k=CAM_KICK;
+  k.vy=clamp(k.vy+side*force*.95,-2.3,2.3);
+  k.vr=clamp(k.vr-side*force*1.55,-3.3,3.3);
+  k.vp=clamp(k.vp+front*force*.8,-2,2);
+}
+function settleKick(dt){
+  const k=CAM_KICK;
+  if(!(k.yaw||k.pitch||k.roll||k.vy||k.vp||k.vr))return;
+  const n=Math.max(1,Math.ceil(dt/.009)),h=dt/n;
+  for(let i=0;i<n;i++){
+    k.vy-=(190*k.yaw+11*k.vy)*h;k.yaw+=k.vy*h;
+    k.vp-=(190*k.pitch+11*k.vp)*h;k.pitch+=k.vp*h;
+    k.vr-=(150*k.roll+9*k.vr)*h;k.roll+=k.vr*h;
+  }
+  if(Math.abs(k.yaw)+Math.abs(k.pitch)+Math.abs(k.roll)<2e-4&&
+     Math.abs(k.vy)+Math.abs(k.vp)+Math.abs(k.vr)<2e-3)
+    k.yaw=k.pitch=k.roll=k.vy=k.vp=k.vr=0;
+}
+function resetKick(){
+  const k=CAM_KICK;
+  k.yaw=k.pitch=k.roll=k.vy=k.vp=k.vr=0;
+}
 function resetCameraRig(){
   Object.assign(FIELD_CAM,{bank:0,compression:0,speed:0,drive:0,step:0,left:0,lift:0,
     yaw:0,pitch:0,roll:0,held:false});

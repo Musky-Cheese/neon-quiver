@@ -2306,6 +2306,8 @@ function renderGPU(T, W, H, time) {
     }
     U.uHurt.value.set(x,y).multiplyScalar(1/Math.max(.03,total));
   }
+  U.uGore.value=GAME.state==='playing'||GAME.state==='paused'?PLAYER.gore:0;
+  if(PLAYER.gore>0)U.uGoreAt.value.fromArray(PLAYER.goreAt);
   U.uVig.value=T.pr?.875:.824;
   U.uDisplay.value.set(R3.outW,R3.outH);
   OPTICS.sensor.value.set(...T.sensor);

@@ -255,6 +255,8 @@ function updateZombies(dt, time) {
     const z = ZOMBIES[i];
     z.flash = Math.max(0, z.flash - dt); z.flinch = Math.max(0, z.flinch - dt * 3); z.hpBarT = Math.max(0, z.hpBarT - dt); z.stumble = Math.max(0, z.stumble - dt);
     z.buffT = Math.max(0, (z.buffT || 0) - dt);
+    if (z.answer > 0 && (z.answer -= dt) <= 0) infectedCall(z, 'snarl', 2);
+    if (z.buffT > 0 && !z.dead) rouseMotes(z, dt);
     if(z.balance>0)z.balance=Math.max(0,z.balance-dt*zAtkK(z));
     updateReact(z, dt);
     z.down=Math.max(0,z.down-dt*zSlowK(z)); z.vaultCd-=dt;
@@ -748,8 +750,12 @@ function hasLineOfSight(z, P) {
   return t === null || t > L - 0.5;
 }
 function screamPulse(z) {
+  const roused = [];
   infectedCall(z, 'shriek', 3); AUD.scream(PLAYER.at(z.x, z.z, infectedHeight(z))); shakeNear(z, 0.15); flashLight(z.x, 1.6, z.z, [1.3, 0.4, 1.6], 12, 0.5);
-  for (const o of zombieCandidates(z.x - 9, z.x + 9, z.z - 9, z.z + 9)) { if (o === z || o.dead || o.state === 'drop' || o.type === 'boss') continue; if (Math.hypot(o.x - z.x, o.z - z.z) < 9) o.buffT = Math.max(o.buffT, 6); }
+  for (const o of zombieCandidates(z.x - 9, z.x + 9, z.z - 9, z.z + 9)) { if (o === z || o.dead || o.state === 'drop' || o.type === 'boss') continue; if (Math.hypot(o.x - z.x, o.z - z.z) < 9) { if (!(o.buffT > 0)) roused.push(o); o.buffT = Math.max(o.buffT, 6); } }
+  // the pack answers: the three nearest the player that were not already driven snarl back, one after another
+  roused.sort((a, b) => Math.hypot(a.x - PLAYER.x, a.z - PLAYER.z) - Math.hypot(b.x - PLAYER.x, b.z - PLAYER.z));
+  for (let i = 0; i < Math.min(3, roused.length); i++) roused[i].answer = 0.24 + i * 0.21 + (roused[i].seed % 1) * 0.07;
   for (let k = 0; k < 40; k++) { const a = Math.random() * TAU, v = rand(2, 6); emit(z.x, 1.4 * z.scale, z.z, Math.cos(a) * v, rand(0.5, 2), Math.sin(a) * v, 0.6, [0.9, 0.25, 1], 0.06, 1, 2, 0.2); }
 }
 function updateScreamer(z, dt, P) {

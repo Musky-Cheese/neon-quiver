@@ -1,14 +1,15 @@
 // The HRTF cue and the wind-up use the same animation clock. No lead,
 // prediction of player input, or retargeting after a commitment.
-function attackSource(z){
+function attackSource(z,kind=z.moveName){
   const name=z.alpha||(z.crawl?'Crawler':z.type[0].toUpperCase()+z.type.slice(1));
-  const move={rake:'swipe',maul:'maul',snare:'grab',hook:'hook',drive:'charge'};
-  return name+' '+(move[z.moveName]||'strike');
+  const move={rake:'swipe',maul:'maul',snare:'grab',hook:'hook',drive:'charge',bite:'bite'};
+  return name+' '+(move[kind]||'strike');
 }
 function defeatClue(cause=''){
   if(cause.endsWith('charge'))return 'Wait for the runner to commit, then sidestep and shoot during recovery.';
   if(cause.endsWith('maul'))return 'Step away when the brute lifts both hands. Aim at the legs to slow it down.';
   if(cause.endsWith('grab'))return 'Back away when both arms rise. A jump can break a grab.';
+  if(cause.endsWith('bite'))return 'Jump as soon as its hands close on you, or put an arrow in it before the head comes in.';
   if(cause.endsWith('hook'))return 'Check the ground for crawlers. Jump over the low sweep.';
   switch(cause){
     case 'Spitter acid':return 'Sidestep when the Spitter leans back, or shoot the acid out of the air.';

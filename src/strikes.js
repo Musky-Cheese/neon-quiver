@@ -17,8 +17,22 @@ function zClear(z, p, h) {
     d = Math.hypot(dx, dz);
   return rayWorld(z.x, h, z.z, dx, 0, dz, d) === null;
 }
+// A snare that connects becomes a bite. The strike clock stops where both
+// palms brace (hold) and the teeth land on a fixed beat: the first after
+// `first` seconds, then every `beat`. Each one is cued by the head rearing
+// back for `rear` seconds. The grip is spent after `count` bites and `out`
+// seconds. A jump, an arrow in the captor or sprinting clear ends it early.
+// While it lasts the player keeps `grip` of their speed and the body is
+// hauled after them at up to `haul` metres a second.
+const BITE = { hold: 0.72, first: 0.62, beat: 0.86, rear: 0.34, count: 2, out: 0.3, power: 0.85, grip: 0.22, haul: 1.4 };
+const BITE_POSE = { close: 0, rear: 0, lunge: 0, worry: 0, gape: 0 };
+function biteLead() {
+  return BITE.first * (SETTINGS.difficulty === 'assisted' ? 1.35 : 1);
+}
 function zBreak(z) {
   if (PLAYER.captor === z) PLAYER.captor = null;
+  z.bite = null;
+  z.lost = false;
   if (!z.moveName) return;
   z.moveName = null;
   z.atkCd = 0.65;
@@ -59,7 +73,8 @@ function zStrike(z, dt, p, reach) {
     // Cap overlapping commitments independently of the approach slots.
     let active = 0;
     for (const other of ZOMBIES)
-      if (other.moveName && !other.dead && other.atkT < 0.75) {
+      // A body holding its bite has already spent its swing.
+      if (other.moveName && !other.dead && other.atkT < 0.75 && !(other.bite && other.bite.gone === undefined)) {
         if (++active >= 3 || other.atkT < 0.14) return;
       }
     z.moveName = z.crawl
@@ -80,7 +95,7 @@ function zStrike(z, dt, p, reach) {
     z.state = 'attack';
     z.atkT = 0;
     z.hitDone = false;z.touchPoint=null;
-    z.prevHand = null;z.overreach=0;z.obstructed=false;
+    z.prevHand = null;z.overreach=0;z.obstructed=false;z.lost=false;
     z.duration = STRIKES[z.moveName].length * (0.94 + 0.12 * z.holdR) * (z.fury > 0 ? 0.9 : 1);
     z.mvx *= 0.2;
     z.mvz *= 0.2;
@@ -93,6 +108,27 @@ function zStrike(z, dt, p, reach) {
   if (!z.moveName) return;
   const t=z.atkT;
   z.atkT += (dt * zAtkK(z)) / z.duration;
+  if(z.bite){
+    const b=z.bite,step=dt*zAtkK(z);
+    if(b.gone===undefined&&p.captor===z){
+      z.atkT=Math.min(z.atkT,Math.max(t,BITE.hold));
+      zBite(z,step,p);
+    }else{
+      if(b.gone===undefined){
+        // The pose is let go over a few frames, never dropped in one.
+        b.gone=b.t;
+        // Wrenched free with teeth still owed: it pitches after its prey.
+        if(!b.spent){z.lost=true;z.overreach=.72;z.obstructed=false}
+      }
+      b.t+=step;
+      if(b.spent){
+        // Done feeding, it rocks back to where it took hold. Left inside
+        // its own reach it would turn its back to make room.
+        const dx=z.x-p.x,dz=z.z-p.z,d=Math.hypot(dx,dz)||1,back=Math.min(b.from-d,step*1.3);
+        if(back>0){z.x+=dx/d*back;z.z+=dz/d*back;pushOutCircle(z,.32*z.scale)}
+      }
+    }
+  }
   if(t<.323&&z.atkT>=.323)AUD.swing(p.at(z.x,z.z,z.y+(z.crawl?.32:1.2)),z.moveName==='maul');
   if(!z.hitDone&&t<=.76&&z.atkT>.76){
     const dx=Math.sin(z.yaw),dz=Math.cos(z.yaw);
@@ -102,7 +138,7 @@ function zStrike(z, dt, p, reach) {
     AUD.miss(p.at(z.x+.43*dx,z.z+.43*dz,z.y+.6),z.obstructed);
   }
   if (z.atkT >= 1) {
-    const missed=!z.hitDone;
+    const missed=!z.hitDone||z.lost;
     zBreak(z);
     z.atkCd = rand(0.38, 0.75);
     if(missed){
@@ -127,6 +163,96 @@ function zDrive(z, dt) {
   z.x += Math.sin(z.yaw) * step;
   z.z += Math.cos(z.yaw) * step;
 }
+// The held body is dragged along with its prey, slower than a sprint, and
+// keeps its face to the player. Damage comes on the beat, never on contact.
+function zBite(z,dt,p){
+  const b=z.bite,was=b.t;
+  b.t+=dt;
+  const dx=p.x-z.x,dz=p.z-z.z,d=Math.hypot(dx,dz)||1,keep=.52+.4*z.scale;
+  // Out of arm's reach or off the ground, however the player got there
+  // (the grapple hook included): there is nothing left to bite.
+  if(d>1.55||p.y>z.y+.4){p.captor=null;return}
+  if(d>keep){
+    const s=Math.min(d-keep,dt*BITE.haul);
+    z.x+=dx/d*s;z.z+=dz/d*s;
+    pushOutCircle(z,.32*z.scale);
+  }
+  const turn=dt*4.5;
+  z.yaw+=clamp(wrapA(Math.atan2(dx,dz)-z.yaw),-turn,turn);
+  if(b.n>=BITE.count){
+    if(b.t>=b.last+BITE.out){b.spent=true;p.captor=null}
+    return;
+  }
+  const at=b.at;
+  if(was<at-BITE.rear&&b.t>=at-BITE.rear)infectedCall(z,'snarl',3);
+  if(b.t<at)return;
+  b.n++;b.last=at;b.at=at+BITE.beat;
+  z.jaw=0;
+  // The mouth lands on the shoulder its head is turned to.
+  const u=dx/d,w=dz/d,y=p.y+p.eyeH-.17,s=z.handSide*.3;
+  const hp=p.hp;
+  p.hurt(z.T.dmg*z.dmgK*BITE.power*(z.buffT>0?1.2:1),z.x,z.z,attackSource(z,'bite'),
+    p.at(p.x-u*.2-w*s,p.z-w*.2+u*s,y),'bite');
+  if(hp>p.hp){
+    bowImpact(z,-z.handSide*.6);
+    bloodBurst(p.x-u*.34,y-.05,p.z-w*.34,[-u,.25,-w],9,.8);
+  }
+}
+// Rear, lunge and the shake that follows each bite, from the bite clock.
+// The same curve drives the jaw, so the mouth is widest as the head comes in.
+function biteCurve(b){
+  const o=BITE_POSE,t=b.t,more=b.n<BITE.count,at=b.at,since=b.n?t-b.last:9;
+  const fade=b.gone===undefined?1:1-zEase(t-b.gone,0,.2);
+  o.close=zEase(t,0,.3)*fade;
+  o.rear=(more?zEase(t,at-BITE.rear,at-.12)*(1-zEase(t,at-.09,at-.01)):0)*fade;
+  o.lunge=Math.max(more?zEase(t,at-.09,at):0,1-zEase(since,.24,.5))*fade;
+  o.worry=zEase(since,0,.04)*(1-zEase(since,.18,.44))*fade;
+  const open=more?zEase(t,at-BITE.rear,at-.17):0;
+  o.gape=Math.max(open,o.worry*(.16+.2*Math.sin(since*41)**2),.1);
+  return o;
+}
+// Mouth opening for the face rig while latched, or -1 to leave it alone.
+function biteGape(z){
+  return z.bite&&z.bite.gone===undefined&&!z.dead?biteCurve(z.bite).gape:-1;
+}
+function bitePose(z,B){
+  const b=z.bite,s=z.handSide,{close,rear,lunge,worry}=biteCurve(b);
+  const shake=Math.sin(b.t*37);
+  // The grab leaves the trunk bent over its own arms. To bite it has to
+  // come up and in: the hips close the distance, the back straightens and
+  // the neck keeps the face on its prey, turned to the shoulder it wants.
+  B.pelvis.position.z+=.07*close+.2*lunge-.07*rear;
+  B.pelvis.position.y+=.05*close+.035*lunge;
+  addRot(B.spine,-.17*close-.16*rear+.1*lunge,.08*s*rear,0);
+  addRot(B.neck,-.1*close-.3*rear-.1*lunge,s*(.3*lunge-.12*rear)+.15*worry*shake,
+    s*(.4*lunge-.1*rear)+.1*worry*Math.sin(b.t*29+1.3));
+}
+// A scream goes through the pack like a current. Heads snap up as it
+// lands, then the neck keeps ticking for as long as the effect lasts.
+// The eyes burn the Screamer's violet and motes of it lift off the body,
+// so a driven pack reads from across a street.
+const ROUSE = { eyes: [0.85, 0.25, 1], glow: 1.2, mote: 0.11 };
+function rouseMotes(z,dt){
+  z.mote=(z.mote||0)-dt;
+  if(z.mote>0)return;
+  z.mote=ROUSE.mote;
+  // Golden-angle steps around the head and shoulders. No random draws.
+  const n=z.moteN=(z.moteN||0)+1,a=n*2.399+z.seed*7,h=(n*.618+z.seed)%1,r=.17*z.scale;
+  emit(z.x+Math.cos(a)*r,z.y+(z.crawl?.3:1.18+.5*h)*z.scale,z.z+Math.sin(a)*r,
+    Math.cos(a)*.22,.45+.5*h,Math.sin(a)*.22,.6,ROUSE.eyes,.034,-.5,1.6,0,.85);
+}
+function rouseAmount(z){
+  return z.dead||!(z.buffT>0)?0:clamp(z.buffT/.7,0,1);
+}
+function rousePose(z,B,time){
+  const k=rouseAmount(z);
+  if(!k)return;
+  const since=6-z.buffT,s=Math.sin(z.seed*9.7)<0?-1:1;
+  const jolt=zEase(since,0,.09)*(1-zEase(since,.16,.62));
+  const tick=Math.pow(Math.max(0,Math.sin(time*6.1+z.seed*5)),18)*k;
+  addRot(B.spine,.07*k-.16*jolt,0,0);
+  addRot(B.neck,-.07*k-.3*jolt-.1*tick,s*.2*tick,s*(.16*tick+.1*jolt));
+}
 // Elbow -> fingertip capsule, plus previous fingertip -> fingertip sweep.
 // No render dependency. Only the unloaded-rig fallback uses a local arm proxy.
 const zPalm = V0(),
@@ -141,6 +267,7 @@ function zContact(z, p) {
   zLow[2] = zHigh[2] = p.z;
   zLow[1] = p.y + 0.28;
   zHigh[1] = p.y + p.eyeH - 0.09;
+  let swing = 0;
   for (let i = 0; i < 2; i++) {
     const sign = i ? -z.handSide : z.handSide;
     if (i && (z.moveName === 'rake' || z.crawl)) break;
@@ -162,6 +289,8 @@ function zContact(z, p) {
       segSegDist2(zElbow, zPalm, zLow, zHigh) < r2 ||
       (!i && z.prevHand && segSegDist2(z.prevHand, zPalm, zLow, zHigh) < r2);
     if (!i) {
+      // Sideways travel of the leading hand across the player's view.
+      if (z.prevHand) swing = (zPalm[0] - z.prevHand[0]) * Math.cos(p.yaw) - (zPalm[2] - z.prevHand[2]) * Math.sin(p.yaw);
       z.prevHand = z.sweep;
       for (let j = 0; j < 3; j++) z.sweep[j] = zPalm[j];
     }
@@ -182,10 +311,15 @@ function zContact(z, p) {
       const hp = p.hp;
       const side=(zPalm[0]-p.x)*Math.cos(p.yaw)-(zPalm[2]-p.z)*Math.sin(p.yaw);
       const contact=p.at(zPalm[0],zPalm[2],clamp(zPalm[1],zLow[1],zHigh[1]));
+      // A one-handed sweep knocks the head the way the hand is going.
+      if(z.moveName==='rake'||z.moveName==='hook')contact.side=swing>1e-4?-.85:swing<-1e-4?.85:0;
       p.hurt(z.T.dmg * z.dmgK * STRIKES[z.moveName].power * (z.buffT > 0 ? 1.2 : 1),
         z.x,z.z,attackSource(z),contact,z.moveName);
       if(hp>p.hp)bowImpact(z,clamp(side*2.54,-1,1));
-      if (z.moveName === 'snare' && hp > p.hp && !p.captor) p.captor = z;
+      if (z.moveName === 'snare' && hp > p.hp && !p.captor) {
+        p.captor = z;
+        z.bite = { t: 0, n: 0, at: biteLead(), last: 0, spent: false, from: Math.hypot(z.x - p.x, z.z - p.z) };
+      }
       return;
     }
   }
@@ -204,14 +338,17 @@ function pressStrike(z,r){
   if(!z.hitDone||!hit||!move||!r.mz||z.dead||z.crawl||z.vault)return;
   const catchHold=move==='snare',heavy=move==='maul';
   if(!catchHold&&!heavy&&move!=='drive')return;
-  const time=(z.atkT-hit.phase)*z.duration;
-  const step=z.atkT-hit.last;
+  // Seconds since contact. A bite stops the strike clock, so the time it
+  // has been held is counted separately and kept after the grip opens.
+  const held=z.bite?z.bite.gone??z.bite.t:hit.held||0;
+  const time=(z.atkT-hit.phase)*z.duration+held;
+  const step=(z.atkT-hit.last)*z.duration+held-(hit.held||0);
   if(catchHold&&PLAYER.captor===z&&step>0){
-    const dt=step*z.duration,x=PLAYER.x-hit.x,y=PLAYER.y+PLAYER.eyeH-hit.y,l=PLAYER.z-hit.z;
+    const dt=step,x=PLAYER.x-hit.x,y=PLAYER.y+PLAYER.eyeH-hit.y,l=PLAYER.z-hit.z;
     const k=Math.min(1-Math.exp(-dt*22),dt*3.67/Math.max(.0001,Math.hypot(x,y,l)));
     hit.x+=x*k;hit.y+=y*k;hit.z+=l*k;
   }
-  hit.last=z.atkT;
+  hit.last=z.atkT;hit.held=held;
   const stop=1-(1-clamp(time/(catchHold?.125:heavy?.105:.086),0,1))**2;
   if(!stop||z.atkT>.991)return;
   const {frame,inverse,goal,tip,hinge,high,low,direction,pole,turn,upper,lower}=pressIK;
@@ -285,7 +422,25 @@ function zGrip(p) {
     p.captor = null;
     return 1;
   }
-  return 0.38;
+  // Hands alone slow a step. Once the teeth are coming the body is pinned.
+  return z.bite ? lerp(0.38, BITE.grip, zEase(z.bite.t, 0, 0.25)) : 0.38;
+}
+// One line under the sight while held. The counter is the jump that already
+// clears a grab. The bar runs down to the next bite.
+function drawGrabHint(ctx,W,H){
+  const b=PLAYER.captor?.bite;
+  if(!b||b.n>=BITE.count)return false;
+  const msg='SPACE  /  BREAK FREE';
+  ctx.save();
+  ctx.font='600 11px "IBM Plex Mono", monospace';
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  const width=ctx.measureText(msg).width+18,x=(W-width)/2,cy=H*.5+69;
+  const from=b.n?b.last:0,left=clamp((b.at-b.t)/(b.at-from),0,1);
+  ctx.fillStyle='#071319d6';ctx.fillRect(x,cy-11,width,22);
+  ctx.fillStyle='#ffc9bd';ctx.fillText(msg,W/2,cy);
+  ctx.fillStyle='#ff6a5c';ctx.fillRect(x,cy+11,width*left,2);
+  ctx.restore();
+  return true;
 }
 // Procedural attack clips layered over the existing lower-body step.
 function zStrikePose(z, B) {
@@ -362,6 +517,7 @@ function zStrikePose(z, B) {
       addRot(el, -0.39 * settle, 0, 0);
     }
   }
+  if (z.bite) bitePose(z, B);
 }
 
 // The wrist falls first, then a delayed recovery through hips and

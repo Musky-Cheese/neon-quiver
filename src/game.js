@@ -48,6 +48,9 @@ const PLAYER = {
   lastHit:null, hp: 100, maxHp: 100, speedMult: 1, drawTime: 1, reloadTime: 0.62, dmgMult: 1, powerMult: 1, armor: 0, quiverMax: 20, regenInt: 4, swayK: 1, recoverR: 1.3,
   stam: 5, stamMax: 5, stamT: 0, winded: false, crouch: 0, eyeH: EYE, swayX: 0, swayY: 0, ammo: newAmmo(),
   dmgFlash: 0, hurtDirs: [], vmIn: 0, fov: 78, lastHurt: 0, dead: false, deathT: 0, beat: 0,
+  // a heavy blow's shove (kx, kz: m/s, dies away in a fraction of a second) and blood thrown on the lens (gore 0..1;
+  // goreAt: which side of the frame it landed on, and a seed so no two hits leave the same pattern)
+  kx: 0, kz: 0, gore: 0, goreAt: [0, 0, 0],
   // where a sound happens, for AUD's 3D panner (height defaults to roughly head level)
   at(x, z, y) { return { x, y: y === undefined ? this.y + 1.4 : y, z }; },
   hurt(d, fx, fz, cause='Infected', contact, move) {
@@ -56,9 +59,34 @@ const PLAYER = {
     this.lastHit={cause,damage:Math.ceil(d),t:GAME.playT};
     this.hp -= d; this.lastHurt = GAME.playT; this.dmgFlash = Math.min(1, this.dmgFlash + 0.35 + d / 60); shake(0.25 + d / 80); AUD.hurt(contact,move);
     const ang = Math.atan2(fx - this.x, fz - this.z); this.hurtDirs.push({ ang, t: 1.2 });
+    hitReel(this, d, fx, fz, cause, move, ang, contact);
     if (this.hp <= 0) { this.hp = 0; GAME.gameOver(); }
   },
 };
+// What a hit does to the body besides the health bar. The view is wrenched away from the blow and springs back; the
+// heavy ones (a Brute's maul, a Runner's charge, a pounce, the Warden's slam) throw the player off their feet's line;
+// hands and teeth leave blood on the lens. Sources with no direction (a fall, standing in fire) only widen the view.
+const HIT_SHOVE = { maul: 7.4, drive: 5.2, 'Climber pounce': 4.6, 'Warden slam': 8.8 };
+const HIT_GORE = { bite: 0.8, maul: 0.46, drive: 0.28, rake: 0.2, hook: 0.12, snare: 0.1, 'Climber pounce': 0.36 };
+function hitReel(P, d, fx, fz, cause, move, ang, contact) {
+  const dx = fx - P.x, dz = fz - P.z, dist = Math.hypot(dx, dz);
+  const steady = SETTINGS.camera === 'steady';
+  P.fov = Math.min(P.fov + (steady ? 0.4 : 1.5) + d * (steady ? 0.04 : 0.16), 94);
+  if (dist < 0.05) return;
+  let side = (dx * Math.cos(P.yaw) - dz * Math.sin(P.yaw)) / dist, front = -(dx * Math.sin(P.yaw) + dz * Math.cos(P.yaw)) / dist;
+  // a hand or a mouth lands on one side of the body even when its owner stands square in front; an overhead maul drives the head down
+  if (contact) side = clamp(side + (contact.side ?? ((contact.x - P.x) * Math.cos(P.yaw) - (contact.z - P.z) * Math.sin(P.yaw)) * 2.54), -1, 1);
+  if (move === 'maul') front *= -0.8;
+  const shove = HIT_SHOVE[move] || HIT_SHOVE[cause] || 0;
+  kickCamera(side, front, clamp(0.4 + d / 24, 0.5, 1.5) + shove * 0.05);
+  if (shove && HOOK.state === 'idle') { P.kx -= dx / dist * shove; P.kz -= dz / dist * shove; }
+  const gore = HIT_GORE[move] || HIT_GORE[cause] || 0;
+  if (gore) {
+    // blood already on the glass stays where it landed: a second hit adds to it, only a clean lens takes a new pattern
+    if (P.gore < 0.03) { P.goreAt[0] = Math.sin(ang - P.yaw); P.goreAt[1] = Math.cos(ang - P.yaw); P.goreAt[2] = (GAME.playT * 7.31) % 61; }
+    P.gore = Math.min(1, P.gore + gore);
+  }
+}
 // armory levels -> live player numbers (tables in armory.js: UPG)
 function applyUpgrades() {
   const P = PLAYER;
@@ -783,7 +811,7 @@ const GAME = {
     this.finishPursuit=false;this.lastKillAt=this.playT;this.offerEscort=false;
     loadoutReset(); RECQ.length = 0; ARCS.length = 0; this.lastType = 0;
     ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; DECALS.length = 0; resetImprints(); DEBRIS.length = 0; this.boss = null; this.intermission = false; this.interT = 0; for (const sp of WORLD.supplies) sp.cd = 0; this.clearedShown = false; this.bossPending = 0; this.toasts = []; this.bannerT = 0; this.toSpawn = 0; document.getElementById('bossbar').hidden = true;
-    Object.assign(PLAYER, { x: 0, y: 0, z: 14, vx: 0, vz: 0, vy: 0, yaw: 0, pitch: 0.02, dead: false, deathT: 0, dmgFlash: 0, vmIn: 0, hurtDirs: [] });
+    Object.assign(PLAYER, { x: 0, y: 0, z: 14, vx: 0, vz: 0, vy: 0, yaw: 0, pitch: 0.02, dead: false, deathT: 0, dmgFlash: 0, vmIn: 0, hurtDirs: [], kx: 0, kz: 0, gore: 0 }); resetKick();
     // Local review links use normal Play, input and wave timing.
     if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
       const visit = new URLSearchParams(location.search).get('visit');
@@ -1126,7 +1154,7 @@ function drawHUD2D(time) {
   if(!minimal&&GAME.state==='playing'){
     drawAlarmHints(hx,W,H);
     drawSpentHint(hx,W,H);
-    actionHint=dialHint(hx,W,H)||drawGlassHint(hx,W,H);
+    actionHint=drawGrabHint(hx,W,H)||dialHint(hx,W,H)||drawGlassHint(hx,W,H);
   }
   drawMarks(W, H);
   // floating numbers
@@ -1293,7 +1321,7 @@ function updatePlayer(dt) {
     const acc = P.grounded ? 12 : P.fling ? 0.8 : 3;   // flung off the hook: keep the momentum
     const grip=zGrip(P);
     P.vx = lerp(P.vx, wx*grip, Math.min(1, acc * dt)); P.vz = lerp(P.vz, wz*grip, Math.min(1, acc * dt));
-    P.x += P.vx * dt; P.z += P.vz * dt;
+    P.x += (P.vx + P.kx) * dt; P.z += (P.vz + P.kz) * dt;
     if (K.Space && P.grounded && P.crouch < 0.3) { P.vy = 6.6; P.grounded = false; }
     P.vy -= 20 * dt; P.y += P.vy * dt;
   }
@@ -1352,9 +1380,12 @@ function updatePlayer(dt) {
   const ph0 = BOW.walkPhase; BOW.walkPhase += dt*hs*TAU/strideDistance(hs);
   if (P.grounded && hs > 1.5 && Math.floor(ph0 / Math.PI) !== Math.floor(BOW.walkPhase / Math.PI)) { AUD.step(0.5 + BOW.sprintAmt * 0.7); P.stepSide=Math.floor(BOW.walkPhase/Math.PI)%2?1:-1; }   // footsteps
   cameraMotion(dt,turnX,turnY);
+  settleKick(dt);
+  { const k = Math.exp(-dt * 7); P.kx *= k; P.kz *= k; if (Math.abs(P.kx) + Math.abs(P.kz) < 0.02) P.kx = P.kz = 0; }
   P.roll = lerp(P.roll, -fx * 0.012 + Math.sin(BOW.walkPhase) * 0.014 * BOW.sprintAmt, Math.min(1, dt * 6));
   P.fov = lerp(P.fov, 78 - sightWeight(BOW)*14 + BOW.sprintAmt * 6, Math.min(1, dt * 10));
   P.dmgFlash = Math.max(0, P.dmgFlash - dt * 1.4);
+  if (P.gore > 0) P.gore = Math.max(0, P.gore - dt * (0.16 + 0.42 * P.gore));   // fresh blood runs off fast, the last of it dries slowly
   for (let i = P.hurtDirs.length - 1; i >= 0; i--) { P.hurtDirs[i].t -= dt; if (P.hurtDirs[i].t <= 0) P.hurtDirs.splice(i, 1); }
   P.vmIn = Math.min(1, P.vmIn + dt * 2.5);
   // slow regen, on purpose: 6 s after the last hit, 1 HP every 4 s (Slow Regen: down to every 2.5 s)
@@ -1569,6 +1600,9 @@ function setCamera(time) {
       pitch+=c.pitch; yaw+=c.yaw; roll+=c.roll;
     }else if(steady)roll*=.16;
     else bob=Math.sin(BOW.walkPhase*2)*.03*BOW.walkAmt*(1+BOW.sprintAmt);
+    // The wrench from a blow. The steady camera keeps a fifth of it.
+    const kick=steady?.2:1;
+    yaw+=CAM_KICK.yaw*kick; pitch+=CAM_KICK.pitch*kick; roll+=CAM_KICK.roll*kick;
   }
   const sh = SHAKE.amt * SHAKE.amt * (steady?.012:.06);
   M4.trs(camM, x + (Math.random() - 0.5) * sh, y + bob + (Math.random() - 0.5) * sh, z, pitch + (Math.random() - 0.5) * sh * 0.5, yaw + (Math.random() - 0.5) * sh * 0.5, roll, 1, 1, 1);
@@ -1846,7 +1880,7 @@ window.NQ = {
   sakura: {shore:SAKURA_SHORE, deep:SAKURA_DEEP, trail:SAKURA_TRAIL, links:SAKURA_LINKS, crosses:sakuraCrosses, inside:sakuraInside, limit:sakuraLimit, water:SAKURA_WATER, map:MINI},
   rainClock,RAIN_U,rainLines,STEAM,CASCADE,stepRings,PART,DLIGHTS,FLOATS,SHAKE,WINDFALL,resetWindfall,stirWindfall,scuffWindfall,updateWindfall,looseClear,looseHeight,
   FLOOR_NAV, groundAt, buildWorldSpatialIndex, acidMouth, navUpdate, navIdx, navSpawnPoint, INPUT, rescueBars, ALARM, rescueHit, GLASS_BAYS,
-  ARCHER, ARCHER_LIGHT, RIG_LIGHT, CONTACTS, contactSurface, SKY_VOLUME, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, SHOP_VIEW, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, surfaceIDs, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
+  ARCHER, ARCHER_LIGHT, RIG_LIGHT, CONTACTS, contactSurface, SKY_VOLUME, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, SHOP_VIEW, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, CAM_KICK, BITE, ROUSE, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, surfaceIDs, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },
   fire(t, power = 1) { BOW.type = t; fireArrow(power); },
   OBJ, objStart, MUT, MUTS, mutRoll, AUD, infectedCall, ADS, HOOK, hookFire, hookAim, ULTRA, NQU, WX, LENS, HAZ, waterAt, districtAt, DISTRICTS, WORLD_BOUNDS,

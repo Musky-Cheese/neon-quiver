@@ -3356,6 +3356,8 @@ const GRADE_U = { uVig:uniform(.835),uTime: uniform(0), uDmg: uniform(0), uHurt:
   uStreak: uniform(0), uStreakThr: uniform(1.8), uHal: uniform(0), uWhite: uniform(0) };   // the lens and film: anamorphic streaks, halation, highlights burning to white
 // weather on the lens (r3.js updateLens): beads of water, drops running down, a damp film, frost creeping in from the edges
 Object.assign(GRADE_U, { uLensDrop: uniform(0), uLensRun: uniform(0), uLensFog: uniform(0), uLensFrost: uniform(0), uLensWind:uniform(0) });
+// blood on the lens after a bite or a heavy blow (game.js hitReel): how much, then the struck side of the frame and a seed
+Object.assign(GRADE_U, { uGore: uniform(0), uGoreAt: uniform(new THREE.Vector3()) });
 // Camera, composite and contact passes can change viewport without
 // retiring their attachments. Clamp bilinear footprints to the last
 // active texel so an old bright edge cannot leak in on a smaller frame.
@@ -3656,8 +3658,8 @@ function buildPostGPU(q) {
     // a trail of tiny beads. Each drop is a little lens: it shows the scene behind it upside down and shrunk, dark at the rim
     // with a glint on top. In snow, frost grows in from the frame's edges and flakes melt into small beads. Worked out in
     // screen units one frame tall (p), so drops keep their shape at any aspect; none of it runs when the lens is dry.
-    const lOff = vec2(0).toVar(), lM = float(0).toVar(), lSh = float(0).toVar(), lFr = float(0).toVar(), lClr = float(0).toVar();
-    If(U.uLensDrop.add(U.uLensFrost).greaterThan(0.002), () => {
+    const lOff = vec2(0).toVar(), lM = float(0).toVar(), lSh = float(0).toVar(), lFr = float(0).toVar(), lClr = float(0).toVar(), lGore = float(0).toVar();
+    If(U.uLensDrop.add(U.uLensFrost).add(U.uGore).greaterThan(0.002), () => {
       const asp = OPTICS.lens.y.div(OPTICS.lens.z).sqrt(), p = vec2(u0.x.mul(asp), u0.y).toVar(), T = U.uTime;
       const ctr = smoothstep(.008,.12,r2);
       const drop = (d,r,mask) => {
@@ -3708,6 +3710,25 @@ function buildPostGPU(q) {
         const field = k.add(cr.sub(0.5).mul(0.3)), fr = U.uLensFrost, edge = fr.mul(0.42);
         lFr.assign(smoothstep(edge, edge.sub(0.07), field).mul(min(fr.mul(3), float(1))));
         lOff.addAssign(vec2(vn(p.mul(30)), vn(p.mul(30).add(5.3))).sub(0.5).mul(0.003).mul(lFr));
+      });
+      If(U.uGore.greaterThan(.004), () => {   // blood from a bite or a heavy hand: beads on the struck side of the glass, the same optics as the rain
+        // Each bead bends the street behind it like a water drop and passes only red. The big ones sag and keep a denser
+        // rim where they have started to dry. They thin out towards the aim point and shrink away one by one.
+        const lean=smoothstep(-.52,.4,dot(cc,U.uGoreAt.xy)).mul(.8).add(.2);
+        const cover=U.uGore.mul(lean).mul(smoothstep(.16,.52,sqrt(r2)).mul(.88).add(.12));
+        for (const [sc, size, key, share] of [[4.7, .27, 3.1, 1], [9.9, .24, 7.7, .8], [23, .17, 1.3, .42]]) {
+          const q=p.mul(sc).add(U.uGoreAt.z.mul(key)), id=floor(q), f=fract(q).sub(.5);
+          const h1=h21(id.add(key)), h2=h21(id.add(11.7)), h3=h21(id.add(47.3));
+          const r=clampT(cover.mul(share).sub(h1).mul(1.6),0,1).mul(size).mul(mix(.55,1,h2));
+          const qd=f.sub(vec2(h2,h3).sub(.5).mul(.44));
+          // An uneven outline, pulled a little long by its own weight.
+          const lobe=vn(q.mul(2.9).add(key)).sub(.5).mul(.46).add(1);
+          const d=vec2(qd.x.add(qd.y.mul(h1.sub(.5)).mul(.3)),qd.y.mul(mix(.66,1,h3))).mul(lobe);
+          const aa=fwidth(q.x).mul(1.5), ln=length(d).div(max(r,.0001));
+          const m=smoothstep(r.add(aa),r.mul(.72),length(d)).mul(stepT(.02,r));
+          drop(d.div(sc),r.div(sc),m);
+          lGore.assign(max(lGore,m.mul(ctr).mul(smoothstep(.25,.95,ln).mul(.3).add(.7))));
+        }
       });
       lOff.assign(vec2(lOff.x.div(asp), lOff.y));
     });
@@ -3771,6 +3792,8 @@ function buildPostGPU(q) {
       });
       c.mulAssign(lSh.add(1));
     });
+    // Light through a film of blood: red passes, green and blue are absorbed.
+    If(lGore.greaterThan(.002), () => { c.mulAssign(mix(vec3(1), vec3(.5, .034, .03), lGore)); });
     {   // the lens: streaks (a long faint tail over a short bright core, cooled the way anamorphic coatings tint them) and film
       // halation, the red-orange fringe light scatters into round bright things off the film base
       // a short bright core and a tail that fades out well before the frame edge: every lamp head used to draw a line across the whole screen

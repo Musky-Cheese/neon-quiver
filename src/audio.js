@@ -686,10 +686,16 @@ const AUD = {
   hurt(pan,move) {
     if(!this.ctx)return;
     const t=this.now(),o=this.out(pan);
-    const grab=move==='snare',slam=move==='maul',heavy=slam||move==='drive';
-    const key=grab?'collar':heavy?'ram':'lash';
-    const level=grab?.484:slam?.751:heavy?.655:.573;
-    const pitch=slam?.892:move==='drive'?1.106:move==='hook'?1.18:1;
+    const grab=move==='snare',slam=move==='maul',heavy=slam||move==='drive',bite=move==='bite';
+    const key=bite?'body':grab?'collar':heavy?'ram':'lash';
+    const level=bite?.61:grab?.484:slam?.751:heavy?.655:.573;
+    const pitch=bite?.83:slam?.892:move==='drive'?1.106:move==='hook'?1.18:1;
+    if(bite){
+      // Teeth meet, then cloth and skin give. The recorded hit carries the body of it.
+      this.burst('bandpass',3350,2050,3.2,.034,.15,o,t,.001);
+      this.burst('lowpass',640,170,1.1,.23,.21,o,t+.028,.014);
+      this.foley('collar',.27,o,1.21,t+.05);
+    }
     if(!this.foley(key,level,o,pitch,t)){
       // Keep a short low impact and the distinctive drag before
       // the sample reel decodes, including on the first play gesture.

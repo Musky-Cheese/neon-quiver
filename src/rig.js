@@ -454,6 +454,7 @@ function poseZombieRig(z, dt, time) {
     }
     if (!z.labClip) zStride(z, B, dt, time);
     if (z.crawl && !dying && !z.vault && !z.labClip) crawlPose(z, r);
+    if (z.buffT > 0 && !dying && !z.crawl) rousePose(z, B, time);
     if (z.moveName && !dying) zStrikePose(z, B);
     if (!dying&&!z.crawl&&!z.down&&!z.vault&&(z.balance>0||z.moveName&&z.overreach))
       missPose(z,B);
@@ -601,6 +602,7 @@ function zLife(z, r, dt, time) {
 }
 function setV(v, c, k = 1) { v.set(c[0] * k, c[1] * k, c[2] * k); }
 // scratch colours for drawZombieRig (copied straight into the material's uniforms, never kept)
+const _rouse = [0, 0, 0];
 const _vein = [0, 0, 0], _skin = [0, 0, 0], _cloth = [0, 0, 0], _pants = [0, 0, 0], _cSkin = [0, 0, 0], _cCloth = [0, 0, 0], _cPants = [0, 0, 0];
 function icy(out, c, ice) { if (!ice) return c; out[0] = c[0] + (0.42 - c[0]) * ice; out[1] = c[1] + (0.62 - c[1]) * ice; out[2] = c[2] + (0.8 - c[2]) * ice; return out; }
 const BOSS_SKIN = [0.44, 0.34, 0.5];
@@ -624,9 +626,12 @@ function drawZombieRig(z, time) {
   const r = z.rig, u = r.u, T = z.type, B = r.B;
   zColours(z);   // colours for this frame (the pose itself was made in poseZombieRig)
   const dying = z.state === 'dying', fl = z.flash > 0 ? 0.55 : 0;
-  const e = z.eyes || z.T.eyes, vk = (T === 'boss' ? 1.35 : z.elite ? 0.9 : 0.34) * (dying ? 0.1 : 0.7 + 0.3 * Math.sin(time * 3 + z.seed));
+  // driven by a Screamer: the eyes take its violet for as long as the speed and damage last
+  const rouse = rouseAmount(z), e0 = z.eyes || z.T.eyes, e = rouse ? _rouse : e0;
+  if (rouse) for (let i = 0; i < 3; i++) _rouse[i] = lerp(e0[i], ROUSE.eyes[i], rouse);
+  const vk = (T === 'boss' ? 1.35 : z.elite ? 0.9 : 0.34 + 0.5 * rouse) * (dying ? 0.1 : 0.7 + 0.3 * Math.sin(time * 3 + z.seed));
   const vein = _vein; vein[0] = e[0] * vk; vein[1] = e[1] * vk; vein[2] = e[2] * vk;
-  const eyeGlow = dying ? 0.0 : T === 'boss' ? 1.75 : z.elite ? 0.8 : 0.42, pul = 0.6 + 0.4 * Math.sin(time * 6);
+  const eyeGlow = dying ? 0.0 : T === 'boss' ? 1.75 : z.elite ? 0.8 : 0.42 + 0.5 * rouse, pul = 0.6 + 0.4 * Math.sin(time * 6);
   const ice = fxFrostAmount(z,time);
   u.uFrost.value = ice;
   const skin = icy(_skin, _cSkin, ice), cloth = icy(_cloth, _cCloth, ice), pants = icy(_pants, _cPants, ice);
