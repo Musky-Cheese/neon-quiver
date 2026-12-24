@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Infected voices</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; background: #12151b; color: #dfe5ee; max-width: 900px; margin: 2rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.4rem; } h2 { font-size: 1.05rem; margin: 2rem 0 .4rem; color: #9fd8ff; }
+  p { color: #aab3c0; max-width: 68ch; }
+  table { border-collapse: collapse; width: 100%; }
+  td { padding: .3rem .6rem .3rem 0; vertical-align: top; border-top: 1px solid #262c36; }
+  td:first-child { width: 15rem; }
+  button { font: inherit; background: #222a36; color: inherit; border: 1px solid #3a4556; border-radius: 4px; padding: .2rem .6rem; margin: 0 .25rem .25rem 0; cursor: pointer; }
+  button:hover { background: #2d3848; } button.new { border-color: #58b6ff; } button.playing { background: #2f5d85; }
+  small { color: #7f8a99; }
+</style>
+<h1>Infected voices</h1>
+<p>Every recorded take the infected can make, to listen to outside a fight. Serve the repository root and open
+<code>/tools/voice-audition.html</code>. In the first table takes play at the pitch the game gives that breed's average throat, and as loud relative to
+each other as the game plays them; in play each individual sits up to a tenth either side of that pitch.</p>
+<h2>Before and now</h2>
+<table id="changes"></table>
+<h2>Every take</h2>
+<p><small>At the recorded pitch.</small></p>
+<table id="all"></table>
+<script>
+// Throat shift per breed. Keep in step with BREED_VOICE in src/infected-audio.js.
+const RATE = { walker: 1, runner: 1.08, brute: .78, spitter: .86, climber: 1.12, screamer: 1.14, crawling: .85, warden: .58 };
+const CHANGES = [
+  ['Runner between attacks', 'runner', 'inhale', 'pant', .166],
+  ['Spitter between attacks', 'spitter', 'rattle', 'gargle', .166],
+  ['Spitter about to spit', 'spitter', 'rattle', 'gargle', .37],
+  ['Climber between attacks, and starting a climb', 'climber', 'rattle', 'chitter', .255],
+  ['Screamer between screams', 'screamer', 'shriek', 'keen', .166],
+  ['Walker killed by a body shot', 'walker', null, 'death', .3],
+  ['Runner killed by a body shot', 'runner', null, 'death', .3],
+  ['Brute killed by a body shot', 'brute', null, 'death', .3],
+  ['Crawler killed', 'crawling', null, 'death', .3],
+  ['Warden killed', 'warden', null, 'death', .42],
+  ['Anything killed by a head shot', 'walker', null, 'expire', .21],
+];
+let ctx, playing;
+const reels = {}, next = {};
+async function load(name) {
+  const [takes, audio] = await Promise.all([
+    fetch('../sounds/' + name + '.json').then(r => r.json()),
+    fetch('../sounds/' + name + '_1.ogg').then(r => r.arrayBuffer()),
+  ]);
+  reels[name] = { takes, audio, buffer: null };
+}
+async function play(button, kind, rate, level, take) {
+  ctx ??= new AudioContext();
+  const name = reels.infected.takes[kind] ? 'infected' : 'breed', reel = reels[name];
+  reel.buffer ??= await ctx.decodeAudioData(reel.audio.slice(0));
+  const takes = reel.takes[kind], i = take ?? (next[kind] = ((next[kind] ?? -1) + 1) % takes.length);
+  const [at, length] = takes[i], source = ctx.createBufferSource(), gain = ctx.createGain();
+  playing?.stop();
+  source.buffer = reel.buffer; source.playbackRate.value = rate; gain.gain.value = level * 2.4;
+  source.connect(gain).connect(ctx.destination);
+  source.start(0, at, length); playing = source;
+  button.classList.add('playing');
+  source.onended = () => button.classList.remove('playing');
+}
+function button(label, fresh, run) {
+  const b = document.createElement('button');
+  b.textContent = label; if (fresh) b.className = 'new';
+  b.onclick = () => run(b);
+  return b;
+}
+Promise.all(['infected', 'breed'].map(load)).then(() => {
+  for (const [label, breed, before, now, level] of CHANGES) {
+    const row = document.getElementById('changes').insertRow();
+    row.insertCell().textContent = label;
+    const cell = row.insertCell();
+    if (before) cell.append(button('Before: ' + before, false, b => play(b, before, RATE[breed], level)));
+    else cell.append(Object.assign(document.createElement('small'), { textContent: 'Before: silence  ' }));
+    cell.append(button('Now: ' + now, true, b => play(b, now, RATE[breed], level)));
+    cell.append(Object.assign(document.createElement('small'), { textContent: 'press again for the next take' }));
+  }
+  for (const name of ['infected', 'breed']) for (const kind in reels[name].takes) {
+    const row = document.getElementById('all').insertRow();
+    row.insertCell().textContent = kind + (name === 'breed' ? ' (new)' : '');
+    const cell = row.insertCell();
+    reels[name].takes[kind].forEach(([, length], i) =>
+      cell.append(button((i + 1) + '  ' + length.toFixed(2) + ' s', name === 'breed', b => play(b, kind, 1, .3, i))));
+  }
+}, e => { document.body.append('Could not load the reels: ' + e + '. This page has to be served, not opened as a file.'); });
+</script>
+</html>

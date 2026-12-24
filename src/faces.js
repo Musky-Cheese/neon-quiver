@@ -167,9 +167,11 @@ function sculptFace(name,geo,skel) {
 }
 // Measure the actual waveform once per decoded take. Use the same audio
 // clock and playback rate as the spatial source, including a stolen voice.
-const vocalShapes=new Map();
+const vocalShapes=new WeakMap();
 function voiceShape(v,buffer,offset,duration,rate) {
-  let env=vocalShapes.get(offset);
+  let reel=vocalShapes.get(buffer);
+  if(!reel)vocalShapes.set(buffer,reel=new Map());
+  let env=reel.get(offset);
   if(!env){
     const samples=buffer.getChannelData(0), n=Math.ceil(duration*50);
     env=new Float32Array(n);
@@ -181,7 +183,7 @@ function voiceShape(v,buffer,offset,duration,rate) {
       env[i]=Math.sqrt(sum);peak=Math.max(peak,env[i]);
     }
     for(let i=0;i<n;i++)env[i]=Math.sqrt(env[i]/peak);
-    vocalShapes.set(offset,env);
+    reel.set(offset,env);
   }
   v.env=env;v.rate=rate;v.z.voice=v;
 }

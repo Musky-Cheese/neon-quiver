@@ -202,6 +202,7 @@ function killZombie(z, part, dir, arrowType, hitPos, power = 1, explosive = fals
     if (t !== null) { z.wallPin = { x: z.x + dir[0] * (t - 0.28), z: z.z + dir[2] * (t - 0.28), t: 0, yaw: Math.atan2(-dir[0], -dir[2]) }; }
   }
   if(!z.wallPin)startFall(z,part,dir,power,explosive);
+  infectedDeath(z, part);
   GAME.onKill(z, part, arrowType);
 }
 function updateReact(z, dt) {
@@ -340,7 +341,7 @@ function updateZombies(dt, time) {
         const pace=z.type==='brute'?2.08:2.71+.36*z.holdR;
         spd*=1+k*Math.max(0,pace/Math.max(1,z.speed)-1);
         if(dist<32&&k>.18&&GAME.playT>(z.lastCallAt||0)){
-          infectedCall(z,z.type==='brute'?'bellow':'rattle',2);
+          infectedCall(z,breedCall(z,'rattle'),2);
           z.lastCallAt=GAME.playT+6.2+z.holdR;
         }
       }
@@ -797,7 +798,7 @@ function updateClimber(z, dt, P) {
       const wall = findClimbWall(z);
       if (wall && zSlowK(z)>0) {
         z.lipX=clamp(z.x,wall.x0,wall.x1); z.lipZ=clamp(z.z,wall.z0,wall.z1);
-        z.wallHeight = wall.y1; z.climbState = 'climb'; z.climbT = 0; z.sp = z.mvx = z.mvz = 0; z.climbFrom = z.y; z.climbTo = Math.min(wall.y1 - 0.4, 6); infectedCall(z, 'rattle', 2); }
+        z.wallHeight = wall.y1; z.climbState = 'climb'; z.climbT = 0; z.sp = z.mvx = z.mvz = 0; z.climbFrom = z.y; z.climbTo = Math.min(wall.y1 - 0.4, 6); infectedCall(z, 'chitter', 2); }
       else z.climbCd = rand(2, 4);
     }
     zStrike(z, dt, P, reach);

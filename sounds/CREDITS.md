@@ -4,6 +4,8 @@
 
 `infected_1` is a mono reel of 30 edited takes built from the CC0 `zgroan`, `zpain`, `flesh` and `step` recordings listed below. The generator in [tools/make_infected.py](../tools/make_infected.py) layers pitch curves, filtered breath, clicks and impact transients. The Ogg and MP3 versions contain the same cues.
 
+`breed_1` is a second mono reel of 19 takes from the same generator and the same recordings: a runner's panting, a spitter's gargle, a climber's chitter, a screamer's keen, and the cry and the last breath of a body dying. Its cue offsets are in `breed.json`. Without ffmpeg, Blender can run the generator and encode both codecs: `blender -b --factory-startup --python tools/make_infected.py -- breed`. Naming a reel writes only that one; `breed_1` was built this way, leaving `infected_1` untouched.
+
 Every recording here is CC0 1.0 (public domain); credit is not required but given anyway. Each source page's license was checked on 2026-10-10. Freesound files are its HQ previews. They were processed (trimmed, levelled, split into takes) by tools/make_sounds.py.
 
 | Sets | Source | Author | Link |

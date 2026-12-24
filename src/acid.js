@@ -74,7 +74,7 @@ function updateSpitter(z,dt,p){
       return;
     }
     z.firingLane=null;z.closeLane=0;
-    infectedCall(z,'rattle',3);
+    infectedCall(z,'gargle',3);
     z.spitAim={x:p.x,y:p.y,z:p.z,speed};
     z.state='attack';z.atkT=0;z.hitDone=false;
   }
