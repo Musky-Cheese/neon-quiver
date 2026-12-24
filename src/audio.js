@@ -678,18 +678,24 @@ const AUD = {
     const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.15); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
     o.connect(f1); f1.connect(g); g.connect(this.out(pan)); o.start(t); lfo.start(t); o.stop(t + d + 0.05); lfo.stop(t + d + 0.05);
   },
-  // a struck zombie flinching; falls back to a short synth groan
-  pain(pan, low = 1) { if (!this.ctx) return; if (!this.sample('zpain', 0.35, this.out(pan), Math.pow(low, 0.45), this.now(), 3)) this.groan(pan, 0.08, low * 1.2); },
   // the Warden: its roar and its ground slam come from where it stands and carry (falloff from 10 m)
   roar(pan) { if (!this.ctx) return; this.groan(pan, 0.5, 0.45); this.groan(pan, 0.35, 0.6); this.burst('lowpass', 500, 120, 1, 1.3, 0.4, this.out(pan, 10)); this.duck(5 * this.near(pan, 60), 1); },
   slam(pan) { if (!this.ctx) return; const o = this.out(pan, 10); this.tone('sine', 70, 25, 0.8, 1.0, o); this.burst('lowpass', 900, 60, 0.7, 0.9, 0.8, o); this.duck(6 * this.near(pan, 40), 0.7); },
   hurt(pan,move) {
     if(!this.ctx)return;
     const t=this.now(),o=this.out(pan);
-    const grab=move==='snare',slam=move==='maul',heavy=slam||move==='drive';
-    const key=grab?'collar':heavy?'ram':'lash';
-    const level=grab?.484:slam?.751:heavy?.655:.573;
-    const pitch=slam?.892:move==='drive'?1.106:move==='hook'?1.18:1;
+    // The second moves borrow the nearest of these: hands closing, a body's weight, teeth.
+    const grab=move==='snare'||move==='heave'||move==='clutch',slam=move==='maul'||move==='throw';
+    const heavy=slam||move==='drive'||move==='tackle',bite=move==='bite'||move==='gnaw';
+    const key=bite?'body':grab?'collar':heavy?'ram':'lash';
+    const level=bite?.61:grab?.484:slam?.751:heavy?.655:.573;
+    const pitch=bite?.83:slam?.892:move==='drive'?1.106:move==='hook'||move==='clutch'?1.18:move==='heave'?.86:1;
+    if(bite){
+      // Teeth meet, then cloth and skin give. The recorded hit carries the body of it.
+      this.burst('bandpass',3350,2050,3.2,.034,.15,o,t,.001);
+      this.burst('lowpass',640,170,1.1,.23,.21,o,t+.028,.014);
+      this.foley('collar',.27,o,1.21,t+.05);
+    }
     if(!this.foley(key,level,o,pitch,t)){
       // Keep a short low impact and the distinctive drag before
       // the sample reel decodes, including on the first play gesture.
@@ -1080,7 +1086,7 @@ const AUD = {
 };
 // Every play of these gets its own slight pitch and level, so repeated hits, steps and shots don't sound copy-pasted.
 // [name, pitch spread, volume spread]; all layers of one play shift together.
-for (const [k, p, v] of [['release', 0.04, 0.1], ['nock', 0.06, 0.15], ['quiver', 0.08, 0.2], ['hit', 0.07, 0.15], ['thunk', 0.08, 0.2], ['pain', 0.04, 0.15], ['step', 0.1, 0.3], ['land', 0.08, 0.2],
+for (const [k, p, v] of [['release', 0.04, 0.1], ['nock', 0.06, 0.15], ['quiver', 0.08, 0.2], ['hit', 0.07, 0.15], ['thunk', 0.08, 0.2], ['step', 0.1, 0.3], ['land', 0.08, 0.2],
   ['explode', 0.06, 0.1], ['fireIgnite', 0.08, 0.15], ['hurt', 0.06, 0.12], ['slam', 0.05, 0.1], ['spit', 0.08, 0.15], ['pounce', 0.08, 0.15], ['zap', 0.06, 0.15],
   ['split', .06, .1], ['pierce', .04, .12], ['tag', 0.03, 0.1], ['frost', 0.05, 0.1], ['scream', 0.06, 0.1], ['hookFire', 0.06, 0.12], ['hookAttach', 0.07, 0.15], ['hookRelease', 0.06, 0.12], ['hookReel', 0.1, 0.25], ['swap', 0.05, 0.1]]) {
   const f = AUD[k];

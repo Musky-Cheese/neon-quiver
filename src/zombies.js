@@ -202,6 +202,7 @@ function killZombie(z, part, dir, arrowType, hitPos, power = 1, explosive = fals
     if (t !== null) { z.wallPin = { x: z.x + dir[0] * (t - 0.28), z: z.z + dir[2] * (t - 0.28), t: 0, yaw: Math.atan2(-dir[0], -dir[2]) }; }
   }
   if(!z.wallPin)startFall(z,part,dir,power,explosive);
+  infectedDeath(z, part);
   GAME.onKill(z, part, arrowType);
 }
 function updateReact(z, dt) {
@@ -255,6 +256,8 @@ function updateZombies(dt, time) {
     const z = ZOMBIES[i];
     z.flash = Math.max(0, z.flash - dt); z.flinch = Math.max(0, z.flinch - dt * 3); z.hpBarT = Math.max(0, z.hpBarT - dt); z.stumble = Math.max(0, z.stumble - dt);
     z.buffT = Math.max(0, (z.buffT || 0) - dt);
+    if (z.answer > 0 && (z.answer -= dt) <= 0) infectedCall(z, 'snarl', 2);
+    if (z.buffT > 0 && !z.dead) rouseMotes(z, dt);
     if(z.balance>0)z.balance=Math.max(0,z.balance-dt*zAtkK(z));
     updateReact(z, dt);
     z.down=Math.max(0,z.down-dt*zSlowK(z)); z.vaultCd-=dt;
@@ -338,7 +341,7 @@ function updateZombies(dt, time) {
         const pace=z.type==='brute'?2.08:2.71+.36*z.holdR;
         spd*=1+k*Math.max(0,pace/Math.max(1,z.speed)-1);
         if(dist<32&&k>.18&&GAME.playT>(z.lastCallAt||0)){
-          infectedCall(z,z.type==='brute'?'bellow':'rattle',2);
+          infectedCall(z,breedCall(z,'rattle'),2);
           z.lastCallAt=GAME.playT+6.2+z.holdR;
         }
       }
@@ -383,8 +386,12 @@ function navOpen(x, z) { const k = navIdx(x, z); return k >= 0 && !NAV.block[k];
 // Attack tokens and the ring: only so many melee zombies close in to strike at once (more as the waves climb); they spread
 // round the player on an inner ring, and the rest wait a step further out, swaying, until a token frees up. A holder
 // that has swung a few times while others wait hands its token on, so the front line rotates.
-const MELEE = { list: [], held: [], waiting: 0, ringR: 0 };
+const MELEE = { list: [], held: [], waiting: 0, ringR: 0, press: 0, close: 0.75 };
 function meleeAssign(dt, P) {
+  // Prey that cannot get away (in a mouth, in a Brute's hands, on the ground) draws the second row in to arm's
+  // length. They still wait their turn to strike, and step back out when it is on its feet again.
+  const pinned = P.captor && (P.captor.bite || P.captor.hoist) || floorAmount(P) > 0.3;
+  MELEE.press = clamp(MELEE.press + dt * (pinned ? 2.6 : -1.3), 0, 1);
   const n = Math.min(7, 5 + Math.floor((GAME.wave || 1) / 5)), list = MELEE.list, held = MELEE.held;
   list.length = 0; held.length = 0; let waiting = 0;
   for (const z of ZOMBIES) {
@@ -462,7 +469,7 @@ function zRoute(z, dt, P, dist, reach, melee) {
       return ds < 0.25 ? 0 : 1;
     }
     // waiting ring: a second row half a step outside reach, swaying, shuffling round to make room
-    const R = reach + 0.45 + z.holdR * 0.6, a = Math.atan2(-ux, -uz) + 0.18 * Math.sin(GAME.time * 0.7 + z.seed);
+    const R = reach + (0.45 + z.holdR * 0.6) * (1 - MELEE.close * MELEE.press), a = Math.atan2(-ux, -uz) + 0.18 * Math.sin(GAME.time * 0.7 + z.seed);
     const hx = P.x + Math.sin(a) * R, hz = P.z + Math.cos(a) * R;
     if (dist < R + 1.2) {
       _rt[2] = 1;
@@ -748,8 +755,12 @@ function hasLineOfSight(z, P) {
   return t === null || t > L - 0.5;
 }
 function screamPulse(z) {
+  const roused = [];
   infectedCall(z, 'shriek', 3); AUD.scream(PLAYER.at(z.x, z.z, infectedHeight(z))); shakeNear(z, 0.15); flashLight(z.x, 1.6, z.z, [1.3, 0.4, 1.6], 12, 0.5);
-  for (const o of zombieCandidates(z.x - 9, z.x + 9, z.z - 9, z.z + 9)) { if (o === z || o.dead || o.state === 'drop' || o.type === 'boss') continue; if (Math.hypot(o.x - z.x, o.z - z.z) < 9) o.buffT = Math.max(o.buffT, 6); }
+  for (const o of zombieCandidates(z.x - 9, z.x + 9, z.z - 9, z.z + 9)) { if (o === z || o.dead || o.state === 'drop' || o.type === 'boss') continue; if (Math.hypot(o.x - z.x, o.z - z.z) < 9) { if (!(o.buffT > 0)) roused.push(o); o.buffT = Math.max(o.buffT, 6); } }
+  // the pack answers: the three nearest the player that were not already driven snarl back, one after another
+  roused.sort((a, b) => Math.hypot(a.x - PLAYER.x, a.z - PLAYER.z) - Math.hypot(b.x - PLAYER.x, b.z - PLAYER.z));
+  for (let i = 0; i < Math.min(3, roused.length); i++) roused[i].answer = 0.24 + i * 0.21 + (roused[i].seed % 1) * 0.07;
   for (let k = 0; k < 40; k++) { const a = Math.random() * TAU, v = rand(2, 6); emit(z.x, 1.4 * z.scale, z.z, Math.cos(a) * v, rand(0.5, 2), Math.sin(a) * v, 0.6, [0.9, 0.25, 1], 0.06, 1, 2, 0.2); }
 }
 function updateScreamer(z, dt, P) {
@@ -791,7 +802,7 @@ function updateClimber(z, dt, P) {
       const wall = findClimbWall(z);
       if (wall && zSlowK(z)>0) {
         z.lipX=clamp(z.x,wall.x0,wall.x1); z.lipZ=clamp(z.z,wall.z0,wall.z1);
-        z.wallHeight = wall.y1; z.climbState = 'climb'; z.climbT = 0; z.sp = z.mvx = z.mvz = 0; z.climbFrom = z.y; z.climbTo = Math.min(wall.y1 - 0.4, 6); infectedCall(z, 'rattle', 2); }
+        z.wallHeight = wall.y1; z.climbState = 'climb'; z.climbT = 0; z.sp = z.mvx = z.mvz = 0; z.climbFrom = z.y; z.climbTo = Math.min(wall.y1 - 0.4, 6); infectedCall(z, 'chitter', 2); }
       else z.climbCd = rand(2, 4);
     }
     zStrike(z, dt, P, reach);

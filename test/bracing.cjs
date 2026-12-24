@@ -2,6 +2,8 @@
 // The actual strike clock, stepped without rendering. Body shots against
 // holds use the bow and projectile. A separate injected wound interrupts
 // the overhead windup to check that both hands recover continuously.
+// A grab that is not broken goes on to bite twice (test/grapple.cjs times
+// those). Contact and recovery are still measured from the first hit.
 const assert=require('node:assert/strict');
 module.exports=async(page,save)=>{
   const result=await page.evaluate(()=>{
@@ -30,7 +32,7 @@ module.exports=async(page,save)=>{
       z.hunt.style='';z.hunt.hold=.6;
       let skinGap=Infinity,bend=0;
       let attack='',hand,after=0,hit=0,held=0,peak=0,post=0,gap=9,hp=100,t=0,last;
-      let holdAtShot=false,shot=0,broken=false,wound=0,arm=0,jump=0,blow=0,cut=false;
+      let holdAtShot=false,shot=0,broken=false,wound=0,arm=0,jump=0,blow=0,first=0,cut=false;
       for(let j=0;j<hz*7;j++){
         if(z.moveName){
           if(action==='dodge')i.keys[side<0?'KeyD':'KeyA']=true;
@@ -60,7 +62,7 @@ module.exports=async(page,save)=>{
         if(!attack)continue;
         if(!z.moveName)after++;
         if(z.moveName){t=z.atkT;hand=z.handSide}
-        if(p.hp<hp){hit++;hp=p.hp;blow=t}
+        if(p.hp<hp){if(!hit)first=t;hit++;hp=p.hp;blow=t}
         if(p.captor)held++;
         if(shot&&z.hp<z.maxHp&&!wound){wound=z.maxHp-z.hp;broken=!p.captor&&!z.moveName}
         if(b.impact)arm=Math.max(arm,Math.hypot(b.impact.x,b.impact.y));
@@ -98,7 +100,7 @@ module.exports=async(page,save)=>{
         if(last)for(let k=0;k<2;k++){
           const speed=hz*tips[k].distanceTo(last[k]);
           peak=Math.max(peak,speed);
-          if(hit&&blow!==t&&z.moveName)post=Math.max(post,speed);
+          if(hit&&first!==t&&z.moveName)post=Math.max(post,speed);
           if(after===1)jump=Math.max(jump,speed);
         }
         if(hit&&z.moveName)for(const pt of tips)
@@ -106,7 +108,7 @@ module.exports=async(page,save)=>{
         last=tips;
         if(after>hz*.414)break;
       }
-      const row={name,hp,attack,hit,held,shot,wound,broken,arm,peak,post,jump,gap,skinGap,bend,blow,travel:p.x};
+      const row={name,hp,attack,hit,held,shot,wound,broken,arm,peak,post,jump,gap,skinGap,bend,blow,first,travel:p.x};
       rows.push(row);
       check(attack===style&&hand===side&&after>0,name,'clock and side',row);
       check(peak<25&&jump<8,name,'continuous attack and return',row);
@@ -114,7 +116,8 @@ module.exports=async(page,save)=>{
         check(!hit&&!arm&&!held,name,'no redirected hit or impulse',row);
         if(action==='cut')check(cut,name,'injected wound',row);
       }else{
-        check(hit===1&&arm>.24&&blow>=.42&&blow<=.76,name,'one hit at contact',row);
+        const bites=style==='snare'&&action!=='break'?2:0;
+        check(hit===1+bites&&arm>.24&&first>=.42&&first<=.76,name,'one hit at contact',row);
         check(gap>.185&&post<14,name,'arm stops outside the eye',row);
         check(skinGap>.185&&Number.isFinite(skinGap),name,'skin clears the eye',row);
         if(action==='hold')check(bend>(charge?.009:heavy?.02:.027)&&bend<.041,name,'fingers close on contact',row);

@@ -167,9 +167,11 @@ function sculptFace(name,geo,skel) {
 }
 // Measure the actual waveform once per decoded take. Use the same audio
 // clock and playback rate as the spatial source, including a stolen voice.
-const vocalShapes=new Map();
+const vocalShapes=new WeakMap();
 function voiceShape(v,buffer,offset,duration,rate) {
-  let env=vocalShapes.get(offset);
+  let reel=vocalShapes.get(buffer);
+  if(!reel)vocalShapes.set(buffer,reel=new Map());
+  let env=reel.get(offset);
   if(!env){
     const samples=buffer.getChannelData(0), n=Math.ceil(duration*50);
     env=new Float32Array(n);
@@ -181,7 +183,7 @@ function voiceShape(v,buffer,offset,duration,rate) {
       env[i]=Math.sqrt(sum);peak=Math.max(peak,env[i]);
     }
     for(let i=0;i<n;i++)env[i]=Math.sqrt(env[i]/peak);
-    vocalShapes.set(offset,env);
+    reel.set(offset,env);
   }
   v.env=env;v.rate=rate;v.z.voice=v;
 }
@@ -242,7 +244,9 @@ function animateFace(z,r,time,dt) {
   const bite=z.state==='attack'?zEase(z.atkT,.06,.43)*(1-zEase(z.atkT,.58,.83)):0;
   const flinch=Math.min(1,Math.abs(z.R.h)*2.4+z.flinch);
   const near=1-zEase(Math.hypot(z.x-PLAYER.x,z.z-PLAYER.z),.75,4);
-  const tension=clamp(Math.max(voice,(z.jaw||0)*.86,bite,z.state==='roar'?1:0,flinch*.63),0,1);
+  // A latched bite owns the jaw: wide as the head comes in, shut on contact.
+  const gape=biteGape(z);
+  const tension=gape>=0?gape:clamp(Math.max(voice,(z.jaw||0)*.86,bite,z.state==='roar'?1:0,flinch*.63),0,1);
   const want=z.dead?.115:.013+(.033*breath+.007*Math.sin(cycle*2.1)+near*.023)*profile[6]+profile[7]*tension;
   const dtEye=1-Math.exp(-dt*(z.type==='runner'?14.7:9));
   r.gazeStep=dtEye;
@@ -282,7 +286,8 @@ function focusEyes(z,r,eyes,dying,time){
   const track=dying||(!z.los&&!z.signal)||z.headless?0:1;
   const local=k=>(M[k]*vx+M[k+1]*vy+M[k+2]*vz)/dist;
   const boss=z.type==='boss',alpha=r.mz.name==='alpha';
-  const active=dying?0:boss?.22:z.elite||alpha?.12:.034;
+  const calm=dying?0:boss?.22:z.elite||alpha?.12:.034;
+  const active=Math.max(calm,rouseAmount(z)*ROUSE.glow*(.8+.2*Math.sin(time*9+z.seed)));
   // Simulation owns the gaze clock. Extra shadow passes, paused
   // replays and a second draw at the same tick must not advance it.
   const lag=r.gazeStamp===r.poseN?0:r.gazeStep??1;

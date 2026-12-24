@@ -226,6 +226,7 @@ function poseZombieRig(z, dt, time) {
   // the procedural pose only matters once dying (it drives the root tilt and the death blend); the living layers don't read it
   const P = z.state === 'dying' ? zPose(z, time) : _ZP_ALIVE,
     B = r.B;
+  const hurt = infectedHurt(z, dt);
   const driven =
     !z.labClip &&
     !z.dead &&
@@ -431,6 +432,15 @@ function poseZombieRig(z, dt, time) {
     addRot(B.neck, R.h, 0, 0);
     addRot(B.spine, R.t - z.flinch * 0.2 + 0.3 * legs, R.y, 0);
     addRot(B.jaw, z.jaw * 0.45, 0, 0);
+    // Carrying its wounds, over a captured walk as much as a clip: it folds over them, the head hangs,
+    // it leans to its weak side and no longer stands steady. A strike still gets its arms.
+    if (hurt > 0.001 && !z.crawl && z.type !== 'boss') {
+      const ache = hurt * (z.type === 'brute' ? 0.45 : z.type === 'runner' ? 0.55 : 1), weak = z.lame || z.side;
+      const reel = Math.sin(time * 1.7 + z.seed * 2) * ache;
+      addRot(B.spine, 0.3 * ache + 0.05 * Math.sin(time * 2.3 + z.seed) * ache, 0, 0.14 * ache * weak + 0.07 * reel);
+      addRot(B.neck, 0.24 * ache, 0, 0.16 * ache * weak + 0.05 * reel);
+      if (!z.moveName && z.state !== 'attack') { addRot(B.shoulderL, 0.3 * hurt, 0, 0); addRot(B.shoulderR, 0.3 * hurt, 0, 0); }
+    }
     if (driven) {
       B.pelvis.position.y -= 0.08 * legs;
     } else {
@@ -454,6 +464,7 @@ function poseZombieRig(z, dt, time) {
     }
     if (!z.labClip) zStride(z, B, dt, time);
     if (z.crawl && !dying && !z.vault && !z.labClip) crawlPose(z, r);
+    if (z.buffT > 0 && !dying && !z.crawl) rousePose(z, B, time);
     if (z.moveName && !dying) zStrikePose(z, B);
     if (!dying&&!z.crawl&&!z.down&&!z.vault&&(z.balance>0||z.moveName&&z.overreach))
       missPose(z,B);
@@ -601,6 +612,7 @@ function zLife(z, r, dt, time) {
 }
 function setV(v, c, k = 1) { v.set(c[0] * k, c[1] * k, c[2] * k); }
 // scratch colours for drawZombieRig (copied straight into the material's uniforms, never kept)
+const _rouse = [0, 0, 0];
 const _vein = [0, 0, 0], _skin = [0, 0, 0], _cloth = [0, 0, 0], _pants = [0, 0, 0], _cSkin = [0, 0, 0], _cCloth = [0, 0, 0], _cPants = [0, 0, 0];
 function icy(out, c, ice) { if (!ice) return c; out[0] = c[0] + (0.42 - c[0]) * ice; out[1] = c[1] + (0.62 - c[1]) * ice; out[2] = c[2] + (0.8 - c[2]) * ice; return out; }
 const BOSS_SKIN = [0.44, 0.34, 0.5];
@@ -611,22 +623,17 @@ function zColours(z) {
   _cCloth[0] = cl[0] * k; _cCloth[1] = cl[1] * k; _cCloth[2] = cl[2] * k;
   _cPants[0] = pa[0] * k; _cPants[1] = pa[1] * k; _cPants[2] = pa[2] * k;
 }
-// The tone of the cloth belongs to the individual. Pigments are applied to
-// the rough textile regions of a scan, preserving skin, wounds and hardware.
-const GARMENT_DYES={
-  walker: [[.67,.89,1.57],[1.34,1.11,.89],[1.74,.815,.69],[.724,1.09,.99],[.944,.936,1.011]],
-  walker_dock:[[.96,.78,.58],[1,1,1],[1.013,1.71,.606],[1.21,.923,.861]],
-  walker_vendor:[[1.06,.85,.668],[.759,1.036,1.158],[1,1,1],[1.17,1.04,1.14]],
-  runner:[[.86,1.04,1.14],[1.31,.97,.83],[.83,1.06,1],[1,1,1]]
-};
 function drawZombieRig(z, time) {
   if (!z.rig || z._ps === undefined) poseZombieRig(z, 0, time);
   const r = z.rig, u = r.u, T = z.type, B = r.B;
   zColours(z);   // colours for this frame (the pose itself was made in poseZombieRig)
   const dying = z.state === 'dying', fl = z.flash > 0 ? 0.55 : 0;
-  const e = z.eyes || z.T.eyes, vk = (T === 'boss' ? 1.35 : z.elite ? 0.9 : 0.34) * (dying ? 0.1 : 0.7 + 0.3 * Math.sin(time * 3 + z.seed));
+  // driven by a Screamer: the eyes take its violet for as long as the speed and damage last
+  const rouse = rouseAmount(z), e0 = z.eyes || z.T.eyes, e = rouse ? _rouse : e0;
+  if (rouse) for (let i = 0; i < 3; i++) _rouse[i] = lerp(e0[i], ROUSE.eyes[i], rouse);
+  const vk = (T === 'boss' ? 1.35 : z.elite ? 0.9 : 0.34 + 0.5 * rouse) * (dying ? 0.1 : 0.7 + 0.3 * Math.sin(time * 3 + z.seed));
   const vein = _vein; vein[0] = e[0] * vk; vein[1] = e[1] * vk; vein[2] = e[2] * vk;
-  const eyeGlow = dying ? 0.0 : T === 'boss' ? 1.75 : z.elite ? 0.8 : 0.42, pul = 0.6 + 0.4 * Math.sin(time * 6);
+  const eyeGlow = dying ? 0.0 : T === 'boss' ? 1.75 : z.elite ? 0.8 : 0.42 + 0.5 * rouse, pul = 0.6 + 0.4 * Math.sin(time * 6);
   const ice = fxFrostAmount(z,time);
   u.uFrost.value = ice;
   const skin = icy(_skin, _cSkin, ice), cloth = icy(_cloth, _cCloth, ice), pants = icy(_pants, _cPants, ice);
@@ -653,9 +660,7 @@ function drawZombieRig(z, time) {
   if(r.mz)syncWounds(z,r);
   if(r.mz){
     const g=r.mesh.geometry;
-    const dyes=GARMENT_DYES[r.mz.name];
-    if(dyes)u.uDye.value.fromArray(dyes[Math.floor(Math.abs(z.seed*1549.7)%dyes.length)]);
-    else u.uDye.value.set(1,1,1);
+    syncLook(z,r);   // this body's own clothes, hair, complexion and old blood (infected-look.js)
     // Part 9 is unused by the scans. Carry the measured mouth height
     // and its offset below the eyes for the intermediate surface.
     const profile=INJURY[r.mz.name],landmarks=LANDMARKS[r.mz.name];

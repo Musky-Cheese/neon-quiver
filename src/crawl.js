@@ -46,7 +46,7 @@ function crawlPose(z, r) {
     const g = palm.goal;
     g.set(lerp(palm.anchor.x, cx + sy * ahead, b), 0, lerp(palm.anchor.z, cz + cy * ahead, b));
     g.y = (palm.locked ? palm.anchor.y : surfaceAt(z, g.x, g.z)) + s * (0.055 + 0.129 * lift);
-    const pressing = z.moveName && side === z.handSide;
+    const pressing = z.moveName && (side === z.handSide || z.moveName === 'clutch');
     palm.support = palm.locked && !pressing && !(r.fade && r.fade.t < r.fade.duration);
     // Drop the loaded forearm, lift and flare the elbow on recovery.
     const bent = zEase(a, 0.12, 0.37) * (1 - zEase(a, 0.55, 0.78));

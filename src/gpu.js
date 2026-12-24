@@ -450,7 +450,7 @@ class NQLighting extends THREE.PhysicalLightingModel {
 }
 // per-body values of the infected live on the mesh (rig.js), so one compiled pipeline serves every zombie, shadow pass included.
 // The arrays need a fixed name: WGSL names an unnamed array uniform after a fresh node id, which made each body's shader unique.
-const Z_ARRAYS = new Set(['uPT', 'uPS', 'uPE', 'uHide']);
+const Z_ARRAYS = new Set(['uPT', 'uPS', 'uPE', 'uHide', 'uMarks']);
 const zRef = (k, t) => { const r = reference('userData.u.' + k + '.value', t); return Z_ARRAYS.has(k) ? r.setName('z_' + k) : r; };
 // The same goes for three's skinning, which reads each skeleton's bones through an unnamed buffer: every body compiled its own
 // vertex program for every pass it entered (world, mirror, each shadow-casting lamp), a ~30 ms stall mid-wave each time. With a
@@ -1426,8 +1426,36 @@ function nqSurface(material, builder) {
       const finish=tissue.a.sub(.75).mul(4);
       const cloth=clampT(finish.negate(),0,1).mul(face.oneMinus()).toVar();
       const neutral=smoothstep(.115,.367,max(nqTex.r,nqTex.g));
-      const dyeMask=cloth.mul(smoothstep(.18,.54,tissue.b).oneMinus()).mul(neutral.mul(-.94).add(1));
-      const tx=nqTex.mul(mix(vec3(1),zRef('uDye','vec3'),dyeMask));
+      const unsoiled=cloth.mul(smoothstep(.18,.54,tissue.b).oneMinus());
+      const dyeMask=unsoiled.mul(neutral.mul(-.94).add(1));
+      // No two of them dressed alike. Dark cloth takes one dye above the
+      // waist and another below, light cloth a third. Complexion and hair
+      // are products over the scan too, so its own detail survives.
+      const garb=zRef('uGarb','vec3');
+      const legs=smoothstep(-3,3,C.y.sub(garb.x)).oneMinus().mul(smoothstep(24,31,abs(C.x)).oneMinus());
+      const crown=clampT(abs(finish),0,1).oneMinus().mul(smoothstep(-31,-23,C.y));
+      const bare=max(face,clampT(finish,0,1)).mul(crown.oneMinus());
+      const dye=mix(zRef('uDye','vec3'),zRef('uDye2','vec3'),legs);
+      const person=mix(vec3(1),dye,dyeMask)
+        .mul(mix(vec3(1),zRef('uShirt','vec3'),unsoiled.mul(neutral)))
+        .mul(mix(vec3(1),zRef('uFlesh','vec3'),bare)).mul(mix(vec3(1),zRef('uHair','vec3'),crown));
+      const tx=nqTex.mul(person).toVar();
+      // Black cloth has nothing to multiply. A lighter dye also lifts it a little.
+      tx.addAssign(max(dye.sub(1),vec3(0)).mul(dyeMask.mul(.02)));
+      // Old blood, from before it turned: where this one was held, and
+      // what it has eaten since. The lip line is measured per scan.
+      const blots=zRef('uMarks','vec3'),reach=zRef('uStainR','vec3');
+      const ragged=sin(L.y.mul(83).add(L.x.mul(57))).mul(sin(L.z.mul(71).sub(L.y.mul(29)))).mul(.021);
+      const blot=(i,r)=>smoothstep(.5,1,length(L.sub(blots.element(int(i)))).add(ragged).div(max(r,1e-4))).oneMinus();
+      const soiled=max(blot(0,reach.x),max(blot(1,reach.y),blot(2,reach.z))).mul(garb.y);
+      const lip=C.y.add(bodyTint.element(int(9)).z);
+      const spill=abs(C.x).sub(lip.mul(-.21));
+      const run=sin(C.x.mul(4.7).add(zRef('uSeed','float').mul(7))).mul(.5).add(.5);
+      const chin=smoothstep(-.7,1.2,lip).oneMinus().mul(smoothstep(-8.5,-5.5,lip)).mul(smoothstep(1.5,3.4,spill).oneMinus()).mul(face);
+      const bib=smoothstep(-8,-5,lip).oneMinus().mul(smoothstep(-23,-17,lip.add(run.mul(17))))
+        .mul(smoothstep(2.6,6.2,spill.sub(run)).oneMinus()).mul(smoothstep(-7,-2,C.z));
+      const gore=max(soiled,max(chin,bib.mul(.8)).mul(garb.z));
+      tx.assign(mix(tx,vec3(.098,.014,.01).mul(dot(tx,vec3(.299,.587,.114)).mul(1.5).add(.3)),gore.mul(.86)));
       const lum=dot(tx,vec3(.299,.587,.114));
       // Upward-facing cloth and faces pick up sky even when backlit.
       const skyFill=smoothstep(-.72,.59,N0.y).mul(.277).add(.412);
@@ -1505,6 +1533,35 @@ function nqSurface(material, builder) {
         const hit=nearest.add(pigment.mul(.023)).add(fleck.mul(.012)).sub(spread.mul(.014));
         const blood=select(plate,float(0),smoothstep(.012,.059,hit).oneMinus()), puncture=smoothstep(.002,.018,hit).oneMinus();
         const red=mix(vec3(.246,.012,.007),vec3(.061,.012,.008),dry).mul(lum.mul(1.6).add(.32)).mul(pigment.add(.73));
+        // A wound goes on bleeding. Cloth wicks it outward and skin lets
+        // it run, measured in the bind pose so it stays with the body.
+        const facing=attribute('normal','vec3');
+        const seep=float(0).toVar(),fresh=float(0).toVar();
+        // Most bodies are whole: one test on the draw's own values skips all three.
+        If(blots.element(int(12)).y.add(blots.element(int(13)).y).add(blots.element(int(14)).y).greaterThan(0),()=>{
+          for(let i=0;i<3;i++){
+            const K=blots.element(int(12+i)),down=blots.element(int(6+i)),side=blots.element(int(9+i));
+            const p=L.sub(blots.element(int(3+i))).toVar();
+            const outward=cross(side,down);
+            const along=dot(p,down),travel=max(K.x,1e-4),t=clampT(along.div(travel),0,1);
+            const soak=smoothstep(.42,1,length(p).add(pigment.mul(.05)).add(ragged.mul(.7)).add(fleck.mul(.008)).div(max(K.y,1e-4))).oneMinus();
+            const wander=sin(along.mul(47).add(K.y.mul(900))).mul(.0045).add(sin(along.mul(19).add(K.x.mul(77))).mul(.007)).mul(t);
+            const across=dot(p,side).add(wander).toVar();
+            const width=mix(.019,.008,t).add(pigment.mul(.005));
+            const bead=smoothstep(.45,1,abs(across).div(width)).oneMinus().mul(smoothstep(.86,1,along.div(travel)).oneMinus());
+            // A second, shorter thread leaves the wound to one side of the first.
+            const thread=smoothstep(.45,1,abs(across.add(.021).add(along.mul(.09))).div(width.mul(.55))).oneMinus()
+              .mul(smoothstep(.5,.62,along.div(travel)).oneMinus());
+            const trail=max(bead,thread.mul(.85)).mul(smoothstep(-.004,.006,along))
+              .mul(smoothstep(.05,.11,abs(dot(p,outward))).oneMinus()).mul(smoothstep(-.2,.3,dot(facing,outward)))
+              .mul(stepT(.002,K.x));
+            const mark=max(soak.mul(.88),trail);
+            seep.assign(max(seep,mark));fresh.assign(max(fresh,mark.mul(K.z)));
+          }
+        });
+        const shed=mix(vec3(.058,.012,.008),vec3(.25,.012,.007),fresh.div(max(seep,1e-3)))
+          .mul(lum.mul(1.6).add(.32)).mul(pigment.add(.73));
+        base.assign(mix(base,shed,seep.mul(mix(.9,.86,cloth))));
         base.assign(mix(base,red,blood.mul(.92)));
         base.mulAssign(puncture.mul(-.79).add(1));
         base.mulAssign(mix(vec3(1),vec3(1.08,.69,.61),stain.mul(skin.y).mul(.68)));
@@ -1517,7 +1574,7 @@ function nqSurface(material, builder) {
         const bead=clampT(trickle.sample.sub(.77).div(.17),0,1).toVar();
         const beads=bead.pow2().mul(bead.mul(-2).add(3)).mul(run);
         const flow=bead.mul(bead.oneMinus()).mul(6/.17).mul(run);
-        const wetCut=max(blood.mul(dry.mul(-.85).add(1)),stain.mul(.59));
+        const wetCut=max(max(blood.mul(dry.mul(-.85).add(1)),stain.mul(.59)),fresh.mul(.8));
         // Damp cloth scatters between the raised threads. A soft return
         // keeps the folds in the near-black vest visible under the gantry.
         const nap=smoothstep(.006,.054,lum).mul(smoothstep(.054,.25,lum).oneMinus()).mul(cloth);
@@ -1629,7 +1686,7 @@ function nqSurface(material, builder) {
         const wrapSSS=smoothstep(-.32,.42,ndL).mul(smoothstep(.68,-.05,ndL));
         const backSSS=pow(max(0,dot(V.negate(),NQN.uSunDir)),2.8);
         const fleshMask=mix(exposed,face,.52).mul(cavity).mul(skin.x.oneMinus()).mul(scalp.oneMinus());
-        emis.addAssign(vec3(.34,.072,.038).mul(NQN.uSunCol).mul(wrapSSS.mul(.52).add(backSSS.mul(.62))).mul(fleshMask));
+        emis.addAssign(vec3(.34,.072,.038).mul(NQN.uSunCol).mul(wrapSSS.mul(.52).add(backSSS.mul(.62))).mul(fleshMask).mul(zRef('uFlesh','vec3')));
         const sunEye=NQN.uSunCol.mul(pow(max(0,dot(R,NQN.uSunDir)),72)).mul(.62).mul(detail);
         emis.addAssign(eyeTint.mul(focus.z).mul(iris.mul(.72).add(.28)).mul(pupil.mul(-.66).add(1))
           .add(reflect).add(sunEye).mul(socket));
@@ -2828,7 +2885,16 @@ function nqMaterial(kind) {   // kind: 'static' | 'inst' | 'vm' | 'zombie'
     uPS:{value:Array.from({length:ZPARTS},()=>new THREE.Vector3())},
     uPE:{value:Array.from({length:ZPARTS},()=>new THREE.Vector3())},
     uHide:{value:new Array(ZPARTS).fill(0)},uFlash:{value:0},uSeed:{value:0},
-    uDye:{value:new THREE.Vector3(1,1,1)},uDamp:{value:0},uFrost:{value:0}
+    uDye:{value:new THREE.Vector3(1,1,1)},uDamp:{value:0},uFrost:{value:0},
+    // One scan, many people (infected-look.js): the second garment, light cloth, complexion and hair
+    // are products over the scan; uGarb is the waist line, old blood and blood at the mouth.
+    uDye2:{value:new THREE.Vector3(1,1,1)},uShirt:{value:new THREE.Vector3(1,1,1)},
+    uFlesh:{value:new THREE.Vector3(1,1,1)},uHair:{value:new THREE.Vector3(1,1,1)},
+    uGarb:{value:new THREE.Vector3(-80,0,0)},uStainR:{value:new THREE.Vector3()},
+    // Marks in the bind pose, three of each. An array is a uniform buffer of its own and a stage may bind twelve,
+    // so they share one: old blood [0-2], then per wound (traces.js) where it is [3-5], which way it runs [6-8],
+    // the direction across that [9-11] and how far it has got, how wide and how wet [12-14].
+    uMarks:{value:Array.from({length:15},(_,i)=>new THREE.Vector3(i>8&&i<12?1:0,i>2&&i<6?-200:i>5&&i<9?-1:0,0))}
   } : {};
   return m;
 }
@@ -3356,6 +3422,8 @@ const GRADE_U = { uVig:uniform(.835),uTime: uniform(0), uDmg: uniform(0), uHurt:
   uStreak: uniform(0), uStreakThr: uniform(1.8), uHal: uniform(0), uWhite: uniform(0) };   // the lens and film: anamorphic streaks, halation, highlights burning to white
 // weather on the lens (r3.js updateLens): beads of water, drops running down, a damp film, frost creeping in from the edges
 Object.assign(GRADE_U, { uLensDrop: uniform(0), uLensRun: uniform(0), uLensFog: uniform(0), uLensFrost: uniform(0), uLensWind:uniform(0) });
+// blood on the lens after a bite or a heavy blow (game.js hitReel): how much, then the struck side of the frame and a seed
+Object.assign(GRADE_U, { uGore: uniform(0), uGoreAt: uniform(new THREE.Vector3()) });
 // Camera, composite and contact passes can change viewport without
 // retiring their attachments. Clamp bilinear footprints to the last
 // active texel so an old bright edge cannot leak in on a smaller frame.
@@ -3656,8 +3724,8 @@ function buildPostGPU(q) {
     // a trail of tiny beads. Each drop is a little lens: it shows the scene behind it upside down and shrunk, dark at the rim
     // with a glint on top. In snow, frost grows in from the frame's edges and flakes melt into small beads. Worked out in
     // screen units one frame tall (p), so drops keep their shape at any aspect; none of it runs when the lens is dry.
-    const lOff = vec2(0).toVar(), lM = float(0).toVar(), lSh = float(0).toVar(), lFr = float(0).toVar(), lClr = float(0).toVar();
-    If(U.uLensDrop.add(U.uLensFrost).greaterThan(0.002), () => {
+    const lOff = vec2(0).toVar(), lM = float(0).toVar(), lSh = float(0).toVar(), lFr = float(0).toVar(), lClr = float(0).toVar(), lGore = float(0).toVar();
+    If(U.uLensDrop.add(U.uLensFrost).add(U.uGore).greaterThan(0.002), () => {
       const asp = OPTICS.lens.y.div(OPTICS.lens.z).sqrt(), p = vec2(u0.x.mul(asp), u0.y).toVar(), T = U.uTime;
       const ctr = smoothstep(.008,.12,r2);
       const drop = (d,r,mask) => {
@@ -3708,6 +3776,25 @@ function buildPostGPU(q) {
         const field = k.add(cr.sub(0.5).mul(0.3)), fr = U.uLensFrost, edge = fr.mul(0.42);
         lFr.assign(smoothstep(edge, edge.sub(0.07), field).mul(min(fr.mul(3), float(1))));
         lOff.addAssign(vec2(vn(p.mul(30)), vn(p.mul(30).add(5.3))).sub(0.5).mul(0.003).mul(lFr));
+      });
+      If(U.uGore.greaterThan(.004), () => {   // blood from a bite or a heavy hand: beads on the struck side of the glass, the same optics as the rain
+        // Each bead bends the street behind it like a water drop and passes only red. The big ones sag and keep a denser
+        // rim where they have started to dry. They thin out towards the aim point and shrink away one by one.
+        const lean=smoothstep(-.52,.4,dot(cc,U.uGoreAt.xy)).mul(.8).add(.2);
+        const cover=U.uGore.mul(lean).mul(smoothstep(.16,.52,sqrt(r2)).mul(.88).add(.12));
+        for (const [sc, size, key, share] of [[4.7, .27, 3.1, 1], [9.9, .24, 7.7, .8], [23, .17, 1.3, .42]]) {
+          const q=p.mul(sc).add(U.uGoreAt.z.mul(key)), id=floor(q), f=fract(q).sub(.5);
+          const h1=h21(id.add(key)), h2=h21(id.add(11.7)), h3=h21(id.add(47.3));
+          const r=clampT(cover.mul(share).sub(h1).mul(1.6),0,1).mul(size).mul(mix(.55,1,h2));
+          const qd=f.sub(vec2(h2,h3).sub(.5).mul(.44));
+          // An uneven outline, pulled a little long by its own weight.
+          const lobe=vn(q.mul(2.9).add(key)).sub(.5).mul(.46).add(1);
+          const d=vec2(qd.x.add(qd.y.mul(h1.sub(.5)).mul(.3)),qd.y.mul(mix(.66,1,h3))).mul(lobe);
+          const aa=fwidth(q.x).mul(1.5), ln=length(d).div(max(r,.0001));
+          const m=smoothstep(r.add(aa),r.mul(.72),length(d)).mul(stepT(.02,r));
+          drop(d.div(sc),r.div(sc),m);
+          lGore.assign(max(lGore,m.mul(ctr).mul(smoothstep(.25,.95,ln).mul(.3).add(.7))));
+        }
       });
       lOff.assign(vec2(lOff.x.div(asp), lOff.y));
     });
@@ -3771,6 +3858,8 @@ function buildPostGPU(q) {
       });
       c.mulAssign(lSh.add(1));
     });
+    // Light through a film of blood: red passes, green and blue are absorbed.
+    If(lGore.greaterThan(.002), () => { c.mulAssign(mix(vec3(1), vec3(.5, .034, .03), lGore)); });
     {   // the lens: streaks (a long faint tail over a short bright core, cooled the way anamorphic coatings tint them) and film
       // halation, the red-orange fringe light scatters into round bright things off the film base
       // a short bright core and a tail that fades out well before the frame edge: every lamp head used to draw a line across the whole screen

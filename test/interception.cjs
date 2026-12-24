@@ -27,7 +27,7 @@ module.exports=async(page,save)=>{
       i.mouseDown=true;
       if(!n.bowStartDraw())throw Error('could not pull');
       let at=0,locked,step,hit=0,lean=0,read=0,release=0,blind=0,peak=0,early=0,angle=0;
-      let drift=0,slide=0,attack,first=0,follow=0,confidence=0;
+      let drift=0,slide=0,attack,first=0,follow=0,confidence=0,flee=0;
       for(let j=1;j<=hz*4;j++){
         const s=at?(j-at)/hz:-1;
         const key=action==='wait'&&!at?0:action==='reverse'&&s>=.05?-side:side;
@@ -51,6 +51,7 @@ module.exports=async(page,save)=>{
         read=Math.max(read,confidence);
         if(z.moveName&&!at){
           at=j;attack=z.moveName;locked=z.yaw;step=z.stepDistance;
+          flee=(p.vx*(p.x-z.x)+p.vz*(p.z-z.z))/Math.hypot(p.x-z.x,p.z-z.z);
           angle=side*(locked-Math.atan2(p.x-z.x,p.z-z.z));
         }
         if(at&&z.moveName){
@@ -61,7 +62,7 @@ module.exports=async(page,save)=>{
         if(p.hp<100&&!hit){hit=j;early=z.atkT}
         if(at&&!z.moveName){release=z.balance;break}
       }
-      rows.push({hz,side,action,difficulty,attack,at,hit,step,angle,first,lean,read,blind,peak,
+      rows.push({hz,side,action,difficulty,attack,at,hit,step,angle,first,lean,read,blind,peak,flee,
         drift,slide,early,release,follow,style:z.hunt.style});
     }
     try{
@@ -80,10 +81,15 @@ module.exports=async(page,save)=>{
   for(const r of data){
     const msg=JSON.stringify(r);
     if(r.action==='cover'){assert.equal(r.blind,1,msg);continue}
-    assert.equal(r.attack,'drive',msg);
+    // A Runner that is not led across the strafe ends up behind it, where the
+    // player is simply leaving: that is a dive at the legs, not the shove,
+    // which used to fall short there. It is held to its line the same way.
+    const dive=r.attack==='tackle';
+    if(dive)assert.ok(r.action==='coil'&&r.flee>2.2,msg);
+    else assert.equal(r.attack,'drive',msg);
     // An existing sideways velocity decays for a few ticks after launch.
     // Limit it in m/s and check the actual heading and distance separately.
-    assert.ok(r.drift<1e-7&&r.slide<.27&&r.peak<10.8&&r.follow<.13,msg);
+    assert.ok(r.drift<1e-7&&r.slide<.27&&r.peak<(dive?12:10.8)&&r.follow<.13,msg);
     if(r.action==='wait'||r.action==='coil'||r.difficulty==='assisted'){
       assert.equal(r.lean,0,msg);
       if(r.action==='wait')assert.equal(r.hit,0,msg);

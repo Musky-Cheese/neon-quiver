@@ -260,14 +260,66 @@ function arrowContact(z,part,hit,dir,a,speed,medium=impactMedium(z,part)){
   if(!loc)return;
   const surface=surfaceEntry(z,hit,dir,part);
   if(surface)surface.rig=z.rig.mz;
-  const wound={surface,part:bone,lp:loc.lp,ld:loc.ld,lu:loc.lu,spin:shaftSpin(a),type:a.type,since:GAME.time,medium};
+  const wound={surface,part:bone,lp:loc.lp,ld:loc.ld,lu:loc.lu,spin:shaftSpin(a),type:a.type,since:GAME.time,medium,force:k};
   const cuts=z.cuts||(z.cuts=[]);
   if(cuts.length===3)cuts.shift();
   cuts.push(wound);
   if(a.type!==3&&a.type!==2&&a.type!==AT.SCATTER&&a.type!==AT.FROST&&z.stuck.length<8)z.stuck.push(wound);
   const at=entryPosition(z,wound,[]);
   pinShaft(z,wound,at,hit,dir,a.flight,speed);
+  bindWound(z,wound);
   return at;
+}
+// Where the wound sits on the unposed scan, and which way is down across
+// the skin there at the moment of the hit. Blood is drawn in that frame,
+// so it stays with the skin through every pose and never crosses to a
+// limb that only happens to be near.
+// Metres on a body of scale 1, at rest and per unit of the arrow's force: how far a wound soaks and how far it
+// runs, in cloth and on skin. Seconds for the soak to spread, the run to lengthen and the blood to start and finish drying.
+const SEEP={soak:{cloth:[.06,.05],flesh:[.03,.02]},run:{cloth:[.1,.1],flesh:[.2,.16]},spread:1.5,flow:3.2,dryFrom:5,dryOver:22};
+const seepInv=M4.create(),seepBind=M4.create(),seepLocal=[0,0,0],seepDir=[0,0,0];
+function bindWound(z,w){
+  const s=w.surface,m=z.rig?.mesh;
+  if(!s||!m||s.rig!==z.rig.mz)return;
+  const A=m.geometry.attributes,P=A.position.array,N=A.normal.array,bones=m.skeleton.bones,rest=m.skeleton.boneInverses;
+  const at=[0,0,0],n=[0,0,0],g=[0,0,0];
+  for(let j=0;j<3;j++){
+    const v=3*s.points[j],b=s.bary[j];
+    for(let c=0;c<3;c++){at[c]+=b*P[v+c];n[c]+=b*N[v+c]}
+    for(let k=0;k<4;k++){
+      const id=4*s.points[j]+k,weight=A.skinWeight.array[id]*b;
+      if(weight<=0)continue;
+      const i=A.skinIndex.array[id];
+      if(!M4.invert(seepInv,bones[i].matrixWorld.elements)||!M4.invert(seepBind,rest[i].elements))continue;
+      M4.dir(seepInv,0,-1,0,seepLocal);M4.dir(seepBind,...seepLocal,seepDir);
+      const size=Math.hypot(...seepDir)||1;
+      for(let c=0;c<3;c++)g[c]+=weight*seepDir[c]/size;
+    }
+  }
+  const nl=Math.hypot(...n)||1;for(let c=0;c<3;c++)n[c]/=nl;
+  const gl=Math.hypot(...g);
+  if(gl<1e-4){g[0]=0;g[1]=-1;g[2]=0}else for(let c=0;c<3;c++)g[c]/=gl;
+  // Blood follows the surface. Level skin holds a pool and no run.
+  const into=g[0]*n[0]+g[1]*n[1]+g[2]*n[2];
+  const run=[g[0]-n[0]*into,g[1]-n[1]*into,g[2]-n[2]*into],slope=Math.hypot(...run);
+  if(slope<.05){run[0]=n[1];run[1]=-n[0];run[2]=0;if(Math.hypot(...run)<.05){run[0]=0;run[1]=n[2];run[2]=-n[1]}}
+  const rl=Math.hypot(...run);for(let c=0;c<3;c++)run[c]/=rl;
+  w.bind={at,run,side:[run[1]*n[2]-run[2]*n[1],run[2]*n[0]-run[0]*n[2],run[0]*n[1]-run[1]*n[0]],slope:slope<.05?0:slope};
+}
+function syncSeep(z,r){
+  const u=r.u,hurt=z.hurt||0;
+  for(let i=0;i<3;i++){
+    const w=z.cuts?.[i],b=w?.bind,M=u.uMarks.value,K=M[12+i];
+    if(!b||w.surface.rig!==r.mz||w.medium==='plate'||w.part==='head'&&z.headless){K.set(0,0,0);M[3+i].set(0,-200,0);continue}
+    const age=Math.max(0,GAME.time-w.since),kind=w.medium==='cloth'?'cloth':'flesh',f=clamp(w.force??1,.35,1.5);
+    // It stops running once the body is down: down is no longer down.
+    const dead=z.state==='dying'?z.dieT||0:0,lived=Math.max(0,age-dead)+Math.min(dead,.4);
+    const soak=SEEP.soak[kind],flow=SEEP.run[kind];
+    K.set((flow[0]+flow[1]*f)*(1-Math.exp(-lived/SEEP.flow))*b.slope*(1+.5*hurt),
+      (soak[0]+soak[1]*f)*(.4+.6*(1-Math.exp(-lived/SEEP.spread)))*(1+.35*hurt),
+      1-smooth((age-SEEP.dryFrom)/SEEP.dryOver));
+    M[3+i].fromArray(b.at);M[6+i].fromArray(b.run);M[9+i].fromArray(b.side);
+  }
 }
 const woundPos=[0,0,0];
 function syncWounds(z,r) {
@@ -284,6 +336,7 @@ function syncWounds(z,r) {
     out.set(...woundPos);
   }
   r.u.uDamp.value=z.damp??WX.wet;
+  syncSeep(z,r);
 }
 // Protect a fresh arrow strike from a group of running feet. Reuse
 // the farthest fading wake first. No view change can move a contact.
