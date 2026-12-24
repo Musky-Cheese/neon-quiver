@@ -51,6 +51,9 @@ const PLAYER = {
   // a heavy blow's shove (kx, kz: m/s, dies away in a fraction of a second) and blood thrown on the lens (gore 0..1;
   // goreAt: which side of the frame it landed on, and a seed so no two hits leave the same pattern)
   kx: 0, kz: 0, gore: 0, goreAt: [0, 0, 0],
+  // off their feet (floorD: seconds it lasts, 0 standing; floorT: seconds so far; which side they fell to, and
+  // whether onto the back or the face) and thrown by a Brute, with the damage the landing owes
+  floorD: 0, floorT: 0, floorSide: 1, floorFace: 1, thrown: null,
   // where a sound happens, for AUD's 3D panner (height defaults to roughly head level)
   at(x, z, y) { return { x, y: y === undefined ? this.y + 1.4 : y, z }; },
   hurt(d, fx, fz, cause='Infected', contact, move) {
@@ -66,8 +69,35 @@ const PLAYER = {
 // What a hit does to the body besides the health bar. The view is wrenched away from the blow and springs back; the
 // heavy ones (a Brute's maul, a Runner's charge, a pounce, the Warden's slam) throw the player off their feet's line;
 // hands and teeth leave blood on the lens. Sources with no direction (a fall, standing in fire) only widen the view.
-const HIT_SHOVE = { maul: 7.4, drive: 5.2, 'Climber pounce': 4.6, 'Warden slam': 8.8 };
-const HIT_GORE = { bite: 0.8, maul: 0.46, drive: 0.28, rake: 0.2, hook: 0.12, snare: 0.1, 'Climber pounce': 0.36 };
+const HIT_SHOVE = { maul: 7.4, drive: 5.2, tackle: 2.4, 'Climber pounce': 4.6, 'Warden slam': 8.8 };
+const HIT_GORE = { bite: 0.8, maul: 0.46, drive: 0.28, rake: 0.2, hook: 0.12, snare: 0.1, 'Climber pounce': 0.36,
+  gnaw: 0.22, tackle: 0.14, heave: 0.1, clutch: 0.08 };
+// Knocked down (a Runner's tackle, the end of a Brute's throw): the eye drops `drop` metres in `fall` seconds, the
+// view rolls and tips with the body, and the legs give `crawl` of their speed until it is most of the way back up.
+// The bow can be drawn again at once, from the ground.
+const FLOOR = { drop: 0.98, fall: 0.2, roll: 0.42, pitch: 0.2, crawl: 0.16 };
+function floorPlayer(P, time, side = 1, face = 1) {
+  if (P.dead || GAME.state !== 'playing') return;
+  P.floorD = Math.max(time, P.floorD - P.floorT); P.floorT = 0; P.floorSide = side; P.floorFace = face;
+  if (BOW.state === 'drawing') bowCancel();
+  P.vmIn = 0; AUD.land(1.25);
+  if (SETTINGS.camera === 'body') FIELD_CAM.step = 2.2;
+}
+// 1 on the ground, 0 standing
+function floorAmount(P) {
+  const d = P.floorD;
+  return d ? zEase(P.floorT, 0, FLOOR.fall) * (1 - zEase(P.floorT, d * 0.56, d)) : 0;
+}
+// off their feet: from the first moment of the fall until most of the way back up
+function floorHeld(P) { return P.floorD > 0 && (P.floorT < FLOOR.fall || floorAmount(P) >= 0.3); }
+// the end of a Brute's throw: the ground does what the hands did not
+function throwLanded(P) {
+  const t = P.thrown; P.thrown = null;
+  if (HOOK.state !== 'idle' || P.dead) return;
+  const face = (t.x - P.x) * Math.sin(P.yaw) + (t.z - P.z) * Math.cos(P.yaw) <= 0 ? 1 : -1;
+  P.hurt(t.damage, t.x, t.z, t.cause, undefined, 'throw');
+  floorPlayer(P, HEAVE.floor, (t.x - P.x) * Math.cos(P.yaw) - (t.z - P.z) * Math.sin(P.yaw) >= 0 ? -1 : 1, face);
+}
 function hitReel(P, d, fx, fz, cause, move, ang, contact) {
   const dx = fx - P.x, dz = fz - P.z, dist = Math.hypot(dx, dz);
   const steady = SETTINGS.camera === 'steady';
@@ -77,6 +107,7 @@ function hitReel(P, d, fx, fz, cause, move, ang, contact) {
   // a hand or a mouth lands on one side of the body even when its owner stands square in front; an overhead maul drives the head down
   if (contact) side = clamp(side + (contact.side ?? ((contact.x - P.x) * Math.cos(P.yaw) - (contact.z - P.z) * Math.sin(P.yaw)) * 2.54), -1, 1);
   if (move === 'maul') front *= -0.8;
+  else if (move === 'clutch' || move === 'gnaw') front = -1.2;   // what has the leg pulls the eye down to it
   const shove = HIT_SHOVE[move] || HIT_SHOVE[cause] || 0;
   kickCamera(side, front, clamp(0.4 + d / 24, 0.5, 1.5) + shove * 0.05);
   if (shove && HOOK.state === 'idle') { P.kx -= dx / dist * shove; P.kz -= dz / dist * shove; }
@@ -811,7 +842,7 @@ const GAME = {
     this.finishPursuit=false;this.lastKillAt=this.playT;this.offerEscort=false;
     loadoutReset(); RECQ.length = 0; ARCS.length = 0; this.lastType = 0;
     ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; DECALS.length = 0; resetImprints(); DEBRIS.length = 0; this.boss = null; this.intermission = false; this.interT = 0; for (const sp of WORLD.supplies) sp.cd = 0; this.clearedShown = false; this.bossPending = 0; this.toasts = []; this.bannerT = 0; this.toSpawn = 0; document.getElementById('bossbar').hidden = true;
-    Object.assign(PLAYER, { x: 0, y: 0, z: 14, vx: 0, vz: 0, vy: 0, yaw: 0, pitch: 0.02, dead: false, deathT: 0, dmgFlash: 0, vmIn: 0, hurtDirs: [], kx: 0, kz: 0, gore: 0 }); resetKick();
+    Object.assign(PLAYER, { x: 0, y: 0, z: 14, vx: 0, vz: 0, vy: 0, yaw: 0, pitch: 0.02, dead: false, deathT: 0, dmgFlash: 0, vmIn: 0, hurtDirs: [], kx: 0, kz: 0, gore: 0, floorD: 0, floorT: 0, thrown: null }); resetKick(); MELEE.press = 0;
     // Local review links use normal Play, input and wave timing.
     if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
       const visit = new URLSearchParams(location.search).get('visit');
@@ -1304,10 +1335,14 @@ function updatePlayer(dt) {
   const l = Math.hypot(fx, fz); if (l > 0) { fx /= l; fz /= l; }
   const drawing = BOW.state === 'drawing';
   // crouch (hold C): lower and slower, and with Steady Aim Lv 4 the bow stops swaying
-  P.crouch = lerp(P.crouch, K.KeyC && P.grounded && HOOK.state === 'idle' ? 1 : 0, Math.min(1, dt * 10)); P.eyeH = EYE - CROUCH_DROP * P.crouch;
+  if (P.floorD && (P.floorT += dt) >= P.floorD) P.floorD = P.floorT = 0;
+  if (P.thrown && HOOK.state !== 'idle') P.thrown = null;   // the rope caught the fall
+  const floor = floorAmount(P), downed = floorHeld(P);
+  P.crouch = lerp(P.crouch, K.KeyC && P.grounded && HOOK.state === 'idle' ? 1 : 0, Math.min(1, dt * 10));
+  P.eyeH = Math.max(0.5, EYE - CROUCH_DROP * P.crouch - FLOOR.drop * floor);
   // sprint stamina: drains while sprinting, refills after a short breather; run it dry and you're winded until 30%
   if (P.winded && P.stam >= P.stamMax * 0.3) P.winded = false;
-  const sprint = (K.ShiftLeft || K.ShiftRight) && fz < 0 && !drawing && P.crouch < 0.3 && !P.winded && P.stam > 0;
+  const sprint = (K.ShiftLeft || K.ShiftRight) && fz < 0 && !drawing && P.crouch < 0.3 && !downed && !P.winded && P.stam > 0;
   if (sprint && l > 0) { P.stam -= dt; P.stamT = 0; if (P.stam <= 0) { P.stam = 0; P.winded = true; } }
   else { P.stamT += dt; if (P.stamT > 0.8) P.stam = Math.min(P.stamMax, P.stam + dt * P.stamMax / 4); }
   const water = P.y < 0.05 ? waterAt(P.x, P.z) : 0; P.wading = water > 0;   // knee-deep in the koi pond, or the Metro's flooded track beds
@@ -1319,10 +1354,10 @@ function updatePlayer(dt) {
   const hooked = updateHook(dt);   // while reeling in, the grapple owns the movement
   if (!hooked) {
     const acc = P.grounded ? 12 : P.fling ? 0.8 : 3;   // flung off the hook: keep the momentum
-    const grip=zGrip(P);
+    const grip=zGrip(P)*lerp(1,FLOOR.crawl,floor);
     P.vx = lerp(P.vx, wx*grip, Math.min(1, acc * dt)); P.vz = lerp(P.vz, wz*grip, Math.min(1, acc * dt));
     P.x += (P.vx + P.kx) * dt; P.z += (P.vz + P.kz) * dt;
-    if (K.Space && P.grounded && P.crouch < 0.3) { P.vy = 6.6; P.grounded = false; }
+    if (K.Space && P.grounded && P.crouch < 0.3 && !downed) { P.vy = 6.6; P.grounded = false; }
     P.vy -= 20 * dt; P.y += P.vy * dt;
   }
   // Resolve vertical contact first. A jump beneath a mezzanine must not
@@ -1343,7 +1378,7 @@ function updatePlayer(dt) {
     if (!P.grounded) { if (P.vy < -3) {
         if(SETTINGS.camera==='body')FIELD_CAM.step=clamp(-P.vy*.28,0,2.85);
         AUD.land(Math.min(1.5, -P.vy / 6));
-      } hookLanded((P.peakY ?? gy) - gy); P.fling = false; }
+      } hookLanded((P.peakY ?? gy) - gy); P.fling = false; if (P.thrown) throwLanded(P); }
     P.y = gy; P.vy = 0; P.grounded = true; P.peakY = gy;
   }
   else if (P.y > gy + 0.03) P.grounded = false;
@@ -1603,6 +1638,9 @@ function setCamera(time) {
     // The wrench from a blow. The steady camera keeps a fifth of it.
     const kick=steady?.2:1;
     yaw+=CAM_KICK.yaw*kick; pitch+=CAM_KICK.pitch*kick; roll+=CAM_KICK.roll*kick;
+    // On the ground the head lies the way the body fell.
+    const floor=floorAmount(P);
+    if(floor){ roll+=P.floorSide*FLOOR.roll*floor*kick; pitch+=P.floorFace*FLOOR.pitch*floor*kick; }
   }
   const sh = SHAKE.amt * SHAKE.amt * (steady?.012:.06);
   M4.trs(camM, x + (Math.random() - 0.5) * sh, y + bob + (Math.random() - 0.5) * sh, z, pitch + (Math.random() - 0.5) * sh * 0.5, yaw + (Math.random() - 0.5) * sh * 0.5, roll, 1, 1, 1);
@@ -1880,7 +1918,7 @@ window.NQ = {
   sakura: {shore:SAKURA_SHORE, deep:SAKURA_DEEP, trail:SAKURA_TRAIL, links:SAKURA_LINKS, crosses:sakuraCrosses, inside:sakuraInside, limit:sakuraLimit, water:SAKURA_WATER, map:MINI},
   rainClock,RAIN_U,rainLines,STEAM,CASCADE,stepRings,PART,DLIGHTS,FLOATS,SHAKE,WINDFALL,resetWindfall,stirWindfall,scuffWindfall,updateWindfall,looseClear,looseHeight,
   FLOOR_NAV, groundAt, buildWorldSpatialIndex, acidMouth, navUpdate, navIdx, navSpawnPoint, INPUT, rescueBars, ALARM, rescueHit, GLASS_BAYS,
-  ARCHER, ARCHER_LIGHT, RIG_LIGHT, CONTACTS, contactSurface, SKY_VOLUME, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, SHOP_VIEW, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, CAM_KICK, BITE, ROUSE, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, surfaceIDs, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
+  ARCHER, ARCHER_LIGHT, RIG_LIGHT, CONTACTS, contactSurface, SKY_VOLUME, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, SHOP_VIEW, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, CAM_KICK, BITE, CLUTCH, TACKLE, HEAVE, FLOOR, STRIKES, MELEE, floorPlayer, floorAmount, defeatClue, ROUSE, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, surfaceIDs, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },
   fire(t, power = 1) { BOW.type = t; fireArrow(power); },
   OBJ, objStart, MUT, MUTS, mutRoll, AUD, infectedCall, infectedDeath, infectedMurmur, infectedHeight, INFECTED_MIX, BREED_VOICE, INFECTED_LOOK, LOOK_SITES, SEEP, infectedLook, infectedHurt, ADS, HOOK, hookFire, hookAim, ULTRA, NQU, WX, LENS, HAZ, waterAt, districtAt, DISTRICTS, WORLD_BOUNDS,
@@ -1898,7 +1936,9 @@ window.NQ = {
   occMap() { return NQU.uOcc.value; },
   bow(state, draw, type) { Object.assign(BOW, { state, draw, type, nextType: -1, t: 0, hold: 0 }); },
   AIR, streetScatter, GPOST, SHAFT, GRADE_U, NEON_L, CL, GL_BINS, EYE:ADAPT, REFLECT, TEXN, NQP, NQN, GPU_PROF, FASTDRAW, GEOFREE, TSL: THREE.TSL, buildPostGPU, BLACK_TEX: () => GPU_BLACK,
-  clear() { GAME.breach=null; ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; },
+  // With nothing left to hold the player down, a knockdown or a throw in progress ends too.
+  clear() { GAME.breach=null; ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0;
+    PLAYER.floorD = PLAYER.floorT = 0; PLAYER.thrown = null; MELEE.press = 0; },
   DEBRIS, wearsHelmet, shellBottom, LAMP, GANTRY,
   shootAt(x, y, z, type = 0, power = 1) { const d = [x - PLAYER.x, y - (PLAYER.y + PLAYER.eyeH), z - PLAYER.z]; const L = Math.hypot(...d); const spd = (40 + 64 * power) * ARROWS[type].speed; PROJ.push({ x: PLAYER.x + d[0] / L * 2, y: PLAYER.y + 1.5 + d[1] / L * 2, z: PLAYER.z + d[2] / L * 2, vx: d[0] / L * spd, vy: d[1] / L * spd, vz: d[2] / L * spd, type, power, pierce: 5, hits: [], age: 0, stuck: false, stuckT: 0, dir: [d[0] / L, d[1] / L, d[2] / L] }); },
 };

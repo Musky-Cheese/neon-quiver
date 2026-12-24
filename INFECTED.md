@@ -48,6 +48,18 @@ The same adapter, WebGPU, 1920 × 1080 High, Rain Noir, 36 infected. test/horde-
 
 This build sits inside the spread between the two copies of the previous one in every scene, and draw calls and shader programs are the same. The bleeding is skipped per draw for a body with no wound. With it running on all 36, the close scene took 2.5% more GPU time (6.88 against 6.71 ms), which is the ceiling for a frame full of wounded bodies. To repeat: `node test/horde-ab.cjs out.json webgpu before=<previous root> after=. control=<previous root>` with `SCENES=close,near,fight` and `ROUNDS=30`.
 
+### Second moves timing
+
+The same harness and settings as the look pass, the look build twice and this one once, 30 rounds a scene. CPU / GPU milliseconds per frame:
+
+| Scene | Previous build | This build | Previous build again |
+|---|---:|---:|---:|
+| close | 6.86 / 6.74 | 6.80 / 6.76 | 6.91 / 6.76 |
+| near | 6.70 / 5.98 | 6.79 / 6.00 | 6.81 / 6.01 |
+| fight | 7.23 / 6.82 | 7.28 / 6.82 | 7.36 / 6.82 |
+
+The tackle, the throw and the ankle grab add no draws, textures or shader programs (224 before and after), and this build sits inside the spread between the two copies of the previous one in every scene.
+
 ## Previous infected review
 
 
@@ -70,6 +82,16 @@ They also carry what happened to them. About four in five have old blood on them
 An arrow wound bleeds (src/traces.js `bindWound`, `syncSeep`, `SEEP`). Each of the three wounds a body keeps is recorded where it went in on the unposed scan, with the direction gravity ran over that surface at the moment of the hit, so the mark stays on the skin through every animation and needs no texture. A soak spreads round the entry, to about 5 cm on skin and 11 cm on cloth, and a run creeps down from it over about ten seconds, about 35 cm on bare skin and up to half as far again on a body near death, with a thinner thread beside it. It is bright and wet for five seconds, dries dark over the next twenty-two and stays. Plate does not bleed, and a run stops lengthening when the body dies, since down is no longer down.
 
 Health shows before the kill (`infectedHurt`). Nothing changes for the first quarter of health lost. From there to 85% lost, a body folds forward over its wounds, hangs its head, leans to its weak side, lets its arms drop and sways: a walker fully, a runner about half and a brute a little less (src/rig.js). The captured limp is mixed into its walk (src/gait.js), and near the end blood comes up at the mouth. Speed, reach and damage are unchanged. It is a tell, not a penalty. test/infected-look.cjs checks the casts over 400 seeds per scan, that a crowd of different people is still one shader program, where each wound is bound and how it grows, dries and stops, and the posture.
+
+Three breeds have a second move (src/strikes.js `TACKLE`, `HEAVE`, `CLUTCH`; src/game.js `FLOOR`). Each has its own tell and its own way out, and the death screen names both.
+
+A Runner tackles prey that is leaving. Standing still or stepping aside still gets the two-handed shove. Backing away at 2.4 m/s or more (a walk backwards, even with the bow drawn) gets a dive at the legs instead: it throws its arms wide, drops under its own shoulders and aims 0.45 s ahead of where its prey is. It is held until that point is inside the dive's reach, so it no longer shoves short at someone retreating. A hit does about 60% of a charge and puts the player on the ground for 1.15 s: the eye drops 0.98 m in a fifth of a second, the view rolls with the fall, a drawn arrow is let down, and the legs give 16% of their speed with no jump or sprint until the body is most of the way up. The bow can be drawn again at once, from the ground. The Runner ends face down whether it lands or not and needs 1.45 s to get up, which is about 0.6 s after the player when it hit and a free shot at a still body when it missed. A jump as it dives clears it (it passes under anything 0.45 m off the ground), and so does a step to the side.
+
+A Brute lifts and throws on every third strike (which of the three comes first varies with the body, so one Brute in three opens with it). The arms open low and wide instead of going overhead, and stepping back out of them costs it its balance as a missed maul does. Caught, the player takes 30% of a maul, is lifted 0.56 m in 0.42 s and held at arm's length for 1.1 s in all, then thrown the way the Brute faces at 9.5 m/s, about 4.3 m. The landing does the other 70% and floors the player for 1.05 s, so a throw costs exactly what a maul costs, plus the ground. Nothing the legs do matters off the ground; the prompt under the sight reads SHOOT IT and its bar runs down to the throw. Any arrow in the Brute opens its hands (a release needs a fifth of a draw), and so does the grapple hook. The hands only take hold of someone within 60 degrees of straight ahead, and draw them in at 6 m/s at most: a wide arm that clips a player standing beside the Brute is the 30% blow and nothing more.
+
+A crawler takes an ankle on every other strike, and half of them open with it. Both hands close on the boot for 45% of a swipe and root the leg (7% of speed, the body hauled along at 0.6 m/s). The eye is pulled down towards it for 0.3 s, to about 65 degrees below level (half as fast on the Steady camera): this is the one hit that moves the aim itself, because the thing is below the frame and has to be seen, and the aim is the player's own again after that third of a second. The head rears and bites the shin after 0.95 s (1.28 s on Assisted) for 80% of a swipe, and the hands open 0.4 s later. The jump that breaks a walker's grab kicks them off.
+
+The pack reads all of this (src/zombies.js `MELEE.press`). While the player is in a mouth, in a Brute's hands or on the ground, the second row closes three quarters of its waiting gap, about 0.3 m, and steps back out when the player is up. They still wait for a slot before striking. test/second-moves.cjs times the three moves, their counters and the pack at 30, 60 and 120 Hz.
 
 Comparison.mp4 pairs seven seeded scenes. The plaza starts at 0 s, running tackle at 6 s, sidestep at 11 s, leg hit at 16 s, walker at 21 s, brute at 26 s and crawler at 31 s. In the sidestep scene the player finishes at 92 HP versus 76 before. In the plaza the change is larger, 69 versus 34. This warrants a wave balance review. The old back row could hit without a slot, the front row gained up to 64% extra damage from waiters, and a committed swing could turn with a dodging player. All three advantages were removed.
 

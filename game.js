@@ -21219,10 +21219,12 @@ const AUD = {
   hurt(pan,move) {
     if(!this.ctx)return;
     const t=this.now(),o=this.out(pan);
-    const grab=move==='snare',slam=move==='maul',heavy=slam||move==='drive',bite=move==='bite';
+    // The second moves borrow the nearest of these: hands closing, a body's weight, teeth.
+    const grab=move==='snare'||move==='heave'||move==='clutch',slam=move==='maul'||move==='throw';
+    const heavy=slam||move==='drive'||move==='tackle',bite=move==='bite'||move==='gnaw';
     const key=bite?'body':grab?'collar':heavy?'ram':'lash';
     const level=bite?.61:grab?.484:slam?.751:heavy?.655:.573;
-    const pitch=bite?.83:slam?.892:move==='drive'?1.106:move==='hook'?1.18:1;
+    const pitch=bite?.83:slam?.892:move==='drive'?1.106:move==='hook'||move==='clutch'?1.18:move==='heave'?.86:1;
     if(bite){
       // Teeth meet, then cloth and skin give. The recorded hit carries the body of it.
       this.burst('bandpass',3350,2050,3.2,.034,.15,o,t,.001);
@@ -35939,8 +35941,12 @@ function navOpen(x, z) { const k = navIdx(x, z); return k >= 0 && !NAV.block[k];
 // Attack tokens and the ring: only so many melee zombies close in to strike at once (more as the waves climb); they spread
 // round the player on an inner ring, and the rest wait a step further out, swaying, until a token frees up. A holder
 // that has swung a few times while others wait hands its token on, so the front line rotates.
-const MELEE = { list: [], held: [], waiting: 0, ringR: 0 };
+const MELEE = { list: [], held: [], waiting: 0, ringR: 0, press: 0, close: 0.75 };
 function meleeAssign(dt, P) {
+  // Prey that cannot get away (in a mouth, in a Brute's hands, on the ground) draws the second row in to arm's
+  // length. They still wait their turn to strike, and step back out when it is on its feet again.
+  const pinned = P.captor && (P.captor.bite || P.captor.hoist) || floorAmount(P) > 0.3;
+  MELEE.press = clamp(MELEE.press + dt * (pinned ? 2.6 : -1.3), 0, 1);
   const n = Math.min(7, 5 + Math.floor((GAME.wave || 1) / 5)), list = MELEE.list, held = MELEE.held;
   list.length = 0; held.length = 0; let waiting = 0;
   for (const z of ZOMBIES) {
@@ -36018,7 +36024,7 @@ function zRoute(z, dt, P, dist, reach, melee) {
       return ds < 0.25 ? 0 : 1;
     }
     // waiting ring: a second row half a step outside reach, swaying, shuffling round to make room
-    const R = reach + 0.45 + z.holdR * 0.6, a = Math.atan2(-ux, -uz) + 0.18 * Math.sin(GAME.time * 0.7 + z.seed);
+    const R = reach + (0.45 + z.holdR * 0.6) * (1 - MELEE.close * MELEE.press), a = Math.atan2(-ux, -uz) + 0.18 * Math.sin(GAME.time * 0.7 + z.seed);
     const hx = P.x + Math.sin(a) * R, hz = P.z + Math.cos(a) * R;
     if (dist < R + 1.2) {
       _rt[2] = 1;
@@ -37080,6 +37086,13 @@ const STRIKES = {
   drive: { length: 0.94, step: 1.75, power: 1.2 },
   maul: { length: 1.46, step: 0.78, power: 1 },
   hook: { length: 0.96, step: 0.23, power: 0.7 },
+  // The second move of three breeds. A Runner dives at the legs of prey
+  // that is backing away, a Brute scoops its prey up to throw it, and a
+  // crawler closes both hands on an ankle.
+  tackle: { length: 0.98, step: 2.5, power: 0.75 },
+  // The step has to carry the largest Brute to arm's length of its prey.
+  heave: { length: 1.5, step: 1.25, power: 0.3 },
+  clutch: { length: 1.12, step: 0.3, power: 0.45 },
 };
 function zEase(t, a, b) {
   const k = clamp((t - a) / (b - a), 0, 1);
@@ -37098,14 +37111,38 @@ function zClear(z, p, h) {
 // seconds. A jump, an arrow in the captor or sprinting clear ends it early.
 // While it lasts the player keeps `grip` of their speed and the body is
 // hauled after them at up to `haul` metres a second.
-const BITE = { hold: 0.72, first: 0.62, beat: 0.86, rear: 0.34, count: 2, out: 0.3, power: 0.85, grip: 0.22, haul: 1.4 };
+const BITE = { hold: 0.72, first: 0.62, beat: 0.86, rear: 0.34, count: 2, out: 0.3, power: 0.85, grip: 0.22, haul: 1.4,
+  hands: 0.38, hint: 'SPACE  /  BREAK FREE' };
+// A crawler's hands on an ankle root the leg for one bite at the shin.
+// The same jump tears the foot free.
+// For the first `yank` seconds the eye is pulled down to `look`, to what
+// has the leg. After that the aim is the player's own again.
+const CLUTCH = { hold: 0.7, first: 0.95, beat: 0.8, rear: 0.36, count: 1, out: 0.4, power: 0.8, grip: 0.07, haul: 0.6,
+  hands: 0.24, hint: 'SPACE  /  KICK FREE', low: true, look: -1.2, yank: 0.3 };
+// A tackle is chosen over the shove when the prey is leaving at `flee`
+// metres a second or more. It is aimed `lead` seconds ahead, stops `base`
+// short of that point, passes under a jump of `clear` metres, and ends
+// face down at `fall` on the strike clock whether it lands or not. Prey
+// it brings down stays down for `floor` seconds.
+const TACKLE = { flee: 2.4, lead: 0.45, base: 0.75, clear: 0.45, fall: 0.86, slide: 2.6, floor: 1.15 };
+// A Brute's hands close, then the prey is lifted `lift` metres over
+// `rise` seconds and held at arm's length (`carry` body scales) until
+// `time`, when it is thrown the way the Brute faces. An arrow in the
+// Brute before then opens its hands. The landing does the damage.
+// The hands only take hold of prey in front of the chest (within the
+// angle whose cosine is `arc`): an arm that clips someone beside it is a
+// blow and nothing more. Held prey is drawn in at `pull` m/s at most.
+const HEAVE = { base: 0.8, hold: 0.68, time: 1.1, rise: 0.42, lift: 0.56, carry: 0.8, speed: 9.5, up: 4.7, power: 0.7, floor: 1.05,
+  arc: 0.5, pull: 6,
+  hint: 'SHOOT IT  /  BREAK FREE' };
 const BITE_POSE = { close: 0, rear: 0, lunge: 0, worry: 0, gape: 0 };
-function biteLead() {
-  return BITE.first * (SETTINGS.difficulty === 'assisted' ? 1.35 : 1);
+function biteLead(rule = BITE) {
+  return rule.first * (SETTINGS.difficulty === 'assisted' ? 1.35 : 1);
 }
 function zBreak(z) {
   if (PLAYER.captor === z) PLAYER.captor = null;
   z.bite = null;
+  z.hoist = null;
   z.lost = false;
   if (!z.moveName) return;
   z.moveName = null;
@@ -37128,8 +37165,17 @@ function zStrike(z, dt, p, reach) {
       dz = p.z - z.z,
       d = Math.hypot(dx, dz);
     const charge = z.type === 'runner' && !z.crawl && d > 1.8 && z.mv > 2.2;
-    let commit=d;
-    if(charge&&z.intercept?.applied===STEPN.n){
+    const turn = Math.floor(z.seed) + z.atkN;
+    let commit=d,dive=false;
+    if(charge&&!p.floorD&&(p.vx*dx+p.vz*dz)/d>=TACKLE.flee){
+      // Prey backing away in a straight line is run down and taken at the
+      // legs. The dive is aimed at where it will be, and is held until
+      // that is inside its reach: a shove from here would fall short.
+      const lead=Math.hypot(dx+p.vx*TACKLE.lead,dz+p.vz*TACKLE.lead);
+      if(lead-TACKLE.base*z.scale<=STRIKES.tackle.step*1.28){dive=true;commit=lead}
+      else if(d>1.98)return;
+    }
+    if(!dive&&charge&&z.intercept?.applied===STEPN.n){
       const a=z.intercept,t=.512*a.confidence;
       const lead=Math.hypot(dx+a.vx*t,dz+a.vz*t);
       // Take the extra stride if the crossing will open the range.
@@ -37152,11 +37198,11 @@ function zStrike(z, dt, p, reach) {
         if (++active >= 3 || other.atkT < 0.14) return;
       }
     z.moveName = z.crawl
-      ? 'hook'
+      ? turn % 2 === 1 && !p.captor ? 'clutch' : 'hook'
       : z.type === 'brute'
-        ? 'maul'
+        ? turn % 3 === 2 && !p.captor && !p.floorD && HOOK.state === 'idle' ? 'heave' : 'maul'
         : charge
-          ? 'drive'
+          ? dive ? 'tackle' : 'drive'
           : z.type === 'walker' && (Math.floor(z.seed) + z.atkN) % 3 === 1
             ? 'snare'
             : 'rake';
@@ -37164,7 +37210,7 @@ function zStrike(z, dt, p, reach) {
     // Sample the endpoint once, before commitment. Collision can shorten
     // the step, but a dodge can never move the endpoint afterwards.
     const cap=STRIKES[z.moveName].step;
-    const base=z.moveName==='drive'?1.15:1.01;
+    const base=z.moveName==='drive'?1.15:z.moveName==='tackle'?TACKLE.base:z.moveName==='heave'?HEAVE.base:1.01;
     z.stepDistance=clamp(commit-base*z.scale,0,cap*(charge?1.28:1.14));
     z.state = 'attack';
     z.atkT = 0;
@@ -37175,17 +37221,28 @@ function zStrike(z, dt, p, reach) {
     z.mvz *= 0.2;
     z.sp *= 0.2;
     z.jaw = 1;
-    const cue = z.crawl ? 'rattle' : z.moveName === 'maul' ? 'bellow' :
-      z.moveName === 'drive' ? 'shriek' : z.moveName === 'snare' ? 'inhale' : 'snarl';
+    const cue = z.moveName === 'clutch' ? 'rasp' : z.crawl ? 'rattle' : z.moveName === 'maul' ? 'bellow' :
+      z.moveName === 'drive' ? 'shriek' : z.moveName === 'snare' || z.moveName === 'heave' ? 'inhale' : 'snarl';
     infectedCall(z, cue, 3);
   }
   if (!z.moveName) return;
   const t=z.atkT;
   z.atkT += (dt * zAtkK(z)) / z.duration;
+  if(z.hoist){
+    const h=z.hoist,step=dt*zAtkK(z);
+    if(h.gone===undefined&&p.captor===z){
+      z.atkT=Math.min(z.atkT,Math.max(t,HEAVE.hold));
+      zHoist(z,step,p);
+    }else{
+      // Hands opened early: the prey drops where it was held.
+      if(h.gone===undefined)h.gone=h.t;
+      h.t+=step;
+    }
+  }
   if(z.bite){
     const b=z.bite,step=dt*zAtkK(z);
     if(b.gone===undefined&&p.captor===z){
-      z.atkT=Math.min(z.atkT,Math.max(t,BITE.hold));
+      z.atkT=Math.min(z.atkT,Math.max(t,b.rule.hold));
       zBite(z,step,p);
     }else{
       if(b.gone===undefined){
@@ -37203,12 +37260,24 @@ function zStrike(z, dt, p, reach) {
       }
     }
   }
-  if(t<.323&&z.atkT>=.323)AUD.swing(p.at(z.x,z.z,z.y+(z.crawl?.32:1.2)),z.moveName==='maul');
+  if(t<.323&&z.atkT>=.323)AUD.swing(p.at(z.x,z.z,z.y+(z.crawl?.32:1.2)),z.moveName==='maul'||z.moveName==='heave');
+  if(z.moveName==='tackle'&&z.atkT>=TACKLE.fall){
+    // It lands on its front either way and has to get up again. Brought
+    // down, the prey has that long; missed, it is a shot at a still body.
+    const hit=z.hitDone;
+    zBreak(z);
+    z.down=1.45;z.downBack=false;z.downSide=z.handSide;
+    z.vx+=Math.sin(z.yaw)*TACKLE.slide*(hit?.4:1);z.vz+=Math.cos(z.yaw)*TACKLE.slide*(hit?.4:1);
+    z.sp=z.mvx=z.mvz=0;
+    z.atkCd=rand(.5,.8);z.tok=false;z.tokCd=Math.max(z.tokCd||0,1.6);
+    AUD.miss(p.at(z.x,z.z,z.y+.2),true);
+    return;
+  }
   if(!z.hitDone&&t<=.76&&z.atkT>.76){
     const dx=Math.sin(z.yaw),dz=Math.cos(z.yaw);
     const blocked=rayWorld(z.x,z.y+(z.crawl?.27:.78),z.z,dx,0,dz,.87*z.scale);
     z.obstructed=blocked!==null;
-    z.overreach=z.moveName==='drive'?1:z.moveName==='maul'?.86:.54;
+    z.overreach=z.moveName==='drive'||z.moveName==='tackle'?1:z.moveName==='maul'||z.moveName==='heave'?.86:.54;
     AUD.miss(p.at(z.x+.43*dx,z.z+.43*dz,z.y+.6),z.obstructed);
   }
   if (z.atkT >= 1) {
@@ -37226,7 +37295,7 @@ function zStrike(z, dt, p, reach) {
   }
 }
 function stepFraction(z,t) {
-  return zEase(t,z.moveName==='drive'?.225:.29,.61);
+  return zEase(t,z.moveName==='drive'||z.moveName==='tackle'?.225:.29,z.moveName==='tackle'?.66:.61);
 }
 function zDrive(z, dt) {
   const t = z.atkT,
@@ -37240,48 +37309,87 @@ function zDrive(z, dt) {
 // The held body is dragged along with its prey, slower than a sprint, and
 // keeps its face to the player. Damage comes on the beat, never on contact.
 function zBite(z,dt,p){
-  const b=z.bite,was=b.t;
+  const b=z.bite,was=b.t,rule=b.rule;
   b.t+=dt;
-  const dx=p.x-z.x,dz=p.z-z.z,d=Math.hypot(dx,dz)||1,keep=.52+.4*z.scale;
+  const dx=p.x-z.x,dz=p.z-z.z,d=Math.hypot(dx,dz)||1,keep=rule.low?.98*z.scale:.52+.4*z.scale;
   // Out of arm's reach or off the ground, however the player got there
   // (the grapple hook included): there is nothing left to bite.
   if(d>1.55||p.y>z.y+.4){p.captor=null;return}
   if(d>keep){
-    const s=Math.min(d-keep,dt*BITE.haul);
+    const s=Math.min(d-keep,dt*rule.haul);
     z.x+=dx/d*s;z.z+=dz/d*s;
     pushOutCircle(z,.32*z.scale);
   }
   const turn=dt*4.5;
   z.yaw+=clamp(wrapA(Math.atan2(dx,dz)-z.yaw),-turn,turn);
-  if(b.n>=BITE.count){
-    if(b.t>=b.last+BITE.out){b.spent=true;p.captor=null}
+  if(rule.low&&b.t<rule.yank&&p.pitch>rule.look)
+    p.pitch+=(rule.look-p.pitch)*Math.min(1,dt*(SETTINGS.camera==='steady'?4.5:9));
+  if(b.n>=rule.count){
+    if(b.t>=b.last+rule.out){b.spent=true;p.captor=null}
     return;
   }
   const at=b.at;
-  if(was<at-BITE.rear&&b.t>=at-BITE.rear)infectedCall(z,'snarl',3);
+  if(was<at-rule.rear&&b.t>=at-rule.rear)infectedCall(z,'snarl',3);
   if(b.t<at)return;
-  b.n++;b.last=at;b.at=at+BITE.beat;
+  b.n++;b.last=at;b.at=at+rule.beat;
   z.jaw=0;
-  // The mouth lands on the shoulder its head is turned to.
-  const u=dx/d,w=dz/d,y=p.y+p.eyeH-.17,s=z.handSide*.3;
+  // The mouth lands on the shoulder its head is turned to, or on the shin
+  // of the leg a crawler holds.
+  const u=dx/d,w=dz/d,y=rule.low?p.y+.3:p.y+p.eyeH-.17,s=z.handSide*(rule.low?.1:.3);
   const hp=p.hp;
-  p.hurt(z.T.dmg*z.dmgK*BITE.power*(z.buffT>0?1.2:1),z.x,z.z,attackSource(z,'bite'),
-    p.at(p.x-u*.2-w*s,p.z-w*.2+u*s,y),'bite');
+  p.hurt(z.T.dmg*z.dmgK*rule.power*(z.buffT>0?1.2:1),z.x,z.z,attackSource(z,'bite'),
+    p.at(p.x-u*.2-w*s,p.z-w*.2+u*s,y),rule.low?'gnaw':'bite');
   if(hp>p.hp){
-    bowImpact(z,-z.handSide*.6);
-    bloodBurst(p.x-u*.34,y-.05,p.z-w*.34,[-u,.25,-w],9,.8);
+    if(!rule.low)bowImpact(z,-z.handSide*.6);
+    bloodBurst(p.x-u*(rule.low?.2:.34),y-.05,p.z-w*(rule.low?.2:.34),[-u,.25,-w],9,.8);
   }
+}
+// Lifted off the ground and carried in front of the chest, then thrown.
+// The legs have nothing to push on, so only an arrow gets the prey out.
+function zHoist(z,dt,p){
+  const h=z.hoist,sy=Math.sin(z.yaw),cy=Math.cos(z.yaw);
+  h.t+=dt;
+  // The hook pulls harder than the Brute holds.
+  if(HOOK.state!=='idle'){p.captor=null;return}
+  const d=HEAVE.carry*z.scale,tx=z.x+sy*d-p.x,tz=z.z+cy*d-p.z;
+  const k=Math.min(1,dt*9,dt*HEAVE.pull/(Math.hypot(tx,tz)||1));
+  p.x+=tx*k;p.z+=tz*k;
+  p.vx=p.vz=p.kx=p.kz=0;
+  p.y=Math.max(p.y,h.base+HEAVE.lift*zEase(h.t,0,HEAVE.rise));
+  p.vy=0;p.grounded=false;
+  if(h.t<HEAVE.time)return;
+  h.gone=h.t;p.captor=null;
+  p.vx=sy*HEAVE.speed;p.vz=cy*HEAVE.speed;p.vy=HEAVE.up;p.fling=true;
+  p.thrown={x:z.x,z:z.z,cause:attackSource(z,'throw'),
+    damage:z.T.dmg*z.dmgK*HEAVE.power*(z.buffT>0?1.2:1)};
+  kickCamera(z.handSide*.7,.9,1.5);
+  infectedCall(z,'bellow',3);
+  AUD.swing(p.at(z.x,z.z,z.y+1.5*z.scale),true);
+}
+// The Brute settles back under the weight as it lifts, then whips the
+// trunk through the throw.
+function hoistPose(z,B){
+  const h=z.hoist,s=z.handSide,gone=h.gone!==undefined,since=gone?h.t-h.gone:0;
+  const thrown=gone&&h.gone>=HEAVE.time;
+  const up=zEase(h.t,0,HEAVE.rise)*(gone?1-zEase(since,0,thrown?.16:.3):1);
+  const load=gone?0:zEase(h.t,HEAVE.time-.3,HEAVE.time-.06);
+  const whip=thrown?zEase(since,0,.13)*(1-zEase(since,.2,.62)):0;
+  B.pelvis.position.z+=.07*up-.1*load+.16*whip;
+  B.pelvis.position.y-=.05*load-.03*up;
+  addRot(B.pelvis,0,s*(.16*load-.2*whip),0);
+  addRot(B.spine,-.18*up-.13*load+.72*whip,s*(.2*load-.3*whip),0);
+  addRot(B.neck,-.1*up+.1*load-.3*whip,0,s*.08*up);
 }
 // Rear, lunge and the shake that follows each bite, from the bite clock.
 // The same curve drives the jaw, so the mouth is widest as the head comes in.
 function biteCurve(b){
-  const o=BITE_POSE,t=b.t,more=b.n<BITE.count,at=b.at,since=b.n?t-b.last:9;
+  const o=BITE_POSE,t=b.t,rule=b.rule,more=b.n<rule.count,at=b.at,since=b.n?t-b.last:9;
   const fade=b.gone===undefined?1:1-zEase(t-b.gone,0,.2);
   o.close=zEase(t,0,.3)*fade;
-  o.rear=(more?zEase(t,at-BITE.rear,at-.12)*(1-zEase(t,at-.09,at-.01)):0)*fade;
+  o.rear=(more?zEase(t,at-rule.rear,at-.12)*(1-zEase(t,at-.09,at-.01)):0)*fade;
   o.lunge=Math.max(more?zEase(t,at-.09,at):0,1-zEase(since,.24,.5))*fade;
   o.worry=zEase(since,0,.04)*(1-zEase(since,.18,.44))*fade;
-  const open=more?zEase(t,at-BITE.rear,at-.17):0;
+  const open=more?zEase(t,at-rule.rear,at-.17):0;
   o.gape=Math.max(open,o.worry*(.16+.2*Math.sin(since*41)**2),.1);
   return o;
 }
@@ -37292,6 +37400,20 @@ function biteGape(z){
 function bitePose(z,B){
   const b=z.bite,s=z.handSide,{close,rear,lunge,worry}=biteCurve(b);
   const shake=Math.sin(b.t*37);
+  if(z.crawl){
+    // Prone, it drags itself up the leg it holds. Both hands stay on the
+    // ankle while the head rears off the ground and comes down on the shin.
+    const p=PLAYER,dx=p.x-z.x,dz=p.z-z.z,d=Math.hypot(dx,dz)||1;
+    B.pelvis.position.z+=.1*close+.09*lunge-.04*rear;
+    addRot(B.spine,-.2*close-.2*rear+.12*lunge,.1*s*rear,0);
+    addRot(B.neck,-.16*close-.42*rear+.3*lunge,s*(.2*lunge-.1*rear)+.16*worry*shake,
+      s*.25*lunge+.1*worry*Math.sin(b.t*29+1.3));
+    if(b.gone===undefined)for(const k of LEG_SIDES){
+      const side=k==='L'?-1:1,reach=z.type==='runner'?.406:.36;
+      braceHand(z,B,k,p.x-dx/d*.02,p.y+.11+.04*side*s,p.z-dz/d*.02,close,.07,reach,.2);
+    }
+    return;
+  }
   // The grab leaves the trunk bent over its own arms. To bite it has to
   // come up and in: the hips close the distance, the back straightens and
   // the neck keeps the face on its prey, turned to the shoulder it wants.
@@ -37335,6 +37457,8 @@ const zPalm = V0(),
   zHigh = V0();
 function zContact(z, p) {
   if (!z.moveName || z.dead || z.hitDone || z.atkT < 0.32 || z.atkT > 0.76 || GAME.state !== 'playing') return;
+  // A dive at the legs goes under prey that has left the ground.
+  if (z.moveName === 'tackle' && p.y > z.y + TACKLE.clear) return;
   const B = z.rig?.B,
     t = z.atkT;
   zLow[0] = zHigh[0] = p.x;
@@ -37375,7 +37499,7 @@ function zContact(z, p) {
       zClear(z, p, z.y + (z.crawl ? 0.25 : 0.86))
     ) {
       z.hitDone = true;
-      if(z.rig?.mz&&!z.crawl&&z.moveName!=='rake'){
+      if(z.rig?.mz&&!z.crawl&&z.moveName!=='rake'&&z.moveName!=='tackle'){
         const hit=z.touchPoint={phase:t,last:t,x:p.x,y:p.y+p.eyeH,z:p.z};
         for(const {k} of z.rig.mz.hands){
           const p=B['finger'+k];
@@ -37390,10 +37514,21 @@ function zContact(z, p) {
       p.hurt(z.T.dmg * z.dmgK * STRIKES[z.moveName].power * (z.buffT > 0 ? 1.2 : 1),
         z.x,z.z,attackSource(z),contact,z.moveName);
       if(hp>p.hp)bowImpact(z,clamp(side*2.54,-1,1));
-      if (z.moveName === 'snare' && hp > p.hp && !p.captor) {
+      const low = z.moveName === 'clutch';
+      if ((z.moveName === 'snare' || low && p.y <= z.y + TACKLE.clear) && hp > p.hp && !p.captor) {
         p.captor = z;
-        z.bite = { t: 0, n: 0, at: biteLead(), last: 0, spent: false, from: Math.hypot(z.x - p.x, z.z - p.z) };
+        const rule = low ? CLUTCH : BITE;
+        z.bite = { t: 0, n: 0, at: biteLead(rule), last: 0, spent: false, from: Math.hypot(z.x - p.x, z.z - p.z), rule };
       }
+      if (z.moveName === 'heave' && hp > p.hp && !p.captor && !p.floorD && HOOK.state === 'idle' &&
+          (p.x - z.x) * Math.sin(z.yaw) + (p.z - z.z) * Math.cos(z.yaw) >= HEAVE.arc * Math.hypot(p.x - z.x, p.z - z.z)) {
+        p.captor = z;
+        z.hoist = { t: 0, base: p.y };
+      }
+      // Taken from the front the prey goes over backwards, from behind onto its face.
+      if (z.moveName === 'tackle' && hp > p.hp)
+        floorPlayer(p, TACKLE.floor, side >= 0 ? 1 : -1,
+          (z.x - p.x) * Math.sin(p.yaw) + (z.z - p.z) * Math.cos(p.yaw) <= 0 ? 1 : -1);
       return;
     }
   }
@@ -37410,16 +37545,19 @@ const pressIK={
 function pressStrike(z,r){
   const hit=z.touchPoint,move=z.moveName;
   if(!z.hitDone||!hit||!move||!r.mz||z.dead||z.crawl||z.vault)return;
-  const catchHold=move==='snare',heavy=move==='maul';
+  const lift=move==='heave',catchHold=move==='snare'||lift,heavy=move==='maul';
   if(!catchHold&&!heavy&&move!=='drive')return;
   // Seconds since contact. A bite stops the strike clock, so the time it
   // has been held is counted separately and kept after the grip opens.
-  const held=z.bite?z.bite.gone??z.bite.t:hit.held||0;
+  const hold=z.bite||z.hoist;
+  const held=hold?hold.gone??hold.t:hit.held||0;
+  // A thrown body takes the hands with it for the first moment of flight.
+  const pushing=lift&&hold&&hold.gone>=HEAVE.time&&hold.t-hold.gone<.13;
   const time=(z.atkT-hit.phase)*z.duration+held;
   const step=(z.atkT-hit.last)*z.duration+held-(hit.held||0);
-  if(catchHold&&PLAYER.captor===z&&step>0){
+  if(catchHold&&(PLAYER.captor===z||pushing)&&step>0){
     const dt=step,x=PLAYER.x-hit.x,y=PLAYER.y+PLAYER.eyeH-hit.y,l=PLAYER.z-hit.z;
-    const k=Math.min(1-Math.exp(-dt*22),dt*3.67/Math.max(.0001,Math.hypot(x,y,l)));
+    const k=Math.min(1-Math.exp(-dt*22),dt*(lift?6.5:3.67)/Math.max(.0001,Math.hypot(x,y,l)));
     hit.x+=x*k;hit.y+=y*k;hit.z+=l*k;
   }
   hit.last=z.atkT;hit.held=held;
@@ -37438,9 +37576,9 @@ function pressStrike(z,r){
     tip.set(0,-.083,0).sub(p.position).applyMatrix4(p.matrixWorld);
     inverse.copy(el.matrixWorld).invert();
     low.copy(tip).applyMatrix4(inverse).multiply(el.scale).applyQuaternion(el.quaternion);
-    const wide=side*(catchHold?.176:heavy?.238+.115*recoil:.195+.126*recoil);
-    const front=(catchHold?.254:heavy?.313+.062*recoil:.331+.042*recoil)+(first?-.009:.017);
-    const down=(catchHold?.264+.091*drag:heavy?.37+.313*recoil:.391+.098*recoil)+(first?-.052:.061);
+    const wide=side*(lift?.25:catchHold?.176:heavy?.238+.115*recoil:.195+.126*recoil);
+    const front=(lift?.2:catchHold?.254:heavy?.313+.062*recoil:.331+.042*recoil)+(first?-.009:.017);
+    const down=(lift?.4:catchHold?.264+.091*drag:heavy?.37+.313*recoil:.391+.098*recoil)+(first?-.052:.061);
     const duration=catchHold?.166:heavy?.114:.136;
     const height=lerp(hit[k],hit.y-down,zEase(time,-.012,duration));
     goal.set(hit.x+dz*wide-dx*front,height,hit.z-dx*wide-dz*front);
@@ -37484,32 +37622,41 @@ function pressStrike(z,r){
 function zGrip(p) {
   const z = p.captor;
   if (!z) return 1;
+  // Carried by a Brute, the prey is off the ground by its doing and comes
+  // in from wherever the hands closed.
+  const carried = z.hoist && z.hoist.gone === undefined;
   if (
     z.dead ||
     !z.moveName ||
     z.atkT > 0.87 ||
     zSlowK(z) <= 0 ||
-    p.y > z.y + 0.4 ||
-    Math.hypot(z.x - p.x, z.z - p.z) > 1.55 ||
+    !carried && (p.y > z.y + 0.4 || Math.hypot(z.x - p.x, z.z - p.z) > 1.55) ||
     !zClear(z, p, z.y + 0.9)
   ) {
     p.captor = null;
     return 1;
   }
+  if (carried) return 0;
   // Hands alone slow a step. Once the teeth are coming the body is pinned.
-  return z.bite ? lerp(0.38, BITE.grip, zEase(z.bite.t, 0, 0.25)) : 0.38;
+  return z.bite ? lerp(z.bite.rule.hands, z.bite.rule.grip, zEase(z.bite.t, 0, 0.25)) : 0.38;
 }
 // One line under the sight while held. The counter is the jump that already
 // clears a grab. The bar runs down to the next bite.
 function drawGrabHint(ctx,W,H){
-  const b=PLAYER.captor?.bite;
-  if(!b||b.n>=BITE.count)return false;
-  const msg='SPACE  /  BREAK FREE';
+  const z=PLAYER.captor,h=z?.hoist;
+  let b=z?.bite,msg,left;
+  if(h){
+    if(h.gone!==undefined)return false;
+    msg=HEAVE.hint;left=clamp(1-h.t/HEAVE.time,0,1);
+  }else{
+    if(!b||b.n>=b.rule.count)return false;
+    msg=b.rule.hint;
+    const from=b.n?b.last:0;left=clamp((b.at-b.t)/(b.at-from),0,1);
+  }
   ctx.save();
   ctx.font='600 11px "IBM Plex Mono", monospace';
   ctx.textAlign='center';ctx.textBaseline='middle';
   const width=ctx.measureText(msg).width+18,x=(W-width)/2,cy=H*.5+69;
-  const from=b.n?b.last:0,left=clamp((b.at-b.t)/(b.at-from),0,1);
   ctx.fillStyle='#071319d6';ctx.fillRect(x,cy-11,width,22);
   ctx.fillStyle='#ffc9bd';ctx.fillText(msg,W/2,cy);
   ctx.fillStyle='#ff6a5c';ctx.fillRect(x,cy+11,width*left,2);
@@ -37524,8 +37671,14 @@ function zStrikePose(z, B) {
   const w = zEase(t, 0, 0.22) * (1 - zEase(t, 0.69, 1));
   const snap = zEase(t, name === 'snare' ? 0.43 : 0.35, 0.58),
     across = zEase(t, 0.45, 0.73);
+  if (name === 'tackle') return tacklePose(B, t, s);
+  if (name === 'heave') {
+    heavePose(B, t, s);
+    if (z.hoist) hoistPose(z, B);
+    return;
+  }
   const heavy = name === 'maul',
-    low = name === 'hook',
+    low = name === 'hook' || name === 'clutch',
     drive = name === 'drive';
   const twist = name === 'rake' ? s * (0.53 - 1.02 * across) : 0;
   // Unload the driving side before the step. Return the other shoulder
@@ -37557,7 +37710,7 @@ function zStrikePose(z, B) {
   for (const side of [-1, 1]) {
     const arm = side < 0 ? B.shoulderL : B.shoulderR,
       el = side < 0 ? B.elbowL : B.elbowR;
-    if ((name === 'rake' || low) && side !== s) {
+    if ((name === 'rake' || name === 'hook') && side !== s) {
       if (!low) blendRot(arm, w, -1 + snap * 1.25, 0, side * 0.55);
       continue;
     }
@@ -37593,6 +37746,40 @@ function zStrikePose(z, B) {
   }
   if (z.bite) bitePose(z, B);
 }
+// A dive at the legs: it drops under its own shoulders, the arms open wide
+// and close round the knees, and the trunk is level by the time it arrives.
+function tacklePose(B, t, s) {
+  const w = zEase(t, 0, 0.2) * (1 - zEase(t, 0.8, 1));
+  const load = zEase(t, 0, 0.2) * (1 - zEase(t, 0.22, 0.4));
+  const dive = zEase(t, 0.24, 0.56), wrap = zEase(t, 0.44, 0.7);
+  addRot(B.pelvis, w * (0.1 * load + 0.3 * dive), s * 0.1 * load, 0);
+  B.pelvis.position.y -= w * (0.1 * load + 0.34 * dive);
+  B.pelvis.position.z += w * (0.2 * dive - 0.06 * load);
+  blendRot(B.spine, w, lerp(0.5, 1.02, dive), s * 0.1 * (1 - wrap), 0);
+  blendRot(B.neck, w, lerp(-0.4, -0.78, dive), 0, 0);
+  for (const side of [-1, 1]) {
+    const arm = side < 0 ? B.shoulderL : B.shoulderR, el = side < 0 ? B.elbowL : B.elbowR;
+    blendRot(arm, w, lerp(-0.5, -2.2, dive), side * lerp(0.95, -0.3, wrap), side * lerp(0.5, 0.1, dive));
+    blendRot(el, w, lerp(-1.1, -0.35, dive) - 0.55 * wrap, 0, 0);
+  }
+}
+// Both arms go out low and wide, then scoop in and up under the prey.
+function heavePose(B, t, s) {
+  const w = zEase(t, 0, 0.2) * (1 - zEase(t, 0.72, 1));
+  const load = zEase(t, 0, 0.26) * (1 - zEase(t, 0.34, 0.5));
+  const scoop = zEase(t, 0.36, 0.6);
+  addRot(B.pelvis, 0, s * 0.08 * load, 0);
+  B.pelvis.position.y -= w * (0.1 * load + 0.05 * (1 - scoop));
+  B.pelvis.position.z += w * (0.06 * scoop - 0.05 * load);
+  blendRot(B.spine, w, lerp(0.5, 0.3, scoop), 0, 0);
+  blendRot(B.neck, w, lerp(-0.3, -0.1, scoop), 0, 0);
+  for (const side of [-1, 1]) {
+    const arm = side < 0 ? B.shoulderL : B.shoulderR, el = side < 0 ? B.elbowL : B.elbowR;
+    // Its shoulders are above the prey's head: the hands come in at chest height.
+    blendRot(arm, w, lerp(-0.3, -0.85, scoop), side * lerp(0.9, -0.08, scoop), side * lerp(0.7, 0.04, scoop));
+    blendRot(el, w, lerp(-0.35, -0.55, scoop), 0, 0);
+  }
+}
 
 // The wrist falls first, then a delayed recovery through hips and
 // shoulder. This layer runs after attack sampling, before foot support.
@@ -37617,12 +37804,16 @@ function missPose(z,B){
 // prediction of player input, or retargeting after a commitment.
 function attackSource(z,kind=z.moveName){
   const name=z.alpha||(z.crawl?'Crawler':z.type[0].toUpperCase()+z.type.slice(1));
-  const move={rake:'swipe',maul:'maul',snare:'grab',hook:'hook',drive:'charge',bite:'bite'};
+  const move={rake:'swipe',maul:'maul',snare:'grab',hook:'hook',drive:'charge',bite:'bite',
+    tackle:'tackle',heave:'lift',throw:'throw',clutch:'ankle grab'};
   return name+' '+(move[kind]||'strike');
 }
 function defeatClue(cause=''){
   if(cause.endsWith('charge'))return 'Wait for the runner to commit, then sidestep and shoot during recovery.';
   if(cause.endsWith('maul'))return 'Step away when the brute lifts both hands. Aim at the legs to slow it down.';
+  if(cause.endsWith('tackle'))return 'Do not back away from a runner in a straight line. Sidestep the dive, or jump over it.';
+  if(cause.endsWith('lift')||cause.endsWith('throw'))return 'Step away when the brute opens both arms low. Once lifted, put an arrow in it before it throws.';
+  if(cause.endsWith('ankle grab'))return 'Check the ground for crawlers. A jump kicks the hands off before the bite.';
   if(cause.endsWith('grab'))return 'Back away when both arms rise. A jump can break a grab.';
   if(cause.endsWith('bite'))return 'Jump as soon as its hands close on you, or put an arrow in it before the head comes in.';
   if(cause.endsWith('hook'))return 'Check the ground for crawlers. Jump over the low sweep.';
@@ -40914,7 +41105,7 @@ function crawlPose(z, r) {
     const g = palm.goal;
     g.set(lerp(palm.anchor.x, cx + sy * ahead, b), 0, lerp(palm.anchor.z, cz + cy * ahead, b));
     g.y = (palm.locked ? palm.anchor.y : surfaceAt(z, g.x, g.z)) + s * (0.055 + 0.129 * lift);
-    const pressing = z.moveName && side === z.handSide;
+    const pressing = z.moveName && (side === z.handSide || z.moveName === 'clutch');
     palm.support = palm.locked && !pressing && !(r.fade && r.fade.t < r.fade.duration);
     // Drop the loaded forearm, lift and flare the elbow on recovery.
     const bent = zEase(a, 0.12, 0.37) * (1 - zEase(a, 0.55, 0.78));
@@ -48433,6 +48624,9 @@ const PLAYER = {
   // a heavy blow's shove (kx, kz: m/s, dies away in a fraction of a second) and blood thrown on the lens (gore 0..1;
   // goreAt: which side of the frame it landed on, and a seed so no two hits leave the same pattern)
   kx: 0, kz: 0, gore: 0, goreAt: [0, 0, 0],
+  // off their feet (floorD: seconds it lasts, 0 standing; floorT: seconds so far; which side they fell to, and
+  // whether onto the back or the face) and thrown by a Brute, with the damage the landing owes
+  floorD: 0, floorT: 0, floorSide: 1, floorFace: 1, thrown: null,
   // where a sound happens, for AUD's 3D panner (height defaults to roughly head level)
   at(x, z, y) { return { x, y: y === undefined ? this.y + 1.4 : y, z }; },
   hurt(d, fx, fz, cause='Infected', contact, move) {
@@ -48448,8 +48642,35 @@ const PLAYER = {
 // What a hit does to the body besides the health bar. The view is wrenched away from the blow and springs back; the
 // heavy ones (a Brute's maul, a Runner's charge, a pounce, the Warden's slam) throw the player off their feet's line;
 // hands and teeth leave blood on the lens. Sources with no direction (a fall, standing in fire) only widen the view.
-const HIT_SHOVE = { maul: 7.4, drive: 5.2, 'Climber pounce': 4.6, 'Warden slam': 8.8 };
-const HIT_GORE = { bite: 0.8, maul: 0.46, drive: 0.28, rake: 0.2, hook: 0.12, snare: 0.1, 'Climber pounce': 0.36 };
+const HIT_SHOVE = { maul: 7.4, drive: 5.2, tackle: 2.4, 'Climber pounce': 4.6, 'Warden slam': 8.8 };
+const HIT_GORE = { bite: 0.8, maul: 0.46, drive: 0.28, rake: 0.2, hook: 0.12, snare: 0.1, 'Climber pounce': 0.36,
+  gnaw: 0.22, tackle: 0.14, heave: 0.1, clutch: 0.08 };
+// Knocked down (a Runner's tackle, the end of a Brute's throw): the eye drops `drop` metres in `fall` seconds, the
+// view rolls and tips with the body, and the legs give `crawl` of their speed until it is most of the way back up.
+// The bow can be drawn again at once, from the ground.
+const FLOOR = { drop: 0.98, fall: 0.2, roll: 0.42, pitch: 0.2, crawl: 0.16 };
+function floorPlayer(P, time, side = 1, face = 1) {
+  if (P.dead || GAME.state !== 'playing') return;
+  P.floorD = Math.max(time, P.floorD - P.floorT); P.floorT = 0; P.floorSide = side; P.floorFace = face;
+  if (BOW.state === 'drawing') bowCancel();
+  P.vmIn = 0; AUD.land(1.25);
+  if (SETTINGS.camera === 'body') FIELD_CAM.step = 2.2;
+}
+// 1 on the ground, 0 standing
+function floorAmount(P) {
+  const d = P.floorD;
+  return d ? zEase(P.floorT, 0, FLOOR.fall) * (1 - zEase(P.floorT, d * 0.56, d)) : 0;
+}
+// off their feet: from the first moment of the fall until most of the way back up
+function floorHeld(P) { return P.floorD > 0 && (P.floorT < FLOOR.fall || floorAmount(P) >= 0.3); }
+// the end of a Brute's throw: the ground does what the hands did not
+function throwLanded(P) {
+  const t = P.thrown; P.thrown = null;
+  if (HOOK.state !== 'idle' || P.dead) return;
+  const face = (t.x - P.x) * Math.sin(P.yaw) + (t.z - P.z) * Math.cos(P.yaw) <= 0 ? 1 : -1;
+  P.hurt(t.damage, t.x, t.z, t.cause, undefined, 'throw');
+  floorPlayer(P, HEAVE.floor, (t.x - P.x) * Math.cos(P.yaw) - (t.z - P.z) * Math.sin(P.yaw) >= 0 ? -1 : 1, face);
+}
 function hitReel(P, d, fx, fz, cause, move, ang, contact) {
   const dx = fx - P.x, dz = fz - P.z, dist = Math.hypot(dx, dz);
   const steady = SETTINGS.camera === 'steady';
@@ -48459,6 +48680,7 @@ function hitReel(P, d, fx, fz, cause, move, ang, contact) {
   // a hand or a mouth lands on one side of the body even when its owner stands square in front; an overhead maul drives the head down
   if (contact) side = clamp(side + (contact.side ?? ((contact.x - P.x) * Math.cos(P.yaw) - (contact.z - P.z) * Math.sin(P.yaw)) * 2.54), -1, 1);
   if (move === 'maul') front *= -0.8;
+  else if (move === 'clutch' || move === 'gnaw') front = -1.2;   // what has the leg pulls the eye down to it
   const shove = HIT_SHOVE[move] || HIT_SHOVE[cause] || 0;
   kickCamera(side, front, clamp(0.4 + d / 24, 0.5, 1.5) + shove * 0.05);
   if (shove && HOOK.state === 'idle') { P.kx -= dx / dist * shove; P.kz -= dz / dist * shove; }
@@ -49193,7 +49415,7 @@ const GAME = {
     this.finishPursuit=false;this.lastKillAt=this.playT;this.offerEscort=false;
     loadoutReset(); RECQ.length = 0; ARCS.length = 0; this.lastType = 0;
     ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; FIRES.length = 0; DECALS.length = 0; resetImprints(); DEBRIS.length = 0; this.boss = null; this.intermission = false; this.interT = 0; for (const sp of WORLD.supplies) sp.cd = 0; this.clearedShown = false; this.bossPending = 0; this.toasts = []; this.bannerT = 0; this.toSpawn = 0; document.getElementById('bossbar').hidden = true;
-    Object.assign(PLAYER, { x: 0, y: 0, z: 14, vx: 0, vz: 0, vy: 0, yaw: 0, pitch: 0.02, dead: false, deathT: 0, dmgFlash: 0, vmIn: 0, hurtDirs: [], kx: 0, kz: 0, gore: 0 }); resetKick();
+    Object.assign(PLAYER, { x: 0, y: 0, z: 14, vx: 0, vz: 0, vy: 0, yaw: 0, pitch: 0.02, dead: false, deathT: 0, dmgFlash: 0, vmIn: 0, hurtDirs: [], kx: 0, kz: 0, gore: 0, floorD: 0, floorT: 0, thrown: null }); resetKick(); MELEE.press = 0;
     // Local review links use normal Play, input and wave timing.
     if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
       const visit = new URLSearchParams(location.search).get('visit');
@@ -49686,10 +49908,14 @@ function updatePlayer(dt) {
   const l = Math.hypot(fx, fz); if (l > 0) { fx /= l; fz /= l; }
   const drawing = BOW.state === 'drawing';
   // crouch (hold C): lower and slower, and with Steady Aim Lv 4 the bow stops swaying
-  P.crouch = lerp(P.crouch, K.KeyC && P.grounded && HOOK.state === 'idle' ? 1 : 0, Math.min(1, dt * 10)); P.eyeH = EYE - CROUCH_DROP * P.crouch;
+  if (P.floorD && (P.floorT += dt) >= P.floorD) P.floorD = P.floorT = 0;
+  if (P.thrown && HOOK.state !== 'idle') P.thrown = null;   // the rope caught the fall
+  const floor = floorAmount(P), downed = floorHeld(P);
+  P.crouch = lerp(P.crouch, K.KeyC && P.grounded && HOOK.state === 'idle' ? 1 : 0, Math.min(1, dt * 10));
+  P.eyeH = Math.max(0.5, EYE - CROUCH_DROP * P.crouch - FLOOR.drop * floor);
   // sprint stamina: drains while sprinting, refills after a short breather; run it dry and you're winded until 30%
   if (P.winded && P.stam >= P.stamMax * 0.3) P.winded = false;
-  const sprint = (K.ShiftLeft || K.ShiftRight) && fz < 0 && !drawing && P.crouch < 0.3 && !P.winded && P.stam > 0;
+  const sprint = (K.ShiftLeft || K.ShiftRight) && fz < 0 && !drawing && P.crouch < 0.3 && !downed && !P.winded && P.stam > 0;
   if (sprint && l > 0) { P.stam -= dt; P.stamT = 0; if (P.stam <= 0) { P.stam = 0; P.winded = true; } }
   else { P.stamT += dt; if (P.stamT > 0.8) P.stam = Math.min(P.stamMax, P.stam + dt * P.stamMax / 4); }
   const water = P.y < 0.05 ? waterAt(P.x, P.z) : 0; P.wading = water > 0;   // knee-deep in the koi pond, or the Metro's flooded track beds
@@ -49701,10 +49927,10 @@ function updatePlayer(dt) {
   const hooked = updateHook(dt);   // while reeling in, the grapple owns the movement
   if (!hooked) {
     const acc = P.grounded ? 12 : P.fling ? 0.8 : 3;   // flung off the hook: keep the momentum
-    const grip=zGrip(P);
+    const grip=zGrip(P)*lerp(1,FLOOR.crawl,floor);
     P.vx = lerp(P.vx, wx*grip, Math.min(1, acc * dt)); P.vz = lerp(P.vz, wz*grip, Math.min(1, acc * dt));
     P.x += (P.vx + P.kx) * dt; P.z += (P.vz + P.kz) * dt;
-    if (K.Space && P.grounded && P.crouch < 0.3) { P.vy = 6.6; P.grounded = false; }
+    if (K.Space && P.grounded && P.crouch < 0.3 && !downed) { P.vy = 6.6; P.grounded = false; }
     P.vy -= 20 * dt; P.y += P.vy * dt;
   }
   // Resolve vertical contact first. A jump beneath a mezzanine must not
@@ -49725,7 +49951,7 @@ function updatePlayer(dt) {
     if (!P.grounded) { if (P.vy < -3) {
         if(SETTINGS.camera==='body')FIELD_CAM.step=clamp(-P.vy*.28,0,2.85);
         AUD.land(Math.min(1.5, -P.vy / 6));
-      } hookLanded((P.peakY ?? gy) - gy); P.fling = false; }
+      } hookLanded((P.peakY ?? gy) - gy); P.fling = false; if (P.thrown) throwLanded(P); }
     P.y = gy; P.vy = 0; P.grounded = true; P.peakY = gy;
   }
   else if (P.y > gy + 0.03) P.grounded = false;
@@ -49985,6 +50211,9 @@ function setCamera(time) {
     // The wrench from a blow. The steady camera keeps a fifth of it.
     const kick=steady?.2:1;
     yaw+=CAM_KICK.yaw*kick; pitch+=CAM_KICK.pitch*kick; roll+=CAM_KICK.roll*kick;
+    // On the ground the head lies the way the body fell.
+    const floor=floorAmount(P);
+    if(floor){ roll+=P.floorSide*FLOOR.roll*floor*kick; pitch+=P.floorFace*FLOOR.pitch*floor*kick; }
   }
   const sh = SHAKE.amt * SHAKE.amt * (steady?.012:.06);
   M4.trs(camM, x + (Math.random() - 0.5) * sh, y + bob + (Math.random() - 0.5) * sh, z, pitch + (Math.random() - 0.5) * sh * 0.5, yaw + (Math.random() - 0.5) * sh * 0.5, roll, 1, 1, 1);
@@ -50262,7 +50491,7 @@ window.NQ = {
   sakura: {shore:SAKURA_SHORE, deep:SAKURA_DEEP, trail:SAKURA_TRAIL, links:SAKURA_LINKS, crosses:sakuraCrosses, inside:sakuraInside, limit:sakuraLimit, water:SAKURA_WATER, map:MINI},
   rainClock,RAIN_U,rainLines,STEAM,CASCADE,stepRings,PART,DLIGHTS,FLOATS,SHAKE,WINDFALL,resetWindfall,stirWindfall,scuffWindfall,updateWindfall,looseClear,looseHeight,
   FLOOR_NAV, groundAt, buildWorldSpatialIndex, acidMouth, navUpdate, navIdx, navSpawnPoint, INPUT, rescueBars, ALARM, rescueHit, GLASS_BAYS,
-  ARCHER, ARCHER_LIGHT, RIG_LIGHT, CONTACTS, contactSurface, SKY_VOLUME, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, SHOP_VIEW, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, CAM_KICK, BITE, ROUSE, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, surfaceIDs, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
+  ARCHER, ARCHER_LIGHT, RIG_LIGHT, CONTACTS, contactSurface, SKY_VOLUME, COURT_LIGHT, STALL_LIGHT, PUBLIC_LIGHT, SHOP_VIEW, STREET_CAST, STREET_ASSETS, UNDERGROWTH, STREET_LIGHT, ROOM_LIGHT, STREET_DETAIL, CLOUDS, FIELD_CAM, CAM_KICK, BITE, CLUTCH, TACKLE, HEAVE, FLOOR, STRIKES, MELEE, floorPlayer, floorAmount, defeatClue, ROUSE, OPTICS, CONTACT, toScreen, lensProject, reticlePosition, DREAD, DBG, GAME, THREE, scene, renderer, camera, vmCamera, WORLD_ITEMS, GPU, gpuCheck, R3, warmShaders, nqMaterial, surfaceIDs, backend: () => NQ_BACKEND, ZRIG, MZ, WORLD, NAV, PLAYER, BOW, ZOMBIES, PROJ, ZPROJ, PICKUPS, emit, burst, explode, flashLight, spawnZombie, setScreen, step, drawLogo, segText, HUDVIS, SETTINGS,
   play() { GAME.newGame(); },
   fire(t, power = 1) { BOW.type = t; fireArrow(power); },
   OBJ, objStart, MUT, MUTS, mutRoll, AUD, infectedCall, infectedDeath, infectedMurmur, infectedHeight, INFECTED_MIX, BREED_VOICE, INFECTED_LOOK, LOOK_SITES, SEEP, infectedLook, infectedHurt, ADS, HOOK, hookFire, hookAim, ULTRA, NQU, WX, LENS, HAZ, waterAt, districtAt, DISTRICTS, WORLD_BOUNDS,
@@ -50280,7 +50509,9 @@ window.NQ = {
   occMap() { return NQU.uOcc.value; },
   bow(state, draw, type) { Object.assign(BOW, { state, draw, type, nextType: -1, t: 0, hold: 0 }); },
   AIR, streetScatter, GPOST, SHAFT, GRADE_U, NEON_L, CL, GL_BINS, EYE:ADAPT, REFLECT, TEXN, NQP, NQN, GPU_PROF, FASTDRAW, GEOFREE, TSL: THREE.TSL, buildPostGPU, BLACK_TEX: () => GPU_BLACK,
-  clear() { GAME.breach=null; ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0; },
+  // With nothing left to hold the player down, a knockdown or a throw in progress ends too.
+  clear() { GAME.breach=null; ZOMBIES.length = 0; PROJ.length = 0; ZPROJ.length = 0; PICKUPS.length = 0;
+    PLAYER.floorD = PLAYER.floorT = 0; PLAYER.thrown = null; MELEE.press = 0; },
   DEBRIS, wearsHelmet, shellBottom, LAMP, GANTRY,
   shootAt(x, y, z, type = 0, power = 1) { const d = [x - PLAYER.x, y - (PLAYER.y + PLAYER.eyeH), z - PLAYER.z]; const L = Math.hypot(...d); const spd = (40 + 64 * power) * ARROWS[type].speed; PROJ.push({ x: PLAYER.x + d[0] / L * 2, y: PLAYER.y + 1.5 + d[1] / L * 2, z: PLAYER.z + d[2] / L * 2, vx: d[0] / L * spd, vy: d[1] / L * spd, vz: d[2] / L * spd, type, power, pierce: 5, hits: [], age: 0, stuck: false, stuckT: 0, dir: [d[0] / L, d[1] / L, d[2] / L] }); },
 };

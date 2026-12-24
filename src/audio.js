@@ -684,10 +684,12 @@ const AUD = {
   hurt(pan,move) {
     if(!this.ctx)return;
     const t=this.now(),o=this.out(pan);
-    const grab=move==='snare',slam=move==='maul',heavy=slam||move==='drive',bite=move==='bite';
+    // The second moves borrow the nearest of these: hands closing, a body's weight, teeth.
+    const grab=move==='snare'||move==='heave'||move==='clutch',slam=move==='maul'||move==='throw';
+    const heavy=slam||move==='drive'||move==='tackle',bite=move==='bite'||move==='gnaw';
     const key=bite?'body':grab?'collar':heavy?'ram':'lash';
     const level=bite?.61:grab?.484:slam?.751:heavy?.655:.573;
-    const pitch=bite?.83:slam?.892:move==='drive'?1.106:move==='hook'?1.18:1;
+    const pitch=bite?.83:slam?.892:move==='drive'?1.106:move==='hook'||move==='clutch'?1.18:move==='heave'?.86:1;
     if(bite){
       // Teeth meet, then cloth and skin give. The recorded hit carries the body of it.
       this.burst('bandpass',3350,2050,3.2,.034,.15,o,t,.001);

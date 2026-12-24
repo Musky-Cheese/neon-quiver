@@ -386,8 +386,12 @@ function navOpen(x, z) { const k = navIdx(x, z); return k >= 0 && !NAV.block[k];
 // Attack tokens and the ring: only so many melee zombies close in to strike at once (more as the waves climb); they spread
 // round the player on an inner ring, and the rest wait a step further out, swaying, until a token frees up. A holder
 // that has swung a few times while others wait hands its token on, so the front line rotates.
-const MELEE = { list: [], held: [], waiting: 0, ringR: 0 };
+const MELEE = { list: [], held: [], waiting: 0, ringR: 0, press: 0, close: 0.75 };
 function meleeAssign(dt, P) {
+  // Prey that cannot get away (in a mouth, in a Brute's hands, on the ground) draws the second row in to arm's
+  // length. They still wait their turn to strike, and step back out when it is on its feet again.
+  const pinned = P.captor && (P.captor.bite || P.captor.hoist) || floorAmount(P) > 0.3;
+  MELEE.press = clamp(MELEE.press + dt * (pinned ? 2.6 : -1.3), 0, 1);
   const n = Math.min(7, 5 + Math.floor((GAME.wave || 1) / 5)), list = MELEE.list, held = MELEE.held;
   list.length = 0; held.length = 0; let waiting = 0;
   for (const z of ZOMBIES) {
@@ -465,7 +469,7 @@ function zRoute(z, dt, P, dist, reach, melee) {
       return ds < 0.25 ? 0 : 1;
     }
     // waiting ring: a second row half a step outside reach, swaying, shuffling round to make room
-    const R = reach + 0.45 + z.holdR * 0.6, a = Math.atan2(-ux, -uz) + 0.18 * Math.sin(GAME.time * 0.7 + z.seed);
+    const R = reach + (0.45 + z.holdR * 0.6) * (1 - MELEE.close * MELEE.press), a = Math.atan2(-ux, -uz) + 0.18 * Math.sin(GAME.time * 0.7 + z.seed);
     const hx = P.x + Math.sin(a) * R, hz = P.z + Math.cos(a) * R;
     if (dist < R + 1.2) {
       _rt[2] = 1;
