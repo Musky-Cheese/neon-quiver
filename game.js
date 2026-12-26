@@ -49640,6 +49640,19 @@ function hudFrame() {
   const sel = BOW.nextType >= 0 ? BOW.nextType : BOW.type; if (sel !== _lastSel) { _lastSel = sel; updateQuiverHUD(); }
   if (GAME.boss) hudSet('bossFill', 's', `scaleX(${clamp(GAME.boss.hp / GAME.boss.maxHp, 0, 1)})`);
 }
+// Frames the browser actually delivered, averaged over half a second so the number can be read. The counter only runs
+// while the HUD is up: a gap (menu, hidden tab, preset change) starts a new window instead of showing as a slow frame.
+const FPS = { t0: 0, last: 0, n: 0 };
+function fpsFrame(now) {
+  if (now - FPS.last > 1) { FPS.t0 = now; FPS.n = 0; }
+  else FPS.n++;
+  FPS.last = now;
+  const span = now - FPS.t0;
+  if (span < .5) return;
+  const v = Math.round(FPS.n / span);
+  hudSet('fps', 't', v + ' FPS'); hudCls('fps', 'low', v < 30); hudCls('fps', 'fair', v >= 30 && v < 50);
+  FPS.t0 = now; FPS.n = 0;
+}
 function setScreen(name) {
   if($('details').open)$('details').close();
   if (name === null && document.activeElement && document.activeElement.blur) document.activeElement.blur();
@@ -50176,7 +50189,7 @@ function frame(now) {
     if (!GAME.frozen) { step(dt); adsTick(dt); }
     // the Armory is an opaque full-screen board, and a lost GPU context can't draw: skip the 3D frame and the HUD
     // the canvas HUD measures its element before the DOM HUD writes its text, so a changed number never forces a synchronous layout mid-frame
-    if (GAME.state !== 'shop' && !GPU.lost) { render(GAME.time); drawHUD2D(GAME.time); if (GAME.state !== 'title') hudFrame(); }
+    if (GAME.state !== 'shop' && !GPU.lost) { render(GAME.time); drawHUD2D(GAME.time); if (GAME.state !== 'title') { hudFrame(); fpsFrame(now); } }
     FRAME_ERR.n = 0;
   } catch (e) {
     // one bad frame is survivable; three in a row means the game is wedged: stop and say so instead of freezing silently

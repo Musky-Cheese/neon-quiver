@@ -36,6 +36,10 @@ button, select, input { font-family: var(--f); }
 .hud-tc .lbl,.hud-tr .lbl { color:#f1f7ff; }
 .hud-tr .lbl { display:flex; align-items:center; gap:5px; justify-content:end; }
 #scrapGlyph { display:flex; color:#ffd074; }
+/* Sits in the margin above Scrap, clear of the score toasts below it. Shown in every HUD mode. */
+#fps { top:calc(2px + env(safe-area-inset-top, 0px)); right:24px; font:600 clamp(12px,.75vw,16px)/1 var(--mono); letter-spacing:.06em; color:#c9f7d2; }
+#fps.fair { color:#ffda88; }
+#fps.low { color:#ff8a9d; }
 .hud-bl,.hud-br { bottom:calc(20px + env(safe-area-inset-bottom, 0px)); }
 .hud-bl { left:24px; }
 .hud-bl::before { inset:-22px -65px -24px -24px; transform:scaleY(-1); }
