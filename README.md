@@ -37,6 +37,17 @@ To publish a change, follow these steps.
 
 The link-preview tags (`og:*`, `twitter:*`, canonical) point at that URL. If the game moves, change `SITE` in `build.py` and rebuild.
 
+**Cloudflare Pages** can publish the same `main` branch without the tests, tools and documents. Connect the repository with these build settings.
+
+| Setting | Value |
+|---|---|
+| Production branch | `main` |
+| Framework preset | None |
+| Build command | `python3 tools/make_site.py` |
+| Build output directory | `build/site` |
+
+[The script](tools/make_site.py) copies the committed build. It also writes a 404 page and the cache rules. Run `build.py` before pushing, as above. A new folder of game assets has to be added to its `FOLDERS` list.
+
 For another static host, preserve the root files and relative paths. Include `index.html`, `game.js`, `manifest.webmanifest`, icons, `vendor/`, `assets/`, `baked/`, `models/`, `textures/`, `sounds/`, `fonts/` and `ads/`. Keep licenses with the distributed files. Use HTTPS for WebGPU outside localhost.
 
 ## Controls
