@@ -6,7 +6,7 @@
 <title>Neon Quiver</title>
 <meta name="description" content="Neon Quiver: a first-person archery survival game. Roam a quarantined cyberpunk city and hold off endless zombie waves, right in your browser.">
 <script type="importmap">{"imports":{"three":"./vendor/three.webgpu.js?v=f083be6a8f","three/webgpu":"./vendor/three.webgpu.js?v=f083be6a8f","three/tsl":"./vendor/three.tsl.js","three/addons/":"./vendor/addons/"}}</script>
-<link rel="modulepreload" href="game.js?v=0356721308">
+<link rel="modulepreload" href="game.js?v=657e8a641d">
 <link rel="modulepreload" href="vendor/three.webgpu.js?v=f083be6a8f">
 <link rel="modulepreload" href="vendor/three.core.js">
 <link rel="canonical" href="https://musky-cheese.github.io/neon-quiver/">
@@ -79,6 +79,10 @@ button, select, input { font-family: var(--f); }
 .hud-tc .lbl,.hud-tr .lbl { color:#f1f7ff; }
 .hud-tr .lbl { display:flex; align-items:center; gap:5px; justify-content:end; }
 #scrapGlyph { display:flex; color:#ffd074; }
+/* Sits in the margin above Scrap, clear of the score toasts below it. Shown in every HUD mode. */
+#fps { top:calc(2px + env(safe-area-inset-top, 0px)); right:24px; font:600 clamp(12px,.75vw,16px)/1 var(--mono); letter-spacing:.06em; color:#c9f7d2; }
+#fps.fair { color:#ffda88; }
+#fps.low { color:#ff8a9d; }
 .hud-bl,.hud-br { bottom:calc(20px + env(safe-area-inset-bottom, 0px)); }
 .hud-bl { left:24px; }
 .hud-bl::before { inset:-22px -65px -24px -24px; transform:scaleY(-1); }
@@ -742,6 +746,7 @@ button, select, input { font-family: var(--f); }
       <div id="bossbar" hidden><div class="bossname">THE WARDEN</div><div class="bosstrack"><div id="bossFill"></div></div></div>
     </div>
     <div class="hud-tr"><div class="lbl"><span id="scrapGlyph"></span>Scrap</div><div id="scrap" class="num">0</div></div>
+    <div id="fps" class="num" aria-hidden="true"></div>
     <div class="hud-bl"><div id="hp"><div class="hprow"><span id="hpGlyph" aria-label="Health"></span><span id="hpText">100</span><span id="hpMax">/ 100</span></div><div class="hptrack"><div id="hpFill"></div></div><div id="stam" class="full"><div class="sttrack"><div id="stFill"></div></div><span class="lbl">Stamina</span></div></div></div>
     <div class="hud-br"><div id="quiver"></div><div class="hint">Wheel · Cycle &nbsp; X · Last &nbsp; Q · Grapple &nbsp; F · Flashlight</div></div>
   </div>
@@ -1039,7 +1044,7 @@ button, select, input { font-family: var(--f); }
    ?gpu=webgl forces the WebGL2 backend (tests, and checking the fallback); ?gpu=webgpu skips the probe.
    ============================================================ */
 (function () {
-  var GAME_JS = "game.js?v=0356721308";   // build.py: 'game.js?v=…'
+  var GAME_JS = "game.js?v=657e8a641d";   // build.py: 'game.js?v=…'
   var q = new URLSearchParams(location.search), forced = q.get('gpu');
   var B = window.NQ_BOOT = { forceWebGL: false, why: '', backend: null };   // backend: set by engine.js once the renderer is up
 
