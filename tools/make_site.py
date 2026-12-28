@@ -49,6 +49,10 @@ def main():
         sys.exit('too much for the free plan: %d files, over 25 MiB: %s' % (len(sizes), big))
     with open(os.path.join(OUT, 'index.html'), encoding='utf-8') as f:
         page = f.read()
+    # Cloudflare promotes modulepreloads to Link headers before the import map.
+    page = re.sub(r'<link rel="modulepreload"[^>]*>\s*', '', page)
+    with open(os.path.join(OUT, 'index.html'), 'w', encoding='utf-8', newline='\n') as f:
+        f.write(page)
     missing = [u for u in re.findall(r'(?:href|src)="(?!https?:|#|data:)([^"?#]+)', page) if not os.path.exists(os.path.join(OUT, u))]
     if missing:
         sys.exit('index.html asks for files that were not copied: %s' % missing)
