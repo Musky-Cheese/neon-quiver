@@ -14,6 +14,7 @@ const MZ_TYPES = ["alpha", "boss", "brute", "climber", "runner", "screamer", "sp
 const TEX_VER = "bf99664010";   // same for the Ultra texture strips
 const BODY_VER = {"alpha": "2b71b7b5e3", "boss": "d6cf4020bd", "brute": "72a5708824", "climber": "3c43d21fab", "runner": "bb9a872c29", "screamer": "c4387b7604", "spitter": "4d26d1bf3c", "walker": "feb606e8ef", "walker_dock": "c265644c0b", "walker_vendor": "d43c0c5c2b"};
 const DERMIS_VER = {"alpha": "edbe954d6e", "boss": "45fa8e3ad8", "brute": "95821c5b0e", "climber": "0c2efd25dd", "runner": "aa897cea92", "screamer": "ba1d5d08d3", "spitter": "675dce26d3", "walker": "8ab2308965", "walker_dock": "29e777fe35", "walker_vendor": "4da9542937"};
+const FILM_VER = {"alpha": "bdfdefdadd", "boss": "d2f6fa80d8", "brute": "7e5796684b", "climber": "1f6a502a8b", "runner": "12dff17bfb", "screamer": "216842543f", "spitter": "a3feea0a1b", "walker": "5751ce6031", "walker_dock": "7069ac82e6", "walker_vendor": "d8622e15a3"};   // 2K scans and relief (tools/film.cjs)
 const PACKAGING_VER = "ddab6e135c";
 const SND_SETS = {"breed": 1, "flesh": 10, "foley": 1, "horde": 1, "infected": 1, "step": 5, "thunk": 8, "zgroan": 10};   // takes per recorded sound set
 const SND_VER = "233ef386e7";
@@ -2034,7 +2035,7 @@ const nqTri = (L, W, N, sc, ddx, ddy) => {
    visibility...) travel as shader-wide properties. */
 const NQP = {
   cast: property('vec2','nqArcherShade'), coat: property('vec2','nqRainCoat'),
-  filmSlope: property('vec2','nqFilmSlope'), streetPool: property('float','nqStreetPool'),
+  filmSlope: property('vec2','nqFilmSlope'), streetPool: property('float','nqStreetPool'),flesh:property('float','nqFlesh'),
   nap: property('float', 'nqNap'),skyGain:property('float','nqSkyGain'),
   base: property('vec3', 'nqBase'), emis: property('vec3', 'nqEmis'), rough: property('float', 'nqRough'), metal: property('float', 'nqMetal'),
   rimK: property('float', 'nqRimK'), envK: property('float', 'nqEnvK'), bump: property('float', 'nqBump'), wetRefl: property('float', 'nqWetRefl'),
@@ -2179,6 +2180,12 @@ function sharedDFG(q,dotNV,table){
   const value=T.mix(tap(i.y),tap(T.min(i.y.add(1),T.int(15))),f.y).toVar();
   return T.mix(value.xy,value.zw,f.x);
 }
+function fleshScatter({lightDirection,lightColor,reflectedLight}){
+  const facing=dot(normalView,lightDirection);
+  const reach=vec3(.25,.115,.085).mul(NQP.flesh).toVar();
+  const spread=clampT(facing.add(reach).div(reach.add(1)),vec3(0),vec3(1)).sub(clampT(facing,0,1));
+  reflectedLight.directDiffuse.addAssign(max(spread,vec3(0)).mul(lightColor).mul(NQP.base).mul(1/Math.PI));
+}
 class NQLighting extends THREE.PhysicalLightingModel {
   direct(data,builder) {
     // The active light list is fixed so cameras and presets can share
@@ -2196,13 +2203,18 @@ class NQLighting extends THREE.PhysicalLightingModel {
       const blocked=l?.isDirectionalLight?NQP.cast.x:
         NQP.cast.y.mul(smoothstep(.425,.925,dot(data.lightDirection,local)));
       data={...data,lightColor:data.lightColor.mul(blocked.mul(-.865).add(1))};
+      // Light enters skin and leaves past the terminator, red furthest.
+      // It is this lamp's own shadowed light on this skin's own colour,
+      // so a face in the shade stays in the shade.
+      if(!l?.isSpotLight&&!l?.isPointLight)fleshScatter(data);
     }
     if(!l?.isSpotLight&&!l?.isPointLight)return super.direct(data,builder);
     const v=n.getLightVector(builder),range=n.cutoffDistanceNode;
-    let inside=dot(v,normalView).greaterThan(0)
+    const skin=builder.material.defines.NQ_ZTEX;
+    let inside=dot(v,normalView).greaterThan(skin?length(v).mul(-.2):0)
       .and(range.lessThanEqual(0).or(dot(v,v).lessThan(range.mul(range))));
     if(l.isSpotLight)inside=inside.and(dot(data.lightDirection,THREE.TSL.lightTargetDirection(l)).greaterThan(n.coneCosNode));
-    If(inside,()=>{super.direct(data,builder)});
+    If(inside,()=>{super.direct(data,builder);if(skin)fleshScatter(data)});
   }
   indirect(builder) {   // sky visibility and envK scale the ambient and the env map
     const c = builder.context, mat=builder.material;
@@ -3258,6 +3270,7 @@ function nqSurface(material, builder) {
         .mul(smoothstep(2.6,6.2,spill.sub(run)).oneMinus()).mul(smoothstep(-7,-2,C.z));
       const gore=max(soiled,max(chin,bib.mul(.8)).mul(garb.z));
       tx.assign(mix(tx,vec3(.098,.014,.01).mul(dot(tx,vec3(.299,.587,.114)).mul(1.5).add(.3)),gore.mul(.86)));
+      NQP.flesh.assign(0);
       const lum=dot(tx,vec3(.299,.587,.114));
       // Upward-facing cloth and faces pick up sky even when backlit.
       const skyFill=smoothstep(-.72,.59,N0.y).mul(.277).add(.412);
@@ -3315,7 +3328,7 @@ function nqSurface(material, builder) {
         const clothTint=mix(vec3(.78,.86,.96),vec3(1.11,1,.87),skin.z);
         const variation=mottled.mul(.119).add(pigment.mul(.126)).add(fleck.mul(.185)).add(thread.mul(.034));
         base.assign(tx.mul(tint).mul(mix(tissueTint,clothTint,cloth)).mul(variation.add(1)));
-        base.mulAssign(mix(vec3(1),vec3(1.145,.963,.897),face.mul(mottled.add(.66))));
+        base.mulAssign(mix(vec3(1),vec3(1.03,.985,.965),face.mul(mottled.add(.66))));
         base.assign(mix(base,vec3(.082,.067,.048),mud));
         // Fresh trauma has a dark centre, a damp broken margin, and retains
         // the local colour contrast of the surface underneath it.
@@ -3383,7 +3396,7 @@ function nqSurface(material, builder) {
         base.addAssign(vec3(.021,.024,.028).mul(nap).mul(cavity));
         const fray=smoothstep(.002,.009,abs(hit.sub(.015))).oneMinus().mul(cloth);
         base.mulAssign(fray.mul(thread.mul(.38).sub(.25)).add(1));
-        const slick=smoothstep(.295,.67,lum.add(.16).add(mottled.mul(.34))).mul(mix(exposed,face,.78)).mul(rain);
+        const slick=smoothstep(.295,.67,lum.add(.16).add(mottled.mul(.34))).mul(mix(exposed,face,.78)).mul(rain).mul(.55);
         const seam=clothFold.sample.mul(.63).add(pigment.mul(.33));
         const dark=smoothstep(.19,.57,seam).mul(cloth).mul(rain);
         // Deepen cloth fold crevices so suits, shirts and vests gain real textile depth
@@ -3391,7 +3404,11 @@ function nqSurface(material, builder) {
         base.mulAssign(dark.mul(-.218).add(1).mul(foldCrease.mul(-.18).add(1)));
         // Material separation: keep dry woven cloth truly matte (0.85..0.96) while skin stays waxy-damp and wounds stay glossy
         const clothRough=mix(tissue.g,max(tissue.g,float(.88)),cloth.mul(rain.mul(-.38).add(1)));
-        rough.assign(clampT(clothRough.sub(rain.mul(mix(.155,.11,cloth))).add(fleck.mul(.092))
+        // One pixel can cover a whole wrinkle. Widen its highlight by the
+        // spread of slopes inside it, or wet skin glitters as it moves.
+        const leaning=materialNormal.toVar(),lx=dFdx(leaning),ly=dFdy(leaning);
+        const spreadN=min(dot(lx,lx).add(dot(ly,ly)).mul(.45),.3);
+        rough.assign(clampT(clothRough.add(exposed.mul(.11)).add(spreadN).sub(rain.mul(mix(.1,.11,cloth))).add(fleck.mul(.092))
           .sub(beads.mul(.153)).sub(wetCut.mul(.265)).sub(slick.mul(.195)),.14,.96));
         base.mulAssign(rain.mul(cloth.mul(-.12).sub(.049)).add(1));
         const sculpt=pits.gradient.add(grain.gradient.mul(close))
@@ -3472,23 +3489,19 @@ function nqSurface(material, builder) {
         // Grazing cotton/wool microfiber sheen on matte cloth (replaces plastic specular)
         const clothRim=pow(clampT(abs(dot(N0,V)),0,1).oneMinus(),3.1).mul(cloth).mul(cavity).mul(rain.mul(-.45).add(1));
         emis.addAssign(PRU.ambHi.mul(.75).add(NQN.uSunCol.mul(.18)).add(vec3(.02)).mul(clothRim).mul(.13));
-        // Anisotropic strand breakup on scanned scalp hair (above brow, dark low-lum crown)
-        const scalp=smoothstep(1.35,2.65,C.y).mul(smoothstep(.24,.09,lum)).mul(face).mul(cloth.oneMinus()).mul(socket.oneMinus());
-        const strand=sin(C.x.mul(56).add(C.z.mul(46)).add(vn(C.xy.mul(8.5)).mul(5.2))).mul(close);
+        // Anisotropic shine on scanned scalp hair (above brow, dark low-lum crown)
+        const scalp=smoothstep(1.35,2.65,C.y).mul(crown).mul(smoothstep(.09,.24,lum).oneMinus()).mul(socket.oneMinus());
+        // The 2K scan draws the strands. What is added is their shine, in
+        // the hair's own colour: black hair does not turn white in the sun.
         const Hhair=normalize(V.add(NQN.uSunDir));
         const upH=select(abs(N0.y).greaterThan(.92),vec3(0,0,1),vec3(0,1,0));
         const Thair=normalize(upH.sub(N0.mul(dot(upH,N0))));
         const sinTH=sqrt(max(.001,float(1).sub(pow(dot(Hhair,Thair),2))));
-        const hairSpec=pow(sinTH,24).mul(strand.mul(.32).add(.72)).mul(scalp);
-        base.mulAssign(strand.mul(.14).mul(scalp).add(1));
-        bumpH.addAssign(strand.mul(.00095).mul(scalp));
-        emis.addAssign(NQN.uSunCol.mul(.45).add(PRU.ambHi.mul(.55)).mul(hairSpec).mul(.16).mul(cavity));
-        // Physically-motivated subsurface scattering across exposed flesh terminator & thin backlit edges
-        const ndL=dot(N0,NQN.uSunDir);
-        const wrapSSS=smoothstep(-.32,.42,ndL).mul(smoothstep(.68,-.05,ndL));
-        const backSSS=pow(max(0,dot(V.negate(),NQN.uSunDir)),2.8);
-        const fleshMask=mix(exposed,face,.52).mul(cavity).mul(skin.x.oneMinus()).mul(scalp.oneMinus());
-        emis.addAssign(vec3(.34,.072,.038).mul(NQN.uSunCol).mul(wrapSSS.mul(.52).add(backSSS.mul(.62))).mul(fleshMask).mul(zRef('uFlesh','vec3')));
+        // Soaked hair clumps and stays rough. A smooth cap of it shone like a helmet.
+        rough.assign(mix(rough,max(rough,float(.88)),scalp));
+        const hairSpec=pow(sinTH,24).mul(scalp).mul(base);
+        emis.addAssign(NQN.uSunCol.mul(.45).add(PRU.ambHi.mul(.55)).mul(hairSpec).mul(.42).mul(cavity));
+        NQP.flesh.assign(mix(exposed,face,.52).mul(cavity).mul(skin.x.oneMinus()).mul(scalp.oneMinus()).mul(socket.oneMinus()));
         const sunEye=NQN.uSunCol.mul(pow(max(0,dot(R,NQN.uSunDir)),72)).mul(.62).mul(detail);
         emis.addAssign(eyeTint.mul(focus.z).mul(iris.mul(.72).add(.28)).mul(pupil.mul(-.66).add(1))
           .add(reflect).add(sunEye).mul(socket));
@@ -3531,6 +3544,7 @@ function nqSurface(material, builder) {
           rough.assign(clampT(rough.add(zone.mul(dotPore.mul(.049).add(nostril.mul(.21)).sub(bag.mul(.075)))),.224,.93));
         });
         If(C.w.greaterThan(1.5),()=>{
+          NQP.flesh.assign(select(C.w.lessThan(2.5),float(.25),float(0)));
           NQP.filmSlope.assign(vec2(0));
           const tag=C.w,enamel=abs(tag.sub(3)).lessThan(.25),organic=tag.lessThan(3.5);
           const hard=abs(tag.sub(8)).lessThan(.25),matte=tag.greaterThan(5.5);
@@ -3550,7 +3564,11 @@ function nqSurface(material, builder) {
             const film=smoothstep(.09,.25,st.y.negate()).mul(depth.oneMinus());
             const groove=sin(st.x.mul(131).add(mottled.mul(6))).mul(.5).add(.5);
             base.mulAssign(1.1).mulAssign(depth.mul(-.65).add(1)).mulAssign(film.mul(groove).mul(.169).add(.942));
-            rough.assign(depth.mul(.50).add(.367).sub(film.mul(.113)));
+            // The turned-out edge is a dead lip: drained, dark and cracked, not painted.
+            const rim=smoothstep(.04,.3,st.y.negate()).oneMinus();
+            const dead=vec3(.84,.66,.66).mul(dot(base,vec3(.4,.4,.2))).mul(groove.mul(.3).add(.62));
+            base.assign(mix(base,dead,rim.mul(.92)));
+            rough.assign(depth.mul(.50).add(.367).add(rim.mul(.12)).sub(film.mul(.113)));
             metal.assign(depth.mul(.66));nqOcc.assign(depth.mul(-.512).add(.65));
           });
           If(enamel,()=>{
@@ -3570,10 +3588,12 @@ function nqSurface(material, builder) {
           });
           If(abs(tag.sub(6)).lessThan(.25),()=>{
             // Anisotropic Kajiya-Kay strand shading on procedural hair tufts
-            const strand6=sin(st.x.mul(72).add(vn(st.mul(14)).mul(4.5))).mul(close);
-            base.mulAssign(strand6.mul(.18).add(.96));
-            rough.assign(clampT(float(.52).sub(rain.mul(.18)),.24,.72));
-            emis.addAssign(NQN.uSunCol.mul(.42).add(PRU.ambHi.mul(.58)).mul(pow(sinTH,22)).mul(strand6.mul(.35).add(.68)).mul(.17));
+            const lock6=st.x.mul(72).add(vn(st.mul(14)).mul(4.5)).toVar();
+            const strand6=sin(lock6).mul(smoothstep(.7,2.2,fwidth(lock6)).oneMinus()).mul(close);
+            base.mulAssign(strand6.mul(.18).add(.96));base.mulAssign(zRef('uHair','vec3'));
+            // A white highlight on a black strand under a close lamp turns it to straw.
+            rough.assign(.95);
+            emis.addAssign(NQN.uSunCol.mul(.42).add(PRU.ambHi.mul(.58)).mul(pow(sinTH,22)).mul(strand6.mul(.35).add(.68)).mul(base).mul(.5));
           });
           If(tag.greaterThan(7.5).or(tag.greaterThan(6.5).and(part.greaterThan(7.5))),()=>{
             const tape=abs(tag.sub(9)).lessThan(.25);
@@ -22667,8 +22687,10 @@ const ENTRY={
   space:new THREE.Matrix4(),bind:new THREE.Matrix4(),turn:new THREE.Matrix4(),
   palette:new Float64Array(0),points:new Float32Array(0),marks:new Uint32Array(0),step:0
 };
+// The dense body keeps no copy of its vertices here. It begins with the close mesh's own, so ask that one.
+function bodySkin(mesh){return mesh.geometry.userData.scan||mesh.geometry}
 function prepareEntry(mesh,p,dir){
-  const sk=mesh.skeleton,E=ENTRY,n=mesh.geometry.attributes.position.count;
+  const sk=mesh.skeleton,E=ENTRY,n=bodySkin(mesh).attributes.position.count;
   if(E.marks.length<n){
     E.points=new Float32Array(n*3);
     E.marks=new Uint32Array(n);
@@ -22716,7 +22738,7 @@ function entryRim(q,i,j,k,best){
 function surfaceEntry(z,hit,dir,part){
   const r=z.rig;
   if(!r?.mz)return null;
-  const m=r.mesh,g=m.geometry,A=g.attributes,idx=g.index.array;
+  const m=r.mesh,g=bodySkin(m),A=g.attributes,idx=g.index.array;
   const p=A.position.array,id=A.skinIndex.array,w=A.skinWeight.array,F=A.part.array;
   const face=part==='head',leg=part==='legs';
   prepareEntry(m,hit,dir);
@@ -22764,7 +22786,7 @@ function pinShaft(z,w,p,hit,dir,flight,speed){
   w.embed=lerp(depth,Math.min(.022,depth),smooth(skid/.034));
   const free=ARROW_LEN-w.embed,span=Math.sqrt(Math.max(.01,free*free-skid*skid));
   const D=[dir[0]*span+u,dir[1]*span+v,dir[2]*span+l];
-  const m=z.rig.mesh,A=m.geometry.attributes;
+  const m=z.rig.mesh,A=bodySkin(m).attributes;
   const bones=m.skeleton.bones;
   const support=new Map();
   for(let j=0;j<3;j++)for(let k=0;k<4;k++){
@@ -22897,7 +22919,7 @@ const seepInv=M4.create(),seepBind=M4.create(),seepLocal=[0,0,0],seepDir=[0,0,0]
 function bindWound(z,w){
   const s=w.surface,m=z.rig?.mesh;
   if(!s||!m||s.rig!==z.rig.mz)return;
-  const A=m.geometry.attributes,P=A.position.array,N=A.normal.array,bones=m.skeleton.bones,rest=m.skeleton.boneInverses;
+  const A=bodySkin(m).attributes,P=A.position.array,N=A.normal.array,bones=m.skeleton.bones,rest=m.skeleton.boneInverses;
   const at=[0,0,0],n=[0,0,0],g=[0,0,0];
   for(let j=0;j<3;j++){
     const v=3*s.points[j],b=s.bary[j];
@@ -40179,6 +40201,24 @@ const FOOT_CYCLES = {
 };
 const LEG_SIDES = ['L', 'R'];
 const shoeCache = new WeakMap();
+// The dense body carries the scan's knees. Give it the ankles its scan was given, by the same rule.
+function weighAnkles(geo, shoes) {
+  if (geo.userData.ankles) return;
+  geo.userData.ankles = true;
+  const { skinIndex: id, skinWeight: weight, position: p } = geo.attributes;
+  for (const k of LEG_SIDES) {
+    const { joint, ankle, pivot } = shoes[k];
+    for (let i = 0; i < p.count; i++) {
+      if (p.getY(i) > pivot + 0.075) continue;
+      let w = 0;
+      for (let j = 0; j < 4; j++) if (id.getComponent(i, j) === joint) w += weight.getComponent(i, j);
+      if (w < 0.85) continue;
+      const a = 1 - zEase(p.getY(i), pivot - 0.044, pivot + 0.073);
+      id.setXYZW(i, joint, ankle, 0, 0);
+      weight.setXYZW(i, 1 - a, a, 0, 0);
+    }
+  }
+}
 // All stock rigs use identity local bind axes. Split the end of each shin
 // once per geometry, preserving the bind transform and the original indices.
 function addAnkles(geo, bones, inverses, B) {
@@ -40215,7 +40255,7 @@ function addAnkles(geo, bones, inverses, B) {
         id.setXYZW(i, joint, ankle, 0, 0);
         weight.setXYZW(i, 1 - a, a, 0, 0);
       }
-      shoes[k] = { samples:new Float32Array(samples), depth, shin: bind[13] - pivot, toe: clamp(toe, 0.13, 0.29), heel: clamp(heel, 0.045, 0.135) };
+      shoes[k] = { joint, ankle, pivot, samples:new Float32Array(samples), depth, shin: bind[13] - pivot, toe: clamp(toe, 0.13, 0.29), heel: clamp(heel, 0.045, 0.135) };
     }
     id.needsUpdate = weight.needsUpdate = true;
     shoeCache.set(geo, shoes);
@@ -43222,21 +43262,23 @@ function buildAnatomy(name,geo,close,skel,logical){
   const long=name==='screamer'||name==='runner'||name==='walker_vendor';
   const hair=long||name==='walker'||name==='spitter';
   const beard=name==='walker'||name==='walker_dock'||name==='spitter';
-  const locks=name==='runner'?[.011,.009,.013]:[.024,.015,.011];
+  // The colour each scan's own hair has, or the loose strands read as straw on black and thread on blond.
+  const locks=name==='runner'?[.011,.009,.013]:name==='walker_vendor'?[.062,.046,.03]:[.017,.012,.01];
   for(let j=0;j<p.count;j++){
     const x=X(j),y=Y(j),z=Z(j),ax=Math.abs(x),side=Math.sign(x);
     if(y>ey+16&&y<ey+119&&hair&&n.getZ(j)>-.15){
-      const cap=y>ey+(long?67:74)&&z>(dl+dr)*.5-105&&name!=='spitter';
+      // A hood is cloth: nothing grows out of it.
+      const cap=y>ey+(long?67:74)&&z>(dl+dr)*.5-105&&name!=='spitter'&&name!=='runner';
       const temple=ax>(name==='runner'?82:69)&&ax<110&&z>dl-110;
       if((cap||temple)&&random()<.26){
         const len=long&&temple?31+117*random():4.5+10*random();
         const short=len<20;
         ribbon(x,y,z,side*(random()*(short?5.7:10)-2),-len,random()*(short?2.7:6)+.9,
-          side*(.5+random()*(short?1.21:2.5)),.25+random()*(short?.49:.855),tone(locks,1.34+random()*2));
+          side*(.5+random()*(short?1.21:2.5)),.25+random()*(short?.49:.855),tone(locks,.8+random()*.9));
       }
     }
     if(beard&&y>my-39&&y<my+3&&z>mz-32&&ax<49&&(ax>width+3||y<my-height-6)&&random()<.42)
-      ribbon(x,y,z,random()*2-1,-1.2-random()*2.6,1.92,.47,.39,tone(locks,1.39+random()*1.2),6,id.getX(j),part.getX(j),j);
+      ribbon(x,y,z,random()*2-1,-1.2-random()*2.6,1.92,.47,.21,tone(locks,2.1+random()*1.8),6,id.getX(j),part.getX(j),j);
     if(y>ey+7&&y<ey+16&&Math.abs(ax-sep)<16&&z>dl-8&&n.getZ(j)>.4&&name!=='boss'&&name!=='climber'&&random()<.47)
       ribbon(x,y,z,side*4,-1.85,1.3,side*1.55,.65,tone(locks,1.2+random()));
   }
@@ -43819,6 +43861,240 @@ function driveFabric(z,r,time,dt){
   r.clothZ=d+(dz+dt*vz)*k;r.clothVZ=(r.clothVZ-rate*dt*vz)*k;
 }
 
+/* ============================================================
+   The infected at arm's length. A scan has some 15,000 triangles, enough
+   for a street and not for a face in yours: hoods, skulls and shoulders
+   showed their corners. Once per breed, at load, the close mesh is split
+   until no edge on it can be seen, curved to the scan's own normals, and
+   pushed in and out by the relief baked from the scan (tools/film.cjs).
+   Every body of a breed shares the result. The first vertices are the close
+   mesh's own, in order, so a wound addresses the same skin on every level.
+   ============================================================ */
+const FILM_EDGE={body:.0112,head:.0046,hand:.0066};   // metres: edges longer than this are split
+const FILM_DEPTH=1.15,FILM_PASSES=4;
+// A dozen faces is all a player can read at once. When more crowd in, the dense bodies go to the nearest: the
+// distance they start at closes in while there are too many and drifts back out when there is room.
+const FILM_FIT={most:12,reach:1};
+// Pores cast nothing a shadow texel can hold and a puddle cannot show them. Those passes draw the scan's own mesh,
+// which has the same outline, and the dense one goes to the eye alone (and to the close-up light on the nearest three).
+function filmForEyeOnly(mesh,mz){
+  let dense=false;
+  mesh.onBeforeShadow=()=>{dense=mesh.geometry===mz.film;if(dense)mesh.geometry=mz.close};
+  mesh.onAfterShadow=()=>{if(dense)mesh.geometry=mz.film;dense=false};
+  // An arrow asks where a vertex is now. The dense mesh keeps no copy to answer from and begins with the close one's.
+  const at=mesh.getVertexPosition;
+  mesh.getVertexPosition=(i,out)=>{
+    const g=mesh.geometry;
+    if(g===mz.film)mesh.geometry=mz.close;
+    at.call(mesh,i,out);
+    mesh.geometry=g;return out;
+  };
+}
+const _filmAside=[];
+function filmAside(){
+  for(const z of ZRIG.live){const r=z.rig;if(r?.mz?.film&&r.mesh.geometry===r.mz.film){r.mesh.geometry=r.mz.close;_filmAside.push(r)}}
+}
+function filmBack(){
+  for(const r of _filmAside)r.mesh.geometry=r.mz.film;
+  _filmAside.length=0;
+}
+function fitFilm(){
+  let n=0;
+  for(const z of ZRIG.live){const r=z.rig;if(r?.mz?.film&&r.mesh.geometry===r.mz.film&&r.mesh.visible)n++}
+  const F=FILM_FIT;F.n=n;
+  if(n>F.most)F.reach=Math.max(.3,F.reach*(n>F.most*1.5?.93:.985));
+  else if(n<F.most-2)F.reach=Math.min(1,F.reach*1.01);
+}
+const filmImage=(url,srgb)=>new THREE.TextureLoader().loadAsync(url).then(t=>{
+  t.flipY=false;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;
+  if(srgb)t.colorSpace=THREE.SRGBColorSpace;
+  t.needsUpdate=true;return t;
+});
+// The three film maps of a breed, or nothing: without them the scan's own 1K maps stay.
+async function filmScan(t){
+  const v=typeof FILM_VER!=='undefined'&&FILM_VER[t];
+  if(!v||SETTINGS.quality<2||GPU.soft||(navigator.deviceMemory??8)<8)return null;
+  const at='textures/film_'+t,q='?v='+v;
+  const [map,relief,height]=await Promise.all([filmImage(at+'.webp'+q,true),filmImage(at+'_relief.jpg'+q),filmImage(at+'_height.webp'+q)]);
+  const c=document.createElement('canvas'),{width,height:rows}=height.image;
+  c.width=width;c.height=rows;
+  const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(height.image,0,0);
+  const rgba=g.getImageData(0,0,width,rows).data,field=new Uint8Array(width*rows);
+  for(let i=0;i<field.length;i++)field[i]=rgba[i*4];
+  height.dispose();
+  return {map,relief,field,width,rows};
+}
+// Runs in a worker: plain arrays in, plain arrays out, nothing of the page's.
+function filmSplit({size,arrays,index,film,eyeLine,edges:FILM_EDGE,gain:FILM_DEPTH,passes:FILM_PASSES}){
+  const keys=Object.keys(arrays);
+  let count=arrays.position.length/3;
+  const room=count*16,data={};
+  for(const k of keys){data[k]=new Float32Array(room*size[k]);data[k].set(arrays[k])}
+  const id=data.skinIndex,wt=data.skinWeight;
+  let P=data.position,C=data.color,weld=new Int32Array(room);
+  // Copies of a vertex at an atlas cut share one place, one normal and one
+  // depth, or the surface would open along every seam.
+  const places=new Map();
+  for(let i=0;i<count;i++){
+    const k=P[i*3]+'/'+P[i*3+1]+'/'+P[i*3+2];
+    let w=places.get(k);if(w===undefined)places.set(k,w=places.size);
+    weld[i]=w;
+  }
+  let spots=places.size;
+  const spotAt=new Int32Array(room);
+  let W=new Float32Array(room*3),fixed=new Uint8Array(room);
+  const N=data.normal;
+  for(let i=0;i<count;i++){
+    const w=weld[i]*3;
+    W[w]+=N[i*3];W[w+1]+=N[i*3+1];W[w+2]+=N[i*3+2];
+    // Teeth, lids, hair and fittings are modelled already. Skin that meets them stays where it meets them.
+    if(C[i*4+3]>1.5)fixed[weld[i]]=1;
+  }
+  const unit=w=>{const n=Math.hypot(W[w],W[w+1],W[w+2])||1;W[w]/=n;W[w+1]/=n;W[w+2]/=n};
+  for(let w=0;w<spots;w++)unit(w*3);
+  const hands=wt&&(i=>{const y=P[i*3+1];return y<1.03&&y>.72&&Math.abs(P[i*3])>.135});
+  const limit=i=>P[i*3+1]>eyeLine-.16&&Math.abs(P[i*3])<.15?FILM_EDGE.head:hands(i)?FILM_EDGE.hand:FILM_EDGE.body;
+  const skin=[],rest=[];
+  for(let j=0;j<index.length;j+=3){
+    const a=index[j],b=index[j+1],c=index[j+2];
+    (C[a*4+3]<=1.5&&C[b*4+3]<=1.5&&C[c*4+3]<=1.5?skin:rest).push(a,b,c);
+  }
+  let tris=Uint32Array.from(skin);
+  const ids=new Float64Array(8),amounts=new Float64Array(8);
+  for(let pass=0;pass<FILM_PASSES;pass++){
+    const cut=new Map(),spot=new Map(),out=[];
+    const split=(a,b)=>{
+      let u=weld[a],v=weld[b];
+      if(u===v||fixed[u]&&fixed[v])return -1;
+      if(u>v){[a,b]=[b,a];[u,v]=[v,u]}
+      const key=a*4194304+b,old=cut.get(key);
+      if(old!==undefined)return old;
+      const p=a*3,q=b*3,dx=P[q]-P[p],dy=P[q+1]-P[p+1],dz=P[q+2]-P[p+2];
+      const far=Math.min(limit(a),limit(b));
+      if(dx*dx+dy*dy+dz*dz<far*far){cut.set(key,-1);return -1}
+      // Stopping part way would leave one side of a seam split and the other whole.
+      if(count>=room)throw Error('dense body out of room');
+      const m=count++;
+      const where=u*4194304+v;let w=spot.get(where);
+      if(w===undefined){
+        spot.set(where,w=spots++);
+        const x=u*3,y=v*3,o=w*3,turn=W[x]*W[y]+W[x+1]*W[y+1]+W[x+2]*W[y+2];
+        // The curve through both normals, straightened out at a hard crease.
+        const bend=.125*zEase(turn,.3,.9);
+        const s=-bend*(dx*W[x]+dy*W[x+1]+dz*W[x+2]),t=bend*(dx*W[y]+dy*W[y+1]+dz*W[y+2]);
+        for(let k=0;k<3;k++){
+          P[m*3+k]=(P[p+k]+P[q+k])*.5+s*W[x+k]+t*W[y+k];
+          W[o+k]=W[x+k]+W[y+k];
+        }
+        unit(o);spotAt[w]=m;
+      }else{const o=spotAt[w]*3;P[m*3]=P[o];P[m*3+1]=P[o+1];P[m*3+2]=P[o+2]}
+      weld[m]=w;
+      for(const k of keys){
+        if(k==='position'||k==='skinIndex'||k==='skinWeight')continue;
+        const n=size[k],d=data[k];
+        if(k==='part'){d[m]=d[a];continue}
+        for(let l=0;l<n;l++)d[m*n+l]=(d[a*n+l]+d[b*n+l])*.5;
+      }
+      const l=Math.hypot(N[m*3],N[m*3+1],N[m*3+2])||1;N[m*3]/=l;N[m*3+1]/=l;N[m*3+2]/=l;
+      // Bones of both ends, the four strongest kept.
+      let used=0;
+      for(const e of [a*4,b*4])for(let k=0;k<4;k++){
+        const amount=wt[e+k];if(!(amount>0))continue;
+        let at=0;while(at<used&&ids[at]!==id[e+k])at++;
+        if(at===used){ids[used]=id[e+k];amounts[used++]=0}
+        amounts[at]+=amount;
+      }
+      let total=0;
+      for(let k=0;k<4;k++){
+        let best=-1;for(let l=0;l<used;l++)if(amounts[l]>0&&(best<0||amounts[l]>amounts[best]))best=l;
+        id[m*4+k]=best<0?0:ids[best];wt[m*4+k]=best<0?0:amounts[best];
+        if(best>=0){total+=amounts[best];amounts[best]=0}
+      }
+      for(let k=0;k<4;k++)wt[m*4+k]/=total;
+      cut.set(key,m);return m;
+    };
+    const before=count;
+    for(let j=0;j<tris.length;j+=3){
+      const a=tris[j],b=tris[j+1],c=tris[j+2],ab=split(a,b),bc=split(b,c),ca=split(c,a);
+      if(ab>=0&&bc>=0&&ca>=0)out.push(a,ab,ca,ab,b,bc,ca,bc,c,ab,bc,ca);
+      else if(ab>=0&&bc>=0)out.push(a,ab,c,ab,b,bc,ab,bc,c);
+      else if(bc>=0&&ca>=0)out.push(b,bc,a,bc,c,ca,bc,ca,a);
+      else if(ca>=0&&ab>=0)out.push(c,ca,b,ca,a,ab,ca,ab,b);
+      else if(ab>=0)out.push(a,ab,c,ab,b,c);
+      else if(bc>=0)out.push(b,bc,a,bc,c,a);
+      else if(ca>=0)out.push(c,ca,b,ca,a,b);
+      else out.push(a,b,c);
+    }
+    tris=Uint32Array.from(out);
+    if(count===before)break;
+  }
+  // Relief: one depth per place, still at the eyes and wherever modelled parts sit on the skin.
+  const depth=new Float32Array(spots),shares=new Uint16Array(spots),uv=data.uv,{field,width,rows}=film;
+  const sample=(u,v)=>{
+    const x=clamp(u*width-.5,0,width-1.001),y=clamp(v*rows-.5,0,rows-1.001),i=x|0,j=y|0,f=x-i,g=y-j,o=j*width+i;
+    return lerp(lerp(field[o],field[o+1],f),lerp(field[o+width],field[o+width+1],f),g)/255-.5;
+  };
+  const touched=new Uint8Array(count);
+  for(const i of tris)touched[i]=1;
+  for(let i=0;i<count;i++)if(touched[i]){
+    const x=Math.abs(C[i*4])-3.1,y=C[i*4+1],z=C[i*4+2];
+    const eye=zEase(Math.hypot(x*.62,y),1.05,1.9)+(Math.abs(z)>3?1:0);
+    depth[weld[i]]+=sample(uv[i*2],uv[i*2+1])*Math.min(1,eye);shares[weld[i]]++;
+  }
+  for(let i=0;i<count;i++)if(touched[i]){
+    const w=weld[i];if(fixed[w])continue;
+    const d=depth[w]/shares[w]*.005*FILM_DEPTH;
+    for(let k=0;k<3;k++)P[i*3+k]+=W[w*3+k]*d;
+  }
+  const result={};
+  for(const k of keys)result[k]=new arrays[k].constructor(data[k].subarray(0,count*size[k]));
+  const all=new Uint32Array(tris.length+rest.length);
+  all.set(tris);all.set(rest,tris.length);
+  return {arrays:result,index:all};
+}
+// A few workers share the cast, so the title keeps moving while they cut. Without workers the page does it.
+const FILM_JOBS={url:null,idle:[],waiting:[],busy:0};
+function filmJob(job){
+  if(typeof Worker!=='function')return Promise.resolve().then(()=>filmSplit(job));
+  const J=FILM_JOBS;
+  return new Promise((done,fail)=>{J.waiting.push({job,done,fail});filmNext()});
+}
+function filmNext(){
+  const J=FILM_JOBS,most=clamp((navigator.hardwareConcurrency||4)>>2,1,4);
+  while(J.waiting.length&&(J.idle.length||J.busy<most)){
+    const {job,done,fail}=J.waiting.shift();
+    let worker=J.idle.pop();
+    if(!worker){
+      J.url||(J.url=URL.createObjectURL(new Blob(['const clamp='+clamp+',lerp='+lerp+';\n'+zEase+'\n'+filmSplit+
+        '\nself.onmessage=({data})=>{try{const r=filmSplit(data);self.postMessage(r,[r.index.buffer,...Object.values(r.arrays).map(a=>a.buffer)])}catch(e){self.postMessage({error:String(e)})}};'],{type:'text/javascript'})));
+      worker=new Worker(J.url,{name:'NQ bodies'});
+    }
+    J.busy++;
+    const end=r=>{
+      worker.onmessage=worker.onerror=null;J.busy--;
+      if(J.waiting.length)J.idle.push(worker);else worker.terminate();
+      filmNext();
+      if(r?.arrays)done(r);else fail(Error(r?.error||'dense body worker'));
+    };
+    worker.onmessage=e=>end(e.data);
+    worker.onerror=e=>{e.preventDefault();end(null)};
+    worker.postMessage(job);
+  }
+}
+async function filmBody(close,film,eyeLine){
+  const src=close.attributes,size={},arrays={};
+  for(const k in src){size[k]=src[k].itemSize;arrays[k]=src[k].array}
+  const r=await filmJob({size,arrays,index:close.index.array,film:{field:film.field,width:film.width,rows:film.rows},eyeLine,
+    edges:FILM_EDGE,gain:FILM_DEPTH,passes:FILM_PASSES});
+  const g=new THREE.BufferGeometry();
+  for(const k in src)g.setAttribute(k,new THREE.BufferAttribute(r.arrays[k],size[k],src[k].normalized));
+  g.setIndex(new THREE.BufferAttribute(r.index,1));g.boundingSphere=close.boundingSphere;
+  // Nothing on the page reads these once they are on the card (see fastdraw.js), and the cast holds 190 MB of them.
+  g.userData.scan=close;
+  if(GEOFREE.on)for(const a of [g.index,...Object.values(g.attributes)])a.nqFree=true;
+  return g;
+}
+
 // At street-block distances a 43 mm cell is about 1.4 pixels at 1080p.
 // Collapse only within the same limb. Keep a representative scan vertex,
 // its UVs and all four influences. No second skeleton or position upload.
@@ -43899,7 +44175,9 @@ function bodyLOD(z,cam){
     const hero=5.2+(g===m.mid||g===m.close?.36:-.36);
     const far=(q===3?12.65:q===2?12:9)+(g===m.far||g===m.remote?-1:1);
     const rear=(q===3?36:q===2?32:25)+(g===m.remote?-2:2);
-    r.mesh.geometry=q>1&&m.close&&d<near?m.close:
+    // A dense body holds its place out to where a face stops being read.
+    const film=(q===3?7.6*FILM_FIT.reach:3.55)+(g===m.film?.35:-.35);
+    r.mesh.geometry=q>1&&m.film&&d<film?m.film:q>1&&m.close&&d<near?m.close:
       m.mid&&(q===3&&d<hero||q===1&&d<(g===m.mid?2.15:1.7))?m.mid:
       m.remote&&d>rear?m.remote:m.far&&d>far?m.far:m.geo;
   }
@@ -43939,7 +44217,7 @@ function adaptPasses(){
    as it was made and a dark garment needs more than 2 to read as grey.
    ============================================================ */
 const COMPLEXION = [
-  [4, [1, 1, 1]], [2, [1.1, 1.08, 1.05]], [2, [1.03, 1.03, .84]], [2, [.84, .92, 1.03]],
+  [4, [1.06, 1.08, 1.1]], [2, [1.16, 1.15, 1.13]], [2, [1.05, 1.07, .93]], [2, [.88, .97, 1.08]],
   [1.5, [.88, .8, .66]], [2, [.76, .63, .53]], [1.5, [.63, .5, .43]], [1, [.92, .78, .86]]
 ];
 // The breeds with a colouring of their own keep it: a Spitter is told by its green.
@@ -43977,7 +44255,8 @@ const INFECTED_LOOK = {
   },
   spitter: { feeder: 0, cough: 1, complexion: COMPLEXION_BREED },
   screamer: { feeder: .3, cough: 1, complexion: COMPLEXION_BREED },
-  climber: { feeder: .4, cough: 1, complexion: COMPLEXION_BREED },
+  // Its scan is near black, and wet black skin reads as cast metal. Bring it up to drained grey.
+  climber: { feeder: .4, cough: 1, complexion: [[3, [1.95, 1.98, 1.95]], [1, [2.2, 2.12, 1.98]], [1, [1.6, 1.76, 1.92]], [1, [2, 1.86, 1.6]]] },
   brute: { feeder: 0, cough: 0, marks: 0 }, alpha: { feeder: 0, cough: 0, marks: 0 }, boss: { feeder: 0, cough: 0, marks: 0 }
 };
 // Where old blood sits: part way from one joint to the next in the bind pose, offset and sized in metres.
@@ -44142,6 +44421,7 @@ async function loadMeshyZombies(pick) {   // pick(name) -> bool: load a subset (
       // head fitting would hold up the tail of each wave of requests.
       const indices=fetchBodyLOD(t).catch(e=>{console.warn(e);return null});
       const skin=new THREE.TextureLoader().loadAsync('textures/mz_'+t+'.webp?v='+DERMIS_VER[t]).catch(()=>null);
+      const scan=filmScan(t).catch(e=>{console.warn('film maps unavailable:',t,e);return null});
       const g = await new GLBLoader().loadAsync('models/mz_' + t + '.glb?v=' + (MODEL_VER['mz_' + t] || '0'));
       let sm = null; g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (o.isSkinnedMesh && !sm) sm = o; });
       if (!sm) return;
@@ -44173,9 +44453,12 @@ async function loadMeshyZombies(pick) {   // pick(name) -> bool: load a subset (
       const far=streamBodyLOD(t,geo,indices).catch(e=>{console.warn(e);return null});
       const dermis=await skin;
       if(dermis){dermis.flipY=false;dermis.anisotropy=2;dermis.needsUpdate=true}
-      const distant=await far;
-      MZ[t] = { far:distant, remote:distant&&clusterSilhouette(distant), hands, mid, close, face, jaw:newRest.jaw, dermis, geo, rootTemplate: root, boneNames: skel.bones.map(b => b.name), inverses: skel.boneInverses.map(x => x.clone()), bindMatrix: sm.bindMatrix.clone(),
-        name: t, logicalOf: Object.fromEntries(skel.bones.map(b => [b.name, logical(b.name)])), map: m.map, normalMap: m.normalMap, nq, clips, hipD: (newRest.pelvis ? newRest.pelvis.y : 0.95) - 0.95 };
+      const distant=await far,film=await scan;
+      const eyes=new THREE.Vector3().setFromMatrixPosition(skel.bones.find(b=>logical(b.name)==='neck').matrixWorld).y+LANDMARKS[t][2]*.001;
+      const body=film&&close?await filmBody(close,film,eyes).catch(e=>{console.warn('dense body unavailable:',t,e);return null}):null;
+      if(film)film.field=null;
+      MZ[t] = { film:body, scan:film, far:distant, remote:distant&&clusterSilhouette(distant), hands, mid, close, face, jaw:newRest.jaw, dermis, geo, rootTemplate: root, boneNames: skel.bones.map(b => b.name), inverses: skel.boneInverses.map(x => x.clone()), bindMatrix: sm.bindMatrix.clone(),
+        name: t, logicalOf: Object.fromEntries(skel.bones.map(b => [b.name, logical(b.name)])), map: film?.map||m.map, normalMap: film?.relief||m.normalMap, nq, clips, hipD: (newRest.pelvis ? newRest.pelvis.y : 0.95) - 0.95 };
     } catch (e) { console.warn('meshy zombie unavailable:', t, e); }
   }));
   for (const t of list) if (MZ[t]) { const b = t.split('_')[0]; (MZ_BY[b] || (MZ_BY[b] = [])).push(t); }
@@ -44191,7 +44474,7 @@ function makeRig(z) {
   let r = pool.pop();
   if (!r) {
     const mat = nqMaterial('zombie');
-    if (mz) { mat.defines.NQ_ZTEX = 1; mat.map = mz.map; mat.dermis = mz.dermis || mz.map; mat.normalMap = mz.normalMap; mat.normalScale.setScalar(mz.name==='alpha'?.46:1.29); mat.customProgramCacheKey = () => 'nq-zombie-tex'; }
+    if (mz) { mat.defines.NQ_ZTEX = 1; mat.map = mz.map; mat.dermis = mz.dermis || mz.map; mat.normalMap = mz.normalMap; mat.normalScale.setScalar(mz.scan?1:mz.name==='alpha'?.46:1.29); mat.customProgramCacheKey = () => 'nq-zombie-tex'; }
     const mesh = new THREE.SkinnedMesh(mz ? mz.geo : zGeometry(key), mat);
     if(!mz&&!mesh.geometry.attributes.uv)mesh.geometry.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(mesh.geometry.attributes.position.count*2),2));
     mesh.name = 'zmesh'; mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 2.2); mesh.castShadow = true; mesh.receiveShadow = true;
@@ -44209,6 +44492,7 @@ function makeRig(z) {
     const inverses=T.inverses.slice();
     const shoes=addAnkles(mesh.geometry,bones,inverses,B);
     if(mz)fitHands(mz.hands,bones,inverses,B);
+    if(mz?.film){weighAnkles(mz.film,shoes);filmForEyeOnly(mesh,mz)}
     mesh.bind(new THREE.Skeleton(bones,inverses),T.bindMatrix);
     const mixer = new THREE.AnimationMixer(mesh);
     // the rig's local matrices are composed by poseZombieRig only (once per pose), not again on every scene render
@@ -44239,6 +44523,7 @@ function releaseRig(z) {
 // called once per frame: drop rigs whose zombie left the list
 const _zset = new Set();
 function syncRigs() {
+  fitFilm();
   _zset.clear(); for (const z of ZOMBIES) _zset.add(z);
   for (const z of ZRIG.live) if (!_zset.has(z) && !z.warm) releaseRig(z);   // z.warm: warmShaders' stand-in body
 }
@@ -44720,7 +45005,7 @@ function drawZombieRig(z, time) {
     // Part 9 is unused by the scans. Carry the measured mouth height
     // and its offset below the eyes for the intermediate surface.
     const profile=INJURY[r.mz.name],landmarks=LANDMARKS[r.mz.name];
-    const detailed=g===r.mz.close||g===r.mz.mid;
+    const detailed=g===r.mz.close||g===r.mz.mid||g===r.mz.film;
     u.uPT.value[9].set(detailed?0:Math.max(.1,profile[1]*.1),
       g===r.mz.far||g===r.mz.remote?1:0,(landmarks[2]-landmarks[5])*.1);
   }
@@ -46716,7 +47001,9 @@ function renderReflection(r) {
   const localGain=REFLECT.gain.value;
   // The planar buffer should not contain a second order of local specular.
   REFLECT.gain.value=0;
+  filmAside();
   r.render(scene, reflCam);
+  filmBack();
   REFLECT.gain.value=localGain;
   for (const m of mirrorOff) m.visible = true;
   CONTACTS.mesh.visible=printVis;
@@ -46879,7 +47166,13 @@ function warmMeshyZombies() {
     if (z.rig) { z.rig.mesh.position.set(0, -60, 0); z.rig.mesh.frustumCulled = false; z.rig.mesh.updateMatrixWorld(true); zs.push(z); }
   });
   if (!zs.length) return;
-  try { R3.warming = true; warmShadows(); render(GAME.time); } catch (e) { console.warn('zombie warm-up', e); }
+  try {
+    R3.warming = true; warmShadows(); render(GAME.time);
+    // The dense bodies have vertex buffers of their own to send ahead.
+    const dense = zs.filter(z => z.rig.mz?.film);
+    for (const z of dense) z.rig.mesh.geometry = z.rig.mz.film;
+    if (dense.length) { warmShadows(); render(GAME.time); }
+  } catch (e) { console.warn('zombie warm-up', e); }
   finally { R3.warming = false; for (const z of zs) { z.rig.mesh.frustumCulled = true; releaseRig(z); } }
 }
 

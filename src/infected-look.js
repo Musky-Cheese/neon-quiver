@@ -8,7 +8,7 @@
    as it was made and a dark garment needs more than 2 to read as grey.
    ============================================================ */
 const COMPLEXION = [
-  [4, [1, 1, 1]], [2, [1.1, 1.08, 1.05]], [2, [1.03, 1.03, .84]], [2, [.84, .92, 1.03]],
+  [4, [1.06, 1.08, 1.1]], [2, [1.16, 1.15, 1.13]], [2, [1.05, 1.07, .93]], [2, [.88, .97, 1.08]],
   [1.5, [.88, .8, .66]], [2, [.76, .63, .53]], [1.5, [.63, .5, .43]], [1, [.92, .78, .86]]
 ];
 // The breeds with a colouring of their own keep it: a Spitter is told by its green.
@@ -46,7 +46,8 @@ const INFECTED_LOOK = {
   },
   spitter: { feeder: 0, cough: 1, complexion: COMPLEXION_BREED },
   screamer: { feeder: .3, cough: 1, complexion: COMPLEXION_BREED },
-  climber: { feeder: .4, cough: 1, complexion: COMPLEXION_BREED },
+  // Its scan is near black, and wet black skin reads as cast metal. Bring it up to drained grey.
+  climber: { feeder: .4, cough: 1, complexion: [[3, [1.95, 1.98, 1.95]], [1, [2.2, 2.12, 1.98]], [1, [1.6, 1.76, 1.92]], [1, [2, 1.86, 1.6]]] },
   brute: { feeder: 0, cough: 0, marks: 0 }, alpha: { feeder: 0, cough: 0, marks: 0 }, boss: { feeder: 0, cough: 0, marks: 0 }
 };
 // Where old blood sits: part way from one joint to the next in the bind pose, offset and sized in metres.

@@ -1,3 +1,4 @@
+// Tests may read vertices the game releases once they are on the card. KEEPGEO=0 runs one the way it ships.
 // Run from the game root under Playwright. No network, overlays or camera mods.
 const fs = require('node:fs'), path = require('node:path'), {chromium} = require('playwright');
 const [dest, api='webgpu', task='capture', ...names]=process.argv.slice(2);
@@ -72,7 +73,7 @@ const tours={
    let s=155;Math.random=()=> (s=(Math.imul(s,1664525)+1013904223)>>>0)/4294967296;
  },{look:process.env.LOOK||'neon',q:+(process.env.Q||2)});
  const t0=Date.now();
- await p.goto('http://localhost/index.html?gpu='+api+(process.env.AA?'&aa='+process.env.AA:'')+(process.env.PROFILE?'&prof=1':''));
+ await p.goto('http://localhost/index.html?gpu='+api+(process.env.AA?'&aa='+process.env.AA:'')+(process.env.PROFILE?'&prof=1':'')+(task==='test'&&process.env.KEEPGEO!=='0'?'&keepgeo=1':''));
  if(process.env.TEST_TITLE){
    await p.waitForFunction(()=>document.querySelector('#playBtn:disabled')&&document.querySelector('#loading').hidden,null,{timeout:90000});
    await p.click('#openSettings');

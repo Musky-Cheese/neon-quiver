@@ -37,6 +37,20 @@ The audit covered the ten original Meshy GLBs and their streamed indices, embedd
 
 The seed affects proportions, tint, drift, asymmetry in motion and timing. Dental layout and haircut remain tied to the template. Repeated spawns still share identifiable faces.
 
+## The film pass
+
+The original scans in the author's folder carry 2048² colour and normal maps. The game shipped 1K copies, and its normals were close to flat, so faces were lit as smooth shapes with a photograph on them. This pass goes back to the originals.
+
+- `tools/film.cjs` and `tools/film.py` bake three maps per breed: `textures/film_<name>.webp` (2048² colour), `_relief.jpg` (surface slope from the scan's own normals and the folds in its albedo) and `_height.webp` (the same relief as height). They add 14.7 MB and are fetched on High and Ultra only.
+- `src/film-mesh.js` splits each close mesh until edges are under 11 mm on the body, 6.6 mm on the hands and 4.6 mm on the head, curves it to the scan's normals and displaces it by the height map. That gives 182,000 to 491,000 triangles a breed. The work runs in workers during loading, and one result serves every body of that breed. The first vertices are the close mesh's own, in order, so wounds and stuck arrows address the same skin on every level.
+- Skin scattering is now part of the light (`fleshScatter` in `src/gpu.js`). The old version glowed without regard to shadow or skin colour, which turned faces orange by day.
+- The fine strand pattern on hair and brows was narrower than a pixel and broke into bright specks. It is gone. Hair takes its shine from its own colour, and roughness widens where the relief is finer than a pixel.
+- The dense mesh is drawn for the eye, out to 7.6 m on Ultra and 3.55 m on High, and for the close light on the nearest three. Shadow maps and the wet-street mirror keep the close mesh. When more than twelve dense bodies are in view the distance closes in, down to 30%.
+
+On an RX 7900 GRE at 1080p on Ultra, old and new builds taking turns, 36 infected at 2.4 to 9.9 m cost 11.1 ms of GPU time before and 13.6 ms after. At 16 to 23 m, with or without a firefight, the difference is within noise.
+
+Starting on Performance and raising the quality later keeps the 1K maps until the page reloads.
+
 ## Distance and cost
 
 Distances below assume unit scale and a 70° vertical field of view. Apparent size corrects for scale and zoom, bounded to 0.91–1.29. Hysteresis suppresses switching near boundaries. The original skinning buffers, skeleton and animation history serve every level.
@@ -74,6 +88,7 @@ The repository contains the built game and cache keys. In a full checkout, rebui
 ```sh
 node tools/dermis.mjs
 python tools/dermis.py
+node tools/film.cjs <folder with the original scans>
 python build.py
 node --check game.js
 python tools/infected-range.py Neon-Quiver-Infected-Range.html

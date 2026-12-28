@@ -1961,7 +1961,9 @@ function renderReflection(r) {
   const localGain=REFLECT.gain.value;
   // The planar buffer should not contain a second order of local specular.
   REFLECT.gain.value=0;
+  filmAside();
   r.render(scene, reflCam);
+  filmBack();
   REFLECT.gain.value=localGain;
   for (const m of mirrorOff) m.visible = true;
   CONTACTS.mesh.visible=printVis;
@@ -2124,7 +2126,13 @@ function warmMeshyZombies() {
     if (z.rig) { z.rig.mesh.position.set(0, -60, 0); z.rig.mesh.frustumCulled = false; z.rig.mesh.updateMatrixWorld(true); zs.push(z); }
   });
   if (!zs.length) return;
-  try { R3.warming = true; warmShadows(); render(GAME.time); } catch (e) { console.warn('zombie warm-up', e); }
+  try {
+    R3.warming = true; warmShadows(); render(GAME.time);
+    // The dense bodies have vertex buffers of their own to send ahead.
+    const dense = zs.filter(z => z.rig.mz?.film);
+    for (const z of dense) z.rig.mesh.geometry = z.rig.mz.film;
+    if (dense.length) { warmShadows(); render(GAME.time); }
+  } catch (e) { console.warn('zombie warm-up', e); }
   finally { R3.warming = false; for (const z of zs) { z.rig.mesh.frustumCulled = true; releaseRig(z); } }
 }
 

@@ -361,21 +361,23 @@ function buildAnatomy(name,geo,close,skel,logical){
   const long=name==='screamer'||name==='runner'||name==='walker_vendor';
   const hair=long||name==='walker'||name==='spitter';
   const beard=name==='walker'||name==='walker_dock'||name==='spitter';
-  const locks=name==='runner'?[.011,.009,.013]:[.024,.015,.011];
+  // The colour each scan's own hair has, or the loose strands read as straw on black and thread on blond.
+  const locks=name==='runner'?[.011,.009,.013]:name==='walker_vendor'?[.062,.046,.03]:[.017,.012,.01];
   for(let j=0;j<p.count;j++){
     const x=X(j),y=Y(j),z=Z(j),ax=Math.abs(x),side=Math.sign(x);
     if(y>ey+16&&y<ey+119&&hair&&n.getZ(j)>-.15){
-      const cap=y>ey+(long?67:74)&&z>(dl+dr)*.5-105&&name!=='spitter';
+      // A hood is cloth: nothing grows out of it.
+      const cap=y>ey+(long?67:74)&&z>(dl+dr)*.5-105&&name!=='spitter'&&name!=='runner';
       const temple=ax>(name==='runner'?82:69)&&ax<110&&z>dl-110;
       if((cap||temple)&&random()<.26){
         const len=long&&temple?31+117*random():4.5+10*random();
         const short=len<20;
         ribbon(x,y,z,side*(random()*(short?5.7:10)-2),-len,random()*(short?2.7:6)+.9,
-          side*(.5+random()*(short?1.21:2.5)),.25+random()*(short?.49:.855),tone(locks,1.34+random()*2));
+          side*(.5+random()*(short?1.21:2.5)),.25+random()*(short?.49:.855),tone(locks,.8+random()*.9));
       }
     }
     if(beard&&y>my-39&&y<my+3&&z>mz-32&&ax<49&&(ax>width+3||y<my-height-6)&&random()<.42)
-      ribbon(x,y,z,random()*2-1,-1.2-random()*2.6,1.92,.47,.39,tone(locks,1.39+random()*1.2),6,id.getX(j),part.getX(j),j);
+      ribbon(x,y,z,random()*2-1,-1.2-random()*2.6,1.92,.47,.21,tone(locks,2.1+random()*1.8),6,id.getX(j),part.getX(j),j);
     if(y>ey+7&&y<ey+16&&Math.abs(ax-sep)<16&&z>dl-8&&n.getZ(j)>.4&&name!=='boss'&&name!=='climber'&&random()<.47)
       ribbon(x,y,z,side*4,-1.85,1.3,side*1.55,.65,tone(locks,1.2+random()));
   }

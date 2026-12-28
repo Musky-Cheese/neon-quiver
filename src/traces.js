@@ -51,8 +51,10 @@ const ENTRY={
   space:new THREE.Matrix4(),bind:new THREE.Matrix4(),turn:new THREE.Matrix4(),
   palette:new Float64Array(0),points:new Float32Array(0),marks:new Uint32Array(0),step:0
 };
+// The dense body keeps no copy of its vertices here. It begins with the close mesh's own, so ask that one.
+function bodySkin(mesh){return mesh.geometry.userData.scan||mesh.geometry}
 function prepareEntry(mesh,p,dir){
-  const sk=mesh.skeleton,E=ENTRY,n=mesh.geometry.attributes.position.count;
+  const sk=mesh.skeleton,E=ENTRY,n=bodySkin(mesh).attributes.position.count;
   if(E.marks.length<n){
     E.points=new Float32Array(n*3);
     E.marks=new Uint32Array(n);
@@ -100,7 +102,7 @@ function entryRim(q,i,j,k,best){
 function surfaceEntry(z,hit,dir,part){
   const r=z.rig;
   if(!r?.mz)return null;
-  const m=r.mesh,g=m.geometry,A=g.attributes,idx=g.index.array;
+  const m=r.mesh,g=bodySkin(m),A=g.attributes,idx=g.index.array;
   const p=A.position.array,id=A.skinIndex.array,w=A.skinWeight.array,F=A.part.array;
   const face=part==='head',leg=part==='legs';
   prepareEntry(m,hit,dir);
@@ -148,7 +150,7 @@ function pinShaft(z,w,p,hit,dir,flight,speed){
   w.embed=lerp(depth,Math.min(.022,depth),smooth(skid/.034));
   const free=ARROW_LEN-w.embed,span=Math.sqrt(Math.max(.01,free*free-skid*skid));
   const D=[dir[0]*span+u,dir[1]*span+v,dir[2]*span+l];
-  const m=z.rig.mesh,A=m.geometry.attributes;
+  const m=z.rig.mesh,A=bodySkin(m).attributes;
   const bones=m.skeleton.bones;
   const support=new Map();
   for(let j=0;j<3;j++)for(let k=0;k<4;k++){
@@ -281,7 +283,7 @@ const seepInv=M4.create(),seepBind=M4.create(),seepLocal=[0,0,0],seepDir=[0,0,0]
 function bindWound(z,w){
   const s=w.surface,m=z.rig?.mesh;
   if(!s||!m||s.rig!==z.rig.mz)return;
-  const A=m.geometry.attributes,P=A.position.array,N=A.normal.array,bones=m.skeleton.bones,rest=m.skeleton.boneInverses;
+  const A=bodySkin(m).attributes,P=A.position.array,N=A.normal.array,bones=m.skeleton.bones,rest=m.skeleton.boneInverses;
   const at=[0,0,0],n=[0,0,0],g=[0,0,0];
   for(let j=0;j<3;j++){
     const v=3*s.points[j],b=s.bary[j];

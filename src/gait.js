@@ -41,6 +41,24 @@ const FOOT_CYCLES = {
 };
 const LEG_SIDES = ['L', 'R'];
 const shoeCache = new WeakMap();
+// The dense body carries the scan's knees. Give it the ankles its scan was given, by the same rule.
+function weighAnkles(geo, shoes) {
+  if (geo.userData.ankles) return;
+  geo.userData.ankles = true;
+  const { skinIndex: id, skinWeight: weight, position: p } = geo.attributes;
+  for (const k of LEG_SIDES) {
+    const { joint, ankle, pivot } = shoes[k];
+    for (let i = 0; i < p.count; i++) {
+      if (p.getY(i) > pivot + 0.075) continue;
+      let w = 0;
+      for (let j = 0; j < 4; j++) if (id.getComponent(i, j) === joint) w += weight.getComponent(i, j);
+      if (w < 0.85) continue;
+      const a = 1 - zEase(p.getY(i), pivot - 0.044, pivot + 0.073);
+      id.setXYZW(i, joint, ankle, 0, 0);
+      weight.setXYZW(i, 1 - a, a, 0, 0);
+    }
+  }
+}
 // All stock rigs use identity local bind axes. Split the end of each shin
 // once per geometry, preserving the bind transform and the original indices.
 function addAnkles(geo, bones, inverses, B) {
@@ -77,7 +95,7 @@ function addAnkles(geo, bones, inverses, B) {
         id.setXYZW(i, joint, ankle, 0, 0);
         weight.setXYZW(i, 1 - a, a, 0, 0);
       }
-      shoes[k] = { samples:new Float32Array(samples), depth, shin: bind[13] - pivot, toe: clamp(toe, 0.13, 0.29), heel: clamp(heel, 0.045, 0.135) };
+      shoes[k] = { joint, ankle, pivot, samples:new Float32Array(samples), depth, shin: bind[13] - pivot, toe: clamp(toe, 0.13, 0.29), heel: clamp(heel, 0.045, 0.135) };
     }
     id.needsUpdate = weight.needsUpdate = true;
     shoeCache.set(geo, shoes);
