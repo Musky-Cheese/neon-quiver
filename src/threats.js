@@ -31,7 +31,8 @@ function defeatClue(cause=''){
 // Restrained edge cues for committed attacks from outside the field of
 // view. Red remains reserved for hits. The clean HUD keeps audio only.
 function warnOffscreen(hx,cx,cy,W,H){
-  const p=PLAYER,cyaw=Math.cos(p.yaw),syaw=Math.sin(p.yaw),radius=clamp(.222*H,83,236);
+  const p=PLAYER,cyaw=Math.cos(p.yaw),syaw=Math.sin(p.yaw);
+  const radius=Math.min(clamp(.25*H,98,284),cx,W-cx,cy,H-cy)-16;
   let saved=false;
   for(const z of ZOMBIES){
     if(z.dead)continue;
@@ -49,16 +50,17 @@ function warnOffscreen(hx,cx,cy,W,H){
     const k=clamp(escort?(z.warnUntil-GAME.playT)*.69:perch?z.perchT/.7:dive?1:z.atkT/(slam?.62:spit?.5:.46),0,1);
     const color=escort?'#ffc570':slam?'#ff8ee6':spit?'#aff56b':'#ffbe78';
     if(!saved){hx.save();hx.translate(cx,cy);saved=true}
-    hx.save();hx.rotate(a);hx.globalAlpha=.47+.53*k;
-    const r=radius-12*k;
-    hx.lineCap='round';hx.beginPath();
-    for(const side of [-1,1]){
-      hx.moveTo(r-4,side*(1-k)*7);hx.lineTo(r+2,side*(13+(1-k)*7));
-    }
-    hx.lineWidth=4.75;hx.strokeStyle='#130d12';hx.stroke();
-    hx.lineWidth=2.15;hx.strokeStyle=color;hx.stroke();
+    // Local +X points toward the attacker. Keep the tip fixed on that
+    // bearing while the wings widen through the wind-up.
+    hx.save();hx.rotate(a);hx.globalAlpha=.8+.2*k;
+    const r=radius,w=9+4*k;
+    hx.lineJoin='round';hx.lineCap='round';hx.beginPath();
+    hx.moveTo(r+12,0);hx.lineTo(r-7,-w);hx.lineTo(r-3,0);hx.lineTo(r-7,w);hx.closePath();
+    hx.lineWidth=4;hx.strokeStyle='#100e19';hx.stroke();
+    hx.fillStyle=color;hx.fill();
     if(slam||perch||dive){
-      hx.beginPath();hx.moveTo(r+6,0);hx.lineTo(r+12,-11);hx.moveTo(r+6,0);hx.lineTo(r+12,11);hx.stroke();
+      hx.beginPath();hx.moveTo(r-16,-9);hx.lineTo(r-11,0);hx.lineTo(r-16,9);
+      hx.lineWidth=6;hx.stroke();hx.lineWidth=2.5;hx.strokeStyle=color;hx.stroke();
     }
     hx.restore();
   }

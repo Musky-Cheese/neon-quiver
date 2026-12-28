@@ -1803,6 +1803,13 @@ const { Fn, If, Loop, Discard, float, int, vec2, vec3, vec4, uniform, uniformArr
 
 /* ---- the shared uniforms (NQU, engine.js) as nodes: each one reads its NQU entry at every render call ---- */
 const NQN = {};
+// A cool return from the shop signs separates moving shoulders from the
+// warm canopy. Fade across the entrances instead of switching at a border.
+const marketEdge = uniform(0).setGroup(renderGroup).onRenderUpdate(() => {
+  if (THEME !== THEMES.noir && THEME !== THEMES.neon) return 0;
+  const edge = Math.max(Math.abs(PLAYER.x-106)-32, Math.abs(PLAYER.z)-32);
+  return .37 * (1-zEase(edge,-4,8));
+});
 const KIT_WEATHER=uniform(new THREE.Vector2()),KIT_BIAS=uniform(new THREE.Vector3());
 for (const [k, t] of Object.entries({ uTime: 'float', uFogCol: 'color', uFogDen: 'float', uNeon: 'float', uWin: 'float', uWinWarm: 'float', uGrid: 'float', uDyn: 'float',
   uDynVM: 'float', uWet: 'float', uRimCol: 'color', uEnvK: 'float', uAirK: 'float', uZFill: 'float', uZRim: 'float', uWind: 'float', uReflOn: 'float', uRain: 'float',
@@ -2479,6 +2486,11 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
           .mul(near.mul(-.48).add(.79)).mul(NQP.occ);
         const ref=mix(vec3(.82,.425,.52),vec3(.35,.717,.837),smoothstep(-.75,.75,N.x));
         tot.addAssign(ref.mul(rz).mul(NQN.uZRim).mul(inner));
+        // Keep the face, recessed details and distant silhouettes subdued.
+        // No separate outline pass or change to the street's bloom.
+        const edge=ndv.oneMinus().pow2().mul(smoothstep(-.45,.35,N.y))
+          .mul(near.oneMinus()).mul(smoothstep(18,30,zd).oneMinus());
+        tot.addAssign(vec3(.29,.78,1).mul(marketEdge).mul(edge).mul(inner).mul(NQP.occ));
       }
       if (kind !== 'vm'&&!zp) If(NQP.wetRefl.greaterThan(0).and(NQN.uReflOn.greaterThan(0.5)), () => {
         // the street mirrored (r3.js renderReflection), rippled by the bumped normal; rows run top-down here, so v offsets flip
@@ -25529,11 +25541,14 @@ function dressStreets(g, B) {
     }
   }
 
-  // A pair of chōchin strings. The cable and every hanging loop share the same sag.
+  // Shift each knot by up to 14 cm along the sag. Keep the anchors,
+  // cable subdivisions and the street's original random sequence fixed.
+  const knot = mulberry(1729);
   for (const s of [-1, 1]) {
     const line = [];
     for (let i = 0; i <= 26; i++) {
-      const t = i / 26, p = [s * (3.5 + t * 1.1), 5 + t * 0.6 - 5.68 * t * (1 - t), 167 + t * 27];
+      const t = i / 26 + (i % 2 ? (knot() - 0.5) * 0.28 / 27 : 0);
+      const p = [s * (3.5 + t * 1.1), 5 + t * 0.6 - 5.68 * t * (1 - t), 167 + t * 27];
       line.push(p);
       if (i % 2 === 0) continue;
       const [x, top, z] = p, lamp = (i - 1) / 2, plum = lamp % 3 === 0;
@@ -28175,6 +28190,12 @@ function commerceInstance(key, x, y, z, yaw, draw, range = 40, distant = null) {
   COMMERCE.placements.push(placement);
   return placement;
 }
+// WebGPU joins consecutive copies of one index range into a single
+// instanced draw. Keep nearby stalls front to back, but don't split the
+// distant stacks into hundreds of draws as the Plaza camera turns east.
+function sortCommerce(list) {
+  list.sort((a,b) => a.z < 48 || b.z < 48 ? a.z-b.z : a.start-b.start || a.z-b.z);
+}
 function buildCommerceBatches() {
   const { recipes, placements } = COMMERCE;
   if (!placements.length) return;
@@ -28183,6 +28204,7 @@ function buildCommerceBatches() {
     vertices += g.attributes.position.count; indices += g.index.count;
   }
   const batch = new THREE.BatchedMesh(placements.length, vertices, indices, MAT.static);
+  if (NQ_BACKEND === 'webgpu') batch.setCustomSort(sortCommerce);
   for (const list of recipes.values()) for (let i = 0; i < list.length; i++) list[i] = batch.addGeometry(list[i]);
   for (const p of placements) {
     p.id = batch.addInstance(p.recipe[0]);
@@ -37855,7 +37877,8 @@ function defeatClue(cause=''){
 // Restrained edge cues for committed attacks from outside the field of
 // view. Red remains reserved for hits. The clean HUD keeps audio only.
 function warnOffscreen(hx,cx,cy,W,H){
-  const p=PLAYER,cyaw=Math.cos(p.yaw),syaw=Math.sin(p.yaw),radius=clamp(.222*H,83,236);
+  const p=PLAYER,cyaw=Math.cos(p.yaw),syaw=Math.sin(p.yaw);
+  const radius=Math.min(clamp(.25*H,98,284),cx,W-cx,cy,H-cy)-16;
   let saved=false;
   for(const z of ZOMBIES){
     if(z.dead)continue;
@@ -37873,16 +37896,17 @@ function warnOffscreen(hx,cx,cy,W,H){
     const k=clamp(escort?(z.warnUntil-GAME.playT)*.69:perch?z.perchT/.7:dive?1:z.atkT/(slam?.62:spit?.5:.46),0,1);
     const color=escort?'#ffc570':slam?'#ff8ee6':spit?'#aff56b':'#ffbe78';
     if(!saved){hx.save();hx.translate(cx,cy);saved=true}
-    hx.save();hx.rotate(a);hx.globalAlpha=.47+.53*k;
-    const r=radius-12*k;
-    hx.lineCap='round';hx.beginPath();
-    for(const side of [-1,1]){
-      hx.moveTo(r-4,side*(1-k)*7);hx.lineTo(r+2,side*(13+(1-k)*7));
-    }
-    hx.lineWidth=4.75;hx.strokeStyle='#130d12';hx.stroke();
-    hx.lineWidth=2.15;hx.strokeStyle=color;hx.stroke();
+    // Local +X points toward the attacker. Keep the tip fixed on that
+    // bearing while the wings widen through the wind-up.
+    hx.save();hx.rotate(a);hx.globalAlpha=.8+.2*k;
+    const r=radius,w=9+4*k;
+    hx.lineJoin='round';hx.lineCap='round';hx.beginPath();
+    hx.moveTo(r+12,0);hx.lineTo(r-7,-w);hx.lineTo(r-3,0);hx.lineTo(r-7,w);hx.closePath();
+    hx.lineWidth=4;hx.strokeStyle='#100e19';hx.stroke();
+    hx.fillStyle=color;hx.fill();
     if(slam||perch||dive){
-      hx.beginPath();hx.moveTo(r+6,0);hx.lineTo(r+12,-11);hx.moveTo(r+6,0);hx.lineTo(r+12,11);hx.stroke();
+      hx.beginPath();hx.moveTo(r-16,-9);hx.lineTo(r-11,0);hx.lineTo(r-16,9);
+      hx.lineWidth=6;hx.stroke();hx.lineWidth=2.5;hx.strokeStyle=color;hx.stroke();
     }
     hx.restore();
   }
@@ -45072,6 +45096,9 @@ function growBatch(b, need) {
     if(b.caster)ARCHER_LIGHT.world.remove(b.caster);
     const caster=b.caster=new THREE.Mesh(g,ARCHER_LIGHT.material);
     caster.matrixAutoUpdate=false;caster.frustumCulled=false;
+    // The depth pass has the same identity transform as the colour
+    // pass. Share its camera bindings within each light view as well.
+    caster.receiveShadow=true;caster.nqView=caster.material;
     ARCHER_LIGHT.world.add(caster);
   }
   if (b.im) { scene.remove(b.im); b.im.geometry.dispose(); }
@@ -45906,6 +45933,9 @@ function fillStreetDepth(mesh,props=false){
   g.userData.cullBox=src.userData.cullBox;
   const fill=new THREE.Mesh(g,streetDepthMaterial);
   fill.name='fill-'+mesh.name;fill.renderOrder=-10;fill.matrixAutoUpdate=false;
+  // World-space vertices, no per-chunk uniforms. The parent supplies
+  // visibility only. The mirror keeps its own set of view bindings.
+  fill.receiveShadow=true;fill.nqView=streetDepthMaterial;
   mesh.add(fill);
   if(props)mesh.nqLocalDepth=fill;
 }

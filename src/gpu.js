@@ -12,6 +12,13 @@ const { Fn, If, Loop, Discard, float, int, vec2, vec3, vec4, uniform, uniformArr
 
 /* ---- the shared uniforms (NQU, engine.js) as nodes: each one reads its NQU entry at every render call ---- */
 const NQN = {};
+// A cool return from the shop signs separates moving shoulders from the
+// warm canopy. Fade across the entrances instead of switching at a border.
+const marketEdge = uniform(0).setGroup(renderGroup).onRenderUpdate(() => {
+  if (THEME !== THEMES.noir && THEME !== THEMES.neon) return 0;
+  const edge = Math.max(Math.abs(PLAYER.x-106)-32, Math.abs(PLAYER.z)-32);
+  return .37 * (1-zEase(edge,-4,8));
+});
 const KIT_WEATHER=uniform(new THREE.Vector2()),KIT_BIAS=uniform(new THREE.Vector3());
 for (const [k, t] of Object.entries({ uTime: 'float', uFogCol: 'color', uFogDen: 'float', uNeon: 'float', uWin: 'float', uWinWarm: 'float', uGrid: 'float', uDyn: 'float',
   uDynVM: 'float', uWet: 'float', uRimCol: 'color', uEnvK: 'float', uAirK: 'float', uZFill: 'float', uZRim: 'float', uWind: 'float', uReflOn: 'float', uRain: 'float',
@@ -688,6 +695,11 @@ class NQMaterial extends THREE.MeshStandardNodeMaterial {
           .mul(near.mul(-.48).add(.79)).mul(NQP.occ);
         const ref=mix(vec3(.82,.425,.52),vec3(.35,.717,.837),smoothstep(-.75,.75,N.x));
         tot.addAssign(ref.mul(rz).mul(NQN.uZRim).mul(inner));
+        // Keep the face, recessed details and distant silhouettes subdued.
+        // No separate outline pass or change to the street's bloom.
+        const edge=ndv.oneMinus().pow2().mul(smoothstep(-.45,.35,N.y))
+          .mul(near.oneMinus()).mul(smoothstep(18,30,zd).oneMinus());
+        tot.addAssign(vec3(.29,.78,1).mul(marketEdge).mul(edge).mul(inner).mul(NQP.occ));
       }
       if (kind !== 'vm'&&!zp) If(NQP.wetRefl.greaterThan(0).and(NQN.uReflOn.greaterThan(0.5)), () => {
         // the street mirrored (r3.js renderReflection), rippled by the bumped normal; rows run top-down here, so v offsets flip
