@@ -78,7 +78,9 @@ function bodyLOD(z,cam){
     const hero=5.2+(g===m.mid||g===m.close?.36:-.36);
     const far=(q===3?12.65:q===2?12:9)+(g===m.far||g===m.remote?-1:1);
     const rear=(q===3?36:q===2?32:25)+(g===m.remote?-2:2);
-    r.mesh.geometry=q>1&&m.close&&d<near?m.close:
+    // A dense body holds its place out to where a face stops being read.
+    const film=(q===3?7.6*FILM_FIT.reach:3.55)+(g===m.film?.35:-.35);
+    r.mesh.geometry=q>1&&m.film&&d<film?m.film:q>1&&m.close&&d<near?m.close:
       m.mid&&(q===3&&d<hero||q===1&&d<(g===m.mid?2.15:1.7))?m.mid:
       m.remote&&d>rear?m.remote:m.far&&d>far?m.far:m.geo;
   }

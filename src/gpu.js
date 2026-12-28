@@ -237,7 +237,7 @@ const nqTri = (L, W, N, sc, ddx, ddy) => {
    visibility...) travel as shader-wide properties. */
 const NQP = {
   cast: property('vec2','nqArcherShade'), coat: property('vec2','nqRainCoat'),
-  filmSlope: property('vec2','nqFilmSlope'), streetPool: property('float','nqStreetPool'),
+  filmSlope: property('vec2','nqFilmSlope'), streetPool: property('float','nqStreetPool'),flesh:property('float','nqFlesh'),
   nap: property('float', 'nqNap'),skyGain:property('float','nqSkyGain'),
   base: property('vec3', 'nqBase'), emis: property('vec3', 'nqEmis'), rough: property('float', 'nqRough'), metal: property('float', 'nqMetal'),
   rimK: property('float', 'nqRimK'), envK: property('float', 'nqEnvK'), bump: property('float', 'nqBump'), wetRefl: property('float', 'nqWetRefl'),
@@ -382,6 +382,12 @@ function sharedDFG(q,dotNV,table){
   const value=T.mix(tap(i.y),tap(T.min(i.y.add(1),T.int(15))),f.y).toVar();
   return T.mix(value.xy,value.zw,f.x);
 }
+function fleshScatter({lightDirection,lightColor,reflectedLight}){
+  const facing=dot(normalView,lightDirection);
+  const reach=vec3(.25,.115,.085).mul(NQP.flesh).toVar();
+  const spread=clampT(facing.add(reach).div(reach.add(1)),vec3(0),vec3(1)).sub(clampT(facing,0,1));
+  reflectedLight.directDiffuse.addAssign(max(spread,vec3(0)).mul(lightColor).mul(NQP.base).mul(1/Math.PI));
+}
 class NQLighting extends THREE.PhysicalLightingModel {
   direct(data,builder) {
     // The active light list is fixed so cameras and presets can share
@@ -399,13 +405,18 @@ class NQLighting extends THREE.PhysicalLightingModel {
       const blocked=l?.isDirectionalLight?NQP.cast.x:
         NQP.cast.y.mul(smoothstep(.425,.925,dot(data.lightDirection,local)));
       data={...data,lightColor:data.lightColor.mul(blocked.mul(-.865).add(1))};
+      // Light enters skin and leaves past the terminator, red furthest.
+      // It is this lamp's own shadowed light on this skin's own colour,
+      // so a face in the shade stays in the shade.
+      if(!l?.isSpotLight&&!l?.isPointLight)fleshScatter(data);
     }
     if(!l?.isSpotLight&&!l?.isPointLight)return super.direct(data,builder);
     const v=n.getLightVector(builder),range=n.cutoffDistanceNode;
-    let inside=dot(v,normalView).greaterThan(0)
+    const skin=builder.material.defines.NQ_ZTEX;
+    let inside=dot(v,normalView).greaterThan(skin?length(v).mul(-.2):0)
       .and(range.lessThanEqual(0).or(dot(v,v).lessThan(range.mul(range))));
     if(l.isSpotLight)inside=inside.and(dot(data.lightDirection,THREE.TSL.lightTargetDirection(l)).greaterThan(n.coneCosNode));
-    If(inside,()=>{super.direct(data,builder)});
+    If(inside,()=>{super.direct(data,builder);if(skin)fleshScatter(data)});
   }
   indirect(builder) {   // sky visibility and envK scale the ambient and the env map
     const c = builder.context, mat=builder.material;
@@ -1456,6 +1467,7 @@ function nqSurface(material, builder) {
         .mul(smoothstep(2.6,6.2,spill.sub(run)).oneMinus()).mul(smoothstep(-7,-2,C.z));
       const gore=max(soiled,max(chin,bib.mul(.8)).mul(garb.z));
       tx.assign(mix(tx,vec3(.098,.014,.01).mul(dot(tx,vec3(.299,.587,.114)).mul(1.5).add(.3)),gore.mul(.86)));
+      NQP.flesh.assign(0);
       const lum=dot(tx,vec3(.299,.587,.114));
       // Upward-facing cloth and faces pick up sky even when backlit.
       const skyFill=smoothstep(-.72,.59,N0.y).mul(.277).add(.412);
@@ -1513,7 +1525,7 @@ function nqSurface(material, builder) {
         const clothTint=mix(vec3(.78,.86,.96),vec3(1.11,1,.87),skin.z);
         const variation=mottled.mul(.119).add(pigment.mul(.126)).add(fleck.mul(.185)).add(thread.mul(.034));
         base.assign(tx.mul(tint).mul(mix(tissueTint,clothTint,cloth)).mul(variation.add(1)));
-        base.mulAssign(mix(vec3(1),vec3(1.145,.963,.897),face.mul(mottled.add(.66))));
+        base.mulAssign(mix(vec3(1),vec3(1.03,.985,.965),face.mul(mottled.add(.66))));
         base.assign(mix(base,vec3(.082,.067,.048),mud));
         // Fresh trauma has a dark centre, a damp broken margin, and retains
         // the local colour contrast of the surface underneath it.
@@ -1581,7 +1593,7 @@ function nqSurface(material, builder) {
         base.addAssign(vec3(.021,.024,.028).mul(nap).mul(cavity));
         const fray=smoothstep(.002,.009,abs(hit.sub(.015))).oneMinus().mul(cloth);
         base.mulAssign(fray.mul(thread.mul(.38).sub(.25)).add(1));
-        const slick=smoothstep(.295,.67,lum.add(.16).add(mottled.mul(.34))).mul(mix(exposed,face,.78)).mul(rain);
+        const slick=smoothstep(.295,.67,lum.add(.16).add(mottled.mul(.34))).mul(mix(exposed,face,.78)).mul(rain).mul(.55);
         const seam=clothFold.sample.mul(.63).add(pigment.mul(.33));
         const dark=smoothstep(.19,.57,seam).mul(cloth).mul(rain);
         // Deepen cloth fold crevices so suits, shirts and vests gain real textile depth
@@ -1589,7 +1601,11 @@ function nqSurface(material, builder) {
         base.mulAssign(dark.mul(-.218).add(1).mul(foldCrease.mul(-.18).add(1)));
         // Material separation: keep dry woven cloth truly matte (0.85..0.96) while skin stays waxy-damp and wounds stay glossy
         const clothRough=mix(tissue.g,max(tissue.g,float(.88)),cloth.mul(rain.mul(-.38).add(1)));
-        rough.assign(clampT(clothRough.sub(rain.mul(mix(.155,.11,cloth))).add(fleck.mul(.092))
+        // One pixel can cover a whole wrinkle. Widen its highlight by the
+        // spread of slopes inside it, or wet skin glitters as it moves.
+        const leaning=materialNormal.toVar(),lx=dFdx(leaning),ly=dFdy(leaning);
+        const spreadN=min(dot(lx,lx).add(dot(ly,ly)).mul(.45),.3);
+        rough.assign(clampT(clothRough.add(exposed.mul(.11)).add(spreadN).sub(rain.mul(mix(.1,.11,cloth))).add(fleck.mul(.092))
           .sub(beads.mul(.153)).sub(wetCut.mul(.265)).sub(slick.mul(.195)),.14,.96));
         base.mulAssign(rain.mul(cloth.mul(-.12).sub(.049)).add(1));
         const sculpt=pits.gradient.add(grain.gradient.mul(close))
@@ -1670,23 +1686,19 @@ function nqSurface(material, builder) {
         // Grazing cotton/wool microfiber sheen on matte cloth (replaces plastic specular)
         const clothRim=pow(clampT(abs(dot(N0,V)),0,1).oneMinus(),3.1).mul(cloth).mul(cavity).mul(rain.mul(-.45).add(1));
         emis.addAssign(PRU.ambHi.mul(.75).add(NQN.uSunCol.mul(.18)).add(vec3(.02)).mul(clothRim).mul(.13));
-        // Anisotropic strand breakup on scanned scalp hair (above brow, dark low-lum crown)
-        const scalp=smoothstep(1.35,2.65,C.y).mul(smoothstep(.24,.09,lum)).mul(face).mul(cloth.oneMinus()).mul(socket.oneMinus());
-        const strand=sin(C.x.mul(56).add(C.z.mul(46)).add(vn(C.xy.mul(8.5)).mul(5.2))).mul(close);
+        // Anisotropic shine on scanned scalp hair (above brow, dark low-lum crown)
+        const scalp=smoothstep(1.35,2.65,C.y).mul(crown).mul(smoothstep(.09,.24,lum).oneMinus()).mul(socket.oneMinus());
+        // The 2K scan draws the strands. What is added is their shine, in
+        // the hair's own colour: black hair does not turn white in the sun.
         const Hhair=normalize(V.add(NQN.uSunDir));
         const upH=select(abs(N0.y).greaterThan(.92),vec3(0,0,1),vec3(0,1,0));
         const Thair=normalize(upH.sub(N0.mul(dot(upH,N0))));
         const sinTH=sqrt(max(.001,float(1).sub(pow(dot(Hhair,Thair),2))));
-        const hairSpec=pow(sinTH,24).mul(strand.mul(.32).add(.72)).mul(scalp);
-        base.mulAssign(strand.mul(.14).mul(scalp).add(1));
-        bumpH.addAssign(strand.mul(.00095).mul(scalp));
-        emis.addAssign(NQN.uSunCol.mul(.45).add(PRU.ambHi.mul(.55)).mul(hairSpec).mul(.16).mul(cavity));
-        // Physically-motivated subsurface scattering across exposed flesh terminator & thin backlit edges
-        const ndL=dot(N0,NQN.uSunDir);
-        const wrapSSS=smoothstep(-.32,.42,ndL).mul(smoothstep(.68,-.05,ndL));
-        const backSSS=pow(max(0,dot(V.negate(),NQN.uSunDir)),2.8);
-        const fleshMask=mix(exposed,face,.52).mul(cavity).mul(skin.x.oneMinus()).mul(scalp.oneMinus());
-        emis.addAssign(vec3(.34,.072,.038).mul(NQN.uSunCol).mul(wrapSSS.mul(.52).add(backSSS.mul(.62))).mul(fleshMask).mul(zRef('uFlesh','vec3')));
+        // Soaked hair clumps and stays rough. A smooth cap of it shone like a helmet.
+        rough.assign(mix(rough,max(rough,float(.88)),scalp));
+        const hairSpec=pow(sinTH,24).mul(scalp).mul(base);
+        emis.addAssign(NQN.uSunCol.mul(.45).add(PRU.ambHi.mul(.55)).mul(hairSpec).mul(.42).mul(cavity));
+        NQP.flesh.assign(mix(exposed,face,.52).mul(cavity).mul(skin.x.oneMinus()).mul(scalp.oneMinus()).mul(socket.oneMinus()));
         const sunEye=NQN.uSunCol.mul(pow(max(0,dot(R,NQN.uSunDir)),72)).mul(.62).mul(detail);
         emis.addAssign(eyeTint.mul(focus.z).mul(iris.mul(.72).add(.28)).mul(pupil.mul(-.66).add(1))
           .add(reflect).add(sunEye).mul(socket));
@@ -1729,6 +1741,7 @@ function nqSurface(material, builder) {
           rough.assign(clampT(rough.add(zone.mul(dotPore.mul(.049).add(nostril.mul(.21)).sub(bag.mul(.075)))),.224,.93));
         });
         If(C.w.greaterThan(1.5),()=>{
+          NQP.flesh.assign(select(C.w.lessThan(2.5),float(.25),float(0)));
           NQP.filmSlope.assign(vec2(0));
           const tag=C.w,enamel=abs(tag.sub(3)).lessThan(.25),organic=tag.lessThan(3.5);
           const hard=abs(tag.sub(8)).lessThan(.25),matte=tag.greaterThan(5.5);
@@ -1748,7 +1761,11 @@ function nqSurface(material, builder) {
             const film=smoothstep(.09,.25,st.y.negate()).mul(depth.oneMinus());
             const groove=sin(st.x.mul(131).add(mottled.mul(6))).mul(.5).add(.5);
             base.mulAssign(1.1).mulAssign(depth.mul(-.65).add(1)).mulAssign(film.mul(groove).mul(.169).add(.942));
-            rough.assign(depth.mul(.50).add(.367).sub(film.mul(.113)));
+            // The turned-out edge is a dead lip: drained, dark and cracked, not painted.
+            const rim=smoothstep(.04,.3,st.y.negate()).oneMinus();
+            const dead=vec3(.84,.66,.66).mul(dot(base,vec3(.4,.4,.2))).mul(groove.mul(.3).add(.62));
+            base.assign(mix(base,dead,rim.mul(.92)));
+            rough.assign(depth.mul(.50).add(.367).add(rim.mul(.12)).sub(film.mul(.113)));
             metal.assign(depth.mul(.66));nqOcc.assign(depth.mul(-.512).add(.65));
           });
           If(enamel,()=>{
@@ -1768,10 +1785,12 @@ function nqSurface(material, builder) {
           });
           If(abs(tag.sub(6)).lessThan(.25),()=>{
             // Anisotropic Kajiya-Kay strand shading on procedural hair tufts
-            const strand6=sin(st.x.mul(72).add(vn(st.mul(14)).mul(4.5))).mul(close);
-            base.mulAssign(strand6.mul(.18).add(.96));
-            rough.assign(clampT(float(.52).sub(rain.mul(.18)),.24,.72));
-            emis.addAssign(NQN.uSunCol.mul(.42).add(PRU.ambHi.mul(.58)).mul(pow(sinTH,22)).mul(strand6.mul(.35).add(.68)).mul(.17));
+            const lock6=st.x.mul(72).add(vn(st.mul(14)).mul(4.5)).toVar();
+            const strand6=sin(lock6).mul(smoothstep(.7,2.2,fwidth(lock6)).oneMinus()).mul(close);
+            base.mulAssign(strand6.mul(.18).add(.96));base.mulAssign(zRef('uHair','vec3'));
+            // A white highlight on a black strand under a close lamp turns it to straw.
+            rough.assign(.95);
+            emis.addAssign(NQN.uSunCol.mul(.42).add(PRU.ambHi.mul(.58)).mul(pow(sinTH,22)).mul(strand6.mul(.35).add(.68)).mul(base).mul(.5));
           });
           If(tag.greaterThan(7.5).or(tag.greaterThan(6.5).and(part.greaterThan(7.5))),()=>{
             const tape=abs(tag.sub(9)).lessThan(.25);

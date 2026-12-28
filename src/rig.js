@@ -86,6 +86,7 @@ async function loadMeshyZombies(pick) {   // pick(name) -> bool: load a subset (
       // head fitting would hold up the tail of each wave of requests.
       const indices=fetchBodyLOD(t).catch(e=>{console.warn(e);return null});
       const skin=new THREE.TextureLoader().loadAsync('textures/mz_'+t+'.webp?v='+DERMIS_VER[t]).catch(()=>null);
+      const scan=filmScan(t).catch(e=>{console.warn('film maps unavailable:',t,e);return null});
       const g = await new GLBLoader().loadAsync('models/mz_' + t + '.glb?v=' + (MODEL_VER['mz_' + t] || '0'));
       let sm = null; g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (o.isSkinnedMesh && !sm) sm = o; });
       if (!sm) return;
@@ -117,9 +118,12 @@ async function loadMeshyZombies(pick) {   // pick(name) -> bool: load a subset (
       const far=streamBodyLOD(t,geo,indices).catch(e=>{console.warn(e);return null});
       const dermis=await skin;
       if(dermis){dermis.flipY=false;dermis.anisotropy=2;dermis.needsUpdate=true}
-      const distant=await far;
-      MZ[t] = { far:distant, remote:distant&&clusterSilhouette(distant), hands, mid, close, face, jaw:newRest.jaw, dermis, geo, rootTemplate: root, boneNames: skel.bones.map(b => b.name), inverses: skel.boneInverses.map(x => x.clone()), bindMatrix: sm.bindMatrix.clone(),
-        name: t, logicalOf: Object.fromEntries(skel.bones.map(b => [b.name, logical(b.name)])), map: m.map, normalMap: m.normalMap, nq, clips, hipD: (newRest.pelvis ? newRest.pelvis.y : 0.95) - 0.95 };
+      const distant=await far,film=await scan;
+      const eyes=new THREE.Vector3().setFromMatrixPosition(skel.bones.find(b=>logical(b.name)==='neck').matrixWorld).y+LANDMARKS[t][2]*.001;
+      const body=film&&close?await filmBody(close,film,eyes).catch(e=>{console.warn('dense body unavailable:',t,e);return null}):null;
+      if(film)film.field=null;
+      MZ[t] = { film:body, scan:film, far:distant, remote:distant&&clusterSilhouette(distant), hands, mid, close, face, jaw:newRest.jaw, dermis, geo, rootTemplate: root, boneNames: skel.bones.map(b => b.name), inverses: skel.boneInverses.map(x => x.clone()), bindMatrix: sm.bindMatrix.clone(),
+        name: t, logicalOf: Object.fromEntries(skel.bones.map(b => [b.name, logical(b.name)])), map: film?.map||m.map, normalMap: film?.relief||m.normalMap, nq, clips, hipD: (newRest.pelvis ? newRest.pelvis.y : 0.95) - 0.95 };
     } catch (e) { console.warn('meshy zombie unavailable:', t, e); }
   }));
   for (const t of list) if (MZ[t]) { const b = t.split('_')[0]; (MZ_BY[b] || (MZ_BY[b] = [])).push(t); }
@@ -135,7 +139,7 @@ function makeRig(z) {
   let r = pool.pop();
   if (!r) {
     const mat = nqMaterial('zombie');
-    if (mz) { mat.defines.NQ_ZTEX = 1; mat.map = mz.map; mat.dermis = mz.dermis || mz.map; mat.normalMap = mz.normalMap; mat.normalScale.setScalar(mz.name==='alpha'?.46:1.29); mat.customProgramCacheKey = () => 'nq-zombie-tex'; }
+    if (mz) { mat.defines.NQ_ZTEX = 1; mat.map = mz.map; mat.dermis = mz.dermis || mz.map; mat.normalMap = mz.normalMap; mat.normalScale.setScalar(mz.scan?1:mz.name==='alpha'?.46:1.29); mat.customProgramCacheKey = () => 'nq-zombie-tex'; }
     const mesh = new THREE.SkinnedMesh(mz ? mz.geo : zGeometry(key), mat);
     if(!mz&&!mesh.geometry.attributes.uv)mesh.geometry.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(mesh.geometry.attributes.position.count*2),2));
     mesh.name = 'zmesh'; mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 2.2); mesh.castShadow = true; mesh.receiveShadow = true;
@@ -153,6 +157,7 @@ function makeRig(z) {
     const inverses=T.inverses.slice();
     const shoes=addAnkles(mesh.geometry,bones,inverses,B);
     if(mz)fitHands(mz.hands,bones,inverses,B);
+    if(mz?.film){weighAnkles(mz.film,shoes);filmForEyeOnly(mesh,mz)}
     mesh.bind(new THREE.Skeleton(bones,inverses),T.bindMatrix);
     const mixer = new THREE.AnimationMixer(mesh);
     // the rig's local matrices are composed by poseZombieRig only (once per pose), not again on every scene render
@@ -183,6 +188,7 @@ function releaseRig(z) {
 // called once per frame: drop rigs whose zombie left the list
 const _zset = new Set();
 function syncRigs() {
+  fitFilm();
   _zset.clear(); for (const z of ZOMBIES) _zset.add(z);
   for (const z of ZRIG.live) if (!_zset.has(z) && !z.warm) releaseRig(z);   // z.warm: warmShaders' stand-in body
 }
@@ -664,7 +670,7 @@ function drawZombieRig(z, time) {
     // Part 9 is unused by the scans. Carry the measured mouth height
     // and its offset below the eyes for the intermediate surface.
     const profile=INJURY[r.mz.name],landmarks=LANDMARKS[r.mz.name];
-    const detailed=g===r.mz.close||g===r.mz.mid;
+    const detailed=g===r.mz.close||g===r.mz.mid||g===r.mz.film;
     u.uPT.value[9].set(detailed?0:Math.max(.1,profile[1]*.1),
       g===r.mz.far||g===r.mz.remote?1:0,(landmarks[2]-landmarks[5])*.1);
   }

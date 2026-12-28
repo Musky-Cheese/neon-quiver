@@ -37,7 +37,7 @@ while pending:
     imports[module_name(path)]='data:text/javascript;base64,'+encoded(code.encode())
 imports['three']=imports['three/webgpu']
 assets={}
-for pattern in ('models/zombie.glb','models/mz_*.glb','models/mz_*.lod','textures/mz_*.webp'):
+for pattern in ('models/zombie.glb','models/mz_*.glb','models/mz_*.lod','textures/mz_*.webp','textures/film_*'):
     for p in Path('.').glob(pattern):
         assets[p.as_posix()]=encoded(p.read_bytes())
 
@@ -73,7 +73,7 @@ window.NQ_BOOT={forceWebGL:new URLSearchParams(location.search).get('gpu')==='we
 window.rangeAssets={};
 for(const [name,bytes] of Object.entries("""+json.dumps(assets)+""")){
  const data=Uint8Array.from(atob(bytes),x=>x.charCodeAt(0));
- window.rangeAssets[name]=URL.createObjectURL(new Blob([data],{type:name.endsWith('.webp')?'image/webp':'application/octet-stream'}));
+ window.rangeAssets[name]=URL.createObjectURL(new Blob([data],{type:name.endsWith('.webp')?'image/webp':name.endsWith('.jpg')?'image/jpeg':'application/octet-stream'}));
 }
 </script>
 <script type="module">

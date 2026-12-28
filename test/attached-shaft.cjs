@@ -44,7 +44,7 @@ module.exports=async(page,save)=>{
         let prev,dlast;
         const sample=f=>{
           n.renderOnce();
-          const lod=['close','mid','geo','far','remote'].find(k=>z.rig.mz[k]===m.geometry);
+          const lod=['film','close','mid','geo','far','remote'].find(k=>z.rig.mz[k]===m.geometry);
           if(!row.levels.includes(lod))row.levels.push(lod);
           at.set(0,0,0);
           for(let j=0;j<3;j++){

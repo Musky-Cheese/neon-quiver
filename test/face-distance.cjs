@@ -15,10 +15,11 @@ module.exports=async (p,save)=>{
    N.pose({...home,x:z.x,z:z.z+d,pitch:-.075});
    for(let j=0;j<4;j++)N.renderOnce();
    const g=view.geometry;
-   levels.push([d,g===m.close?'close':g===m.geo?'full':g===m.far?'far':g===m.remote?'remote':g===m.mid?'mid':'unknown']);
+   levels.push([d,g===m.film?'film':g===m.close?'close':g===m.geo?'full':g===m.far?'far':g===m.remote?'remote':g===m.mid?'mid':'unknown']);
    if(d===3.45||d===3.98||d===2.4||d===17.2)images.push([d,snap()]);
   }
-  const desired=['close','close','close','full','full','full','far','remote','far','full','full','close'];
+  if(!m.film)throw Error('No dense body');
+  const desired=['film','film','film','full','full','full','far','remote','far','full','full','film'];
   if(Q===2&&levels.some((r,j)=>r[1]!==desired[j]))throw Error('Mesh transition '+JSON.stringify(levels));
   const mouth=[],gaze=[];
   for(let i=0;i<56;i++){

@@ -7,8 +7,9 @@ module.exports=async(p,save)=>{
   await p.evaluate(()=>{resetScene([0,170,Math.PI]);NQ.renderOnce()});
   await p.waitForFunction(()=>NQ.PR.state==='ready'&&NQ.REFLECT.ready);
  }
- const names=['walker','runner','walker_vendor','walker_dock','screamer','spitter','climber','brute','alpha','boss'];
- for(const [id,name] of names.entries()){
+ const all=['walker','runner','walker_vendor','walker_dock','screamer','spitter','climber','brute','alpha','boss'],names=process.env.NAMES?process.env.NAMES.split(','):all;
+ for(const name of names){
+  const id=all.indexOf(name);
   const data=await p.evaluate(async({id,name})=>{
    const N=NQ,photo=N.SETTINGS.look==='photo',boss=name==='boss',dist=boss?3.85:.86;
    const random=Math.random;
@@ -30,7 +31,7 @@ module.exports=async(p,save)=>{
    const close=m.close?.index,attr=m.geo.attributes,rig=z.rig;
    if(m.close){
     if(!close||close.count<=m.geo.index.count||close.count%3)throw Error('No local subdivision '+name);
-    if(N.SETTINGS.quality>1&&rig.mesh.geometry!==m.close)throw Error('Missing close mesh '+name);
+    if(N.SETTINGS.quality>1&&rig.mesh.geometry!==(m.film||m.close))throw Error('Missing close mesh '+name);
     if(!m.mid||!m.remote||m.remote.index.count>=m.far.index.count)throw Error('Incomplete levels '+name);
     if(!rig.B.wristL||!rig.B.gripR||m.hands.length!==2)throw Error('Hand binding '+name);
     const bones=rig.mesh.skeleton.bones;
