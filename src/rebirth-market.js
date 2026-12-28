@@ -20,6 +20,12 @@ function commerceInstance(key, x, y, z, yaw, draw, range = 40, distant = null) {
   COMMERCE.placements.push(placement);
   return placement;
 }
+// WebGPU joins consecutive copies of one index range into a single
+// instanced draw. Keep nearby stalls front to back, but don't split the
+// distant stacks into hundreds of draws as the Plaza camera turns east.
+function sortCommerce(list) {
+  list.sort((a,b) => a.z < 48 || b.z < 48 ? a.z-b.z : a.start-b.start || a.z-b.z);
+}
 function buildCommerceBatches() {
   const { recipes, placements } = COMMERCE;
   if (!placements.length) return;
@@ -28,6 +34,7 @@ function buildCommerceBatches() {
     vertices += g.attributes.position.count; indices += g.index.count;
   }
   const batch = new THREE.BatchedMesh(placements.length, vertices, indices, MAT.static);
+  if (NQ_BACKEND === 'webgpu') batch.setCustomSort(sortCommerce);
   for (const list of recipes.values()) for (let i = 0; i < list.length; i++) list[i] = batch.addGeometry(list[i]);
   for (const p of placements) {
     p.id = batch.addInstance(p.recipe[0]);

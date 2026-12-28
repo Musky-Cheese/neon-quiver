@@ -56,6 +56,9 @@ function growBatch(b, need) {
     if(b.caster)ARCHER_LIGHT.world.remove(b.caster);
     const caster=b.caster=new THREE.Mesh(g,ARCHER_LIGHT.material);
     caster.matrixAutoUpdate=false;caster.frustumCulled=false;
+    // The depth pass has the same identity transform as the colour
+    // pass. Share its camera bindings within each light view as well.
+    caster.receiveShadow=true;caster.nqView=caster.material;
     ARCHER_LIGHT.world.add(caster);
   }
   if (b.im) { scene.remove(b.im); b.im.geometry.dispose(); }
@@ -890,6 +893,9 @@ function fillStreetDepth(mesh,props=false){
   g.userData.cullBox=src.userData.cullBox;
   const fill=new THREE.Mesh(g,streetDepthMaterial);
   fill.name='fill-'+mesh.name;fill.renderOrder=-10;fill.matrixAutoUpdate=false;
+  // World-space vertices, no per-chunk uniforms. The parent supplies
+  // visibility only. The mirror keeps its own set of view bindings.
+  fill.receiveShadow=true;fill.nqView=streetDepthMaterial;
   mesh.add(fill);
   if(props)mesh.nqLocalDepth=fill;
 }

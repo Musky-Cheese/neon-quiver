@@ -211,11 +211,14 @@ function dressStreets(g, B) {
     }
   }
 
-  // A pair of chōchin strings. The cable and every hanging loop share the same sag.
+  // Shift each knot by up to 14 cm along the sag. Keep the anchors,
+  // cable subdivisions and the street's original random sequence fixed.
+  const knot = mulberry(1729);
   for (const s of [-1, 1]) {
     const line = [];
     for (let i = 0; i <= 26; i++) {
-      const t = i / 26, p = [s * (3.5 + t * 1.1), 5 + t * 0.6 - 5.68 * t * (1 - t), 167 + t * 27];
+      const t = i / 26 + (i % 2 ? (knot() - 0.5) * 0.28 / 27 : 0);
+      const p = [s * (3.5 + t * 1.1), 5 + t * 0.6 - 5.68 * t * (1 - t), 167 + t * 27];
       line.push(p);
       if (i % 2 === 0) continue;
       const [x, top, z] = p, lamp = (i - 1) / 2, plum = lamp % 3 === 0;
